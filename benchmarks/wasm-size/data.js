@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797650448274,
+  "lastUpdate": 1797651808779,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96373,6 +96373,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6c25f3e17b8483c7f3c0edde711405ef71cbc607"
         },
         "date": 1797650447513,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5a0867899144ccb925d49f4b879a9a18e0ddcd6f",
+          "message": "Merge pull request #3134 from wado-lang/gfx/exciting-noether-lunu8j\n\nrefactor(codegen): state each impossible case as unreachable, and refuse an asset embedding cannot take at load",
+          "timestamp": "2026-12-19T12:19:16+09:00",
+          "tree_id": "4094676a6b814b87a0965e55ea3bbb383c575068",
+          "url": "https://github.com/wado-lang/wado/commit/5a0867899144ccb925d49f4b879a9a18e0ddcd6f"
+        },
+        "date": 1797651808306,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
