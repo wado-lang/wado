@@ -4324,7 +4324,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     name,
                     resolved_id,
                 ),
-                None => table.register_assoc_type_resolution(concrete, trait_ref, name, resolved_id),
+                None => {
+                    table.register_assoc_type_resolution(concrete, trait_ref, name, resolved_id)
+                }
             }
         }
     }

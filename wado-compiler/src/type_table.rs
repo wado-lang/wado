@@ -4374,7 +4374,13 @@ impl TypeTable {
         resolved_id: TypeId,
         inherited: Option<(TypeId, TypeId)>,
     ) {
-        let filled = self.filled_trait_args(&trait_ref, concrete_id);
+        let entry = AssocAnswer {
+            filled: self.filled_trait_args(&trait_ref, concrete_id),
+            written: trait_ref.args,
+            answer: resolved_id,
+            impl_def: None,
+            inherited,
+        };
         self.assoc_type_resolutions
             .entry(AssocTypeKey {
                 receiver: self.instance_key(concrete_id),
@@ -4382,7 +4388,7 @@ impl TypeTable {
                 assoc_name,
             })
             .or_default()
-            .insert(trait_ref.args, filled, resolved_id, None, inherited);
+            .insert(entry);
     }
 
     /// Each associated type `receiver` answers: what synthesis registered for
@@ -4421,13 +4427,13 @@ impl TypeTable {
             let mut subst = |ty: TypeId| self.substitute_type_params(ty, substitution);
             let mut instantiated = AssocAnswers::default();
             for entry in answers.0.iter().cloned() {
-                let written = entry.written.into_iter().map(&mut subst).collect();
-                let filled = entry
-                    .filled
-                    .map(|args| args.into_iter().map(&mut subst).collect());
-                let inherited = entry.inherited.map(|(r, l)| (subst(r), subst(l)));
-                let answer = subst(entry.answer);
-                instantiated.insert(written, filled, answer, entry.impl_def, inherited);
+                instantiated.insert(AssocAnswer {
+                    written: entry.written.into_iter().map(&mut subst).collect(),
+                    filled: (entry.filled).map(|args| args.into_iter().map(&mut subst).collect()),
+                    answer: subst(entry.answer),
+                    impl_def: entry.impl_def,
+                    inherited: entry.inherited.map(|(r, l)| (subst(r), subst(l))),
+                });
             }
             self.assoc_type_resolutions.insert(key, instantiated);
         }
@@ -4566,8 +4572,8 @@ impl TypeTable {
             return answer;
         }
         let swap = IndexMap::from_iter([(link, receiver)]);
-        let names_link = (trait_args.into_iter().flatten())
-            .any(|&arg| self.replace_subterms(arg, &swap) != arg);
+        let names_link =
+            (trait_args.into_iter().flatten()).any(|&arg| self.replace_subterms(arg, &swap) != arg);
         if names_link {
             return answer;
         }
@@ -4666,7 +4672,12 @@ impl TypeTable {
                 assoc_name,
             })
             .or_default()
-            .insert(trait_ref.args, None, type_param_id, impl_def, None);
+            .insert(AssocAnswer {
+                written: trait_ref.args,
+                answer: type_param_id,
+                impl_def,
+                ..AssocAnswer::default()
+            });
     }
 
     /// Register what a blanket over a reference to `param` binds `assoc_name`
@@ -8735,21 +8746,7 @@ struct AssocAnswer {
 }
 
 impl AssocAnswers {
-    fn insert(
-        &mut self,
-        written: Vec<TypeId>,
-        filled: Option<Vec<TypeId>>,
-        answer: TypeId,
-        impl_def: Option<DefId>,
-        inherited: Option<(TypeId, TypeId)>,
-    ) {
-        let entry = AssocAnswer {
-            written,
-            filled,
-            answer,
-            impl_def,
-            inherited,
-        };
+    fn insert(&mut self, entry: AssocAnswer) {
         match self.0.iter_mut().find(|slot| slot.written == entry.written) {
             Some(slot) => *slot = entry,
             None => self.0.push(entry),
