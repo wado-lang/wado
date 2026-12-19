@@ -10,8 +10,6 @@ use { Checkpoint, Expected, HeaderEntry, LoadError, METADATA_KEY, header_of } fr
 use { element_count } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
 
-/// The initializer `vi`, whose axes stage 0 gave as `shape`, as a checkpoint
-/// must hold it.
 /// The name after the last `/` of `path`, which an index names a shard by. A
 /// generator's input may be spelled as a URL, which a `core:fs` `Path` refuses.
 internal fn file_name_of(path: &String) -> String {
@@ -21,6 +19,8 @@ internal fn file_name_of(path: &String) -> String {
     };
 }
 
+/// The initializer `vi`, whose axes stage 0 gave as `shape`, as a checkpoint
+/// must hold it.
 pub fn expected(vi: &ValueInfo, shape: &Shape) -> Expected {
     let element = kind_of_dtype(&vi.dtype).unwrap();
     // ONNX states an initializer's extents as integers, and both readers hold to it.
