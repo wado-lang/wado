@@ -14,7 +14,9 @@ use crate::wir_visitor::WirMutVisitor;
 
 use super::liveness::dead_stores;
 use super::nullability::Nullability;
-use super::util::{count_local_gets, is_root_observable, is_side_effect_free, may_trap_in, own_traps};
+use super::util::{
+    count_local_gets, is_root_observable, is_side_effect_free, may_trap_in, own_traps,
+};
 
 pub(super) fn elide_dead_stores(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {

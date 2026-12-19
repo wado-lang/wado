@@ -325,7 +325,9 @@ and constant aggregates
 
 A repeated field read takes the value an earlier point already holds: a local
 bound to it, the value last stored to the field, or the first read, bound to a
-local. A value is not kept live across a call on a cold path.
+local. A repeated read of an array element takes a local bound to an earlier
+read of the same element, where nothing between may write an array element. A
+value is not kept live across a call on a cold path.
 
 #### `overwritten_stores`
 

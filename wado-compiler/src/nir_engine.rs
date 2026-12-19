@@ -841,6 +841,12 @@ impl<'a> Engine<'a> {
         self.call_writes = call_writes;
     }
 
+    /// What the call `e` may write behind a reference, `None` where it may
+    /// write any object.
+    pub fn call_writes(&self, e: ExprId) -> Option<&ObjectTypes> {
+        self.call_writes.get(&e)
+    }
+
     /// Record the function's alias sets so a scoped walk invalidates field
     /// forwarding at the right granularity. Without it the walk treats every
     /// receiver as non-aliased — sound only when the function has no reference

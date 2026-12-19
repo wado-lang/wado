@@ -896,7 +896,8 @@ impl WriteBack<'_> {
                 false,
                 LetStorage::Taken,
             );
-            let store_back = TirStmt::new(TirStmtKind::Expr(assign(place, moved.read(), span)), span);
+            let store_back =
+                TirStmt::new(TirStmtKind::Expr(assign(place, moved.read(), span)), span);
             // Nothing but the temp reaches a lent local, so its store needs no
             // witness.
             if lent_local {

@@ -4,6 +4,11 @@
 //! pins ahead of its statement. A scratch walk says which expressions see one
 //! value; the structured tree says which holder dominates the read.
 //!
+//! A repeated array element read takes the `let` bound to an earlier read of
+//! the same array at the same index, where nothing between may write an array
+//! element. The read may trap, so a first read is never pinned ahead of its
+//! statement.
+//!
 //! A value is not kept live across a call in a cold region: the register it
 //! takes is saved on every entry to the function, which the rare call does not
 //! repay. See `.claude/skills/wado-performance/trade-offs.md`.
@@ -12,13 +17,14 @@ use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::needs_value_copy;
-use crate::nir::FuncParts;
+use crate::nir::NirUnaryOp;
+use crate::nir::{FuncId, FuncParts};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool};
 use crate::rarity::Rarity;
-use crate::tir::TypeId;
+use crate::tir::{ArrayElementAccess, ResolvedType, TypeId};
 
 use super::arena_query::{MarkerBuiltins, RareRuns, local_available_at, stmt_diverges};
 use super::extract::is_place_read;
@@ -39,6 +45,7 @@ pub fn reuse_loads(
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
     let markers = MarkerBuiltins::of(project);
+    let element_reads = element_reads(project);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::LoadReuse, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
@@ -60,14 +67,32 @@ pub fn reuse_loads(
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         engine.seed_params();
         engine.set_call_writes(call_writes);
-        reuse_in(engine, address_taken, markers, &cold)
+        reuse_in(engine, address_taken, markers, &element_reads, &cold)
     })
+}
+
+/// The builtins that read an array element out as a value, which a second
+/// call on the same array and index reads again unless an element was written
+/// in between.
+fn element_reads(project: &NirPackage) -> IndexSet<FuncId> {
+    project
+        .functions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| {
+            let declaration = project.builtin_declarations.get(&*f.borrow())?;
+            let (array, access) = declaration.element_access?;
+            (access == ArrayElementAccess::Read && declaration.reads_out_of(array))
+                .then(|| FuncId::new(i))
+        })
+        .collect()
 }
 
 fn reuse_in(
     mut engine: Engine,
     mut unsafe_locals: IndexSet<u32>,
     markers: MarkerBuiltins,
+    element_reads: &IndexSet<FuncId>,
     cold: &IndexSet<ExprId>,
 ) -> bool {
     let mut scratch = engine.body.values.clone();
@@ -86,11 +111,14 @@ fn reuse_in(
         stored: &walk.stored,
         one_version: &one_version,
         markers,
+        element_reads,
         cold,
         cold_calls: 0,
+        element_writes: 0,
         pending: IndexMap::default(),
         at: None,
         avail: Avail::default(),
+        elements: Avail::default(),
         holders: Vec::new(),
         uses: Vec::new(),
     };
@@ -121,13 +149,25 @@ enum Holder {
     },
 }
 
-/// The values held at the current point of the scan: one stack per value, and
+/// The values held at the current point of the scan: one stack per key, and
 /// the order they were pushed in so a block's exit pops what it pushed.
-#[derive(Default)]
-struct Avail {
-    order: Vec<ValueId>,
-    by_value: IndexMap<ValueId, Vec<Held>>,
+struct Avail<K> {
+    order: Vec<K>,
+    by_value: IndexMap<K, Vec<Held>>,
 }
+
+impl<K> Default for Avail<K> {
+    fn default() -> Self {
+        Self {
+            order: Vec::new(),
+            by_value: IndexMap::default(),
+        }
+    }
+}
+
+/// An element read: the builtin, the values of its arguments, and the element
+/// writes the scan had passed.
+type ElementKey = (FuncId, Vec<ValueId>, u32);
 
 #[derive(Clone, Copy)]
 struct Held {
@@ -137,14 +177,14 @@ struct Held {
     cold_calls: u32,
 }
 
-impl Avail {
-    fn push(&mut self, value: ValueId, held: Held) {
-        self.order.push(value);
+impl<K: Clone + Eq + std::hash::Hash> Avail<K> {
+    fn push(&mut self, value: K, held: Held) {
+        self.order.push(value.clone());
         self.by_value.entry(value).or_default().push(held);
     }
 
-    fn top(&self, value: ValueId) -> Option<Held> {
-        self.by_value.get(&value)?.last().copied()
+    fn top(&self, value: &K) -> Option<Held> {
+        self.by_value.get(value)?.last().copied()
     }
 
     fn truncate(&mut self, len: usize) {
@@ -166,7 +206,11 @@ struct Scan<'a, 'e> {
     stored: &'a IndexMap<ExprId, ValueId>,
     one_version: &'a IndexSet<u32>,
     markers: MarkerBuiltins,
+    element_reads: &'a IndexSet<FuncId>,
     cold: &'a IndexSet<ExprId>,
+    /// The nodes passed that may write an array element. A loop counts its
+    /// own on entry, as for `cold_calls`.
+    element_writes: u32,
     /// The cold calls the scan has passed, in evaluation order. A loop counts
     /// its own on entry, since a later iteration runs them before an earlier
     /// read's next one.
@@ -176,7 +220,8 @@ struct Scan<'a, 'e> {
     /// The statement being scanned, in its block, and the cold calls passed
     /// before it began.
     at: Option<(BlockId, StmtId, u32)>,
-    avail: Avail,
+    avail: Avail<ValueId>,
+    elements: Avail<ElementKey>,
     holders: Vec<Holder>,
     /// Each read and the holder it takes its value from.
     uses: Vec<(ExprId, usize)>,
@@ -189,12 +234,14 @@ impl Scan<'_, '_> {
 
     fn block(&mut self, block: BlockId) {
         let mark = self.avail.order.len();
+        let element_mark = self.elements.order.len();
         let entry_cold_calls = self.cold_calls;
         let stmts = self.body().blocks[block].stmts.clone();
         for &stmt in &stmts {
             self.stmt(block, stmt);
         }
         self.avail.truncate(mark);
+        self.elements.truncate(element_mark);
         // A block that diverges carries its cold calls only where it lands. A
         // return or a trap lands nowhere, and a loop counted on entry those a
         // `continue` or a plain `break` carries; a labeled block counts those
@@ -217,7 +264,10 @@ impl Scan<'_, '_> {
     fn stmt(&mut self, block: BlockId, stmt: StmtId) {
         let outer = self.at.replace((block, stmt, self.cold_calls));
         if let StmtKind::Loop { body } = self.body().stmts[stmt].kind {
-            self.cold_calls += self.cold_calls_under(NodeRef::Block(body));
+            if !self.cold.is_empty() {
+                self.cold_calls += self.count_under(NodeRef::Block(body), Self::is_cold_call);
+            }
+            self.element_writes += self.count_under(NodeRef::Block(body), Self::may_write_element);
         }
         self.children(NodeRef::Stmt(stmt));
         if let StmtKind::LabeledBlock { label, .. } = &self.body().stmts[stmt].kind {
@@ -252,11 +302,23 @@ impl Scan<'_, '_> {
         if self.is_cold_call(e) {
             self.cold_calls += 1;
         }
+        if self.may_write_element(e) {
+            self.element_writes += 1;
+        }
+        let type_id = self.body().exprs[e].type_id;
+        if let Some(key) = self.element_key(e) {
+            if let Some(held) = self.elements.top(&key)
+                && held.type_id == type_id
+                && held.cold_calls == self.cold_calls
+            {
+                self.uses.push((e, held.holder));
+            }
+            return;
+        }
         let Some(value) = self.reusable_read(e) else {
             return;
         };
-        let type_id = self.body().exprs[e].type_id;
-        if let Some(held) = self.avail.top(value)
+        if let Some(held) = self.avail.top(&value)
             && held.type_id == type_id
             && held.cold_calls == self.cold_calls
             && (!self.copied(type_id)
@@ -292,7 +354,12 @@ impl Scan<'_, '_> {
                 type_id,
                 ..
             } if self.one_version.contains(&local_index) => {
-                if let Some(v) = self.nonconstant_value(value) {
+                if let Some(key) = self.element_key(value) {
+                    if !self.copied(type_id) {
+                        let held = self.held(type_id, self.cold_calls, Holder::Local(local_index));
+                        self.elements.push(key, held);
+                    }
+                } else if let Some(v) = self.nonconstant_value(value) {
                     let holder = if self.body().interior_binding(stmt).is_some() {
                         Holder::Alias(local_index)
                     } else {
@@ -350,15 +417,72 @@ impl Scan<'_, '_> {
     }
 
     fn hold(&mut self, value: ValueId, type_id: TypeId, cold_calls: u32, holder: Holder) {
+        let held = self.held(type_id, cold_calls, holder);
+        self.avail.push(value, held);
+    }
+
+    fn held(&mut self, type_id: TypeId, cold_calls: u32, holder: Holder) -> Held {
         self.holders.push(holder);
-        self.avail.push(
-            value,
-            Held {
-                holder: self.holders.len() - 1,
-                type_id,
-                cold_calls,
+        Held {
+            holder: self.holders.len() - 1,
+            type_id,
+            cold_calls,
+        }
+    }
+
+    /// The key of `e` where it reads an array element out as a value. A
+    /// second read under the same key sees no write the first did not, so it
+    /// reads the same element and the same value.
+    fn element_key(&self, e: ExprId) -> Option<ElementKey> {
+        let ExprKind::Call { func_id, args, .. } = &self.body().exprs[e].kind else {
+            return None;
+        };
+        if !self.element_reads.contains(func_id) {
+            return None;
+        }
+        // A reference to a local is taken anew at each call; what it names is
+        // the local's value.
+        let referent = |op: Operand| match op {
+            Operand::Expr(a) => match self.body().exprs[a].kind {
+                ExprKind::Unary {
+                    op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+                    expr,
+                } => expr,
+                _ => op,
             },
-        );
+            Operand::Value(_) => op,
+        };
+        let values = args
+            .iter()
+            .map(|arg| match referent(arg.expr) {
+                Operand::Value(v) => Some(v),
+                Operand::Expr(a) => self.values.get(&a).copied(),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((*func_id, values, self.element_writes))
+    }
+
+    /// Whether `e` may write an array element: a call that may write an array,
+    /// or an assignment to anything but a local or a field.
+    fn may_write_element(&self, e: ExprId) -> bool {
+        match &self.body().exprs[e].kind {
+            ExprKind::Call { .. } | ExprKind::IndirectCall { .. } | ExprKind::CmRawCall { .. } => {
+                self.engine.call_writes(e).is_none_or(|written| {
+                    written.is_any()
+                        || written.keys().any(|key| {
+                            matches!(
+                                self.engine.type_table().get(key),
+                                ResolvedType::BuiltinArray(_)
+                            )
+                        })
+                })
+            }
+            ExprKind::Assign { target, .. } => {
+                !matches!(self.body().exprs[*target].kind, ExprKind::Local { .. })
+                    && self.body().field_chain_root(*target).is_none()
+            }
+            _ => false,
+        }
     }
 
     fn nonconstant_value(&self, e: ExprId) -> Option<ValueId> {
@@ -441,14 +565,12 @@ impl Scan<'_, '_> {
             }
     }
 
-    fn cold_calls_under(&self, node: NodeRef) -> u32 {
-        if self.cold.is_empty() {
-            return 0;
-        }
+    /// How many expressions under `node` `counts`.
+    fn count_under(&self, node: NodeRef, counts: fn(&Self, ExprId) -> bool) -> u32 {
         let mut n = 0;
         self.body().for_each_node_under(node, |c| {
             if let NodeRef::Expr(e) = c
-                && self.is_cold_call(e)
+                && counts(self, e)
             {
                 n += 1;
             }

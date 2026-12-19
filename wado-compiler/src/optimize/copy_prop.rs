@@ -487,7 +487,9 @@ fn analyze_block(body: &Body, block: BlockId, result: &mut AnalysisResult, ctx: 
                                 muts.iter().filter(|&&i| i > k).all(|&i| {
                                     last_read.is_some_and(|u| match i.cmp(&u) {
                                         Ordering::Greater => replaces_local(body, stmts[i], src),
-                                        Ordering::Equal => ctx.stores_after_reading(body, stmts[i], src),
+                                        Ordering::Equal => {
+                                            ctx.stores_after_reading(body, stmts[i], src)
+                                        }
                                         Ordering::Less => false,
                                     })
                                 })
