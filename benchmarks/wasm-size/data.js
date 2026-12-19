@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797709779759,
+  "lastUpdate": 1797717985261,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96901,6 +96901,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/20ae747b01b06467ecf40960b3827ee0864db0dc"
         },
         "date": 1797709778763,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "603da6ff655d95e426fbaa7c0ab1ab394e14d937",
+          "message": "Merge pull request #3147 from wado-lang/gfx/ecstatic-faraday-431msd\n\nfeat(core:fs)!: a path means what its spelling says",
+          "timestamp": "2026-12-20T06:26:27+09:00",
+          "tree_id": "080f7856a0203b77e901622dfec28385464e9112",
+          "url": "https://github.com/wado-lang/wado/commit/603da6ff655d95e426fbaa7c0ab1ab394e14d937"
+        },
+        "date": 1797717984428,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
