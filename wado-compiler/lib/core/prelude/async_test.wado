@@ -69,6 +69,20 @@ test "a copy a set reported finishes on what the set took" {
     assert chunk.items == [7, 8];
 }
 
+test "a set hands back the data a member carries beside it" {
+    let [reader, writer] = Stream::<u8>::new();
+    let mut set = WaitableSet::<[ReadCopy<u8>, String]>::new();
+    set.insert([reader.start_read(4), "tag"]);
+    let writing = writer.start_write([3]);
+    let [copy, tag] = set.wait().member;
+    let [rx, chunk] = copy.finish();
+    rx.drop();
+    let [tx, _] = writing.finish();
+    tx.drop();
+    assert tag == "tag";
+    assert chunk.items == [3];
+}
+
 test "a copy a set reported drops without a cancel" {
     let [reader, writer] = Stream::<u8>::new();
     let mut set = WaitableSet::<ReadCopy<u8>>::new();
