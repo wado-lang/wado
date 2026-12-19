@@ -1,6 +1,7 @@
 // Under `-f contract-checks`, an `unchecked` call whose check the optimizer
 // removes anyway gets a remark: the marker removes nothing there. A call no
-// guard decides keeps its check, and gets none.
+// guard decides keeps its check, and gets none, also where a `contract` clause
+// holds it and the clause is copied to a call.
 
 use { println, Stdout } from "core:cli";
 
@@ -16,18 +17,24 @@ fn pick(xs: &List<i32>, i: i32) -> i32 {
     return unchecked xs[i];
 }
 
+fn positive_at(xs: &List<i32>, i: i32) -> i32
+    contract unchecked xs[i] > 0
+{
+    return i;
+}
+
 export fn run() with Stdout {
     let xs: List<i32> = builtin::black_box([1, 2, 3]);
-    println(`${sum(&xs)} ${pick(&xs, builtin::black_box(1))}`);
+    println(`${sum(&xs)} ${pick(&xs, builtin::black_box(1))} ${positive_at(&xs, builtin::black_box(2))}`);
 }
 
 __DATA__
 {
     "codegen_flags": ["contract-checks"],
-    "stdout": "6 2\n",
+    "stdout": "6 2 2\n",
     "remarks": {
         "O2": [
-            {"contains": ["remark_unchecked_redundant.wado:10:28 remark: `unchecked` removes no check here"], "count": 1},
+            {"contains": ["remark_unchecked_redundant.wado:11:28 remark: `unchecked` removes no check here"], "count": 1},
             {"contains": ["`unchecked` removes no check here"], "count": 1}
         ]
     }

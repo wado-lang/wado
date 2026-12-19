@@ -814,14 +814,10 @@ impl Expander<'_> {
             unreachable!("built as a block above");
         };
 
-        let outer_site = self.site.replace(site);
-        self.expanding.push(key);
         let mut copied = TirBlock::new(copied, span);
-        self.visit_block(&mut copied);
-        self.expanding.pop();
-        let outermost = outer_site.is_none();
-        self.site = outer_site;
-        if outermost && self.marked.contains(&span) {
+        // Ahead of the calls the clauses make, which their own expansion
+        // spans: a report here is this call's alone.
+        if self.marked.contains(&span) {
             let mut retag = RetagReports {
                 reports: self.reports,
                 span,
@@ -832,6 +828,11 @@ impl Expander<'_> {
                 self.reporting.insert(span);
             }
         }
+        let outer_site = self.site.replace(site);
+        self.expanding.push(key);
+        self.visit_block(&mut copied);
+        self.expanding.pop();
+        self.site = outer_site;
 
         let Some(forward) = &contract.forward else {
             stmts.extend(copied.stmts);
