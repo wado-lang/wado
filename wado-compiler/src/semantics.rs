@@ -32,7 +32,7 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::sem::{Fact, ModuleSemantics};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
-use crate::kiln::import_check::inject_kiln_request_adapter;
+use crate::kiln::request_adapter::inject_kiln_request_adapter;
 use crate::loader::resolve_use_decl_source;
 use crate::logger::Logger;
 use crate::marker::write_out_markers;

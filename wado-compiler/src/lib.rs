@@ -1947,22 +1947,8 @@ fn build_after_load<H: CompilerHost>(
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
 
-    // === Phase 1a: Kiln generator import-refusal ===
-    // Runs before analysis so `wasi:*` imports in a generator package
-    // surface as a clean `KilnGeneratorForbiddenImport` rather than getting
-    // lost inside effect/type errors further downstream.
-    let rejected = kiln::import_check::check_loaded(
-        options.target_world.as_deref(),
-        &load_result.entry_module_source,
-        &load_result.modules,
-        logger,
-    );
-    if rejected > 0 {
-        return Err(Bail);
-    }
-
     // === Phase 1b: Kiln `Request<T>` adapter rewrite ===
-    kiln::import_check::inject_kiln_request_adapter(
+    kiln::request_adapter::inject_kiln_request_adapter(
         options.target_world.as_deref(),
         &load_result.entry_module_source,
         &mut load_result.modules,

@@ -27,7 +27,7 @@ use crate::coverage;
 use crate::defs::DefId;
 use crate::demanded_imports;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::kiln::import_check::KILN_TYPES_INTERFACE;
+use crate::kiln::request_adapter::KILN_TYPES_INTERFACE;
 use crate::loader::WasmAsset;
 use crate::name::EXTERN_IMPORT_MODULE;
 use crate::nir_package::NirPackage;
