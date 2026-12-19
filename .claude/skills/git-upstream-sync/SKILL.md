@@ -14,19 +14,22 @@ merge conflicts: a clean merge still ends with the sanity check.
 
 If the branch is on `origin`, pull it first: CI's `tidy` job may have pushed
 `chore: tidy` onto it. If that pull conflicts, take it through steps 2 and 3,
-then start again here, so `origin/main` is merged too. Then move the submodules
-to the pointers the merge recorded, so the next `git add -A` stages no stale
-checkout that would revert main's bump.
+then start again here, so `origin/main` is merged too. After the pull and after
+the merge, conflicted or not, check the submodules out at the pointers each
+recorded, so the next `git add -A` stages no stale checkout that would revert a
+bump. An update that fails stops the sync.
 
 ```sh
 mise run setup-git   # the merge driver the recorded baselines use
 b=$(git branch --show-current)
 if git ls-remote --exit-code --heads origin "$b" > /dev/null; then
-  git pull --no-rebase origin "$b" || exit 1   # a conflict stops here
+  git pull --no-rebase origin "$b"; pulled=$?
+  git submodule update --init --recommend-shallow || exit 1
+  [ "$pulled" -eq 0 ] || exit 1   # a conflict stops here
 fi
 git fetch origin main
 git -c merge.conflictstyle=zdiff3 merge origin/main
-git submodule update --init --recommend-shallow
+git submodule update --init --recommend-shallow || exit 1
 ```
 
 ### 2. If conflicts exist, commit them as-is

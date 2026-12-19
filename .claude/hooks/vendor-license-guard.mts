@@ -67,8 +67,11 @@ function judge(rel: string, lists: boolean): string | null {
   return null;
 }
 
-/** `git log`'s and `git diff`'s options that print a diff, which is the files' contents. */
-const GIT_PATCH = /^(-p|-u|-U\d*|--patch|--unified(=.*)?|--word-diff(=.*)?|--color-words(=.*)?|--cc|--patch-with-stat|--patch-with-raw)$/;
+/** `git log`'s and `git diff`'s options that print a diff, which is the files'
+ * contents. Short options bundle (`-pR`), so a bundle holding `p`, `u`, `U`,
+ * `W` or `c` is one; a letter in a bundle's value (`-Sprint`) denies a listing
+ * rather than allows a diff. */
+const GIT_PATCH = /^(--patch|--unified(=.*)?|--word-diff(=.*)?|--color-words(=.*)?|--cc|--patch-with-stat|--patch-with-raw|--function-context|-(?!-).*[puUWc].*)$/;
 
 /** `git diff`'s options that print what changed by name, never by content. */
 const GIT_NAMES = /^(--name-only|--name-status|--stat(=.*)?|--numstat|--shortstat|--raw|--summary)$/;
@@ -80,9 +83,12 @@ function onlyLists({ name, args }: Command): boolean {
   const sub = args.findIndex(({ value }, i) => !value.startsWith("-") && args[i - 1]?.value !== "-C" && args[i - 1]?.value !== "-c");
   if (sub < 0) return false;
   const verb = args[sub].value;
-  const options = args.slice(sub + 1).map(({ value }) => value);
-  // Only `log` and `diff` read GIT_PATCH's options as a diff: `git status -u`
-  // and `git ls-files -u` mean something else.
+  // Past `--`, every word is a path, whatever it spells.
+  const words = args.slice(sub + 1).map(({ value }) => value);
+  const end = words.indexOf("--");
+  const options = end < 0 ? words : words.slice(0, end);
+  // Only `log` and `diff` read these options as a diff: `git status -u` and
+  // `git ls-files -u` mean something else.
   const patch = (verb === "log" || verb === "diff") && options.some((value) => GIT_PATCH.test(value));
   if (patch) return false;
   if (verb === "diff") return options.some((value) => GIT_NAMES.test(value));
