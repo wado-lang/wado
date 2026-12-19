@@ -14,7 +14,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::name::FreeFunctionName;
+use crate::name::{FreeFunctionName, global_init_target};
 use crate::nir_package::AmbientStream;
 use crate::prelower_reach::{callees, function_key};
 use crate::tir::{DeclarationLookup, TirExpr, TirExprKind, TirFunction};
@@ -56,8 +56,9 @@ pub(crate) fn check_world_imports<H: CompilerHost>(
                         severity: Severity::Error,
                         code: Code::WorldImport,
                         message: format!(
-                            "this function reaches `{fq}`, which a component of the `{world}` \
-                             world cannot import"
+                            "this {} reaches `{fq}`, which a component of the `{world}` \
+                             world cannot import",
+                            func.kind.noun(),
                         ),
                         span: Some(DiagnosticSpan::from_span(&func.span, Some(&file))),
                     });
@@ -68,8 +69,10 @@ pub(crate) fn check_world_imports<H: CompilerHost>(
     reported.is_empty()
 }
 
-/// A function the author wrote, and the CM interfaces it brings in.
+/// A function or initializer the author wrote, and the CM interfaces it brings
+/// in.
 struct Authored {
+    kind: AuthoredKind,
     module: ModuleSource,
     span: Span,
     brought: IndexSet<String>,
@@ -126,7 +129,8 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
         }
         own.insert(key, imports);
     }
-    let authored_key = |key: &FreeFunctionName| functions.get(key).is_some_and(|f| authored(f));
+    let authored_key =
+        |key: &FreeFunctionName| (functions.get(key)).is_some_and(|f| AuthoredKind::of(f).is_some());
     // What each function the author did not write brings in, through what
     // it calls, up to the first function the author wrote.
     let mut through = own.clone();
@@ -152,13 +156,14 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
         }
     }
     (functions.iter())
-        .filter(|(_, func)| authored(func))
-        .map(|(key, func)| {
+        .filter_map(|(key, func)| Some((key, func, AuthoredKind::of(func)?)))
+        .map(|(key, func, kind)| {
             let reached = (calls.get(key).into_iter().flatten())
                 .filter(|callee| !authored_key(callee))
                 .filter_map(|callee| through.get(callee))
                 .flatten();
             Authored {
+                kind,
                 module: func.module_source.clone(),
                 span: func.span,
                 brought: own[key].iter().chain(reached).cloned().collect(),
@@ -167,10 +172,31 @@ fn brought_by_authored(flat: &FlatPackage) -> Vec<Authored> {
         .collect()
 }
 
-/// Whether the author wrote `func`, in a program module: a declaration, or an
-/// instance of one.
-fn authored(func: &TirFunction) -> bool {
-    func.def_id.is_some() && func.module_source.is_program() && !func.is_template()
+/// What the author wrote that a function holds.
+enum AuthoredKind {
+    /// A declaration, or an instance of one.
+    Function,
+    /// A global's initializer, judged whether or not anything reads it.
+    Initializer,
+}
+
+impl AuthoredKind {
+    fn of(func: &TirFunction) -> Option<Self> {
+        if !func.module_source.is_program() || func.is_template() {
+            return None;
+        }
+        if func.def_id.is_some() {
+            return Some(Self::Function);
+        }
+        global_init_target(&func.name).map(|_| Self::Initializer)
+    }
+
+    fn noun(&self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Initializer => "initializer",
+        }
+    }
 }
 
 /// The CM imports a body calls directly, by identifier.

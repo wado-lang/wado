@@ -1,0 +1,13 @@
+// A global's initializer is judged as written, read or not: one that reaches
+// `core:fuel` is rejected outside the test world.
+use { measure, FuelHost } from "core:fuel";
+
+#[ambient(FuelHost)]
+#[allow(undeclared_effects)]
+global UNREAD: i32 = measure("one", || 1);
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":7:1: analysis error: this initializer reaches `core:fuel/fuel-host@0.1.0`, which a component of the `wasi:cli/command` world cannot import", "compile_error_codes": ["WORLD_IMPORT"]}

@@ -32,7 +32,6 @@ any level removes, so the level costs no diagnostic.
 - A generic body is judged once per instance the program makes of it, so one
   never instantiated is judged only as far as its declared bounds allow.
 - Some errors are found only once the program is optimized: a trait bound the
-  earlier checks let through, a `#[cm]` member no import binds, and those about
-  the imports a component plans (`unportable_import`, an import only the test
-  world links, a Kiln generator's forbidden imports). Code the optimizer
+  earlier checks let through, a `#[cm]` member no import binds, and
+  `unportable_import`, about the imports a component plans. Code the optimizer
   removes escapes them.
