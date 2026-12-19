@@ -606,7 +606,7 @@ impl BodyFacts {
         let literals = self
             .literal_conversions
             .iter()
-            .map(|(id, conversion)| (id, &conversion.call.callee))
+            .filter_map(|(id, conversion)| Some((id, &conversion.call.as_ref()?.callee)))
             .chain(
                 self.sequence_coercions
                     .iter()
@@ -918,11 +918,15 @@ pub(crate) struct LiteralFromCall {
     pub(crate) callee: LiteralCallee,
 }
 
-/// The `From` a scalar literal converts through: at the first link of its
-/// target's newtype chain that has one, the result cast back to the target.
+/// How a scalar literal reaches its target: through the `From` of the first
+/// link of the target's newtype chain that has one, or as itself where that
+/// link is the literal's own type (`call` is `None`), the result cast back to
+/// the target.
 #[derive(Clone)]
 pub(crate) struct LiteralConversion {
-    pub(crate) call: LiteralFromCall,
+    /// The type the literal has without the conversion.
+    pub(crate) literal_type: tir::TypeId,
+    pub(crate) call: Option<LiteralFromCall>,
     pub(crate) newtype_cast_to: Option<tir::TypeId>,
 }
 

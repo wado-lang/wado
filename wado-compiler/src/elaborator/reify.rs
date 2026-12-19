@@ -74,7 +74,7 @@ use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
-    settles_literal_patterns, string_pattern_target,
+    settles_literal_patterns,
 };
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
@@ -387,7 +387,10 @@ fn cast_to_newtype(built: TirExpr, newtype_cast_to: Option<tir::TypeId>, span: S
 
 /// A scalar literal's `value` converted as `conversion` records.
 fn convert_literal(value: TirExpr, conversion: LiteralConversion, span: Span) -> TirExpr {
-    let built = build_literal_from_call(value, &conversion.call, span);
+    let built = match &conversion.call {
+        Some(call) => build_literal_from_call(value, call, span),
+        None => value,
+    };
     cast_to_newtype(built, conversion.newtype_cast_to, span)
 }
 
@@ -2734,7 +2737,7 @@ impl<'a> Reify<'a> {
         }
 
         if let Some(conversion) = self.ann_literal_conversions(expr.id()) {
-            let value = self.reify_unmoved(expr, ctx, Some(conversion.call.from_type));
+            let value = self.reify_unmoved(expr, ctx, Some(conversion.literal_type));
             return convert_literal(value, conversion, expr.span());
         }
         let conversion = self.ann_list_view_conversions(expr.id());
@@ -9813,25 +9816,31 @@ impl<'a> Reify<'a> {
                 let tir_lit = match lit {
                     ast::Literal::String(raw, quote) => {
                         let text = string_value(raw, *quote).unwrap_or_default();
-                        // Converted to the scrutinee's type, the literal is a
-                        // constant its `Eq` tests.
-                        let target =
-                            string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
-                        if let Some(target) = target {
+                        // Converted to the scrutinee's type where annotate
+                        // recorded how, the literal is a constant its `Eq`
+                        // tests.
+                        let literal = || {
                             let string_type = self
                                 .tysys
                                 .type_table
                                 .borrow_mut()
                                 .make_compiler_struct(CompilerItem::String);
-                            let literal =
-                                TirExpr::new(TirExprKind::StringLiteral(text), string_type, *span);
-                            let value = if let Some(facts) = self.ann_from_call_facts(*id) {
-                                self.reify_from_call(target, literal, *span, facts)
-                            } else if let Some(conversion) = self.ann_literal_conversions(*id) {
-                                convert_literal(literal, conversion, *span)
-                            } else {
-                                reinterpret(literal, target, *span)
-                            };
+                            TirExpr::new(
+                                TirExprKind::StringLiteral(text.clone()),
+                                string_type,
+                                *span,
+                            )
+                        };
+                        let converted = if let Some(conversion) = self.ann_literal_conversions(*id)
+                        {
+                            Some(convert_literal(literal(), conversion, *span))
+                        } else if let Some(facts) = self.ann_from_call_facts(*id) {
+                            let target = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+                            Some(self.reify_from_call(target, literal(), *span, facts))
+                        } else {
+                            None
+                        };
+                        if let Some(value) = converted {
                             let constant = TirPattern::ConstantValue {
                                 expr: Box::new(value),
                             };

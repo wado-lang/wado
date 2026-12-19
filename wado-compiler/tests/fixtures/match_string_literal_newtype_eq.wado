@@ -8,6 +8,24 @@ impl Eq for Folded {
     }
 }
 
+// An enum's `Eq` is an instruction rather than a call.
+enum Scheme { Http, Other }
+
+impl From<String> for Scheme {
+    fn from(s: String) -> Scheme {
+        if s == "http" { return Scheme::Http; }
+        return Scheme::Other;
+    }
+}
+
+test "an enum compares the converted literal by instruction" {
+    let s = Scheme::Http;
+    let n = match s { "http" => 1, _ => 0 };
+    let after = [n, 2];
+    assert after[0] == 1;
+    assert !(Scheme::Other matches { "http" });
+}
+
 test {
     let n: Folded = "ABC";
     assert n == "abc";

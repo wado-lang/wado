@@ -1639,16 +1639,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
         }
-        self.resolve_binary_op(
-            scrutinee,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
+        self.dispatch_constant_eq(pattern_id, span, [scrutinee, constant], scrutinee, ctx);
+    }
+
+    /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
+    /// with, and where it is a trait call, reserve the local of `local_type`
+    /// that reify's `compare_constant_by_eq` holds the scrutinee in. An `==`
+    /// compiled to an instruction takes none, there as here.
+    fn dispatch_constant_eq(
+        &mut self,
+        pattern_id: AstId,
+        span: Span,
+        [left, right]: [TypeId; 2],
+        local_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
+        self.resolve_binary_op(left, BinaryOp::Eq, right, span, span, Some(pattern_id));
         if self.sem.types.operator_dispatch.contains_key(&pattern_id) {
-            ctx.add_local(constant_pattern_local_name(), scrutinee, false, None);
+            ctx.add_local(constant_pattern_local_name(), local_type, false, None);
         }
     }
 
@@ -2368,7 +2376,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let (id, _) = util::constant_pattern_site(written);
         let string = self.get_string_struct_type();
-        let (from_string, eq, is_param, over_string) = {
+        let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
                 type_table
@@ -2376,14 +2384,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .with_args(vec![type_table.fq_type_name(string)]),
                 type_table.compiler_trait_fq(CompilerItem::Eq),
                 matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
-                type_table.converts_without_impl(target, string),
             )
         };
         let converts = if is_param {
             self.tysys
                 .type_implements_trait(&self.annotate_ctx, target, &from_string)
         } else {
-            self.record_literal_conversion_at(id, string, target) || over_string
+            self.record_literal_conversion_at(id, string, target)
         };
         if !converts
             || !self
@@ -2400,8 +2407,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if is_param {
             self.resolve_from_call(target, string, &from_string, id);
         }
-        self.resolve_binary_op(target, BinaryOp::Eq, target, span, span, Some(id));
-        ctx.add_local(constant_pattern_local_name(), scrutinee_type, false, None);
+        self.dispatch_constant_eq(id, span, [target, target], scrutinee_type, ctx);
     }
 
     /// Report a literal pattern that names no value of `scrutinee_type`: one

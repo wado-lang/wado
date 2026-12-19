@@ -68,8 +68,8 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_import_with_invocations;
 use crate::name::{
-    NEVER_TYPE_NAME, RefKind, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
-    split_namespace_member,
+    FqTypeName, NEVER_TYPE_NAME, RefKind, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
+    namespace_member_alias, split_namespace_member,
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::{Resolution, Resolutions, head_site};
@@ -1039,10 +1039,12 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         }
     }
 
-    /// Reports each operator impl for `&T` or `&mut T` written outside the
-    /// prelude: the prelude's blanket impls are the only operators a reference
-    /// has, so a pair of references answers as its referents do. The orphan
-    /// rule already refuses one for `Shared<T>`.
+    /// Reports each operator impl written outside the prelude that gives a
+    /// reference an operator: one for `&T` or `&mut T`, since the prelude's
+    /// blanket impls are the only operators a reference has, and one taking a
+    /// reference or a `Shared<T>` as its operand, since a reference or a cell
+    /// paired with a value has none. The orphan rule already refuses one for
+    /// `Shared<T>`.
     fn report_operator_impls_on_references(&self) {
         let Self {
             type_table,
@@ -1059,21 +1061,35 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 .filter_map(|item| table.compiler_items().trait_def(item))
                 .collect()
         };
+        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
         for header in trait_env.impl_headers.values() {
-            if header.module.is_prelude() || header.target.ref_kind().is_none() {
+            if header.module.is_prelude() {
                 continue;
             }
             let Some(trait_) = header.trait_def().filter(|t| operators.contains(t)) else {
                 continue;
             };
-            let _ = logger.error_in(
-                &header.module,
+            let trait_name = resolutions.defs().name(trait_).to_string();
+            let error = if header.target.ref_kind().is_some() {
                 TypeError::OperatorImplOnReference {
-                    trait_name: resolutions.defs().name(trait_).to_string(),
+                    trait_name,
                     target: written_type_source(&header.ty),
                     span: header.span,
-                },
-            );
+                }
+            } else if let Some(written) = header.trait_.as_ref().filter(|written| {
+                written
+                    .arg_ids
+                    .iter()
+                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+            }) {
+                TypeError::OperatorImplWithReferenceOperand {
+                    trait_ref: written_type_source(&written.ty),
+                    span: header.span,
+                }
+            } else {
+                continue;
+            };
+            let _ = logger.error_in(&header.module, error);
         }
     }
 

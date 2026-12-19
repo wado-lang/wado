@@ -43,6 +43,9 @@ pub(super) enum ArgClass {
     IntLit,
     FloatLit,
     StrLit,
+    /// A `char` or `bool` literal: its own type, or a type that converts one
+    /// through `From`.
+    Literal(TypeId),
     /// `b"…"` / `#include_bytes`, which admit `List<u8>` and its newtypes.
     BytesLit,
     NullLit,
@@ -142,7 +145,12 @@ impl ArgClass {
     /// literal defaults to where its call is walked.
     pub(super) fn is_literal(&self) -> bool {
         match self {
-            Self::IntLit | Self::FloatLit | Self::StrLit | Self::BytesLit | Self::NullLit => true,
+            Self::IntLit
+            | Self::FloatLit
+            | Self::StrLit
+            | Self::Literal(_)
+            | Self::BytesLit
+            | Self::NullLit => true,
             Self::Exact(_) | Self::Head(_) | Self::Opaque(_) => false,
         }
     }
@@ -547,9 +555,37 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.fq_base_type_name(param) == *head
                     || tt.fq_base_type_name(tt.representation_head(param)) == *head
             }
-            ArgClass::IntLit => is_primitive_literal_target(&tt, param) || tt.is_wide_int(param),
-            ArgClass::FloatLit => tt.is_float(param) || tt.is_half(param),
-            ArgClass::StrLit => tt.is_string(tt.representation_head(param)),
+            ArgClass::IntLit => {
+                if is_primitive_literal_target(&tt, param) || tt.is_wide_int(param) {
+                    return true;
+                }
+                drop(tt);
+                // `b'A'` is an integer literal whose own type is `u8`.
+                self.literal_converts_to(TypeTable::I32, param)
+                    || self.literal_converts_to(TypeTable::U8, param)
+            }
+            ArgClass::FloatLit => {
+                if tt.is_float(param) || tt.is_half(param) {
+                    return true;
+                }
+                drop(tt);
+                self.literal_converts_to(TypeTable::F64, param)
+            }
+            ArgClass::StrLit => {
+                if tt.is_string(tt.representation_head(param)) {
+                    return true;
+                }
+                drop(tt);
+                let string = self.get_string_struct_type();
+                self.literal_converts_to(string, param)
+            }
+            ArgClass::Literal(t) => {
+                if param_takes(&tt, param, *t) {
+                    return true;
+                }
+                drop(tt);
+                self.literal_converts_to(*t, param)
+            }
             ArgClass::BytesLit => {
                 tt.is_byte_list_representation(param) || tt.is_list_of_open_element(param)
             }
@@ -670,8 +706,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ast::Literal::LocationFile
             | ast::Literal::LocationFunction
             | ast::Literal::DataSection => ArgClass::StrLit,
-            ast::Literal::Char(_) => ArgClass::Exact(TypeTable::CHAR),
-            ast::Literal::Bool(_) => ArgClass::Exact(TypeTable::BOOL),
+            ast::Literal::Char(_) => ArgClass::Literal(TypeTable::CHAR),
+            ast::Literal::Bool(_) => ArgClass::Literal(TypeTable::BOOL),
             ast::Literal::Unit => ArgClass::Exact(TypeTable::UNIT),
             ast::Literal::Null => ArgClass::NullLit,
             ast::Literal::Bytes(..) | ast::Literal::IncludeBytes(_) => ArgClass::BytesLit,
@@ -853,8 +889,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None => open,
                 }
             }
+            // Neither `char` nor `bool` has a unary operator that keeps a
+            // literal a literal.
             ArgClass::Head(_)
             | ArgClass::StrLit
+            | ArgClass::Literal(_)
             | ArgClass::BytesLit
             | ArgClass::NullLit
             | ArgClass::Opaque(_) => open,
@@ -902,6 +941,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ArgClass::IntLit | ArgClass::FloatLit | ArgClass::Exact(_) => class,
             ArgClass::Head(_)
             | ArgClass::StrLit
+            | ArgClass::Literal(_)
             | ArgClass::BytesLit
             | ArgClass::NullLit
             | ArgClass::Opaque(_) => open,
@@ -1175,7 +1215,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: KeyedAccess,
     ) -> (Option<TypeId>, Option<Vec<KeyCandidate>>) {
         let default = match key {
-            ArgClass::Exact(t) => return (Some(*t), None),
+            ArgClass::Exact(t) | ArgClass::Literal(t) => return (Some(*t), None),
             ArgClass::IntLit => TypeTable::I32,
             ArgClass::FloatLit => TypeTable::F64,
             ArgClass::StrLit => return (Some(self.get_string_struct_type()), None),
@@ -1519,6 +1559,10 @@ impl TypeSystem {
             ArgClass::StrLit => {
                 "is a string literal, which admits `String` and its newtypes".to_string()
             }
+            ArgClass::Literal(t) => format!(
+                "is a `{}` literal, which admits its own type and a type converting it",
+                tt.name(*t)
+            ),
             ArgClass::BytesLit => {
                 "is a byte-string literal, which admits `List<u8>` and its newtypes".to_string()
             }

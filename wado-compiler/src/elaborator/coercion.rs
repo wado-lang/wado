@@ -1745,9 +1745,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && self.record_literal_conversion_at(element.id(), found_type, slot_type)
     }
 
-    /// Record at `id` the `From` a literal of `found_type` converts through to
-    /// reach `slot_type`: at the first link of its newtype chain that has one,
-    /// the result cast back. `true` once one is recorded.
+    /// Whether a link of `target`'s newtype chain has `From<literal_type>`:
+    /// what [`Self::record_literal_conversion_at`] converts a literal through,
+    /// asked before any impl is chosen. A type parameter answers by its
+    /// bounds, so this admits at least what the recording converts.
+    pub(super) fn literal_converts_to(&self, literal_type: TypeId, target: TypeId) -> bool {
+        let from = {
+            let tt = self.tysys.type_table.borrow();
+            tt.compiler_trait_fq(CompilerItem::From)
+                .with_args(vec![tt.fq_type_name(literal_type)])
+        };
+        let mut link = Some(target);
+        while let Some(current) = link {
+            if self
+                .tysys
+                .type_implements_trait(&self.annotate_ctx, current, &from)
+            {
+                return true;
+            }
+            link = self.tysys.type_table.borrow().get_newtype_base(current);
+        }
+        false
+    }
+
+    /// Record at `id` how a literal of `found_type` reaches `slot_type`: at
+    /// the first link of its newtype chain that is `found_type` itself, or
+    /// else has a `From<found_type>`, the result cast back. `true` once one is
+    /// recorded.
     pub(super) fn record_literal_conversion_at(
         &mut self,
         id: AstId,
@@ -1758,6 +1782,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return false;
         };
         let found = self.first_link_taking(slot_type, |elaborator, link| {
+            if link == found_type {
+                return Some(None);
+            }
             if !elaborator.tysys.is_literal_target(link) {
                 return None;
             }
@@ -1765,23 +1792,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .find_arithmetic_trait_impls(link, from_def, "from", None)
                 .into_iter()
                 .find(|info| info.rhs_type == Some(found_type))
+                .map(Some)
         });
         let Some((info, link)) = found else {
             return false;
         };
-        let call = self.literal_from_call(
-            &FromArrayInfo {
-                impl_def: Some(info.impl_def),
-                element_type: found_type,
-                array_type: found_type,
-                impl_module_source: info.impl_module_source.clone(),
-                trait_name: info.trait_name,
-            },
-            link,
-        );
+        let call = info.map(|info| {
+            self.literal_from_call(
+                &FromArrayInfo {
+                    impl_def: Some(info.impl_def),
+                    element_type: found_type,
+                    array_type: found_type,
+                    impl_module_source: info.impl_module_source.clone(),
+                    trait_name: info.trait_name,
+                },
+                link,
+            )
+        });
         self.sem.types.literal_conversions.insert(
             id,
             LiteralConversion {
+                literal_type: found_type,
                 call,
                 newtype_cast_to: (link != slot_type).then_some(slot_type),
             },

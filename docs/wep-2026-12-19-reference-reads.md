@@ -74,7 +74,9 @@ The prelude's blanket impls are the only operator impls a reference type has.
 An impl of an operator trait for `&T`, `&mut T` or `Shared<T>` written anywhere
 else is an error, since it would give a reference an operator its referent does
 not answer. `impl Add<Tag> for &Item` is one; the impl goes on `Item`, and the
-caller writes `*r + tag`.
+caller writes `*r + tag`. An operator impl taking one of them as its operand,
+such as `impl Add<&Item> for Item`, is an error too, since it pairs a reference
+with a value.
 
 An ordered collection keyed by a reference reads its keys through the
 reference. Nothing stops a write to a key the collection holds, and such a write

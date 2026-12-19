@@ -1025,7 +1025,8 @@ they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T`,
 `&mut T` and `Shared<T>` these operators, and they are the only operator impls a
 reference type has: an operator impl for one written anywhere else is an error.
 A reference paired with a value has no operator, so `r + 1` for `r: &i32` is
-written `*r + 1`.
+written `*r + 1`, and an operator impl taking a reference or a `Shared<T>` as
+its operand (`impl Add<&Item> for Item`) is an error.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it

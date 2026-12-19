@@ -745,7 +745,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .types
             .literal_conversions
             .get(&ast_id)
-            .map_or(type_id, |conversion| conversion.call.from_type);
+            .map_or(type_id, |conversion| conversion.literal_type);
         self.record_expression_type(ast_id, own_type);
         if matches!(
             expr,
