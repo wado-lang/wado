@@ -937,6 +937,21 @@ impl Body {
         self.local_read(*inner)
     }
 
+    /// The local a chain of field reads over it (`x.f.g`), or `x` itself,
+    /// starts from.
+    pub fn field_chain_root(&self, mut e: ExprId) -> Option<u32> {
+        loop {
+            match self.exprs[e].kind {
+                ExprKind::FieldAccess {
+                    expr: Operand::Expr(inner),
+                    ..
+                } => e = inner,
+                ExprKind::Local { index, .. } => return Some(index),
+                _ => return None,
+            }
+        }
+    }
+
     /// The storage a `&` reference names, where that is storage a `&` alone
     /// reaches: a literal, or a global. `&G.repr` answers the `G` as much as
     /// `&G` does. Whether *that* global holds one value is the caller's

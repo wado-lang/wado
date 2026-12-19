@@ -284,7 +284,7 @@ impl Scan<'_, '_> {
                 if let Some(v) = self.nonconstant_value(value) {
                     let aliases = skip_value_copy
                         && matches!(self.body().exprs[value].kind, ExprKind::FieldAccess { .. })
-                        && chain_root(self.body(), value).is_some();
+                        && self.body().field_chain_root(value).is_some();
                     let holder = if aliases {
                         Holder::Alias(local_index)
                     } else {
@@ -301,7 +301,7 @@ impl Scan<'_, '_> {
                 else {
                     return;
                 };
-                let Some(root) = chain_root(self.body(), target) else {
+                let Some(root) = self.body().field_chain_root(target) else {
                     return;
                 };
                 let Some(&v) = self.stored.get(&e) else {
@@ -367,7 +367,7 @@ impl Scan<'_, '_> {
     fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
         let body = self.body();
         if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
-            || chain_root(body, e).is_none()
+            || body.field_chain_root(e).is_none()
         {
             return None;
         }
@@ -390,7 +390,10 @@ impl Scan<'_, '_> {
     /// `stmt`: its root holds one value there, and no write earlier in `stmt`
     /// reached any field the chain loads.
     fn pinnable(&self, e: ExprId, value: ValueId, stmt: StmtId) -> bool {
-        let root = chain_root(self.body(), e).expect("a reusable read has a root");
+        let root = self
+            .body()
+            .field_chain_root(e)
+            .expect("a reusable read has a root");
         let Some(&mark) = self.entry_version.get(&stmt) else {
             return false;
         };
@@ -436,20 +439,6 @@ impl Scan<'_, '_> {
             }
         });
         n
-    }
-}
-
-/// The local a chain of field reads over it starts from.
-fn chain_root(body: &Body, mut e: ExprId) -> Option<u32> {
-    loop {
-        match body.exprs[e].kind {
-            ExprKind::FieldAccess {
-                expr: Operand::Expr(inner),
-                ..
-            } => e = inner,
-            ExprKind::Local { index, .. } => return Some(index),
-            _ => return None,
-        }
     }
 }
 

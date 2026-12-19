@@ -131,15 +131,6 @@ fn unwrap_copy_value(body: &Body, expr: ExprId, copy_value_id: Option<FuncId>) -
     expr
 }
 
-/// Root local of a pure `FieldAccess` chain (`local.f.g`), else `None`.
-fn field_chain_root(body: &Body, e: ExprId) -> Option<u32> {
-    match &body.exprs[e].kind {
-        ExprKind::Local { index, .. } => Some(*index),
-        ExprKind::FieldAccess { expr: inner, .. } => field_chain_root(body, inner.as_expr()?),
-        _ => None,
-    }
-}
-
 fn analyze_copy_binding(
     body: &Body,
     stmt: StmtId,
@@ -217,7 +208,7 @@ fn analyze_copy_binding(
                     }
                 }
             } else {
-                let root_local = field_chain_root(body, ie)?;
+                let root_local = body.field_chain_root(ie)?;
                 CopySource::RefProjection {
                     root_local,
                     op,

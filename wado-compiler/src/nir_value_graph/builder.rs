@@ -2623,17 +2623,6 @@ fn is_builtin_pure_call(pure_builtin_callees: &IndexSet<FuncId>, func_id: FuncId
     pure_builtin_callees.contains(&func_id)
 }
 
-/// Walk down a `local.f.g.…` field chain to its rooted local index, or `None`
-/// if rooted at a non-`Local` (e.g. `(*p).f`).
-fn root_local_of(body: &Body, op: Operand) -> Option<u32> {
-    let e = op.as_expr()?;
-    match &body.exprs[e].kind {
-        ExprKind::Local { index, .. } => Some(*index),
-        ExprKind::FieldAccess { expr: inner, .. } => root_local_of(body, *inner),
-        _ => None,
-    }
-}
-
 fn collect_loop_heap_effects(
     body: &Body,
     facts: &CallFacts<'_>,
@@ -2705,7 +2694,7 @@ fn record_loop_heap_write(
                     eff.written_fields
                         .insert((*index, body.exprs[re].type_id, *field_index));
                 }
-                _ => match root_local_of(body, *receiver) {
+                _ => match receiver.as_expr().and_then(|re| body.field_chain_root(re)) {
                     Some(root) => {
                         eff.mut_referenced.insert(root);
                     }

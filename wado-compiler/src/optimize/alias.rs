@@ -14,6 +14,7 @@ use cranelift_entity::SecondaryMap;
 
 use crate::compiler_item::CompilerItem;
 use crate::graph::DisjointSets;
+use crate::lower::plan::value_copy::needs_value_copy;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FuncId, NirLocal, NirUnaryOp, StructFieldTypes};
 use crate::nir_arena::{
@@ -1257,11 +1258,26 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
         NodeRef::Stmt(s) => match &body.stmts[s].kind {
             // `let dst = src` (Local→Local copy) → both share storage.
             StmtKind::Let {
-                local_index, value, ..
+                local_index,
+                value,
+                skip_value_copy,
+                type_id,
+                ..
             } => {
-                if let Some(src) = value.and_then(Operand::as_expr).and_then(shared_local) {
+                let value = value.and_then(Operand::as_expr);
+                if let Some(src) = value.and_then(shared_local) {
                     out.insert(*local_index);
                     out.insert(src);
+                }
+                // A binding that skips the copy names the object its place
+                // holds, so a write through it is a write to that place.
+                if *skip_value_copy
+                    && needs_value_copy(*type_id, type_table)
+                    && let Some(place) = value
+                    && let Some(root) = body.field_chain_root(place)
+                {
+                    out.insert(*local_index);
+                    out.insert(root);
                 }
             }
             // `dst = src` (Assign Local→Local) — same aliasing.
