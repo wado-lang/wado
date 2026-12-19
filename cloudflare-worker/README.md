@@ -8,9 +8,8 @@ component's `handle`.
 
 ```sh
 mise run jco-deps          # once, for the transpiler
-npm install
 ./build.sh                 # defaults to ../example/http_bin.wado
-npx wrangler dev
+mise run cloudflare-dev    # npm install on first use, then wrangler dev
 ```
 
 ```sh
