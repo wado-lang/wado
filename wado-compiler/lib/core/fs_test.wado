@@ -217,6 +217,24 @@ test "an absolute path is not rebuilt under the preopen" {
     assert fs::read_dir("rooted").is_err();
 }
 
+test "every call refuses a path that leaves the preopen by its spelling" {
+    let out = "../outside";
+    let refused = |e: FsError| e.kind matches { Io(_::NotPermitted) } && e.path == out;
+    assert refused(fs::read(out).unwrap_err());
+    assert refused(fs::read_linear(out).unwrap_err());
+    assert refused(fs::read_linear_ranges(&[FileRange { path: out, start: 0, len: 0 }]).unwrap_err());
+    assert refused(fs::read_to_string(out).unwrap_err());
+    assert refused(fs::read_dir(out).unwrap_err());
+    assert refused(fs::walk_dir(out).unwrap_err());
+    assert refused(fs::metadata(out).unwrap_err());
+    assert refused(fs::write(out, &"").unwrap_err());
+    assert refused(fs::write_in_place(out, &"").unwrap_err());
+    assert refused(fs::create_dir(out).unwrap_err());
+    assert refused(fs::remove_file(out).unwrap_err());
+    assert refused(fs::rename(out, "kept").unwrap_err());
+    assert refused(fs::rename("kept", out).unwrap_err());
+}
+
 test "a file occupying the path is not the directory it names" {
     let dir = scratch("occupied");
     let path = `${dir}/raw.bin`;

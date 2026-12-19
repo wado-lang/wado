@@ -388,7 +388,8 @@ pub fn remove_dir_all<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preope
         },
     };
     for let entry of entries {
-        let child = path.entry(&entry.name)?;
+        // Below a path that is not the preopen, no name reads as a drive.
+        let child = path.below(&entry.name);
         if entry.type matches { _::Directory } {
             remove_dir_all(&child)?;
         } else {
@@ -513,15 +514,12 @@ impl Path {
         return Path { text: `${self.text}/${name}` };
     }
 
-    /// This path with the entry a listing names `name` below it. A name the
-    /// spelling cannot keep as one name, such as `C:x` at the preopen, which
-    /// reads as a drive, is `Io(NotPermitted)`.
+    /// This path with the entry a listing names `name` below it. A listing
+    /// holds neither `.` nor `..`, which `read-directory` omits, so the one
+    /// name the spelling cannot keep is one reading as a drive at the preopen,
+    /// such as `C:x`: `Io(NotPermitted)`.
     fn entry(&self, name: &String) -> Result<Path, FsError> {
-        let found = self.below(name);
-        if Path::parse(&found)? != found {
-            return Result::Err(failure(&found, ErrorCode::NotPermitted));
-        }
-        return Result::Ok(found);
+        return Path::parse(&self.below(name));
     }
 }
 
