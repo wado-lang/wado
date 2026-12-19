@@ -273,11 +273,7 @@ impl BoundSelf {
     pub(super) fn at(self, bounded: TypeId) -> Option<SelfBinding> {
         match self {
             Self::Frame(binding) => binding,
-            Self::Bounded { writer } => Some(SelfBinding {
-                type_id: bounded,
-                declaring_trait: Some(writer),
-                trait_args: None,
-            }),
+            Self::Bounded { writer } => Some(SelfBinding::of_static(bounded, Some(writer))),
         }
     }
 }
@@ -1297,11 +1293,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// declaration projects `Self::Assoc` off its receiver, under the trait the
     /// frame implements.
     pub(super) fn self_binding_on(&self, type_id: TypeId) -> SelfBinding {
-        SelfBinding {
-            type_id,
-            declaring_trait: self.annotate_ctx.trait_ctx.self_trait,
-            trait_args: None,
-        }
+        SelfBinding::of_static(type_id, self.annotate_ctx.trait_ctx.self_trait)
     }
 
     /// What `Self` means inside an `impl` block: its target, under the trait
@@ -1311,11 +1303,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         impl_type: &ast::Type,
         trait_type: Option<&ast::Type>,
     ) -> SelfBinding {
-        SelfBinding {
-            type_id: self.resolve_type(impl_type),
-            declaring_trait: trait_type.and_then(|t| self.tysys.resolutions.impl_trait_decl(t)),
-            trait_args: None,
-        }
+        let type_id = self.resolve_type(impl_type);
+        SelfBinding::of_static(
+            type_id,
+            trait_type.and_then(|t| self.tysys.resolutions.impl_trait_decl(t)),
+        )
     }
 
     /// Bind `name` to `binder` and to what it is bounded by, in one step.

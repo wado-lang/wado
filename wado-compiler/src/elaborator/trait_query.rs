@@ -325,8 +325,9 @@ pub(super) struct SelfBinding {
 }
 
 impl SelfBinding {
-    /// A static call's: its target as written, which no receiver adjustment
-    /// reads through, so an `impl … for &A` answers there with `Self = &A`.
+    /// `target` as written, at arguments nothing settles. A static call's
+    /// target is one: no receiver adjustment reads through it, so an
+    /// `impl … for &A` answers there with `Self = &A`.
     pub(super) fn of_static(target: TypeId, declaring_trait: Option<DefId>) -> Self {
         Self {
             type_id: target,
@@ -3592,11 +3593,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 subject,
             } => {
                 let params = self.trait_ref_params(trait_, written);
-                let implementing = SelfBinding {
-                    type_id: subject,
-                    declaring_trait: Some(trait_),
-                    trait_args: None,
-                };
+                let implementing = SelfBinding::of_static(subject, Some(trait_));
                 self.enforce_fn_bounds(&params, &type_args, Some(implementing), span);
                 self.enforce_type_arg_bounds(
                     &params,
@@ -4215,11 +4212,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `Self` in `type Output = Self;` is the type being registered for,
             // not whatever the enclosing frame was implementing — and the trait
             // it projects `Self::Assoc` off is the one this block implements.
-            let implementing = SelfBinding {
-                type_id: concrete_type_id,
-                declaring_trait: Some(info.trait_key),
-                trait_args: None,
-            };
+            let implementing = SelfBinding::of_static(concrete_type_id, Some(info.trait_key));
             scope.set_self_binding(implementing);
 
             // `impl<T> IntoIterator for List<T>` registering for `List<u8>`
@@ -4330,11 +4323,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `Self` is the type registered for, and the blanket's parameter
             // the type its bounds were checked on: the same type, or what a
             // reference points to.
-            let implementing = SelfBinding {
-                type_id: concrete_type_id,
-                declaring_trait: Some(info.trait_key),
-                trait_args: None,
-            };
+            let implementing = SelfBinding::of_static(concrete_type_id, Some(info.trait_key));
             scope.set_self_binding(implementing);
             scope.bind_param(
                 &info.blanket_param.name,

@@ -1020,7 +1020,10 @@ test {
 A bound may pin an associated type (`T: Mul<Output = T>`). The impl that answers
 it must bind that type as the pin says, wherever the bound is written: a
 supertrait clause's pin is owed by every impl of the subtrait, and an associated
-type's declared bound by every impl's binding of it.
+type's declared bound by every impl's binding of it. Each impl reads `Self` in
+the clause as itself: its target as written, `&A` on `impl … for &A`, and
+`Self::X` as its own binding, whatever other arguments the target implements the
+trait at.
 
 ### Naming an Associated Type Under Several Bounds
 

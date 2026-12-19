@@ -2052,11 +2052,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) {
         let target_type_id = self.resolve_type(&impl_block.ty);
         let declaring_trait = trait_name.and_then(|fq| self.tysys.trait_env.trait_def_of_fq(fq));
-        self.set_self_binding(SelfBinding {
-            type_id: target_type_id,
-            declaring_trait,
-            trait_args: None,
-        });
+        self.set_self_binding(SelfBinding::of_static(target_type_id, declaring_trait));
         // The header names one instantiation whatever it binds, so the
         // arguments are resolved once rather than per associated type.
         let impl_trait_ref = impl_block

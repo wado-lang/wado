@@ -1873,11 +1873,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if declaring.reads_unknown(ty) {
             return None;
         }
-        let self_binding = SelfBinding {
-            type_id: site.base,
-            declaring_trait: Some(owning_trait),
-            trait_args: None,
-        };
+        let self_binding = SelfBinding::of_static(site.base, Some(owning_trait));
         let resolved = self.with_type_params_bound(&declaring.space, |e| {
             e.under_self_binding(Some(self_binding), |e| e.resolve_type(ty))
         });
