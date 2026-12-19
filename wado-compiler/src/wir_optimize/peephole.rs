@@ -1690,7 +1690,7 @@ fn fuse_local_tee(
         let WirInstr::LocalSet { value, .. } = &instrs[i] else {
             unreachable!("matched a local.set above");
         };
-        let passes = Passable(Footprint::writes(value));
+        let passes = Passable(matches!(reach, TeeReach::Final).then(|| Footprint::writes(value)));
         if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach, &passes) {
             continue;
         }
@@ -1710,18 +1710,23 @@ fn fuse_local_tee(
 
 /// What the set's value writes: a subtree that changes nothing, reads neither
 /// the local nor what the value writes, gives the same answer run before the
-/// value as after it, so the descent passes it.
-struct Passable(Footprint);
+/// value as after it, so the descent passes it. Only [`TeeReach::Final`]
+/// passes any: before it, `unroll_array_loops` reads a loop's step as a
+/// statement of its own, which a tee deep in the next one would hide.
+struct Passable(Option<Footprint>);
 
 impl Passable {
     /// Whether the descent may pass `child` for a later sibling. An `if` runs
     /// only one child after its condition, so none is passed `in_if`.
     fn passes(&self, in_if: bool, child: &WirInstr, local: WirLocalId) -> bool {
+        let Some(writes) = &self.0 else {
+            return false;
+        };
         if in_if || !is_side_effect_free(child) {
             return false;
         }
         let reads = Footprint::reads(child);
-        !reads.has_local(local) && !self.0.overlaps(&reads)
+        !reads.has_local(local) && !writes.overlaps(&reads)
     }
 }
 
