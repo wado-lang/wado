@@ -1304,7 +1304,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// blocks for that reference's kind are searched: dispatch reaches no
     /// `&X` block from a `&mut X`.
     pub(super) fn report_unmet_impl_bound(
-        &mut self,
+        &self,
         receiver: TypeId,
         span: Span,
         offers: impl Fn(&Self, DefId) -> bool,
@@ -1367,7 +1367,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Report `unmet` through the bound enforcement. Whether it reported one.
-    pub(super) fn report_unmet(&mut self, unmet: UnmetImplBound, span: Span) -> bool {
+    pub(super) fn report_unmet(&self, unmet: UnmetImplBound, span: Span) -> bool {
         let UnmetImplBound {
             param,
             type_arg,
@@ -1397,7 +1397,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// traits `items`, those taking `trait_arg` where one is given: an
     /// operator's right operand, a subscript's key.
     pub(super) fn report_unmet_trait_impl_bound(
-        &mut self,
+        &self,
         ty: TypeId,
         items: &[CompilerItem],
         trait_arg: Option<TypeId>,

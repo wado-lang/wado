@@ -3602,9 +3602,10 @@ impl SolverBridge {
                     };
                     let at = place(Binder::Param(id))?;
                     if let Some(ty) = table.param_type(id) {
-                        let spelled = match table.is_type_pack(ty) {
-                            true => SolverType::Pack(at),
-                            false => SolverType::Param(at),
+                        let spelled = if table.is_type_pack(ty) {
+                            SolverType::Pack(at)
+                        } else {
+                            SolverType::Param(at)
                         };
                         ask.noted.borrow_mut().parts.entry(spelled).or_insert(ty);
                     }

@@ -238,9 +238,10 @@ pub fn member(
     // An open question is the order's to settle once its variables are known,
     // which `holds` says by answering it as unknown.
     let open = ty.is_open() || args.iter().any(SolverType::is_open);
-    let mut candidates = match open {
-        true => Vec::new(),
-        false => bound_candidates(program, env, ty, trait_, args),
+    let mut candidates = if open {
+        Vec::new()
+    } else {
+        bound_candidates(program, env, ty, trait_, args)
     };
     if candidates.is_empty() && args.is_empty() && !open {
         candidates = bound_candidates_at_any_args(program, env, ty, trait_);
@@ -3801,8 +3802,7 @@ mod tests {
             assoc: OUTPUT,
             args: Vec::new(),
         };
-        p.assoc_bindings
-            .insert(ImplId(0), vec![(OUTPUT, itself.clone())]);
+        p.assoc_bindings.insert(ImplId(0), vec![(OUTPUT, itself)]);
         let read = member(&p, &Env::default(), &decl(CM), MUL, &[], OUTPUT, &[]);
         assert_eq!(read, None);
     }

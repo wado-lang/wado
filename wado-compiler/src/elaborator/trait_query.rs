@@ -3670,13 +3670,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    fn answer_trait_refs(
-        &mut self,
-        type_arg: TypeId,
-        refs: &[TraitRef],
-        param_name: &str,
-        span: Span,
-    ) {
+    fn answer_trait_refs(&self, type_arg: TypeId, refs: &[TraitRef], param_name: &str, span: Span) {
         for trait_ref in refs {
             let (trait_name, trait_) = {
                 let table = self.tysys.type_table.borrow();
@@ -3693,7 +3687,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// every enforcement path funnels through. Raises `TraitBoundNotSatisfied`
     /// on failure.
     pub(super) fn enforce_single_bound_args(
-        &mut self,
+        &self,
         type_arg: TypeId,
         trait_name: &str,
         trait_: Option<&FqTraitName>,

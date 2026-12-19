@@ -3873,7 +3873,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `owner`'s `assoc` under `trait_` at `trait_args`, `owner` a type the
     /// call has settled.
     fn settled_projection(
-        &mut self,
+        &self,
         owner: TypeId,
         trait_: DefId,
         trait_args: Option<&[TypeId]>,
