@@ -57,6 +57,9 @@ impl Holds {
         newtype: &SolverType,
         trait_args: &[SolverType],
     ) -> Self {
+        if self.assoc.is_empty() {
+            return self;
+        }
         let link = match self.inherited {
             Inherited::Own => base.clone(),
             Inherited::Across { link, .. } => link,
