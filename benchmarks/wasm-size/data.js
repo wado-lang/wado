@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797717985261,
+  "lastUpdate": 1797723784174,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96945,6 +96945,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/603da6ff655d95e426fbaa7c0ab1ab394e14d937"
         },
         "date": 1797717984428,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a2a7aec431c279b49644c64c14c065bef0b3bb3c",
+          "message": "Merge pull request #3148 from wado-lang/claude/move-check-global-init-1797699374\n\nfix(affine): the move check judges a global's initializer",
+          "timestamp": "2026-12-20T08:03:21+09:00",
+          "tree_id": "ce502b417d071fa1ac2789c8e4b6c9a1ee1ed6e9",
+          "url": "https://github.com/wado-lang/wado/commit/a2a7aec431c279b49644c64c14c065bef0b3bb3c"
+        },
+        "date": 1797723783414,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
