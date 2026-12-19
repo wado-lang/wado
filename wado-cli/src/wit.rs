@@ -21,9 +21,7 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::manifest::{self, EntryPointKind};
-use wado_compiler::world_registry::WorldSurface;
-
-const DEFAULT_WORLD: &str = "wasi:cli/command";
+use wado_compiler::world_registry::{DEFAULT_WORLD, WorldSurface};
 
 pub struct WitOptions {
     pub input: Option<String>,
@@ -196,11 +194,11 @@ async fn world_snapshot_and_surface(
     let host = analysis_host(&base_path, manifest_pair.as_ref()).await?;
     let invocations = run_generators(path, &host, manifest_pair).await?;
 
-    let world_fq = world.clone().unwrap_or_else(|| DEFAULT_WORLD.to_string());
+    let world_fq = world.unwrap_or_else(|| DEFAULT_WORLD.to_string());
     let contract = wit_emit::wit_contract(Some(&world_fq), None, Some(&interface_name));
     let options = CompilerOptions {
         opt_level: wado_compiler::OptLevel::O2,
-        target_world: world,
+        target_world: Some(world_fq),
         invocations,
         retain_wir: true,
         unused_diagnostics: false,

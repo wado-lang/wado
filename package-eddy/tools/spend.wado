@@ -7,6 +7,7 @@
 //! ```
 
 use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { from_string } from "core:json";
@@ -20,7 +21,7 @@ struct Record {
     result: Reviewed,
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
     let arguments = args();
     assert arguments.len() == 1, "usage: spend.wado <record or evaluation file>";
     let text = fs::read_to_string(&arguments[0]).unwrap();

@@ -32,6 +32,7 @@
 //! ```
 
 use { args, eprintln, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Process } from "core:process";
@@ -109,7 +110,7 @@ A finding is a hit when it points at the same root cause: the same code and the 
 Answer with one JSON object and nothing else:
 {\"hit\": bool, \"finding\": <the index of the hit, or -1>, \"reason\": \"<one sentence>\"}";
 
-export fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicClock) {
+export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Client, MonotonicClock) {
     let arguments = args();
     assert !SYMBOLS || TOOLS, "the symbol tools read the tree that tools=true checks out";
     assert !RUN || TOOLS, "Run builds the tree that tools=true checks out";

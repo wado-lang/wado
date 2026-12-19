@@ -586,7 +586,9 @@ fn synthesize_dispatch_wrappers(
         .iter()
         .map(|op| {
             let key = registry.operation_key(declared_at, op.cm_name.as_deref(), &op.name)?;
-            let interface = &registry.get_function(&key)?.interface_path;
+            let interface = &(registry.get_function(&key)?.interface())
+                .expect("an effect operation is an interface's")
+                .path;
             (registry.is_dependency_guest_import(interface)
                 && !project.provided_import_fqs.contains(interface))
             .then(|| GuestCallback {

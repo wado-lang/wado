@@ -5,6 +5,7 @@
 //! as an exporter writes a large one instead, its weights in one such file.
 
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
@@ -55,7 +56,7 @@ fn usage() -> ! with (Stderr, Exit) {
     exit(2);
 }
 
-export fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
     let mut given = args();
     let mut max_shard_bytes: Option<i64> = null;
     if given.len() == 4 && given[0] == "--max-shard-bytes" {

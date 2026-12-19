@@ -33,7 +33,9 @@ use crate::tir::{
 };
 use crate::type_table::TypeTable;
 use crate::unparse::unparse_type_into;
-use crate::world_registry::{ExportMappings, WORKER_RESPOND_FQ, WorldRegistry, WorldSurface};
+use crate::world_registry::{
+    DEFAULT_WORLD, ExportMappings, WORKER_RESPOND_FQ, WorldRegistry, WorldSurface,
+};
 
 /// How much of the referenced interface graph to inline into the WIT document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -105,7 +107,7 @@ pub fn wit_contract(
         };
     }
     WitContract {
-        world_fq: target_world.unwrap_or("wasi:cli/command").to_string(),
+        world_fq: target_world.unwrap_or(DEFAULT_WORLD).to_string(),
         default_interface: default_interface.unwrap_or("root").to_string(),
         library: false,
     }

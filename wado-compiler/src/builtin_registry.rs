@@ -7,7 +7,7 @@ use crate::hashmap::IndexMap;
 use std::cell::RefCell;
 
 use crate::ast;
-use crate::ast::{Attribute, CmBoundary, Function, Item, Module, Type};
+use crate::ast::{Attribute, CmBoundary, Function, Module, Type};
 use crate::compiler_item::CompilerItem;
 use crate::module_source::ModuleSource;
 use crate::name::ARRAY_TYPE_NAME;
@@ -58,10 +58,8 @@ impl BuiltinRegistry {
     pub fn build(builtin: &Module, type_table: &RefCell<TypeTable>) -> Self {
         let mut registry = Self::new();
         let source = ModuleSource::builtin();
-        for item in &builtin.items {
-            if let Item::Function(func) = item {
-                registry.register(&source, func, type_table);
-            }
+        for func in builtin.functions() {
+            registry.register(&source, func, type_table);
         }
         registry
     }
@@ -75,11 +73,8 @@ impl BuiltinRegistry {
         type_table: &RefCell<TypeTable>,
     ) {
         assert!(source.is_wasm_asset(), "{source} is not a wasm asset");
-        for item in &module.items {
-            if let Item::Function(func) = item
-                && func.body.is_none()
-                && func.attrs.iter().any(is_canonical_builtin)
-            {
+        for func in module.functions() {
+            if func.body.is_none() && func.attrs.iter().any(is_canonical_builtin) {
                 self.register(source, func, type_table);
             }
         }

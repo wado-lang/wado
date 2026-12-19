@@ -3,6 +3,7 @@
 // embedded language is on the measured path.
 
 use { Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use { highlight } from "../src/lib.wado";
@@ -25,7 +26,7 @@ test "workload" {
     assert out.contains("<span class=\"operator\">+=</span>");
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark { name: "gale-highlight-html", input_size: Option::Some(INPUT.len()) };
     let last_len = b.run("", || highlight(INPUT).len());
     assert last_len > 0;

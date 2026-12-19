@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use crate::ast::{ImportAttributes, Item, Module, UseDecl};
+use crate::ast::{ImportAttributes, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
@@ -500,10 +500,7 @@ enum RemoteRead {
 /// The remote files `module`, reached as `source`, reads besides a module, as
 /// the loader resolves them.
 fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, RemoteRead)> {
-    let assets = module.items.iter().filter_map(|item| {
-        let Item::Use(use_decl) = item else {
-            return None;
-        };
+    let assets = module.use_decls().filter_map(|use_decl| {
         wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()).map(|_| {
             (
                 use_decl.source.as_str(),
@@ -541,15 +538,11 @@ fn key_of(entry_key: &str, identity: &str) -> String {
 /// The imports of `module` that are Wado source: those with neither `generator`
 /// nor `type`, whatever the extension.
 fn wado_source_imports(module: &Module) -> impl Iterator<Item = &UseDecl> {
-    module.items.iter().filter_map(|item| {
-        let Item::Use(use_decl) = item else {
-            return None;
-        };
-        let is_source = use_decl
+    module.use_decls().filter(|use_decl| {
+        use_decl
             .attributes
             .as_ref()
-            .is_none_or(ImportAttributes::reads_as_source);
-        is_source.then_some(use_decl)
+            .is_none_or(ImportAttributes::reads_as_source)
     })
 }
 
@@ -571,12 +564,9 @@ fn read_path(source: &ModuleSource) -> String {
 
 /// The imports of `module` that name a generator.
 fn generated_imports(module: &Module) -> impl Iterator<Item = &UseDecl> {
-    module.items.iter().filter_map(|item| {
-        let Item::Use(use_decl) = item else {
-            return None;
-        };
-        use_decl.names_generator().then_some(use_decl)
-    })
+    module
+        .use_decls()
+        .filter(|use_decl| use_decl.names_generator())
 }
 
 /// The pin `use_decl` writes, where it writes a well-formed one; the loader

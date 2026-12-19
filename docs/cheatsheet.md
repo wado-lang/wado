@@ -1750,6 +1750,9 @@ export(Command::run) fn main() with Stdout {
 }
 ```
 
+In a package, a module that `wado.toml` does not map to a world, such as a tool
+or a script, names its world this way. See [the spec](./spec-worlds.md#a-members-world).
+
 `handle(request)` is the entry point for `wasi:http/service`. It must be `async` because HTTP handlers use the Component Model async calling convention:
 
 ```wado

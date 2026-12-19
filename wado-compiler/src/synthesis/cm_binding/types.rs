@@ -884,7 +884,7 @@ fn flatten_struct_type(
 }
 
 /// Compute flat CM ABI types from a `TypeId`, resolving through the type table.
-pub(super) fn flat_types_from_type_id(
+pub(crate) fn flat_types_from_type_id(
     type_id: TypeId,
     tir_modules: &IndexMap<ModuleSource, TirModule>,
     type_table: &TypeTable,

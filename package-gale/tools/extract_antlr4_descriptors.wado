@@ -25,6 +25,7 @@
 //!   mise run extract-gale-descriptors [all | Category ...]
 
 use { args, env, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use { Preopens, Descriptor, DescriptorFlags, PathFlags, OpenFlags, Filesize } from "wasi:filesystem";
 use { ErrorCode } from "wasi:filesystem/types.wado";
 
@@ -1393,7 +1394,7 @@ fn parse_cli_args(arguments: List<String>) -> Result<CliArgs, String> {
     return Result::<CliArgs, String>::Ok(CliArgs { want_all: want_all || categories.is_empty(), categories });
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let cli = match parse_cli_args(args()) {
         Ok(c) => c,
         Err(msg) => {

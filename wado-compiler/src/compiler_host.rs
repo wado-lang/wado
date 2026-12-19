@@ -274,9 +274,16 @@ pub enum Code {
     /// A generator's `probe` takes a parameter no host supplies, or answers
     /// something other than an extent.
     KilnProbeSignature,
-    /// A program for a world other than the test world reaches a package only
-    /// `wado test` supplies (`core:fuel`).
-    TestWorldOnlyImport,
+    /// A function an entry reaches brings in a CM interface that a world the
+    /// entry targets cannot import.
+    WorldImport,
+    /// A package member that exports a function and that nothing gives a
+    /// world, or whose `export(World::name)` names a world it was not given.
+    MemberWorld,
+    /// An entry does not provide what a world it targets exports: an export
+    /// with no function or with two, an `export(World::name)` naming a world
+    /// or export there is none of, or a signature the world does not accept.
+    WorldConformance,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
     KilnNoGeneratedModule,
@@ -346,6 +353,12 @@ impl Code {
                 | Code::UnusedVariable
                 | Code::UnusedParameter
         )
+    }
+
+    /// Whether only a compile of the whole package decides it: what one module
+    /// leaves unused, and what gives a member its world.
+    pub fn is_package_judgement(&self) -> bool {
+        self.is_unused_lint() || *self == Code::MemberWorld
     }
 }
 
@@ -429,7 +442,9 @@ impl std::fmt::Display for Code {
             Code::KilnStaleCache => "KILN_STALE_CACHE",
             Code::KilnGeneratorForbiddenImport => "KILN_GENERATOR_FORBIDDEN_IMPORT",
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
-            Code::TestWorldOnlyImport => "TEST_WORLD_ONLY_IMPORT",
+            Code::WorldImport => "WORLD_IMPORT",
+            Code::MemberWorld => "MEMBER_WORLD",
+            Code::WorldConformance => "WORLD_CONFORMANCE",
             Code::KilnNoGeneratedModule => "KILN_NO_GENERATED_MODULE",
             Code::KilnGeneratedModified => "KILN_GENERATED_MODIFIED",
             Code::KilnHeaderMismatch => "KILN_HEADER_MISMATCH",
