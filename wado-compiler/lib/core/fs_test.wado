@@ -222,7 +222,9 @@ test "every call refuses a path that leaves the preopen by its spelling" {
     let refused = |e: FsError| e.kind matches { Io(_::NotPermitted) } && e.path == out;
     assert refused(fs::read(out).unwrap_err());
     assert refused(fs::read_linear(out).unwrap_err());
-    assert refused(fs::read_linear_ranges(&[FileRange { path: out, start: 0, len: 0 }]).unwrap_err());
+    assert refused(fs::read_linear_ranges(&[
+        FileRange { path: out, start: 0, len: 0 },
+    ]).unwrap_err());
     assert refused(fs::read_to_string(out).unwrap_err());
     assert refused(fs::read_dir(out).unwrap_err());
     assert refused(fs::walk_dir(out).unwrap_err());
