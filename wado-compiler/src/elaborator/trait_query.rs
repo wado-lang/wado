@@ -3452,7 +3452,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             inherited.and_then(|trait_| asked_at(trait_, &at_call, &frame_binders))
                         {
                             // Asking records an on-demand derivation request.
-                            e.tysys.type_implements_trait(&e.annotate_ctx, subject, &trait_);
+                            e.tysys
+                                .type_implements_trait(&e.annotate_ctx, subject, &trait_);
                         }
                         e.enforce_assoc_type_bounds(subject, &bound, self_binding, span);
                     });
@@ -3622,8 +3623,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether one concrete type argument meets one trait bound — the primitive
-    /// every enforcement path funnels through. Registers the associated types on
-    /// success, raises `TraitBoundNotSatisfied` on failure.
+    /// every enforcement path funnels through. Raises `TraitBoundNotSatisfied`
+    /// on failure.
     pub(super) fn enforce_single_bound_args(
         &mut self,
         type_arg: TypeId,
@@ -3814,17 +3815,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // agree on, which is nothing when they differ.
         let trait_args = self.bound_args_on(bound, trait_, type_arg, self_binding);
         for constraint in &bound.assoc_types {
-            let registered = self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .answer_projection(
-                    type_arg,
-                    &trait_,
-                    trait_args.as_deref(),
-                    &constraint.name,
-                    &[],
-                );
+            let registered = self.tysys.type_table.borrow_mut().answer_projection(
+                type_arg,
+                &trait_,
+                trait_args.as_deref(),
+                &constraint.name,
+                &[],
+            );
             let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
                 continue;
             };
@@ -3998,9 +3995,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             table
                 .answer_projection(binding.type_id, &trait_, None, assoc, &[])
                 .is_some()
-        }) || table
-            .member_by_name(binding.type_id, assoc)
-            .is_some();
+        }) || table.member_by_name(binding.type_id, assoc).is_some();
         drop(table);
         answered
             || self

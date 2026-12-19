@@ -19,14 +19,13 @@ use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, Declaration, Env, Fact, FnBound,
-    ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
+    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, Declaration, Env, Fact,
+    FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
     ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
     TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
     bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
     derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
-    owed,
-    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -766,7 +765,8 @@ impl Lowering {
         match noted.parts.get(&lowered) {
             Some(&other)
                 if other != id
-                    && (noted.collisions == Collisions::StandIn || self.is_shape_head(&lowered)) =>
+                    && (noted.collisions == Collisions::StandIn
+                        || self.is_shape_head(&lowered)) =>
             {
                 noted.alike.extend([other, id]);
             }
@@ -3497,7 +3497,9 @@ impl SolverBridge {
                 let mut positions = lowered.positions.iter().cloned();
                 // Any receiver: a variable past every position's.
                 let asked = match receiver {
-                    Some(_) => positions.next().expect("the receiver is the first position"),
+                    Some(_) => positions
+                        .next()
+                        .expect("the receiver is the first position"),
                     None => SolverType::Var(lowered.unknown(None)),
                 };
                 let written: Vec<Option<SolverType>> = positions.map(Some).collect();
@@ -3535,7 +3537,8 @@ impl SolverBridge {
     /// `positions` as the solver says them in `frame`, or in none, with the
     /// environment of every binder they name. The asking frame's binders keep
     /// their positions, and any other binder a position names is placed past
-    /// them, where it is first met, known by its closure bound alone.
+    /// them, where it is first met, known by what its declaration states.
+    /// `collisions` says what two types lowering alike are asked as.
     fn lower_ask(
         &self,
         table: &TypeTable,
@@ -3641,7 +3644,9 @@ impl SolverBridge {
                     bounds.push(ParamBound::bare(copyable));
                 }
                 for bound in &declared.bounds {
-                    let Some(args) = (bound.args.iter()).map(|a| a.renumbered(&place_at)).collect()
+                    let Some(args) = (bound.args.iter())
+                        .map(|a| a.renumbered(&place_at))
+                        .collect()
                     else {
                         continue;
                     };
@@ -3659,7 +3664,8 @@ impl SolverBridge {
                         ty: pin.ty.renumbered(&place_at)?,
                     })
                 }));
-                let fn_bound = (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
+                let fn_bound =
+                    (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
                 env.param_bounds.push(bounds);
                 env.param_assoc.push(pins);
                 env.param_fn_bounds.push(fn_bound);
@@ -3751,7 +3757,10 @@ impl SolverBridge {
             .chain(family_args.iter().copied())
             .collect();
         let ask = self.lower_ask(table, None, &positions, Collisions::Unread);
-        let (ty, rest) = ask.positions.split_first().expect("the receiver is a position");
+        let (ty, rest) = ask
+            .positions
+            .split_first()
+            .expect("the receiver is a position");
         // Arguments left unwritten ask for the trait's defaults.
         let (written, family) = rest.split_at(written.len());
         let (trait_, args, assoc) = self.declaring_trait(trait_, written.to_vec(), assoc, ty)?;
@@ -3762,7 +3771,13 @@ impl SolverBridge {
             return None;
         }
         let unknowns = ask.unknowns.into_inner();
-        (self.lowering).raise(&self.program, &answer, &ask.noted.into_inner(), &unknowns, table)
+        (self.lowering).raise(
+            &self.program,
+            &answer,
+            &ask.noted.into_inner(),
+            &unknowns,
+            table,
+        )
     }
 
     /// The name of every associated type a trait declares where an impl or a
@@ -3774,7 +3789,11 @@ impl SolverBridge {
             .filter_map(|(_, def)| def.trait_)
             .collect();
         if let SolverType::Decl(head, _) = ty {
-            traits.extend((self.program.facts.keys()).filter(|(h, _)| h == head).map(|&(_, t)| t));
+            traits.extend(
+                (self.program.facts.keys())
+                    .filter(|(h, _)| h == head)
+                    .map(|&(_, t)| t),
+            );
         }
         let names: IndexSet<&String> = (self.lowering.assocs.keys())
             .filter(|(trait_, _)| traits.contains(trait_))
@@ -3796,10 +3815,16 @@ impl SolverBridge {
             .filter(|(_, name)| name == assoc)
             .map(|&(trait_, _)| self.lowering.trait_def_of(trait_))
             .collect();
-        let mut answers = (declaring.into_iter())
-            .filter_map(|trait_| Some((trait_, self.member_at(table, receiver, trait_, None, assoc, &[])?)));
+        let mut answers = (declaring.into_iter()).filter_map(|trait_| {
+            Some((
+                trait_,
+                self.member_at(table, receiver, trait_, None, assoc, &[])?,
+            ))
+        });
         let (owner, first) = answers.next()?;
-        answers.all(|(_, answer)| answer == first).then_some((owner, first))
+        answers
+            .all(|(_, answer)| answer == first)
+            .then_some((owner, first))
     }
 
     /// The trait among `trait_` and its supertraits that declares `assoc`, at
@@ -3823,7 +3848,11 @@ impl SolverBridge {
                 let [args] = &self.program.args_reaching(&asked, declaring, ty)[..] else {
                     return None;
                 };
-                Some((declaring, args.clone(), self.lowering.known_assoc(declaring, assoc)?))
+                Some((
+                    declaring,
+                    args.clone(),
+                    self.lowering.known_assoc(declaring, assoc)?,
+                ))
             })
     }
 

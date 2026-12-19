@@ -1270,13 +1270,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(sig) = param.fn_bound() else {
                 continue;
             };
-            let binder = self.annotate_ctx.trait_ctx.type_params[&param.name];
-            let id = RefCell::borrow(&self.tysys.type_table)
-                .type_param_id(binder.type_id)
-                .expect("the frame binds each parameter it declares to its slot");
+            let id = self.declared_param_id(&param.name);
             let bound = self.resolve_type(&ast::Type::Function(Box::new(sig.clone())));
             self.tysys.type_table.borrow_mut().bound_by_fn(id, bound);
         }
+    }
+
+    /// The id of the parameter named `name` this frame declares.
+    fn declared_param_id(&self, name: &str) -> TypeParamId {
+        let binder = self.annotate_ctx.trait_ctx.type_params[name];
+        RefCell::borrow(&self.tysys.type_table)
+            .type_param_id(binder.type_id)
+            .expect("the frame binds each parameter it declares to its slot")
     }
 
     /// Register the generic parameters `owner` declares as `TypeParam` /
@@ -1317,18 +1322,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// question asked in no frame, such as the type table's, knows of it.
     fn record_declared_params(&mut self, params: &[ast::GenericParam]) {
         for param in params.iter().filter(|p| p.is_real_type_param()) {
-            let binder = self.annotate_ctx.trait_ctx.type_params[&param.name];
-            let id = RefCell::borrow(&self.tysys.type_table)
-                .type_param_id(binder.type_id)
-                .expect("the frame binds each parameter it declares to its slot");
+            let id = self.declared_param_id(&param.name);
+            let affine = self.annotate_ctx.trait_ctx.type_params[&param.name].is_affine;
             let bounds = (param.real_bounds().iter())
                 .filter_map(|bound| self.declared_bound(bound))
                 .collect();
-            let declared = DeclaredParam {
-                bounds,
-                affine: binder.is_affine,
-            };
-            self.tysys.type_table.borrow_mut().declare_param(id, declared);
+            let declared = DeclaredParam { bounds, affine };
+            self.tysys
+                .type_table
+                .borrow_mut()
+                .declare_param(id, declared);
         }
     }
 
@@ -1337,7 +1340,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// trait, which is reported where it is written.
     fn declared_bound(&mut self, bound: &ast::TraitBound) -> Option<DeclaredBound> {
         let decl = self.tysys.bound_written(bound)?.canonical()?;
-        let args = (bound.type_args.iter()).map(|arg| self.resolve_type(arg)).collect();
+        let args = (bound.type_args.iter())
+            .map(|arg| self.resolve_type(arg))
+            .collect();
         let pins = (bound.assoc_types.iter())
             .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
             .collect();

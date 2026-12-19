@@ -1994,10 +1994,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// declaring module — a default may name a type private to that module
     /// (`<T = Priv>`), which the call site cannot resolve.
     ///
-    /// Registers nothing. A default naming an associated type of the receiver
-    /// needs those registered first, which is the caller's to do and is why
-    /// this is separate: the value defaults are filled before the point where
-    /// registering is safe, and they need the plain answer.
+    /// A default naming an associated type of the receiver needs the receiver
+    /// settled first, which is the caller's to do and is why this is separate:
+    /// the value defaults are filled before that point, and they need the
+    /// plain answer.
     fn resolve_method_type_param_defaults(
         &mut self,
         method_type_params: &[ast::GenericParam],
@@ -2068,8 +2068,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// nothing pinned taking the type default its declaration wrote.
     ///
     /// `known` comes from the turbofish or from a solve over the written
-    /// arguments, so this runs before the call's real inference and before the
-    /// receiver's associated types are registered. A default this cannot
+    /// arguments, so this runs before the call's real inference settles the
+    /// receiver. A default this cannot
     /// answer — one naming such an associated type — leaves its slot as it
     /// found it, and the value default then reports in its own terms.
     fn method_type_args_for_value_defaults(

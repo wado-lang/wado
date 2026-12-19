@@ -1068,8 +1068,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
         };
         // Solved only where the call leaves a default out. `Iterator::collect`
-        // would otherwise resolve `= List<Self::Item>` here, before the
-        // receiver's associated types are registered.
+        // would otherwise resolve `= List<Self::Item>` here, before the call's
+        // own inference settles the receiver.
         let mut known = Vec::new();
         if !method_type_param_ids.is_empty() && omits_a_default(args.len(), &defaults) {
             let inst = inst

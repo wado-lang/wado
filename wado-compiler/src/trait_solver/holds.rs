@@ -2,11 +2,11 @@
 //! this one, and every step it takes is through an impl's bounds.
 
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, generality};
-use super::rank::{Selection, rank};
 use super::program::{
     AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program,
     RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
 };
+use super::rank::{Selection, rank};
 use crate::hashmap::IndexSet;
 use std::mem;
 
@@ -281,9 +281,10 @@ fn names_unanswered(ty: &SolverType) -> bool {
         }
         SolverType::Decl(_, inner) | SolverType::Tuple(inner) => inner.iter().any(names_unanswered),
         SolverType::Ref { inner, .. } => names_unanswered(inner),
-        SolverType::Param(_) | SolverType::Pack(_) | SolverType::OpenRow(_) | SolverType::Var(_) => {
-            false
-        }
+        SolverType::Param(_)
+        | SolverType::Pack(_)
+        | SolverType::OpenRow(_)
+        | SolverType::Var(_) => false,
     }
 }
 
@@ -2988,9 +2989,8 @@ mod tests {
             param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
-        let ask = |args: &[SolverType]| {
-            holds_with_args(&p, &bound, &SolverType::Param(0), BASE, args)
-        };
+        let ask =
+            |args: &[SolverType]| holds_with_args(&p, &bound, &SolverType::Param(0), BASE, args);
         assert_eq!(ask(&[SolverType::Param(0)]), Some(Holds::default()));
         assert_eq!(ask(&[decl(POINT)]), None);
     }

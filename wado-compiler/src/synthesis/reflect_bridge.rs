@@ -17,8 +17,8 @@ use crate::tir::{
 
 use super::affine_drop;
 use super::traits::{
-    generate_case_bridge_helpers, generate_field_bridge_helpers,
-    generate_hole_bridge_helpers, generate_variant_instance_discriminant_fn,
+    generate_case_bridge_helpers, generate_field_bridge_helpers, generate_hole_bridge_helpers,
+    generate_variant_instance_discriminant_fn,
 };
 use crate::hashmap;
 use crate::name::variant_tag_helper_name;

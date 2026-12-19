@@ -34,11 +34,10 @@ use crate::trait_solver::args_per_param;
 
 use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
-    ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution,
-    SlotProjections, StructDef, TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp,
-    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row,
-    fn_head_fits, positional_substitution, projection_arguments, range_item, slots_from_impl_args,
-    solve_row,
+    ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution, SlotProjections, StructDef,
+    TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp, TraitFrame, TraitRef, TupleSlot,
+    TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
+    projection_arguments, range_item, slots_from_impl_args, solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -144,8 +143,9 @@ pub struct TypeTable {
     solver: Option<Arc<SolverBridge>>,
     /// What [`Self::solver`] answered each associated-type question about a
     /// type no inference can change: by the trait asked, or by name alone
-    /// (`None`). Decides nothing of its own, and is cleared with each solver,
-    /// but it is what lowering, which cannot intern, reads.
+    /// (`None`). Decides nothing of its own, is cleared with each solver and
+    /// pruned with the types, but it is what lowering, which cannot intern,
+    /// reads.
     member_answers: IndexMap<MemberQuestion, Option<(DefId, TypeId)>>,
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
@@ -4276,13 +4276,7 @@ impl TypeTable {
     /// implements that declares the name agrees, so a name two traits answer
     /// differently is asked through the trait.
     pub fn member_by_name(&mut self, base: TypeId, assoc_name: &str) -> Option<(DefId, TypeId)> {
-        let question = MemberQuestion {
-            base,
-            owning_trait: None,
-            trait_args: None,
-            assoc_name: assoc_name.to_string(),
-            args: Vec::new(),
-        };
+        let question = MemberQuestion::by_name(base, assoc_name);
         self.answer(question, |table, solver| {
             solver.member_by_name(table, base, assoc_name)
         })
@@ -4317,24 +4311,19 @@ impl TypeTable {
     /// nothing answers.
     #[must_use]
     pub fn answered_member(&self, base: TypeId, assoc_name: &str) -> Option<TypeId> {
-        let question = MemberQuestion {
-            base,
-            owning_trait: None,
-            trait_args: None,
-            assoc_name: assoc_name.to_string(),
-            args: Vec::new(),
-        };
-        self.member_answers.get(&question).copied().flatten().map(|(_, answer)| answer)
+        let question = MemberQuestion::by_name(base, assoc_name);
+        self.member_answers
+            .get(&question)
+            .copied()
+            .flatten()
+            .map(|(_, answer)| answer)
     }
 
     /// Ask [`Self::member_by_name`] of every associated type a trait with an
     /// impl reaching `instance` declares, so [`Self::answered_member`] reads
     /// each answer.
     pub fn answer_members_of(&mut self, instance: TypeId) {
-        let Some(solver) = self.solver.clone() else {
-            return;
-        };
-        for assoc_name in solver.assoc_names_reaching(self, instance) {
+        for assoc_name in self.solver().assoc_names_reaching(self, instance) {
             self.member_by_name(instance, &assoc_name);
         }
     }
@@ -4450,7 +4439,6 @@ impl TypeTable {
             _ => self.nominal_type_args(type_id),
         }
     }
-
 
     /// Whether the declaration behind `type_id` can be reflected — every
     /// declaration but a sealed member handle.
@@ -7988,6 +7976,19 @@ struct MemberQuestion {
     trait_args: Option<Vec<TypeId>>,
     assoc_name: String,
     args: Vec<TypeId>,
+}
+
+impl MemberQuestion {
+    /// The question asking `base`'s associated type `assoc_name` by name alone.
+    fn by_name(base: TypeId, assoc_name: &str) -> Self {
+        MemberQuestion {
+            base,
+            owning_trait: None,
+            trait_args: None,
+            assoc_name: assoc_name.to_string(),
+            args: Vec::new(),
+        }
+    }
 }
 
 /// A bound as a parameter's declaration writes it: the trait at the arguments

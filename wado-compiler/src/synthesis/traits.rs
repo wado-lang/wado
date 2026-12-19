@@ -617,7 +617,9 @@ fn generate_struct_reflect_methods(
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
         if is_generic {
-            tt.record_reflected_generic(def.decl().expect("a generic struct names its declaration"));
+            tt.record_reflected_generic(
+                def.decl().expect("a generic struct names its declaration"),
+            );
         }
         (
             struct_type,
