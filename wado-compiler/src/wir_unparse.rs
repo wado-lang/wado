@@ -1375,7 +1375,7 @@ impl<'a> WirUnparser<'a> {
                 result,
                 body,
             } => {
-                let targeted = is_block_targeted_from(body, 0);
+                let targeted = body.iter().any(|i| i.branches_to(0));
                 let lbl = self.push_label(LabelBlockKind::Block, label.as_deref());
                 if targeted {
                     self.write(&format!("{lbl}: "));
@@ -1394,7 +1394,7 @@ impl<'a> WirUnparser<'a> {
                 self.pop_label();
             }
             WirInstr::Loop { label, body } => {
-                let targeted = is_block_targeted_from(body, 0);
+                let targeted = body.iter().any(|i| i.branches_to(0));
                 let lbl = self.push_label(LabelBlockKind::Loop, label.as_deref());
                 if targeted {
                     self.write(&format!("{lbl}: "));
@@ -2132,49 +2132,6 @@ pub fn format_type(ty: &WirType) -> String {
     }
 }
 
-/// Returns true if any `br`/`br_if`/`br_table` in `body` targets the enclosing
-/// block at `nesting` levels above the current position.
-///
-/// Call with `nesting = 0` to check whether a block's own body targets that block.
-/// Recursing into nested blocks increments `nesting` so the check stays relative.
-fn is_block_targeted_from(body: &[WirInstr], nesting: u32) -> bool {
-    for instr in body {
-        match instr {
-            WirInstr::Br { depth } if *depth == nesting => return true,
-            WirInstr::BrIf { depth, .. } if *depth == nesting => return true,
-            WirInstr::BrTable {
-                targets, default, ..
-            } if targets.contains(&nesting) || *default == nesting => return true,
-            WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => {
-                if is_block_targeted_from(body, nesting + 1) {
-                    return true;
-                }
-            }
-            WirInstr::If {
-                then_body,
-                else_body,
-                ..
-            } => {
-                if is_block_targeted_from(then_body, nesting + 1) {
-                    return true;
-                }
-                if let Some(eb) = else_body
-                    && is_block_targeted_from(eb, nesting + 1)
-                {
-                    return true;
-                }
-            }
-            WirInstr::Seq(instrs) => {
-                if is_block_targeted_from(instrs, nesting) {
-                    return true;
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
 /// Returns true if `name` cannot be written as a bare word and needs double-quoting.
 fn needs_quoting(name: &str) -> bool {
     name.is_empty() || name.contains('/') || name.contains(' ')
@@ -2414,6 +2371,26 @@ mod tests {
         let store = text.find("k = 7;").unwrap_or_else(|| panic!("{text}"));
         let else_at = text.find("} else").unwrap_or_else(|| panic!("{text}"));
         assert!(else_at < store, "{text}");
+    }
+
+    /// A branch in an operand, here a block a `drop` discards, targets the
+    /// block as one in a statement does.
+    #[test]
+    fn a_block_a_branch_in_an_operand_targets_is_labeled() {
+        let block = |result, body| WirInstr::Block {
+            label: None,
+            result,
+            body,
+        };
+        let outer = block(
+            None,
+            vec![WirInstr::Drop(Box::new(block(
+                Some(WirType::I32),
+                vec![WirInstr::Br { depth: 1 }],
+            )))],
+        );
+        let text = unparse_inline(&outer);
+        assert!(text.starts_with("b0: block {"), "{text}");
     }
 
     fn unparse_inline(instr: &WirInstr) -> String {
