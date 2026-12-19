@@ -1,0 +1,27 @@
+// A global's initializer block is judged like any body: an affine value it
+// moves twice is refused.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn take(t: Tok) -> i32 {
+    return t.id;
+}
+
+global N: i32 = init: {
+    let t = Tok { id: 1 };
+    let a = take(t);
+    let b = take(t);
+    a + b
+};
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":19:18: analysis error: affine value `t` used after it was moved (moved at 18:18)"}
