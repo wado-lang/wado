@@ -454,6 +454,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     family,
                 });
             }
+            // Where the frame stands at the trait's arguments, the impl at those
+            // answers: a type may implement the trait at others too.
+            let trait_ctx = &self.annotate_ctx.trait_ctx;
+            if let Some(self_type) = trait_ctx.self_type
+                && let Some(owner) = declared
+                && trait_ctx.self_trait == Some(owner)
+                && !trait_ctx.self_trait_args.is_empty()
+                && let Some(family) = self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .resolve_trait_assoc_type_of_instance(
+                        self_type,
+                        &owner,
+                        Some(&trait_ctx.self_trait_args),
+                        &namespaced.name,
+                    )
+            {
+                return Some(AssocTarget::Family {
+                    owner: Some(owner),
+                    family,
+                });
+            }
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some((owner, family)) = self.assoc_bound_by_type(self_type, &namespaced.name)
             {
@@ -1265,7 +1288,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut writer = root;
         let mut space = self.param_space_of_on(subject, root, args);
         for step in via {
-            let binding = self.tysys.base_self_binding(subject, Some(writer));
+            let binding = self.tysys.clause_self_binding(subject, writer, &space);
             let args = self.with_self_binding(binding, |e| {
                 e.resolve_in_space(&space, &step.bound.type_args)
             });
@@ -1275,9 +1298,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space
     }
 
-    /// [`Self::param_space_of`] with `Self` the `subject` `decl` stands on.
+    /// [`Self::param_space_of`] with `Self` the `subject` `decl` stands on, as
+    /// written.
     fn param_space_of_on(&mut self, subject: TypeId, decl: DefId, args: &[TypeId]) -> ParamSpace {
-        let binding = self.tysys.base_self_binding(subject, Some(decl));
+        let binding = SelfBinding::of_static(subject, Some(decl));
         self.with_self_binding(binding, |e| e.param_space_of(decl, args))
     }
 
@@ -1849,10 +1873,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if declaring.reads_unknown(ty) {
             return None;
         }
-        let self_binding = SelfBinding {
-            type_id: site.base,
-            declaring_trait: Some(owning_trait),
-        };
+        let self_binding = SelfBinding::of_static(site.base, Some(owning_trait));
         let resolved = self.with_type_params_bound(&declaring.space, |e| {
             e.under_self_binding(Some(self_binding), |e| e.resolve_type(ty))
         });

@@ -1,0 +1,32 @@
+// A supertrait clause's `Self::Elem` is this impl's `Elem`, at its own trait
+// arguments: `S` implements `Sub` twice, and the `Sub<String>` impl binds
+// `Elem` to `String`, which `S`'s `Out` is not.
+
+trait Base with () {
+    type Out;
+}
+
+trait Sub<X>: Base<Out = Self::Elem> with () {
+    type Elem;
+}
+
+struct S {
+}
+
+impl Base for S {
+    type Out = i32;
+}
+
+impl Sub<i32> for S {
+    type Elem = i32;
+}
+
+impl Sub<String> for S {
+    type Elem = String;
+}
+
+test "a supertrait clause's pin reads Self at the impl's arguments" {
+}
+
+__DATA__
+{"compile_error": "type 'S' does not satisfy the associated type 'Base::Out = String': it is 'i32'"}

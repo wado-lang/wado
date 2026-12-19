@@ -1,0 +1,30 @@
+// An associated type's declared bound is owed with its pins. `Holder` asks
+// `Item: Base<Out = i32>`, and `H` binds `Item` to `B`, whose `Out` is `String`.
+
+trait Base with () {
+    type Out;
+}
+
+trait Holder with () {
+    type Item: Base<Out = i32>;
+}
+
+struct B {
+}
+
+impl Base for B {
+    type Out = String;
+}
+
+struct H {
+}
+
+impl Holder for H {
+    type Item = B;
+}
+
+test "a declared bound's pin is checked at the impl's binding" {
+}
+
+__DATA__
+{"compile_error": "type 'B' does not satisfy the associated type 'Base::Out = i32': it is 'String'"}

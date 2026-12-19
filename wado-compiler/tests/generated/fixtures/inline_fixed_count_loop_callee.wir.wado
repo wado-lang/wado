@@ -142,9 +142,9 @@ type "functype//inline_fixed_count_loop_callee.wado/run$cold1" = fn(i32);  // Ty
 
 type "functype//inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$7a99cb65f6ad01c7$sroa[t.h0]" = fn(u8, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
 
-type "functype//inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
+type "functype//inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(27)
 
-type "functype//inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
+type "functype//inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]" = fn(bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(28)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(29)
 
@@ -244,9 +244,9 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow" = 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(77)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(78)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to" = fn(ref "core:prelude/list.wado//List<u8>", i32);  // TypeId(78)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to" = fn(ref "core:prelude/list.wado//List<u8>", i32);  // TypeId(79)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(79)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(80)
 
@@ -579,17 +579,17 @@ fn "inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee
     }
 }
 
-fn "inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]"(t, index, f) {
+fn "inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(t, f);
+        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
     } else {
         unreachable;
     }
 }
 
-fn "inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]"(t, index, f) {
+fn "inline_fixed_count_loop_callee.wado/$hole_fmt$inline_fixed_count_loop_callee.wado/$tmpl$ce9bda9252f81986$sroa[t.h0]"(t, index, f) {
     if @likely(index == 0) {
-        "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(t, f);
+        "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(t, f);
     } else {
         unreachable;
     }
@@ -1240,6 +1240,18 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     return $mv_arg_1;
 }
 
+fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(self, min_capacity) {
+    let new_repr: ref Array<u8>;
+    let $load_0: ref Array<u8>;
+    let capacity: i32;
+    capacity = builtin::array_len(local.tee $load_0(self.repr));
+    if min_capacity <= capacity {
+        return;
+    }
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 4, min_capacity, 4)))), 0, $load_0, 0, self.used);
+    self.repr = new_repr;
+}
+
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(self, content) {
     let $mv_used_2: i32;
     let $av_54: i32;
@@ -1283,18 +1295,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(local.tee $load_10(self.buf), $mv_byte_index_3, $av_54);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, $load_5, $load_6, $load_7);
     }
-}
-
-fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(self, min_capacity) {
-    let new_repr: ref Array<u8>;
-    let $load_0: ref Array<u8>;
-    let capacity: i32;
-    capacity = builtin::array_len(local.tee $load_0(self.repr));
-    if min_capacity <= capacity {
-        return;
-    }
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 4, min_capacity, 4)))), 0, $load_0, 0, self.used);
-    self.repr = new_repr;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(self, content) {

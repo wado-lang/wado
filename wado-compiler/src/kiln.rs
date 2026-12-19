@@ -7,7 +7,6 @@
 pub mod cache;
 pub mod harvest;
 pub mod header;
-pub mod import_check;
 pub mod inline;
 pub mod invocation;
 pub mod metadata;
@@ -15,6 +14,7 @@ pub mod options;
 pub mod options_check;
 pub mod plan;
 pub mod probe_check;
+pub mod request_adapter;
 
 pub use cache::{
     CacheKeyInputs, FileHash, compose_cache_key, content_hash, empty_options_canonical,
