@@ -57,7 +57,7 @@ use local_layout::{drop_unreferenced_locals, lay_out_locals};
 use local_nullability::relax_unset_nonnull_locals;
 use loop_unroll::unroll_array_loops;
 use nullable_ref::lower_nullable_refs;
-use peephole::run_peephole;
+use peephole::run_peephole_everywhere;
 use prune_dead_data::prune_dead_data;
 use share_constant_objects::share_constant_objects;
 use sroa_variant_return::flatten_variant_slots;
@@ -202,9 +202,7 @@ fn optimize_scoped(
             overwritten_stores::elide_overwritten_stores(m, exec);
         });
         wir_pass(scope, "run_peephole", module, profiler, |m| {
-            exec.for_each_mut(&mut m.functions, |func| {
-                run_peephole(&mut func.body, &nullability::Nullability::new(&func.locals));
-            });
+            run_peephole_everywhere(m, exec);
         });
         wir_pass(scope, "flatten_seq_assignments", module, profiler, |m| {
             flatten_seq_assignments(m, exec);
@@ -270,6 +268,13 @@ fn optimize_scoped(
         });
         wir_pass(scope, "cleanup", module, profiler, |m| {
             cleanup(m, exec);
+        });
+        // The folds again, over what phase 5 left after the first run: a handle
+        // `unbox_handles` unboxed reads its backing as a `ref.null`, which
+        // decides the null tests on it once `cleanup` drops the handle's read.
+        // One name for both runs, so skipping the pass skips the folds.
+        wir_pass(scope, "run_peephole", module, profiler, |m| {
+            run_peephole_everywhere(m, exec);
         });
         // Drop data segments `register_literal_data` registered speculatively
         // but no surviving `array.new_data` ended up reading (a bounded
