@@ -514,7 +514,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if param == TypeTable::UNKNOWN
             || param == TypeTable::ERROR
             || matches!(
-                tt.get(tt.peel_refs(param)),
+                tt.get(param),
                 ResolvedType::TypeParam { .. }
                     | ResolvedType::TypePack { .. }
                     | ResolvedType::InferVar(_)

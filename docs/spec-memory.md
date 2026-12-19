@@ -453,8 +453,6 @@ does (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-oper
 A cell paired with a value has none: `*c == 1` compares what `c` holds with
 `1`, and `c == 1` is an error.
 
-> Not yet implemented: a cell has no `Ord` and no operator but `==` and `!=`.
-
 `ref_eq(a, b)` asks whether two cells are one. A struct holding a cell derives
 `Eq` and `Ord` over what its cells hold, and derives none of `Hash`, `Serialize`
 and `Deserialize`. A type that wants one of them writes it. A write to a cell

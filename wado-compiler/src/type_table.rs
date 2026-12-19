@@ -4593,14 +4593,14 @@ impl TypeTable {
             .insert(trait_ref.args, None, type_param_id, impl_def);
     }
 
-    /// Register what a blanket over a reference to `param` binds `assoc_name`
-    /// to: for `impl<I: Iterator> Iterator for &mut I`, `"Item"` → `I::Item`.
+    /// Register what a blanket over a reference to one of its parameters binds
+    /// `assoc_name` to: for `impl<I: Iterator> Iterator for &mut I`, `"Item"`
+    /// → `I::Item`.
     pub fn register_ref_blanket_assoc_type_def(
         &mut self,
         trait_ref: TraitRef,
         target_ref: RefKind,
         assoc_name: String,
-        param: TypeId,
         binding: TypeId,
         impl_def: DefId,
     ) {
@@ -4614,7 +4614,6 @@ impl TypeTable {
             .or_default();
         let def = RefBlanketAssocType {
             trait_args: trait_ref.args,
-            param,
             binding,
             impl_def,
         };
@@ -4643,10 +4642,19 @@ impl TypeTable {
             assoc_name: assoc_name.to_string(),
         };
         let blankets = self.ref_blanket_assoc_type_defs.get(&key)?.clone();
-        let referent = self.ref_pointee(base)?;
         let mut answers = AssocAnswers::default();
         for def in blankets {
-            let substitution = self.bind_params(&[def.param], &[referent]);
+            // A slot only the trait reference binds (`R` in `impl<T: Add<R>,
+            // R> Add<&R> for &T`) is read off the arguments asked at.
+            let ask = ImplAsk::Whole {
+                receiver: Some(base),
+                trait_args: trait_args.unwrap_or_default(),
+            };
+            let solver = self.solver();
+            let substitution = match solver.impl_binding_at(self, None, def.impl_def, ask) {
+                ImplReach::Binds(slots) => slots,
+                ImplReach::Misses => continue,
+            };
             let written: Vec<TypeId> = def
                 .trait_args
                 .iter()
@@ -8609,7 +8617,6 @@ struct RefBlanketAssocTypeKey {
 #[derive(Debug, Clone)]
 struct RefBlanketAssocType {
     trait_args: Vec<TypeId>,
-    param: TypeId,
     binding: TypeId,
     impl_def: DefId,
 }

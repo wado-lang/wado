@@ -490,8 +490,6 @@ check does for a `String`. Nothing proves or checks that such a pair agrees.
 A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for
 `&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike.
 
-> Not yet implemented: no reference type is `Ord`, so `&a < &b` is an error.
-
 An ordered collection keyed by a reference (`TreeMap<&K, V>`,
 `TreeSet<Shared<K>>`) reads its keys through the references. A write to a key
 it holds changes the key's place in the order without moving it, and the
@@ -1028,9 +1026,6 @@ they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T`,
 reference type has: an operator impl for one written anywhere else is an error.
 A reference paired with a value has no operator, so `r + 1` for `r: &i32` is
 written `*r + 1`.
-
-> Not yet implemented: a reference type has only `Eq` from the prelude, and an
-> impl of an operator trait for one is accepted wherever it is written.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it

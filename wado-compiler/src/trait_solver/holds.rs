@@ -694,8 +694,8 @@ impl Query<'_> {
             for bound in &param.bounds {
                 for element in &elements {
                     // The bound writes its arguments in the impl's own
-                    // parameter space, so `T: Eq<U>` under `U = String` asks
-                    // about `Eq<String>` and not about `Eq<U>`.
+                    // parameter space, so `T: Add<U>` under `U = String` asks
+                    // about `Add<String>` and not about `Add<U>`.
                     // One naming a parameter left to the call is asked at a
                     // variable there: the call's inference settles it, and no
                     // impl at any argument refutes the block now.
@@ -1878,8 +1878,8 @@ fn all_fit(asked: &[SolverType], offered: &[SolverType]) -> bool {
 }
 
 /// Whether the impl answers its trait at the declared defaults, as a derived
-/// impl does: `impl Eq for D` and `impl<R> Eq<R> for D`, whose `R` the default
-/// binds, but not `impl Eq<String> for D`.
+/// impl does: `impl Add for D` and `impl<R> Add<R> for D`, whose `R` the
+/// default binds, but not `impl Add<String> for D`.
 pub(super) fn at_defaults(program: &Program, def: &ImplDef) -> bool {
     // The target's own parameters stand for themselves; only one the trait
     // arguments alone name is free to take the default.
@@ -2806,7 +2806,7 @@ mod tests {
     }
 
     /// A supertrait clause writing an argument answers the supertrait at that
-    /// argument, and only there — `trait AsStrSlice: Eq<String>`.
+    /// argument, and only there — `trait Gauge: Measure<String>`.
     #[test]
     fn a_supertrait_clause_answers_at_the_arguments_it_writes() {
         let p = Builder::default()

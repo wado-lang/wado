@@ -2087,18 +2087,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     let tt = self.tysys.type_table.borrow();
                     (tt.decl_of_type(target_type_id), tt.ref_kind(target_type_id))
                 };
-                let ref_blanket_param = {
+                let ref_blanket = {
                     let tt = self.tysys.type_table.borrow();
                     tt.ref_pointee(target_type_id)
-                        .filter(|&referent| tt.type_param_id(referent).is_some())
+                        .is_some_and(|referent| tt.type_param_id(referent).is_some())
                 };
                 let impl_def = self.tysys.def_at(impl_block.id);
-                if let (Some(param), Some(kind)) = (ref_blanket_param, target_ref) {
+                if ref_blanket && let Some(kind) = target_ref {
                     self.tysys
                         .type_table
                         .borrow_mut()
                         .register_ref_blanket_assoc_type_def(
-                            trait_ref, kind, name, param, type_id, impl_def,
+                            trait_ref, kind, name, type_id, impl_def,
                         );
                 } else if let Some(base_decl) = base_decl {
                     self.tysys

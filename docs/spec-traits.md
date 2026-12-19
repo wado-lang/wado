@@ -1514,8 +1514,8 @@ it. An `Eq` taken from `cmp` holds wherever the written `Ord` does, so
 `impl Ord for Ranked<i32>` takes `Eq` from `cmp` at `Ranked<i32>` alone, leaving
 every other `Ranked` to derive both from its members. Likewise
 `impl Eq for Named<i32>` withholds `Ord` from `Named<i32>` only. A reference
-reads no row: `==` on one compares what it points to, so `impl Ord for &Item`
-gives `&Item` no `Eq` of its own.
+reads no row: its `Eq` and `Ord` are the prelude's, which compare what it
+points to.
 
 A [marker](#compiler-synthesized-impl) asks for the impl this rule gives. So
 `impl Eq for T;` beside a written `cmp` takes `Eq` from `cmp`, and

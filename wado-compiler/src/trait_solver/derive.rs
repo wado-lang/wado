@@ -85,7 +85,7 @@ pub fn derive_alongside(program: &mut Program, trait_: TraitDeclId, derived: Vec
 }
 
 /// The heads an impl of `trait_` already answers at every instance. An impl at
-/// other arguments (`Eq<String>`) leaves the defaults, where a derived impl
+/// other arguments (`Add<String>`) leaves the defaults, where a derived impl
 /// answers, to derive.
 fn covered_heads(program: &Program, trait_: TraitDeclId) -> IndexSet<TypeDeclId> {
     program

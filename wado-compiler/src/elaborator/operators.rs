@@ -569,8 +569,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let is_comparison = op.is_comparison();
 
-        if is_comparison
-            && let Some((resolved, receiver)) = self.resolve_ref_comparison(left, op, right)
+        if let Some(item) = operator_compiler_item(&op)
+            && let Some((resolved, receiver)) = self.resolve_ref_operator(left, item, Some(right))
         {
             let call = self.dispatch_trait_op_method(
                 receiver,
@@ -579,16 +579,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 origin,
             );
             // Reify rebuilds `!=` and an ordering from `eq` / `cmp`.
-            return if call == TypeTable::ERROR {
-                TypeTable::ERROR
+            return if call == TypeTable::ERROR || !is_comparison {
+                call
             } else {
                 TypeTable::BOOL
             };
         }
 
-        // A pair of references has only the operators an impl for the
-        // reference writes, as `Eq for &T` does. A mixed pair (`&i32 == i32`)
-        // falls through.
+        // A pair of references has only the operators the prelude's impls for
+        // references write. A mixed pair (`&i32 == i32`) falls through.
         let both_refs = matches!(
             (&left_type, self.tysys.type_table.borrow().get(right)),
             (
@@ -796,15 +795,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.report_operator_bound_missing(&operand.spelled, item, span);
                     return TypeTable::ERROR;
                 };
-                // `Eq` keeps the bound's own spelling, so an argument it writes
-                // (`S: Eq<String>`) names the impl that answers it.
-                let trait_name = if is_eq {
-                    bound_trait_name
-                } else {
-                    self.tysys.type_table.borrow().compiler_trait_fq(item)
-                };
-                let resolved =
-                    ResolvedTraitMethod::through_bound(operand.receiver, trait_name, &method, info);
+                let resolved = ResolvedTraitMethod::through_bound(
+                    operand.receiver,
+                    bound_trait_name,
+                    &method,
+                    info,
+                );
                 let call = self.dispatch_trait_op_method(
                     left,
                     vec![(right, right_span)],
@@ -1238,6 +1234,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(id),
         ) {
             return Some(call);
+        }
+        if let Some((resolved, receiver)) = self.resolve_ref_operator(expr_type, item, None) {
+            return Some(self.dispatch_trait_op_method(receiver, vec![], &resolved, Some(id)));
         }
         if let Some(struct_name) = self.tysys.operator_receiver_name(expr_type) {
             let Some(trait_) = self.tysys.compiler_trait_def(item) else {
@@ -2348,33 +2347,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_trait_method_for_op(struct_name, lookup_type_id, trait_, method, rhs)
     }
 
-    /// A comparison of a reference, answered by an impl written for the
+    /// An operator on a reference, answered by an impl written for the
     /// reference itself and chosen by the right operand, as a generic body
     /// instantiated at `&T` dispatches. A pair of references reaches the
-    /// prelude's `Eq for &T`, which compares the pointees. Answers the method
-    /// and the receiver it is dispatched on. `None` leaves the pair to the
-    /// rules for values: nothing here dereferences the left operand.
-    fn resolve_ref_comparison(
+    /// prelude's blanket impls, which answer what the pointees answer.
+    /// Answers the method and the receiver it is dispatched on. `None` leaves
+    /// the operands to the rules for values: nothing here dereferences the
+    /// left operand.
+    fn resolve_ref_operator(
         &mut self,
         left: TypeId,
-        op: BinaryOp,
-        right: TypeId,
+        item: CompilerItem,
+        right: Option<TypeId>,
     ) -> Option<(ResolvedTraitMethod, TypeId)> {
         let kind = RefKind::from_resolved(self.tysys.type_table.borrow().get(left))?;
-        let item = match op {
-            BinaryOp::Eq | BinaryOp::NotEq => CompilerItem::Eq,
-            BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => CompilerItem::Ord,
-            _ => unreachable!("resolve_ref_comparison takes a comparison operator"),
-        };
         let trait_ = self.tysys.compiler_trait_def(item)?;
         let method = self.tysys.operator_method_name(item);
         // `&mut X` coerces to `&X`, so a block for `&X` answers where none
         // for `&mut X` does. A `&` right operand never coerces to `&mut`, so
         // there the `&X` block goes first: `&mut a == &b` compares as `&a == &b`.
-        let right_is_shared = matches!(
-            self.tysys.type_table.borrow().get(right),
-            ResolvedType::Ref(_)
-        );
+        let right_is_shared = right.is_some_and(|right| {
+            matches!(
+                self.tysys.type_table.borrow().get(right),
+                ResolvedType::Ref(_)
+            )
+        });
+        let rhs = right.map(ArgClass::Exact);
         let kinds: &[RefKind] = match kind {
             RefKind::ImmutableReference => &[RefKind::ImmutableReference],
             RefKind::Mut if right_is_shared => &[RefKind::ImmutableReference, RefKind::Mut],
@@ -2386,7 +2384,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 left,
                 trait_,
                 &method,
-                Some(&ArgClass::Exact(right)),
+                rhs.as_ref(),
             )?;
             Some((kind, info))
         })?;
@@ -2404,7 +2402,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             impl_type_id: receiver,
         };
         let mut resolved = ResolvedTraitMethod::of_operator_impl(&self.tysys, found, &method);
-        resolved.return_type = self.tysys.auto_derive_return_type(item);
+        if matches!(item, CompilerItem::Eq | CompilerItem::Ord) {
+            resolved.return_type = self.tysys.auto_derive_return_type(item);
+        }
         Some((resolved, receiver))
     }
 
@@ -2738,7 +2738,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         // A slot only the impl's trait arguments determine (`R` in
-        // `impl<R> Eq<R> for Tag`) is the operand's to settle.
+        // `impl<R> Add<R> for Tag`) is the operand's to settle.
         let mut referents: Vec<TypeId> = resolved
             .param_types
             .iter()
