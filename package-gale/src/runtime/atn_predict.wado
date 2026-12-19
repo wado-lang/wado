@@ -1078,7 +1078,8 @@ impl CtxArena {
         match self.merge_reach(reads) {
             _::Anywhere => self.merge_cache[ck] = id,
             _::ThisWalk => self.walk_merge_cache[ck] = id,
-            _::Nowhere => {},
+            _::Nowhere => {
+            },
         }
         return id;
     }
@@ -1198,7 +1199,12 @@ impl CtxArena {
             let da = a - ATN_DEFERRED;
             let db = b - ATN_DEFERRED;
             if self.deferred_real[da] < 0 && self.deferred_real[db] < 0 {
-                return self.merge_rebased(self.deferred_node[da], self.deferred_base[da], self.deferred_node[db], self.deferred_base[db]);
+                return self.merge_rebased(
+                    self.deferred_node[da],
+                    self.deferred_base[da],
+                    self.deferred_node[db],
+                    self.deferred_base[db],
+                );
             }
         }
         let ra = self.resolve(a);

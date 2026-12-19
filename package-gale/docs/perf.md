@@ -340,6 +340,10 @@ one is usually never read.
   records the pair, and `resolve` rebases it where something reads the stack:
   a move, a finished alternative, a cover test, a jump. Two deferred stacks on
   one base merge without resolving.
+- Two unresolved deferred stacks on different bases merge in one walk
+  (`merge_rebased`): an edge on both sides merges its parents the same way,
+  and an edge on one side only rebases its parent. Neither rebased copy is
+  built whole.
 - A same or cover question about a slot (`answer`) walks the arena node beside
   the real stack it is matched against, and interns nothing. Interning the
   node's real stack instead builds every open node down to its slot afresh in
@@ -356,6 +360,11 @@ figure is one run of
 | Before                   | 19.85G |
 | Rebase where read        | 19.20G |
 | Questions walk the arena | 18.36G |
+| Merge before rebasing    | 17.62G |
+
+The last arm's wall time depends on the GC heap more than on the code: at the
+default 256 MiB initial heap the copying collector grows too late and collects
+46 times where the arm before it collects 9 (#3128).
 
 ### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
 
