@@ -4,6 +4,7 @@
 use { find_inline_paths, InlinePath } from "../src/inline_paths.wado";
 use { collect_paths, ratchet } from "wado-lang:gale";
 use { args, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
@@ -75,7 +76,7 @@ fn ratchet_mode(paths: &List<String>, update: bool) -> i32 with (Stdout, Stderr,
     );
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let argv = args();
     let paths = collect_paths(&argv, [".rs"], ["--update", "--check"]);
     let update = argv.into_iter().any(|a| a == "--update");

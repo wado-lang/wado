@@ -11,7 +11,7 @@ mod options;
 
 use std::path::{Path, PathBuf};
 
-use wado_compiler::ast::{AstIdSpace, Item, Module};
+use wado_compiler::ast::{AstIdSpace, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
     InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
@@ -179,9 +179,8 @@ fn use_decl_span_for(
     from: &InvocationPath,
     filename: &str,
 ) -> DiagnosticSpan {
-    for item in module.iter().flat_map(|m| &m.items) {
-        if let Item::Use(use_decl) = item
-            && use_decl.names_generator()
+    for use_decl in module.iter().flat_map(|m| m.use_decls()) {
+        if use_decl.names_generator()
             && InvocationPath::normalize(&use_decl.source).as_str() == from.as_str()
         {
             return DiagnosticSpan::from_span(&use_decl.source_span, Some(filename));

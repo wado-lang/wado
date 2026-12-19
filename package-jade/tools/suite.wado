@@ -12,6 +12,7 @@
 //! out: `mise run suite-jade`.
 
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashSet } from "core:collections";
@@ -49,7 +50,7 @@ global NEEDS_IDNA: String = "the format needs IDNA, which Wado does not offer";
 /// Where the files whose tests compile with `format` asserting lie.
 global FORMAT_DIR: String = "optional/format";
 
-export fn run() with (Stdout, Preopens) {
+export(Command::run) fn run() with (Stdout, Preopens) {
     // Read before removing, so a missing suite leaves the generated tests.
     let mut files = json_files("");
     files.extend(&json_files("optional"));

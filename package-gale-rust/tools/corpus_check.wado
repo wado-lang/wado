@@ -7,9 +7,10 @@
 use { parse_rust, tree_hash } from "../src/lib.wado";
 use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
 use { args, Stdout, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use { Preopens } from "core:fs";
 
-export fn run() with (Stdout, Stderr, Environment, Preopens) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
     let argv = args();
     let with_hash = argv.contains_str("--tree-hash");
     check_corpus(&collect_paths(&argv, [".rs"], ["--tree-hash"]), |_path, source| {

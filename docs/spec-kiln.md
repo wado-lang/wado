@@ -792,9 +792,10 @@ options.
 - A generator opens no file. Each input arrives as a stream, and the host
   decides what is on it.
 - A generator writes no file. Every output is returned in the response.
-- A generator that imports a `wasi:*` interface its world does not import,
-  directly or through a `core:*` module, is a compile error
-  (`KILN_GENERATOR_FORBIDDEN_IMPORT`).
+- A generator that `use`s a `wasi:*` interface its world does not import is a
+  compile error (`KILN_GENERATOR_FORBIDDEN_IMPORT`). So is a function of the
+  generator's that reaches such an interface through a `core:*` module
+  (`WORLD_IMPORT`).
 - A generator's source may import a
   [remote module](./spec-modules.md#remote-modules). Its pin fixes what the
   build compiles in, and the generator itself still reaches no network.

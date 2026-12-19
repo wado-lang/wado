@@ -6,6 +6,38 @@ fn set(b: &mut i32, keep: bool) -> bool {
     return keep;
 }
 
+struct Cell {
+    n: i32,
+}
+
+struct Cells {
+    n: i32,
+}
+
+impl IndexValue<i32> for Cells {
+    type Output = Cell;
+
+    fn index_value(&self, _index: i32) -> Cell {
+        return Cell { n: self.n };
+    }
+}
+
+impl IndexAssign<i32> for Cells {
+    type Output = Cell;
+
+    fn index_assign(&mut self, _index: i32, value: Cell) {
+        self.n = value.n;
+    }
+}
+
+// The binding holds a part of a copy the scrutinee holds.
+fn held(c: &mut Cells) {
+    match &mut c[0].n {
+        n && set(n, false) => {},
+        _ => {},
+    }
+}
+
 export fn run() {
     let mut o: Option<i32> = Option::Some(1);
     match &mut o {
@@ -17,7 +49,19 @@ export fn run() {
     }
 }
 
+// A guard nested in a guard leaves the outer arm's bindings guarded.
+fn nested(o: &mut Option<i32>) {
+    match o {
+        Some(m) && (true matches { _ && true }) && set(m, false) => {},
+        _ => {},
+    }
+}
+
 __DATA__
 {
-    "compile_error": ":12:20: analysis error: `b` is written in a guard, which only tests the arm; write it in the arm's body"
+    "compile_error": ":36:14: analysis error: `n` is written in a guard, which only tests the arm; write it in the arm's body",
+    "compile_errors_contains": [
+        "`b` is written in a guard, which only tests the arm; write it in the arm's body",
+        "`m` is written in a guard, which only tests the arm; write it in the arm's body"
+    ]
 }

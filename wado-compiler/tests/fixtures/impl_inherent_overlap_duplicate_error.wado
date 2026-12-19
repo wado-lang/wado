@@ -18,10 +18,42 @@ impl<A, B> Pair<A, B> {
     }
 }
 
+// A projection in a target reaches the type it answers: `Duo<T, T::Item>` is
+// `Duo<Rain, i32>`.
+trait Source {
+    type Item;
+}
+
+struct Rain {}
+
+impl Source for Rain {
+    type Item = i32;
+}
+
+struct Duo<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<T: Source> Duo<T, T::Item> {
+    fn g(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Duo<Rain, i32> {
+    fn g(&self) -> i32 {
+        return 2;
+    }
+}
+
 export fn run() {
     let p: Pair<String, i32> = Pair { a: "x", b: 0 };
     let _ = p.f();
 }
 
 __DATA__
-{"compile_error": "duplicate definition of `f` for `Pair`"}
+{
+    "compile_error": "duplicate definition of `f` for `Pair`",
+    "compile_errors_contains": ["duplicate definition of `g` for `Duo`"]
+}

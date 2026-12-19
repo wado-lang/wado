@@ -11,11 +11,12 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Environment, Exit, Stderr, args, eprintln, exit } from "core:cli";
 use { Command, Process, cmd } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 
 global PROGRAM: String = "package-rill/example/todo/src/main.wado";
 global JCO: String = "tools/jco";
 
-export fn run() with (Environment, Exit, Preopens, Process, Stderr) {
+export(CliCommand::run) fn run() with (Environment, Exit, Preopens, Process, Stderr) {
     let given = args();
     if given.len() != 2 {
         eprintln("usage: site.wado <wado> <out>");

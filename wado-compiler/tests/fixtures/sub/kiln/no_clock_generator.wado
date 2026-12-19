@@ -1,0 +1,18 @@
+// A Kiln generator installing the default sink, whose clock reads nothing.
+
+use { Request, Response, OutputFile, Error } from "core:kiln";
+use { Log, TextSink, info } from "core:log";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    let mut sink: TextSink = TextSink {};
+    with Log => &mut sink do {
+        info(`generating`, { path: req.primary.path });
+    }
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${req.origin().header()}pub fn unstamped() -> bool { return true; }`,
+            is_entry: true,
+        }],
+    });
+}

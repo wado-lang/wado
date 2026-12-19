@@ -4,13 +4,14 @@
 //! See [WEP: Kiln](../../docs/wep-2026-04-12-kiln.md), section "The
 //! `wado check` command".
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use lexopt::Arg::Value;
 use wado_compiler::Code;
-use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::kiln::{GENERATOR_WORLD_FQ, InvocationIndex};
 use wado_compiler::path::normalize;
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
@@ -259,35 +260,77 @@ async fn check_package(
         .iter()
         .map(|f| relative(f).expect("a package's members lie under its root"))
         .collect();
-    // Each entry's first check, by the spelling its member is matched by.
-    let mut runs: IndexMap<String, (&build::BuildTarget, &InvocationIndex)> = IndexMap::new();
+    // Each entry's first check, by the spelling its member is matched by: the
+    // name its check gave it, and what its generators recorded.
+    let mut runs: IndexMap<String, (String, InvocationIndex)> = IndexMap::new();
+    let mut given_worlds: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (target, run) in targets.iter().zip(entry_runs) {
         if let Some(entry) = relative(&target.entry) {
-            runs.entry(entry).or_insert((target, run));
+            give(&mut given_worlds, &entry, target.world());
+            runs.entry(entry)
+                .or_insert_with(|| (target.entry.to_string_lossy().into_owned(), run.clone()));
         }
     }
-    let entries: Vec<String> = runs.keys().cloned().collect();
-    for entry in &entries {
+    for entry in runs.keys() {
         if !members.contains(entry) {
             files.push(root.join(entry));
             members.push(entry.clone());
         }
     }
+    let read_source = |file: &Path| {
+        (Disk.read(file)).map_err(|e| CliExit::error(format!("{}: {e}", file.display())))
+    };
     let mut read = Vec::with_capacity(files.len());
     for (file, member) in files.into_iter().zip(members) {
-        let source = Disk
-            .read(&file)
-            .map_err(|e| CliExit::error(format!("{}: {e}", file.display())))?;
+        let source = read_source(&file)?;
         // A generated module belongs to the module importing it, never a member
         // of its own: a Kiln output under the root would load once as each.
-        if entries.contains(&member) || !wado_compiler::is_generated_source(&source) {
-            read.push((file, member, source));
+        if runs.contains_key(&member) || !wado_compiler::is_generated_source(&source) {
+            let module = wado_compiler::parse(&source).ast;
+            read.push((file, member, module));
         }
+    }
+    // A generator a clause names by path is given its world, wherever in the
+    // package the clause lies: a file the tests leave out names it too.
+    let mut left_out = Vec::new();
+    for file in discover::package_files(root, &discover::no_filters)? {
+        if read.iter().any(|(read_file, _, _)| *read_file == file) {
+            continue;
+        }
+        let source = read_source(&file)?;
+        if !wado_compiler::is_generated_source(&source) {
+            left_out.push((file, wado_compiler::parse(&source).ast));
+        }
+    }
+    let sources = (read.iter().map(|(file, _, module)| (file, module)))
+        .chain(left_out.iter().map(|(file, module)| (file, module)));
+    for (file, module) in sources {
+        let dir = file.parent().expect("a package source names a file");
+        let generators = (module.use_decls())
+            .filter_map(|use_decl| use_decl.attributes.as_ref()?.generator_path());
+        for generator in generators.filter_map(|path| relative(&dir.join(path))) {
+            give(&mut given_worlds, &generator, GENERATOR_WORLD_FQ);
+        }
+    }
+    // A generator, checked on its own as the manifest's entries are: only its
+    // own compile adapts `generate` to the request it takes. The package
+    // compile judges a member naming its own world.
+    for (file, member, _) in &read {
+        // Past the manifest's entries, only a generator is given a world.
+        if runs.contains_key(member) || !given_worlds.contains_key(member) {
+            continue;
+        }
+        let world = CheckWorld::Target(GENERATOR_WORLD_FQ.to_string());
+        let entry_project = load_nearest_manifest(file, &Disk).map_err(CliExit::error)?;
+        let mut walked = Settled::default();
+        let run = check_entry(file, world, entry_project, false, opts, &mut walked).await?;
+        settled.extend(walked);
+        runs.insert(member.clone(), (file.to_string_lossy().into_owned(), run));
     }
     let package = wado_compiler::PackageSources {
         root: root.to_string_lossy().into_owned(),
         members: read.iter().map(|(_, member, _)| member.clone()).collect(),
-        entries,
+        given_worlds,
     };
     let host = attach_manifest_and_component_deps(
         opts.knobs
@@ -307,11 +350,10 @@ async fn check_package(
         let member_host = host.rebased(member_dir.to_path_buf());
         // `check_entry` names its entry by the path as given. Its generators
         // ran there, but what it reaches depends on is acquired for this host.
-        if let Some((target, index)) = runs.get(member) {
-            let run_name = target.entry.to_string_lossy();
+        if let Some((run_name, index)) = runs.get(member) {
             walk_acquiring(
                 file,
-                Some(&run_name),
+                Some(run_name.as_str()),
                 root,
                 &member_host,
                 &mut Settled::default(),
@@ -319,7 +361,7 @@ async fn check_package(
             )
             .await
             .map_err(|e| pipeline_exit(e, "check"))?;
-            package.adopt_member_invocations(member, &run_name, index, &mut invocations);
+            package.adopt_member_invocations(member, run_name, index, &mut invocations);
             continue;
         }
         let member_identity = package.member_identity(member);
@@ -354,6 +396,16 @@ async fn check_package(
         .await
         .is_err();
     check_outcome(&host, failed, opts)
+}
+
+/// Give `member` `world`, its `@version` left out as a world named in source
+/// leaves it out.
+fn give(given_worlds: &mut BTreeMap<String, Vec<String>>, member: &str, world: &str) {
+    let world = world.split_once('@').map_or(world, |(bare, _)| bare);
+    let worlds = given_worlds.entry(member.to_string()).or_default();
+    if !worlds.iter().any(|w| w == world) {
+        worlds.push(world.to_string());
+    }
 }
 
 /// Check `path` against `world`, under `manifest_pair`, the manifest nearest it.
@@ -482,7 +534,8 @@ const CHECK_LIB_WORLD: &str = "wado:check/check@0.0.0";
 
 /// `--world` first, then the world whose `[world]` entry names this file, and
 /// otherwise the library world: a module that is no world's entry is a library,
-/// and demanding `export fn run` of one made `check` unusable on it (issue #2059).
+/// and demanding `export fn run` of one made `check` unusable on it (issue
+/// #2059). A world its `export(World::name)` names is judged in any of them.
 fn check_world(
     requested: Option<&str>,
     path: &Path,

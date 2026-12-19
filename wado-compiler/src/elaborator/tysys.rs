@@ -117,6 +117,11 @@ impl TypeSystem {
         }
     }
 
+    /// [`TypeTable::reference_mutability`].
+    pub(crate) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
+        self.type_table.borrow().reference_mutability(ty)
+    }
+
     /// The `TypeId` of each field of the struct `type_id` names, in declaration
     /// order, or `None` if it names no registered struct. Keyed by the type
     /// itself rather than a spelling of it, which is what every caller holds:

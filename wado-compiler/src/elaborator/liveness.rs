@@ -45,12 +45,23 @@ pub(crate) enum LivenessScope {
 
 /// One package's modules, sorted by what they are for.
 pub(crate) struct PackageScope {
-    /// The modules its manifest declares. Their `pub` items, and what they
-    /// re-export, are what the package offers.
+    /// Every member, in the package's order.
+    pub(crate) members: Vec<ModuleSource>,
+    /// The worlds the package gives a member, by the member.
+    pub(crate) given: IndexMap<ModuleSource, Vec<String>>,
+    /// The members given a world or naming their own. Their `pub` items, and
+    /// what they re-export, are what the package offers.
     pub(crate) entries: IndexSet<ModuleSource>,
     /// What the entries reach by `use`: production code. A member outside it
     /// is test code.
     pub(crate) production: IndexSet<ModuleSource>,
+    /// What the members given a world reach, with the worlds they are given.
+    /// Each such member has a compile of its own for each world, which judges
+    /// it.
+    pub(crate) judged_apart: IndexMap<ModuleSource, IndexSet<String>>,
+    /// Each entry no other compile judges, with what it reaches by `use`: this
+    /// compile judges it against the worlds it names.
+    pub(crate) judged_here: IndexMap<ModuleSource, IndexSet<ModuleSource>>,
 }
 
 /// What one module's visibility modifiers mean for liveness, under a scope.

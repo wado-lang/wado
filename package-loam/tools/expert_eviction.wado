@@ -10,6 +10,7 @@
 //!     wado run tools/expert_eviction.wado -- fetches.json 2000000000 4000000000
 
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { from_string } from "core:json";
@@ -24,7 +25,7 @@ global ORDERS: List<[String, Eviction]> = [
 
 global STEP_FILLS: List<i32> = [0, 1, 2, 4];
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let given = args();
     if given.len() < 2 {
         eprintln("usage: expert_eviction <fetches.json> <budget in bytes>...");

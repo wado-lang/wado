@@ -1055,10 +1055,10 @@ fn dump_takes_a_log_level() {
 }
 
 #[test]
-fn dump_world_defaults_to_none() {
+fn dump_world_defaults_to_command() {
     let parser = Parser::from_args(&["input.wado"]);
     let opts = wado_cli::dump::parse_args(parser).unwrap();
-    assert_eq!(opts.target_world, None);
+    assert_eq!(opts.target_world, "wasi:cli/command");
 }
 
 #[test]
@@ -1066,7 +1066,7 @@ fn dump_world() {
     let parser = Parser::from_args(&["--tir-monomorphized", "--world", "test", "input.wado"]);
     let opts = wado_cli::dump::parse_args(parser).unwrap();
     assert!(opts.show_tir_monomorphized);
-    assert_eq!(opts.target_world.as_deref(), Some("test"));
+    assert_eq!(opts.target_world, "test");
 }
 
 #[test]

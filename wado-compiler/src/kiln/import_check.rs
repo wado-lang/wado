@@ -1,16 +1,19 @@
-//! Kiln generator import-refusal check: under `core:kiln/generator` the package
-//! must import no WASI interface the world does not, the sandbox guarantee
-//! (WEP 2026-04-12) resting on the generator being deterministic.
-//! `run_generator`'s runtime link refuses any other `wasi:*` CM import as depth.
+//! Kiln generator import refusal: under `core:kiln/generator` no module of the
+//! generator's own may `use` a WASI interface the world does not import, the
+//! sandbox guarantee (WEP 2026-04-12) resting on the generator being
+//! deterministic. What a function reaches through `core:*` modules,
+//! [`crate::world_imports`] judges. `run_generator`'s runtime link refuses any other
+//! `wasi:*` CM import as depth.
 use std::fmt::Write;
 
 use crate::ast::Visibility;
 use crate::ast::{
-    Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr, ExprStmt, Function,
-    GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type, UnaryExpr,
-    UnaryOp, UseDecl, UseItem, UseNameSpelling, WithHandlerExpr,
+    AttrArg, Attribute, Block, CallExpr, CmImport, EffectHandlerBinding, EffectName, Expr,
+    ExprStmt, Function, GenericType, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
+    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type,
+    UnaryExpr, UnaryOp, UseDecl, UseItem, UseNameSpelling, WithHandlerExpr,
 };
+use crate::attribute::COVERAGE;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};
 use crate::hashmap::IndexMap;
@@ -20,7 +23,6 @@ use crate::name::{
     KILN_ADAPTER_GENERATE, KILN_ADAPTER_NAMESPACE, KILN_GENERATE, kiln_adapter_path,
 };
 use crate::token::Span;
-use crate::wir::{ImportEntry, ImportKind};
 use crate::world_registry::WorldInfo;
 
 /// The shared CM interface FQ that carries `InputFile` / `Response` / `Error`.
@@ -79,45 +81,6 @@ pub fn check_loaded<H: CompilerHost>(
             source,
             logger,
         );
-    }
-    count
-}
-
-/// Reject the WASI interfaces the planned imports ask the Kiln linker for that
-/// the generator world does not import, which is where a `core:*` module
-/// reaching WASI on the generator's behalf first shows. Returns the count; zero
-/// means the generator links.
-pub fn check_cm_imports<H: CompilerHost>(
-    generator_world: Option<&WorldInfo>,
-    import_plan: &[ImportEntry],
-    logger: &Logger<'_, H>,
-) -> usize {
-    let Some(world) = generator_world else {
-        return 0;
-    };
-
-    let mut count = 0;
-    for entry in import_plan {
-        // A shared-types instance bears no function, so it asks the linker for
-        // nothing: a generator carrying `wasi:cli/types` still instantiates.
-        if CmNamespace::split_specifier(&entry.fq).is_none()
-            || matches!(entry.kind, ImportKind::SharedTypes)
-            || world.imports_cm_interface(&entry.fq)
-        {
-            continue;
-        }
-        let _ = logger.error(Diagnostic {
-            severity: Severity::Error,
-            code: Code::KilnGeneratorForbiddenImport,
-            message: format!(
-                "kiln generator imports `{fq}`, which the generator world does not, so this \
-                 component cannot instantiate. A namespace `use` reaches it, or a `core:*` \
-                 module does on the generator's behalf. See WEP 2026-04-12 §\"Design principles\".",
-                fq = entry.fq,
-            ),
-            span: None,
-        });
-        count += 1;
     }
     count
 }
@@ -385,7 +348,13 @@ pub fn inject_kiln_request_adapter(
         export_targets,
         is_async: false,
         type_params: Vec::new(),
-        attrs: Vec::new(),
+        // No text of the author's lies under it to count.
+        attrs: vec![Attribute {
+            name: COVERAGE.to_string(),
+            args: vec![AttrArg::Ident("off".to_string())],
+            cm_boundary: None,
+            span,
+        }],
         params,
         params_span,
         return_type: return_type.map(|ty| ty.refreshed(&mut || module.alloc_ast_id())),
@@ -459,8 +428,7 @@ struct KilnRequestNames<'a> {
 impl<'a> KilnRequestNames<'a> {
     fn of(module: &'a Module) -> Self {
         let mut names = Self::default();
-        for item in &module.items {
-            let Item::Use(decl) = item else { continue };
+        for decl in module.use_decls() {
             if decl.source != "core:kiln" {
                 continue;
             }
@@ -532,10 +500,7 @@ fn check_module<H: CompilerHost>(
     };
     let filename = this.to_string();
     let mut count = 0;
-    for item in &module.items {
-        let Item::Use(decl) = item else {
-            continue;
-        };
+    for decl in module.use_decls() {
         for (span, reason) in forbidden_sites(decl, provided_wasi) {
             let message = format!(
                 "kiln generator `{which}` imports `{src}`: {reason}. \

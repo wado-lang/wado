@@ -597,7 +597,8 @@ impl NirPackage {
             .filter(|path| {
                 self.cm_interface_registry
                     .get_function(path)
-                    .is_some_and(|func| !answered.contains(func.interface_path.as_str()))
+                    .and_then(CmFunctionInfo::interface)
+                    .is_some_and(|interface| !answered.contains(interface.path.as_str()))
             })
             .cloned()
             .collect();
@@ -1009,7 +1010,9 @@ impl NirPackage {
             .resources_for_interface(&interface.path)
             .map(|(wado_name, _)| wado_name)
             .collect();
-        let of_resource = |func: &CmFunctionInfo| resources.contains(func.interface_name.as_str());
+        let of_resource = |func: &CmFunctionInfo| {
+            (func.interface()).is_some_and(|of| resources.contains(of.name.as_str()))
+        };
         let kind = |func: &CmFunctionInfo| {
             parse_resource_func(&func.wasi_func_name).map(|(kind, ..)| kind)
         };
