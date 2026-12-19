@@ -31,7 +31,8 @@ pub struct ClientId {
 
 /// The waitable of a program that hands the server none of its own: no value
 /// of it exists.
-pub variant Nothing {}
+pub variant Nothing {
+}
 
 impl Waitable for Nothing;
 
@@ -263,8 +264,7 @@ impl<affine W: Waitable> Server<W> {
                 return null;
             }
             // Only a `Connecting` client waits on nothing of the server's.
-            assert !self.pending.is_empty(),
-                "a `Connecting` client is answered, or the program hands `wait_for` what it waits on first";
+            assert !self.pending.is_empty(), "a `Connecting` client is answered, or the program hands `wait_for` what it waits on first";
             match self.pending.wait().member {
                 Accept(copy) => {
                     let [accepted, chunk] = copy.finish();
@@ -310,7 +310,9 @@ impl<affine W: Waitable> Server<W> {
                     let _ = self.timers.remove(0);
                     self.expire();
                 },
-                Program(waitable) => return Option::Some(ServerEvent::Ready(waitable)),
+                Program(waitable) => {
+                    return Option::Some(ServerEvent::Ready(waitable));
+                },
             }
         }
     }
