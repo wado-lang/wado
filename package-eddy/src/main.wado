@@ -125,7 +125,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
     };
     let head = head.trim().to_string();
     let base = git(["merge-base", options.base, head]).trim().to_string();
-    let dir = fs::join(&options.out, &head);
+    let dir = `${options.out}/${head}`;
     let changed = paths_between(&base, &head);
     let reviewed = match reviewable(&head, &changed) {
         Ok(reviewed) => reviewed,
@@ -143,7 +143,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
         Err(e) => fail(e),
     };
     // Before the review, so one that cannot be recorded is not paid for.
-    let records = fs::join(&options.reviews, &head);
+    let records = `${options.reviews}/${head}`;
     if let Err(e) = fs::create_dir_all(&records) {
         fail(`${e}`);
     }
@@ -226,7 +226,7 @@ ${commits.trim()}`;
     };
     // Each review is a file of its own, so writers of one head's record only
     // ever add files. The name sorts by when the review ended.
-    let path = fs::join(&records, `${Instant::now().epoch_milliseconds()}-${token_hex(4)}.json`);
+    let path = `${records}/${Instant::now().epoch_milliseconds()}-${token_hex(4)}.json`;
     fs::write(&path, &to_bytes_pretty(&attempt).unwrap()).unwrap();
     let reported = if options.no_run { "reported unreproduced" } else { "reproduced alone" };
     eprintln(
@@ -271,7 +271,7 @@ fn last_attempt(records: &String) -> Attempt with (Stderr, Exit, Preopens) {
         fail(`--report-again reports a recorded review, and ${*records} holds none`);
     }
     names.sort();
-    let path = fs::join(records, &names[names.len() - 1]);
+    let path = `${*records}/${names[names.len() - 1]}`;
     return match from_string::<Attempt, String>(fs::read_to_string(&path).unwrap()) {
         Ok(attempt) => attempt,
         Err(e) => fail(`${path} is not a recorded review: ${e:?}`),
@@ -332,12 +332,12 @@ fn unreported(step: &Reviewed) -> Reviewed {
 fn write_review(dir: &String, head: &String, findings: &List<Finding>, text: &String) with Preopens {
     fs::remove_dir_all(dir).unwrap();
     fs::create_dir_all(dir).unwrap();
-    fs::write(fs::join(dir, "review.md"), text).unwrap();
+    fs::write(`${*dir}/review.md`, text).unwrap();
     for let [i, f] of findings.into_iter().enumerate() {
         let n = i + 1;
-        fs::write(fs::join(dir, `${n}.md`), &comment(f, head, &finding_id(head, n))).unwrap();
+        fs::write(`${*dir}/${n}.md`, &comment(f, head, &finding_id(head, n))).unwrap();
         if let Some(r) = &f.repro && !r.patch.is_empty() {
-            fs::write(fs::join(dir, `${n}.patch`), &r.patch).unwrap();
+            fs::write(`${*dir}/${n}.patch`, &r.patch).unwrap();
         }
     }
 }

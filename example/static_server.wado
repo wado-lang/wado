@@ -131,13 +131,13 @@ fn file_path(target: String) -> Option<String> {
     let Some(relative) = decoded.strip_prefix("/") else {
         return null;
     };
-    let Ok(mut normalized) = fs::normalize(relative) else {
+    let Ok(mut file) = fs::Path::parse(relative) else {
         return null;
     };
-    if normalized.is_empty() || decoded.ends_with("/") {
-        normalized = fs::join(&normalized, "index.html");
+    if file.is_preopen() || decoded.ends_with("/") {
+        file = file.join("index.html").unwrap();
     }
-    return Option::Some(normalized);
+    return Option::Some(file.to_string());
 }
 
 /// `path` as the path of a URL: each segment percent-encoded, after a `/`.
@@ -151,7 +151,10 @@ fn url_path(path: &String) -> String {
 }
 
 fn content_type<S: AsStrSlice>(path: S) -> String {
-    let Some(extension) = fs::extension(path) else {
+    let Ok(path) = fs::Path::parse(path) else {
+        return "application/octet-stream";
+    };
+    let Some(extension) = path.extension() else {
         return "application/octet-stream";
     };
     return match extension.to_ascii_lowercase() {
