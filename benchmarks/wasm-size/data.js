@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797669373953,
+  "lastUpdate": 1797674602100,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96637,6 +96637,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/34ee9488b39dac03b3b9bca82000a616452c774a"
         },
         "date": 1797669372889,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f339ca83f89f39bd095fe5d493a64b6c8533043",
+          "message": "Merge pull request #3140 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nfeat(prelude): RefMut answers Ref, and a WEP for associated type bounds",
+          "timestamp": "2026-12-19T18:43:54+09:00",
+          "tree_id": "d42484c544eb2d7b8fda86c97df0358d304c3ee0",
+          "url": "https://github.com/wado-lang/wado/commit/7f339ca83f89f39bd095fe5d493a64b6c8533043"
+        },
+        "date": 1797674600805,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
