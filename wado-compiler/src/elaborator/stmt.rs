@@ -10,6 +10,7 @@ use crate::ast::{
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
+use crate::name::RefKind;
 use crate::tir::{InstancePattern, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
 use crate::token::Span;
@@ -2541,7 +2542,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         span: Span,
     ) {
-        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
         if scrutinee == TypeTable::ERROR {
             return;
         }
@@ -3622,31 +3623,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// `type_id` with its reference layers peeled, and the reference kind a
+    /// [`TypeTable::matched_type`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let tt = self.type_table.borrow();
-        let mut current = type_id;
-        let mut ref_binding = ref_binding;
-        loop {
-            match tt.get(current) {
-                ResolvedType::Ref(inner) => {
-                    current = *inner;
-                    ref_binding = RefBinding::Ref;
-                }
-                ResolvedType::MutRef(inner) => {
-                    current = *inner;
-                    if ref_binding == RefBinding::None {
-                        ref_binding = RefBinding::MutRef;
-                    }
-                }
-                _ => return (current, ref_binding),
-            }
-        }
+        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
+        let ref_binding =
+            kinds
+                .into_iter()
+                .fold(ref_binding, |binding, kind| match (kind, binding) {
+                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
+                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+                    (RefKind::Mut, binding) => binding,
+                });
+        (matched, ref_binding)
     }
 
     /// Whether a struct pattern's qualifier declares the scrutinee's own head;

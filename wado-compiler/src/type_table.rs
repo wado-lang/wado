@@ -3350,14 +3350,31 @@ impl TypeTable {
     /// reference is that reference, at any depth.
     pub fn reference_path(&self, mut type_id: TypeId) -> (Vec<RefKind>, TypeId) {
         let mut kinds = Vec::new();
-        loop {
-            let head = self.representation_head(type_id);
-            let Some((kind, inner)) = self.ref_kind(head).zip(self.ref_pointee(head)) else {
-                return (kinds, type_id);
-            };
-            kinds.push(kind);
+        while let Some(inner) = self.represented_referent(type_id) {
+            kinds.push(
+                self.represented_ref_kind(type_id)
+                    .expect("a type with a referent is represented as a reference"),
+            );
             type_id = inner;
         }
+        (kinds, type_id)
+    }
+
+    /// What the reference `type_id` is represented as points at: a newtype
+    /// over a `&` or `&mut` is that reference. `None` for any other type, a
+    /// cell included.
+    pub fn represented_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.get(self.representation_head(type_id)) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
+            _ => None,
+        }
+    }
+
+    /// The type a pattern matches a value of `type_id` against: what it points
+    /// at through every reference, a newtype over one included. A newtype over
+    /// anything else stays, since a pattern's qualifier may name it.
+    pub fn matched_type(&self, type_id: TypeId) -> TypeId {
+        self.reference_path(type_id).1
     }
 
     /// The type the reference `type_id` points at. A cell is a reference to
@@ -6163,13 +6180,13 @@ impl TypeTable {
     /// The structure a match takes its cases from: references peeled for match
     /// ergonomics, then newtypes, a newtype's cases being its base's.
     pub fn scrutinee_structure_head(&self, id: TypeId) -> TypeId {
-        self.reflect_structure_head(self.peel_refs(id))
+        self.reflect_structure_head(self.matched_type(id))
     }
 
     /// Every declaration on `id`'s newtype chain, its head's included: the names
     /// that stand for one structure, so any of them names `id`'s cases.
     pub fn structure_chain_defs(&self, id: TypeId) -> Vec<DefId> {
-        self.newtype_chain(self.peel_refs(id))
+        self.newtype_chain(self.matched_type(id))
             .filter_map(|t| self.nominal_def(t))
             .collect()
     }

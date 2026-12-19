@@ -9509,7 +9509,7 @@ impl<'a> Reify<'a> {
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
-        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
         let mut constants = bounds.map(|bound| self.reify_pattern_constant(bound, ctx));
         let (origin, span) = bounds
             .into_iter()
@@ -9859,7 +9859,7 @@ impl<'a> Reify<'a> {
                 // Destructuring through a reference (`let [a, b] = &t`)
                 // peels the ref for the element lookup, and each element
                 // binding inherits the reference kind (match ergonomics).
-                let peeled = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+                let peeled = self.tysys.type_table.borrow().matched_type(scrutinee_type);
                 let elem_types: Vec<TypeId> = self
                     .tysys
                     .type_table
@@ -10428,11 +10428,18 @@ impl<'a> Reify<'a> {
             let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
             return (scrutinee, place);
         }
-        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(scrutinee.type_id)
+        // A newtype over a `&mut` is that `&mut`, as the pattern matched it.
+        let reference_type = self
+            .tysys
+            .type_table
+            .borrow()
+            .representation_head(scrutinee.type_id);
+        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(reference_type)
         else {
             unreachable!("only a `&mut` scrutinee gives a binding a `&mut`")
         };
         let span = scrutinee.span;
+        let scrutinee = reinterpret(scrutinee, reference_type, span);
         let reference = if matches!(scrutinee.kind, TirExprKind::Local { .. }) {
             scrutinee
         } else {
@@ -10824,7 +10831,7 @@ impl TypeSystem {
     /// on a target that drops it.
     fn ascribed_binding_type(&self, scrutinee_type: TypeId, target: TypeId) -> TypeId {
         let tt = self.type_table.borrow();
-        if scrutinee_type == target || tt.peel_refs(target) != target {
+        if scrutinee_type == target || tt.matched_type(target) != target {
             return target;
         }
         drop(tt);

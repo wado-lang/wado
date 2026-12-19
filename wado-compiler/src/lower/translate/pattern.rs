@@ -10,7 +10,8 @@ use crate::synthesis::common::bool_lit;
 use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, struct_fields,
+    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, reinterpret,
+    struct_fields,
 };
 use crate::tir_place::step;
 use crate::tir_visitor::for_each_block_result;
@@ -51,19 +52,20 @@ fn coerce_value_to_binding(
     }
 }
 
-/// `expr` dereferenced through every reference its type `type_id` spells, and
-/// the type it ends at.
+/// `expr` dereferenced through every reference its type `type_id` is
+/// represented as, and the type it ends at: [`TypeTable::matched_type`].
 fn deref_through_refs(
     mut expr: TirExpr,
     mut type_id: TypeId,
     type_table: &TypeTable,
     span: Span,
 ) -> (TirExpr, TypeId) {
-    while let ResolvedType::Ref(t) | ResolvedType::MutRef(t) = *type_table.get(type_id) {
+    while let Some(t) = type_table.represented_referent(type_id) {
+        let reference = reinterpret(expr, type_table.representation_head(type_id), span);
         expr = TirExpr::new(
             TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
-                expr: Box::new(expr),
+                expr: Box::new(reference),
             },
             t,
             span,
@@ -1452,7 +1454,9 @@ impl<'a> PatternLowerer<'a> {
         span: Span,
     ) -> TirExpr {
         // A newtype's `Eq` is the base's, so the call names the base.
-        let scrutinee = type_table.representation_head(type_table.peel_refs(receiver.type_id));
+        let receiver_type = receiver.type_id;
+        let (receiver, matched) = deref_through_refs(receiver, receiver_type, type_table, span);
+        let scrutinee = type_table.representation_head(matched);
         let receiver_name = type_table.fq_base_type_name(scrutinee);
         // `String` writes no argument, its `Rhs` being the restated `Self`.
         let trait_name = if receiver_name == self.text_eq.string_name {
@@ -1844,8 +1848,10 @@ impl<'a> PatternLowerer<'a> {
         // SROA / DCE elide a temp + struct.new that does not escape, so
         // projecting each element does not force a heap allocation.
         let base = self.pattern_base(value, span, out, type_table);
+        let base_type = base.type_id;
+        let (base, matched) = deref_through_refs(base, base_type, type_table, span);
         let elem_types = type_table
-            .as_tuple(type_table.peel_refs(base.type_id))
+            .tuple_representation(matched)
             .expect("a tuple pattern reads a tuple");
 
         for (i, (sub_pattern, elem_type)) in sub_patterns.iter().zip(elem_types.iter()).enumerate()
@@ -1873,7 +1879,9 @@ impl<'a> PatternLowerer<'a> {
         type_table: &TypeTable,
     ) {
         let base = self.pattern_base(value, span, out, type_table);
-        let struct_fields = self.struct_fields_of(type_table.peel_refs(base.type_id), type_table);
+        let base_type = base.type_id;
+        let (base, matched) = deref_through_refs(base, base_type, type_table, span);
+        let struct_fields = self.struct_fields_of(matched, type_table);
 
         for field in fields {
             let field_type = field_type_of(&struct_fields, &field.field_name);

@@ -258,7 +258,7 @@ pub(super) fn settle_instance_pattern(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Result<SettledPattern, Vec<PatternLiteralError>> {
-    let is_unsigned = type_table.is_unsigned_int(type_table.peel_refs(scrutinee));
+    let is_unsigned = type_table.is_unsigned_int(type_table.matched_type(scrutinee));
     let format = float_format(scrutinee, type_table);
     match pattern {
         InstancePattern::Literal(value) => {
@@ -366,7 +366,7 @@ pub(super) fn reserve_float_pattern_locals(
     mut add_local: impl FnMut(String, TypeId) -> u32,
 ) -> FloatPatternLocals {
     // Lowering peels a reference scrutinee, as match ergonomics reads it.
-    let float_type = type_table.peel_refs(scrutinee);
+    let float_type = type_table.matched_type(scrutinee);
     let scrutinee = add_local(range_local_name(), float_type);
     let is_half = matches!(
         type_table.primitive_head(float_type),
@@ -737,7 +737,7 @@ pub(super) fn bound_value(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Result<BoundValue, PatternLiteralError> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     match (bound, float_format(scrutinee, type_table)) {
         (RangeBound::Discrete(lit), Some(format)) => match int_literal_float_bits(lit, format) {
             Some(bits) => bits.map(|bits| BoundValue::Float(format, bits)),
@@ -810,7 +810,7 @@ pub(super) fn takes_range_patterns(type_table: &TypeTable, scrutinee: TypeId) ->
 /// The float format of `scrutinee`, read through references and newtypes.
 fn float_format(scrutinee: TypeId, type_table: &TypeTable) -> Option<FloatFormat> {
     type_table
-        .primitive_head(type_table.peel_refs(scrutinee))
+        .primitive_head(type_table.matched_type(scrutinee))
         .and_then(FloatFormat::of)
 }
 
@@ -901,7 +901,7 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
 /// head cannot: an unresolved type is reported where it is unresolved, and a
 /// type parameter is judged per instance, as `TirPattern::PerInstance`.
 pub(super) fn settles_literal_patterns(type_table: &TypeTable, scrutinee: TypeId) -> bool {
-    let head = type_table.representation_head(type_table.peel_refs(scrutinee));
+    let head = type_table.representation_head(type_table.matched_type(scrutinee));
     match type_table.get(head) {
         ResolvedType::Struct { type_args, .. } | ResolvedType::Variant { type_args, .. }
             if !type_args.is_empty() =>
@@ -935,7 +935,7 @@ impl PatternLiteralError {
         match self {
             PatternLiteralError::Mismatch(expected) => TypeError::PatternTypeMismatch {
                 expected,
-                found: type_table.name(type_table.peel_refs(scrutinee)),
+                found: type_table.name(type_table.matched_type(scrutinee)),
                 span,
             },
             PatternLiteralError::Invalid(message) => TypeError::InvalidPattern { message, span },
@@ -949,7 +949,7 @@ pub(super) fn pattern_literal_error(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<PatternLiteralError> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     if let Some(expected) = pattern_literal_mismatch(lit, scrutinee, type_table) {
         return Some(PatternLiteralError::Mismatch(expected));
     }
@@ -977,7 +977,7 @@ fn pattern_literal_mismatch(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<String> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     let head = type_table.representation_head(scrutinee);
     let expected = match lit {
         PatternLiteral::Int {
