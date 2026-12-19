@@ -311,7 +311,10 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
         }
     };
     match expr {
-        ast::Expr::TupleLiteral(_) | ast::Expr::StaticMethodCall(_) => ExpectedTypeUse::Consults,
+        // A literal converts to the type it meets through that type's `From`.
+        ast::Expr::TupleLiteral(_) | ast::Expr::StaticMethodCall(_) | ast::Expr::Literal(_) => {
+            ExpectedTypeUse::Consults
+        }
         ast::Expr::Ident(ident) => bare_case(ident),
         ast::Expr::Call(call) => match &call.callee {
             // A namespaced call (`Color::from_str(s)`) reads as a static path
@@ -345,7 +348,6 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
             expected_type_use(&unary.expr, tysys)
         }
         ast::Expr::Unary(_)
-        | ast::Expr::Literal(_)
         | ast::Expr::Binary(_)
         | ast::Expr::Assign(_)
         | ast::Expr::CompoundAssign(_)

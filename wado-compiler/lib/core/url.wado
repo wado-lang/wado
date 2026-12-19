@@ -95,10 +95,10 @@ pub struct Url {
 impl Eq for Url;
 
 fn default_port_for_scheme<S: AsStrSlice>(scheme: S) -> u16 {
-    if scheme == "http" || scheme == "ws" {
-        return 80;
-    }
-    return 443;
+    return match scheme.as_str_slice() {
+        "http" | "ws" => 80,
+        _ => 443,
+    };
 }
 
 /// Peels `#fragment` then `?query` off `input`, as `[rest, query, fragment]`.
@@ -763,7 +763,7 @@ impl Url {
                     continue;
                 }
                 let [k, v] = split_query_part(part);
-                if key == percent_decode_query_component(&k) {
+                if key.as_str_slice() == percent_decode_query_component(&k).as_str_slice() {
                     result.push(percent_decode_query_component(&v));
                 }
             }

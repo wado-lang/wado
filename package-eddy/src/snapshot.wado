@@ -254,7 +254,7 @@ fn worktree_git_dir(repo: &String, root: &String) -> Option<String> with (Proces
             },
             Err(e) => panic(`${e}`),
         };
-        if names.trim() == wanted {
+        if names.trim().eq_str(&wanted) {
             return Some(`${common[1]}/worktrees/${entry.name}`);
         }
     }

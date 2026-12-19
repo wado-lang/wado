@@ -496,7 +496,7 @@ impl Node {
     /// The attribute `name`, where the node carries it.
     pub fn attr<S: AsStrSlice>(&self, name: S) -> Option<Attr> {
         for let a of self.attrs {
-            if name == a.name {
+            if name.eq_str(&a.name) {
                 return Option::Some(a);
             }
         }

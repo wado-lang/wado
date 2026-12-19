@@ -882,7 +882,7 @@ fn named_components<S: AsStrSlice>(path: S) -> List<StrSlice> {
 fn match_segment(runs: &List<String>, name: &StrSlice) -> bool {
     let last = runs.len() - 1;
     if last == 0 {
-        return *name == runs[0];
+        return *name == runs[0].as_str_slice();
     }
     let end = name.len() - runs[last].len();
     if end < runs[0].len() || !name.starts_with(&runs[0]) || !name.ends_with(&runs[last]) {

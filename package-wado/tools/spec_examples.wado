@@ -198,7 +198,7 @@ fn named_files(path: &String, text: &String) -> List<String> {
 fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     let mut pending: List<String> = [];
     for let [path, _text] of files.entries() {
-        if fs::parent(path) matches { Some(dir) && dir == FIXTURE_DIR } {
+        if fs::parent(path) matches { Some(dir) && dir.eq_str(&FIXTURE_DIR) } {
             pending.push(*path);
         }
     }

@@ -547,7 +547,7 @@ impl Captures {
     /// The group named `name`, if it took part in the match.
     pub fn name<S: AsStrSlice>(&self, name: S) -> Option<Match> {
         for let i of 1..<self.len() {
-            if let Some(n) = self.names[i] && name == n {
+            if let Some(n) = self.names[i] && name.eq_str(&n) {
                 return self.get(i);
             }
         }

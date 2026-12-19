@@ -419,8 +419,7 @@ The prelude defines traits for comparison operators:
 
 > Not yet implemented: `Eq` is declared `Eq<Rhs = Self>`, and an impl or a bound
 > may write another argument, so `==` still spans two types where an impl says
-> so. The standard library's `StrSlice`/`String` impls and
-> `impl<T: AsStrSlice> Eq<String> for &T` are such impls.
+> so.
 
 `Eq` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b` with
 `b == c` gives `a == c`. A derived impl holds this when its members' impls do.
@@ -978,10 +977,6 @@ passes a reference through. A parameter that only reads its text names
 renders as its text. It does not make the parameter comparable: a body generic
 over it compares the view, `s.as_str_slice() == "x"`, and matches
 `s.as_str_slice()` against a string-literal pattern.
-
-> Not yet implemented: `AsStrSlice` also requires `Eq<String>`, so a body
-> generic over it still compares `s == "x"` and matches `s` against a
-> string-literal pattern directly.
 
 Rationale: [WEP: String Views](./wep-2026-09-13-string-slice.md).
 

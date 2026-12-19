@@ -1468,10 +1468,6 @@ A string literal converts the same way. The standard library's
 `impl From<String> for StrSlice` views the whole string without copying it, so
 `let v: StrSlice = "ana";` holds, and `part == "ana"` compares two `StrSlice`s.
 
-> Not yet implemented: there is no `From<String> for StrSlice`, so a string
-> literal against `StrSlice` is a type mismatch, and `part == "ana"` compares
-> through `impl Eq<String> for StrSlice`.
-
 A target that is a type parameter `T` converts through a `From<S>` bound on
 `T`. The literal is typed as `S`, range-checked against `S`, and becomes
 `T::from(literal)`. Of `T`'s `From` bounds, exactly one must have an `S` the
