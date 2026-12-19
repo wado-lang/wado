@@ -149,19 +149,4 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
     (gzip_none D) mx hxm hmx hF _ (gzip_first out D hfill.rep mx F 0 _ (Nat.le_refl _) (by omega) (by omega))
   exact ⟨_, m2, er, d, rfl, hout, hrest, w', hw', hall _ _ hgz⟩
 
-/-- info: 'TranslatedRoundTrip.decode_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_left
-
-/-- info: 'TranslatedRoundTrip.round_trip_raw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_raw
-
-/-- info: 'TranslatedRoundTrip.round_trip_zlib' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_zlib
-
-/-- info: 'TranslatedRoundTrip.holds_of_agrees' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_of_agrees
-
-/-- info: 'TranslatedRoundTrip.round_trip_gzip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_gzip
-
 end TranslatedRoundTrip

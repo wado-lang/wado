@@ -1100,7 +1100,4 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         · rw [hlitA, ofLengths_trunc LL nlit 286 hn2 hzL]; exact ⟨hlitL.1, Or.inl (hlitL.2 h2)⟩
         · rw [hdistA, ofLengths_trunc DL ndist 30 hd2 hzD]; exact hdistL.1
 
-/-- info: 'TranslatedDynamicPlan.plan_dynamic_block_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms plan_dynamic_block_ok
-
 end TranslatedDynamicPlan

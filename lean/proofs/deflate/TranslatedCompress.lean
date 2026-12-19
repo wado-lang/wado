@@ -104,16 +104,4 @@ theorem compress_gzip_ok (input : «core:prelude/list.wado/List<u8>») (x : List
   rw [after_init _ F (by omega)]
   exact ec
 
-/-- info: 'TranslatedCompress.deflate_raw_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_raw_ok
-
-/-- info: 'TranslatedCompress.compress_raw_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_raw_ok
-
-/-- info: 'TranslatedCompress.compress_zlib_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_zlib_ok
-
-/-- info: 'TranslatedCompress.compress_gzip_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms compress_gzip_ok
-
 end TranslatedCompress

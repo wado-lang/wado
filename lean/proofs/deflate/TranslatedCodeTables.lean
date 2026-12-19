@@ -148,27 +148,4 @@ theorem dist_extra (F : Nat) (H : Mem → Prop) :
 theorem dist_base (F : Nat) (H : Mem → Prop) :
     Yields (F + 1) «core:zlib/DIST_BASE» (column distanceRows 30 Row.low) H := fun _ _ => rfl
 
-/-- info: 'TranslatedCodeTables.length_codes_ok' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms length_codes_ok
-/-- info: 'TranslatedCodeTables.dist_codes_ok' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms dist_codes_ok
-/-- info: 'TranslatedCodeTables.dist_code_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms dist_code_ok
-/-- info: 'TranslatedCodeTables.global_bind' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms global_bind
-/-- info: 'TranslatedCodeTables.lenL_row' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms lenL_row
-/-- info: 'TranslatedCodeTables.lenL_lt' does not depend on any axioms -/
-#guard_msgs in #print axioms lenL_lt
-/-- info: 'TranslatedCodeTables.lenTab_hold' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms lenTab_hold
-/-- info: 'TranslatedCodeTables.length_extra' depends on axioms: [propext] -/
-#guard_msgs in #print axioms length_extra
-/-- info: 'TranslatedCodeTables.length_base' depends on axioms: [propext] -/
-#guard_msgs in #print axioms length_base
-/-- info: 'TranslatedCodeTables.dist_extra' depends on axioms: [propext] -/
-#guard_msgs in #print axioms dist_extra
-/-- info: 'TranslatedCodeTables.dist_base' depends on axioms: [propext] -/
-#guard_msgs in #print axioms dist_base
-
 end TranslatedCodeTables

@@ -107,7 +107,7 @@ toolchain that the libraries the task builds import, those included.
   with the two above fixes every row. `Canonical.rfc_example`,
   `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
   assignment reproduces the example of section 3.2.2, and the decoder's fixed
-  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
+  codes are those section 3.2.6 lists.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces.
@@ -242,7 +242,7 @@ toolchain that the libraries the task builds import, those included.
   `Huffman.decode` of `Huffman.ofLengths` return the symbol.
   `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
   extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
-  `distanceRows`. It uses no axiom.
+  `distanceRows`.
 - `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
   form no complete code, and what the spec does with them.
   `inflate_table_empty`: with no lengths, both entries of a one-bit root table

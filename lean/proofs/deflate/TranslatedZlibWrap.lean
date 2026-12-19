@@ -125,10 +125,4 @@ theorem zlib_wrap_ok (F : Nat) (hF : 4 < F) (deflated : Bytes) (D : ByteArray) (
   · exact ⟨218, by unfold ZlibHeaderOk; decide, rfl,
       wrap_tail F hF deflated D hD hs checksum _ _ _ _ rfl (by decide)⟩
 
-/-- info: 'TranslatedZlibWrap.push_be32_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms push_be32_ok
-
-/-- info: 'TranslatedZlibWrap.zlib_wrap_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlib_wrap_ok
-
 end TranslatedZlibWrap

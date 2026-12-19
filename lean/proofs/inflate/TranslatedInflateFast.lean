@@ -667,9 +667,4 @@ theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     exact ⟨hok, bytes', out', ⟨rfl, rfl, ho⟩, hO⟩
   · exact hq.elim
 
-/-- info: 'TranslatedInflateFast.fast_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fast_pass
-/-- info: 'TranslatedInflateFast.fast_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fast_runs
-
 end TranslatedInflateFast

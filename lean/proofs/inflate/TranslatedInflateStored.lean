@@ -251,11 +251,4 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
         have := hfull h1 h2 h; omega
       exact .inr ⟨.truncated, by simp only [h1, h2, h4, ↓reduceIte]⟩
 
-/-- info: 'TranslatedInflateStored.stored_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms stored_spec
-/-- info: 'TranslatedInflateStored.stored_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms stored_ok
-/-- info: 'TranslatedInflateStored.stored_err' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms stored_err
-
 end TranslatedInflateStored

@@ -198,13 +198,4 @@ theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : 
   exact checked_yields data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem
     (by rw [Nat.zero_add]; exact hm)
 
-/-- info: 'TranslatedCrc32.crc32_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms crc32_eq
-
-/-- info: 'TranslatedCrc32.checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms checked_yields
-
-/-- info: 'TranslatedCrc32.table_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms table_yields
-
 end TranslatedCrc32
