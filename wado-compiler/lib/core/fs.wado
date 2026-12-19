@@ -411,11 +411,11 @@ pub struct Path {
 }
 
 impl Path {
-    /// `path` folded by its spelling: `\` separates as `/` does, an empty or `.`
-    /// component is dropped, and `..` drops the name before it. A `..` is not
-    /// read through the filesystem, so a symlink before it does not change
-    /// where it leads. A rooted path, one starting with `/`, `\` or a drive
-    /// such as `C:`, and one whose `..` climbs past the preopen are
+    /// `path` folded by its spelling: an empty or `.` component is dropped, and
+    /// `..` drops the name before it. Only `/` separates; `\` is part of a
+    /// name. A `..` is not read through the filesystem, so a symlink before it
+    /// does not change where it leads. A rooted path, one starting with `/` or
+    /// a drive such as `C:`, and one whose `..` climbs past the preopen are
     /// `Io(NotPermitted)`.
     pub fn parse<S: AsStrSlice>(path: S) -> Result<Path, FsError> {
         let view = path.as_str_slice();
@@ -510,8 +510,8 @@ impl Path {
     }
 
     /// This path with the entry a listing names `name` below it. A name the
-    /// spelling cannot keep as one name, such as one holding a `\`, is
-    /// `Io(NotPermitted)`: folded, it would reach another entry.
+    /// spelling cannot keep as one name, such as `C:x` at the preopen, which
+    /// reads as a drive, is `Io(NotPermitted)`.
     fn entry(&self, name: &String) -> Result<Path, FsError> {
         let found = self.below(name);
         if Path::parse(&found)? != found {
@@ -547,17 +547,13 @@ fn preopen_path() -> Path {
     return Path { text: "." };
 }
 
-/// Whether `path` starts at a root rather than below the preopen: `/`, `\`, or
-/// a drive such as `C:`.
+/// Whether `path` starts at a root rather than below the preopen: `/`, or a
+/// drive such as `C:`.
 fn is_rooted(path: &StrSlice) -> bool {
-    if path.is_empty() {
-        return false;
-    }
-    let first = path.byte_at(0);
-    if first == b'/' || first == b'\\' {
+    if path.starts_with("/") {
         return true;
     }
-    return path.len() >= 2 && (first as char).is_ascii_alphabetic() && path.byte_at(1) == b':';
+    return path.len() >= 2 && (path.byte_at(0) as char).is_ascii_alphabetic() && path.byte_at(1) == b':';
 }
 
 /// What the host knows about what `path` names, without opening it. The answer
@@ -901,21 +897,22 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
     return Result::Ok(PatternComponent::Segment(runs));
 }
 
-/// The components of `path` that move through the tree, split at each `/` and
-/// `\`. An empty one (from `//`, or a leading or trailing separator) and `.`
-/// stay in place, so both are dropped.
+/// The components of `path` that move through the tree. An empty one (from
+/// `//`, or a leading or trailing `/`) and `.` stay in place, so both are
+/// dropped.
 fn named_components(path: StrSlice) -> List<StrSlice> {
     let mut names: List<StrSlice> = [];
     let mut start = 0;
-    for let at of 0..=path.len() {
-        if at < path.len() && !(path.byte_at(at) matches { b'/' | b'\\' }) {
-            continue;
-        }
-        let name = path.slice(start, at);
+    while start < path.len() {
+        let end = match path.slice(start, path.len()).find("/") {
+            Some(at) => start + at,
+            null => path.len(),
+        };
+        let name = path.slice(start, end);
         if !name.is_empty() && name != "." {
             names.push(name);
         }
-        start = at + 1;
+        start = end + 1;
     }
     return names;
 }

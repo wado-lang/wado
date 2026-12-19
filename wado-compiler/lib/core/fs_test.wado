@@ -1,6 +1,7 @@
 use fs from "core:fs";
 use { ErrorCode, Preopens, Descriptor, FileRange, FsError, Path, PathPattern } from "core:fs";
 use { from_string } from "core:json";
+use { DescriptorFlags, OpenFlags, PathFlags } from "wasi:filesystem";
 
 // `wado test` preopens the package root, so each test owns a directory
 // under the gitignored `target/` and reads only what it wrote there. The
@@ -867,6 +868,18 @@ test "join folds what it appends, and refuses what leaves the preopen" {
     assert base.join("../../..").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("/c").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("C:/c").unwrap_err().kind matches { Io(_::NotPermitted) };
+    assert base.join("c\\..\\d").unwrap() == "a/b/c\\..\\d";
+}
+
+test "a listed name the spelling would read as a root is yielded as an error" {
+    // Only at the preopen does `C:x` read as a drive, so it is made there, by
+    // the descriptor, since no `Path` names it.
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-test", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    let first = fs::glob("C:*").unwrap().next().unwrap();
+    root.unlink_file_at("C:core-fs-test").wait().unwrap();
+    let e = first.unwrap_err();
+    assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
 }
 
 test "parent drops the last name, and the preopen has none" {
