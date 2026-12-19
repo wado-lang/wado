@@ -233,9 +233,9 @@ type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspec
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(58)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(59)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<opt_value_copy_share_captured_binding.wado/Range,[i32,i32]>" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(59)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<opt_value_copy_share_captured_binding.wado/Range,[i32,i32]>" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(60)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(60)
 
 type "functype//core:prelude/primitive.wado/char::from_u32$contract_report0" = fn(u32, ref "core:prelude/string.wado//String");  // TypeId(61)
 
@@ -413,7 +413,7 @@ global global:core:prelude/traits.wado::$const_obj_33: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_46: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_47: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(82, 97, 110, 103, 101), used: 5 };
 global global:core:prelude/numeric.wado::$const_obj_48: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:prelude/traits.wado::$const_obj_52: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 108, 97, 115, 115), used: 5 };
+global global:core:prelude/traits.wado::$const_obj_51: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 108, 97, 115, 115), used: 5 };
 
 fn "opt_value_copy_share_captured_binding.wado/count"(c, xs) {
     let $sroa_$iter_0_index_15: i32;
@@ -1138,20 +1138,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     });
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]"(s, len) {
-    if len == 0 {
-        return 0;
-    }
-    if (local.tee len("core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"(s, len = "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::len"(s); if @unlikely(0 >= len) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:21"), used: 27 });
-        unreachable;
-    }; 0)) == 45) | (len == 43) {
-        return 1;
-    }
-    return 0;
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<opt_value_copy_share_captured_binding.wado/Range,[i32,i32]>"($mv$v$lo, $mv$v$hi, f) {
     let $load_1: ref "core:prelude/string.wado//String";
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<opt_value_copy_share_captured_binding.wado/Range>$sroa[f.buf]"(f.buf);
@@ -1168,6 +1154,20 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<o
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f.buf, global:core:prelude/traits.wado::$const_obj_10);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>$specialized0"(f, global:core:prelude/traits.wado::$const_obj_9);
     return;
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]"(s, len) {
+    if len == 0 {
+        return 0;
+    }
+    if (local.tee len("core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"(s, len = "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::len"(s); if @unlikely(0 >= len) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(0, len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:21"), used: 27 });
+        unreachable;
+    }; 0)) == 45) | (len == 43) {
+        return 1;
+    }
+    return 0;
 }
 
 fn "core:prelude/primitive.wado/char::from_u32$contract_report0"(value, $site) {
@@ -1280,7 +1280,7 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<opt_valu
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<opt_value_copy_share_captured_binding.wado/Class>$sroa[f.buf]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_52);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized2"(f, global:core:prelude/traits.wado::$const_obj_51);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f, global:core:prelude/traits.wado::$const_obj_46);
 }
 

@@ -60,6 +60,11 @@ pub(crate) fn bridge_callee(
         let [shape] = marker_type_args::<1>(type_args, mi, marker);
         (shape, bridge.shape_name(&tt.mangle_type_arg_solved(shape)))
     };
+    // A template's marker over a type parameter names its bridge only once an
+    // instance substitutes the parameter.
+    if tt.contains_type_param(head) {
+        return None;
+    }
     Some(BridgeCallee::homed(tt, head, name, marker))
 }
 

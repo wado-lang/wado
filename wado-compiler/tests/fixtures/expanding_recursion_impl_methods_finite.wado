@@ -1,0 +1,35 @@
+// Methods of one generic impl block are instantiated apart, so one method
+// calling another at a larger type ends: `nest::<i32>` needs only
+// `new::<Wrap<i32>>`, which calls nothing.
+
+struct Wrap<T> {
+    value: T,
+}
+
+impl<T> Wrap<T> {
+    fn new(value: T) -> Wrap<T> {
+        return Wrap { value };
+    }
+
+    fn nest(&self) -> Wrap<Wrap<T>> {
+        return Wrap::<Wrap<T>>::new(*self);
+    }
+
+    fn map<U>(&self, f: fn(T) -> U) -> Wrap<U> {
+        return Wrap::<U>::new(f(self.value));
+    }
+
+    fn listed(&self) -> Wrap<List<T>> {
+        return self.map(|x: T| [x] as List<T>);
+    }
+}
+
+test "a method calling a sibling at a larger type is instantiated" {
+    let nested = Wrap::<i32>::new(1).nest();
+    assert nested.value.value == 1;
+}
+
+test "a method calling a generic sibling at a larger type is instantiated" {
+    let listed = Wrap::<i32>::new(2).listed();
+    assert listed.value[0] == 2;
+}
