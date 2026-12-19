@@ -2603,13 +2603,7 @@ fn literal_fields(value: &TirExpr) -> Option<&[TirExpr]> {
     let TirExprKind::TupleLiteral { elements } = &value.kind else {
         return None;
     };
-    let one_each = elements.iter().all(|element| {
-        !matches!(
-            element.kind,
-            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
-        )
-    });
-    one_each.then_some(elements.as_slice())
+    (!elements.iter().any(TirExpr::splices_pack)).then_some(elements.as_slice())
 }
 
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped

@@ -2135,13 +2135,7 @@ impl Monomorphizer {
                     }
                 }
                 // Second pass: expand TupleSpread and TypePackExpansion nodes
-                let has_expansion = elements.iter().any(|e| {
-                    matches!(
-                        e.kind,
-                        TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
-                    )
-                });
-                if has_expansion {
+                if elements.iter().any(TirExpr::splices_pack) {
                     let old_elements = std::mem::take(elements);
                     for elem in old_elements {
                         if let TirExprKind::TupleSpread { ref expr } = elem.kind {
