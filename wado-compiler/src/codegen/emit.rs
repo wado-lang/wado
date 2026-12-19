@@ -699,6 +699,11 @@ impl<'a> WirEmitter<'a> {
             self.codegen_flags.wide_arithmetic,
             "[WIR emit] `lower::wide_arith` leaves no wide op under -f no-wide-arithmetic"
         );
+        self.emit_op(f, operands, op);
+    }
+
+    /// Emit `operands` in order, then `op`, which takes them off the stack.
+    fn emit_op(&mut self, f: &mut Function, operands: &[&WirInstr], op: Instruction<'_>) {
         for operand in operands {
             self.emit_instr(f, operand);
         }
@@ -712,12 +717,10 @@ impl<'a> WirEmitter<'a> {
                 f.instruction(&Instruction::LocalGet(local_index(*local)));
             }
             WirInstr::LocalSet { local, value } => {
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::LocalSet(local_index(*local)));
+                self.emit_unary(f, value, Instruction::LocalSet(local_index(*local)));
             }
             WirInstr::LocalTee { local, value } => {
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::LocalTee(local_index(*local)));
+                self.emit_unary(f, value, Instruction::LocalTee(local_index(*local)));
             }
             WirInstr::GlobalGet { name, result_ty } => {
                 let idx = self.resolve_global(&name.fq);
@@ -894,24 +897,17 @@ impl<'a> WirEmitter<'a> {
             WirInstr::V128Or(l, r) => self.emit_binary(f, l, r, Instruction::V128Or),
             WirInstr::V128Xor(l, r) => self.emit_binary(f, l, r, Instruction::V128Xor),
             WirInstr::V128Bitselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::V128Bitselect);
+                self.emit_op(f, &[a, b, c], Instruction::V128Bitselect);
             }
             WirInstr::I8x16Splat(a) => self.emit_unary(f, a, Instruction::I8x16Splat),
             WirInstr::I8x16ExtractLaneS(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I8x16ExtractLaneS(*lane));
+                self.emit_unary(f, a, Instruction::I8x16ExtractLaneS(*lane));
             }
             WirInstr::I8x16ExtractLaneU(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I8x16ExtractLaneU(*lane));
+                self.emit_unary(f, a, Instruction::I8x16ExtractLaneU(*lane));
             }
             WirInstr::I8x16ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I8x16ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I8x16ReplaceLane(*lane));
             }
             WirInstr::I8x16Add(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Add),
             WirInstr::I8x16Sub(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Sub),
@@ -931,23 +927,17 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I8x16ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I8x16ShrU),
             WirInstr::I8x16Swizzle(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Swizzle),
             WirInstr::I8x16Shuffle(lanes, a, b) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                f.instruction(&Instruction::I8x16Shuffle(*lanes));
+                self.emit_binary(f, a, b, Instruction::I8x16Shuffle(*lanes));
             }
             WirInstr::I16x8Splat(a) => self.emit_unary(f, a, Instruction::I16x8Splat),
             WirInstr::I16x8ExtractLaneS(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I16x8ExtractLaneS(*lane));
+                self.emit_unary(f, a, Instruction::I16x8ExtractLaneS(*lane));
             }
             WirInstr::I16x8ExtractLaneU(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I16x8ExtractLaneU(*lane));
+                self.emit_unary(f, a, Instruction::I16x8ExtractLaneU(*lane));
             }
             WirInstr::I16x8ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I16x8ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I16x8ReplaceLane(*lane));
             }
             WirInstr::I16x8Add(l, r) => self.emit_binary(f, l, r, Instruction::I16x8Add),
             WirInstr::I16x8Sub(l, r) => self.emit_binary(f, l, r, Instruction::I16x8Sub),
@@ -968,13 +958,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I16x8ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I16x8ShrU),
             WirInstr::I32x4Splat(a) => self.emit_unary(f, a, Instruction::I32x4Splat),
             WirInstr::I32x4ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I32x4ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::I32x4ExtractLane(*lane));
             }
             WirInstr::I32x4ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I32x4ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I32x4ReplaceLane(*lane));
             }
             WirInstr::I32x4Add(l, r) => self.emit_binary(f, l, r, Instruction::I32x4Add),
             WirInstr::I32x4Sub(l, r) => self.emit_binary(f, l, r, Instruction::I32x4Sub),
@@ -995,13 +982,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I32x4ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I32x4ShrU),
             WirInstr::I64x2Splat(a) => self.emit_unary(f, a, Instruction::I64x2Splat),
             WirInstr::I64x2ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I64x2ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::I64x2ExtractLane(*lane));
             }
             WirInstr::I64x2ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I64x2ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I64x2ReplaceLane(*lane));
             }
             WirInstr::I64x2Add(l, r) => self.emit_binary(f, l, r, Instruction::I64x2Add),
             WirInstr::I64x2Sub(l, r) => self.emit_binary(f, l, r, Instruction::I64x2Sub),
@@ -1018,13 +1002,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I64x2ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I64x2ShrU),
             WirInstr::F32x4Splat(a) => self.emit_unary(f, a, Instruction::F32x4Splat),
             WirInstr::F32x4ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::F32x4ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::F32x4ExtractLane(*lane));
             }
             WirInstr::F32x4ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::F32x4ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::F32x4ReplaceLane(*lane));
             }
             WirInstr::F32x4Add(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Add),
             WirInstr::F32x4Sub(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Sub),
@@ -1043,13 +1024,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::F32x4Max(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Max),
             WirInstr::F64x2Splat(a) => self.emit_unary(f, a, Instruction::F64x2Splat),
             WirInstr::F64x2ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::F64x2ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::F64x2ExtractLane(*lane));
             }
             WirInstr::F64x2ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::F64x2ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::F64x2ReplaceLane(*lane));
             }
             WirInstr::F64x2Add(l, r) => self.emit_binary(f, l, r, Instruction::F64x2Add),
             WirInstr::F64x2Sub(l, r) => self.emit_binary(f, l, r, Instruction::F64x2Sub),
@@ -1251,52 +1229,28 @@ impl<'a> WirEmitter<'a> {
                 self.emit_binary(f, l, r, Instruction::I8x16RelaxedSwizzle);
             }
             WirInstr::I8x16RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I8x16RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I8x16RelaxedLaneselect);
             }
             WirInstr::I16x8RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I16x8RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I16x8RelaxedLaneselect);
             }
             WirInstr::I32x4RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I32x4RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I32x4RelaxedLaneselect);
             }
             WirInstr::I64x2RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I64x2RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I64x2RelaxedLaneselect);
             }
             WirInstr::F32x4RelaxedMadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F32x4RelaxedMadd);
+                self.emit_op(f, &[a, b, c], Instruction::F32x4RelaxedMadd);
             }
             WirInstr::F32x4RelaxedNmadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F32x4RelaxedNmadd);
+                self.emit_op(f, &[a, b, c], Instruction::F32x4RelaxedNmadd);
             }
             WirInstr::F64x2RelaxedMadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F64x2RelaxedMadd);
+                self.emit_op(f, &[a, b, c], Instruction::F64x2RelaxedMadd);
             }
             WirInstr::F64x2RelaxedNmadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F64x2RelaxedNmadd);
+                self.emit_op(f, &[a, b, c], Instruction::F64x2RelaxedNmadd);
             }
             WirInstr::F32x4RelaxedMin(l, r) => {
                 self.emit_binary(f, l, r, Instruction::F32x4RelaxedMin);
@@ -1329,10 +1283,7 @@ impl<'a> WirEmitter<'a> {
                 self.emit_binary(f, l, r, Instruction::I16x8RelaxedDotI8x16I7x16S);
             }
             WirInstr::I32x4RelaxedDotI8x16I7x16AddS(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I32x4RelaxedDotI8x16I7x16AddS);
+                self.emit_op(f, &[a, b, c], Instruction::I32x4RelaxedDotI8x16I7x16AddS);
             }
 
             // GC: Struct
@@ -1466,10 +1417,7 @@ impl<'a> WirEmitter<'a> {
                 let wasm_idx = self.resolve_type_index(type_id.index());
                 f.instruction(&Instruction::ArraySet(wasm_idx));
             }
-            WirInstr::ArrayLen(a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::ArrayLen);
-            }
+            WirInstr::ArrayLen(a) => self.emit_unary(f, a, Instruction::ArrayLen),
 
             // GC: Reference
             WirInstr::RefNull { heap_type } => {
@@ -1536,8 +1484,7 @@ impl<'a> WirEmitter<'a> {
                 targets,
                 default,
             } => {
-                self.emit_instr(f, index);
-                f.instruction(&Instruction::BrTable(targets.clone().into(), *default));
+                self.emit_unary(f, index, Instruction::BrTable(targets.into(), *default));
             }
             WirInstr::Return { value } => {
                 if let Some(value) = value {
@@ -1593,149 +1540,140 @@ impl<'a> WirEmitter<'a> {
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load8U {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load8U(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load8U(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load8S {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load8S(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load8S(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load16U {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load16U(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load16U(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load16S {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load16S(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load16S(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store8 {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store8(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store8(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store16 {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store16(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store16(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I64Load {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I64Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I64Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I64Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I64Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I64Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::V128Load {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::V128Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::V128Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::V128Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::V128Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::V128Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::MemorySize { memory } => {
                 f.instruction(&Instruction::MemorySize(self.memory_index(*memory)));
             }
             WirInstr::MemoryGrow { memory, delta } => {
-                self.emit_instr(f, delta);
-                f.instruction(&Instruction::MemoryGrow(self.memory_index(*memory)));
+                self.emit_unary(
+                    f,
+                    delta,
+                    Instruction::MemoryGrow(self.memory_index(*memory)),
+                );
             }
             WirInstr::MemoryFill {
                 memory,
@@ -1743,10 +1681,8 @@ impl<'a> WirEmitter<'a> {
                 value,
                 len,
             } => {
-                self.emit_instr(f, dst);
-                self.emit_instr(f, value);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::MemoryFill(self.memory_index(*memory)));
+                let op = Instruction::MemoryFill(self.memory_index(*memory));
+                self.emit_op(f, &[dst, value, len], op);
             }
             WirInstr::MemoryCopy {
                 dst_memory,
@@ -1755,13 +1691,11 @@ impl<'a> WirEmitter<'a> {
                 src,
                 len,
             } => {
-                self.emit_instr(f, dst);
-                self.emit_instr(f, src);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::MemoryCopy {
+                let op = Instruction::MemoryCopy {
                     src_mem: self.memory_index(*src_memory),
                     dst_mem: self.memory_index(*dst_memory),
-                });
+                };
+                self.emit_op(f, &[dst, src, len], op);
             }
 
             WirInstr::ArrayCopy {
@@ -1773,17 +1707,11 @@ impl<'a> WirEmitter<'a> {
                 src_offset,
                 len,
             } => {
-                let dst_wasm_idx = self.resolve_type_index(dest_type_id.index());
-                let src_wasm_idx = self.resolve_type_index(src_type_id.index());
-                self.emit_instr(f, dest);
-                self.emit_instr(f, dest_offset);
-                self.emit_instr(f, src);
-                self.emit_instr(f, src_offset);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::ArrayCopy {
-                    array_type_index_dst: dst_wasm_idx,
-                    array_type_index_src: src_wasm_idx,
-                });
+                let op = Instruction::ArrayCopy {
+                    array_type_index_dst: self.resolve_type_index(dest_type_id.index()),
+                    array_type_index_src: self.resolve_type_index(src_type_id.index()),
+                };
+                self.emit_op(f, &[dest, dest_offset, src, src_offset, len], op);
             }
             WirInstr::ArrayFill {
                 type_id,
@@ -1806,26 +1734,26 @@ impl<'a> WirEmitter<'a> {
                 nullable,
                 expr,
             } => {
-                self.emit_instr(f, expr);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                if *nullable {
-                    f.instruction(&Instruction::RefCastNullable(HeapType::Concrete(wasm_idx)));
+                let ht = HeapType::Concrete(self.resolve_type_index(type_id.index()));
+                let op = if *nullable {
+                    Instruction::RefCastNullable(ht)
                 } else {
-                    f.instruction(&Instruction::RefCastNonNull(HeapType::Concrete(wasm_idx)));
-                }
+                    Instruction::RefCastNonNull(ht)
+                };
+                self.emit_unary(f, expr, op);
             }
             WirInstr::RefTest {
                 type_id,
                 nullable,
                 expr,
             } => {
-                self.emit_instr(f, expr);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                if *nullable {
-                    f.instruction(&Instruction::RefTestNullable(HeapType::Concrete(wasm_idx)));
+                let ht = HeapType::Concrete(self.resolve_type_index(type_id.index()));
+                let op = if *nullable {
+                    Instruction::RefTestNullable(ht)
                 } else {
-                    f.instruction(&Instruction::RefTestNonNull(HeapType::Concrete(wasm_idx)));
-                }
+                    Instruction::RefTestNonNull(ht)
+                };
+                self.emit_unary(f, expr, op);
             }
             WirInstr::RefI31(o) => self.emit_unary(f, o, Instruction::RefI31),
             WirInstr::I31GetS(o) => self.emit_unary(f, o, Instruction::I31GetS),
@@ -1840,15 +1768,11 @@ impl<'a> WirEmitter<'a> {
                 if_false,
                 ty,
             } => {
-                self.emit_instr(f, if_true);
-                self.emit_instr(f, if_false);
-                self.emit_instr(f, condition);
-                if let Some(wir_ty) = ty {
-                    let vt = self.wir_type_to_val_type(wir_ty);
-                    f.instruction(&Instruction::TypedSelect(vt));
-                } else {
-                    f.instruction(&Instruction::Select);
-                }
+                let op = match ty {
+                    Some(ty) => Instruction::TypedSelect(self.wir_type_to_val_type(ty)),
+                    None => Instruction::Select,
+                };
+                self.emit_op(f, &[if_true, if_false, condition], op);
             }
 
             WirInstr::I64Add128(a_lo, a_hi, b_lo, b_hi) => {
@@ -1929,14 +1853,11 @@ impl<'a> WirEmitter<'a> {
         right: &WirInstr,
         op: Instruction<'_>,
     ) {
-        self.emit_instr(f, left);
-        self.emit_instr(f, right);
-        f.instruction(&op);
+        self.emit_op(f, &[left, right], op);
     }
 
     fn emit_unary(&mut self, f: &mut Function, operand: &WirInstr, op: Instruction<'_>) {
-        self.emit_instr(f, operand);
-        f.instruction(&op);
+        self.emit_op(f, &[operand], op);
     }
 
     fn emit_const_expr(&self, instr: &WirInstr) -> ConstExpr {
