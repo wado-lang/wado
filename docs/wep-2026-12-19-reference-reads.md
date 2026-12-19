@@ -101,6 +101,21 @@ A type parameter bounded only by `AsStrSlice` no longer compares with a literal
 or matches a string-literal pattern. Its body writes `s.as_str_slice() == "x"`
 or `match s.as_str_slice() { "x" => … }`, which shows the read.
 
+### Shared cells
+
+A `Shared<T>` is a reference, and follows the same rule. It is read through
+`*c`, `c.field`, `c.method()` and `c[i]`. A pair of cells has every operator
+its referent has, so a cell is `Ord` where `T` is, and `c < d` compares what the
+two hold. A cell paired with a value has no operator: `c == 1` is an error, and
+`*c == 1` is written instead.
+
+This replaces the rule of
+[Writable References](./wep-2026-11-27-writable-references.md) that a cell is
+not `Ord` because a reference is not. Its reason for leaving out `Hash` holds
+for `Ord` as well: a write to a cell changes what a `TreeMap` ordered it by, so
+a key holding a cell is not written while a map holds it. `Hash` is not an
+operator, and a cell stays without it.
+
 ### Arguments
 
 An argument is not dereferenced. A `&&String` passed where a `&String` is
@@ -115,8 +130,8 @@ takes a view or a reference, as `HashMap::get_str` does.
 ## Roadmap
 
 1. Operators on reference pairs. Every operator the referent has is defined for
-   `&T` and `&mut T`, and a fixture states each one answering as the referent
-   does.
+   `&T`, `&mut T` and `Shared<T>`, and a fixture states each one answering as
+   the referent does. `spec-memory.md` states that a cell is `Ord` where `T` is.
 2. `impl From<String> for StrSlice`, string-literal patterns through the literal
    rule, and the removal of the cross-type impls and the `AsStrSlice: Eq<String>`
    supertrait. Every use in the standard library and the packages is rewritten.
@@ -124,9 +139,3 @@ takes a view or a reference, as `HashMap::get_str` does.
    `AsStrSlice`), `spec-patterns.md` and `spec-traits.md`, and the cheatsheet
    follows.
 3. The diagnostic for an argument with one `&` too many, stated by a fixture.
-
-## Known gaps
-
-- A `Shared<T>` dereferences through `.`, `[]` and `for`, compares what it holds
-  with `==`, and has no `Ord`. Whether its operators follow the rule for
-  reference pairs is not decided.
