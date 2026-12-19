@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797691965816,
+  "lastUpdate": 1797699323487,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96769,6 +96769,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/80fd0ee78be605a93a29a22f9a6776108a31db15"
         },
         "date": 1797691965332,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dbfc8b4427ee57533ecb8bfbccca99abd8e8d234",
+          "message": "Merge pull request #3146 from wado-lang/gfx/festive-brahmagupta-xqr339\n\nfeat(remarks): report an `unchecked` the optimizer makes needless",
+          "timestamp": "2026-12-20T01:32:04+09:00",
+          "tree_id": "da21f4f41030d5d19e8e8b9682a60550d8e21d5a",
+          "url": "https://github.com/wado-lang/wado/commit/dbfc8b4427ee57533ecb8bfbccca99abd8e8d234"
+        },
+        "date": 1797699322697,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
