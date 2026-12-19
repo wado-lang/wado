@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797642253572,
+  "lastUpdate": 1797650448274,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96329,6 +96329,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5448b4068977e1c4163692b251f337a6c9701092"
         },
         "date": 1797642253155,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3512,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7693,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25831,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346981,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6c25f3e17b8483c7f3c0edde711405ef71cbc607",
+          "message": "Merge pull request #3131 from wado-lang/feat/loam-bitwise\n\nfeat(loam): lower the bitwise and logic operators, over integers and bools",
+          "timestamp": "2026-12-19T12:07:05+09:00",
+          "tree_id": "e27c957143cd2e9a9783c56a59d6a7b722b2635e",
+          "url": "https://github.com/wado-lang/wado/commit/6c25f3e17b8483c7f3c0edde711405ef71cbc607"
+        },
+        "date": 1797650447513,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
