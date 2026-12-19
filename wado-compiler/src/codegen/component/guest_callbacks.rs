@@ -260,7 +260,7 @@ fn registry_interface(project: &NirPackage, fq: &str) -> CmInterfaceInfo {
         .cm_interface_registry
         .interfaces()
         .find(|interface| interface.path == fq)
-        .unwrap_or_else(|| panic!("`{fq}` is not a registered interface"))
+        .unwrap_or_else(|| unreachable!("`{fq}` is not a registered interface"))
 }
 
 /// The table each slot's trampoline calls through: slot `i` is export `"i"`,
@@ -385,7 +385,7 @@ fn core_export_type(module: &[u8], name: &str) -> CoreFuncType {
             _ => {}
         }
     }
-    panic!("the main module exports no `{name}`")
+    unreachable!("the main module exports no `{name}`")
 }
 
 fn core_val_type(ty: wasmparser::ValType) -> ValType {

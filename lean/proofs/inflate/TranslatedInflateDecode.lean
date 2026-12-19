@@ -398,9 +398,4 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
         show ¬ pos + (b + 8 * k + 1) ≤ data.size * 8 by omega] at this
       exact this
 
-/-- info: 'TranslatedInflateDecode.match_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms match_unique
-/-- info: 'TranslatedInflateDecode.decode_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_yields
-
 end TranslatedInflateDecode

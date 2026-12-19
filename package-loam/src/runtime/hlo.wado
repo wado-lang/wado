@@ -73,14 +73,26 @@ pub enum Unary {
 /// A StableHLO elementwise operation of two operands.
 pub enum Binary {
     Add,
+    /// An integer's bits, or a bool's truth, in both.
+    And,
     Divide,
     Maximum,
     Minimum,
     Multiply,
+    /// An integer's bits, or a bool's truth, in either.
+    Or,
     Power,
     /// `a - trunc(a / b) * b`, exactly: the sign of `a`, as C's `fmod`.
     Remainder,
+    /// An integer's bits moved up by `b`, which must be less than its width:
+    /// StableHLO leaves any other amount open.
+    ShiftLeft,
+    /// A signed integer's bits moved down by `b`, copying its sign bit into
+    /// those vacated. `b` must be less than its width, as for `ShiftLeft`.
+    ShiftRightArithmetic,
     Subtract,
+    /// An integer's bits, or a bool's truth, in one but not both.
+    Xor,
 }
 
 /// The direction of a StableHLO `compare`, which on floats is IEEE's: a NaN
@@ -2251,20 +2263,28 @@ fn binary_f32(op: Binary, a: f32, b: f32) -> f32 {
         _::Power => f32::pow(a, b),
         _::Remainder => f32::fmod(a, b),
         _::Subtract => a - b,
+        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => unreachable(),
     };
 }
 
-/// StableHLO's integer arithmetic, which wraps and divides toward zero.
-fn binary_i64(op: Binary, a: i64, b: i64) -> i64 {
+/// StableHLO's integer arithmetic, which wraps and divides toward zero. An
+/// element narrower than i64 is computed widened, its sign or zeros extended,
+/// and wraps to its width after.
+internal fn binary_i64(op: Binary, a: i64, b: i64) -> i64 {
     return match op {
         _::Add => a + b,
+        _::And => a & b,
         _::Divide => a / b,
         _::Maximum => i64::max(a, b),
         _::Minimum => i64::min(a, b),
         _::Multiply => a * b,
+        _::Or => a | b,
         _::Power => unreachable(),
         _::Remainder => a % b,
+        _::ShiftLeft => a << b,
+        _::ShiftRightArithmetic => a >> b,
         _::Subtract => a - b,
+        _::Xor => a ^ b,
     };
 }
 

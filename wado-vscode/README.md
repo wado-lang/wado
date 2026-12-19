@@ -23,16 +23,13 @@ Runtime shape:
 
 ### Prerequisites
 
-- Node.js 18+, npm
-- `mise` (installs Rust toolchains + the `wasm32-wasip1` target)
+- `mise` (installs Rust toolchains + the `wasm32-wasip1` target, Node 26, and
+  the npm 12 `engines` asks for)
 
 ### First-time setup
 
 ```bash
-cd wado-vscode
-npm install
-npm run compile
-mise run build-wado-lsp-wasm   # produces out/wado_lsp.wasm
+mise run build-wado-lsp-wasm   # npm install, then out/wado_lsp.wasm and the TS
 ```
 
 ### Install into your local VS Code

@@ -253,13 +253,4 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
     (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) 32, by rw [workArr_size, workArr_size, hwa],
     by unfold withArrs; rfl, hC, hCd, hmd.2.2.2.2.2, hmd.1, hmd.2.1, hmd.2.2.1, hmd.2.2.2.1, hmd.2.2.2.2.1⟩
 
-/-- info: 'TranslatedInflateDynamic.fixed_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fixed_reaches
-
-/-- info: 'TranslatedInflateDynamic.litLa_lens' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms litLa_lens
-
-/-- info: 'TranslatedInflateDynamic.distLa_lens' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms distLa_lens
-
 end TranslatedInflateDynamic

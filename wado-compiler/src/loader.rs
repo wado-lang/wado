@@ -1003,7 +1003,8 @@ fn check_shared_memory_shape(
 const MAX_ASSET_MEMORY_PAGES: u64 = 1 << (31 - DEFAULT_PAGE_SIZE_LOG2);
 
 /// Walk a core wasm module: validate what an embedded asset must be (no `start`,
-/// ≤1 memory, only `env.memory` may be imported) and extract the
+/// ≤1 memory, only `env.memory` may be imported, and whatever else
+/// `wado_wasm_embed::check` refuses) and extract the
 /// signatures of every function export so the elaborator can synthesise
 /// Wado declarations from them.
 ///
@@ -1136,6 +1137,10 @@ fn parse_wasm_module_exports(
             module_source: source.clone(),
             message: format!("failed to validate wasm: {e}"),
         })?;
+    wado_wasm_embed::check(bytes).map_err(|e| LoadError::WasmImport {
+        module_source: source.clone(),
+        message: e.to_string(),
+    })?;
 
     // Build the export signature list. `export.index` indexes into the
     // module's combined function space (imported funcs first, then

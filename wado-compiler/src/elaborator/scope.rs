@@ -1377,7 +1377,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) -> SelfBinding {
         SelfBinding {
             type_id: self.resolve_type(impl_type),
-            declaring_trait: trait_type.and_then(|t| self.impl_trait_decl(t)),
+            declaring_trait: trait_type.and_then(|t| self.tysys.resolutions.impl_trait_decl(t)),
         }
     }
 

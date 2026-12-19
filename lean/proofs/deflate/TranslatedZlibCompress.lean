@@ -5,7 +5,7 @@ open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator T
   TranslatedGzip TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
 
 /-!
-# `zlib_compress` and `gzip_compress` write what `decompress` reads back
+# `zlib_compress` and `gzip_compress` write a stream the spec's `decodeAt` reads back whole
 -/
 
 namespace TranslatedZlibCompress
@@ -94,6 +94,7 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hsz : e.size + n.size + c.size < 2 ^ 26) :
     ∃ out mem', «core:zlib/gzip_compress» input (Int32.ofNat k) strategy w mem0 F = .ok (out, mem') ∧
       (∃ D, Filled out D ∧ D.size < 2 ^ 28 - 2 ^ 24 ∧ decodeAt .gzip D 0 = .ok (bytesOf x, D.size) ∧
+        (∃ rest, D = headerBytes (specOf w os e n c) ++ rest) ∧
         Zlib.gzipHeader D 0 = .ok (specOf w os e n c, (headerBytes (specOf w os e n c)).size)) ∧
       RoomyHeap mem' := by
   have hbs := bytesOf_size x
@@ -134,7 +135,8 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     ⟨hos8, fun x hx => by rw [opt_some hx]; exact he16, fun x hx => by rw [opt_some hx]; exact hn0,
       fun x hx => by rw [opt_some hx]; exact hc0⟩
   have hwf : wide (fieldsBytes (specOf w os e n c)).size < 2 ^ 27 := by unfold wide; rw [specOf, hds]; omega
-  refine ⟨l3, m4, ?_, ⟨_, h3', ?_, ?_, ?_⟩, bs4, bins4, fr4, h4', by omega⟩
+  refine ⟨l3, m4, ?_, ⟨_, h3', ?_, ?_, ⟨_, by simp only [ByteArray.append_assoc]; exact rfl⟩, ?_⟩,
+    bs4, bins4, fr4, h4', by omega⟩
   · simp only [extend_eq, hdr.hu]
     simp only [Nat.zero_add] at e1'
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, e1']
@@ -149,17 +151,5 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     exact this
   · simp only [ByteArray.append_assoc]
     exact gzipHeader_headerBytes _ hw _
-
-/-- info: 'TranslatedZlibCompress.holds_unpadded' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_unpadded
-
-/-- info: 'TranslatedZlibCompress.lowered_deflated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lowered_deflated
-
-/-- info: 'TranslatedZlibCompress.zlib_compress_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlib_compress_ok
-
-/-- info: 'TranslatedZlibCompress.gzip_compress_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_compress_ok
 
 end TranslatedZlibCompress

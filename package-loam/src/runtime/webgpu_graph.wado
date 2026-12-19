@@ -449,11 +449,11 @@ impl Graph for WebGpuBackend {
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // On the device an `i64` is the index it holds as an f32, and those
         // four stay one: a product might not, and a quotient would not truncate.
-        // A `u8` wraps, which an f32 does not.
+        // A `u8` wraps, which an f32 does not. A bool is held as an f32 exactly.
         let index_reckoning = !E::kind() matches { _::U8 }
             && op matches { _::Add | _::Subtract | _::Minimum | _::Maximum }
             && held_as_f32(a, b);
-        if !E::is_float() && !index_reckoning {
+        if !E::exact_in_f32() && !index_reckoning {
             return hosted(self.cpu.binary(op, &self.on_cpu(a), &self.on_cpu(b)));
         }
         let operands = [

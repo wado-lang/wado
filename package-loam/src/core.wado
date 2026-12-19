@@ -600,7 +600,57 @@ impl RunOp {
 /// An attention reads its lengths as the build knows them.
 pub global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) };
 
+/// The elements an operation computes in.
+pub enum Computes {
+    Floats,
+    /// A float, or a signed integer, whose arithmetic wraps.
+    Numbers,
+    /// An integer's bits, or a bool's truth.
+    Bits,
+    /// Any, as equality compares.
+    Anything,
+}
+
+impl Computes {
+    pub fn admits(&self, element: ElementKind) -> bool {
+        return match self {
+            _::Floats => element.is_float(),
+            _::Numbers => element.is_float() || element.is_signed_integer(),
+            _::Bits => !element.is_float(),
+            _::Anything => true,
+        };
+    }
+}
+
+/// What an operation computing in it is said to compute in.
+impl Display for Computes {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            _::Floats => "a float",
+            _::Numbers => "a float or a signed integer",
+            _::Bits => "an integer or a bool",
+            _::Anything => unreachable(),
+        });
+    }
+}
+
 impl ComputedOp {
+    /// What both operands of an arithmetic or a comparison compute in, one
+    /// element alike. `Power`'s exponent may be of another type.
+    pub fn paired_in(&self) -> Option<Computes> {
+        return match self {
+            Binary(k) => Option::Some(match k {
+                _::Power => Computes::Floats,
+                _::And | _::Or | _::Xor => Computes::Bits,
+                _ => Computes::Numbers,
+            }),
+            Compare(direction) => Option::Some(
+                if direction matches { _::Eq | _::Ne } { Computes::Anything } else { Computes::Numbers },
+            ),
+            _ => null,
+        };
+    }
+
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
         return match self {
@@ -637,6 +687,9 @@ pub fn elementwise_op(op: OnnxOp) -> Option<ComputedOp> {
         _::Min => ComputedOp::Binary(Binary::Minimum),
         // Only `Mod`'s function body writes one, always with `fmod = 1`.
         _::Mod => ComputedOp::Binary(Binary::Remainder),
+        _::And | _::BitwiseAnd => ComputedOp::Binary(Binary::And),
+        _::Or | _::BitwiseOr => ComputedOp::Binary(Binary::Or),
+        _::Xor | _::BitwiseXor => ComputedOp::Binary(Binary::Xor),
         _::Equal => ComputedOp::Compare(Comparison::Eq),
         _::Greater => ComputedOp::Compare(Comparison::Gt),
         _::GreaterOrEqual => ComputedOp::Compare(Comparison::Ge),

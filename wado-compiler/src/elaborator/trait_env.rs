@@ -1096,7 +1096,7 @@ impl TraitEnv {
                 let trait_ref = impl_block
                     .trait_type
                     .as_ref()
-                    .and_then(|t| resolutions.head_decl(t));
+                    .and_then(|t| resolutions.impl_trait_decl(t));
                 let trait_ = impl_block
                     .trait_type
                     .as_ref()

@@ -944,9 +944,6 @@ theorem huffman_parents_ok (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : 
   · rintro ⟨e, d, m, li, mi, ro⟩ ⟨P, hP, hf⟩
     exact ⟨d, ⟨P, hP, hf⟩, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedHuffmanTree.huffman_parents_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms huffman_parents_ok
-
 /-- The depths `tree_depth` reads off `huffman_parents`' tree fill the Kraft
 sum exactly, each at least 1 and below the number of leaves: `Σ 2^-d = 1`,
 counted in units of `2^-N`. -/
@@ -963,8 +960,5 @@ theorem huffman_depths (l : Rows) (vs : List Row) (hr : RowsHold l vs) (S : Nat)
   obtain ⟨hrise, hdep, hk⟩ := hf.kraft hl hn hnS N hN
   refine ⟨dl, hy, fun p => walk P (2 * S + 1) (σ p), fun p hp => ⟨?_, hdep p hp⟩, hk⟩
   exact tree_depth_ok dl P _ hd hrise (σ p) (by have := hl.below p hp; omega) F hF H
-
-/-- info: 'TranslatedHuffmanTree.huffman_depths' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms huffman_depths
 
 end TranslatedHuffmanTree

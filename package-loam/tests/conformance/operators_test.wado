@@ -1382,6 +1382,194 @@ test "Not" {
     assert_agrees(#include_bytes("./operators/Not.onnx"), #include_str("./operators/Not.txt"), EXACT);
 }
 
+test "Equal of bools" {
+    assert_agrees(#include_bytes("./operators/EqualBools.onnx"), #include_str("./operators/EqualBools.txt"), EXACT);
+}
+
+test "Equal of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsUint8.onnx"),
+        #include_str("./operators/EqualBitsUint8.txt"),
+        EXACT,
+    );
+}
+
+test "Equal of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsInt32.onnx"),
+        #include_str("./operators/EqualBitsInt32.txt"),
+        EXACT,
+    );
+}
+
+test "Equal of int64s past 32 bits" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsInt64.onnx"),
+        #include_str("./operators/EqualBitsInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndUint8.onnx"),
+        #include_str("./operators/BitwiseAndUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndInt32.onnx"),
+        #include_str("./operators/BitwiseAndInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndInt64.onnx"),
+        #include_str("./operators/BitwiseAndInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrUint8.onnx"),
+        #include_str("./operators/BitwiseOrUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrInt32.onnx"),
+        #include_str("./operators/BitwiseOrInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrInt64.onnx"),
+        #include_str("./operators/BitwiseOrInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorUint8.onnx"),
+        #include_str("./operators/BitwiseXorUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorInt32.onnx"),
+        #include_str("./operators/BitwiseXorInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorInt64.onnx"),
+        #include_str("./operators/BitwiseXorInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotUint8.onnx"),
+        #include_str("./operators/BitwiseNotUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotInt32.onnx"),
+        #include_str("./operators/BitwiseNotInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotInt64.onnx"),
+        #include_str("./operators/BitwiseNotInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of uint8s, past the width among them" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLUint8.onnx"),
+        #include_str("./operators/BitShiftLUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of uint8s, past the width among them" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRUint8.onnx"),
+        #include_str("./operators/BitShiftRUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of uint8s at opset 28" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLUint8Opset28.onnx"),
+        #include_str("./operators/BitShiftLUint8Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of uint8s at opset 28" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRUint8Opset28.onnx"),
+        #include_str("./operators/BitShiftRUint8Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of int32s at opset 28, past the sign bit and every amount" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLInt32Opset28.onnx"),
+        #include_str("./operators/BitShiftLInt32Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of int32s at opset 28 extends the sign" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRInt32Opset28.onnx"),
+        #include_str("./operators/BitShiftRInt32Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of int64s at opset 28, past the sign bit and every amount" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLInt64Opset28.onnx"),
+        #include_str("./operators/BitShiftLInt64Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of int64s at opset 28 extends the sign" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRInt64Opset28.onnx"),
+        #include_str("./operators/BitShiftRInt64Opset28.txt"),
+        EXACT,
+    );
+}
+
 test "IsNaN" {
     assert_agrees(#include_bytes("./operators/IsNaN.onnx"), #include_str("./operators/IsNaN.txt"), EXACT);
 }

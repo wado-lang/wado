@@ -28,7 +28,7 @@ use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
 use super::type_resolution::ParamSpace;
-use super::typecheck::{Settles, TypeCheckResult, check_assignable};
+use super::typecheck::{Settles, TypeCheckResult, TypeMismatchPayload, check_assignable};
 use super::types::{FunctionContext, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
 use super::util::{integer_digits, parse_i128_literal};
@@ -266,15 +266,11 @@ impl ArgSite {
 
     /// The argument's type mismatch. A template's is the tag's parameter at
     /// fault, since no source spells the template's type.
-    pub(super) fn mismatch(self, expected: String, found: String) -> TypeError {
+    pub(super) fn mismatch(self, payload: TypeMismatchPayload) -> TypeError {
         match self {
-            Self::Written { span, .. } | Self::Defaulted(span) => TypeError::TypeMismatch {
-                expected,
-                found,
-                span,
-            },
+            Self::Written { span, .. } | Self::Defaulted(span) => payload.at(span),
             Self::Template(span) => TypeError::TagParamNotTemplate {
-                param: expected,
+                param: payload.expected,
                 span,
             },
         }
@@ -3694,10 +3690,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .collect();
         for &i in &mismatched {
-            let _ = self.emit(self.arg_site(call, i).mismatch(
-                self.tysys.type_id_to_string(param_types[i]),
-                self.tysys.type_id_to_string(args[i]),
-            ));
+            let payload = self.tysys.mismatch_payload(param_types[i], args[i]);
+            let _ = self.emit(self.arg_site(call, i).mismatch(payload));
         }
         !mismatched.is_empty()
     }

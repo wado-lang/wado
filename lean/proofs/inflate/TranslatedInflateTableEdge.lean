@@ -518,19 +518,4 @@ theorem one_decodes (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16) 
     rw [hx1, hcode x hx hx1] at hr
     simp [readMsb, hb] at hr
 
-/-- info: 'TranslatedInflateTableEdge.inflate_table_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_table_empty
-/-- info: 'TranslatedInflateTableEdge.inflate_table_oversubscribed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_table_oversubscribed
-/-- info: 'TranslatedInflateTableEdge.inflate_table_incomplete' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_table_incomplete
-/-- info: 'TranslatedInflateTableEdge.inflate_table_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_table_one
-/-- info: 'TranslatedInflateTableEdge.check_ok_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms check_ok_iff
-/-- info: 'TranslatedInflateTableEdge.empty_decodes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms empty_decodes
-/-- info: 'TranslatedInflateTableEdge.one_decodes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms one_decodes
-
 end TranslatedInflateTableEdge

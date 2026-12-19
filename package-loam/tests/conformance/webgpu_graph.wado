@@ -209,6 +209,16 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     assert gpu.read_backs() == read_before, "a mask's rows are gathered on the device";
     println(`mask rows ${apart(&mut gpu, &alternate, &picked)}`);
 
+    // Two masks join on the device, read back by nothing.
+    let negative = cpu.compare(Comparison::Lt, &cpu_rows, &zero);
+    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(zero.value()));
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        let read_before_join = gpu.read_backs();
+        let joined = gpu.binary(op, &held_mask, &held_negative);
+        assert gpu.read_backs() == read_before_join, "two masks join on the device";
+        println(`joined masks ${apart(&mut gpu, &joined, &cpu.binary(op, &positive, &negative))}`);
+    }
+
     // A run of positions from each row's own start, as a step's last logits
     // are taken in slots, is gathered on the device, read back by nothing.
     let slotted = rows_of::<[Rows, Run, Pair]>(3, 5);

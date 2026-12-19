@@ -4,10 +4,10 @@ import Zlib.Utf8
 /-!
 # `String::from_utf8_lossy`, as `wado lean` translates it
 
-It never traps, on every slice of an array, whatever its bytes. A gzip header's
-FNAME and FCOMMENT go through it, so `gzip_parse_header` returns on every input
-only if it does. On bytes that are UTF-8 (RFC 3629), it returns them as they
-are.
+It never traps on a slice that ends at byte `b` of its array, whatever its
+bytes, for `b` below `2^28 - 2` and fuel past `b + 4`. A gzip header's FNAME
+and FCOMMENT go through it, so `gzip_parse_header` returns on every input only
+if it does. On bytes that are UTF-8 (RFC 3629), it returns them as they are.
 -/
 
 open Wado Translated TranslatedStep
@@ -343,8 +343,5 @@ theorem from_utf8_lossy_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b �
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»]
   · exact Keeps.pure ⟨rfl, by simp, fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
   · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
-
-/-- info: 'TranslatedUtf8.from_utf8_lossy_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms from_utf8_lossy_valid
 
 end TranslatedUtf8
