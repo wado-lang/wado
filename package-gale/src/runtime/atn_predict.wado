@@ -302,6 +302,12 @@ impl<T: AtnKey + Eq> AtnKeyLists<T> {
 
 type AtnKeyMap = HashMap<i64, i32>;
 
+enum AtnMergeReach {
+    Anywhere,
+    ThisWalk,
+    Nowhere,
+}
+
 type AtnEdge = i64;
 
 global ATN_EDGE_RET_BIAS: i32 = 8;
@@ -1055,8 +1061,7 @@ impl CtxArena {
             self.slot_merges += 1;
             return cached_for_walk;
         }
-        let summary_merges_before = self.summary_merges;
-        let slot_merges_before = self.slot_merges;
+        let reads = self.merge_reads();
         let from = self.pending_edges.len();
         atn_merge_edges(
             &self.nodes.keys,
@@ -1070,14 +1075,26 @@ impl CtxArena {
             |x, y| self.merge(x, y),
         );
         let id = self.intern_pending(from);
-        if self.summary_merges == summary_merges_before {
-            if self.slot_merges == slot_merges_before {
-                self.merge_cache[ck] = id;
-            } else {
-                self.walk_merge_cache[ck] = id;
-            }
+        match self.merge_reach(reads) {
+            _::Anywhere => self.merge_cache[ck] = id,
+            _::ThisWalk => self.walk_merge_cache[ck] = id,
+            _::Nowhere => {},
         }
         return id;
+    }
+
+    fn merge_reads(&self) -> [i32, i32] {
+        return [self.summary_merges, self.slot_merges];
+    }
+
+    fn merge_reach(&self, before: [i32, i32]) -> AtnMergeReach {
+        if self.summary_merges != before.0 {
+            return _::Nowhere;
+        }
+        if self.slot_merges != before.1 {
+            return _::ThisWalk;
+        }
+        return _::Anywhere;
     }
 
     fn descends(&self, node: i32) -> bool {
@@ -1204,8 +1221,7 @@ impl CtxArena {
         if let Some(known) = self.rebased_merges.get(mk) {
             return known;
         }
-        let summary_merges_before = self.summary_merges;
-        let slot_merges_before = self.slot_merges;
+        let reads = self.merge_reads();
         let from = self.pending_edges.len();
         atn_merge_edges(
             &self.nodes.keys,
@@ -1219,7 +1235,7 @@ impl CtxArena {
             |p, q| self.merge_rebased(p, bx, q, by),
         );
         let id = self.intern_pending(from);
-        if self.summary_merges == summary_merges_before && self.slot_merges == slot_merges_before {
+        if self.merge_reach(reads) matches { _::Anywhere } {
             self.rebased_merges[mk] = id;
         }
         return id;
