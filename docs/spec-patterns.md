@@ -206,9 +206,10 @@ let n = match opt {
 ```
 
 A case whose payload type has no value needs no arm, since nothing constructs
-it. An arm naming one is unreachable, and is the same error. A type has no value
+it. An arm naming one is unreachable, and is the same error. Likewise a match
+whose scrutinee type has no value needs no arm at all. A type has no value
 when it is `!`, when a tuple element or struct field of it has none, or when
-every case of a variant has a payload with none:
+every case of a variant has a payload with none, as in a variant with no cases:
 
 <!-- {"fixture":"spec_control_flow_match.wado"} -->
 
