@@ -748,6 +748,19 @@ impl ElementKind {
         return self matches { _::I64 | _::I32 };
     }
 
+    /// `v` as this integer element, or a bool as 0 or 1, holds it: truncated
+    /// and saturated as `as` converts a float, so -∞ is its least value and ∞
+    /// its greatest.
+    pub fn saturated(&self, v: f32) -> i64 {
+        return match self {
+            _::U8 => v as u8 as i64,
+            _::I32 => v as i32 as i64,
+            _::I64 => v as i64,
+            _::Bool => if v >= 1.0 { 1 } else { 0 },
+            _::F32 | _::F16 | _::BF16 => unreachable(),
+        };
+    }
+
     /// The bytes one element takes as a checkpoint stores it.
     pub fn width(&self) -> i32 {
         return match self {

@@ -46,9 +46,9 @@ beside the roadmap and holds no item up.
    holds Loam to the specification and says why.
    - Elementwise arithmetic: `Dropout`'s mask at opsets 7 to 9, of the data's
      type, which it refuses.
-   - Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
-     `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
-     `LogSoftmax` and `Hardmax`.
+   - Reductions and scans: `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`,
+     `LogCumSumExp`, `LogSoftmax` and `Hardmax`, and `ReduceMax` and
+     `ReduceMin` over bool.
    - Normalization: `BatchNormalization`, `InstanceNormalization`,
      `GroupNormalization`, `LpNormalization` and `LRN`.
    - Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,

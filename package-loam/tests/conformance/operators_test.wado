@@ -1661,6 +1661,122 @@ test "ReduceLogSum over no axes takes the log of each element" {
     assert_agrees(#include_bytes("./operators/ReduceLogSumNoop.onnx"), #include_str("./operators/ReduceLogSumNoop.txt"));
 }
 
+test "ReduceMax over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxKept.onnx"), #include_str("./operators/ReduceMaxKept.txt"));
+}
+
+test "ReduceMax over axes named as an operand, dropping them" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxOperand.onnx"), #include_str("./operators/ReduceMaxOperand.txt"));
+}
+
+test "ReduceMax without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxAll.onnx"), #include_str("./operators/ReduceMaxAll.txt"));
+}
+
+test "ReduceMax with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxNoop.onnx"), #include_str("./operators/ReduceMaxNoop.txt"));
+}
+
+test "ReduceMax over an empty axis is minus infinity" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxEmpty.onnx"), #include_str("./operators/ReduceMaxEmpty.txt"));
+}
+
+test "ReduceMax over int64 compares exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxInt64.onnx"), #include_str("./operators/ReduceMaxInt64.txt"));
+}
+
+test "ReduceMax over an empty axis of int32 is its least value" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceMaxInt32Empty.onnx"),
+        #include_str("./operators/ReduceMaxInt32Empty.txt"),
+    );
+}
+
+test "ReduceMax over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxHalf.onnx"), #include_str("./operators/ReduceMaxHalf.txt"));
+}
+
+test "ReduceMax propagates a NaN, as numpy's maximum does" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxNaN.onnx"), #include_str("./operators/ReduceMaxNaN.txt"));
+}
+
+test "ReduceMin over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceMinKept.onnx"), #include_str("./operators/ReduceMinKept.txt"));
+}
+
+test "ReduceMin over axes named as an operand, dropping them" {
+    assert_agrees(#include_bytes("./operators/ReduceMinOperand.onnx"), #include_str("./operators/ReduceMinOperand.txt"));
+}
+
+test "ReduceMin without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceMinAll.onnx"), #include_str("./operators/ReduceMinAll.txt"));
+}
+
+test "ReduceMin with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceMinNoop.onnx"), #include_str("./operators/ReduceMinNoop.txt"));
+}
+
+test "ReduceMin over an empty axis is infinity" {
+    assert_agrees(#include_bytes("./operators/ReduceMinEmpty.onnx"), #include_str("./operators/ReduceMinEmpty.txt"));
+}
+
+test "ReduceMin over int64 compares exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceMinInt64.onnx"), #include_str("./operators/ReduceMinInt64.txt"));
+}
+
+test "ReduceMin over an empty axis of int32 is its greatest value" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceMinInt32Empty.onnx"),
+        #include_str("./operators/ReduceMinInt32Empty.txt"),
+    );
+}
+
+test "ReduceMin over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceMinHalf.onnx"), #include_str("./operators/ReduceMinHalf.txt"));
+}
+
+test "ReduceMin propagates a NaN, as numpy's minimum does" {
+    assert_agrees(#include_bytes("./operators/ReduceMinNaN.onnx"), #include_str("./operators/ReduceMinNaN.txt"));
+}
+
+test "ReduceProd over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceProdKept.onnx"), #include_str("./operators/ReduceProdKept.txt"));
+}
+
+test "ReduceProd over axes named as an operand, dropping them" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdOperand.onnx"),
+        #include_str("./operators/ReduceProdOperand.txt"),
+    );
+}
+
+test "ReduceProd without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceProdAll.onnx"), #include_str("./operators/ReduceProdAll.txt"));
+}
+
+test "ReduceProd with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceProdNoop.onnx"), #include_str("./operators/ReduceProdNoop.txt"));
+}
+
+test "ReduceProd over an empty axis is 1" {
+    assert_agrees(#include_bytes("./operators/ReduceProdEmpty.onnx"), #include_str("./operators/ReduceProdEmpty.txt"));
+}
+
+test "ReduceProd over int64 multiplies exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceProdInt64.onnx"), #include_str("./operators/ReduceProdInt64.txt"));
+}
+
+test "ReduceProd over an empty axis of int32 is 1" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdInt32Empty.onnx"),
+        #include_str("./operators/ReduceProdInt32Empty.txt"),
+    );
+}
+
+test "ReduceProd over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceProdHalf.onnx"), #include_str("./operators/ReduceProdHalf.txt"));
+}
+
 test "GlobalAveragePool over two spatial axes" {
     assert_agrees(
         #include_bytes("./operators/GlobalAveragePool.onnx"),

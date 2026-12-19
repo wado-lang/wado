@@ -652,9 +652,16 @@ internal fn axis_list(shape: &Shape) -> String {
 }
 
 /// `value` as an expression of `element`. A half is rounded from the f32
-/// spelling, which holds every half exactly.
+/// spelling, which holds every half exactly. An integer element holds -∞ as its
+/// least value and ∞ as its greatest.
 internal fn number_literal(element: &ElementKind, value: f32) -> String {
     if !element.is_float() {
+        if value == f32::NEG_INFINITY {
+            return `${*element}::MIN`;
+        }
+        if value == f32::INFINITY {
+            return `${*element}::MAX`;
+        }
         assert f32::trunc(value) == value, "an integer element takes a whole number";
         return `${value as i64} as ${*element}`;
     }

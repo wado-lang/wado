@@ -814,6 +814,40 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
     }
 }
 
+/// `ReduceMax` or `ReduceMin` over the f32 matrix `A`'s rows, each kept as a
+/// column. `Operators.md` says the reduction "is similar to numpy", whose
+/// maximum and minimum propagate a NaN, as `Max` and `Min` do element by
+/// element. onnxruntime passes over a NaN after a lane's first element.
+fn nan_lane_exact(c: &Spec, given: &Named) -> Values {
+    let (_, a) = given.iter().find(|(n, _)| n == "A").expect("A is given");
+    let width = a.dims[1] as usize;
+    let maximum = c.nodes[0].op == "ReduceMax";
+    let data = a
+        .values
+        .iter()
+        .flatten()
+        .copied()
+        .collect::<Vec<f64>>()
+        .chunks(width)
+        .map(|lane| {
+            lane.iter().copied().reduce(|acc, v| {
+                if acc.is_nan() || v.is_nan() {
+                    f64::NAN
+                } else if maximum {
+                    acc.max(v)
+                } else {
+                    acc.min(v)
+                }
+            })
+            .unwrap()
+        })
+        .collect();
+    Values {
+        dims: vec![a.dims[0], 1],
+        data,
+    }
+}
+
 /// The operands `A` and `B` `given` names, valued and of one shape.
 fn paired(given: &Named) -> [&T; 2] {
     let operand = |name: &str| {
@@ -2758,6 +2792,92 @@ fn cases() -> Vec<(String, Spec)> {
             &[("noop_with_empty_axes", i(1))],
         ),
     );
+    // A fold by comparison or product, each over its axes as an attribute
+    // before opset 18, as an operand from it, and over none.
+    for op in ["ReduceMax", "ReduceMin", "ReduceProd"] {
+        add(
+            &format!("{op}Kept"),
+            reduction(op, 13, float(&[2, 3, 4]), &[("axes", ints(&[1]))]),
+        );
+        add(
+            &format!("{op}Operand"),
+            Spec::new(
+                &[("A", float(&[2, 3, 4]))],
+                one(op, &["A", "X"], &[("keepdims", i(0))]),
+            )
+            .inits(&[("X", int64(&[2], &[0.0, -1.0]))])
+            .opset(18),
+        );
+        add(&format!("{op}All"), reduction(op, 13, float(&[2, 3, 4]), &[]));
+        add(
+            &format!("{op}Noop"),
+            reduction(
+                op,
+                18,
+                float(&[2, 3]),
+                &[("noop_with_empty_axes", i(1))],
+            ),
+        );
+        // Over an empty axis: the fold's identity, minus infinity for a
+        // maximum, infinity for a minimum and 1 for a product.
+        add(
+            &format!("{op}Empty"),
+            Spec::new(
+                &[("A", float(&[2, 0, 3]))],
+                one(op, &["A", "X"], &[("keepdims", i(0))]),
+            )
+            .inits(&[("X", int64(&[1], &[1.0]))])
+            .opset(18),
+        );
+        // Past f32's mantissa, which a step in f32 rounds.
+        add(
+            &format!("{op}Int64"),
+            integer_reduction(op, &[16_777_217.0, -2.0, 3.0, -16_777_219.0, 5.0, -7.0]),
+        );
+        // Over an empty axis of int32: the element's least or greatest value,
+        // which i64's would wrap to 0 or -1.
+        add(
+            &format!("{op}Int32Empty"),
+            Spec::new(
+                &[("A", int64(&[2, 0], &[]))],
+                vec![
+                    node("Cast", &["A"], &["N"], &[to(INT32)]),
+                    node(op, &["N"], &["R"], &[("axes", ints(&[1]))]),
+                    node("Cast", &["R"], &["Y"], &[to(INT64)]),
+                ],
+            )
+            .out(INT64),
+        );
+        add(
+            &format!("{op}Half"),
+            over_halves(
+                reduction(
+                    op,
+                    13,
+                    floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
+                    &[("axes", ints(&[1]))],
+                ),
+                &["A"],
+            ),
+        );
+    }
+    // A NaN within a lane and at its start, which a comparison would pass
+    // over.
+    for op in ["ReduceMax", "ReduceMin"] {
+        add(
+            &format!("{op}NaN"),
+            Spec::new(
+                &[(
+                    "A",
+                    floats(&[2, 3], &[1.0, f64::NAN, -1.0, f64::NAN, 0.5, -3.0]),
+                )],
+                one(op, &["A", "X"], &[]),
+            )
+            .inits(&[("X", int64(&[1], &[1.0]))])
+            .opset(20)
+            .exact(nan_lane_exact),
+        );
+    }
     add(
         "GlobalAveragePool",
         reduction("GlobalAveragePool", 13, float(&[1, 2, 3, 3]), &[]),

@@ -128,11 +128,15 @@ internal fn decomposed(
             };
             return aligned(node, origin, scope, typed(ComputedOp::Binary(shift), [node.inputs[0], node.inputs[1]]));
         },
-        _::ReduceSum => {
-            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, Reducer::Sum, rank(), scope)?))]);
-        },
-        _::ReduceMean => {
-            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, Reducer::Mean, rank(), scope)?))]);
+        _::ReduceSum | _::ReduceMean | _::ReduceMax | _::ReduceMin | _::ReduceProd => {
+            let reducer = match node.op {
+                _::ReduceSum => Reducer::Sum,
+                _::ReduceMean => Reducer::Mean,
+                _::ReduceMax => Reducer::Max,
+                _::ReduceMin => Reducer::Min,
+                _ => Reducer::Prod,
+            };
+            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, reducer, rank(), scope)?))]);
         },
         _::ArgMax => {
             let ranking = Ranking {
@@ -839,7 +843,7 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::ReduceMean | _::ReduceSum => Option::Some(
+        _::Identity | _::Cast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
             1,
         ),
         _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift => Option::Some(2),

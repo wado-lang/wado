@@ -688,15 +688,16 @@ fn built_reduction(
     let kept = r.shape(&x, false);
     let element = tensors.element(&operation.results[0]);
     let types = `${element}, [${axis_list(&x)}], [${axis_list(&kept)}]`;
+    let [op, init] = r.reducer.fold();
     let mut a = tensors.reference(&operation.operands[0]);
     for let d of r.axes {
-        a = masked_along(a, &element, &x, d, 0.0, symbols)?;
+        a = masked_along(a, &element, &x, d, init, symbols)?;
     }
     let call = match r.reducer {
         _::Mean => `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${r.axes}, &${symbols.scalar_value(
             &r.count(&x),
         )?})`,
-        _::Sum => `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${r.axes})`,
+        _ => `backend.reduce::<${types}>(${a}, Binary::${op}, ${f32_literal(init)}, ${r.axes})`,
     };
     if !r.keep || r.axes.is_empty() {
         return Result::Ok(call);
