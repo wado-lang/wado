@@ -149,11 +149,7 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
         tests += 1;
         let [path, text] = if *shrunk == LEXER { [LEXER, *lexer] } else { [PARSER, *parser] };
         let kept = reported(lexer, parser, &beside, &argv[1]) == Some(expected);
-        eprintln(`test ${tests}: ${file_name(&path)} ${text.len()} bytes: ${if kept {
-            "kept";
-        } else {
-            "rejected";
-        }}`);
+        eprintln(`test ${tests}: ${file_name(&path)} ${text.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
         if kept {
             fs::write(reduced_path(&path), &text).unwrap();
         }

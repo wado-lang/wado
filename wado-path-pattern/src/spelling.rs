@@ -106,10 +106,9 @@ mod tests {
 
     #[test]
     fn the_shared_cases_fold_as_written() {
-        let cases: Cases = serde_json::from_str(include_str!(
-            "../../wado-compiler/lib/core/fs/paths.json"
-        ))
-        .expect("the shared cases must parse");
+        let cases: Cases =
+            serde_json::from_str(include_str!("../../wado-compiler/lib/core/fs/paths.json"))
+                .expect("the shared cases must parse");
         for case in cases.spellings {
             assert_eq!(fold(&case.path).ok(), case.toolchain, "{:?}", case.path);
         }

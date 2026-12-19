@@ -67,18 +67,18 @@ path relative to another under a different root.
 
 ## Cases
 
-| Path            | `core:fs` | The toolchain |
-| --------------- | --------- | ------------- |
-| `""`            | `.`       | `.`           |
-| `./a/`          | `a`       | `a`           |
-| `a/./b`         | `a/b`     | `a/b`         |
-| `a/../b`        | `b`       | `b`           |
-| `a\..\b`        | `a\..\b`  | `a\..\b`      |
-| `../a`          | refused   | `../a`        |
-| `a/../../b`     | refused   | `../b`        |
-| `/a/../b`       | refused   | `/b`          |
-| `/..`           | refused   | `/`           |
-| `C:/a/../b`     | refused   | `C:/b`        |
-| `//srv/share`   | refused   | `//srv/share/` |
-| `C:a`           | refused   | refused       |
-| `//srv`         | refused   | refused       |
+| Path          | `core:fs` | The toolchain  |
+| ------------- | --------- | -------------- |
+| `""`          | `.`       | `.`            |
+| `./a/`        | `a`       | `a`            |
+| `a/./b`       | `a/b`     | `a/b`          |
+| `a/../b`      | `b`       | `b`            |
+| `a\..\b`      | `a\..\b`  | `a\..\b`       |
+| `../a`        | refused   | `../a`         |
+| `a/../../b`   | refused   | `../b`         |
+| `/a/../b`     | refused   | `/b`           |
+| `/..`         | refused   | `/`            |
+| `C:/a/../b`   | refused   | `C:/b`         |
+| `//srv/share` | refused   | `//srv/share/` |
+| `C:a`         | refused   | refused        |
+| `//srv`       | refused   | refused        |

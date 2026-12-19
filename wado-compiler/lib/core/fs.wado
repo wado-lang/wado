@@ -1130,11 +1130,7 @@ fn open_dir(path: &Path) -> Result<Descriptor, FsError> with Preopens {
     return open(path, OpenFlags::Directory, DescriptorFlags::Read);
 }
 
-fn open(
-    path: &Path,
-    open_flags: OpenFlags,
-    flags: DescriptorFlags,
-) -> Result<Descriptor, FsError> with Preopens {
+fn open(path: &Path, open_flags: OpenFlags, flags: DescriptorFlags) -> Result<Descriptor, FsError> with Preopens {
     let dir = root()?;
     return match dir.open_at(PathFlags::none(), path.to_string(), open_flags, flags).wait() {
         Ok(opened) => Result::Ok(opened),

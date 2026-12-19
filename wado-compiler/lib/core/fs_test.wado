@@ -582,7 +582,10 @@ test "a walk lists a directory as it yields it, and goes on past one it cannot" 
         let second = walk.next().unwrap().unwrap().path;
         assert no_preopen(walk.next().unwrap());
         assert walk.next() == null;
-        let mut names = [first.to_string(), second.to_string()] as List<String>;
+        let mut names = [
+            first.to_string(),
+            second.to_string(),
+        ] as List<String>;
         names.sort();
         assert names[0] == `${dir}/one` && names[1] == `${dir}/two`;
     };
