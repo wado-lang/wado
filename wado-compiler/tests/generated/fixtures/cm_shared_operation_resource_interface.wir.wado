@@ -30,8 +30,7 @@ fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0
 }
 
 fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id"(self) with Device {
-    return "wasi/$wasi:demo/gfx@0.1.0#[method]device.id"(block {
-    }; self);
+    return "wasi/$wasi:demo/gfx@0.1.0#[method]device.id"(self);
 }
 
 fn "cm_shared_operation_resource_interface.wado/$cm_export__run"() {
@@ -41,14 +40,10 @@ fn "cm_shared_operation_resource_interface.wado/$cm_export__run"() {
     b = "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"();
     drop("cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id"(a) + "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id"(b));
     if (b == 0) == 0 {
-        block {
-            "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device"(b);
-        };
+        "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device"(b);
     }
     if (a == 0) == 0 {
-        block {
-            "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device"(a);
-        };
+        "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device"(a);
     }
     "wasi/task-return"(0);
 }

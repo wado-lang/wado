@@ -214,23 +214,14 @@ fn "hfs_inline_break_no_writeback.wado/run"() with Stdout {
     count = "hfs_inline_break_no_writeback.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(count);
     builtin::array_copy<u8>(local.tee $licm_repr_133(builtin::array_new<u8>(local.tee $hfs_pos_527($licm_data_131.used) + 1)), 0, $licm_data_131.repr, 0, $hfs_pos_527);
     builtin::array_set<u8>($licm_repr_133, $hfs_pos_527, 10);
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        block {
-        };
-        $hfs_pos_527 = $hfs_pos_527 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($licm_used_132, $licm_repr_133, $hfs_pos_527);
-    });
-    block {
-        "wasi/stream-drop-writable"($licm_used_132);
-    };
-    block {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(count);
-    };
+    $hfs_pos_527 = $hfs_pos_527 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"($licm_used_132, $licm_repr_133, $hfs_pos_527));
+    "wasi/stream-drop-writable"($licm_used_132);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(count);
 }
 
 fn "hfs_inline_break_no_writeback.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return block {
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "hfs_inline_break_no_writeback.wado/$cm_export__run"() {
@@ -252,14 +243,14 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let w: i64;
     i = 0;
     $licm_arith_9 = len - 16;
-    b34: block {
-        l35: loop {
-            break_if b34 i > $licm_arith_9;
+    b29: block {
+        l30: loop {
+            break_if b29 i > $licm_arith_9;
             at_5 = src_start + i;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, at_5)), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l35;
+            continue l30;
         };
     };
     if i <= (len - 8) {
@@ -268,9 +259,9 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b37: block {
-        l38: loop {
-            break_if b37 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b32: block {
+        l33: loop {
+            break_if b32 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
@@ -279,15 +270,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l38;
+            continue l33;
         };
     };
-    b39: block {
-        l40: loop {
-            break_if b39 i >= len;
+    b34: block {
+        l35: loop {
+            break_if b34 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l40;
+            continue l35;
         };
     };
 }
@@ -308,41 +299,39 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     }
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, $mv$data$end); "core:rt/gc_array_to_memory"($mv$data$repr, 0, ptr_13, $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
-    block {
-        l43: loop {
-            count_20 = local.tee ptr_19($inline_cm_stream_write_once_5: block -> i32 {
-                ptr_19 = ptr_13 + taken;
-                count_20 = $mv$data$end - taken;
-                if local.tee ptr_19("wasi/stream-write"(handle, ptr_19, select i32(count_20 < 268435455, count_20, 268435455))) != -1 {
-                    break $inline_cm_stream_write_once_5: ptr_19;
-                }
-                ptr_19 = "wasi/waitable-set-new"();
-                "wasi/waitable-join"(handle, ptr_19);
-                count_20 = "mem/realloc"(0, 0, 4, 8);
-                drop("wasi/waitable-set-wait"(ptr_19, count_20));
-                status = builtin::load_i32(count_20 + 4);
-                drop("mem/realloc"(count_20, 8, 4, 0));
-                "wasi/waitable-join"(handle, 0);
-                "wasi/waitable-set-drop"(ptr_19);
-                break $inline_cm_stream_write_once_5: status;
-            }) >>u 4;
-            ptr_19 = (if local.tee ptr_19(ptr_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-                0;
-            } else if ptr_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-                1;
-            } else if @likely(ptr_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-                2;
-            } else {
-                "core:rt/unreachable"();
-                unreachable;
-            });
-            taken = taken + count_20;
-            if ((ptr_19 != 0) | (count_20 <= 0)) | (taken >= $mv$data$end) {
-                drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_19;
+    l37: loop {
+        count_20 = local.tee ptr_19($inline_cm_stream_write_once_5: block -> i32 {
+            ptr_19 = ptr_13 + taken;
+            count_20 = $mv$data$end - taken;
+            if local.tee ptr_19("wasi/stream-write"(handle, ptr_19, select i32(count_20 < 268435455, count_20, 268435455))) != -1 {
+                break $inline_cm_stream_write_once_5: ptr_19;
             }
-            continue l43;
-        };
+            ptr_19 = "wasi/waitable-set-new"();
+            "wasi/waitable-join"(handle, ptr_19);
+            count_20 = "mem/realloc"(0, 0, 4, 8);
+            drop("wasi/waitable-set-wait"(ptr_19, count_20));
+            status = builtin::load_i32(count_20 + 4);
+            drop("mem/realloc"(count_20, 8, 4, 0));
+            "wasi/waitable-join"(handle, 0);
+            "wasi/waitable-set-drop"(ptr_19);
+            break $inline_cm_stream_write_once_5: status;
+        }) >>u 4;
+        ptr_19 = (if local.tee ptr_19(ptr_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            0;
+        } else if ptr_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            1;
+        } else if @likely(ptr_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            2;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        });
+        taken = taken + count_20;
+        if ((ptr_19 != 0) | (count_20 <= 0)) | (taken >= $mv$data$end) {
+            drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
+            return ptr_19;
+        }
+        continue l37;
     };
 }
 
@@ -369,11 +358,11 @@ fn "hfs_inline_break_no_writeback.wado/hfs_inline_break_no_writeback.wado/Scanne
     $licm_used_12 = local.tee $licm_data_11(self.data).used;
     $licm_repr_13 = $licm_data_11.repr;
     $hfs_pos_14 = self.pos;
-    b50: block {
-        l51: loop {
+    b44: block {
+        l45: loop {
             if $hfs_pos_14 >= $licm_used_12 {
                 self.pos = $hfs_pos_14;
-                break b50;
+                break b44;
             }
             if builtin::array_get_value<u8>($licm_repr_13, $hfs_pos_14) == 32 {
                 $hfs_pos_14 = $hfs_pos_14 + 1;
@@ -381,7 +370,7 @@ fn "hfs_inline_break_no_writeback.wado/hfs_inline_break_no_writeback.wado/Scanne
                 self.pos = $hfs_pos_14;
                 return;
             }
-            continue l51;
+            continue l45;
         };
     };
 }

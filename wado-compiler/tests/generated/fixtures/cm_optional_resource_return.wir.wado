@@ -53,8 +53,7 @@ fn "cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]de
     let $outptr: i32;
     let $option_result: ref null "core:prelude/option.wado//Option<cm_optional_resource_return.wado/Adapter>";
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(block {
-    }; self, $outptr);
+    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, $outptr);
     self = builtin::load_u8($outptr);
     $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<cm_optional_resource_return.wado/Adapter>$0;
     if self != 0 {
@@ -78,9 +77,7 @@ fn "cm_optional_resource_return.wado/$cm_export__run"() {
         "wasi/resource-drop:cm_optional_resource_return.wado#Adapter"($cm_handle_2);
     }
     if (device == 0) == 0 {
-        block {
-            "wasi/resource-drop:cm_optional_resource_return.wado#Device"(device);
-        };
+        "wasi/resource-drop:cm_optional_resource_return.wado#Device"(device);
     }
     "wasi/task-return"(0);
 }
