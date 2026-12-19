@@ -26,7 +26,8 @@ use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
 use super::typecheck::{Dereference, Settles, TypeCheckResult, check_assignable, widens};
 use super::types::{
-    FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError, append_reason_chain,
+    DEREFERENCE_HINT, FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
+    append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
@@ -485,7 +486,7 @@ impl TypeSystem {
                 && check_assignable(right, left, &tt) == TypeCheckResult::Compatible
         };
         (one_type && self.binop_is_native(op, left))
-            .then(|| super::types::DEREFERENCE_HINT.to_string())
+            .then(|| DEREFERENCE_HINT.to_string())
     }
 
     /// Whether a Wasm instruction carries `op` on two operands of `type_id`.
