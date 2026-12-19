@@ -211,7 +211,9 @@ them. `""` and `"."` name the preopened directory itself.
 
 Every entry under the directory `path` names, and every entry under those,
 with a directory yielded before what it holds. Each `WalkEntry` carries the
-path that reaches it.
+path that reaches it. A symbolic link is yielded as `Other` and never
+followed, so a link to a directory is not entered and a cycle of links
+cannot trap the walk.
 
 The call lists `path` itself, so a path that names no directory fails here.
 Each directory under it is listed as it is yielded, before the loop body
@@ -333,8 +335,8 @@ in a path.
 #### `pub fn matches<S: AsStrSlice>(&self, path: S) -> bool`
 
 Whether `path` matches the whole pattern. A `.` component of the path is
-skipped, and an absolute path's root is an empty first component, which
-only `**` matches.
+skipped, an absolute path's root is an empty first component, which
+only `**` matches, and a path with a `..` component matches nothing.
 
 #### `impl IntoPathPattern for PathPattern`
 
@@ -407,7 +409,7 @@ Why a path pattern is malformed.
 
 #### `ParentComponent`
 
-`..`, which no path a pattern is matched against holds.
+`..`, which no path a pattern matches holds.
 
 #### `Reserved(char)`
 

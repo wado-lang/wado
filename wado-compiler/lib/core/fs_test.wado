@@ -420,6 +420,30 @@ test "a walk skips the subtree it is told not to enter" {
     assert names[2] == `${dir}/skip`;
 }
 
+test "a walk yields a symlink to a directory without entering it" {
+    let dir = scratch("walk-symlink");
+    fs::create_dir_all(`${dir}/real`).unwrap();
+    fs::write(`${dir}/real/leaf.txt`, &"leaf").unwrap();
+    fs::root().unwrap().symlink_at("real", `${dir}/link`).wait().unwrap();
+    fs::root().unwrap().symlink_at(".", `${dir}/real/loop`).wait().unwrap();
+
+    let mut names: List<String> = [];
+    for let entry of fs::walk_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = fs::file_name(&entry.path).unwrap();
+        if name == "link" || name == "loop" {
+            assert entry.type matches { _::Other };
+        }
+        names.push(entry.path);
+    }
+    names.sort();
+    assert names.len() == 4;
+    assert names[0] == `${dir}/link`;
+    assert names[1] == `${dir}/real`;
+    assert names[2] == `${dir}/real/leaf.txt`;
+    assert names[3] == `${dir}/real/loop`;
+}
+
 struct SharedPathPatternCases {
     matches: List<PathPatternCase>,
     malformed: List<String>,
