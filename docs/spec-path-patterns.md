@@ -37,6 +37,11 @@ A `.` component is skipped, in a pattern and in a path alike, so
 `./packages/*` is `packages/*`. The root of an absolute path is an empty first
 component, which only a leading `**` matches.
 
+A path with a `..` component matches no pattern, `**` included. A match reads
+the names a path spells, not the place it resolves to, so `src/**` must not
+take `src/../secret`; resolving `..` by text is wrong where the step before it
+is a symbolic link.
+
 ## Reserved Characters and Escapes
 
 `?`, `[` and `\` are reserved. An unescaped `?` or `[` is an error, so a glob
@@ -55,7 +60,7 @@ A pattern is malformed, and an error where it is read, when it:
 - is empty, or only `.` components,
 - has an empty component (`a//b`, a leading or a trailing `/`),
 - has an unescaped `**` inside a longer component (`a**`),
-- has a `..` component, which no path it is matched against holds,
+- has a `..` component, which no path it matches holds,
 - has an unescaped `?` or `[`, or
 - has a `\` that is last in its component or precedes a character other than
   `*`, `?`, `[` and `\`.

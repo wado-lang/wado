@@ -623,7 +623,7 @@ pub variant PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**`.
     DoubleStarInComponent(String),
-    /// `..`, which no path a pattern is matched against holds.
+    /// `..`, which no path a pattern matches holds.
     ParentComponent,
     /// An unescaped `?` or `[`.
     Reserved(char),
@@ -670,8 +670,8 @@ impl PathPattern {
     }
 
     /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped, and an absolute path's root is an empty first component, which
-    /// only `**` matches.
+    /// skipped, an absolute path's root is an empty first component, which
+    /// only `**` matches, and a path with a `..` component matches nothing.
     pub fn matches<S: AsStrSlice>(&self, path: S) -> bool {
         let at = self.positions_after(path);
         return at[self.components.len()];
@@ -694,9 +694,12 @@ impl PathPattern {
     /// many `**` costs no retries.
     fn positions_after<S: AsStrSlice>(&self, path: S) -> List<bool> {
         let mut start = List::filled(self.components.len() + 1, false);
+        let Some(names) = path_names(path) else {
+            return start;
+        };
         start[0] = true;
         let mut at = self.past_any_depth(start);
-        for let name of path_names(path) {
+        for let name of names {
             let mut next = List::filled(self.components.len() + 1, false);
             for let i of 0..<self.components.len() {
                 if !at[i] {
@@ -767,14 +770,20 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
 }
 
 /// `path` as the names a pattern is matched against: `.` and empty components
-/// dropped, and an absolute path's root kept as an empty first name.
-fn path_names<S: AsStrSlice>(path: S) -> List<StrSlice> {
+/// dropped, and an absolute path's root kept as an empty first name. A path
+/// with a `..` component has none, so it matches nothing.
+fn path_names<S: AsStrSlice>(path: S) -> Option<List<StrSlice>> {
     let mut names: List<StrSlice> = [];
     if path.starts_with("/") {
         names.push(path.as_str_slice().slice(0, 0));
     }
-    names.extend(&named_components(path));
-    return names;
+    for let name of named_components(path) {
+        if name == ".." {
+            return null;
+        }
+        names.push(name);
+    }
+    return Option::Some(names);
 }
 
 /// The components of `path` that move through the tree. An empty one (from
