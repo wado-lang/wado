@@ -11,6 +11,7 @@
 use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::lower::plan::value_copy::needs_value_copy;
 use crate::nir::FuncParts;
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::Engine;
@@ -310,18 +311,16 @@ impl Scan<'_, '_> {
         (!self.scratch.kind(v).is_operand_constant()).then_some(v)
     }
 
-    /// The value of `e` where it is a read this pass may replace: a scalar
-    /// field of a chain of fields over a local, read as a value. A constant is
-    /// `store_load_forward`'s.
+    /// The value of `e` where it is a read this pass may replace: a field of a
+    /// chain of fields over a local, read as a value, of a type no copy
+    /// separates from the slot, so a second read and the first are one value.
+    /// A constant is `store_load_forward`'s.
     fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
         let body = self.body();
         if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
             || chain_root(body, e).is_none()
             || is_place_read(self.engine, e)
-            || !self
-                .engine
-                .type_table()
-                .is_primitive_like(body.exprs[e].type_id)
+            || needs_value_copy(body.exprs[e].type_id, self.engine.type_table())
         {
             return None;
         }
