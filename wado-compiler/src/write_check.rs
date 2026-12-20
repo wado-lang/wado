@@ -194,7 +194,7 @@ impl Checker<'_, '_> {
     /// element, so the accessor reify chose for the read refuses nothing.
     fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
         let accessor = is_accessor_call(base, self.sem.types.compiler_items());
-        match self.sem.types.represented_ref_kind(base.type_id) {
+        match self.sem.types.ref_kind(base.type_id) {
             Some(RefKind::ImmutableReference) if accessor && matches!(reach, Reach::Referent) => {
                 Ok(reach)
             }
@@ -227,7 +227,7 @@ impl Checker<'_, '_> {
                 // What an accessor returns is a temporary: the reference
                 // replaced whole, or the element handed out by value.
                 if matches!(reach, Reach::Whole)
-                    || self.sem.types.represented_ref_kind(at.type_id).is_none()
+                    || self.sem.types.ref_kind(at.type_id).is_none()
                 {
                     break;
                 }
@@ -239,7 +239,7 @@ impl Checker<'_, '_> {
                     // A shared cell is written through a `&` and without
                     // `mut`, so nothing on the way to it refuses the write;
                     // a reference is judged below.
-                    Step::Deref if self.sem.types.represented_ref_kind(base.type_id).is_none() => {
+                    Step::Deref if self.sem.types.ref_kind(base.type_id).is_none() => {
                         return None;
                     }
                     Step::Deref => {}
