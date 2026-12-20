@@ -471,6 +471,14 @@ impl Slot {
         by_ref: true,
         writes: true,
     };
+
+    /// A parameter of type `ty`.
+    pub(super) fn of(type_table: &TypeTable, ty: TypeId) -> Slot {
+        Slot {
+            by_ref: type_table.is_spelled_reference(ty),
+            writes: type_table.is_spelled_mut_ref(ty),
+        }
+    }
 }
 
 /// What a callee is, as a call sees it.
@@ -1288,10 +1296,7 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         let slots = func
             .params
             .iter()
-            .map(|p| Slot {
-                by_ref: type_table.is_spelled_reference(p.type_id),
-                writes: type_table.is_spelled_mut_ref(p.type_id),
-            })
+            .map(|p| Slot::of(&type_table, p.type_id))
             .collect();
         let dispatches = matches!(func.kind, FunctionKind::FnCanonicalDispatch { .. });
         b.callees.push(Callee {
@@ -1580,13 +1585,7 @@ impl Builder<'_> {
         let ResolvedType::Function { params, .. } = tt.get(tt.peel_spelled_refs(callee)) else {
             unreachable!("an indirect call's callee is a function value");
         };
-        params
-            .iter()
-            .map(|&p| Slot {
-                by_ref: tt.is_spelled_reference(p),
-                writes: tt.is_spelled_mut_ref(p),
-            })
-            .collect()
+        params.iter().map(|&p| Slot::of(tt, p)).collect()
     }
 
     /// A body-less callee: what any argument carries or names, or what that

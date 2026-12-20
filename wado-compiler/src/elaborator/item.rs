@@ -1830,12 +1830,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// A reference to anything but a resource.
     fn is_storage_reference(&self, type_id: TypeId) -> bool {
         let tt = self.tysys.type_table.borrow();
-        match tt.get(tt.representation_head(type_id)) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
-                !tt.is_resource_type(tt.representation_head(*inner))
-            }
-            _ => false,
-        }
+        tt.referent(type_id)
+            .is_some_and(|inner| !tt.is_resource_type(tt.representation_head(inner)))
     }
 
     /// The first type within `type_id`, itself included, that `hit` holds for.

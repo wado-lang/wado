@@ -360,8 +360,7 @@ impl TypeSystem {
     /// Whether `id` is a newtype over a reference (`type H = &mut T`).
     pub(crate) fn wraps_reference(&self, id: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        matches!(tt.get(id), ResolvedType::Newtype { .. })
-            && tt.spelled_ref_pointee(tt.representation_head(id)).is_some()
+        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.ref_pointee(id).is_some()
     }
 
     /// The reference a newtype over one wraps, or `id` itself.
@@ -377,22 +376,17 @@ impl TypeSystem {
     /// `&` grants reading alone to everything reached through it. A newtype
     /// over a `&mut T` is one too, and reads as the `&T` it wraps.
     pub(crate) fn shared_view(&self, id: TypeId) -> TypeId {
-        let inner = {
-            let tt = self.type_table.borrow();
-            match tt.get(tt.representation_head(id)) {
-                ResolvedType::MutRef(inner) => *inner,
-                _ => return id,
-            }
-        };
-        self.type_table.borrow_mut().make_ref(inner)
+        let reference = self.type_table.borrow().reference(id);
+        match reference {
+            Some((RefKind::Mut, inner)) => self.type_table.borrow_mut().make_ref(inner),
+            _ => id,
+        }
     }
 
     /// `id` read through one reference, if it is represented as one: a newtype
     /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        let tt = self.type_table.borrow();
-        tt.spelled_ref_pointee(tt.representation_head(id))
-            .unwrap_or(id)
+        self.type_table.borrow().ref_pointee(id).unwrap_or(id)
     }
 
     /// The type whose impl of one of `traits` answers `id`: `id` read through

@@ -598,14 +598,14 @@ pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExp
 /// `expr` dereferenced through every reference its type is represented as, a
 /// newtype over one cast to it first: a value of [`TypeTable::peel_refs`].
 pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_while(expr, type_table, |t| type_table.referent(t))
+    deref_to_depth(expr, 0, type_table)
 }
 
 /// `expr` dereferenced while `pointee` answers for its type.
 fn deref_while(
     mut expr: TirExpr,
     type_table: &TypeTable,
-    pointee: impl Fn(TypeId) -> Option<TypeId>,
+    mut pointee: impl FnMut(TypeId) -> Option<TypeId>,
 ) -> TirExpr {
     while let Some(target) = pointee(expr.type_id) {
         expr = deref_once(expr, target, type_table);
@@ -651,14 +651,20 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
 
 /// `expr` dereferenced until `layers` references remain over its pointee, a
 /// newtype over a reference counted as that reference.
-pub fn deref_to_depth(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    while type_table.reference_path(expr.type_id).0.len() > layers {
-        let target = type_table
-            .referent(expr.type_id)
-            .expect("a type with a reference layer points at something");
-        expr = deref_once(expr, target, type_table);
-    }
-    expr
+pub fn deref_to_depth(expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
+    let mut extra = type_table
+        .reference_path(expr.type_id)
+        .0
+        .len()
+        .saturating_sub(layers);
+    deref_while(expr, type_table, |t| {
+        (extra > 0).then(|| {
+            extra -= 1;
+            type_table
+                .referent(t)
+                .expect("a type with a reference layer points at something")
+        })
+    })
 }
 
 /// `expr` dereferenced through every reference and cell that holds what it

@@ -50,6 +50,15 @@ use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
 
+/// The traits a for-of walks a value by: an iterator walks itself, and an
+/// affine collection `ForOf`, which `IntoIterator`'s unmarked impls do not
+/// reach (WEP: Affine Types).
+const WALK_TRAITS: [CompilerItem; 3] = [
+    CompilerItem::Iterator,
+    CompilerItem::IntoIterator,
+    CompilerItem::ForOf,
+];
+
 /// Tracks the reference binding mode for match ergonomics.
 /// When matching a reference-typed scrutinee, bindings inherit the reference kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2733,14 +2742,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // own impls walk it.
             let iterable_type_id = self
                 .wrapped_reference_view(iterable_type_id, |this, link| {
-                    [
-                        CompilerItem::Iterator,
-                        CompilerItem::IntoIterator,
-                        CompilerItem::ForOf,
-                    ]
-                    .into_iter()
-                    .filter_map(|item| this.tysys.compiler_trait_def(item))
-                    .any(|trait_| this.gives_trait(link, trait_))
+                    WALK_TRAITS
+                        .into_iter()
+                        .filter_map(|item| this.tysys.compiler_trait_def(item))
+                        .any(|trait_| this.gives_trait(link, trait_))
                 })
                 .unwrap_or(iterable_type_id);
             let in_place = if is_enumerate {
@@ -2792,12 +2797,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
             let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
-            // An iterator walks itself; an affine collection `ForOf`, which
-            // `IntoIterator`'s unmarked impls do not reach (WEP: Affine Types).
             let walks = |ty: TypeId| {
-                implements(self, ty, CompilerItem::Iterator)
-                    || implements(self, ty, CompilerItem::IntoIterator)
-                    || implements(self, ty, CompilerItem::ForOf)
+                WALK_TRAITS
+                    .into_iter()
+                    .any(|item| implements(self, ty, item))
             };
             let implements_into_iter = walks_cell
                 || walks(iterable_type_id)

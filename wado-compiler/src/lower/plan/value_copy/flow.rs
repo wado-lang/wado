@@ -187,10 +187,7 @@ pub fn compute(
                 slots: func
                     .params
                     .iter()
-                    .map(|p| Slot {
-                        by_ref: type_table.is_spelled_reference(p.type_id),
-                        writes: type_table.is_spelled_mut_ref(p.type_id),
-                    })
+                    .map(|p| Slot::of(&type_table, p.type_id))
                     .collect(),
                 analyzed: func.body.is_some()
                     && !matches!(func.kind, FunctionKind::FnCanonicalDispatch { .. }),

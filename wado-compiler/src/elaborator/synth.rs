@@ -841,12 +841,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return open;
                 };
                 let tt = self.tysys.type_table.borrow();
-                match tt.get(tt.representation_head(t)) {
-                    ResolvedType::Ref(inner)
-                    | ResolvedType::MutRef(inner)
-                    | ResolvedType::Shared(inner) => ArgClass::Exact(*inner),
-                    _ => open,
-                }
+                tt.ref_pointee(t).map_or(open, ArgClass::Exact)
             }
             // `!x` is bool-only: unlike `-x` / `~x` it dispatches to no trait.
             ast::UnaryOp::Not => {
