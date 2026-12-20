@@ -1,7 +1,7 @@
 //! Ranks 0-3 of `docs/wep-2026-09-01-trait-resolution.md`, over candidates
 //! that already exist. Where an impl was written is not read.
 
-use super::program::{ImplId, SolverType, TraitDeclId};
+use super::program::{ImplId, TraitDeclId, WrittenArgs};
 
 /// How much of the general case an impl's target covers, least first. Rank 2
 /// keeps the least general, which is `spec-traits.md`'s "Specific Impls Win" and
@@ -27,11 +27,11 @@ pub struct Candidate {
     pub trait_: TraitDeclId,
     /// The trait's arguments as the impl answers them at the receiver, the
     /// defaults it leaves unwritten.
-    pub trait_args: Vec<SolverType>,
+    pub trait_args: WrittenArgs,
     /// [`Self::trait_args`] with those defaults filled at the receiver: what
     /// the call gets, which the overload set groups on, however the impl
     /// spelled it.
-    pub rank_args: Vec<SolverType>,
+    pub rank_args: WrittenArgs,
     /// The level of the receiver's chain this candidate was selected at: 0 for
     /// the receiver itself, 1 for what it dereferences or newtype-unwraps to,
     /// and so on.
@@ -222,18 +222,18 @@ fn yield_at_one_argument_list(
     live: &mut Vec<usize>,
     yields: impl Fn(&Candidate) -> bool,
 ) {
-    let covered: Vec<(TraitDeclId, &[SolverType])> = live
+    let covered: Vec<(TraitDeclId, &WrittenArgs)> = live
         .iter()
         .map(|&i| &candidates[i])
         .filter(|c| !yields(c))
-        .map(|c| (c.trait_, c.rank_args.as_slice()))
+        .map(|c| (c.trait_, &c.rank_args))
         .collect();
     live.retain(|&i| {
         let c = &candidates[i];
         !yields(c)
             || !covered
                 .iter()
-                .any(|(trait_, args)| *trait_ == c.trait_ && *args == c.rank_args.as_slice())
+                .any(|(trait_, args)| *trait_ == c.trait_ && **args == c.rank_args)
     });
 }
 
@@ -287,7 +287,7 @@ fn classify(candidates: &[Candidate], live: Vec<usize>) -> Selection {
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::TypeDeclId;
+    use super::super::program::{SolverType, TypeDeclId};
     use super::super::testing::decl as arg;
     use super::*;
 
@@ -314,8 +314,8 @@ mod tests {
             self.0.push(Candidate {
                 impl_,
                 trait_,
-                trait_args: vec![],
-                rank_args: vec![],
+                trait_args: WrittenArgs::default(),
+                rank_args: WrittenArgs::default(),
                 depth,
                 generality,
                 opens_trait_args: false,
@@ -344,8 +344,8 @@ mod tests {
 
         fn with_args(mut self, args: Vec<SolverType>) -> Self {
             let candidate = self.0.last_mut().expect("a candidate to arm");
-            candidate.rank_args.clone_from(&args);
-            candidate.trait_args = args;
+            candidate.rank_args = WrittenArgs(args);
+            candidate.trait_args = candidate.rank_args.clone();
             self
         }
 

@@ -91,3 +91,26 @@ test "a pack the trait reference sets may be empty" {
 test "a bare bound reads an empty run" {
     assert bare(&P {}) == 3;
 }
+
+// A bare name off a type no impl answers at the empty run reads the member
+// of the one impl that answers it, at that impl's run.
+
+trait Paired<..R> with () {
+    type Out;
+}
+
+struct V {}
+
+impl Paired<i32, String> for V {
+    type Out = bool;
+}
+
+impl V {
+    fn paired() -> Self::Out {
+        return true;
+    }
+}
+
+test "a bare name reads the one impl's member at its run" {
+    assert V::paired();
+}

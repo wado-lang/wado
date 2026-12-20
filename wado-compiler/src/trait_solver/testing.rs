@@ -3,7 +3,7 @@
 use super::holds::{self, Holds};
 use super::program::{
     Env, Fact, ImplDef, ImplOrigin, ParamBound, ParamDef, Program, SolverType, TraitDeclId,
-    TraitDef, TypeDeclId,
+    TraitDef, TypeDeclId, WrittenArgs,
 };
 
 /// [`holds::holds`] of a question holding no inference variable.
@@ -24,7 +24,7 @@ pub(super) fn holds_with_args(
     trait_: TraitDeclId,
     args: &[SolverType],
 ) -> Option<Holds> {
-    holds::holds_with_args(program, env, ty, trait_, args).settled()
+    holds::holds_with_args(program, env, ty, trait_, &args.to_vec().into()).settled()
 }
 
 pub(super) fn decl(id: TypeDeclId) -> SolverType {
@@ -41,7 +41,7 @@ pub(super) fn ref_to(inner: SolverType) -> SolverType {
 pub(super) fn concrete(trait_: TraitDeclId, target: SolverType) -> ImplDef {
     ImplDef {
         trait_: Some(trait_),
-        trait_args: vec![],
+        trait_args: WrittenArgs::default(),
         target,
         params: vec![],
         origin: ImplOrigin::Written,

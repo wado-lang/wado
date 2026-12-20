@@ -5,7 +5,7 @@ use super::holds::{admits, at_defaults, at_self, holds};
 use super::program::ParamBound;
 use super::program::{
     Declaration, Env, ImplDef, ImplId, ImplOrigin, ParamDef, Program, SolverType, TraitDeclId,
-    TypeDeclId,
+    TypeDeclId, WrittenArgs,
 };
 use crate::hashmap::IndexSet;
 
@@ -23,7 +23,7 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
         let bounds = derived_bounds(trait_, decl, program);
         let id = program.push_impl(ImplDef {
             trait_: Some(trait_),
-            trait_args: Vec::new(),
+            trait_args: WrittenArgs::default(),
             target: SolverType::Decl(decl.id, decl_params(decl)),
             params: bounds.iter().cloned().map(ParamDef::bounded).collect(),
             origin: ImplOrigin::Derived,
@@ -180,7 +180,7 @@ pub fn pair_comparisons(program: &mut Program, eq: TraitDeclId, ord: TraitDeclId
     for written_ord in written_ords {
         let paired = |origin| ImplDef {
             trait_: Some(eq),
-            trait_args: Vec::new(),
+            trait_args: WrittenArgs::default(),
             origin,
             ..written_ord.clone()
         };
@@ -414,7 +414,7 @@ mod tests {
         let projected = SolverType::Projection {
             base: Box::new(SolverType::Param(0)),
             trait_: HOLDS,
-            trait_args: Some(vec![]),
+            trait_args: Some(WrittenArgs::default()),
             assoc: T,
             args: vec![],
         };
@@ -491,7 +491,7 @@ mod tests {
             d,
             vec![ImplDef {
                 trait_: Some(EQ),
-                trait_args: vec![],
+                trait_args: WrittenArgs::default(),
                 target: SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]),
                 params: vec![ParamDef::bounded(vec![EQ])],
                 origin: ImplOrigin::Derived,
@@ -690,7 +690,7 @@ mod tests {
         let mut p = prelude();
         p.traits.entry(EQ).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
         p.push_impl(ImplDef {
-            trait_args: vec![decl(I32)],
+            trait_args: vec![decl(I32)].into(),
             ..concrete(EQ, decl(POINT))
         });
         let d = derived(p, &[declaration(POINT, 0, vec![decl(I32)])]);
@@ -704,7 +704,7 @@ mod tests {
         let mut p = prelude();
         p.traits.entry(EQ).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
         p.push_impl(ImplDef {
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             params: vec![ParamDef::default()],
             ..concrete(EQ, decl(POINT))
         });

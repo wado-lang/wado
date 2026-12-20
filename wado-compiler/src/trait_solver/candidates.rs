@@ -7,7 +7,8 @@ use super::holds::{
     peels_to_never, settles_nothing, withheld_at, written_only_at,
 };
 use super::program::{
-    Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, Program, SolverType, TraitDeclId,
+    Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ParamArgs, Program, SolverType,
+    TraitDeclId, WrittenArgs,
 };
 use super::rank::{Candidate, Generality};
 
@@ -34,7 +35,7 @@ pub fn candidates(
     receiver: &SolverType,
     method: MethodId,
     scope: ModuleId,
-    asked: &[Option<SolverType>],
+    asked: &ParamArgs,
 ) -> Candidates {
     let in_scope: &[TraitDeclId] = program
         .scopes
@@ -84,7 +85,7 @@ pub fn bound_candidates(
     env: &Env,
     ty: &SolverType,
     trait_: TraitDeclId,
-    args: &[SolverType],
+    args: &WrittenArgs,
 ) -> Vec<Candidate> {
     let levels = chain(program, ty);
     let asked = program.per_param(Some(trait_), args);
@@ -117,7 +118,15 @@ pub fn bound_candidates_at_any_args(
     ty: &SolverType,
     trait_: TraitDeclId,
 ) -> Vec<Candidate> {
-    collect(program, env, ty, &[trait_], &[], |t, _| t == trait_).in_scope
+    collect(
+        program,
+        env,
+        ty,
+        &[trait_],
+        &ParamArgs::default(),
+        |t, _| t == trait_,
+    )
+    .in_scope
 }
 
 /// The impls of `trait_` that could answer on `ty` for an instance of a generic
@@ -129,15 +138,13 @@ pub fn instance_candidates(
     program: &Program,
     ty: &SolverType,
     trait_: TraitDeclId,
-    args: &[SolverType],
+    args: &WrittenArgs,
 ) -> Vec<Candidate> {
     let levels = chain(program, ty);
     // A binder the call leaves open fits any type, so it determines nothing.
-    let asked: Vec<Option<SolverType>> = program
+    let asked = program
         .args_at(trait_, args, ty)
-        .into_iter()
-        .map(|arg| arg.filter(|arg| !matches!(arg, SolverType::Param(_) | SolverType::Pack(_))))
-        .collect();
+        .leaving(|arg| matches!(arg, SolverType::Param(_) | SolverType::Pack(_)));
     collect(program, &Env::default(), ty, &[trait_], &asked, |t, _| {
         t == trait_
     })
@@ -178,7 +185,7 @@ fn collect(
     env: &Env,
     receiver: &SolverType,
     in_scope: &[TraitDeclId],
-    asked: &[Option<SolverType>],
+    asked: &ParamArgs,
     declares: impl Fn(TraitDeclId, &[MethodId]) -> bool,
 ) -> Candidates {
     let mut found = Candidates::default();
@@ -444,7 +451,14 @@ mod tests {
     }
 
     fn ask(program: &Program, receiver: &SolverType) -> Candidates {
-        candidates(program, &Env::default(), receiver, M, HERE, &[])
+        candidates(
+            program,
+            &Env::default(),
+            receiver,
+            M,
+            HERE,
+            &ParamArgs::default(),
+        )
     }
 
     /// The traits the out-of-scope candidates would have answered through.
@@ -633,7 +647,13 @@ mod tests {
                 newtype_base: Some(decl(POINT)),
             },
         );
-        let found = bound_candidates(&p, &Env::default(), &decl(WRAPPER), TR, &[decl(WRAPPER)]);
+        let found = bound_candidates(
+            &p,
+            &Env::default(),
+            &decl(WRAPPER),
+            TR,
+            &vec![decl(WRAPPER)].into(),
+        );
         assert_eq!(found.len(), 1);
     }
 
@@ -809,7 +829,7 @@ mod tests {
         p.traits.entry(TR).or_default().arg_defaults = vec![None];
         for arg in [decl(I32), decl(POINT)] {
             p.push_impl(ImplDef {
-                trait_args: vec![arg],
+                trait_args: vec![arg].into(),
                 ..concrete(TR, decl(BOX))
             });
         }
@@ -818,9 +838,9 @@ mod tests {
             found
                 .in_scope
                 .iter()
-                .map(|c| &c.trait_args)
+                .map(|c| &c.trait_args[..])
                 .collect::<Vec<_>>(),
-            vec![&vec![decl(I32)], &vec![decl(POINT)]]
+            vec![&[decl(I32)][..], &[decl(POINT)][..]]
         );
         assert_eq!(rank(&found.in_scope), Selection::Overloaded(vec![0, 1]));
     }
@@ -832,12 +852,12 @@ mod tests {
         let mut p = program(Builder::default());
         p.traits.entry(TR).or_default().arg_defaults = vec![None];
         p.push_impl(ImplDef {
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             params: vec![ParamDef::default()],
             ..concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)]))
         });
         let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)]));
-        assert_eq!(found.in_scope[0].trait_args, vec![decl(I32)]);
+        assert_eq!(found.in_scope[0].trait_args[..], [decl(I32)]);
     }
 
     /// `impl<R> Tr<R> for Box` beside `impl Tr<Box> for Box`, whose argument
@@ -848,16 +868,16 @@ mod tests {
         let mut p = program(Builder::default());
         p.traits.entry(TR).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
         p.push_impl(ImplDef {
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             params: vec![ParamDef::default()],
             ..concrete(TR, decl(BOX))
         });
         p.push_impl(ImplDef {
-            trait_args: vec![decl(BOX)],
+            trait_args: vec![decl(BOX)].into(),
             ..concrete(TR, decl(BOX))
         });
-        let found = instance_candidates(&p, &decl(BOX), TR, &[decl(BOX)]);
-        assert_eq!(found[1].rank_args, vec![decl(BOX)]);
+        let found = instance_candidates(&p, &decl(BOX), TR, &vec![decl(BOX)].into());
+        assert_eq!(found[1].rank_args[..], [decl(BOX)]);
         assert_eq!(rank(&found), Selection::One(1));
     }
 
@@ -881,7 +901,14 @@ mod tests {
     #[test]
     fn a_trait_out_of_scope_contributes_no_candidate() {
         let p = program(Builder::default().concrete(TR, decl(POINT)));
-        let found = candidates(&p, &Env::default(), &decl(POINT), M, ELSEWHERE, &[]);
+        let found = candidates(
+            &p,
+            &Env::default(),
+            &decl(POINT),
+            M,
+            ELSEWHERE,
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope, vec![]);
         assert_eq!(out_of_scope(&found), vec![TR]);
     }
@@ -915,7 +942,14 @@ mod tests {
                 .concrete(TR, decl(POINT))
                 .concrete(OTHER, decl(POINT)),
         );
-        let found = candidates(&p, &Env::default(), &decl(POINT), M, ModuleId(7), &[]);
+        let found = candidates(
+            &p,
+            &Env::default(),
+            &decl(POINT),
+            M,
+            ModuleId(7),
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope, vec![]);
         assert_eq!(out_of_scope(&found), vec![TR, OTHER]);
     }
@@ -948,7 +982,14 @@ mod tests {
             param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
-        let found = candidates(&p, &env, &SolverType::Param(0), M, HERE, &[]);
+        let found = candidates(
+            &p,
+            &env,
+            &SolverType::Param(0),
+            M,
+            HERE,
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope.len(), 1);
     }
 

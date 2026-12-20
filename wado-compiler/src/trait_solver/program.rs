@@ -55,7 +55,7 @@ pub enum SolverType {
         /// per parameter. `X::It` under `X: Holder<i32>` and under
         /// `X: Holder<String>` are two types. `None` for the instance the
         /// bounds in force on `base` name.
-        trait_args: Option<Vec<SolverType>>,
+        trait_args: Option<WrittenArgs>,
         assoc: AssocId,
         /// The associated type's own arguments (`i32` in `S::Buf<i32>`),
         /// empty for one that declares no parameters.
@@ -121,10 +121,10 @@ impl SolverType {
     /// Every type a projection names past its base: the trait's arguments and
     /// its own. A walk reading one reads both.
     fn projection_operands<'a>(
-        trait_args: &'a Option<Vec<Self>>,
+        trait_args: &'a Option<WrittenArgs>,
         args: &'a [Self],
     ) -> impl Iterator<Item = &'a Self> {
-        trait_args.iter().flatten().chain(args)
+        trait_args.iter().flat_map(|at| at.iter()).chain(args)
     }
 
     /// Whether a [`Param`](Self::Param) or [`Pack`](Self::Pack) in `self`
@@ -201,9 +201,9 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.try_map_vars(var)?),
                 trait_: *trait_,
-                trait_args: trait_args
-                    .as_deref()
-                    .map_or(Some(None), |at| each(at, var).map(Some))?,
+                trait_args: trait_args.as_ref().map_or(Some(None), |at| {
+                    at.try_map(|t| t.try_map_vars(var)).map(Some)
+                })?,
                 assoc: *assoc,
                 args: each(args, var)?,
             },
@@ -412,18 +412,7 @@ impl SolverType {
             Self::Param(index) | Self::Pack(index) => arg(*index)?,
             Self::OpenRow(_) | Self::Var(_) => self.clone(),
             Self::Decl(head, inner) => Self::Decl(*head, each(inner)?),
-            // A pack spread in a tuple splices its elements in: `[..T]` at
-            // `T = [i32, bool]` is `[i32, bool]`, not `[[i32, bool]]`.
-            Self::Tuple(inner) => {
-                let mut elems = Vec::with_capacity(inner.len());
-                for elem in inner {
-                    match (elem, elem.map_params(arg)?) {
-                        (Self::Pack(_), Self::Tuple(spliced)) => elems.extend(spliced),
-                        (_, mapped) => elems.push(mapped),
-                    }
-                }
-                Self::Tuple(elems)
-            }
+            Self::Tuple(inner) => Self::Tuple(Self::mapped_run(inner, arg)?),
             Self::Ref { is_mut, inner } => Self::Ref {
                 is_mut: *is_mut,
                 inner: Box::new(inner.map_params(arg)?),
@@ -438,12 +427,26 @@ impl SolverType {
                 base: Box::new(base.map_params(arg)?),
                 trait_: *trait_,
                 trait_args: trait_args
-                    .as_deref()
-                    .map_or(Some(None), |at| each(at).map(Some))?,
+                    .as_ref()
+                    .map_or(Some(None), |at| at.map_params(arg).map(Some))?,
                 assoc: *assoc,
                 args: each(args)?,
             },
         })
+    }
+
+    /// `run` with each parameter and pack replaced as [`Self::map_params`]
+    /// replaces them. A pack spread in a run splices its elements in: `[..T]`
+    /// at `T = [i32, bool]` is `[i32, bool]`, not `[[i32, bool]]`.
+    fn mapped_run(run: &[Self], arg: &dyn Fn(u32) -> Option<Self>) -> Option<Vec<Self>> {
+        let mut elems = Vec::with_capacity(run.len());
+        for elem in run {
+            match (elem, elem.map_params(arg)?) {
+                (Self::Pack(_), Self::Tuple(spliced)) => elems.extend(spliced),
+                (_, mapped) => elems.push(mapped),
+            }
+        }
+        Some(elems)
     }
 
     /// `self` with each parameter and pack moved to the position `at` gives
@@ -472,9 +475,9 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.renumbered(at)?),
                 trait_: *trait_,
-                trait_args: trait_args
-                    .as_deref()
-                    .map_or(Some(None), |written| each(written).map(Some))?,
+                trait_args: trait_args.as_ref().map_or(Some(None), |written| {
+                    written.try_map(|t| t.renumbered(at)).map(Some)
+                })?,
                 assoc: *assoc,
                 args: each(args)?,
             },
@@ -506,7 +509,9 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.replaced(from, to)),
                 trait_: *trait_,
-                trait_args: trait_args.as_deref().map(each),
+                trait_args: trait_args
+                    .as_ref()
+                    .map(|at| at.map(|t| t.replaced(from, to))),
                 assoc: *assoc,
                 args: each(args),
             },
@@ -536,11 +541,95 @@ impl SolverType {
             } => Self::Projection {
                 base: Box::new(base.map_vars(var)),
                 trait_: *trait_,
-                trait_args: trait_args.as_deref().map(each),
+                trait_args: trait_args.as_ref().map(|at| at.map(|t| t.map_vars(var))),
                 assoc: *assoc,
                 args: each(args),
             },
         }
+    }
+}
+
+/// A trait's arguments as a use writes them: one per scalar parameter, and the
+/// pack's run spread among them, so `Tup<i32, String>` over `trait Tup<..T>`
+/// writes two. [`Program::per_param`] reads them one per parameter.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct WrittenArgs(pub Vec<SolverType>);
+
+impl std::ops::Deref for WrittenArgs {
+    type Target = [SolverType];
+
+    fn deref(&self) -> &[SolverType] {
+        &self.0
+    }
+}
+
+impl From<Vec<SolverType>> for WrittenArgs {
+    fn from(args: Vec<SolverType>) -> Self {
+        Self(args)
+    }
+}
+
+impl<'a> IntoIterator for &'a WrittenArgs {
+    type Item = &'a SolverType;
+    type IntoIter = std::slice::Iter<'a, SolverType>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl FromIterator<SolverType> for WrittenArgs {
+    fn from_iter<I: IntoIterator<Item = SolverType>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
+    }
+}
+
+impl WrittenArgs {
+    /// `self` with each parameter and pack replaced as
+    /// [`SolverType::map_params`] replaces them, a pack spread into the run it
+    /// stands for.
+    #[must_use]
+    pub fn map_params(&self, arg: &dyn Fn(u32) -> Option<SolverType>) -> Option<Self> {
+        SolverType::mapped_run(&self.0, arg).map(Self)
+    }
+
+    /// `self` with `each` applied to every argument; `None` where it gives
+    /// none for one.
+    pub fn try_map(&self, each: impl FnMut(&SolverType) -> Option<SolverType>) -> Option<Self> {
+        self.0.iter().map(each).collect()
+    }
+
+    /// `self` with `each` applied to every argument.
+    #[must_use]
+    pub fn map(&self, each: impl FnMut(&SolverType) -> SolverType) -> Self {
+        self.0.iter().map(each).collect()
+    }
+}
+
+/// A trait's arguments one per parameter, the pack's run as one tuple, `None`
+/// where nothing says one. Only [`Program`] makes one, from [`WrittenArgs`],
+/// and [`Program::written`] turns it back.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ParamArgs(Vec<Option<SolverType>>);
+
+impl std::ops::Deref for ParamArgs {
+    type Target = [Option<SolverType>];
+
+    fn deref(&self) -> &[Option<SolverType>] {
+        &self.0
+    }
+}
+
+impl ParamArgs {
+    /// `self` with each argument `open` holds of left unsaid.
+    #[must_use]
+    pub fn leaving(self, open: impl Fn(&SolverType) -> bool) -> Self {
+        Self(
+            self.0
+                .into_iter()
+                .map(|arg| arg.filter(|arg| !open(arg)))
+                .collect(),
+        )
     }
 }
 
@@ -551,7 +640,7 @@ pub struct ParamBound {
     pub trait_: TraitDeclId,
     /// What the bound writes for the trait's own parameters; empty asks for the
     /// declared defaults.
-    pub args: Vec<SolverType>,
+    pub args: WrittenArgs,
 }
 
 impl ParamBound {
@@ -559,21 +648,17 @@ impl ParamBound {
     pub fn bare(trait_: TraitDeclId) -> Self {
         Self {
             trait_,
-            args: Vec::new(),
+            args: WrittenArgs::default(),
         }
     }
 
     /// `self` with each parameter and pack replaced as
-    /// [`SolverType::map_params`] replaces them.
+    /// [`WrittenArgs::map_params`] replaces them.
     #[must_use]
     pub fn map_params(&self, arg: &dyn Fn(u32) -> Option<SolverType>) -> Option<Self> {
         Some(Self {
             trait_: self.trait_,
-            args: self
-                .args
-                .iter()
-                .map(|ty| ty.map_params(arg))
-                .collect::<Option<_>>()?,
+            args: self.args.map_params(arg)?,
         })
     }
 }
@@ -655,7 +740,7 @@ pub struct ImplDef {
     /// The trait it implements; `None` for an inherent impl.
     pub trait_: Option<TraitDeclId>,
     /// The trait's own type arguments — `[i32]` for `impl Conv<i32> for X`.
-    pub trait_args: Vec<SolverType>,
+    pub trait_args: WrittenArgs,
     pub target: SolverType,
     /// The impl's type parameters, in declaration order. [`SolverType::Param`]
     /// and [`SolverType::Pack`] index into this.
@@ -1045,7 +1130,7 @@ pub struct Env {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct AssocEquality {
     pub trait_: TraitDeclId,
-    pub args: Vec<SolverType>,
+    pub args: WrittenArgs,
     pub assoc: AssocId,
     pub ty: SolverType,
 }
@@ -1113,16 +1198,10 @@ impl Program {
     pub fn effective_args(
         &self,
         trait_: TraitDeclId,
-        written: &[SolverType],
+        written: &WrittenArgs,
         subject: &SolverType,
-    ) -> Vec<SolverType> {
-        let per_param: Vec<SolverType> = self
-            .args_at(trait_, written, subject)
-            .into_iter()
-            .map_while(|arg| arg)
-            .collect();
-        self.written_args(trait_, &per_param)
-            .expect("a filled pack position is a tuple")
+    ) -> WrittenArgs {
+        self.written(trait_, &self.args_at(trait_, written, subject))
     }
 
     /// Drops the trailing arguments `def` writes as its trait's defaults at its
@@ -1134,12 +1213,12 @@ impl Program {
         }
         while let Some(last) = def.trait_args.last() {
             let at = def.trait_args.len() - 1;
-            let before = def.trait_args[..at].iter().cloned().map(Some).collect();
-            let filled = self.filled(trait_, before, &def.target);
+            let before = WrittenArgs(def.trait_args[..at].to_vec());
+            let filled = self.args_at(trait_, &before, &def.target);
             if filled.get(at).and_then(Option::as_ref) != Some(last) {
                 break;
             }
-            def.trait_args.pop();
+            def.trait_args.0.pop();
         }
     }
 
@@ -1277,9 +1356,9 @@ impl Program {
     pub(super) fn filled(
         &self,
         trait_: TraitDeclId,
-        mut given: Vec<Option<SolverType>>,
+        ParamArgs(mut given): ParamArgs,
         subject: &SolverType,
-    ) -> Vec<Option<SolverType>> {
+    ) -> ParamArgs {
         let defaults = self
             .traits
             .get(&trait_)
@@ -1293,7 +1372,7 @@ impl Program {
                     .and_then(|default| default.at(subject, &given[..i]));
             }
         }
-        given
+        ParamArgs(given)
     }
 
     /// What `args`, written for `def`'s trait, say at each of its parameters:
@@ -1301,16 +1380,17 @@ impl Program {
     /// target. A default that is the target is `Self`, which an impl a newtype
     /// inherits spells for the newtype too.
     #[must_use]
-    pub fn said_args(&self, def: &ImplDef, args: &[SolverType]) -> Vec<Said> {
+    pub fn said_args(&self, def: &ImplDef, args: &WrittenArgs) -> Vec<Said> {
         let given = self.per_param(def.trait_, args);
         let filled = match def.trait_ {
             Some(trait_) => self.filled(trait_, given.clone(), &def.target),
             None => given.clone(),
         };
         given
+            .0
             .into_iter()
             .chain(std::iter::repeat(None))
-            .zip(filled)
+            .zip(filled.0)
             .map(|(given, filled)| match (given, filled) {
                 (Some(given), _) => Said::Written(given),
                 (None, Some(default)) if default == def.target => Said::SelfDefault,
@@ -1325,56 +1405,49 @@ impl Program {
     #[must_use]
     pub fn asked_per_param(
         &self,
-        trait_: TraitDeclId,
+        trait_: Option<TraitDeclId>,
         asked: &[Option<SolverType>],
-    ) -> Vec<Option<SolverType>> {
-        let Some(def) = self.traits.get(&trait_) else {
-            return asked.to_vec();
+    ) -> ParamArgs {
+        let Some(def) = trait_.and_then(|trait_| self.traits.get(&trait_)) else {
+            return ParamArgs(asked.to_vec());
         };
         let tuple = |run: Vec<Option<SolverType>>| {
             run.into_iter()
                 .collect::<Option<Vec<_>>>()
                 .map(SolverType::Tuple)
         };
-        args_per_param(asked, def.arg_defaults.len(), def.pack, tuple)
-            .into_iter()
-            .map(Option::flatten)
-            .collect()
+        ParamArgs(
+            args_per_param(asked, def.arg_defaults.len(), def.pack, tuple)
+                .into_iter()
+                .map(Option::flatten)
+                .collect(),
+        )
     }
 
-    /// `per_param`, one argument per parameter of `trait_`, as a use writes
-    /// them: its pack's tuple spliced into the run it takes. `None` where the
-    /// pack's argument is no tuple.
+    /// `args`, one per parameter of `trait_`, as a use writes them up to the
+    /// first it leaves unsaid: its pack's tuple spliced into the run it takes.
     #[must_use]
-    pub fn written_args(
-        &self,
-        trait_: TraitDeclId,
-        per_param: &[SolverType],
-    ) -> Option<Vec<SolverType>> {
+    pub fn written(&self, trait_: TraitDeclId, args: &ParamArgs) -> WrittenArgs {
         let pack = self.traits.get(&trait_).and_then(|def| def.pack);
-        let mut written = Vec::with_capacity(per_param.len());
-        for (at, arg) in per_param.iter().enumerate() {
+        let mut written = Vec::with_capacity(args.len());
+        for (at, arg) in args.iter().map_while(Option::as_ref).enumerate() {
             match (pack == Some(at), arg) {
                 (true, SolverType::Tuple(run)) => written.extend(run.iter().cloned()),
-                (true, _) => return None,
+                (true, _) => unreachable!("a pack's argument is the tuple of its run"),
                 (false, _) => written.push(arg.clone()),
             }
         }
-        Some(written)
+        WrittenArgs(written)
     }
 
     /// What `args`, written for `trait_`, say for each of its parameters, as
     /// [`args_per_param`] reads them. With no trait declaring a pack, each
     /// argument is its own parameter's.
-    pub(super) fn per_param(
-        &self,
-        trait_: Option<TraitDeclId>,
-        args: &[SolverType],
-    ) -> Vec<Option<SolverType>> {
-        match trait_.and_then(|trait_| self.traits.get(&trait_)) {
+    pub(super) fn per_param(&self, trait_: Option<TraitDeclId>, args: &WrittenArgs) -> ParamArgs {
+        ParamArgs(match trait_.and_then(|trait_| self.traits.get(&trait_)) {
             Some(def) => args_per_param(args, def.arg_defaults.len(), def.pack, SolverType::Tuple),
             None => args.iter().cloned().map(Some).collect(),
-        }
+        })
     }
 
     /// Every argument list a bound on `subject` writing `bound` reaches
@@ -1387,7 +1460,7 @@ impl Program {
         bound: &ParamBound,
         wanted: TraitDeclId,
         subject: &SolverType,
-    ) -> Vec<Vec<SolverType>> {
+    ) -> Vec<WrittenArgs> {
         let mut reaching = Vec::new();
         let mut stack = vec![bound.clone()];
         // An edge is its trait and what it writes, so a second instantiation of
@@ -1419,9 +1492,9 @@ impl Program {
     pub(super) fn args_at(
         &self,
         trait_: TraitDeclId,
-        written: &[SolverType],
+        written: &WrittenArgs,
         subject: &SolverType,
-    ) -> Vec<Option<SolverType>> {
+    ) -> ParamArgs {
         self.filled(trait_, self.per_param(Some(trait_), written), subject)
     }
 
@@ -1434,7 +1507,7 @@ impl Program {
         &self,
         trait_: TraitDeclId,
         assoc: AssocId,
-        trait_args: &[Option<SolverType>],
+        trait_args: &ParamArgs,
         base: &SolverType,
         own: &[SolverType],
     ) -> Vec<ParamBound> {
@@ -1467,22 +1540,13 @@ impl Program {
     pub fn filled_args(
         &self,
         trait_: TraitDeclId,
-        written: &[SolverType],
+        written: &WrittenArgs,
         subject: &SolverType,
-    ) -> Option<Vec<SolverType>> {
-        let pack = self.traits.get(&trait_).and_then(|def| def.pack);
-        let mut flat = Vec::new();
-        for (i, arg) in self
-            .args_at(trait_, written, subject)
-            .into_iter()
-            .enumerate()
-        {
-            match arg? {
-                SolverType::Tuple(run) if pack == Some(i) => flat.extend(run),
-                arg => flat.push(arg),
-            }
-        }
-        Some(flat)
+    ) -> Option<WrittenArgs> {
+        let args = self.args_at(trait_, written, subject);
+        args.iter()
+            .all(Option::is_some)
+            .then(|| self.written(trait_, &args))
     }
 
     /// `clause`, written in `sub`'s space, at `args`, what a bound on `subject`
@@ -1493,10 +1557,10 @@ impl Program {
         &self,
         clause: &ParamBound,
         sub: TraitDeclId,
-        args: &[Option<SolverType>],
+        args: &ParamArgs,
         subject: &SolverType,
     ) -> Option<ParamBound> {
-        let args = self.filled(sub, args.to_vec(), subject);
+        let args = self.filled(sub, args.clone(), subject);
         clause.map_params(&|i| match i {
             CLAUSE_SELF => Some(subject.clone()),
             at => args.get(at as usize)?.clone(),

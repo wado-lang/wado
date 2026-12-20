@@ -21,11 +21,11 @@ use crate::tir::{
 use crate::trait_solver::{
     ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, Declaration, Env, Fact,
     FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead, MethodId, ModuleId, ModuleScope,
-    ParamBound, ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId,
-    TypeDeclId, TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
-    bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
-    derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, member,
-    owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source,
+    TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs, answering_link, assoc_is,
+    bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row,
+    derive, derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected,
+    member, owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -100,9 +100,9 @@ enum Unsaid {
 }
 
 /// Every part lowered, or the most telling reason one was not.
-fn said(
+fn said<C: FromIterator<SolverType>>(
     parts: impl IntoIterator<Item = Result<SolverType, Unsaid>>,
-) -> Result<Vec<SolverType>, Unsaid> {
+) -> Result<C, Unsaid> {
     let mut out = Vec::new();
     let mut unsaid: Option<Unsaid> = None;
     for part in parts {
@@ -112,7 +112,7 @@ fn said(
             Err(reason) => unsaid = Some(unsaid.map_or(reason, |u| u.min(reason))),
         }
     }
-    unsaid.map_or(Ok(out), Err)
+    unsaid.map_or_else(|| Ok(out.into_iter().collect()), Err)
 }
 
 /// What the names in a written type mean where it is written.
@@ -839,7 +839,8 @@ impl Lowering {
                 ..
             } => {
                 if let Some(template) = table.template_shape(*shape) {
-                    let holes = said(template.holes.iter().map(|hole| lower(hole.ty)))?;
+                    let holes: Vec<SolverType> =
+                        said(template.holes.iter().map(|hole| lower(hole.ty)))?;
                     let fields = (template.holes.iter().zip(&holes))
                         .map(|(hole, held)| {
                             if table.hole_held_by_ref(hole.ty) {
@@ -1673,7 +1674,7 @@ impl SolverBridge {
                 }
                 let id = program.push_impl(ImplDef {
                     trait_: Some(trait_),
-                    trait_args: vec![],
+                    trait_args: WrittenArgs::default(),
                     target: target.clone(),
                     params: vec![],
                     origin: ImplOrigin::Written,
@@ -1699,7 +1700,7 @@ impl SolverBridge {
         };
         let id = program.push_impl(ImplDef {
             trait_: Some(lowering.trait_decl(from)),
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             target: SolverType::Param(0),
             params: vec![ParamDef::default()],
             origin: ImplOrigin::Written,
@@ -1969,7 +1970,7 @@ impl SolverBridge {
             for [source, target] in [[&own, &base], [&base, &own]] {
                 let id = program.push_impl(ImplDef {
                     trait_: Some(from),
-                    trait_args: vec![source.clone()],
+                    trait_args: vec![source.clone()].into(),
                     target: target.clone(),
                     params: vec![ParamDef::default(); params],
                     origin: ImplOrigin::Written,
@@ -2488,7 +2489,7 @@ impl SolverBridge {
                             self_type: self_type.as_ref(),
                             row_params: RowParams::Rigid,
                         };
-                        let args = said(
+                        let args: WrittenArgs = said(
                             scoped
                                 .bound
                                 .type_args
@@ -3177,7 +3178,7 @@ impl SolverBridge {
                 .map(|&arg| self.lowering.type_id(&table, arg, &place).ok())
                 .collect()
         };
-        let asked = self.asked_per_param(required, &written);
+        let asked = self.program.asked_per_param(required, &written);
         Some(CallQuestion {
             env,
             binders,
@@ -3189,20 +3190,6 @@ impl SolverBridge {
             asked,
             through_ref,
         })
-    }
-
-    /// What `written`, a trait's arguments as a reference writes them, asks
-    /// of each of its parameters: a pack's run is one tuple. Every question
-    /// the solver is asked takes its arguments so.
-    fn asked_per_param(
-        &self,
-        trait_: Option<TraitDeclId>,
-        written: &[Option<SolverType>],
-    ) -> Vec<Option<SolverType>> {
-        match trait_ {
-            Some(trait_) => self.program.asked_per_param(trait_, written),
-            None => written.to_vec(),
-        }
     }
 
     /// The candidates `q` collects, kept to what the call can name.
@@ -3397,7 +3384,7 @@ impl SolverBridge {
                     .named_arg(table, arg, &|_| Some(ParamKind::Type(0)))
                     .ok()
             })
-            .collect::<Option<Vec<_>>>()?;
+            .collect::<Option<WrittenArgs>>()?;
         let found = instance_candidates(&self.program, &ty, trait_, &args);
         Some(match rank(&found) {
             Selection::One(index) => InstanceOrder::One(self.instance_impl(&ty, &found[index])),
@@ -3523,7 +3510,7 @@ impl SolverBridge {
                     lowered.positions.clone(),
                     &mut || SolverType::Var(lowered.unknown(None)),
                 ),
-                Vec::new(),
+                ParamArgs::default(),
             ),
             ImplAsk::Whole { receiver, .. } => {
                 let mut positions = lowered.positions.iter().cloned();
@@ -3535,7 +3522,7 @@ impl SolverBridge {
                     None => SolverType::Var(lowered.unknown(None)),
                 };
                 let written: Vec<Option<SolverType>> = positions.map(Some).collect();
-                (asked, self.asked_per_param(def.trait_, &written))
+                (asked, self.program.asked_per_param(def.trait_, &written))
             }
         };
         let LoweredAsk {
@@ -3716,14 +3703,16 @@ impl SolverBridge {
                     let Some(trait_) = self.lowering.known_trait(bound.trait_.decl) else {
                         continue;
                     };
-                    let Some(args) = (bound.trait_.args.iter()).map(|&arg| lower(arg)).collect()
+                    let Some(args) = (bound.trait_.args.iter())
+                        .map(|&arg| lower(arg))
+                        .collect::<Option<WrittenArgs>>()
                     else {
                         continue;
                     };
                     pins.extend(bound.pins.iter().filter_map(|(name, ty)| {
                         Some(AssocEquality {
                             trait_,
-                            args: Vec::clone(&args),
+                            args: args.clone(),
                             assoc: self.lowering.known_assoc(trait_, name)?,
                             ty: lower(*ty)?,
                         })
@@ -3809,7 +3798,8 @@ impl SolverBridge {
             .expect("the receiver is a position");
         // Arguments left unwritten ask for the trait's defaults.
         let (written, family) = rest.split_at(written.len());
-        let Some((trait_, args, assoc)) = self.declaring_trait(trait_, written.to_vec(), assoc, ty)
+        let Some((trait_, args, assoc)) =
+            self.declaring_trait(trait_, written.iter().cloned().collect(), assoc, ty)
         else {
             return Member::NotHeld;
         };
@@ -3889,17 +3879,17 @@ impl SolverBridge {
     fn declaring_trait(
         &self,
         trait_: TraitDeclId,
-        args: Vec<SolverType>,
+        args: WrittenArgs,
         assoc: &str,
         ty: &SolverType,
-    ) -> Option<(TraitDeclId, Vec<SolverType>, AssocId)> {
+    ) -> Option<(TraitDeclId, WrittenArgs, AssocId)> {
         if let Some(id) = self.lowering.known_assoc(trait_, assoc) {
             return Some((trait_, args, id));
         }
         // Two supertraits declaring the name are a coin toss the bound never
         // made, whichever was declared first.
         let asked = ParamBound { trait_, args };
-        let reached: Vec<(TraitDeclId, Vec<SolverType>, AssocId)> = (self.lowering.assocs.keys())
+        let reached: Vec<(TraitDeclId, WrittenArgs, AssocId)> = (self.lowering.assocs.keys())
             .filter(|(_, name)| name == assoc)
             .filter_map(|&(declaring, _)| {
                 let [args] = &self.program.args_reaching(&asked, declaring, ty)[..] else {
@@ -4254,7 +4244,7 @@ impl FrameEnv {
     /// list is short of what the source declares, and answering from a short
     /// list says more than the lowering saw.
     fn said_of(&self, ty: &SolverType) -> Result<(), Unsaid> {
-        said(
+        said::<Vec<_>>(
             self.unstated
                 .iter()
                 .filter(|&&(position, _)| ty.mentions_param(position))
@@ -4455,7 +4445,7 @@ struct CallQuestion {
     scope: ModuleId,
     module: ModuleSource,
     required: Option<TraitDeclId>,
-    asked: Vec<Option<SolverType>>,
+    asked: ParamArgs,
     through_ref: Option<bool>,
 }
 
@@ -4545,5 +4535,5 @@ struct Question {
     ty: SolverType,
     trait_: TraitDeclId,
     /// The arguments the asking bound writes for the trait's own parameters.
-    args: Vec<SolverType>,
+    args: WrittenArgs,
 }
