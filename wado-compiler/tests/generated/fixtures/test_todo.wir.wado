@@ -12,57 +12,56 @@ type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(3)
 
 type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(4)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(5)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(5)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(6)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(6)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
+type "functype//test_todo.wado/$cm_export__$test_todo_0_not_yet_implemented_feature" = fn();  // TypeId(7)
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
+type "functype//test_todo.wado/$cm_export__$test_todo_1" = fn();  // TypeId(8)
 
-type "functype//test_todo.wado/$cm_export__$test_todo_0_not_yet_implemented_feature" = fn();  // TypeId(9)
+type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(9)
 
-type "functype//test_todo.wado/$cm_export__$test_todo_1" = fn();  // TypeId(10)
+type "functype//core:prelude/async.wado/cm_await_copy" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(11)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(11)
 
-type "functype//core:prelude/async.wado/cm_await_copy" = fn(i32) -> i32;  // TypeId(12)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(13)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(14)
+type "functype//core:rt/unreachable" = fn();  // TypeId(14)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(15)
+type "functype//core:rt/cm_lower_list_u8" = fn(ref Array<u8>, i32, i32) -> i64;  // TypeId(15)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(16)
+type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(16)
 
-type "functype//core:rt/cm_lower_list_u8" = fn(ref Array<u8>, i32, i32) -> i64;  // TypeId(17)
+type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(17)
 
-type "functype//core:rt/cm_await_blocked" = fn(i32, i32) -> i32;  // TypeId(18)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
 
-type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // TypeId(19)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
+type "functype//core:prelude/async.wado/wait_copy" = fn(i32, i32) -> i32;  // TypeId(24)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
 import fn wasi/waitable-join from "wasi/waitable-join";
-import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stderr@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
+import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
@@ -92,19 +91,19 @@ fn "core:prelude/async.wado/copy_result"(packed) {
     });
 }
 
-fn "core:prelude/async.wado/cm_await_copy"(handle) {
-    let ws: i32;
-    let evt_ptr: i32;
-    let status: i32;
-    ws = "wasi/waitable-set-new"();
-    "wasi/waitable-join"(handle, ws);
-    evt_ptr = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(ws, evt_ptr));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
+fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
+    return "core:prelude/async.wado/wait_copy"("wasi/waitable-set-new"(), handle);
+}
+
+fn "core:prelude/async.wado/wait_copy"(set, handle) with RawWaitableSet {
+    let record: i32;
+    "wasi/waitable-join"(handle, set);
+    record = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(set, record));
+    set = builtin::load_i32(record + 4);
+    drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(ws);
-    return status;
+    return set;
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -194,18 +193,18 @@ fn "core:rt/cm_lower_list_u8"(data, start, len) {
     return builtin::i64_extend_i32_u(ptr_3) | (builtin::i64_extend_i32_s(len) << 32_i64);
 }
 
-fn "core:rt/cm_await_blocked"(handle, packed) {
+fn "core:rt/cm_await_blocked"(handle, packed) with RawWaitableSet {
     if packed != -1 {
         return packed;
     }
     return "core:prelude/async.wado/cm_await_copy"(handle);
 }
 
-fn "core:rt/cm_stream_write_once"(handle, ptr, count) {
+fn "core:rt/cm_stream_write_once"(handle, ptr, count) with RawWaitableSet {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with RawWaitableSet {
     let taken: i32;
     let written: i32;
     let ptr: i32;

@@ -12,37 +12,33 @@ type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(3)
 
 type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(4)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(5)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(5)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(6)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(6)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
+type "functype//opt_sroa_param_nested_same_field.wado/$cm_export__run" = fn();  // TypeId(7)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(8)
 
-type "functype//opt_sroa_param_nested_same_field.wado/$cm_export__run" = fn();  // TypeId(9)
+type "functype//core:rt/unreachable" = fn();  // TypeId(9)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(10)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(10)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(11)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(11)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(12)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(13)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(13)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(14)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(14)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(15)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(15)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(16)
-
-type "functype//opt_sroa_param_nested_same_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
+type "functype//opt_sroa_param_nested_same_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
 import fn wasi/waitable-join from "wasi/waitable-join";
-import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stdout@0.3.0#write-via-stream from "wasi/$wasi:cli/stdout@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
@@ -50,6 +46,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
+import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
 global global:opt_sroa_param_nested_same_field.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
 
@@ -121,12 +118,11 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) with RawWaitableSet {
     let ptr_18: i32;
     let count_19: i32;
     let taken: i32;
     let ptr_13: i32;
-    let status: i32;
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 3); "core:rt/gc_array_to_memory$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 12884901888_i64);
     taken = 0;
     l7: loop {
@@ -140,11 +136,10 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
             "wasi/waitable-join"(handle, ptr_18);
             count_19 = "mem/realloc"(0, 0, 4, 8);
             drop("wasi/waitable-set-wait"(ptr_18, count_19));
-            status = builtin::load_i32(count_19 + 4);
+            ptr_18 = builtin::load_i32(count_19 + 4);
             drop("mem/realloc"(count_19, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            "wasi/waitable-set-drop"(ptr_18);
-            break $inline_cm_stream_write_once_4: status;
+            break $inline_cm_stream_write_once_4: ptr_18;
         }) >>u 4;
         ptr_18 = (if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;

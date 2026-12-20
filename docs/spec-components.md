@@ -185,12 +185,14 @@ call and returns an `AsyncCall<T>` at once. The caller decides when to wait:
 - `set.insert(call)` moves the call into a `WaitableSet`, so one wait covers
   several calls and streams.
 
-A function or closure that starts an async call also holds the effects these
-methods declare, so it may later wait on that call without declaring them. A
-closure is a body of its own: a call it starts grants nothing to the function
-around it. A function handed a call declares what waiting on it performs, as
-for any resource it is handed
-([Resources as Effects](./spec-effects.md#resources-as-effects)).
+A call in flight owns the `RawWaitableSet` it waits through, made when the call
+blocks, and `wait` declares `RawWaitableSet`. The operation's signature names
+`AsyncCall<T>`, so the effect that starts a call also holds that set
+([Implied Resources](./spec-effects.md#implied-resources)). A function handed a
+call holds nothing for it, and declares `RawWaitableSet` to wait on it
+([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)).
+A started stream or future copy owns its set the same way. `RawWaitableSet` has
+no operation a program calls.
 
 <!-- {"fixture":"spec_components_async_import.wado"} -->
 
@@ -237,9 +239,11 @@ call resolved in, `Copied` with the `CopyResult` a started stream or future
 copy ended on, or `Unreported` for a member that neither has a handle for the
 host to report nor an event of its own. A member whose event is already known
 enters ready with that event, whether the host reported it to another set or
-the call or copy settled as it started. A set that drops drops its remaining
-members first. `drain` instead moves every member out, the ready ones first, so
-a race keeps its losers.
+the call or copy settled as it started. Inserting a member moves its handle out
+of the set it owns, since a handle joins one set at a time. Every method of a
+set that reaches the host declares `RawWaitableSet`. A set that drops drops its
+remaining members first. `drain` instead moves every member out, the ready ones
+first, so a race keeps its losers.
 
 A member is any type implementing `Waitable`, whose `wait_on` answers either the
 handle the host reports the member by or the event it is ready with. The trait

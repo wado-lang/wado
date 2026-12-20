@@ -341,7 +341,9 @@ affine variant Exit {
     Ended(Result<ExitStatus, ErrorCode>),
 }
 
-fn exit_of(read: FutureReadCopy<Result<ExitStatus, ErrorCode>>) -> Result<ExitStatus, ErrorCode> with Future {
+fn exit_of(
+    read: FutureReadCopy<Result<ExitStatus, ErrorCode>>,
+) -> Result<ExitStatus, ErrorCode> with (Future, RawWaitableSet) {
     return read.finish().expect("a host reports how every child ended");
 }
 

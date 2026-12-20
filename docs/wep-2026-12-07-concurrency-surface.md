@@ -139,6 +139,13 @@ waiting specially.
   signature mentions is not held
   ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
   so it declares every resource that finishing the value needs.
+- A value in flight owns the set it waits through, made when the call or copy
+  blocks. Waiting on the value alone waits through that set. Inserting it into
+  a `WaitableSet` moves its handle to that set, since a waitable joins one set
+  at a time. A marker naming a resource the type does not hold was the
+  alternative. It adds a concept, and the type would claim what it lacks.
+- Joining and leaving a set are operations of `RawWaitableSet`. A waitable's
+  handle may be any of several resources, and the set is always one.
 
 ### A promise is a type of its own
 

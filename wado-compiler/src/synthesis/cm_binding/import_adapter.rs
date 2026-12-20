@@ -238,15 +238,29 @@ fn no_subtask(type_table: &RefCell<TypeTable>) -> TirExpr {
     option_none(option_type, type_table.borrow().compiler_items())
 }
 
-/// The subtask a packed `(subtask_handle << 4) | status` names, lifted, or
-/// None where the call completed synchronously and the handle is 0.
+/// The `Option<RawWaitableSet>` type an `AsyncCall` holds its set as.
+fn optional_set_type(type_table: &RefCell<TypeTable>) -> TypeId {
+    let mut tt = type_table.borrow_mut();
+    let set = tt.make_raw_waitable_set();
+    tt.make_option(set)
+}
+
+/// The `None` an `AsyncCall` holds where no subtask waits through a set.
+fn no_set(type_table: &RefCell<TypeTable>) -> TirExpr {
+    let option_type = optional_set_type(type_table);
+    option_none(option_type, type_table.borrow().compiler_items())
+}
+
+/// The subtask a packed `(subtask_handle << 4) | status` names, lifted, with
+/// the set it waits through; both None where the call completed synchronously
+/// and the handle is 0.
 fn lift_subtask(
     type_table: &RefCell<TypeTable>,
     packed: TirExpr,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
     stmts: &mut Vec<TirStmt>,
-) -> TirExpr {
+) -> (TirExpr, TirExpr) {
     let option_type = optional_subtask_type(type_table);
     let subtask_type = type_table.borrow_mut().make_subtask();
     let handle_local = alloc_local(next_local, locals, TypeTable::I32);
@@ -282,7 +296,12 @@ fn lift_subtask(
         block(vec![expr_stmt(assign(result(), some))]),
         None,
     ));
-    result()
+    let set = internal_call(
+        CompilerItem::CmCallSet.attr_name(),
+        vec![handle()],
+        optional_set_type(type_table),
+    );
+    (result(), set)
 }
 
 /// The `Option<ResultBuffer>` an `AsyncCall` holds: the `size` bytes at
@@ -340,6 +359,7 @@ fn optional_promise(type_table: &RefCell<TypeTable>, promise: Option<TirExpr>) -
 fn make_async_call_literal(
     async_call_type: TypeId,
     subtask: TirExpr,
+    set: TirExpr,
     buffer: TirExpr,
     lift: TirExpr,
     args: TirExpr,
@@ -350,6 +370,7 @@ fn make_async_call_literal(
         "AsyncCall",
         vec![
             ("subtask", subtask),
+            ("set", set),
             ("buffer", buffer),
             ("lift", lift),
             ("args", args),
@@ -431,6 +452,7 @@ fn synthesize_async_wrap_function(
     let completed = make_async_call_literal(
         subtask_type,
         no_subtask,
+        no_set(ctx.type_table),
         buffer,
         lift_fn_ref,
         no_args,
@@ -1551,25 +1573,27 @@ impl<'a> AdapterBuilder<'a> {
         let lift_fn_ref = self.func_ref(lift_fn_name, lift_fn_type);
 
         let type_table = self.lower_ctx.type_table;
-        let (subtask, promise) = match pending {
-            Pending::Subtask => (
-                lift_subtask(
+        let (subtask, set, promise) = match pending {
+            Pending::Subtask => {
+                let (subtask, set) = lift_subtask(
                     type_table,
                     answered,
                     &mut self.next_local,
                     &mut self.locals,
                     &mut self.body_stmts,
-                ),
-                optional_promise(type_table, None),
-            ),
+                );
+                (subtask, set, optional_promise(type_table, None))
+            }
             Pending::Promise => (
                 no_subtask(type_table),
+                no_set(type_table),
                 optional_promise(type_table, Some(answered)),
             ),
         };
         let subtask_struct = make_async_call_literal(
             subtask_type,
             subtask,
+            set,
             buffer,
             lift_fn_ref.clone(),
             args,

@@ -32,7 +32,6 @@ use crate::ast::{
     ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::compiler_item::CompilerItem;
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::ImplParamSlots;
 use crate::elaborator::orchestration::AnnotateState;
@@ -568,7 +567,7 @@ pub fn check_semantics(
     );
     run_purity_checks(sem, &index, &mut diags.purity);
     diags.exported_host_interfaces =
-        library_exports.map(|exports| exported_host_interfaces(sem, &index, exports));
+        library_exports.map(|exports| exported_host_interfaces(&index, exports));
     diags
 }
 
@@ -1102,7 +1101,6 @@ pub(crate) struct OwnedEffectData {
     drop_is_an_operation: IndexSet<DefId>,
     closure: Propagation,
     mentions: Propagation,
-    waiting: IndexSet<EffectRef>,
     /// Each interface and resource declaration's effect and `#[cm]` FQ.
     interfaces: IndexMap<DefId, (EffectRef, Option<String>)>,
     effect_by_cm_fq: IndexMap<String, EffectRef>,
@@ -1243,8 +1241,6 @@ impl OwnedEffectData {
         let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
         let mut block_effects: IndexMap<DefId, IndexSet<EffectRef>> = IndexMap::default();
         let mut forwarding_blocks: IndexSet<DefId> = IndexSet::default();
-        let mut waiting: IndexSet<EffectRef> = IndexSet::default();
-        let async_call = types.compiler_item_def(CompilerItem::AsyncCall);
         for (src, module) in modules {
             let annotations = state.module_semantics.get(src).map(|m| &m.types);
             for item in &module.items {
@@ -1293,14 +1289,6 @@ impl OwnedEffectData {
                             }
                             brought
                         };
-                        // Waiting on an `AsyncCall` demands what its methods declare.
-                        if facts.is_some_and(|facts| {
-                            facts.trait_name.is_none()
-                                && async_call
-                                    .is_some_and(|def| facts.struct_name.head().def() == Some(def))
-                        }) {
-                            waiting.extend(declared.iter().cloned());
-                        }
                         if let Some(facts) = facts
                             && let Some(trait_name) = &facts.trait_name
                             && matches!(facts.struct_name.head(), TypeHead::Binder { .. })
@@ -1414,7 +1402,6 @@ impl OwnedEffectData {
             drop_is_an_operation,
             closure,
             mentions,
-            waiting,
             interfaces,
             effect_by_cm_fq,
             provided_import_fqs,
@@ -1448,7 +1435,6 @@ impl OwnedEffectData {
             drop_is_an_operation: &self.drop_is_an_operation,
             closure: &self.closure,
             mentions: &self.mentions,
-            waiting: &self.waiting,
             interfaces: &self.interfaces,
             effect_by_cm_fq: &self.effect_by_cm_fq,
             provided_import_fqs: &self.provided_import_fqs,
@@ -1507,8 +1493,6 @@ struct EffectIndex<'a> {
     /// The same closure through what operations mention alone, leaving out
     /// the `extends` families: what a handler holds.
     mentions: &'a Propagation,
-    /// What waiting on an `AsyncCall` demands, held where the call starts.
-    waiting: &'a IndexSet<EffectRef>,
     /// Interface or resource declaration → its effect and `#[cm]` FQ.
     interfaces: &'a IndexMap<DefId, (EffectRef, Option<String>)>,
     /// CM interface FQ → the effect it declares, for reconstructing a
@@ -1749,11 +1733,8 @@ fn check_function_effects_sem(
         Held::Every => (&[][..], &[][..]),
     };
     let mut current = held_by(
-        sem,
-        annotations,
         index,
         func,
-        body,
         admitted.into_iter().chain(listed.iter().cloned()),
     );
     current.extend(mentioned.iter().cloned());
@@ -1784,11 +1765,8 @@ fn check_function_effects_sem(
 /// through the propagation closure. A resource its signature names is not
 /// among them, so a body without `with` calls no host.
 fn held_by(
-    sem: &Semantics,
-    annotations: Option<&TypeAnnotations>,
     index: &EffectIndex,
     func: &Function,
-    body: &Block,
     granted: impl IntoIterator<Item = EffectRef>,
 ) -> IndexSet<EffectRef> {
     let mut current: IndexSet<EffectRef> = index
@@ -1799,14 +1777,15 @@ fn held_by(
         .into_iter()
         .collect();
     current.extend(granted);
-    held_in_body(annotations, index, &sem.types, current, Body::Block(body))
+    // What a held effect needs internally: a function holding `Stdout` may
+    // call operations that need `Stream`.
+    expand_through_closure(&current, index.closure)
 }
 
 /// The `wasi:*` interfaces some function of `exports` holds by what it
 /// declares, which a caller across the component boundary must hold too. A
 /// host import outside them is one only an `#[ambient]` body reaches.
 fn exported_host_interfaces(
-    sem: &Semantics,
     index: &EffectIndex,
     exports: &[(&ModuleSource, &Function)],
 ) -> IndexSet<String> {
@@ -1816,12 +1795,12 @@ fn exported_host_interfaces(
         .filter_map(|(effect, fq)| Some((effect, fq.as_deref()?)))
         .collect();
     let mut out = IndexSet::default();
-    for (src, func) in exports {
+    for (_, func) in exports {
         // The parser admits a bodyless function, which runs nothing.
-        let Some(body) = &func.body else {
+        if func.body.is_none() {
             continue;
-        };
-        let held = held_by(sem, module_annotations(sem, src), index, func, body, []);
+        }
+        let held = held_by(index, func, []);
         out.extend(
             held.iter()
                 .filter_map(|effect| interface_of.get(effect))
@@ -2220,84 +2199,6 @@ fn expand_through_closure(
         out.extend(closure.implied(effect).cloned());
     }
     out
-}
-
-/// Finds whether a body starts an async call, so it may wait on the call there.
-/// A closure is a body of its own, so the search stops at one.
-struct StartsAsyncCall<'a> {
-    annotations: &'a TypeAnnotations,
-    types: &'a TypeTable,
-    found: bool,
-}
-
-impl AstVisitor<'_> for StartsAsyncCall<'_> {
-    fn visit_expr(&mut self, expr: &Expr) {
-        if matches!(expr, Expr::Closure(_)) {
-            return;
-        }
-        if matches!(expr, Expr::Call(_) | Expr::MethodCall(_))
-            && self
-                .annotations
-                .all(|facts| &facts.expression_types, expr.id())
-                .any(|&ty| {
-                    self.types
-                        .is_compiler_item_type(ty, CompilerItem::AsyncCall)
-                })
-        {
-            self.found = true;
-        }
-        ast::walk_expr(self, expr);
-    }
-}
-
-/// A function's or a closure's body, walked alike.
-#[derive(Clone, Copy)]
-enum Body<'a> {
-    Block(&'a ast::Block),
-    Expr(&'a Expr),
-}
-
-impl Body<'_> {
-    fn walk<V: for<'ast> AstVisitor<'ast>>(self, v: &mut V) {
-        match self {
-            Body::Block(block) => ast::walk_block(v, block),
-            Body::Expr(expr) => v.visit_expr(expr),
-        }
-    }
-}
-
-/// What `body` holds, given `declared` from its signature: the waits on an
-/// async call it starts, what a held effect needs internally (a function
-/// holding `Stdout` may call operations that need `Stream`).
-fn held_in_body(
-    annotations: Option<&TypeAnnotations>,
-    index: &EffectIndex<'_>,
-    tt: &TypeTable,
-    mut declared: IndexSet<EffectRef>,
-    body: Body<'_>,
-) -> IndexSet<EffectRef> {
-    if starts_async_call(annotations, tt, |v| body.walk(v)) {
-        declared.extend(index.waiting.iter().cloned());
-    }
-    expand_through_closure(&declared, index.closure)
-}
-
-/// Whether the body `walk` visits starts an async call.
-fn starts_async_call(
-    annotations: Option<&TypeAnnotations>,
-    types: &TypeTable,
-    walk: impl FnOnce(&mut StartsAsyncCall),
-) -> bool {
-    let Some(annotations) = annotations else {
-        return false;
-    };
-    let mut starts = StartsAsyncCall {
-        annotations,
-        types,
-        found: false,
-    };
-    walk(&mut starts);
-    starts.found
 }
 
 /// The effects an `#[ambient(E, F)]` on `owner`, a function or a global,
@@ -3630,13 +3531,7 @@ impl SemEffectWalker<'_> {
         }
         // One type per walk that reached the literal, each with its own row.
         let closure_types = self.sem.expression_types(closure.id);
-        let current = held_in_body(
-            self.annotations,
-            self.index,
-            self.sem.types(),
-            IndexSet::default(),
-            Body::Expr(&closure.body),
-        );
+        let current = IndexSet::default();
         let mut scratch = Vec::new();
         let mut body = SemEffectWalker {
             sem: self.sem,

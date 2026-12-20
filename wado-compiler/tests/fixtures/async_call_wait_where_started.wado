@@ -1,7 +1,7 @@
-// A call owns its `Subtask`, so whoever holds the call waits on it with
-// nothing more to declare: where it starts, where it is handed on, and in a
-// closure.
-fn finish(call: AsyncCall<i32>) -> i32 with Subtask {
+// A call owns the set it waits through, so the effect that starts it implies
+// what waiting needs: where it starts and in a closure. A function handed the
+// call holds nothing for it, so it declares that set.
+fn finish(call: AsyncCall<i32>) -> i32 with RawWaitableSet {
     return call.wait();
 }
 
