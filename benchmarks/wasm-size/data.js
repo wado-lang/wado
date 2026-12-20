@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797730703229,
+  "lastUpdate": 1797731857280,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97033,6 +97033,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/17e5cfe601ae9da2b49ed40727752b5fba9a8ed5"
         },
         "date": 1797730702410,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ee9c72944ddbcd615f20f5208451843b86d99471",
+          "message": "Merge pull request #3149 from wado-lang/claude/self-static-in-generic-impl-1797707963\n\nfix(elaborator): `Self::m()` answers the impl's parameters from `Self`",
+          "timestamp": "2026-12-20T10:36:06+09:00",
+          "tree_id": "2db33d60127e894cdda6ccb917c5f9f7f9118567",
+          "url": "https://github.com/wado-lang/wado/commit/ee9c72944ddbcd615f20f5208451843b86d99471"
+        },
+        "date": 1797731856518,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
