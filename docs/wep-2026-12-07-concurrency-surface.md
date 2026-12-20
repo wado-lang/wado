@@ -159,6 +159,11 @@ time.
 copy and waits for the cancel to settle. A `FutureReadCopy<T>` drops the same
 way.
 
+- A copy owns its end while it runs. `begin_read` and `begin_write` take the
+  end by value, and finishing the copy hands it back. A program that only
+  borrows an end cannot start a copy on it. A copy holding its end by
+  reference was the alternative. Nothing stops the owner dropping that end
+  while the copy runs, and the drop traps.
 - A handler answers `begin_read` or `begin_write` with a settled copy.
 - The drop waits because the host may still write into the copy's buffer.
   `subtask.drop` and an end's drop trap until then.
@@ -225,7 +230,7 @@ These were considered and left as they are:
    report in those states before making a `CallState`, and
    `CallState::is_resolved` is gone.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
-   and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
+   `begin_read` and `begin_write` take the end by value, and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
    and waits.
 4. A handler has its declaration's type. Done when the compiler no longer
    wraps a handler's result, handlers answer with `AsyncCall::settled`, and
@@ -238,9 +243,3 @@ These were considered and left as they are:
 
 - A promise and a Component Model waitable cannot be waited on together. A
   promise joins no waitable set.
-
-## Open questions
-
-- How one `ReadCopy<T>` holds a copy started on a borrowed end, as
-  `begin_read` starts one. Today `StartedRead` holds no end, and cancelling a
-  copy takes the end's handle.
