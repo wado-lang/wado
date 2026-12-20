@@ -192,6 +192,8 @@ impl Checker<'_, '_> {
     /// accessor hands out is to a part of its container, which the walk goes
     /// on to. A write landing past a `&mut` the element holds only reads the
     /// element, so the accessor reify chose for the read refuses nothing.
+    /// Reached through, an accessor is never the place the write replaces
+    /// whole.
     fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
         let accessor = is_accessor_call(base, self.sem.types.compiler_items());
         match self.sem.types.represented_ref_kind(base.type_id) {
@@ -199,7 +201,7 @@ impl Checker<'_, '_> {
                 Ok(reach)
             }
             Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
-            Some(RefKind::Mut) if accessor => Ok(reach),
+            Some(RefKind::Mut) if accessor => Ok(reach.into_part()),
             Some(RefKind::Mut) => Ok(Reach::Referent),
             None => Ok(reach),
         }
