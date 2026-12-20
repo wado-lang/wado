@@ -829,9 +829,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// declared `mut` *or* its type is `&mut T` — in the latter case
     /// the place is mutable through the reference even though the
     /// binding itself cannot be reassigned (matches Rust's rule for
-    /// `&mut self`).
-    fn check_fn_mut_root_mutability(&self, callee: &Expr, ctx: &FunctionContext, fn_is_mut: bool) {
+    /// `&mut self`). A callee of type `callee_type` reached through a `&` is
+    /// refused whatever its root, as a `&mut self` call through one is.
+    fn check_fn_mut_root_mutability(
+        &self,
+        callee: &Expr,
+        callee_type: TypeId,
+        ctx: &FunctionContext,
+        fn_is_mut: bool,
+    ) {
         if !fn_is_mut {
+            return;
+        }
+        if self.writes_through_shared_ref(callee_type, Some(callee)) {
+            let _ = self.emit(TypeError::CannotMutate {
+                message: "cannot call a `fn mut` through immutable reference".to_string(),
+                span: callee.span(),
+            });
             return;
         }
         let Some(root) = source_place::binding(callee) else {
@@ -846,7 +860,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if binding.is_mut {
             return;
         }
-        if self.tysys.type_table.borrow().is_mut_ref(binding.type_id)
+        if self
+            .tysys
+            .type_table
+            .borrow()
+            .represents_mut_ref(binding.type_id)
             || self.place_crosses_cell(callee)
         {
             return;
@@ -1080,7 +1098,7 @@ impl TypeSystem {
     /// bounded `<F: fn(...)>` is called through its bound.
     pub(super) fn as_fn_signature(&self, type_id: TypeId) -> Option<FnSignature> {
         let table = self.type_table.borrow();
-        let base = table.callable_head(table.peel_refs(type_id));
+        let base = table.callable_head(table.matched_type(type_id));
         match table.get(base) {
             ResolvedType::Function {
                 is_mut,
@@ -1682,35 +1700,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
-        if let Some(sig) = self.tysys.as_fn_signature(value_ty) {
-            self.record_indirect_callee(
-                call.id,
-                match binding {
-                    Some(_) => IndirectCallee::Binding,
-                    None => IndirectCallee::Global,
-                },
-            );
-            // A `fn mut` needs a `mut` root binding, Rust's FnMut rule.
-            self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                pretyped_args,
-            );
-        }
+        let kind = match binding {
+            Some(_) => IndirectCallee::Binding,
+            None => IndirectCallee::Global,
+        };
+        self.call_function_value(call, value_ty, kind, ctx, pretyped_args)
+    }
 
-        // Not "unknown function": the name is a value. A binding whose
-        // initializer already reported keeps the one diagnostic it earned.
-        if value_ty != TypeTable::ERROR {
-            let type_name = self.tysys.type_table.borrow().name(value_ty);
-            let _ = self.emit(TypeError::CalleeNotCallable {
-                type_name,
-                span: call.callee.span(),
-            });
-        }
-        self.resolve_args_without_callee(&call.args, ctx)
+    /// A call of `call`'s callee, a value of `callee_type`. A `fn mut` callee
+    /// is checked writable by [`Self::check_fn_mut_root_mutability`]. Any type
+    /// but a function is reported not callable, not as an unknown function,
+    /// since the callee is a value; a callee already resolved to the error
+    /// type keeps the one diagnostic it earned. Either way the arguments are
+    /// still resolved, so an error inside one is reported too.
+    fn call_function_value(
+        &mut self,
+        call: &ast::CallExpr,
+        callee_type: TypeId,
+        kind: IndirectCallee,
+        ctx: &mut FunctionContext,
+        pretyped_args: Option<&[TypeId]>,
+    ) -> TypeId {
+        let Some(sig) = self.tysys.as_fn_signature(callee_type) else {
+            if callee_type != TypeTable::ERROR {
+                let type_name = self.tysys.type_table.borrow().name(callee_type);
+                let _ = self.emit(TypeError::CalleeNotCallable {
+                    type_name,
+                    span: call.callee.span(),
+                });
+            }
+            return self.resolve_args_without_callee(&call.args, ctx);
+        };
+        self.record_indirect_callee(call.id, kind);
+        self.check_fn_mut_root_mutability(&call.callee, callee_type, ctx, sig.is_mut);
+        self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args)
     }
 
     /// A call on a callee that is no identifier. Any expression whose value
@@ -1725,33 +1748,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
         let callee_type = self.resolve_expr(&call.callee, ctx, None);
-
-        if let Some(sig) = self.tysys.as_fn_signature(callee_type) {
-            self.record_indirect_callee(call.id, IndirectCallee::Expr);
-            // `(h.f)()`, `arr[i]()`, `(arr[i].f)()`, … require the root
-            // binding to be `mut` for a `fn mut`. A temporary root (call
-            // result, literal, …) has no binding and is OK.
-            self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                pretyped_args,
-            );
-        }
-
-        // Not "unknown function", which a fall through to the named-function
-        // lookup would report. A callee that already resolved to the error
-        // type keeps the one diagnostic it earned.
-        if callee_type != TypeTable::ERROR {
-            let type_name = self.tysys.type_table.borrow().name(callee_type);
-            let _ = self.emit(TypeError::CalleeNotCallable {
-                type_name,
-                span: call.callee.span(),
-            });
-        }
-        TypeTable::ERROR
+        self.call_function_value(call, callee_type, IndirectCallee::Expr, ctx, pretyped_args)
     }
 
     /// Answers a named call whose callee's shape alone routes it — `Self::m()`

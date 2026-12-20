@@ -75,6 +75,41 @@ fn through_reference(x: &String) -> i32 {
     };
 }
 
+global LIMIT: i32 = 7;
+
+type StrRef = &String;
+type IntRef = &i32;
+
+struct Refs {
+    name: &String,
+    count: &i32,
+}
+
+struct NewtypeRefs {
+    name: StrRef,
+    count: IntRef,
+}
+
+fn sub_pattern_through_reference(r: Refs) -> i32 {
+    return match r {
+        { name: == S, count: == LIMIT } => 1,
+        { count: i32::MAX, .. } => 2,
+        _ => 0,
+    };
+}
+
+fn sub_pattern_through_newtype(r: NewtypeRefs) -> i32 {
+    return match r {
+        { name: == S, count: == LIMIT } => 1,
+        { count: i32::MAX, .. } => 2,
+        _ => 0,
+    };
+}
+
+fn element_through_reference(t: [&String, &i32]) -> bool {
+    return t matches { [== S, == LIMIT] };
+}
+
 fn in_matches(p: P) -> bool {
     return p matches { == Q };
 }
@@ -99,6 +134,16 @@ export fn run() {
     assert associated("j") == 0;
     let hi: String = "hi";
     assert through_reference(&hi) == 1;
+    let ho: String = "ho";
+    let [seven, max] = [7, i32::MAX];
+    assert sub_pattern_through_reference(Refs { name: &hi, count: &seven }) == 1;
+    assert sub_pattern_through_reference(Refs { name: &ho, count: &max }) == 2;
+    assert sub_pattern_through_reference(Refs { name: &ho, count: &seven }) == 0;
+    assert sub_pattern_through_newtype(NewtypeRefs { name: &hi as StrRef, count: &seven as IntRef }) == 1;
+    assert sub_pattern_through_newtype(NewtypeRefs { name: &ho as StrRef, count: &max as IntRef }) == 2;
+    assert sub_pattern_through_newtype(NewtypeRefs { name: &ho as StrRef, count: &seven as IntRef }) == 0;
+    assert element_through_reference([&hi, &seven]);
+    assert !element_through_reference([&ho, &seven]);
     assert in_matches(P { a: 1, b: "x" });
     assert !in_matches(P { a: 2, b: "x" });
 }
