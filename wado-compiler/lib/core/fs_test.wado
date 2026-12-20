@@ -858,7 +858,7 @@ test "a path is spelled as the toolchain spells it, on the shared cases" {
     for let case of cases.spellings {
         match case.fs {
             Some(spelled) => {
-                assert Path::parse(&case.path).unwrap() == spelled, `${case.path:?}`;
+                assert Path::parse(&case.path).unwrap().as_str_slice() == spelled.as_str_slice(), `${case.path:?}`;
             },
             null => {
                 let e = Path::parse(&case.path).unwrap_err();
@@ -877,14 +877,14 @@ test "a path spells itself the way it parses" {
 
 test "join folds what it appends, and refuses what leaves the preopen" {
     let base = Path::parse("a/b").unwrap();
-    assert base.join("c/d").unwrap() == "a/b/c/d";
-    assert base.join("..").unwrap() == "a";
-    assert base.join("").unwrap() == "a/b";
-    assert Path::parse(".").unwrap().join("c").unwrap() == "c";
+    assert base.join("c/d").unwrap().as_str_slice() == "a/b/c/d";
+    assert base.join("..").unwrap().as_str_slice() == "a";
+    assert base.join("").unwrap().as_str_slice() == "a/b";
+    assert Path::parse(".").unwrap().join("c").unwrap().as_str_slice() == "c";
     assert base.join("../../..").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("/c").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("C:/c").unwrap_err().kind matches { Io(_::NotPermitted) };
-    assert base.join("c\\..\\d").unwrap() == "a/b/c\\..\\d";
+    assert base.join("c\\..\\d").unwrap().as_str_slice() == "a/b/c\\..\\d";
 }
 
 test "a listed name the spelling would read as a root is yielded as an error" {
@@ -918,12 +918,12 @@ test "a glob reports no error for a listed name its pattern cannot select" {
     root.open_at(PathFlags::none(), "C:core-fs-unrelated", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
     let found: List<Result<fs::WalkEntry, FsError>> = fs::glob(`${dir}/*.txt`).unwrap().collect();
     root.unlink_file_at("C:core-fs-unrelated").wait().unwrap();
-    assert found.len() == 1 && found[0] matches { Ok(e) && e.path == `${dir}/a.txt` };
+    assert found.len() == 1 && found[0] matches { Ok(e) && e.path.to_string() == `${dir}/a.txt` };
 }
 
 test "parent drops the last name, and the preopen has none" {
-    assert Path::parse("a/b/c").unwrap().parent().unwrap() == "a/b";
-    assert Path::parse("a").unwrap().parent().unwrap() == ".";
+    assert Path::parse("a/b/c").unwrap().parent().unwrap().as_str_slice() == "a/b";
+    assert Path::parse("a").unwrap().parent().unwrap().as_str_slice() == ".";
     assert Path::parse(".").unwrap().parent() matches { null };
 }
 

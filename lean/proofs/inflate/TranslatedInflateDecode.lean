@@ -9,6 +9,7 @@ pulls a byte whenever the entry it finds asks for more bits than it holds.
 
 open Wado Translated Zlib Zlib.Canonical TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun
   TranslatedInflateTablePre TranslatedInflateTableSort TranslatedInflateTableMain TranslatedInflateTableHuffman
+  TranslatedLinear
 
 namespace TranslatedInflateDecode
 
@@ -87,14 +88,6 @@ theorem val_of_pack (o bt v : Nat) (ho : o < 256) (hb : bt < 256) (hv : v < 3276
   rw [i32_shr _ _ (by simp only [pack]; omega) (by decide),
     show Int32.ofNat 65535 = Int32.ofNat (2 ^ 16 - 1) from rfl, i32_and_low _ _ (by decide)]
   congr 1; simp only [pack]; omega
-
-theorem at_yields (t : Table) (Q k v F : Nat) (f : Nat → Option Nat) (hp : t.block.ptr = Int32.ofNat Q)
-    (hk : f k = some v) :
-    Yields F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)
-      (Words Q f) := by
-  simp only [«core:linear/core:linear/LinearArray<i32>::at$unchecked», hp, Builtin.size_of,
-    show Bits.width Int32 = 4 from rfl, i32_mul, i32_add, pure_bind, Nat.mul_comm k 4]
-  exact load_word_yields Q k v F f hk
 
 /-- An entry that fits the root holds the code's length. -/
 theorem decode_entry_root (t : Table) (Q ts R v F : Nat) (f : Nat → Option Nat) (H : Mem → Prop)

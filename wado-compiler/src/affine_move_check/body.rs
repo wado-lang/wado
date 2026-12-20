@@ -831,18 +831,18 @@ impl<'t, 's> Walker<'t, 's> {
         let Root::Var(var) = place.root else {
             return;
         };
-        self.local_use(var, place.root_span);
+        self.local_use(var, place);
         if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
             let name = self.var_name(var);
             self.report(MoveError::UseAfterMove { name, moved_at }, place.root_span);
         }
     }
 
-    /// Note `var`, read at `span`, as a capture where it is one, and check
-    /// what it holds is live.
-    fn local_use(&mut self, var: Var, span: Span) {
+    /// Note `var`, the root of `place`, as a capture where it is one, and
+    /// check what it holds at `place` is live.
+    fn local_use(&mut self, var: Var, place: &Place<'_>) {
         self.note_capture(var);
-        self.refuse_dangling(var, span);
+        self.refuse_dangling(var, place);
     }
 
     fn note_capture(&mut self, var: Var) {
@@ -852,8 +852,9 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// Refuse a read of `holder` once a local it refers into moved or dropped.
-    fn refuse_dangling(&mut self, holder: Var, span: Span) {
+    /// Refuse a read of `holder` at `place` once a local it refers into there
+    /// moved or dropped.
+    fn refuse_dangling(&mut self, holder: Var, place: &Place<'_>) {
         // A binding the compiler minted hands on the value it holds, which was
         // judged where it formed.
         if is_compiler_minted(&self.local(holder).name) {
@@ -862,7 +863,9 @@ impl<'t, 's> Walker<'t, 's> {
         let Some(owners) = self.flow.holders.get(&holder) else {
             return;
         };
-        let gone = owners
+        let span = place.root_span;
+        let gone = self
+            .element_held(holder, place, owners)
             .iter()
             .find_map(|(owner, site)| self.site_gone(holder, owner, site));
         if let Some((owner, gone)) = gone {
@@ -1082,7 +1085,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             Root::Var(var) => *var,
         };
-        self.local_use(var, place.root_span);
+        self.local_use(var, place);
         let name = self.var_name(var);
         if place.through_reference {
             let type_name = self.type_name(moved.type_id);
@@ -1842,7 +1845,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
     /// `var` was bound to as it was built, and nothing has stored into since,
     /// holds only what that element referred into there.
-    fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
+    fn element_held(&self, var: Var, place: &Place<'_>, held: &Owners) -> Owners {
         let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
             let index: usize = place.fields.first()?.parse().ok()?;
             elements.get(index)
@@ -2060,7 +2063,7 @@ impl<'t, 's> Walker<'t, 's> {
         self.bind_pattern(pattern);
         // A tuple taken apart as it is built refers element by element.
         if let TirPattern::Tuple(elements, _) = pattern
-            && let TirExprKind::TupleLiteral { elements: values } = &value.kind
+            && let Some(values) = literal_fields(value)
             && values.len() == elements.len()
         {
             for (element, value) in elements.iter().zip(values) {
@@ -2280,7 +2283,7 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 self.bind_var(var);
                 if let Some(value) = value {
-                    if !is_mut && let TirExprKind::TupleLiteral { elements } = &value.kind {
+                    if !is_mut && let Some(elements) = literal_fields(value) {
                         let held = elements.iter().map(|element| self.owners_of(element));
                         self.shared.built_tuples.insert(var, held.collect());
                     }
@@ -2590,6 +2593,16 @@ fn forwarded_base(forwarded: &TirExpr) -> &TirExpr {
         unreachable!("a forwarded field is read off its base")
     };
     past_deref(base)
+}
+
+/// The elements of the tuple literal `value`, where each is one field of the
+/// tuple it builds. Until monomorphization a spread of a tuple holding a pack
+/// stands for several.
+fn literal_fields(value: &TirExpr) -> Option<&[TirExpr]> {
+    let TirExprKind::TupleLiteral { elements } = &value.kind else {
+        return None;
+    };
+    (!elements.iter().any(TirExpr::splices_pack)).then_some(elements.as_slice())
 }
 
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped

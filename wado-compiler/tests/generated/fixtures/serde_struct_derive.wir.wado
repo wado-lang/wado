@@ -860,13 +860,13 @@ type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = f
 
 type "functype//core:prelude/primitive.wado/char^core:prelude/traits.wado/Display::fmt$sroa[self.value]" = fn(char, ref null "core:prelude/format.wado//Formatter");  // TypeId(268)
 
-type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/Bag>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(269)
+type "functype//core:serde/core:serde/DeserializeError::within_item<i32>$sroa[key.value]" = fn(ref "core:serde//DeserializeError", i32) -> ref "core:serde//DeserializeError";  // TypeId(269)
 
-type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/User>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(270)
+type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/Bag>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(270)
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::slice$unchecked$sroa[self.value]" = fn(ref Array<u8>, i32, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(271)
 
-type "functype//core:serde/core:serde/DeserializeError::within_item<i32>$sroa[key.value]" = fn(ref "core:serde//DeserializeError", i32) -> ref "core:serde//DeserializeError";  // TypeId(272)
+type "functype//core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/User>$sroa[self.value,return]" = fn(ref "core:json//JsonDeserializer") -> [i32, ref null "core:prelude/option.wado//Option<i32>", ref null "core:serde//DeserializeError"];  // TypeId(272)
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(273)
 
@@ -7245,6 +7245,10 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Display::fmt$sroa[
     }
 }
 
+fn "core:serde/core:serde/DeserializeError::within_item<i32>$sroa[key.value]"(self, key) {
+    return "core:serde/core:serde/DeserializeError::within"(self, "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "core:serde//$tmpl$ebaa20f4a908b504" { h0: key, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 } }));
+}
+
 fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/Bag>$sroa[self.value,return]"(self) {
     let b_2: i32;
     let $av_52: i32;
@@ -7349,6 +7353,41 @@ fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_fiel
     return 0, struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: b_2 }, ref.null none;
 }
 
+fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::slice$unchecked$sroa[self.value]"($mv$self$repr, $mv$self$used, start, end) {
+    let $v_9_10: bool;
+    if @unlikely((((0 <= start) & (start <= end)) & (end <= $mv$self$used)) == 0) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start, end, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1797"), used: 29 });
+        unreachable;
+    }
+    if @unlikely((if local.tee $v_9_10($inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: block -> bool {
+        if (start == 0) | (start == $mv$self$used) {
+            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: 1;
+        }
+        if $mv$self$used <u start {
+            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: 0;
+        }
+        break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: (builtin::array_get_value<u8>($mv$self$repr, start) & 192) != 128;
+    }) -> i32 {
+        $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: block -> bool {
+            if (end == 0) | (end == $mv$self$used) {
+                break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: 1;
+            }
+            if $mv$self$used <u end {
+                break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: 0;
+            }
+            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: (builtin::array_get_value<u8>($mv$self$repr, end) & 192) != 128;
+        };
+    } else {
+        0;
+    }) == 0) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_9_10, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: 0, end: $mv$self$used }, end, start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1797"), used: 29 });
+        unreachable;
+    }
+    return struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: start, end: end };
+}
+
 fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_field<serde_struct_derive.wado/User>$sroa[self.value,return]"(self) {
     let b_2: i32;
     let $av_52: i32;
@@ -7451,45 +7490,6 @@ fn "core:json/core:json/JsonStructAccess^core:serde/DeserializeStruct::next_fiel
         unreachable;
     });
     return 0, struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: b_2 }, ref.null none;
-}
-
-fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::slice$unchecked$sroa[self.value]"($mv$self$repr, $mv$self$used, start, end) {
-    let $v_9_10: bool;
-    if @unlikely((((0 <= start) & (start <= end)) & (end <= $mv$self$used)) == 0) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(start, end, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1797"), used: 29 });
-        unreachable;
-    }
-    if @unlikely((if local.tee $v_9_10($inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: block -> bool {
-        if (start == 0) | (start == $mv$self$used) {
-            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: 1;
-        }
-        if $mv$self$used <u start {
-            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: 0;
-        }
-        break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_5: (builtin::array_get_value<u8>($mv$self$repr, start) & 192) != 128;
-    }) -> i32 {
-        $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: block -> bool {
-            if (end == 0) | (end == $mv$self$used) {
-                break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: 1;
-            }
-            if $mv$self$used <u end {
-                break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: 0;
-            }
-            break $inline_core_prelude_string_wado_StrSlice__is_char_boundary_0: (builtin::array_get_value<u8>($mv$self$repr, end) & 192) != 128;
-        };
-    } else {
-        0;
-    }) == 0) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_9_10, struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: 0, end: $mv$self$used }, end, start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1797"), used: 29 });
-        unreachable;
-    }
-    return struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: start, end: end };
-}
-
-fn "core:serde/core:serde/DeserializeError::within_item<i32>$sroa[key.value]"(self, key) {
-    return "core:serde/core:serde/DeserializeError::within"(self, "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "core:serde//$tmpl$ebaa20f4a908b504" { h0: key, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 } }));
 }
 
 fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {

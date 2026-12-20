@@ -367,6 +367,29 @@ theorem i32_beq (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
       rw [Int32.toInt_ofNat_of_lt ha, Int32.toInt_ofNat_of_lt hb] at this; omega
     simp [h, this]
 
+theorem i32_shl (n k : Nat) (hk : k < 32) :
+    Int32.ofNat n <<< Int32.ofNat k = Int32.ofNat (n * 2 ^ k) := by
+  apply Int32.toBitVec_inj.mp
+  have hs : (Int32.ofNat k).toBitVec.smod 32 = BitVec.ofNat 32 k := by
+    revert k; decide
+  rw [Int32.toBitVec_shiftLeft, hs,
+    show (Int32.ofNat n).toBitVec = BitVec.ofNat 32 n from rfl,
+    show (Int32.ofNat (n * 2 ^ k)).toBitVec = BitVec.ofNat 32 (n * 2 ^ k) from rfl]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.shiftLeft_eq', BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+    Nat.shiftLeft_eq, Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), Nat.mod_mul_mod, BitVec.toNat_ofNat]
+
+theorem i32_or_add (a b j : Nat) (ha : a < 2 ^ j) :
+    Int32.ofNat a ||| Int32.ofNat (b * 2 ^ j) = Int32.ofNat (a + b * 2 ^ j) := by
+  apply Int32.toBitVec_inj.mp
+  rw [Int32.toBitVec_or,
+    show (Int32.ofNat a).toBitVec = BitVec.ofNat 32 a from rfl,
+    show (Int32.ofNat (b * 2 ^ j)).toBitVec = BitVec.ofNat 32 (b * 2 ^ j) from rfl,
+    show (Int32.ofNat (a + b * 2 ^ j)).toBitVec = BitVec.ofNat 32 (a + b * 2 ^ j) from rfl,
+    ← BitVec.ofNat_or]
+  · congr 1
+    rw [Nat.mul_comm, Nat.add_comm, Nat.two_pow_add_eq_or_of_lt ha, Nat.or_comm]
+
 theorem i32_shr (n k : Nat) (h : n < 2 ^ 31) (hk : k < 32) :
     Int32.ofNat n >>> Int32.ofNat k = Int32.ofNat (n / 2 ^ k) := by
   apply Int32.toBitVec_inj.mp
@@ -608,6 +631,28 @@ theorem cast_u8_u32 (x : UInt8) : (Wado.cast x : UInt32) = x.toUInt32 := by
   simp
   omega
 
+/-- Four bytes, most significant first. -/
+theorem be32 (a b c d : UInt8) :
+    ((Wado.cast a : UInt32) <<< 24 ||| (Wado.cast b : UInt32) <<< 16 ||| (Wado.cast c : UInt32) <<< 8 |||
+      (Wado.cast d : UInt32)) = UInt32.ofNat (((a.toNat * 256 + b.toNat) * 256 + c.toNat) * 256 + d.toNat) := by
+  have ha := UInt8.toNat_lt a
+  have hb := UInt8.toNat_lt b
+  have hc := UInt8.toNat_lt c
+  have hd := UInt8.toNat_lt d
+  apply UInt32.toNat_inj.mp
+  simp only [cast_u8_u32, UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt8.toNat_toUInt32, UInt32.toNat_ofNat',
+    show UInt32.toNat 24 % 32 = 24 from rfl, show UInt32.toNat 16 % 32 = 16 from rfl,
+    show UInt32.toNat 8 % 32 = 8 from rfl, Nat.shiftLeft_eq]
+  rw [Nat.mod_eq_of_lt (show a.toNat * 2 ^ 24 < 2 ^ 32 by omega),
+    Nat.mod_eq_of_lt (show b.toNat * 2 ^ 16 < 2 ^ 32 by omega), Nat.mod_eq_of_lt (show c.toNat * 2 ^ 8 < 2 ^ 32 by omega),
+    Nat.mul_comm a.toNat, ← Nat.two_pow_add_eq_or_of_lt (show b.toNat * 2 ^ 16 < 2 ^ 24 by omega),
+    show 2 ^ 24 * a.toNat + b.toNat * 2 ^ 16 = 2 ^ 16 * (a.toNat * 2 ^ 8 + b.toNat) by omega,
+    ← Nat.two_pow_add_eq_or_of_lt (show c.toNat * 2 ^ 8 < 2 ^ 16 by omega),
+    show 2 ^ 16 * (a.toNat * 2 ^ 8 + b.toNat) + c.toNat * 2 ^ 8
+      = 2 ^ 8 * ((a.toNat * 2 ^ 8 + b.toNat) * 2 ^ 8 + c.toNat) by omega,
+    ← Nat.two_pow_add_eq_or_of_lt hd]
+  omega
+
 theorem cast_i32_u64 (n : Nat) (h : n < 2 ^ 31) :
     (Wado.cast (Int32.ofNat n) : UInt64) = UInt64.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, UInt64.ofInt]
@@ -834,6 +879,21 @@ def Touched (a w : Nat) (mem mem' : Mem) : Prop :=
   mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
     mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
     ∀ j, ¬ (a ≤ j ∧ j < a + w) → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!
+
+theorem Touched.refl (a w : Nat) (m : Mem) : Touched a w m m :=
+  ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+
+theorem Touched.trans {a w : Nat} {m1 m2 m3 : Mem} (h1 : Touched a w m1 m2) (h2 : Touched a w m2 m3) :
+    Touched a w m1 m3 := by
+  obtain ⟨a1, a2, a3, a4, a5, aj⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, bj⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5,
+    fun j hj => ⟨(bj j hj).1.trans (aj j hj).1, (bj j hj).2.trans (aj j hj).2⟩⟩
+
+theorem Touched.widen {a w a' w' : Nat} {m1 m2 : Mem} (h : Touched a w m1 m2) (h1 : a' ≤ a)
+    (h2 : a + w ≤ a' + w') : Touched a' w' m1 m2 := by
+  obtain ⟨a1, a2, a3, a4, a5, aj⟩ := h
+  exact ⟨a1, a2, a3, a4, a5, fun j hj => aj j (by omega)⟩
 
 theorem Stored.touched {a w n : Nat} {mem mem' : Mem} (hs : Stored a w n mem mem') : Touched a w mem mem' := by
   obtain ⟨h1, h2, h3, h4, h5, hj⟩ := hs

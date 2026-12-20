@@ -558,17 +558,17 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
     sink.remarks
 }
 
-/// Report each call `unchecked` marks whose check the optimizer removed
-/// anyway: under `-f contract-checks` no report its contract copied survives,
-/// while the call's own code does, so the marker removes nothing a guard has
-/// not. `marked` holds the spans `lower::contract_checks` gave those reports.
-pub fn collect_needless_unchecked_remarks(
+/// Each call `unchecked` marks whose check the optimizer removed anyway, and
+/// its module: under `-f contract-checks` no report its contract copied
+/// survives, while the call's own code does. `marked` holds the spans
+/// `lower::contract_checks` gave those reports.
+pub fn needless_unchecked_calls(
     package: &NirPackage,
     entry: &EntryCode,
     marked: &IndexSet<Span>,
-) -> Vec<Remark> {
+) -> IndexMap<Span, ModuleSource> {
     if marked.is_empty() {
-        return Vec::new();
+        return IndexMap::default();
     }
     // Lowering spans what a call becomes as the statement around it as often
     // as the call itself, so a node starting on the call's line keeps the
@@ -610,11 +610,16 @@ pub fn collect_needless_unchecked_remarks(
             }
         });
     });
+    alive.retain(|span, _| !reported.contains(span));
+    alive
+}
+
+/// Report each call of `needless`, which [`needless_unchecked_calls`] found
+/// and a compile checking only such calls confirmed: the marker removes
+/// nothing a build without `-f contract-checks` would not.
+pub fn needless_unchecked_remarks(needless: IndexMap<Span, ModuleSource>) -> Vec<Remark> {
     let mut sink = RemarkSink::default();
-    for (span, module) in alive {
-        if reported.contains(&span) {
-            continue;
-        }
+    for (span, module) in needless {
         sink.push(Remark {
             message: "`unchecked` removes no check here: the optimizer removes this call's \
                       contract check without it"

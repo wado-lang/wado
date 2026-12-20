@@ -1,8 +1,9 @@
 import TranslatedDeflateLowered
 import TranslatedZlibWrap
+import TranslatedAdler32
 
-open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedInflateZlib
-  TranslatedGzip TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
+open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedLinear
+  TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
 
 /-!
 # `zlib_compress` and `gzip_compress` write a stream the spec's `decodeAt` reads back whole

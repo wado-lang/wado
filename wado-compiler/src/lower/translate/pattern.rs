@@ -5,7 +5,7 @@ use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::funcset::FuncKeySet;
 use crate::lower::plan::value_copy::place;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName, LocalMethodName, minted_name};
+use crate::name::{LocalMethodName, minted_name};
 use crate::synthesis::common::bool_lit;
 use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
@@ -76,20 +76,17 @@ pub struct Lowering {
     returns_receiver_alias: FuncKeySet,
 }
 
-/// What a string-literal pattern's `Eq::eq` call is spelled from, resolved once
-/// from the compiler-item registry so stdlib renames carry.
+/// What a string-literal pattern's `String^Eq::eq` call is spelled from,
+/// resolved once from the compiler-item registry so stdlib renames carry. A
+/// pattern on any other type converts its literal in reify, which leaves it a
+/// constant pattern.
 struct TextEq {
-    trait_name: FqTraitName,
-    /// The one method `Eq` declares.
-    method_name: String,
-    string_name: FqTypeName,
+    /// The `Eq::eq` of `String`.
+    method_info: LocalMethodName,
     /// `String` and `&String`. Interned here because the per-function walk
     /// holds the type table immutably.
     string_type: TypeId,
     string_ref_type: TypeId,
-    /// The module defining each `Eq` method, by mangled name. An impl need not
-    /// live in the module declaring its receiver.
-    eq_modules: IndexMap<String, ModuleSource>,
 }
 
 impl TextEq {
@@ -104,31 +101,17 @@ impl TextEq {
             def: string_def,
             type_args: Vec::new(),
         });
-        let eq_trait = type_table
-            .compiler_item_def(CompilerItem::Eq)
-            .expect("the prelude always declares Eq");
-        let mut eq_modules: IndexMap<String, ModuleSource> = IndexMap::default();
-        for func in &flat.functions {
-            let func = func.borrow();
-            let implements_eq = func
-                .method_info
-                .as_ref()
-                .and_then(LocalMethodName::trait_decl)
-                == Some(eq_trait);
-            if implements_eq {
-                eq_modules.insert(func.name.clone(), func.module_source.clone());
-            }
-        }
         Self {
-            trait_name: type_table.compiler_trait_fq(CompilerItem::Eq),
-            method_name: type_table
-                .compiler_items()
-                .trait_method_name(CompilerItem::Eq)
-                .to_string(),
-            string_name: type_table.compiler_struct_fq_name(CompilerItem::String),
+            method_info: LocalMethodName::new(
+                type_table.compiler_struct_fq_name(CompilerItem::String),
+                Some(type_table.compiler_trait_fq(CompilerItem::Eq)),
+                type_table
+                    .compiler_items()
+                    .trait_method_name(CompilerItem::Eq)
+                    .to_string(),
+            ),
             string_type,
             string_ref_type: type_table.make_ref(string_type),
-            eq_modules,
         }
     }
 }
@@ -765,11 +748,21 @@ impl<'a> PatternLowerer<'a> {
     ) {
         match sub {
             TirPattern::Literal(lit) => {
+<<<<<<< HEAD
                 let lit = lit.clone();
                 let (binding, cond) =
                     self.bound_test("lit", elem_type, span, type_table, |this, value| {
                         this.literal_eq_condition(value, &lit, type_table, span)
                     });
+||||||| a2a7aec431c
+                let temp_index = self.alloc_local(elem_type);
+
+                let cond = self.literal_eq_condition(temp_index, elem_type, lit, type_table, span);
+=======
+                let temp_index = self.alloc_local(elem_type);
+
+                let cond = self.literal_eq_condition(temp_index, elem_type, lit, span);
+>>>>>>> origin/main
                 conditions.push(cond);
                 *sub = binding;
             }
@@ -956,7 +949,170 @@ impl<'a> PatternLowerer<'a> {
                     type_table,
                     &mut stmts,
                 );
+<<<<<<< HEAD
                 bool_block(stmts, continuation, span)
+||||||| a2a7aec431c
+                stmts.push(TirStmt::new(TirStmtKind::Expr(continuation), span));
+                let block = TirBlock::new(stmts, span);
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+            }
+            TirPattern::Literal(lit) => {
+                let temp_index = self.alloc_local(pattern_type);
+                let temp_name = minted_name("lit", temp_index);
+                let let_stmt = TirStmt::new(
+                    TirStmtKind::Let {
+                        name: temp_name,
+                        local_index: temp_index,
+                        is_mut: false,
+                        type_id: pattern_type,
+                        value: Some(value),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                );
+                let eq_cond =
+                    self.literal_eq_condition(temp_index, pattern_type, lit, type_table, span);
+                let and_expr = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::And,
+                        left: Box::new(eq_cond),
+                        right: Box::new(continuation),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let block = TirBlock::new(
+                    vec![let_stmt, TirStmt::new(TirStmtKind::Expr(and_expr), span)],
+                    span,
+                );
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+            }
+            TirPattern::ConstantValue { expr: const_expr } => {
+                let temp_index = self.alloc_local(pattern_type);
+                let temp_name = minted_name("const", temp_index);
+                let let_stmt = TirStmt::new(
+                    TirStmtKind::Let {
+                        name: temp_name.clone(),
+                        local_index: temp_index,
+                        is_mut: false,
+                        type_id: pattern_type,
+                        value: Some(value),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                );
+                let local_expr = TirExpr::new(
+                    TirExprKind::Local {
+                        index: temp_index,
+                        name: temp_name,
+                    },
+                    pattern_type,
+                    span,
+                );
+                let eq_cond = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::Eq,
+                        left: Box::new(local_expr),
+                        right: const_expr.clone(),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let and_expr = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::And,
+                        left: Box::new(eq_cond),
+                        right: Box::new(continuation),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let block = TirBlock::new(
+                    vec![let_stmt, TirStmt::new(TirStmtKind::Expr(and_expr), span)],
+                    span,
+                );
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+=======
+                stmts.push(TirStmt::new(TirStmtKind::Expr(continuation), span));
+                let block = TirBlock::new(stmts, span);
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+            }
+            TirPattern::Literal(lit) => {
+                let temp_index = self.alloc_local(pattern_type);
+                let temp_name = minted_name("lit", temp_index);
+                let let_stmt = TirStmt::new(
+                    TirStmtKind::Let {
+                        name: temp_name,
+                        local_index: temp_index,
+                        is_mut: false,
+                        type_id: pattern_type,
+                        value: Some(value),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                );
+                let eq_cond = self.literal_eq_condition(temp_index, pattern_type, lit, span);
+                let and_expr = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::And,
+                        left: Box::new(eq_cond),
+                        right: Box::new(continuation),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let block = TirBlock::new(
+                    vec![let_stmt, TirStmt::new(TirStmtKind::Expr(and_expr), span)],
+                    span,
+                );
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+            }
+            TirPattern::ConstantValue { expr: const_expr } => {
+                let temp_index = self.alloc_local(pattern_type);
+                let temp_name = minted_name("const", temp_index);
+                let let_stmt = TirStmt::new(
+                    TirStmtKind::Let {
+                        name: temp_name.clone(),
+                        local_index: temp_index,
+                        is_mut: false,
+                        type_id: pattern_type,
+                        value: Some(value),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                );
+                let local_expr = TirExpr::new(
+                    TirExprKind::Local {
+                        index: temp_index,
+                        name: temp_name,
+                    },
+                    pattern_type,
+                    span,
+                );
+                let eq_cond = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::Eq,
+                        left: Box::new(local_expr),
+                        right: const_expr.clone(),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let and_expr = TirExpr::new(
+                    TirExprKind::Binary {
+                        op: TirBinaryOp::And,
+                        left: Box::new(eq_cond),
+                        right: Box::new(continuation),
+                    },
+                    TypeTable::BOOL,
+                    span,
+                );
+                let block = TirBlock::new(
+                    vec![let_stmt, TirStmt::new(TirStmtKind::Expr(and_expr), span)],
+                    span,
+                );
+                TirExpr::new(TirExprKind::Block(block), TypeTable::BOOL, span)
+>>>>>>> origin/main
             }
             TirPattern::Literal(lit) => self.test_held(
                 "lit",
@@ -1182,7 +1338,6 @@ impl<'a> PatternLowerer<'a> {
         &self,
         local_expr: TirExpr,
         lit: &TirLiteralPattern,
-        type_table: &TypeTable,
         span: Span,
     ) -> TirExpr {
         let local_type = local_expr.type_id;
@@ -1217,12 +1372,13 @@ impl<'a> PatternLowerer<'a> {
         };
 
         if matches!(lit, TirLiteralPattern::String(_)) {
-            return self.text_eq_call(local_expr, literal_expr, type_table, span);
+            return self.text_eq_call(local_expr, literal_expr, span);
         }
 
         bool_op(TirBinaryOp::Eq, local_expr, literal_expr, span)
     }
 
+<<<<<<< HEAD
     /// Build the `Eq::eq(&self, &other)` call a string-literal pattern tests
     /// with, against the scrutinee's own `Eq<String>` impl.
     fn text_eq_call(
@@ -1245,27 +1401,42 @@ impl<'a> PatternLowerer<'a> {
                 .clone()
                 .with_args(vec![self.text_eq.string_name.clone()])
         };
+||||||| a2a7aec431c
+    /// Build the `Eq::eq(&self, &other)` call a string-literal pattern tests
+    /// with, against the scrutinee's own `Eq<String>` impl.
+    fn text_eq_call(
+        &self,
+        receiver: TirExpr,
+        other: TirExpr,
+        type_table: &TypeTable,
+        span: Span,
+    ) -> TirExpr {
+        // A newtype's `Eq` is the base's, so the call names the base.
+        let scrutinee = type_table.representation_head(type_table.peel_refs(receiver.type_id));
+        let receiver_name = type_table.fq_base_type_name(scrutinee);
+        // `String` writes no argument, its `Rhs` being the restated `Self`.
+        let trait_name = if receiver_name == self.text_eq.string_name {
+            self.text_eq.trait_name.clone()
+        } else {
+            self.text_eq
+                .trait_name
+                .clone()
+                .with_args(vec![self.text_eq.string_name.clone()])
+        };
+=======
+    /// Build the `String^Eq::eq(&self, &other)` call a string-literal pattern
+    /// on a `String` tests with.
+    fn text_eq_call(&self, receiver: TirExpr, other: TirExpr, span: Span) -> TirExpr {
+        let method_info = self.text_eq.method_info.clone();
+>>>>>>> origin/main
         // `translate` adjusts the receiver for the method's self-kind; only the
         // argument is spelled out here.
-        let method_info = LocalMethodName::new(
-            receiver_name,
-            Some(trait_name),
-            self.text_eq.method_name.clone(),
-        );
-        let mangled_name = method_info.to_mangled_name();
-        let module_source = self
-            .text_eq
-            .eq_modules
-            .get(&mangled_name)
-            .cloned()
-            .or_else(|| type_table.nominal_head(scrutinee).map(|(_, module)| module))
-            .unwrap_or_else(ModuleSource::string);
         TirExpr::new(
             TirExprKind::method_call(
                 receiver,
                 FunctionRef {
-                    module_source,
-                    name: mangled_name,
+                    module_source: ModuleSource::string(),
+                    name: method_info.to_mangled_name(),
                     template: None,
                     monomorph_info: None,
                     method_info: Some(method_info),
@@ -1843,6 +2014,13 @@ impl<'a> PatternLowerer<'a> {
                         let (binding, cond) = self.bound_test(
                             "lit",
                             scrutinee_type_id,
+<<<<<<< HEAD
+||||||| a2a7aec431c
+                            &lit,
+                            type_table,
+=======
+                            &lit,
+>>>>>>> origin/main
                             span,
                             type_table,
                             |this, value| this.literal_eq_condition(value, &lit, type_table, span),

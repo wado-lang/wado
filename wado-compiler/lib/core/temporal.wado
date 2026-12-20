@@ -2911,7 +2911,7 @@ fn imf_month_name(month: i64) -> String {
 fn is_weekday_name(name: &StrSlice, long: bool) -> bool {
     for let mut day: i64 = 1; day <= 7; day += 1 {
         let candidate = if long { imf_long_weekday_name(day) } else { imf_weekday_name(day) };
-        if name == candidate {
+        if *name == candidate.as_str_slice() {
             return true;
         }
     }
@@ -3009,7 +3009,7 @@ fn read_month_name(text: &StrSlice, i: i32) -> Result<i64, DeserializeError> {
     if i + 3 <= text.len() {
         let name = text.slice(i, i + 3);
         for let mut month: i64 = 1; month <= 12; month += 1 {
-            if name == imf_month_name(month) {
+            if name == imf_month_name(month).as_str_slice() {
                 return Result::Ok(month);
             }
         }

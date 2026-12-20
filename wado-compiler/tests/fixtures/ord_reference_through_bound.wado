@@ -1,0 +1,16 @@
+// A reference satisfies `Ord` where its referent does, so a body bounded by it
+// orders references by what they point to.
+
+fn smallest<O: Ord>(a: O, b: O) -> O {
+    if let _::Less = a.cmp(&b) {
+        return a;
+    }
+    return b;
+}
+
+test {
+    let s: String = "b";
+    let t: String = "a";
+    assert *smallest(&s, &t) == "a";
+    assert *smallest(&t, &s) == "a";
+}

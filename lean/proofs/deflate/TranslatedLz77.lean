@@ -1,12 +1,11 @@
 import TranslatedTokens
-import TranslatedInflateNew
 
 /-!
 # `deflate_lowered`'s LZ77 tokens explain the input, from a heap holding it
 -/
 
-open Wado Translated TranslatedStep TranslatedMatcher TranslatedTokens TranslatedAllocator TranslatedInflateNew
-  TranslatedInflateZlib TranslatedInflateCopy Zlib.Lz77
+open Wado Translated TranslatedStep TranslatedMatcher TranslatedTokens TranslatedAllocator TranslatedLinear
+  TranslatedInflateCopy Zlib.Lz77
 
 namespace TranslatedLz77
 
@@ -33,7 +32,7 @@ theorem repeats_words {Q V : Nat} {mem : Mem} (h : Repeats Q 131072 V mem) (hsz 
 theorem holds_keeps {P S p : Nat} {data : ByteArray} {mem mem' : Mem} (h : Holds P data 0 S mem)
     (hk : KeepsOthers mem mem' p) (hb : (P, S) ∈ mem.blocks) (hp : P ≠ p) (hsz : mem.bytes.size ≤ mem'.bytes.size) :
     Holds P data 0 S mem' :=
-  TranslatedInflateBlocks.Holds.kept h (by have := h.1; omega) (Nat.le_refl P) (Nat.le_refl _) (Or.inl hb)
+  Holds.kept h (by have := h.1; omega) (Nat.le_refl P) (Nat.le_refl _) (Or.inl hb)
     fun hb' => hk P S hb' hp
 
 theorem words_keeps {Q V p : Nat} {mem mem' : Mem} (h : Words Q (slots V) mem) (hk : KeepsOthers mem mem' p)
@@ -113,7 +112,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   by_cases h2 : strategy = 2
   · subst h2
     obtain ⟨l, hex, hy⟩ := literal_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL
-    obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := TranslatedInflateZlib.drop_ok mem F P data.size h (Or.inl hb)
+    obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
     simp only [«core:zlib/lz77_tokens», show ((2 : Int32) == 2) = true from rfl, ↓reduceIte]
     rw [bind_ok _ _ _ _ _ _ (hy mem hd)]
@@ -123,7 +122,7 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   by_cases h3 : strategy = 3
   · subst h3
     obtain ⟨l, hex, hy⟩ := rle_tokens_ok (linAt P data.size) P data L F rfl rfl (by omega) (by omega) hFL (by omega)
-    obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := TranslatedInflateZlib.drop_ok mem F P data.size h (Or.inl hb)
+    obtain ⟨m1, bs1, bins1, hdrop, h1, -⟩ := drop_ok mem F P data.size h (Or.inl hb)
     refine ⟨l, m1, ?_, hex, bs1, bins1, fr, h1, by omega⟩
     simp only [«core:zlib/lz77_tokens», show ((3 : Int32) == 2) = false from rfl,
       show ((3 : Int32) == 3) = true from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -144,10 +143,10 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         { ptr := Int32.ofNat Qp, bytes := Int32.ofNat (32768 * 4) } m4 F = .ok ((), m5) := by
     intro m2 hm2
     obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr⟩, -⟩ := hm2
-    obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := TranslatedInflateZlib.drop_ok m2 F P data.size hh2 (Or.inl iP)
-    obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := TranslatedInflateZlib.drop_ok m3 F Qh (32768 * 4) hh3
+    obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
+    obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := drop_ok m3 F Qh (32768 * 4) hh3
       (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
-    obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := TranslatedInflateZlib.drop_ok m4 F Qp (32768 * 4) hh4
+    obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := drop_ok m4 F Qp (32768 * 4) hh4
       (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
     exact ⟨m3, m4, m5, bs5, bins5, fr2, hh5, ifr, e3, e4, e5⟩
   have hpick : ∀ b : Bool, ∃ r m2, (if b then «core:zlib/lazy_tokens» m config else «core:zlib/fast_tokens» m config)

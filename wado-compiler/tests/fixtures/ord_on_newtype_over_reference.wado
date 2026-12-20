@@ -1,0 +1,13 @@
+// A reference is `Ord` where its referent is, so a newtype over one inherits
+// the order, comparing what the references point to.
+
+type R = &i32;
+
+test {
+    let a = builtin::black_box(1);
+    let b = builtin::black_box(2);
+    let ra = &a as R;
+    let rb = &b as R;
+    assert ra < rb;
+    assert !(rb <= ra);
+}

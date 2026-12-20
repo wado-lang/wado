@@ -4986,7 +4986,7 @@ pub(super) fn trait_call_on_type(
             };
             let template = trait_call_template(trait_env, &info, named, &impl_module, tt);
             // A written block is the one answering these trait arguments, where
-            // the receiver alone can reach several (`Eq for &T`, `Eq<String> for &T`).
+            // the receiver alone can reach several (`Add for Tag`, `Add<String> for Tag`).
             let impl_module = match &template {
                 Some(template) if template.def().is_some() => template.home(&trait_env.defs),
                 _ => impl_module,

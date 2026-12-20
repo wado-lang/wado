@@ -9,7 +9,7 @@ length.
 -/
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun
-open Zlib.Canonical (lft lft_le)
+open Zlib.Canonical (lft lft_le lft_eq_sub)
 
 namespace TranslatedInflateTablePre
 
@@ -256,14 +256,9 @@ theorem min_loop_yields (c : Nat → Nat) (mx J F : Nat) (H : Mem → Prop) (bod
 /-- Where the counts are those of the sorted lengths `l`, all nonzero, `lft`
 is what the codes up to each length leave of its slots. -/
 theorem lft_kraft (l : Nat → Nat) (m : Nat) (c : Nat → Nat) (h1 : ∀ i, i < m → 1 ≤ l i)
-    (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) : ∀ D, lft c D = 2 ^ D - (kraft l m 0 D : Int)
-  | 0 => by
-    have := kraft_zero l m 0 m 0 (by omega) (fun j _ hj => by have := h1 j hj; omega)
-    simp [lft, this]
-  | D + 1 => by
-    rw [lft, lft_kraft l m c h1 hc D, kraft_step l m D m 0 (by omega), hc (D + 1) (by omega)]
-    push_cast [Nat.pow_succ]
-    omega
+    (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) : ∀ D, lft c D = 2 ^ D - (kraft l m 0 D : Int) :=
+  lft_eq_sub c (kraft l m 0) (kraft_zero l m 0 m 0 (by omega) (fun j _ hj => by have := h1 j hj; omega))
+    (fun D => by rw [kraft_step l m D m 0 (by omega), hc (D + 1) (by omega)])
 
 /-- Lengths the Kraft check accepts give each code room at its length. -/
 theorem fits_of_kraft {l : Nat → Nat} {m : Nat} (hm : Mono l m) (c : Nat → Nat) (h1 : ∀ i, i < m → 1 ≤ l i)

@@ -5,7 +5,7 @@ import Zlib.BlockWrite
 # `deflate_lowered`'s LZ77 tokens, as `wado lean` translates them, explain the input
 -/
 
-open Wado Translated TranslatedStep TranslatedMatcher Zlib.Lz77
+open Wado Translated TranslatedStep TranslatedMatcher TranslatedLinear Zlib.Lz77
 
 namespace TranslatedTokens
 
@@ -146,7 +146,7 @@ theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : Byte
       (Holds P data 0 data.size) := by
   simp only [«core:linear/core:linear/LinearArray<u8>::at», «core:linear/core:linear/LinearArray<u8>::len», hlen]
   wado_step
-  exact TranslatedInflateBits.input_at_yields data lowered P k F hp hk
+  exact input_at_yields data lowered P k F hp hk
 
 theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (n F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
@@ -370,7 +370,7 @@ theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : 
   simp only [«core:zlib/core:zlib/Matcher::insert», «core:zlib/WINDOW»]
   wado_step
   rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low pos 15 (by omega)]
-  refine Runs.bind ((TranslatedInflateDecode.at_yields m.head Qh h v F fh hph hv).runs
+  refine Runs.bind ((at_yields m.head Qh h v F fh hph hv).runs
     fun x hx => by subst hx; exact ht.2.1) ?_
   refine Runs.bind (set_runs m.prev Qp (pos % 2 ^ 15) _ F _ hpp (by omega)
     fun x hx => by subst hx; omega) ?_
@@ -403,7 +403,7 @@ theorem byte_yields (m : Matcher) (P : Nat) (data : ByteArray) (k F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hk : k < data.size) :
     Yields F («core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
   simp only [«core:zlib/core:zlib/Matcher::byte»]
-  exact TranslatedInflateBits.input_at_yields data m.bytes P k F hp hk
+  exact input_at_yields data m.bytes P k F hp hk
 
 /-- `insert_run`'s limit where fewer than 3 bytes remain: no index from 1 is below it. -/
 theorem limit_short (run L pos : Nat) (hr : run < 2 ^ 31) (hL : L < 2 ^ 31) (hp : pos ≤ L) (h : L < pos + 2) :

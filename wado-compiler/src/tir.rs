@@ -1233,6 +1233,15 @@ impl TirExpr {
         self.marks.set(marks);
     }
 
+    /// Whether `self`, an element of a tuple literal, splices in the fields of
+    /// a tuple holding a pack, which monomorphization expands.
+    pub fn splices_pack(&self) -> bool {
+        matches!(
+            self.kind,
+            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
+        )
+    }
+
     /// The place `self` moves out of, or `self` where it moves nothing.
     pub fn unmoved(&self) -> &Self {
         match &self.kind {

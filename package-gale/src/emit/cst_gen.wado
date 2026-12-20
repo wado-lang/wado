@@ -134,7 +134,7 @@ internal fn gen_string_tree_helper(w: &mut CodeWriter, tokens: &LexerTokenTable)
         .add_param({ name: "rule", type: "S" })
         .set_return_type("String")
         .emit(w, |w| {
-            w.line("let Some(kind) = RULE_NAMES.position(|name| rule == name) else { return \"\"; };");
+            w.line("let Some(kind) = RULE_NAMES.position(|name| rule.eq_str(name)) else { return \"\"; };");
             w.line("let sub = result.cst.find_child(0, kind as NodeKind);");
             w.line("if sub < 0 { return \"\"; }");
             w.line("return result.cst.to_string_tree(sub, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);");

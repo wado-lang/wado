@@ -44,6 +44,14 @@ onnxruntime oracles.
 Each semantics is written once per backend: `Cpu`, `WebGpuBackend`, and
 `PjrtBackend`. `Cpu` is the reference the others are held to.
 
+## NaN
+
+As a rule, write no code to make a NaN compute the same on every backend or as
+onnxruntime computes it. Such code slows every run for a path a model in
+production does not take. No NaN behaviour satisfies everyone either: Wado's
+own operators depart from IEEE 754 on purpose. Where a specification does not
+say what a NaN computes, no case feeds one.
+
 ## Testing a change
 
 Generated code reaches every backend, so a change can break code it never

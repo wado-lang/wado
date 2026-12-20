@@ -45,29 +45,6 @@ theorem set_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
 
 /-! ## Entries -/
 
-theorem i32_shl (n k : Nat) (hk : k < 32) :
-    Int32.ofNat n <<< Int32.ofNat k = Int32.ofNat (n * 2 ^ k) := by
-  apply Int32.toBitVec_inj.mp
-  have hs : (Int32.ofNat k).toBitVec.smod 32 = BitVec.ofNat 32 k := by
-    revert k; decide
-  rw [Int32.toBitVec_shiftLeft, hs,
-    show (Int32.ofNat n).toBitVec = BitVec.ofNat 32 n from rfl,
-    show (Int32.ofNat (n * 2 ^ k)).toBitVec = BitVec.ofNat 32 (n * 2 ^ k) from rfl]
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.shiftLeft_eq', BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
-    Nat.shiftLeft_eq, Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), Nat.mod_mul_mod, BitVec.toNat_ofNat]
-
-theorem i32_or_add (a b j : Nat) (ha : a < 2 ^ j) :
-    Int32.ofNat a ||| Int32.ofNat (b * 2 ^ j) = Int32.ofNat (a + b * 2 ^ j) := by
-  apply Int32.toBitVec_inj.mp
-  rw [Int32.toBitVec_or,
-    show (Int32.ofNat a).toBitVec = BitVec.ofNat 32 a from rfl,
-    show (Int32.ofNat (b * 2 ^ j)).toBitVec = BitVec.ofNat 32 (b * 2 ^ j) from rfl,
-    show (Int32.ofNat (a + b * 2 ^ j)).toBitVec = BitVec.ofNat 32 (a + b * 2 ^ j) from rfl,
-    ← BitVec.ofNat_or]
-  · congr 1
-    rw [Nat.mul_comm, Nat.add_comm, Nat.two_pow_add_eq_or_of_lt ha, Nat.or_comm]
-
 theorem code_pack_yields (op bits val F : Nat) (ho : op < 256) (hb : bits < 256) (hv : val < 32768)
     (H : Mem → Prop) :
     Yields F («core:zlib/code_pack» (Int32.ofNat op) (Int32.ofNat bits) (Int32.ofNat val))

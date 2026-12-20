@@ -245,7 +245,44 @@ pub fn elementwise<affine G: Graph>(
         appended(g, &mut all, &integers);
         appended(g, &mut all, &bools);
     }
+    // Folds by comparison and by product over `y`, which holds negatives, and
+    // over none of it, which leaves each fold's identity: for an i32, its least
+    // or greatest value.
+    let none: G::Tensor<f32, [A]> = g.slice(y, [0], [0], [1]);
+    let no_words: G::Tensor<i32, [A]> = g.slice(&words_y, [0], [0], [1]);
+    for let [op, init] of [
+        [Binary::Maximum, f32::NEG_INFINITY],
+        [Binary::Minimum, f32::INFINITY],
+        [Binary::Multiply, 1.0],
+    ] as List<[Binary, f32]> {
+        folded(g, &mut all, y, op, init);
+        folded(g, &mut all, &whole_y, op, init);
+        folded(g, &mut all, &words_y, op, init);
+        folded(g, &mut all, &none, op, init);
+        folded(g, &mut all, &no_words, op, init);
+    }
     return all;
+}
+
+/// `elementwise` recorded, over parameters of `elementwise_inputs`' extents.
+pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
+    let [x, y] = elementwise_inputs();
+    let rx = r.parameter::<f32, [A]>(x.extents);
+    let ry = r.parameter::<f32, [A]>(y.extents);
+    return r.finished([elementwise(r, &rx, &ry).id]);
+}
+
+/// `all` with `t` folded by `op` from `init` after its own.
+fn folded<affine G: Graph, E: Element>(
+    g: &mut G,
+    all: &mut G::Tensor<f32, [A]>,
+    t: &G::Tensor<E, [A]>,
+    op: Binary,
+    init: f32,
+) with _ {
+    let whole: G::Tensor<E, []> = g.reduce(t, op, init, [0]);
+    let one: G::Tensor<E, [A]> = g.reshape(&whole, [1]);
+    appended(g, all, &one);
 }
 
 /// `all` with `t`'s elements, as f32s, after its own.
