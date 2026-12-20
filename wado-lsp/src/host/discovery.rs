@@ -137,29 +137,29 @@ pub fn normalize_path(path: &Path) -> PathBuf {
     out
 }
 
-/// `target` spelled relative to the directory `base`: `..` for each level
-/// `target` sits above it, and `.` for `base` itself. Where `target` has a
-/// root `base` lacks (another drive, or `base` relative), no relative spelling
-/// exists, and `target` is spelled rooted. Both are host paths, read through
+/// `target` relative to the directory `base`: `..` for each level `target`
+/// sits above it, and `.` for `base` itself. Where `target` has a root `base`
+/// lacks (another drive, or `base` relative), no relative path exists, and
+/// `target` is returned rooted. Both are host paths, read through
 /// [`wado_path::of_host`].
 ///
-/// A relative `target` is spelled from the working directory alone, so `base`
+/// A relative `target` is read from the working directory alone, so `base`
 /// must be relative too and climb no higher than `target`: past that, the
-/// spelling would need the names of the directories it climbed out of.
+/// relative path would need the names of the directories it climbed out of.
 #[must_use]
 pub fn relative_path(base: &Path, target: &Path) -> String {
-    let spelled = |path: &Path| {
+    let folded = |path: &Path| {
         wado_path::of_host(path).unwrap_or_else(|reason| panic!("{}: {reason}", path.display()))
     };
-    let (base_spelling, target_spelling) = (spelled(base), spelled(target));
-    wado_path::relative(&base_spelling, &target_spelling).unwrap_or_else(|| {
+    let (base_path, target_path) = (folded(base), folded(target));
+    wado_path::relative(&base_path, &target_path).unwrap_or_else(|| {
         assert!(
-            wado_path::is_rooted(&target_spelling),
+            wado_path::is_rooted(&target_path),
             "a relative target needs a base no higher than itself: {} from {}",
             target.display(),
             base.display()
         );
-        target_spelling
+        target_path
     })
 }
 
@@ -1205,7 +1205,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_parent_dir_past_a_symlink_is_the_one_its_spelling_names() {
+    fn a_parent_dir_past_a_symlink_is_the_one_its_text_names() {
         let (_tmp, member_dir) = workspace_with_member("member");
         let member_toml = "[package]\nname = \"member\"\n";
         std::fs::write(member_dir.join(MANIFEST_FILENAME), member_toml).unwrap();
@@ -1276,7 +1276,7 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "a relative target needs a base no higher than itself")]
-    fn a_relative_target_below_its_base_has_no_spelling() {
+    fn a_relative_target_below_its_base_has_no_relative_path() {
         let _ = relative_path(Path::new("../pkg"), Path::new("src/a.wado"));
     }
 
@@ -1290,7 +1290,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn a_drive_is_one_root_however_it_is_spelled() {
+    fn a_drive_is_one_root_however_it_is_written() {
         for (base, target, expected) in [
             (r"D:\a\windrow", r"\\?\C:\Users\x.wado", "C:/Users/x.wado"),
             (r"\\?\c:\p", r"C:\p\a.wado", "a.wado"),

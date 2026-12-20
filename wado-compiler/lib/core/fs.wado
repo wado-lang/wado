@@ -516,7 +516,7 @@ impl Path {
 
     /// This path with the entry a listing names `name` below it. A listing
     /// holds neither `.` nor `..`, which `read-directory` omits, so the one
-    /// name the spelling cannot keep is one reading as a drive at the preopen,
+    /// name no `Path` holds is one reading as a drive at the preopen,
     /// such as `C:x`: `Io(NotPermitted)`.
     fn entry(&self, name: &String) -> Result<Path, FsError> {
         return Path::parse(&self.below(name));
@@ -660,7 +660,7 @@ impl<effect E, F: fn mut(&WalkEntry) -> bool with E> Iterator for Walk<F> {
                 return Option::Some(Result::Err(e));
             },
         };
-        // A walk yields every entry, so a name it cannot spell is its error.
+        // A walk yields every entry, so a name no `Path` holds is its error.
         let entry = match here.entry() {
             Ok(entry) => entry,
             Err(e) => {
@@ -683,7 +683,7 @@ struct Frontier<S> {
     failed: Option<FsError>,
 }
 
-/// One listed entry. Whether a name no `Path` spells is an error depends on
+/// One listed entry. Whether a name no `Path` holds is an error depends on
 /// whether the walk selects that entry, so `path` keeps the failure for the
 /// walk to decide.
 struct Listed<S> {

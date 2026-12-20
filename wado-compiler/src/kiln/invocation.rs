@@ -42,7 +42,7 @@ pub fn spec_key(spec: &str) -> &str {
 }
 
 /// A folded, NFC-normalized file path relative to the manifest root, or
-/// rooted where no relative spelling reaches it: a file in a module whose own
+/// rooted where no relative path reaches it: a file in a module whose own
 /// identity is rooted.
 ///
 /// Wrapped to keep cache-key hashing consistent regardless of where the path
@@ -51,8 +51,8 @@ pub fn spec_key(spec: &str) -> &str {
 pub struct InvocationPath(pub String);
 
 impl InvocationPath {
-    /// `raw` folded by its spelling ([`wado_path::fold`]), refused where the
-    /// spelling is. Full NFC normalization happens in [`crate::kiln::cache`] at
+    /// `raw` folded by its text ([`wado_path::fold`]), refused where the fold
+    /// refuses it. Full NFC normalization happens in [`crate::kiln::cache`] at
     /// cache-key time. A URL is kept as written: its `//` and its trailing `/`
     /// are the server's.
     pub fn parse(raw: &str) -> Result<Self, PathError> {
@@ -71,11 +71,11 @@ impl InvocationPath {
         Self::parse(raw).unwrap_or_else(|_| Self(raw.to_string()))
     }
 
-    /// [`Self::parse`] on a spelling the caller knows folds: one the compiler
+    /// [`Self::parse`] on a path the caller knows folds: one the compiler
     /// built, or one already read where a refusal is reported.
     #[must_use]
     pub fn normalize(raw: &str) -> Self {
-        Self::parse(raw).expect("the spelling was checked where it was read")
+        Self::parse(raw).expect("the path was checked where it was read")
     }
 
     #[must_use]
@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_folds_by_its_spelling() {
+    fn a_path_folds_by_its_text() {
         assert_eq!(InvocationPath::normalize("./foo/bar").as_str(), "foo/bar");
         assert_eq!(
             InvocationPath::normalize("C:/pkg/./g.wado").as_str(),

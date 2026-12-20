@@ -1,5 +1,5 @@
 //! Module paths and import resolution. A module path is a filesystem
-//! representation, not a URI: folded by its spelling ([`wado_path::fold`]),
+//! representation, not a URI: folded by its text ([`wado_path::fold`]),
 //! never percent-encoded, and project-root-relative.
 
 use crate::ast::UseDecl;
@@ -44,7 +44,7 @@ fn has_special_prefix(path: &str) -> bool {
 /// and returned verbatim.
 ///
 /// # Errors
-/// The spelling's refusal, for a path no host reads the same way.
+/// The fold's refusal, for a path no host reads the same way.
 pub fn normalize_module_path(path: &str) -> Result<String, PathError> {
     if has_special_prefix(path) {
         return Ok(path.to_string());
@@ -65,7 +65,7 @@ pub fn try_normalize_module_path(path: &str) -> Result<String, String> {
 /// authority, and a remote one resolves as a URL reference does.
 ///
 /// # Errors
-/// The spelling's refusal of the joined path.
+/// The fold's refusal of the joined path.
 pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, PathError> {
     if has_special_prefix(relative) {
         return Ok(relative.to_string());
@@ -119,9 +119,9 @@ fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, PathE
     Ok(relative_from(entry_dir, &anchored))
 }
 
-/// The folded `path`, spelled relative to `base` where a relative spelling
-/// reaches it, and as it is otherwise: under another root than `base`'s, or
-/// where `base` climbs out of the names they share.
+/// The folded `path`, relative to `base` where a relative path reaches it, and
+/// as it is otherwise: under another root than `base`'s, or where `base` climbs
+/// out of the names they share.
 #[must_use]
 pub fn relative_from(base: &str, path: &str) -> String {
     wado_path::relative(base, path).unwrap_or_else(|| path.to_string())
@@ -160,7 +160,7 @@ pub fn module_parent_dir(path: &str) -> &str {
 /// `from_path`, or from the entry module where `None`, anchored at `entry_dir`.
 ///
 /// # Errors
-/// The spelling's refusal of the path the import names.
+/// The fold's refusal of the path the import names.
 pub fn resolve_local_identity(
     entry_dir: &str,
     from_path: Option<&str>,
@@ -225,7 +225,7 @@ pub fn split_exported_file(specifier: &str) -> Option<(&str, &str)> {
 /// share.
 ///
 /// # Errors
-/// The spelling's refusal of the path the import names.
+/// The fold's refusal of the path the import names.
 pub fn resolve_import_with_invocations(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
@@ -243,7 +243,7 @@ pub fn resolve_import_with_invocations(
 }
 
 /// [`resolve_import_with_invocations`] for an import of a module loading
-/// accepted, where loading has already reported every refused spelling.
+/// accepted, where loading has already reported every refused path.
 pub fn resolve_loaded_import(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
@@ -252,13 +252,13 @@ pub fn resolve_loaded_import(
     invocations: &InvocationIndex,
 ) -> ModuleSource {
     resolve_import_with_invocations(interner, from_module, use_decl, entry_module, invocations)
-        .expect("loading reports an import whose spelling is refused")
+        .expect("loading reports an import whose path is refused")
 }
 
 /// The module `import_source` names from `from_module`.
 ///
 /// # Errors
-/// The spelling's refusal of the path the import names.
+/// The fold's refusal of the path the import names.
 pub fn resolve_import_with_entry(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn a_module_path_folds_by_its_spelling() {
+    fn a_module_path_folds_by_its_text() {
         let cases = [
             ("./geometry.wado", "geometry.wado"),
             ("./a/b/../c/./d.wado", "a/c/d.wado"),
@@ -471,7 +471,7 @@ mod tests {
                 "{import} from {base}"
             );
         }
-        // Where the joined path starts as a drive, the spelling is refused;
+        // Where the joined path starts as a drive, the fold refuses it;
         // inside a directory the same name is a file's.
         assert!(resolve_module_path("main.wado", "./C:x.wado").is_err());
         assert_eq!(

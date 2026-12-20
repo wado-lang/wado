@@ -247,15 +247,15 @@ async fn check_package(
     opts: &CheckOptions,
 ) -> Result<(), CliExit> {
     let root = &project.root;
-    // The spelling a member is matched by, so `src/../lib.wado` names
+    // The folded path a member is matched by, so `src/../lib.wado` names
     // `lib.wado`. A manifest entry outside the root is no member.
     let relative = |path: &Path| -> Result<Option<String>, CliExit> {
         let Ok(inside) = path.strip_prefix(root) else {
             return Ok(None);
         };
-        let spelled = wado_path::of_host(inside)
+        let folded = wado_path::of_host(inside)
             .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))?;
-        Ok(Some(spelled).filter(|rel| rel != ".." && !rel.starts_with("../")))
+        Ok(Some(folded).filter(|rel| rel != ".." && !rel.starts_with("../")))
     };
     // The members are the files `wado test` runs, and the entries, which a
     // `[test].exclude` may leave out of those.
@@ -264,7 +264,7 @@ async fn check_package(
     for file in &files {
         members.push(relative(file)?.expect("a package's members lie under its root"));
     }
-    // Each entry's first check, by the spelling its member is matched by: the
+    // Each entry's first check, by the folded path its member is matched by: the
     // name its check gave it, and what its generators recorded.
     let mut runs: IndexMap<String, (String, InvocationIndex)> = IndexMap::new();
     let mut given_worlds: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -312,9 +312,9 @@ async fn check_package(
         let dir = file.parent().expect("a package source names a file");
         let generators = (module.use_decls())
             .filter_map(|use_decl| use_decl.attributes.as_ref()?.generator_path());
-        // A path the spelling refuses is the compile's to report.
-        let spelled = |path| relative(&dir.join(path)).ok().flatten();
-        for generator in generators.filter_map(spelled) {
+        // A path the fold refuses is the compile's to report.
+        let member = |path| relative(&dir.join(path)).ok().flatten();
+        for generator in generators.filter_map(member) {
             give(&mut given_worlds, &generator, GENERATOR_WORLD_FQ);
         }
     }

@@ -1223,15 +1223,15 @@ impl Semantics {
 
     /// Resolve the module half of a symbol notation to a [`ModuleSource`],
     /// anchored at the entry module (relative paths from its directory;
-    /// `core:` / `wasi:` location-independent). `None` where the spelling is
-    /// refused.
+    /// `core:` / `wasi:` location-independent). `None` where the fold refuses
+    /// the path.
     #[must_use]
     pub fn resolve_notation_module(&self, module_spec: &str) -> Option<ModuleSource> {
         self.resolve_module_from(&self.entry_module_source, module_spec)
     }
 
     /// The module `module_spec` names when a `use` in `from` without a
-    /// generator imports it. `None` where the spelling is refused.
+    /// generator imports it. `None` where the fold refuses the path.
     #[must_use]
     pub fn resolve_module_from(
         &self,

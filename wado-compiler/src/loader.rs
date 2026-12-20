@@ -90,7 +90,7 @@ pub enum LoadError {
     ExcludedDevDependency { name: String, manifest: String },
     /// Invalid module path format (e.g., "foo.wado" without "./" prefix)
     InvalidModulePath { path: String },
-    /// A path whose spelling no host reads the same way, for `reason`.
+    /// A path no host reads the same way, for `reason`.
     RefusedPath { path: String, reason: PathError },
     /// A URL naming no file Wado fetches, for `reason`.
     InvalidRemoteUrl { url: String, reason: &'static str },
@@ -621,7 +621,7 @@ impl WasmAsset {
 
 /// The module `use_decl` imports from `from`, a Wasm asset where its `with`
 /// says so. `None` for a malformed asset path, which analysis reports, or for a
-/// path whose spelling is refused, which loading reported.
+/// path the fold refuses, which loading reported.
 pub fn resolve_use_decl_source(
     interner: &mut ModuleSourceInterner,
     from: &ModuleSource,
@@ -697,7 +697,7 @@ pub struct LoadResult {
 
 use crate::compiler_host::LogLevel;
 
-/// Build a `kiln:` URI from a rooted spelling, folding and percent-encoding it
+/// Build a `kiln:` URI from a rooted path, folding and percent-encoding it
 /// so the result is valid even for URI-unsafe paths (e.g. spaces);
 /// `strip_kiln_scheme` reverses it losslessly. The single producer — the CLI
 /// and LSP both call it, so their redirect URIs match.
@@ -712,11 +712,11 @@ pub fn path_to_kiln_uri(path: &str) -> String {
     };
     assert!(
         wado_path::is_rooted(path),
-        "a redirect names a rooted spelling: {path}"
+        "a redirect names a rooted path: {path}"
     );
     // Encode per segment so `/` stays a separator.
     let encoded = wado_path::fold(path)
-        .expect("a host path's spelling folds")
+        .expect("a host path folds")
         .split('/')
         .map(|segment| {
             let mut e = EString::<Path>::new();

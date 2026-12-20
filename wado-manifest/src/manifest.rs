@@ -442,7 +442,7 @@ pub enum ManifestError {
     GitDirectoryOutsideRepository { dep_name: String, directory: String },
     /// A git dependency's `directory` separates with `\`.
     GitDirectoryBackslash { dep_name: String, directory: String },
-    /// A path dependency's `path` is a spelling no host reads the same way.
+    /// A path dependency's `path` is one no host reads the same way.
     InvalidPath {
         dep_name: String,
         path: String,
@@ -1152,7 +1152,7 @@ mod tests {
     use std::assert_matches;
 
     #[test]
-    fn a_path_dependency_the_spelling_refuses_is_an_error() {
+    fn a_path_dependency_the_fold_refuses_is_an_error() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1604,7 +1604,7 @@ version = "0.1.0"
         }
     }
 
-    // One directory has one spelling, so it has one package identity: Windows
+    // One directory has one folded path, so it has one package identity: Windows
     // reads `\` as `/`, and Unix reads it as part of a name.
     #[test]
     fn git_directory_separated_by_a_backslash_rejected() {

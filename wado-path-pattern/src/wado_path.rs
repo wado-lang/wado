@@ -1,11 +1,11 @@
-//! A path folded by its spelling alone, as `docs/spec-paths.md` states. It never
+//! A path folded by its text alone, as `docs/spec-paths.md` states. It never
 //! asks the filesystem, so it is the same on every host and builds for
 //! `wasm32-unknown-unknown`. `core:fs` folds by the same rules, and both read
 //! the cases they must agree on from `wado-compiler/lib/core/fs/paths.json`.
 
 use std::fmt;
 
-/// Why a spelling names no path.
+/// Why a text names no path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PathError {
     /// `C:a`: relative to the drive's current directory, which only the host
@@ -23,7 +23,7 @@ impl fmt::Display for PathError {
                 "a drive must be followed by `/`: `C:x` is relative to the drive's current directory"
             ),
             PathError::IncompleteShare => {
-                write!(f, "a share must be spelled `//server/share`")
+                write!(f, "a share must be written `//server/share`")
             }
         }
     }
@@ -66,15 +66,15 @@ pub fn fold(path: &str) -> Result<String, PathError> {
     })
 }
 
-/// The folded spelling of `path`, a path the operating system gave: the one
-/// entry from the host's paths into spellings. Elsewhere its text is its
-/// spelling. On Windows `\` separates too, a verbatim `\\?\C:\x` is `C:/x` and
+/// `path` folded, a path the operating system gave: the one entry from the
+/// host's paths into Wado paths. Elsewhere its text is folded as it is. On
+/// Windows `\` separates too, a verbatim `\\?\C:\x` is `C:/x` and
 /// `\\?\UNC\server\share\x` is `//server/share/x`, and a drive-relative path
 /// is made absolute first, since the host alone knows the drive's current
 /// directory.
 ///
 /// # Errors
-/// The spelling's refusal: on a host other than Windows, a relative path whose
+/// The fold's refusal: on a host other than Windows, a relative path whose
 /// first name starts as a drive does (a file named `C:x`).
 pub fn of_host(path: &std::path::Path) -> Result<String, PathError> {
     #[cfg(windows)]
@@ -112,7 +112,7 @@ fn windows_text(text: &str) -> String {
 }
 
 /// `path` read from the directory `base`, folded. A rooted `path` names itself,
-/// and an empty `base` is `.`, as `fold` spells it.
+/// and an empty `base` is `.`, as `fold` writes it.
 pub fn join(base: &str, path: &str) -> Result<String, PathError> {
     match split_root(path)? {
         (None, _) if !base.is_empty() => fold(&format!("{base}/{path}")),
@@ -125,8 +125,8 @@ pub fn is_rooted(path: &str) -> bool {
     path.starts_with('/') || reads_as_drive(path)
 }
 
-/// The spelling that names `target` when read from the directory `base`, both
-/// folded first. `None` where no spelling does: either refused, the two under
+/// The relative path that names `target` when read from the directory `base`,
+/// both folded first. `None` where no path does: either refused, the two under
 /// different roots, or `base` past a `..` that `target` does not climb, which
 /// would need the names of the directories it climbed out of.
 pub fn relative(base: &str, target: &str) -> Option<String> {
@@ -158,8 +158,8 @@ pub fn relative(base: &str, target: &str) -> Option<String> {
     })
 }
 
-/// Whether a component of a folded spelling is the base itself, which only a
-/// relative path or a bare root spells.
+/// Whether a component of a folded path is the base itself, which only a
+/// relative path or a bare root writes.
 fn is_base(name: &str) -> bool {
     name.is_empty() || name == "."
 }
@@ -203,7 +203,7 @@ mod tests {
 
     #[derive(serde::Deserialize)]
     struct Cases {
-        spellings: Vec<Case>,
+        folds: Vec<Case>,
     }
 
     #[derive(serde::Deserialize)]
@@ -217,7 +217,7 @@ mod tests {
         let cases: Cases =
             serde_json::from_str(include_str!("../../wado-compiler/lib/core/fs/paths.json"))
                 .expect("the shared cases must parse");
-        for case in cases.spellings {
+        for case in cases.folds {
             assert_eq!(fold(&case.path).ok(), case.toolchain, "{:?}", case.path);
         }
     }
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn a_windows_path_reads_with_slashes_and_no_verbatim_prefix() {
-        for (text, spelled) in [
+        for (text, folded) in [
             (r"C:\a\b", "C:/a/b"),
             (r"\\?\D:\a\gen.wado", "D:/a/gen.wado"),
             (r"\\?\c:\p", "C:/p"),
@@ -256,16 +256,12 @@ mod tests {
             (r"\\srv\share\x", "//srv/share/x"),
             (r"a\..\b", "b"),
         ] {
-            assert_eq!(
-                fold(&windows_text(text)).as_deref(),
-                Ok(spelled),
-                "{text:?}"
-            );
+            assert_eq!(fold(&windows_text(text)).as_deref(), Ok(folded), "{text:?}");
         }
     }
 
     #[test]
-    fn a_host_path_is_its_spelling() {
+    fn a_host_path_folds_by_its_text() {
         let path = std::path::Path::new("/a/./b/../c");
         assert_eq!(of_host(path).as_deref(), Ok("/a/c"));
     }
@@ -281,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn a_relative_spelling_rejoins_with_its_base() {
+    fn a_relative_path_rejoins_with_its_base() {
         for (base, target, expected) in [
             ("/p/src", "/p/src/gen/x.wado", Some("gen/x.wado")),
             ("/p/src", "/p/shared/h.wado", Some("../shared/h.wado")),

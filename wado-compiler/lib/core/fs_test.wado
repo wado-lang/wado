@@ -845,7 +845,7 @@ test "both spellings of the existence question agree on what is there" {
 }
 
 struct PathCases {
-    spellings: List<PathCase>,
+    folds: List<PathCase>,
 }
 
 struct PathCase {
@@ -853,12 +853,12 @@ struct PathCase {
     fs: Option<String>,
 }
 
-test "a path is spelled as the toolchain spells it, on the shared cases" {
+test "a path folds as the toolchain folds it, on the shared cases" {
     let cases = from_string::<PathCases>(#include_str("./fs/paths.json")).unwrap();
-    for let case of cases.spellings {
+    for let case of cases.folds {
         match case.fs {
-            Some(spelled) => {
-                assert Path::parse(&case.path).unwrap() == spelled, `${case.path:?}`;
+            Some(folded) => {
+                assert Path::parse(&case.path).unwrap() == folded, `${case.path:?}`;
             },
             null => {
                 let e = Path::parse(&case.path).unwrap_err();
@@ -887,7 +887,7 @@ test "join folds what it appends, and refuses what leaves the preopen" {
     assert base.join("c\\..\\d").unwrap() == "a/b/c\\..\\d";
 }
 
-test "a listed name the spelling would read as a root is yielded as an error" {
+test "a listed name that would read as a root is yielded as an error" {
     // Only at the preopen does `C:x` read as a drive, so it is made there, by
     // the descriptor, since no `Path` names it.
     let root = fs::root().unwrap();
@@ -900,7 +900,7 @@ test "a listed name the spelling would read as a root is yielded as an error" {
     assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
 }
 
-test "a walk yields a listed name the spelling would read as a root as an error" {
+test "a walk yields a listed name that would read as a root as an error" {
     let root = fs::root().unwrap();
     root.open_at(PathFlags::none(), "C:core-fs-walk", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
     let found: List<Result<fs::WalkEntry, FsError>> = fs::walk_dir("", |_| false).unwrap().collect();

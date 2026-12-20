@@ -708,7 +708,7 @@ fn walk_and_delete(
             Ok(r) => r,
             Err(_) => continue,
         };
-        // No output is spelled as the spelling refuses, so such a file is not
+        // No output is named by a path the fold refuses, so such a file is not
         // this run's to delete.
         let Ok(rel_str) = wado_path::of_host(rel) else {
             continue;
@@ -1220,8 +1220,7 @@ pub async fn harvest_invocations(
     // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let manifest_dir =
-        wado_path::of_host(&manifest_dir).expect("an absolute path's spelling folds");
+    let manifest_dir = wado_path::of_host(&manifest_dir).expect("an absolute path folds");
     let (invocations, diagnostics) =
         harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {

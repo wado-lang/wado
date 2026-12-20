@@ -1897,7 +1897,7 @@ default = "https://wa.dev"
     }
 
     #[test]
-    fn a_path_the_spelling_refuses_once_joined_is_an_error() {
+    fn a_path_the_fold_refuses_once_joined_is_an_error() {
         block_on(async {
             // `../C:x` folds alone, and from `a` joins to the drive-relative `C:x`.
             let a: Manifest =

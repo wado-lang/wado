@@ -698,7 +698,7 @@ impl Clause<'_> {
         }
         assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
         let anchored = |path: &str| {
-            wado_path::join(manifest_dir, path).expect("both spellings were checked where read")
+            wado_path::join(manifest_dir, path).expect("both paths were checked where read")
         };
         InvocationPath(relative_from(&anchored(root), &anchored(path.as_str())))
     }
@@ -2041,7 +2041,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_decl_relative_refuses_a_drive_relative_spelling() {
+    fn resolve_decl_relative_refuses_a_drive_relative_path() {
         assert!(resolve_decl_relative("main.wado", "./C:x.g4", ".").is_err());
     }
 

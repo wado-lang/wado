@@ -392,7 +392,7 @@ where
                 });
             }
             let import = use_decl.source.as_str();
-            // A refused spelling is the compile's to report.
+            // A refused path is the compile's to report.
             let Ok(child) = resolve_import_with_entry(&mut interner, &source, import, Some(&entry))
             else {
                 continue;
@@ -531,7 +531,7 @@ fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Remot
 
 /// The key of the module the loader names `identity`, a path relative to the
 /// entry's directory: the same path, spelled from the walk's root. A rooted
-/// identity, a package on another drive, has no such spelling and is its own key.
+/// identity, a package on another drive, has no such path and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
     let key = if wado_path::is_rooted(identity) {
         wado_path::fold(identity)

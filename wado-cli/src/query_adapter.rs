@@ -560,7 +560,7 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
             let rel = p
                 .strip_prefix(root)
                 .expect("discover_tree yields paths under the root it walked");
-            // A file the spelling cannot name is no module a `use` reaches.
+            // A file no Wado path names is no module a `use` reaches.
             Some(format!("./{}", wado_path::of_host(rel).ok()?))
         })
         .collect();

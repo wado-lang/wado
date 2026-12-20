@@ -123,7 +123,7 @@ pub trait DependencyProvider: Send + Sync {
     ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send;
 
     /// The package a local `path` names: the place it is read from, one
-    /// spelling however the path reaches it, and its manifest.
+    /// folded path however the path reaches it, and its manifest.
     fn load_path_manifest(
         &self,
         path: &str,
@@ -231,7 +231,7 @@ impl Default for InMemoryDependencyProvider {
 
 /// `path` from `directory` of a repository, as a directory from its root (`""`
 /// for the root itself). `None` when it climbs out of the repository or the
-/// spelling refuses it.
+/// fold refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
     let joined = wado_path::join(directory, path).ok()?;
     if joined == "." {

@@ -371,8 +371,8 @@ impl ModuleSourceInterner {
         self.local(path)
     }
 
-    /// The file at `path` as the host places it: one spelling for every path
-    /// that reaches it.
+    /// The file at `path` as the host places it: one name for every path that
+    /// reaches it.
     fn host_file(&mut self, path: &str, host: &impl PackageHost) -> String {
         join_dir(&self.dir_of(path, host).path, file_name(path))
     }
@@ -1564,9 +1564,9 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// `file` in the directory `dir`, both relative paths the host spelled.
+/// `file` in the directory `dir`, both relative paths the host wrote.
 fn join_dir(dir: &str, file: &str) -> String {
-    wado_path::join(dir, file).expect("the host spells paths that fold")
+    wado_path::join(dir, file).expect("the host writes paths that fold")
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI

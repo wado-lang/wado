@@ -1303,12 +1303,12 @@ impl InMemoryCompilerHost {
         host
     }
 
-    /// Add a source file (text), served at `path`'s spelling.
+    /// Add a source file (text), served at `path` folded.
     pub fn add_source(&mut self, path: &str, source: impl Into<String>) {
         self.add_bytes(path, source.into().into_bytes());
     }
 
-    /// Add a binary file, served at `path`'s spelling.
+    /// Add a binary file, served at `path` folded.
     pub fn add_bytes(&mut self, path: &str, bytes: Vec<u8>) {
         let key = wado_path::fold(path).expect("a host serves a path that folds");
         self.sources.insert(key, bytes);

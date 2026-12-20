@@ -80,9 +80,9 @@ impl<R: GlobRole> GlobSet<R> {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// True when `path`, as [`spelled_names`] reads it, matches any pattern.
+    /// True when `path`, as [`path_names`] reads it, matches any pattern.
     pub fn matches_path(&self, path: &Path) -> bool {
-        spelled_names(path).is_some_and(|names| self.matches(&names))
+        path_names(path).is_some_and(|names| self.matches(&names))
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -465,33 +465,32 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
     }
 }
 
-/// `p`'s spelling, the shape `wado test`'s `--filter` and the `exclude`
-/// patterns are matched against. A name the spelling refuses, a file `C:x` at
-/// the top of a relative walk, is shown as the host wrote it.
+/// `p` folded as a Wado path, the shape `wado test`'s `--filter` and the
+/// `exclude` patterns are matched against. A name the fold refuses, a file
+/// `C:x` at the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
     wado_path::of_host(p).unwrap_or_else(|_| p.display().to_string())
 }
 
-/// The names `path` spells, or `None` where one is not UTF-8, which no pattern
+/// The names `path` holds, or `None` where one is not UTF-8, which no pattern
 /// matches. `path` holds no `..`: a walk reached it by names, or
-/// [`resolve_spelling`] spelled it.
-pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
+/// [`resolve_arg_path`] folded it.
+pub fn path_names(path: &Path) -> Option<PathNames<'_>> {
     match PathNames::parse(path) {
         Ok(names) => Some(names),
         Err(PathNamesError::NotUtf8) => None,
         Err(PathNamesError::ParentComponent) => {
-            unreachable!("{} is spelled free of `..`", path.display())
+            unreachable!("{} is folded free of `..`", path.display())
         }
     }
 }
 
-/// The one spelling of `arg`, a path the user named, that every later step
-/// reads: matching, compiling and finding its package. It is folded by its
-/// spelling alone, as `core:fs` folds one, so a `..` cancels the name before
-/// it, past a symbolic link too. A path that climbs above the working
-/// directory is spelled from the working directory's root, since a later step
-/// reads no `..`.
-pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
+/// `arg`, a path the user named, in the one form every later step reads:
+/// matching, compiling and finding its package. It is folded by its text
+/// alone, as `core:fs` folds one, so a `..` cancels the name before it, past a
+/// symbolic link too. A path that climbs above the working directory is
+/// joined onto the working directory, since a later step reads no `..`.
+pub fn resolve_arg_path(arg: &str) -> Result<String, CliExit> {
     let folded = wado_path::of_host(Path::new(arg))
         .map_err(|reason| CliExit::error(format!("invalid path '{arg}': {reason}")))?;
     if folded != ".." && !folded.starts_with("../") {
@@ -500,12 +499,12 @@ pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot resolve '{arg}': {e}")))?;
     let cwd = wado_path::of_host(&cwd).expect("the working directory is absolute");
-    Ok(wado_path::join(&cwd, &folded).expect("a folded spelling joins onto a root"))
+    Ok(wado_path::join(&cwd, &folded).expect("a folded path joins onto a root"))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
-/// spell each kept file from `dir`. The package may have been found through
-/// `..`, a spelling the user never wrote, so the two are compared absolute.
+/// make each kept file relative to `dir`. The package may have been found
+/// through `..`, a path the user never wrote, so the two are compared absolute.
 fn retain_under(packages: Vec<PackageFiles>, dir: &Path) -> Vec<PackageFiles> {
     let dir_abs = absolute(dir);
     packages
@@ -1354,7 +1353,7 @@ mod tests {
     }
 
     // A `..` cancels the name before it as text, past a symbolic link too, so
-    // the spelling never depends on the filesystem.
+    // the fold never depends on the filesystem.
     #[cfg(unix)]
     #[test]
     fn a_parent_step_cancels_the_name_before_it() {
@@ -1362,35 +1361,35 @@ mod tests {
         let root = tmp.path();
         fs::create_dir_all(root.join("real/sub")).unwrap();
         std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
-        let spelled = display_path(&root.join("link/../f.wado"));
+        let arg = display_path(&root.join("link/../f.wado"));
         assert_eq!(
-            resolve_spelling(&spelled).unwrap(),
+            resolve_arg_path(&arg).unwrap(),
             display_path(&root.join("f.wado"))
         );
-        assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
-        assert_eq!(resolve_spelling("src/../a.wado").unwrap(), "a.wado");
+        assert_eq!(resolve_arg_path("src/a.wado").unwrap(), "src/a.wado");
+        assert_eq!(resolve_arg_path("src/../a.wado").unwrap(), "a.wado");
     }
 
-    // A path above the working directory has no relative spelling the later
-    // steps read, so it is spelled from the working directory's root.
+    // A path above the working directory has no relative form the later steps
+    // read, so it is joined onto the working directory.
     #[test]
-    fn a_path_above_the_working_directory_is_spelled_rooted() {
-        let spelled = resolve_spelling("../a.wado").unwrap();
-        assert!(wado_path::is_rooted(&spelled), "{spelled}");
-        assert!(spelled.ends_with("/a.wado"), "{spelled}");
+    fn a_path_above_the_working_directory_is_rooted() {
+        let path = resolve_arg_path("../a.wado").unwrap();
+        assert!(wado_path::is_rooted(&path), "{path}");
+        assert!(path.ends_with("/a.wado"), "{path}");
     }
 
     #[test]
-    fn a_drive_relative_spelling_is_refused() {
-        assert!(resolve_spelling("./C:a.wado").is_err());
+    fn a_drive_relative_path_is_refused() {
+        assert!(resolve_arg_path("./C:a.wado").is_err());
     }
 
-    // The working directory is `.` however it is spelled: an empty spelling
-    // reads back as no directory at all.
+    // The working directory is `.` however it is written: an empty path reads
+    // back as no directory at all.
     #[test]
-    fn the_working_directory_is_spelled_as_a_dot() {
-        assert_eq!(resolve_spelling("./").unwrap(), ".");
-        assert_eq!(resolve_spelling("src/..").unwrap(), ".");
+    fn the_working_directory_folds_to_a_dot() {
+        assert_eq!(resolve_arg_path("./").unwrap(), ".");
+        assert_eq!(resolve_arg_path("src/..").unwrap(), ".");
     }
 
     #[test]
