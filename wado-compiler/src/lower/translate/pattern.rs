@@ -228,10 +228,10 @@ fn binds_by_value(pattern: &TirPattern, type_table: &TypeTable) -> bool {
 
 impl PatternLowerer<'_> {
     /// Split a `Narrow` over a value of `value_type` into the binding that
-    /// holds the value and the test that reads it back. The `Narrow` reads
-    /// through every reference: where the value is a reference, a fresh local
-    /// binds it, and the test first sets the `Narrow`'s local to what it
-    /// reaches.
+    /// holds the value and the test that reads it back. A `Narrow` whose local
+    /// is not the reference it is matched on reads through it: a fresh local
+    /// binds the reference, and the test first sets the `Narrow`'s local to
+    /// what it reaches.
     fn narrow_reading(
         &mut self,
         pattern: &mut TirPattern,
@@ -250,7 +250,7 @@ impl PatternLowerer<'_> {
         };
         let name = name.unwrap_or_else(|| minted_name("narrowed", local_index));
         let test = *test;
-        if type_id == value_type {
+        if type_id == value_type || type_table.represented_referent(value_type).is_none() {
             let binding = TirPattern::Binding {
                 name,
                 local_index,
@@ -261,10 +261,6 @@ impl PatternLowerer<'_> {
         let span = test.span;
         let (index, temp_name, matched) =
             self.matched_temp("narrowed", value_type, span, type_table);
-        assert_eq!(
-            matched.type_id, type_id,
-            "a `Narrow` reads the value it matches through every reference"
-        );
         let narrowed = TirStmt::new(
             TirStmtKind::Let {
                 name,
