@@ -127,13 +127,11 @@ impl WadoPath {
     /// `base` past a `..` that this path does not climb, which would need the
     /// names of the directories it climbed out of.
     pub fn relative_to(&self, base: &WadoPath) -> Option<WadoPath> {
-        let (base_root, base_rest) = split_folded(&base.0);
-        let (root, rest) = split_folded(&self.0);
+        let (base_root, base_names) = base.root_and_names();
+        let (root, names) = self.root_and_names();
         if base_root != root {
             return None;
         }
-        let base_names: Vec<&str> = base_rest.split('/').filter(|name| !is_base(name)).collect();
-        let names: Vec<&str> = rest.split('/').filter(|name| !is_base(name)).collect();
         let common = base_names
             .iter()
             .zip(&names)
@@ -157,22 +155,25 @@ impl WadoPath {
     /// empty first name, then each name. `None` for a path starting with `..`,
     /// which lies outside what a pattern is relative to.
     pub(crate) fn names(&self) -> Option<Vec<&str>> {
-        let (root, rest) = split_folded(&self.0);
-        let mut names: Vec<&str> = root.map(|_| "").into_iter().collect();
-        names.extend(rest.split('/').filter(|name| !is_base(name)));
-        (names.first() != Some(&"..")).then_some(names)
+        let (root, names) = self.root_and_names();
+        if names.first() == Some(&"..") {
+            return None;
+        }
+        Some(root.map(|_| "").into_iter().chain(names).collect())
+    }
+
+    /// The root without its closing `/`, or `None` for a relative path; and
+    /// the names after it, a leading `..` included.
+    fn root_and_names(&self) -> (Option<&str>, Vec<&str>) {
+        let (root, rest) = split_root(&self.0).expect("a folded path splits");
+        let names = rest.split('/').filter(|name| !matches!(*name, "" | "."));
+        (root, names.collect())
     }
 }
 
 impl fmt::Display for WadoPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
-    }
-}
-
-impl From<WadoPath> for String {
-    fn from(path: WadoPath) -> Self {
-        path.0
     }
 }
 
@@ -204,17 +205,6 @@ fn windows_text(text: &str) -> String {
 /// Whether `path` starts as a root does: `/`, or a drive's letter and `:`.
 pub fn is_rooted(path: &str) -> bool {
     path.starts_with('/') || reads_as_drive(path)
-}
-
-/// Whether a component of a folded path is the base itself, which only a
-/// relative path or a bare root writes.
-fn is_base(name: &str) -> bool {
-    name.is_empty() || name == "."
-}
-
-/// [`split_root`] of a folded path's text, which it never refuses.
-fn split_folded(text: &str) -> (Option<&str>, &str) {
-    split_root(text).expect("a folded path splits")
 }
 
 /// `path`'s root without its closing `/` (empty for `/`, `C:`, or
