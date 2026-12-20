@@ -1540,18 +1540,13 @@ fn binding_performed_effects(
     performed
 }
 
-/// The effects `with E => h do` grants to its body: what it installs, and what
-/// that implies through the resources its operations mention. A body holds an
-/// effect as a function's would, though not the `extends` family, which a
-/// handler answers one member of.
-fn binding_granted_effects(
-    annotations: Option<&TypeAnnotations>,
-    index: &EffectIndex,
-    binding: &EffectHandlerBinding,
-) -> Vec<EffectRef> {
-    let installed: IndexSet<EffectRef> = binding_installed_effects(annotations, index, binding)
-        .into_iter()
-        .collect();
+/// The effects a handler block grants its body, given the `installed` ones:
+/// those, and what they imply through the resources their operations mention.
+/// A body holds an effect as a function's would, though not the `extends`
+/// family, which a handler answers one member of. What it implies is held, not
+/// answered: no handler stands in for it.
+fn granted_effects(index: &EffectIndex, installed: &[EffectRef]) -> Vec<EffectRef> {
+    let installed: IndexSet<EffectRef> = installed.iter().cloned().collect();
     expand_through_closure(&installed, index.mentions)
         .into_iter()
         .collect()
@@ -3294,8 +3289,8 @@ fn type_arg_at<'a>(args: &'a [FqTypeName], path: &[usize]) -> Option<&'a FqTypeN
 }
 
 impl SemEffectWalker<'_> {
-    fn binding_granted_effects(&self, binding: &EffectHandlerBinding) -> Vec<EffectRef> {
-        binding_granted_effects(self.annotations, self.index, binding)
+    fn binding_installed_effects(&self, binding: &EffectHandlerBinding) -> Vec<EffectRef> {
+        binding_installed_effects(self.annotations, self.index, binding)
     }
 
     fn report_missing(&mut self, effects: &[EffectRef], callee: &str, span: Span) {
@@ -3407,6 +3402,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                 // installs inside the ones before it, so its handler holds
                 // what they grant.
                 let mut granted: Vec<EffectRef> = Vec::new();
+                let mut installed: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
                     ast::walk_expr(self, &binding.handler);
                     for (handled, effects) in
@@ -3423,7 +3419,9 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                             EffectFault::MissingForHandler,
                         );
                     }
-                    granted.extend(self.binding_granted_effects(binding));
+                    let answered = self.binding_installed_effects(binding);
+                    granted.extend(granted_effects(self.index, &answered));
+                    installed.extend(answered);
                 }
                 let around = self
                     .reach
@@ -3432,7 +3430,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                     .flat_map(|scope| scope.installed.iter().cloned())
                     .collect();
                 self.reach.open.push(HandlerScope {
-                    installed: granted.clone(),
+                    installed,
                     around,
                     calls: Vec::new(),
                     span: with_handler.span,
@@ -4266,9 +4264,12 @@ impl AstVisitor<'_> for PurityWalker<'_> {
                         }
                     }
                     added.extend(
-                        binding_granted_effects(self.annotations, self.index, binding)
-                            .into_iter()
-                            .filter(|effect| self.granted.insert(effect.clone())),
+                        granted_effects(
+                            self.index,
+                            &binding_installed_effects(self.annotations, self.index, binding),
+                        )
+                        .into_iter()
+                        .filter(|effect| self.granted.insert(effect.clone())),
                     );
                 }
                 ast::walk_block(self, &with_handler.body);
