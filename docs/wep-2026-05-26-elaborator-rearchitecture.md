@@ -1335,7 +1335,7 @@ unchanged, positions included. One report moves: the checks over TIR run only
 once the walk logged no error, as the move check does, so a refused write is
 reported once the walk's errors are fixed.
 
-- [ ] Judge an assignment's target over TIR (`write_check`), and delete
+- [x] Judge an assignment's target over TIR (`write_check`), and delete
   `check_write`'s classification of the target and `writes_into_temporary`.
 - [ ] Judge a `&mut` borrow and a `&mut self` receiver over TIR, and delete
   their refusals in the walk and `place_roots_at_immutable_ref`.

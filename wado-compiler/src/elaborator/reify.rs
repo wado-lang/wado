@@ -9743,8 +9743,7 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// `let [a, b] = value;`. Under `let mut`, every binding is mutable: each
-    /// local carries its own mutability, which is all a later phase reads.
+    /// `let [a, b] = value;`.
     fn reify_let_destructure(
         &mut self,
         pattern: &ast::Pattern,
