@@ -1,9 +1,16 @@
 // A call owns the set it waits through, so the effect that starts it implies
 // what waiting needs: where it starts and in a closure. A function handed the
-// call holds nothing for it, so it declares that set.
+// call holds nothing for it, so it declares that set. A handler block holds what
+// the effect it installs implies, in a function and in an initializer alike.
 fn finish(call: AsyncCall<i32>) -> i32 with WaitableSet {
     return call.wait();
 }
+
+fn size_in_handler_block() -> i32 {
+    return with Fetch => &Canned {} do { Fetch::get("/abc").wait() };
+}
+
+global SIZE: i32 = with Fetch => &Canned {} do { Fetch::get("/abcd").wait() };
 
 fn size_in_closure() -> i32 with Fetch {
     let size = || Fetch::get("/ab").wait();
@@ -16,6 +23,9 @@ test {
         assert finish(Fetch::get("/a")) == 2;   // handed on
         assert size_in_closure() == 3;          // a closure starts it
     }
+    assert size_in_handler_block() == 4;        // a handler block starts it
+    assert SIZE == 5;                           // in an initializer
+
 }
 
 #[cm("example:demo/fetch")]

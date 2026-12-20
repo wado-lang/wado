@@ -1540,8 +1540,25 @@ fn binding_performed_effects(
     performed
 }
 
-/// The effects `with E => h do` grants to its body.
+/// The effects `with E => h do` grants to its body: what it installs, and what
+/// that implies through the resources its operations mention. A body holds an
+/// effect as a function's would, though not the `extends` family, which a
+/// handler answers one member of.
 fn binding_granted_effects(
+    annotations: Option<&TypeAnnotations>,
+    index: &EffectIndex,
+    binding: &EffectHandlerBinding,
+) -> Vec<EffectRef> {
+    let installed: IndexSet<EffectRef> = binding_installed_effects(annotations, index, binding)
+        .into_iter()
+        .collect();
+    expand_through_closure(&installed, index.mentions)
+        .into_iter()
+        .collect()
+}
+
+/// The effects `with E => h do` installs.
+fn binding_installed_effects(
     annotations: Option<&TypeAnnotations>,
     index: &EffectIndex,
     binding: &EffectHandlerBinding,
