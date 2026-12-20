@@ -401,7 +401,7 @@ fn stream_write_value_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     if cm_name_of(expr) != Some("stream-write") {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     has_value_payload(tt, elem).then_some(elem)
 }
 
@@ -960,9 +960,7 @@ fn future_started_read_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId>
     if !matches!(cm_name_of(expr), Some("future-begin-read" | "future-lift")) {
         return None;
     }
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let end = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
-    tt.generic_type_args(end)?.first().copied()
+    receiver_payload(tt, expr)
 }
 
 /// Generate the `Future<T>::begin_read` bindings: `$cm_future_begin_read_<T>`,
@@ -1054,13 +1052,14 @@ fn record_stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     (!has_value_payload(tt, elem_type_id)).then_some(elem_type_id)
 }
 
-/// What the receiver of a stream `#[cm]` method streams. Never read off what
-/// the call returns: monomorphize replaces a `StartedRead<T>` with a struct.
-fn stream_receiver_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
+/// What the receiver of a stream or future `#[cm]` method carries. Never read
+/// off what the call returns: monomorphize replaces a `StartedRead<T>` with a
+/// struct.
+fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let (receiver, _) = expr.kind.call_receiver()?;
     // `type MyStream = Stream<u8>` names the same stream; the payload paths peel
     // it too, so a newtype receiver must answer with the element, not nothing.
-    let recv = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
+    let recv = tt.object_kind(receiver.type_id);
     tt.generic_type_args(recv)?.first().copied()
 }
 
@@ -1079,7 +1078,7 @@ fn stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     if !matches!(cm_name_of(expr), Some("stream-read" | "stream-lift")) {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     (!is_u8_stream_element(tt, elem)).then_some(elem)
 }
 
@@ -1753,8 +1752,7 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
         // left of the stream surface is the hand-written `u8` path: an element
         // that got here unparameterized stays unbound and is reported.
         if cm_name.starts_with("stream-")
-            && !stream_receiver_element(self.tt, expr)
-                .is_some_and(|e| is_u8_stream_element(self.tt, e))
+            && !receiver_payload(self.tt, expr).is_some_and(|e| is_u8_stream_element(self.tt, e))
         {
             return;
         }
@@ -2019,7 +2017,7 @@ fn parameterize_stream_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     // The same predicate the payload classification uses: a `type MyByte = u8`
     // stream must not drop under one canonical and read under another.
     if is_u8_stream_element(tt, elem) {

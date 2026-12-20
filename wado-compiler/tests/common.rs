@@ -41,15 +41,37 @@ pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
 
+/// Whether a diagnostic of `severity` fails the compile.
+fn is_error(severity: wado_compiler::Severity) -> bool {
+    use wado_compiler::Severity;
+    matches!(severity, Severity::Error | Severity::Fatal)
+}
+
+/// What the compile reports from one error on: the report it prints when that
+/// error comes first, header and position on it, and every later error after.
+/// Only the first error of a report carries the header, so reading each error
+/// as the first reads them all alike.
+pub struct ErrorReport {
+    pub text: String,
+    /// How much of `text` is the first error.
+    pub own: usize,
+}
+
+impl ErrorReport {
+    /// Whether `expected` first occurs in `text` beginning at its first error.
+    /// An expectation may span several errors, and is counted at the one it
+    /// begins at.
+    pub fn begins(&self, expected: &str) -> bool {
+        self.text.find(expected).is_some_and(|at| at < self.own)
+    }
+}
+
 /// Convert a `Bail` + host diagnostics into a `CompileError` for test backward compat
 pub fn bail_to_compile_error(diagnostics: &[Diagnostic], filename: Option<&str>) -> CompileError {
-    use wado_compiler::{Code, Severity};
+    use wado_compiler::Code;
 
     // Filter to only error/fatal diagnostics (skip span tracking and debug messages)
-    let errors: Vec<_> = diagnostics
-        .iter()
-        .filter(|d| matches!(d.severity, Severity::Error | Severity::Fatal))
-        .collect();
+    let errors: Vec<_> = diagnostics.iter().filter(|d| is_error(d.severity)).collect();
 
     if let Some(d) = errors.first() {
         // Prefer the diagnostic's span file (the actual error location) over
@@ -278,6 +300,8 @@ pub struct CompiledFixture {
     pub wir_text: Option<String>,
     pub warnings: Vec<CapturedDiagnostic>,
     pub errors: Vec<CapturedDiagnostic>,
+    /// [`CapturedCompile::error_reports`].
+    pub error_reports: Vec<ErrorReport>,
     pub remarks: Vec<String>,
     /// [`wado_compiler::CompileResult::marked_regions`], empty on a failed
     /// compile.
@@ -298,6 +322,7 @@ pub fn compile_fixture_on_worker(
             result,
             warnings,
             errors,
+            error_reports,
             remarks,
         } = compile_capturing_diagnostics(&path, &source, options, None, stubs);
         let (wasm, wir_text, marked_regions) = match result {
@@ -319,6 +344,7 @@ pub fn compile_fixture_on_worker(
             wir_text,
             warnings,
             errors,
+            error_reports,
             remarks,
             marked_regions,
         }
@@ -1059,6 +1085,8 @@ pub struct CapturedCompile {
     pub result: Result<wado_compiler::CompileResult, CompileError>,
     pub warnings: Vec<CapturedDiagnostic>,
     pub errors: Vec<CapturedDiagnostic>,
+    /// One per error of `errors`, in order.
+    pub error_reports: Vec<ErrorReport>,
     /// Each optimizer remark as `"file:line:col remark: …"`, so an expectation
     /// pins where it anchors as well as what it says.
     pub remarks: Vec<String>,
@@ -1151,7 +1179,23 @@ fn compile_on(
         result,
         warnings: captured(|s| s == Severity::Warning),
         // The same set `bail_to_compile_error` picks `compile_error` from.
-        errors: captured(|s| matches!(s, Severity::Error | Severity::Fatal)),
+        errors: captured(is_error),
+        error_reports: {
+            let errors: Vec<Diagnostic> = diagnostics
+                .iter()
+                .filter(|d| is_error(d.severity))
+                .cloned()
+                .collect();
+            let render = |errors: &[Diagnostic]| {
+                bail_to_compile_error(errors, Some(&filename)).to_string()
+            };
+            (0..errors.len())
+                .map(|i| ErrorReport {
+                    text: render(&errors[i..]),
+                    own: render(&errors[i..=i]).len(),
+                })
+                .collect()
+        },
         remarks: diagnostics
             .iter()
             .filter(|d| d.message.starts_with("remark:"))

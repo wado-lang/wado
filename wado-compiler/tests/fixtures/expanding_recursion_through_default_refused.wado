@@ -1,0 +1,15 @@
+// A type argument left to its parameter's default is written all the same:
+// `W<T>` here is `W<T, Nest<List<T>>>`, so `Nest<T>` holds a larger `Nest`.
+
+struct W<T, U = Nest<List<T>>> { u: Option<&U>, t: T }
+struct Nest<T> { w: W<T> }
+
+fn f(n: &Nest<i32>) -> i32 {
+    return n.w.t;
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": "expanding_recursion_through_default_refused.wado:5:1: analysis error: 'Nest' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end"}

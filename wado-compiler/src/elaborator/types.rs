@@ -418,10 +418,11 @@ pub(crate) struct GenericNewtypeInfo {
 }
 
 impl GenericNewtypeInfo {
-    pub(crate) fn of_decl(decl: &ast::Newtype) -> Self {
+    /// `base` is what [`DataDecls::newtype_base`] makes of `decl`'s.
+    pub(crate) fn of_decl(decl: &ast::Newtype, base: ast::Type) -> Self {
         Self {
             type_params: RealTypeParams::of(&decl.type_params),
-            base_type_ast: decl.ty.clone(),
+            base_type_ast: base,
         }
     }
 }
@@ -2597,7 +2598,7 @@ impl TypeError {
             TypeError::CircularNewtype { name, chain, span } => (
                 Code::UnknownType,
                 format!(
-                    "circular newtype: '{name}' is its own base via {}",
+                    "circular newtype: '{name}' names itself in its own base via {}",
                     chain.join(" -> ")
                 ),
                 *span,
@@ -4758,9 +4759,21 @@ pub(crate) struct DataDecls {
     pub(crate) enum_cases: IndexMap<DefId, EnumInfo>,
     pub(crate) flags_cases: IndexMap<DefId, FlagsInfo>,
     pub(crate) resource_types: IndexMap<DefId, ResourceInfo>,
+    /// The newtypes whose base names them again: `CircularNewtypes::members`.
+    pub(crate) circular_newtypes: IndexSet<DefId>,
 }
 
 impl DataDecls {
+    /// The base `decl` is resolved from: an error in place of the one it
+    /// wrote where it is circular, so no instance unfolds it without end.
+    pub(crate) fn newtype_base(&self, def: DefId, decl: &ast::Newtype) -> ast::Type {
+        if self.circular_newtypes.contains(&def) {
+            ast::Type::Error(decl.ty.span())
+        } else {
+            decl.ty.clone()
+        }
+    }
+
     /// Make each field and payload of `def` the error type. A refused
     /// expanding declaration takes this: each of its instances holds a larger
     /// one, so a walk through its members would never end.
@@ -4848,6 +4861,7 @@ impl DataDecls {
             enum_cases,
             flags_cases,
             resource_types: _,
+            circular_newtypes: _,
         } = self;
         struct_fields
             .keys()
@@ -4874,6 +4888,11 @@ impl DataDecls {
             enum_cases: kept(&self.enum_cases, defs),
             flags_cases: kept(&self.flags_cases, defs),
             resource_types: kept(&self.resource_types, defs),
+            circular_newtypes: defs
+                .iter()
+                .filter(|def| self.circular_newtypes.contains(*def))
+                .copied()
+                .collect(),
         }
     }
 }

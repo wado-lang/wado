@@ -54,8 +54,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Item::Newtype(newtype_decl) => {
                     let def = self.tysys.def_at(newtype_decl.id);
+                    let base = self.tysys.data.newtype_base(def, newtype_decl);
                     if newtype_decl.type_params.is_empty() {
-                        let base_type_id = self.resolve_type(&newtype_decl.ty);
+                        let base_type_id = self.resolve_type(&base);
                         self.sem.decls.local.declare_newtype(
                             &self.tysys.type_table,
                             def,
@@ -66,12 +67,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         // Each use instantiates the base from its AST; resolved
                         // here once, in its own frame, for what it owes there.
                         self.enter_decl_params_scope(def, &newtype_decl.type_params)
-                            .resolve_type(&newtype_decl.ty);
+                            .resolve_type(&base);
                         self.sem
                             .decls
                             .local
                             .generic_newtypes
-                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
                     }
                 }
                 Item::Variant(variant_decl) => {

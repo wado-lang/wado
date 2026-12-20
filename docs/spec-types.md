@@ -694,6 +694,11 @@ let bad = m + km;
 - Zero runtime cost
 - Literal coercion to `T` when type context expects `T`
 
+A newtype is erased to its base, so its base may not name it, directly or
+through other newtypes: `type Chain = Option<Chain>` would erase to
+`Option<Option<…>>` without end, and is refused. A struct or variant between
+them ends the cycle, as [Recursive Types](#recursive-types) allows.
+
 A newtype does not carry an invariant of its own. `as` converts in both
 directions at no cost, so `T` admits exactly what `U` admits. An invariant the
 base type does not enforce, such as UTF-8 in a byte view, belongs in a `struct`
