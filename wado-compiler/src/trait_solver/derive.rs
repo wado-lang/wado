@@ -414,6 +414,7 @@ mod tests {
         let projected = SolverType::Projection {
             base: Box::new(SolverType::Param(0)),
             trait_: HOLDS,
+            trait_args: Some(vec![]),
             assoc: T,
             args: vec![],
         };

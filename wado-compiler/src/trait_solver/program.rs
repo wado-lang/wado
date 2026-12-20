@@ -1,6 +1,7 @@
 //! The value trait resolution answers questions about. An id is a plain index,
 //! so a test writes the program it needs rather than compiling source.
 
+use std::cmp::Ordering;
 use std::ops::Range;
 
 use super::holds::is_opaque;
@@ -48,6 +49,13 @@ pub enum SolverType {
     Projection {
         base: Box<SolverType>,
         trait_: TraitDeclId,
+        /// What the trait is reached at, written as the type table writes
+        /// them: defaults filled, a pack's run spread out
+        /// ([`Program::filled_args`]), which [`Program::args_at`] reads one
+        /// per parameter. `X::It` under `X: Holder<i32>` and under
+        /// `X: Holder<String>` are two types. `None` for the instance the
+        /// bounds in force on `base` name.
+        trait_args: Option<Vec<SolverType>>,
         assoc: AssocId,
         /// The associated type's own arguments (`i32` in `S::Buf<i32>`),
         /// empty for one that declares no parameters.
@@ -110,6 +118,15 @@ impl SolverType {
         }
     }
 
+    /// Every type a projection names past its base: the trait's arguments and
+    /// its own. A walk reading one reads both.
+    fn projection_operands<'a>(
+        trait_args: &'a Option<Vec<Self>>,
+        args: &'a [Self],
+    ) -> impl Iterator<Item = &'a Self> {
+        trait_args.iter().flatten().chain(args)
+    }
+
     /// Whether a [`Param`](Self::Param) or [`Pack`](Self::Pack) in `self`
     /// satisfies `pred`.
     #[must_use]
@@ -119,8 +136,14 @@ impl SolverType {
             Self::OpenRow(_) | Self::Var(_) => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.mentions(pred)),
             Self::Ref { inner, .. } => inner.mentions(pred),
-            Self::Projection { base, args, .. } => {
-                base.mentions(pred) || args.iter().any(|t| t.mentions(pred))
+            Self::Projection {
+                base,
+                trait_args,
+                args,
+                ..
+            } => {
+                base.mentions(pred)
+                    || Self::projection_operands(trait_args, args).any(|t| t.mentions(pred))
             }
         }
     }
@@ -133,8 +156,14 @@ impl SolverType {
             Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) => false,
             Self::Decl(_, inner) | Self::Tuple(inner) => inner.iter().any(|t| t.mentions_var(pred)),
             Self::Ref { inner, .. } => inner.mentions_var(pred),
-            Self::Projection { base, args, .. } => {
-                base.mentions_var(pred) || args.iter().any(|t| t.mentions_var(pred))
+            Self::Projection {
+                base,
+                trait_args,
+                args,
+                ..
+            } => {
+                base.mentions_var(pred)
+                    || Self::projection_operands(trait_args, args).any(|t| t.mentions_var(pred))
             }
         }
     }
@@ -166,11 +195,15 @@ impl SolverType {
             Self::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => Self::Projection {
                 base: Box::new(base.try_map_vars(var)?),
                 trait_: *trait_,
+                trait_args: trait_args
+                    .as_deref()
+                    .map_or(Some(None), |at| each(at, var).map(Some))?,
                 assoc: *assoc,
                 args: each(args, var)?,
             },
@@ -209,16 +242,28 @@ impl SolverType {
                 Self::Projection {
                     base: x,
                     trait_: a,
+                    trait_args: at_a,
                     assoc: p,
                     args: xs,
                 },
                 Self::Projection {
                     base: y,
                     trait_: b,
+                    trait_args: at_b,
                     assoc: q,
                     args: ys,
                 },
-            ) => a == b && p == q && x.alike(y, renaming) && each(xs, ys, renaming),
+            ) => {
+                a == b
+                    && p == q
+                    && x.alike(y, renaming)
+                    && each(xs, ys, renaming)
+                    && match (at_a, at_b) {
+                        (Some(at_a), Some(at_b)) => each(at_a, at_b, renaming),
+                        (None, None) => true,
+                        (Some(_), None) | (None, Some(_)) => false,
+                    }
+            }
             (Self::Param(_) | Self::Pack(_) | Self::OpenRow(_), _) => self == other,
             (
                 Self::Var(_)
@@ -228,6 +273,60 @@ impl SolverType {
                 | Self::Projection { .. },
                 _,
             ) => false,
+        }
+    }
+
+    /// Whether `self` and `other` are one type, a projection reached at the
+    /// instance its base's bounds name ([`Self::Projection`]'s `trait_args`
+    /// `None`) being the one reached at any arguments: those are what the
+    /// bounds name, spelled out.
+    #[must_use]
+    pub fn agrees(&self, other: &Self) -> bool {
+        let each = |a: &[Self], b: &[Self]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.agrees(b))
+        };
+        match (self, other) {
+            (Self::Decl(a, x), Self::Decl(b, y)) => a == b && each(x, y),
+            (Self::Tuple(x), Self::Tuple(y)) => each(x, y),
+            (
+                Self::Ref {
+                    is_mut: a,
+                    inner: x,
+                },
+                Self::Ref {
+                    is_mut: b,
+                    inner: y,
+                },
+            ) => a == b && x.agrees(y),
+            (
+                Self::Projection {
+                    base: x,
+                    trait_: a,
+                    trait_args: at_a,
+                    assoc: p,
+                    args: xs,
+                },
+                Self::Projection {
+                    base: y,
+                    trait_: b,
+                    trait_args: at_b,
+                    assoc: q,
+                    args: ys,
+                },
+            ) => {
+                a == b
+                    && p == q
+                    && x.agrees(y)
+                    && each(xs, ys)
+                    && match (at_a, at_b) {
+                        (Some(at_a), Some(at_b)) => each(at_a, at_b),
+                        (None, _) | (_, None) => true,
+                    }
+            }
+            (Self::Param(_) | Self::Pack(_) | Self::OpenRow(_) | Self::Var(_), _) => self == other,
+            (Self::Decl(..) | Self::Tuple(_) | Self::Ref { .. } | Self::Projection { .. }, _) => {
+                false
+            }
         }
     }
 
@@ -254,8 +353,14 @@ impl SolverType {
             Self::Decl(id, inner) => pred(*id) || inner.iter().any(|t| t.mentions_decl(pred)),
             Self::Tuple(inner) => inner.iter().any(|t| t.mentions_decl(pred)),
             Self::Ref { inner, .. } => inner.mentions_decl(pred),
-            Self::Projection { base, args, .. } => {
-                base.mentions_decl(pred) || args.iter().any(|t| t.mentions_decl(pred))
+            Self::Projection {
+                base,
+                trait_args,
+                args,
+                ..
+            } => {
+                base.mentions_decl(pred)
+                    || Self::projection_operands(trait_args, args).any(|t| t.mentions_decl(pred))
             }
         }
     }
@@ -326,11 +431,15 @@ impl SolverType {
             Self::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => Self::Projection {
                 base: Box::new(base.map_params(arg)?),
                 trait_: *trait_,
+                trait_args: trait_args
+                    .as_deref()
+                    .map_or(Some(None), |at| each(at).map(Some))?,
                 assoc: *assoc,
                 args: each(args)?,
             },
@@ -356,11 +465,13 @@ impl SolverType {
             Self::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => Self::Projection {
                 base: Box::new(base.replaced(from, to)),
                 trait_: *trait_,
+                trait_args: trait_args.as_deref().map(each),
                 assoc: *assoc,
                 args: each(args),
             },
@@ -384,11 +495,13 @@ impl SolverType {
             Self::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => Self::Projection {
                 base: Box::new(base.map_vars(var)),
                 trait_: *trait_,
+                trait_args: trait_args.as_deref().map(each),
                 assoc: *assoc,
                 args: each(args),
             },
@@ -413,6 +526,20 @@ impl ParamBound {
             trait_,
             args: Vec::new(),
         }
+    }
+
+    /// `self` with each parameter and pack replaced as
+    /// [`SolverType::map_params`] replaces them.
+    #[must_use]
+    pub fn map_params(&self, arg: &dyn Fn(u32) -> Option<SolverType>) -> Option<Self> {
+        Some(Self {
+            trait_: self.trait_,
+            args: self
+                .args
+                .iter()
+                .map(|ty| ty.map_params(arg))
+                .collect::<Option<_>>()?,
+        })
     }
 }
 
@@ -627,8 +754,13 @@ pub struct TraitDef {
     /// method answers, so it can say why rather than make the call ambiguous.
     pub reserved: Vec<MethodId>,
     /// The bounds it declares on each associated type (`type Item: Display`),
-    /// which a [`SolverType::Projection`] of it satisfies.
-    pub assoc_bounds: IndexMap<AssocId, Vec<TraitDeclId>>,
+    /// which a [`SolverType::Projection`] of it satisfies at the arguments it
+    /// is reached at ([`Program::assoc_bounds_at`]). Written in the trait's
+    /// space past its parameters: [`SolverType::Param`] below
+    /// `arg_defaults.len()` is the trait's parameter there, at
+    /// `arg_defaults.len()` its `Self`, and past that the associated type's own
+    /// parameter (`E` in `type Buf<E>: Conv<E>`).
+    pub assoc_bounds: IndexMap<AssocId, Vec<ParamBound>>,
 }
 
 /// What a module may name. A trait's methods are candidates only where its
@@ -1147,19 +1279,6 @@ impl Program {
         }
     }
 
-    /// Whether a bound on `subject` naming `bound` answers for `wanted`: itself
-    /// or a supertrait, transitively.
-    pub(super) fn bound_reaches(
-        &self,
-        bound: TraitDeclId,
-        wanted: TraitDeclId,
-        subject: &SolverType,
-    ) -> bool {
-        !self
-            .args_reaching(&ParamBound::bare(bound), wanted, subject)
-            .is_empty()
-    }
-
     /// Every argument list a bound on `subject` writing `bound` reaches
     /// `wanted` with — its own arguments where it names `wanted`, and each
     /// clause that reaches it. Two edges to one trait writing different
@@ -1208,6 +1327,66 @@ impl Program {
         self.filled(trait_, self.per_param(Some(trait_), written), subject)
     }
 
+    /// What `trait_` declares of `assoc` at a projection off `base` reaching
+    /// it at `trait_args`, one per its parameter as [`Self::args_at`] says
+    /// them, with `own` for the associated type's own parameters. A bound
+    /// naming a parameter those leave unsaid is left out: it answers nothing
+    /// rather than a guess.
+    pub(super) fn assoc_bounds_at(
+        &self,
+        trait_: TraitDeclId,
+        assoc: AssocId,
+        trait_args: &[Option<SolverType>],
+        base: &SolverType,
+        own: &[SolverType],
+    ) -> Vec<ParamBound> {
+        let Some(def) = self.traits.get(&trait_) else {
+            return Vec::new();
+        };
+        let Some(bounds) = def.assoc_bounds.get(&assoc) else {
+            return Vec::new();
+        };
+        let arity = def.arg_defaults.len();
+        let arg = |i: u32| {
+            let i = i as usize;
+            match i.cmp(&arity) {
+                Ordering::Less => trait_args.get(i)?.clone(),
+                Ordering::Equal => Some(base.clone()),
+                Ordering::Greater => own.get(i - arity - 1).cloned(),
+            }
+        };
+        bounds
+            .iter()
+            .filter_map(|bound| bound.map_params(&arg))
+            .collect()
+    }
+
+    /// `written`, arguments of a bound on `subject` naming `trait_`, with each
+    /// default it leaves unwritten filled in: what a projection reaching the
+    /// trait through that bound carries, written flat as the type table writes
+    /// it, the pack's run spread out. `None` where a parameter has neither.
+    #[must_use]
+    pub fn filled_args(
+        &self,
+        trait_: TraitDeclId,
+        written: &[SolverType],
+        subject: &SolverType,
+    ) -> Option<Vec<SolverType>> {
+        let pack = self.traits.get(&trait_).and_then(|def| def.pack);
+        let mut flat = Vec::new();
+        for (i, arg) in self
+            .args_at(trait_, written, subject)
+            .into_iter()
+            .enumerate()
+        {
+            match arg? {
+                SolverType::Tuple(run) if pack == Some(i) => flat.extend(run),
+                arg => flat.push(arg),
+            }
+        }
+        Some(flat)
+    }
+
     /// `clause`, written in `sub`'s space, at `args`, what a bound on `subject`
     /// writes for each of `sub`'s parameters. `None` where the clause names a
     /// parameter that bound neither writes nor defaults: the edge then answers
@@ -1220,15 +1399,7 @@ impl Program {
         subject: &SolverType,
     ) -> Option<ParamBound> {
         let args = self.filled(sub, args.to_vec(), subject);
-        let arg = |i: u32| args.get(i as usize)?.clone();
-        Some(ParamBound {
-            trait_: clause.trait_,
-            args: clause
-                .args
-                .iter()
-                .map(|ty| ty.map_params(&arg))
-                .collect::<Option<_>>()?,
-        })
+        clause.map_params(&|i| args.get(i as usize)?.clone())
     }
 }
 
