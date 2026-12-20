@@ -1,0 +1,26 @@
+// A `&mut` read out of a tuple or a list through a `&` reads as a `&`, as one
+// read out of a field does, so a binding holding it cannot write.
+
+struct S { f: i32 }
+
+fn from_tuple(t: &[&mut S, i32]) {
+    let x = t[0];
+    x.f = 2;
+}
+
+fn from_list(l: &List<&mut S>) {
+    let x = l[0];
+    x.f = 2;
+}
+
+export fn run() {
+    let mut s = S { f: 1 };
+    from_tuple(&[&mut s, 1]);
+    let mut u = S { f: 1 };
+    from_list(&[&mut u]);
+}
+
+__DATA__
+{
+    "compile_error": ":8:5: analysis error: cannot assign through immutable reference; 13:5: cannot assign through immutable reference"
+}

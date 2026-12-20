@@ -5,6 +5,7 @@
 //! judge, with the rest of what a binding's initialization admits.
 
 use crate::affine_move_check::{judged_bodies, sort_in_source_order};
+use crate::ast::Item;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItems;
 use crate::hashmap::IndexMap;
@@ -223,6 +224,11 @@ impl Checker<'_, '_> {
             let base = if let TirExprKind::Call { func, args, .. } = &at.kind
                 && is_index_accessor(func, items)
             {
+                // An accessor handing out the element by value hands out a
+                // temporary.
+                if self.sem.types.represented_ref_kind(at.type_id).is_none() {
+                    break;
+                }
                 reach = reach.into_part();
                 container(args)
             } else if let Some((step_taken, base)) = step(at) {
@@ -283,13 +289,17 @@ impl Checker<'_, '_> {
         (part && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
     }
 
+    /// Whether the global is declared `mut`, from its declaration: a partial
+    /// [`Semantics`] may leave its module's TIR out.
     fn global_is_mut(&self, module_source: &ModuleSource, name: &str) -> bool {
-        self.sem.tir_modules[module_source]
-            .globals
+        self.sem.modules[module_source]
+            .items
             .iter()
-            .find(|global| global.name == name)
-            .expect("a global read names a global of its module")
-            .wado_mutable
+            .find_map(|item| match item {
+                Item::Global(global) if global.name == name => Some(global.mutable),
+                _ => None,
+            })
+            .expect("a global read names a global its module declares")
     }
 }
 
@@ -343,8 +353,8 @@ impl TirRefVisitor for Checker<'_, '_> {
             } if !self.global_is_mut(module_source, name) => {
                 self.refuse(Refusal::ImmutableGlobal(name.clone()), expr.span);
             }
-            // The store spans the whole assignment, a destructuring one's
-            // included; the target starts where its container does.
+            // The store spans the whole assignment; the target starts where
+            // its container does.
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
                 let container = container(args);
                 self.judge(self.refusal_in(container), container.span);

@@ -204,6 +204,14 @@ impl WritePlace {
         }
     }
 
+    /// Where the target starts: its container's, for an element.
+    fn span(&self) -> Span {
+        match self {
+            Self::IndexAssign { receiver, .. } => receiver.span,
+            Self::Place(target) => target.span,
+        }
+    }
+
     fn write(self, value: TirExpr, span: Span) -> TirExpr {
         match self {
             Self::IndexAssign {
@@ -3043,7 +3051,7 @@ impl<'a> Reify<'a> {
                 if !matches!(read.kind, TirExprKind::FieldAccess { .. }) {
                     read.mark(|marks| marks.element = true);
                 }
-                read
+                self.read_as_part(read, recorded_type)
             }
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
@@ -3111,22 +3119,15 @@ impl<'a> Reify<'a> {
                 let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
                 let (field_index, field_name, field_type) =
                     self.lookup_struct_field_index(struct_type, &field_access.field);
-                // A part read through a `&` reads as its shared view (`&T` for
-                // a `&mut T`), which the walk decided and recorded.
-                let shared_view = self.tysys.shared_view(field_type);
-                let read_type = if recorded_type == shared_view {
-                    shared_view
-                } else {
-                    field_type
-                };
-                tir::field_access(
+                let read = tir::field_access(
                     inner,
                     field_index,
                     field_name,
-                    read_type,
+                    field_type,
                     span,
                     &self.tysys.type_table.borrow(),
-                )
+                );
+                self.read_as_part(read, recorded_type)
             }
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
@@ -3135,6 +3136,18 @@ impl<'a> Reify<'a> {
                 unreachable!("reify skips a body with a syntax error")
             }
         }
+    }
+
+    /// `read`, a part of a value, as the walk read it: through a `&`, a part
+    /// that is a `&mut T` reads as its shared view `&T`. Only that view is
+    /// taken from `recorded_type`, which collides across template
+    /// sub-parsers.
+    fn read_as_part(&self, mut read: TirExpr, recorded_type: TypeId) -> TirExpr {
+        let shared_view = self.tysys.shared_view(read.type_id);
+        if recorded_type == shared_view {
+            read.type_id = shared_view;
+        }
+        read
     }
 
     /// Reify an expression in condition position, the walk
@@ -5839,7 +5852,10 @@ impl<'a> Reify<'a> {
                 type_id,
                 span,
             ));
-            let write = Self::wrap_write(Vec::new(), elements, place.write(element, span), span);
+            // Each target's write spans the target, which a diagnostic of it
+            // points at.
+            let at = place.span();
+            let write = Self::wrap_write(Vec::new(), elements, place.write(element, at), span);
             stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
         }
         TirExpr::new(
