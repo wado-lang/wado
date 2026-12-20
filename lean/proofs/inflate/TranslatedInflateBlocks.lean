@@ -12,7 +12,7 @@ pass of the spec's `blocks` does. On every error the loop drops the table
 block before it leaves.
 -/
 
-open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes
+open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedLinear
 
 namespace TranslatedInflateBlocks
 
@@ -249,19 +249,6 @@ theorem OutG.imp {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr
     OutG base s pre S Fr' bytes out mem := by
   obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hA⟩, hH⟩ := h
   exact ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF hF0, hA⟩, hH⟩
-
-/-- What the output's block holds survives where the block's bytes do. -/
-theorem Holds.kept {Q n P B : Nat} {d : ByteArray} {mem mem' : Mem} (h : Holds Q d 0 n mem)
-    (hsz : Q + n ≤ mem'.bytes.size) (hP : P ≤ Q) (hB : Q + n ≤ P + B) (hown : Owns mem P B)
-    (hko : (P, B) ∈ mem.blocks → ∀ j, P ≤ j → j < P + B →
-      mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!) : Holds Q d 0 n mem' := by
-  obtain ⟨-, g2, g3⟩ := h
-  refine ⟨hsz, g2, fun j hj1 hj2 => ?_⟩
-  rcases hown with hPB | ⟨rfl, rfl⟩
-  · have hj := hko hPB (Q + j) (by omega) (by omega)
-    rw [hj.1, hj.2]
-    exact g3 j hj1 hj2
-  · omega
 
 /-- A write within another block of `S` keeps the output. -/
 theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr' : Mem → Prop} {bytes : Arr}

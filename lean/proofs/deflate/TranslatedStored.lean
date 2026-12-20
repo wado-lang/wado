@@ -97,14 +97,14 @@ theorem storedBytes_length (x : List UInt8) :
 termination_by x.length
 decreasing_by simp; omega
 
-open TranslatedInflateZlib (Bytes)
+open TranslatedLinear (Bytes)
 
 theorem leBytes_two (v : Nat) : leBytes v 2 = bytesOf [leByte v 0, leByte v 1] := rfl
 
 /-- One stored block's bytes: its header byte `v`, LEN and NLEN, then `len`
 bytes of the input from `p`. -/
 theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out (bytesOf A)) (input : Bytes)
-    (x : List UInt8) (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (p len : Nat) (hpl : p + len ≤ x.length)
+    (x : List UInt8) (hin : TranslatedLinear.Rep input (bytesOf x)) (p len : Nat) (hpl : p + len ≤ x.length)
     (hlen : len < 65536) (hs : A.length + len + 5 < 2 ^ 28) (v : UInt8) (F : Nat) (hF : 2 < F) (H : Mem → Prop)
     (k : Unit × Bytes → M β) (R : β → Prop)
     (hk : ∀ out', Filled out' (bytesOf (A ++ (v :: [leByte len 0, leByte len 1, leByte (len ^^^ 0xFFFF) 0,
@@ -151,7 +151,7 @@ theorem chunk_write {β : Type} (out : Bytes) (A : List UInt8) (hA : Filled out 
 
 /-- `deflate_stored` writes the input as stored blocks of at most 65535 bytes
 each, the last one final. -/
-theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedInflateZlib.Rep input (bytesOf x))
+theorem deflate_stored_ok (input : Bytes) (x : List UInt8) (hin : TranslatedLinear.Rep input (bytesOf x))
     (hx : x.length < 2 ^ 27) (F : Nat) (hF : x.length / 65535 + 3 < F) (H : Mem → Prop) :
     ∃ out, Yields F («core:zlib/deflate_stored» input) out H ∧ Filled out (bytesOf (storedBytes (chunks x))) := by
   have hxs : (bytesOf x).size = x.length := bytesOf_size x

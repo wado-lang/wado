@@ -1,11 +1,14 @@
-import TranslatedGzip
+import TranslatedLinear
+import TranslatedInflateCopy
+import TranslatedUtf8
+import TranslatedCrc32
 import Zlib.GzipWrite
 
 /-!
 # `gzip_header_bytes`, as `wado lean` translates it, writes the spec's header
 -/
 
-open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedGzip
+open Wado Translated Zlib TranslatedLinear TranslatedStep
 
 namespace TranslatedGzipWrite
 
@@ -549,49 +552,5 @@ theorem gzip_header_bytes_ok (w : «core:zlib/GzipHeader») (os : Nat) (e n c : 
 
 theorem opt_some {b s : ByteArray} (h : opt b = some s) : s = b := by
   unfold opt at h; split at h <;> cases h; rfl
-
-/-- `gzip_header_bytes` writes a header from which the spec reads back the
-`GzipHeader` it was given, where OS fits its byte, the extra field fits XLEN,
-and FNAME and FCOMMENT hold no zero byte. The spec reads `specOf`'s fields,
-whose optional ones hold Wado's bytes, and stops where the header ends. -/
-theorem gzip_header_bytes_reads_back (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray) (cap : Nat)
-    (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
-    (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)
-    (he16 : e.size < 65536) (hn0 : ∀ k < n.size, n[k]! ≠ 0) (hc0 : ∀ k < c.size, c[k]! ≠ 0)
-    (hsz : e.size + n.size + c.size < 2 ^ 27) (hcap : cap < 2 ^ 30)
-    {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (hh : Heap bs bins fr mem)
-    (hF : 2 ^ 28 < F) (hroom : fr + wide (e.size + n.size + c.size + 14) < 2 ^ 32) :
-    ∃ out mem' bs' bins' fr', «core:zlib/gzip_header_bytes» w (Int32.ofNat cap) mem F = .ok (out, mem') ∧
-      Heap bs' bins' fr' mem' ∧ mem'.blocks = mem.blocks ∧ ∃ d, HoldsBytes out.repr out.used d ∧
-        (∀ rest, gzipHeader (d ++ rest) 0 = .ok (specOf w os e n c, d.size)) ∧
-          HeaderAgrees w (specOf w os e n c) := by
-  have hds := fieldsBytes_size (specOf w os e n c)
-  have := extraBytes_size e
-  have := termBytes_size n
-  have := termBytes_size c
-  simp only [specOf] at hds
-  have hw : wide (fieldsBytes (specOf w os e n c)).size ≤ wide (e.size + n.size + c.size + 14) := by
-    unfold wide; rw [specOf, hds]; omega
-  obtain ⟨out, mem', bs', bins', fr', ev, hout, hh', hbl, -⟩ := gzip_header_bytes_ok w os e n c cap hos hos8 he hn hc
-    he16 hsz hcap mem F hh hF (by omega)
-  obtain ⟨⟨⟨hu, hs, hd⟩, -⟩, -⟩ := hout
-  refine ⟨out, mem', bs', bins', fr', ev, hh', hbl, _, ⟨hu, hs, hd⟩, fun rest => ?_, ?_⟩
-  · refine gzipHeader_headerBytes _ ⟨hos8, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩ rest
-    · rw [opt_some hx]; exact he16
-    · rw [opt_some hx]; exact hn0
-    · rw [opt_some hx]; exact hc0
-  · refine ⟨rfl, rfl, rfl, hos, ?_, ?_, ?_⟩
-    · simp only [specOf, opt]
-      split
-      · exact ⟨by rw [he.1]; simp [*], by simp, fun k hk => absurd hk (by simp)⟩
-      · exact he
-    · simp only [specOf, opt]
-      split
-      · simp only [TextAgrees, hn.1, *]; rfl
-      · exact fun _ => hn
-    · simp only [specOf, opt]
-      split
-      · simp only [TextAgrees, hc.1, *]; rfl
-      · exact fun _ => hc
 
 end TranslatedGzipWrite

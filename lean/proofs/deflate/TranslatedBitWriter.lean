@@ -263,8 +263,8 @@ theorem enc_pack_ok (F : Nat) (v len : Nat) (hv : v < 65536) (hl : len < 256) :
   have h255 := i32_and_low len 8 (by omega)
   simp only [Nat.reducePow, Nat.reduceSub, Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt hl] at hlow h255
   rw [«core:zlib/enc_pack»]
-  simp only [i32_lit, hlow, h255, TranslatedInflateTableRun.i32_shl len 16 (by omega),
-    TranslatedInflateTableRun.i32_or_add v len 16 (by omega), Nat.reducePow]
+  simp only [i32_lit, hlow, h255, i32_shl len 16 (by omega),
+    i32_or_add v len 16 (by omega), Nat.reducePow]
   exact Yields.pure_of_eq (by congr 2; omega)
 
 /-- A Huffman code as `gen_huffman_codes` stores it, `enc_pack` of
