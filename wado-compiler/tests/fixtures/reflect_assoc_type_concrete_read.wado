@@ -86,6 +86,21 @@ test "a newtype's Members name the newtype and keep the payloads" {
     assert next matches { null };
 }
 
+type Wrap<T> = T;
+
+test "a newtype over its own parameter keeps the payloads its argument declares" {
+    let s = slots::<Wrap<Node>>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
+test "a local newtype keeps the payloads of a module-level base" {
+    type Local = Node;
+    let s = slots::<Local>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
 test "a generic newtype's Members at its arguments" {
     let m = members::<Boxed<String>>();
     let b: Boxed<String> = { a: "x", b: 2 };

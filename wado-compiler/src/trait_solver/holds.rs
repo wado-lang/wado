@@ -64,6 +64,20 @@ impl Holds {
         if self.assoc.is_empty() {
             return self;
         }
+        // A fact names the type it is stated of by a slot of its own, so the
+        // newtype takes that slot, and a payload naming the base stays as the
+        // declaration wrote it.
+        if self
+            .assoc
+            .iter()
+            .all(|(_, member)| member.receiver.is_some())
+        {
+            for (_, member) in &mut self.assoc {
+                let slot = member.receiver.expect("checked above");
+                member.matched[slot] = Some(newtype.clone());
+            }
+            return self;
+        }
         let link = match self.inherited {
             Inherited::Own => base.clone(),
             Inherited::Across { link, .. } => link,
@@ -80,19 +94,6 @@ impl Holds {
         };
         self
     }
-
-    /// `self` with what `newtype` states itself under `trait_`
-    /// ([`Program::inherited_facts`]) in place of what it inherits.
-    fn restated_at(mut self, program: &Program, newtype: &SolverType, trait_: TraitDeclId) -> Self {
-        let SolverType::Decl(head, _) = newtype else {
-            unreachable!("a newtype is a declaration");
-        };
-        if let Some(fact) = program.inherited_facts.get(&(*head, trait_)) {
-            self.assoc = Member::of_fact(fact, newtype);
-            self.inherited = Inherited::Own;
-        }
-        self
-    }
 }
 
 /// An associated type as one impl binds it, in that impl's parameter space,
@@ -103,6 +104,9 @@ impl Holds {
 struct Member {
     binding: SolverType,
     matched: Vec<Option<SolverType>>,
+    /// For a fact's member, the slot of `matched` standing for the type it is
+    /// stated of ([`Fact::assoc`]).
+    receiver: Option<usize>,
 }
 
 impl Member {
@@ -112,14 +116,16 @@ impl Member {
             let SolverType::Decl(_, args) = ty else {
                 unreachable!("only a declaration's fact binds an associated type");
             };
-            args.iter().cloned().map(Some).collect()
+            args.iter().chain([ty]).cloned().map(Some).collect()
         };
         fact.assoc
             .iter()
             .map(|(assoc, binding)| {
+                let matched = matched();
                 let member = Member {
                     binding: binding.clone(),
-                    matched: matched(),
+                    receiver: Some(matched.len() - 1),
+                    matched,
                 };
                 (*assoc, member)
             })
@@ -616,10 +622,7 @@ impl<'a> Query<'a> {
             }
             return self
                 .holds_at(&asked, trait_, args, subject.or(Some(ty)))
-                .map(|held| {
-                    held.inherited_by(&base, newtype, args)
-                        .restated_at(program, newtype, trait_)
-                });
+                .map(|held| held.inherited_by(&base, newtype, args));
         }
         match pointee {
             Some(inner) => self.holds(inner, trait_, args),
@@ -1014,6 +1017,7 @@ impl<'a> Query<'a> {
                 let member = Member {
                     binding: binding.clone(),
                     matched: matched.clone(),
+                    receiver: None,
                 };
                 (*assoc, member)
             })
@@ -1632,6 +1636,7 @@ fn never_holds(program: &Program, ty: &SolverType, trait_: TraitDeclId) -> Optio
             let member = Member {
                 binding: never.clone(),
                 matched: Vec::new(),
+                receiver: None,
             };
             (assoc, member)
         })

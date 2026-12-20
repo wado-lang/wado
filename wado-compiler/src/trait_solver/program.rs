@@ -988,7 +988,10 @@ pub struct DerivationRequest {
 pub struct Fact {
     /// The associated types the kind binds, spelled with the declaration's own
     /// parameters: a struct's `FieldTypes` and `FieldInputs`, what a pin like
-    /// `ReflectStruct<FieldInputs = [..F]>` reads.
+    /// `ReflectStruct<FieldInputs = [..F]>` reads. The parameter past the
+    /// declaration's own is the type the kind is read at, which a member
+    /// handle names (`StructField<Self, F>`): a newtype that inherits the kind
+    /// takes that slot, and a payload naming the declaration stays as written.
     pub assoc: Vec<(AssocId, SolverType)>,
 }
 
@@ -1011,11 +1014,6 @@ pub struct Program {
     /// The non-recursive ways a bound holds, keyed by the declaration and the
     /// trait they answer for.
     pub facts: IndexMap<(TypeDeclId, TraitDeclId), Fact>,
-    /// What a newtype's associated types are under a trait it holds through
-    /// its base, keyed by the newtype and the trait, in place of the base's
-    /// answer renamed: a reflection kind's handles name the newtype, while its
-    /// payloads stay what the declaration wrote.
-    pub inherited_facts: IndexMap<(TypeDeclId, TraitDeclId), Fact>,
     /// Each impl's `type X = …;` bindings, spelled with the impl's own
     /// parameters. What a [`Pin`] is checked against. A family's binding
     /// (`type Buf<E> = List<E>;`) spells its own parameters past the impl's:
@@ -1152,21 +1150,6 @@ pub struct AssocEquality {
 }
 
 impl Program {
-    /// The bases down newtype `ty`'s chain, nearest first, each at `ty`'s
-    /// arguments. A cycle ends it; it is reported where it is declared.
-    #[must_use]
-    pub fn newtype_chain(&self, ty: &SolverType) -> Vec<SolverType> {
-        let mut seen = vec![ty.clone()];
-        while let SolverType::Decl(at, args) = seen.last().expect("seeded")
-            && let Some(base) = self.types.get(at).and_then(|def| def.newtype_base.as_ref())
-            && let Some(base) = base.map_params(&|i| args.get(i as usize).cloned())
-            && !seen.contains(&base)
-        {
-            seen.push(base);
-        }
-        seen.split_off(1)
-    }
-
     /// Adds `declarations`, and grows [`Self::projecting`] to every
     /// declaration a member of reaches a projection off a parameter through
     /// the others. Each derived trait declares the same ones again.
