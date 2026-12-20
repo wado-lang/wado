@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797731857280,
+  "lastUpdate": 1797738326661,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97077,6 +97077,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ee9c72944ddbcd615f20f5208451843b86d99471"
         },
         "date": 1797731856518,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bbb5dc7d1f7b03aa1650bc91b27fdc74b99d53ce",
+          "message": "Merge pull request #3154 from wado-lang/gfx/festive-brahmagupta-xqr339\n\nfix(remarks): judge a needless unchecked on the facts a shipping build has",
+          "timestamp": "2026-12-20T12:26:45+09:00",
+          "tree_id": "5ec0e5be7f7cd809c1896d1e5ac04fd385df8ab1",
+          "url": "https://github.com/wado-lang/wado/commit/bbb5dc7d1f7b03aa1650bc91b27fdc74b99d53ce"
+        },
+        "date": 1797738326203,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
