@@ -14,7 +14,9 @@ use crate::name::{
     UNIT_TYPE_NAME,
 };
 use crate::primitive::PrimitiveType;
-use crate::synthesis::traits::{REFLECT_FIELD_INPUTS_ASSOC, REFLECT_MEMBERS_ASSOC};
+use crate::synthesis::traits::{
+    REFLECT_FIELD_INPUTS_ASSOC, REFLECT_FIELD_SLOTS_ASSOC, REFLECT_MEMBERS_ASSOC,
+};
 use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
@@ -2095,12 +2097,13 @@ impl SolverBridge {
             .iter()
             .filter_map(|(&head, def)| Some((head, def.newtype_base.clone()?)))
             .collect();
-        // `named` is the kind's other associated type: a struct's
-        // `FieldInputs`, a payload-free kind's `Members`, a newtype's `Base`.
+        // `named` is the kind's other associated types: a struct's
+        // `FieldInputs`, `Members` and `FieldSlots`, a kind's `Members`, a
+        // newtype's `Base`.
         let mut state = |head: TypeDeclId,
                          kind: OnBoundTrait,
                          members: Option<SolverType>,
-                         named: Option<(&str, SolverType)>| {
+                         named: Vec<(&str, SolverType)>| {
             for &(trait_, stated) in &kinds {
                 if stated == OnBoundTrait::Reflect {
                     program.facts.insert((head, trait_), Fact::default());
@@ -2113,9 +2116,9 @@ impl SolverBridge {
                     .member_channel()
                     .and_then(|name| lowering.known_assoc(trait_, name));
                 program.member_channels.extend(member_assoc);
-                let named = named
-                    .clone()
-                    .and_then(|(name, ty)| Some((lowering.known_assoc(trait_, name)?, ty)));
+                let named = named.iter().filter_map(|(name, ty)| {
+                    Some((lowering.known_assoc(trait_, name)?, ty.clone()))
+                });
                 let fact = Fact {
                     assoc: member_assoc
                         .zip(members.clone())
@@ -2126,21 +2129,49 @@ impl SolverBridge {
                 program.facts.insert((head, trait_), fact);
             }
         };
+        // A declaration at its own parameters, the `Self` a member handle
+        // names.
+        let this = |head: TypeDeclId, params: &[TypeId]| {
+            let params = params
+                .iter()
+                .map(|&param| lowering.type_id(table, param, &by_position));
+            Some(SolverType::Decl(head, said(params).ok()?))
+        };
+        // The compiler item's struct over each member, after `lead`:
+        // `[StructField<Self, F_0>, …]`, `[Option<F_0>, …]`.
+        let over_each = |item: CompilerItem, lead: Option<SolverType>, members: &SolverType| {
+            let SolverType::Tuple(members) = members else {
+                unreachable!("`channel` states members as a tuple")
+            };
+            let handle = lowering.declared_type(table.compiler_item_def(item)?);
+            let one = |member: &SolverType| {
+                SolverType::Decl(handle, lead.iter().chain([member]).cloned().collect())
+            };
+            Some(SolverType::Tuple(members.iter().map(one).collect()))
+        };
         for (&def, info) in &data.struct_fields {
             if !eligible(def) {
                 continue;
             }
+            let head = lowering.declared_type(def);
             let members = channel(&mut info.fields.iter().map(|(_, ty, _)| *ty));
             let inputs = match info.closure(defs.reaches()) {
                 Some(_) => Some(never.clone()),
                 None => members.clone(),
             };
-            state(
-                lowering.declared_type(def),
-                OnBoundTrait::ReflectStruct,
-                members,
-                inputs.map(|inputs| (REFLECT_FIELD_INPUTS_ASSOC, inputs)),
-            );
+            let mut named: Vec<_> = inputs
+                .map(|inputs| (REFLECT_FIELD_INPUTS_ASSOC, inputs))
+                .into_iter()
+                .collect();
+            if let Some(members) = &members {
+                let handles = this(head, &info.type_param_type_ids).and_then(|this| {
+                    over_each(CompilerItem::ReflectStructField, Some(this), members)
+                });
+                named.extend(handles.map(|handles| (REFLECT_MEMBERS_ASSOC, handles)));
+                let slots = over_each(CompilerItem::Option, None, members);
+                named.extend(slots.map(|slots| (REFLECT_FIELD_SLOTS_ASSOC, slots)));
+            }
+            state(head, OnBoundTrait::ReflectStruct, members, named);
         }
         // An anonymous struct's members are its one argument, the tuple of
         // them, and a template's `Holes` its first, the hole types. Every field
@@ -2152,16 +2183,21 @@ impl SolverBridge {
             };
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
-            state(head, kind, Some(members), inputs);
+            state(head, kind, Some(members), inputs.into_iter().collect());
         }
         for (&def, info) in &data.variant_cases {
             if eligible(def) {
-                state(
-                    lowering.declared_type(def),
-                    OnBoundTrait::ReflectVariant,
-                    channel(&mut info.cases.iter().map(|case| case.payload)),
-                    None,
-                );
+                let head = lowering.declared_type(def);
+                let members = channel(&mut info.cases.iter().map(|case| case.payload));
+                let handles = members.as_ref().and_then(|members| {
+                    let this = this(head, &info.type_param_type_ids)?;
+                    over_each(CompilerItem::ReflectVariantCase, Some(this), members)
+                });
+                let named = handles
+                    .map(|handles| (REFLECT_MEMBERS_ASSOC, handles))
+                    .into_iter()
+                    .collect();
+                state(head, OnBoundTrait::ReflectVariant, members, named);
             }
         }
         // A payload-free kind's members are one handle per case or bit, each
@@ -2175,14 +2211,24 @@ impl SolverBridge {
             if eligible(def) {
                 let head = lowering.declared_type(def);
                 let members = handles(head, CompilerItem::ReflectEnumCase, info.cases.len());
-                state(head, OnBoundTrait::ReflectEnum, None, members);
+                state(
+                    head,
+                    OnBoundTrait::ReflectEnum,
+                    None,
+                    members.into_iter().collect(),
+                );
             }
         }
         for (&def, info) in &data.flags_cases {
             if eligible(def) {
                 let head = lowering.declared_type(def);
                 let members = handles(head, CompilerItem::ReflectFlagsBit, info.members.len());
-                state(head, OnBoundTrait::ReflectFlags, None, members);
+                state(
+                    head,
+                    OnBoundTrait::ReflectFlags,
+                    None,
+                    members.into_iter().collect(),
+                );
             }
         }
         let newtypes = newtype_decls(data, table)
@@ -2194,7 +2240,12 @@ impl SolverBridge {
                 let base = bases
                     .get(&head)
                     .map(|base| (REFLECT_NEWTYPE_BASE, base.clone()));
-                state(head, OnBoundTrait::ReflectNewtype, None, base);
+                state(
+                    head,
+                    OnBoundTrait::ReflectNewtype,
+                    None,
+                    base.into_iter().collect(),
+                );
             }
         }
     }
