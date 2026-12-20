@@ -20,7 +20,7 @@ use super::coercion::{
 use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
 use super::pending_selection::{PendingOp, PendingOperator};
-use super::scope::ScopedBound;
+use super::scope::{BoundsOf, ScopedBound};
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
@@ -2635,7 +2635,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(BoundedOperand {
             receiver,
             spelled,
-            bounds: self.carried_bounds(ty),
+            bounds: self.frame_bounds(BoundsOf::Type(ty)),
         })
     }
 

@@ -1,6 +1,8 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-use super::scope::{BinderInScope, ParamRef, Scope, ScopeParams, trait_params_from_impl};
+use super::scope::{
+    BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams, trait_params_from_impl,
+};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
@@ -751,7 +753,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         self_type_id: TypeId,
     ) -> Option<TypeId> {
-        let bounds = self.carried_bounds(self_type_id);
+        let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
             let decl = self.trait_decl_of(bound)?;
             if decl != trait_ {

@@ -156,10 +156,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The bounds `of` names in this frame.
-    fn frame_bounds(&self, of: BoundsOf) -> Vec<ScopedBound> {
-        let table = self.tysys.type_table.borrow();
-        self.annotate_ctx.trait_ctx.bounds(&table, of)
+    /// The bounds `of` carries in this frame: those the frame puts on it, and
+    /// on a projection those its declaration does
+    /// ([`Self::declared_projection_bounds`]). Whatever reads a type's bounds
+    /// reads them here.
+    pub(super) fn frame_bounds(&self, of: BoundsOf) -> Vec<ScopedBound> {
+        let mut bounds = {
+            let table = self.tysys.type_table.borrow();
+            self.annotate_ctx.trait_ctx.bounds(&table, of)
+        };
+        if let BoundsOf::Type(ty) = of {
+            bounds.extend(self.declared_projection_bounds(ty));
+        }
+        bounds
     }
 
     /// Which of the trait bounds `of` names declares `assoc_name`, making
@@ -1484,31 +1493,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The arguments `owner` is reached through for `base`, one per
-    /// parameter: the trait's own parameters inside its declaration, the bound
-    /// naming it where one does, the bounds a projection base carries. Defaults
-    /// fill what a bound leaves out. `None` where nothing in the frame says.
+    /// parameter: the trait's own parameters inside its declaration, else the
+    /// bound naming it among those `base` carries ([`Self::frame_bounds`]).
+    /// Defaults fill what a bound leaves out. `None` where nothing in the
+    /// frame says.
     pub(super) fn trait_args_for(&mut self, base: TypeId, owner: DefId) -> Option<Vec<TypeId>> {
-        if let Some((bound, space)) = self
-            .bound_closure_of(BoundsOf::Type(base))
-            .unwrap_or_default()
+        let (bound, space) = self
+            .bound_closure_of(BoundsOf::Type(base))?
             .into_iter()
-            .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))
-        {
-            // Reading the bound's arguments may ask for this projection again
-            // (`T: Conv<T::Out>`); that ask leaves the arguments unsaid. One
-            // another bound answers (`T::Item` under `Src<Item = i32>`) is not
-            // that ask, so the walk holds the trait as well as the base.
-            let held_under = {
-                let table = self.tysys.type_table.borrow();
-                self.annotate_ctx.trait_ctx.bounded_type(&table, base)
-            };
-            return self.unless_on_walk(
-                |scope| &mut scope.bound_args_stack,
-                (held_under, owner),
-                |e| e.bound_trait_args(base, &bound, &space, owner),
-            );
-        }
-        self.projection_base_trait_args(base, owner)
+            .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
+        // Reading the bound's arguments may ask for this projection again
+        // (`T: Conv<T::Out>`); that ask leaves the arguments unsaid. One
+        // another bound answers (`T::Item` under `Src<Item = i32>`) is not
+        // that ask, so the walk holds the trait as well as the base.
+        let held_under = {
+            let table = self.tysys.type_table.borrow();
+            self.annotate_ctx.trait_ctx.bounded_type(&table, base)
+        };
+        self.unless_on_walk(
+            |scope| &mut scope.bound_args_stack,
+            (held_under, owner),
+            |e| e.bound_trait_args(base, &bound, &space, owner),
+        )
     }
 
     /// The arguments the bound `owner` on `base`, written in `space`, reaches
@@ -1621,39 +1627,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow_mut()
             .fill_trait_args(&frame, base, written)?;
         (!filled.contains(&TypeTable::UNKNOWN)).then_some(filled)
-    }
-
-    /// The arguments the declaration of the projection `base` reaches `owner`
-    /// at, through the bound it puts on `base`. `None` where `base` is no
-    /// projection, or that bound reads a trait argument `base` does not know.
-    fn projection_base_trait_args(&mut self, base: TypeId, owner: DefId) -> Option<Vec<TypeId>> {
-        let ResolvedType::AssocTypeProjection {
-            owning_trait,
-            assoc_name,
-            trait_args,
-            ..
-        } = self.tysys.type_table.borrow().get(base).clone()
-        else {
-            return None;
-        };
-        let sig = self.assoc_type_sig(owning_trait, &assoc_name)?;
-        let written = sig.bounds.iter().find(|bound| bound.decl == owner)?;
-        if trait_args.is_none()
-            && self
-                .tysys
-                .type_table
-                .borrow()
-                .reads_trait_params(&sig, written)
-        {
-            return None;
-        }
-        let bounds = self.tysys.type_table.borrow_mut().projection_bounds(base)?;
-        let at = bounds
-            .iter()
-            .find(|bound| bound.decl == owner)?
-            .args
-            .clone();
-        self.trait_args_at(owner, base, &at)
     }
 
     /// [`Self::frame_projection`] scoped to one trait, so a second bound

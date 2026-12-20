@@ -39,7 +39,7 @@ use super::trait_query::{OnBoundTrait, SelfBinding};
 use super::typecheck::{Dereference, Settles};
 use super::types::{FunctionContext, MethodInfo, MethodOwner, TraitLookup, TypeError};
 use super::tysys::TypeSystem;
-use super::{AbstractSelection, Elaborator, WrittenHead, util};
+use super::{AbstractSelection, Elaborator, WrittenHead};
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::ast::Expr;
 use crate::elaborator::expr::MemberOwner;
@@ -287,22 +287,17 @@ impl MethodCallOutcome {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// The trait bounds `ty` carries, which answer a method or an operator on
-    /// it: a type parameter's declared ones, or those the trait's
-    /// `type A: Bound` puts on the projection `ty`. Empty for any other type.
+    /// The bounds the trait's `type A: Bound` puts on the projection `ty`,
+    /// empty for any other type.
     ///
-    /// A projection's are the declaration's own, read in its trait's frame
-    /// at the projection: `Self` its base, the trait's parameters the
-    /// arguments it was reached at, the family's parameters its arguments.
-    /// Which of them it carries is the signature's to say
-    /// ([`TypeTable::says_at`]), here as in [`TypeTable::projection_bounds`];
-    /// the declaration only spells them. A binding reading a trait parameter
-    /// the projection does not know is left out.
-    pub(super) fn carried_bounds(&self, ty: TypeId) -> Vec<ScopedBound> {
+    /// They are the declaration's own, read in its trait's frame at the
+    /// projection: `Self` its base, the trait's parameters the arguments it
+    /// was reached at, the family's parameters its arguments. Which of them it
+    /// carries is the signature's to say ([`TypeTable::says_at`]); the
+    /// declaration only spells them. A binding reading a trait parameter the
+    /// projection does not know is left out.
+    pub(super) fn declared_projection_bounds(&self, ty: TypeId) -> Vec<ScopedBound> {
         let tt = self.tysys.type_table.borrow();
-        if util::bound_param(&tt, ty).is_some() {
-            return self.annotate_ctx.trait_ctx.bounds(&tt, BoundsOf::Type(ty));
-        }
         let ResolvedType::AssocTypeProjection {
             param_id,
             assoc_name,
@@ -774,7 +769,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `T: Ord` gives `T` its `cmp`, and `type Seq: SerializeSeq` gives
         // `S::Seq` its `element`.
         if method_info.is_none() {
-            let bounds = self.carried_bounds(base_type_id);
+            let bounds = self.frame_bounds(BoundsOf::Type(base_type_id));
             if !bounds.is_empty()
                 && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
                     call_id,
