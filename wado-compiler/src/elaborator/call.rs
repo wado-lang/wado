@@ -1696,23 +1696,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
-        if let Some(sig) = self.tysys.as_fn_signature(value_ty) {
-            self.record_indirect_callee(
-                call.id,
-                match binding {
-                    Some(_) => IndirectCallee::Binding,
-                    None => IndirectCallee::Global,
-                },
-            );
-            // A `fn mut` needs a `mut` root binding, Rust's FnMut rule.
-            self.check_fn_mut_root_mutability(&call.callee, value_ty, ctx, sig.is_mut);
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                pretyped_args,
-            );
+        let kind = match binding {
+            Some(_) => IndirectCallee::Binding,
+            None => IndirectCallee::Global,
+        };
+        if let Some(ty) = self.call_function_value(call, value_ty, kind, ctx, pretyped_args) {
+            return ty;
         }
 
         // Not "unknown function": the name is a value. A binding whose
@@ -1727,6 +1716,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_args_without_callee(&call.args, ctx)
     }
 
+    /// A call of `call`'s callee, a value of `callee_type`, where that is a
+    /// function: `None` for any other type. A `fn mut` callee is checked
+    /// writable by [`Self::check_fn_mut_root_mutability`].
+    fn call_function_value(
+        &mut self,
+        call: &ast::CallExpr,
+        callee_type: TypeId,
+        kind: IndirectCallee,
+        ctx: &mut FunctionContext,
+        pretyped_args: Option<&[TypeId]>,
+    ) -> Option<TypeId> {
+        let sig = self.tysys.as_fn_signature(callee_type)?;
+        self.record_indirect_callee(call.id, kind);
+        self.check_fn_mut_root_mutability(&call.callee, callee_type, ctx, sig.is_mut);
+        Some(self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args))
+    }
+
     /// A call on a callee that is no identifier. Any expression whose value
     /// type is a function type can be invoked — `arr[i](x)`, `(foo.bar)(x)`,
     /// `(get_fn())(x)`, `(|x| x)(1)`. Method-call syntax `foo.bar()` is parsed
@@ -1739,20 +1745,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
         let callee_type = self.resolve_expr(&call.callee, ctx, None);
-
-        if let Some(sig) = self.tysys.as_fn_signature(callee_type) {
-            self.record_indirect_callee(call.id, IndirectCallee::Expr);
-            // `(h.f)()`, `arr[i]()`, `(arr[i].f)()`, … require the root
-            // binding to be `mut` for a `fn mut`. A temporary root (call
-            // result, literal, …) has no binding and is OK.
-            self.check_fn_mut_root_mutability(&call.callee, callee_type, ctx, sig.is_mut);
-            return self.build_indirect_call(
-                call,
-                ctx,
-                &sig.params,
-                sig.return_type,
-                pretyped_args,
-            );
+        let kind = IndirectCallee::Expr;
+        if let Some(ty) = self.call_function_value(call, callee_type, kind, ctx, pretyped_args) {
+            return ty;
         }
 
         // Not "unknown function", which a fall through to the named-function
