@@ -1886,19 +1886,16 @@ fn newtype_base_through_ref<'t>(
     program: &Program,
     ty: &'t SolverType,
 ) -> Option<(&'t SolverType, SolverType, SolverType)> {
-    match ty {
-        SolverType::Ref { is_mut, inner } => {
-            let base = newtype_base(program, inner)?;
-            let asked = SolverType::Ref {
-                is_mut: *is_mut,
-                inner: Box::new(base.clone()),
-            };
-            Some((&**inner, base, asked))
-        }
-        _ => {
-            let base = newtype_base(program, ty)?;
-            Some((ty, base.clone(), base))
-        }
+    if let SolverType::Ref { is_mut, inner } = ty {
+        let base = newtype_base(program, inner)?;
+        let asked = SolverType::Ref {
+            is_mut: *is_mut,
+            inner: Box::new(base.clone()),
+        };
+        Some((&**inner, base, asked))
+    } else {
+        let base = newtype_base(program, ty)?;
+        Some((ty, base.clone(), base))
     }
 }
 
