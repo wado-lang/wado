@@ -2058,17 +2058,9 @@ impl TypeTable {
         // Punch holes for dropped ids; `TypeId`s are never renumbered, so
         // surviving entries keep their indices.
         self.types.retain(|id, _| effective_keep.contains(&id));
-<<<<<<< HEAD
-||||||| 62b02cfa246
-        // Read off the types just pruned, so asked again where needed.
-        self.projection_bounds_cache.clear();
-=======
-        // Read off the types just pruned, so asked again where needed.
-        self.projection_bounds_cache.clear();
         // A pruned type's answers are asked again where needed.
         self.member_answers
             .retain(|question, _| effective_keep.contains(&question.base));
->>>>>>> origin/main
         self.slot_boxes
             .retain(|_, wrapper| effective_keep.contains(wrapper));
         self.erasures.retain(|id, _| effective_keep.contains(&id));
@@ -4254,79 +4246,11 @@ impl TypeTable {
         }
     }
 
-<<<<<<< HEAD
-    /// What `<base as owning_trait>::assoc_name<args>` is, or `None` where
-    /// nothing binds it.
-||||||| 62b02cfa246
-    /// The bounds the declaration puts on projection `id` (`type A: Bound`),
-    /// read at it: `Self` its base, the trait's parameters its trait arguments,
-    /// the family's its arguments. `None` while its signature is still being
-    /// built, which a reader inside that build meets.
-    pub fn projection_bounds(&mut self, id: TypeId) -> Option<Arc<[TraitRef]>> {
-        if let Some(bounds) = self.projection_bounds_cache.get(&id) {
-            return Some(Arc::clone(bounds));
-        }
-        let ResolvedType::AssocTypeProjection {
-            param_id,
-            assoc_name,
-            args,
-            owning_trait,
-            trait_args,
-            ..
-        } = self.get(id).clone()
-        else {
-            panic!(
-                "projection_bounds asked of {:?}, not a projection",
-                self.get(id)
-            );
-        };
-        let sig = Arc::clone(self.assoc_type_sig(owning_trait, &assoc_name)?);
-        let bounds: Arc<[TraitRef]> = self
-            .instantiate_trait_refs(&sig, &sig.bounds, param_id, trait_args.as_deref(), &args)
-            .into();
-        self.projection_bounds_cache.insert(id, Arc::clone(&bounds));
-        Some(bounds)
-    }
-
-    /// What `<base as owning_trait>::assoc_name<args>` is, or `None` where
-    /// nothing binds it.
-=======
-    /// The bounds the declaration puts on projection `id` (`type A: Bound`),
-    /// read at it: `Self` its base, the trait's parameters its trait arguments,
-    /// the family's its arguments. `None` while its signature is still being
-    /// built, which a reader inside that build meets.
-    pub fn projection_bounds(&mut self, id: TypeId) -> Option<Arc<[TraitRef]>> {
-        if let Some(bounds) = self.projection_bounds_cache.get(&id) {
-            return Some(Arc::clone(bounds));
-        }
-        let ResolvedType::AssocTypeProjection {
-            param_id,
-            assoc_name,
-            args,
-            owning_trait,
-            trait_args,
-            ..
-        } = self.get(id).clone()
-        else {
-            panic!(
-                "projection_bounds asked of {:?}, not a projection",
-                self.get(id)
-            );
-        };
-        let sig = Arc::clone(self.assoc_type_sig(owning_trait, &assoc_name)?);
-        let bounds: Arc<[TraitRef]> = self
-            .instantiate_trait_refs(&sig, &sig.bounds, param_id, trait_args.as_deref(), &args)
-            .into();
-        self.projection_bounds_cache.insert(id, Arc::clone(&bounds));
-        Some(bounds)
-    }
-
     /// What `<base as owning_trait>::assoc_name<args>` is: what the impl the
     /// solver selects for `base` binds it to, at `trait_args` (`None` for the
     /// trait's defaults) and for a family at `args` (none for the family
     /// itself). `owning_trait` may be a subtrait reaching the declaring one.
     /// `None` where no one impl answers, or before any impl is lowered.
->>>>>>> origin/main
     pub fn answer_projection(
         &mut self,
         base: TypeId,
