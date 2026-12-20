@@ -9,6 +9,11 @@
 //! element. The read may trap, so a first read is never pinned ahead of its
 //! statement.
 //!
+//! An assignment that stores the value its field already holds is not made;
+//! its value is still computed. The same walk says what the field holds, so
+//! this needs no proof that nothing reads the field in between, which the
+//! overwritten-store rule (`nir/overwritten_stores`) does.
+//!
 //! A value is not kept live across a call in a cold region: the register it
 //! takes is saved on every entry to the function, which the rare call does not
 //! repay. See `.claude/skills/wado-performance/trade-offs.md`.
@@ -123,7 +128,49 @@ fn reuse_in(
     };
     scan.block(engine.body.root());
     let Scan { holders, uses, .. } = scan;
-    apply(&mut engine, &holders, &uses)
+    let unchanged = unchanged_stores(&engine, &walk.unchanged);
+    let reused = apply(&mut engine, &holders, &uses);
+    for &assign in &unchanged {
+        // Read after `apply`: a holder may have moved the value into a binding.
+        let ExprKind::Assign {
+            value: Operand::Expr(value),
+            ..
+        } = engine.body.exprs[assign].kind
+        else {
+            unreachable!("an unchanged store assigns an expression");
+        };
+        engine.become_expr(assign, value);
+    }
+    reused || !unchanged.is_empty()
+}
+
+/// Each assignment statement that stores the value its field already holds: the
+/// write changes nothing, so only the value is evaluated. The place's receivers
+/// are dropped with it, so they must run without effect.
+fn unchanged_stores(engine: &Engine, unchanged: &IndexSet<ExprId>) -> Vec<ExprId> {
+    let body: &Body = engine.body;
+    unchanged
+        .iter()
+        .filter_map(|&assign| {
+            let Some(NodeRef::Stmt(stmt)) = engine.parent_of(NodeRef::Expr(assign)) else {
+                return None;
+            };
+            if !matches!(body.stmts[stmt].kind, StmtKind::Expr(_)) {
+                return None;
+            }
+            // A promoted constant has no node to keep as the statement; the
+            // binding a holder moves the value into is an expression.
+            let ExprKind::Assign {
+                target,
+                value: Operand::Expr(_),
+            } = body.exprs[assign].kind
+            else {
+                return None;
+            };
+            let place = ModRef::of_expr_typed(body, target, Some(engine.type_table()));
+            (!place.may_trap && !place.calls && !place.heap.writes).then_some(assign)
+        })
+        .collect()
 }
 
 /// What holds a value a later read can take.

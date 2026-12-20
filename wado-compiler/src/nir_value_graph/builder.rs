@@ -415,21 +415,24 @@ pub(crate) fn walk_scoped(
     let values = b.value_of.iter().map(|(&e, &v)| (e, v)).collect();
     let stmt_entry_version = std::mem::take(&mut b.stmt_entry_version);
     let stored = std::mem::take(&mut b.stored);
+    let unchanged = b.unchanged.iter().filter(|&(_, &same)| same).map(|(&e, _)| e).collect();
     *scratch = b.pool;
     ScopedWalk {
         values,
         stmt_entry_version,
         stored,
+        unchanged,
     }
 }
 
 /// What a [`walk_scoped`] pass observed: each expression's scratch value, the
-/// version counter as each statement began, and the value each field
-/// assignment stored.
+/// version counter as each statement began, the value each field assignment
+/// stored, and the assignments that store the value their slot already held.
 pub(crate) struct ScopedWalk {
     pub values: Vec<(ExprId, ValueId)>,
     pub stmt_entry_version: IndexMap<StmtId, HeapVersion>,
     pub stored: IndexMap<ExprId, ValueId>,
+    pub unchanged: IndexSet<ExprId>,
 }
 
 /// Whether `id`'s value is a context-free constant safe to freeze into an
@@ -622,6 +625,9 @@ struct Builder<'a> {
     /// where the stored expression has none: what a later read of the slot
     /// sees until something writes it.
     stored: IndexMap<ExprId, ValueId>,
+    /// Whether each assignment in `stored` stores the value its slot already
+    /// held, as of the last walk over it: a loop walked again may change it.
+    unchanged: IndexMap<ExprId, bool>,
 }
 
 impl<'a> Builder<'a> {
@@ -631,6 +637,7 @@ impl<'a> Builder<'a> {
             pool,
             value_of: IndexMap::default(),
             stored: IndexMap::default(),
+            unchanged: IndexMap::default(),
             block_writes: IndexMap::default(),
             fresh_invalidations: IndexSet::default(),
             rebump: Vec::new(),
@@ -1367,6 +1374,25 @@ impl<'a> Builder<'a> {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
                         let slot =
                             FieldSlot::of(self.type_table, self.operand_type(recv), field_index);
+                        // What a read of the place sees just before the store,
+                        // as the `FieldAccess` read arm resolves it.
+                        if let Some(rv) = recv_v
+                            && root.is_some()
+                        {
+                            let ver = self.guarded_version_of(rv, root, slot, holder);
+                            let same = match self.field_store.get(&(rv, field_index, ver)) {
+                                Some(&held) => held == v,
+                                None => {
+                                    *self.pool.kind(v)
+                                        == ValueKind::FieldAccess {
+                                            receiver: rv,
+                                            field_index,
+                                            heap_ver: ver,
+                                        }
+                                }
+                            };
+                            self.unchanged.insert(expr, same);
+                        }
                         // A non-aliased bare-`Local` root takes the precise
                         // per-slot bump — a write to `a.f` leaves every other
                         // object's `f` untouched. An aliased root, or a deeper
