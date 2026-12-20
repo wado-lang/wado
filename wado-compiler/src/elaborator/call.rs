@@ -1704,25 +1704,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(_) => IndirectCallee::Binding,
             None => IndirectCallee::Global,
         };
-        if let Some(ty) = self.call_function_value(call, value_ty, kind, ctx, pretyped_args) {
-            return ty;
-        }
-
-        // Not "unknown function": the name is a value. A binding whose
-        // initializer already reported keeps the one diagnostic it earned.
-        if value_ty != TypeTable::ERROR {
-            let type_name = self.tysys.type_table.borrow().name(value_ty);
-            let _ = self.emit(TypeError::CalleeNotCallable {
-                type_name,
-                span: call.callee.span(),
-            });
-        }
-        self.resolve_args_without_callee(&call.args, ctx)
+        self.call_function_value(call, value_ty, kind, ctx, pretyped_args)
     }
 
-    /// A call of `call`'s callee, a value of `callee_type`, where that is a
-    /// function: `None` for any other type. A `fn mut` callee is checked
-    /// writable by [`Self::check_fn_mut_root_mutability`].
+    /// A call of `call`'s callee, a value of `callee_type`. A `fn mut` callee
+    /// is checked writable by [`Self::check_fn_mut_root_mutability`]. Any type
+    /// but a function is reported not callable, not as an unknown function,
+    /// since the callee is a value; a callee already resolved to the error
+    /// type keeps the one diagnostic it earned. Either way the arguments are
+    /// still resolved, so an error inside one is reported too.
     fn call_function_value(
         &mut self,
         call: &ast::CallExpr,
@@ -1730,11 +1720,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         kind: IndirectCallee,
         ctx: &mut FunctionContext,
         pretyped_args: Option<&[TypeId]>,
-    ) -> Option<TypeId> {
-        let sig = self.tysys.as_fn_signature(callee_type)?;
+    ) -> TypeId {
+        let Some(sig) = self.tysys.as_fn_signature(callee_type) else {
+            if callee_type != TypeTable::ERROR {
+                let type_name = self.tysys.type_table.borrow().name(callee_type);
+                let _ = self.emit(TypeError::CalleeNotCallable {
+                    type_name,
+                    span: call.callee.span(),
+                });
+            }
+            return self.resolve_args_without_callee(&call.args, ctx);
+        };
         self.record_indirect_callee(call.id, kind);
         self.check_fn_mut_root_mutability(&call.callee, callee_type, ctx, sig.is_mut);
-        Some(self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args))
+        self.build_indirect_call(call, ctx, &sig.params, sig.return_type, pretyped_args)
     }
 
     /// A call on a callee that is no identifier. Any expression whose value
@@ -1749,22 +1748,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         pretyped_args: Option<&[TypeId]>,
     ) -> TypeId {
         let callee_type = self.resolve_expr(&call.callee, ctx, None);
-        let kind = IndirectCallee::Expr;
-        if let Some(ty) = self.call_function_value(call, callee_type, kind, ctx, pretyped_args) {
-            return ty;
-        }
-
-        // Not "unknown function", which a fall through to the named-function
-        // lookup would report. A callee that already resolved to the error
-        // type keeps the one diagnostic it earned.
-        if callee_type != TypeTable::ERROR {
-            let type_name = self.tysys.type_table.borrow().name(callee_type);
-            let _ = self.emit(TypeError::CalleeNotCallable {
-                type_name,
-                span: call.callee.span(),
-            });
-        }
-        TypeTable::ERROR
+        self.call_function_value(call, callee_type, IndirectCallee::Expr, ctx, pretyped_args)
     }
 
     /// Answers a named call whose callee's shape alone routes it — `Self::m()`
