@@ -1328,37 +1328,68 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Whether one of `blocks` is written over a type already refused and
-    /// reaches a receiver of `args` wherever its target is not refused. Such a
-    /// block may be the one a site meant, and the refusal already said why it
-    /// answers nothing, so the site reports no miss on top of it.
+    /// answers `ask` wherever it is not refused. Such a block may be the one a
+    /// site meant, and the refusal already said why it answers nothing, so the
+    /// site reports no miss on top of it.
     pub(super) fn refused_block_reaches(
         &self,
         blocks: impl IntoIterator<Item = DefId>,
-        args: &[TypeId],
+        ask: ImplAsk<'_>,
     ) -> bool {
         blocks.into_iter().any(|def| {
-            let asked: Vec<TypeId> = {
+            let written_over_refused = {
                 let table = self.tysys.type_table.borrow();
-                if !table.mentions_error(table.impl_target_whole(def)) {
-                    return false;
-                }
-                // A refused position is asked as written, so it meets itself.
-                table
-                    .impl_target_args(def)
-                    .iter()
-                    .zip(args)
-                    .map(|(&written, &arg)| {
-                        if table.mentions_error(written) {
-                            written
-                        } else {
-                            arg
-                        }
-                    })
-                    .collect()
+                table.mentions_error(table.impl_target_whole(def))
+                    || (self.tysys.signatures.impl_sig(def).trait_type_args.iter())
+                        .any(|&arg| table.mentions_error(arg))
             };
-            self.tysys
-                .impl_reaches(&self.annotate_ctx, def, Some(&asked))
+            written_over_refused && self.reaches_past_refusal(def, ask)
         })
+    }
+
+    /// Whether impl block `def` answers `ask`, a part it is written over that
+    /// is already refused answering whatever stands there.
+    fn reaches_past_refusal(&self, def: DefId, ask: ImplAsk<'_>) -> bool {
+        let trait_args = &self.tysys.signatures.impl_sig(def).trait_type_args;
+        let over = |table: &mut TypeTable, written: &[TypeId], asked: &[TypeId]| -> Vec<TypeId> {
+            asked
+                .iter()
+                .enumerate()
+                .map(|(at, &arg)| match written.get(at) {
+                    Some(&written) => table.refused_over(written, arg),
+                    None => arg,
+                })
+                .collect()
+        };
+        let mut table = self.tysys.type_table.borrow_mut();
+        match ask {
+            ImplAsk::Positions(asked) => {
+                let written: Vec<TypeId> = (table.impl_target_args(def).iter())
+                    .chain(trait_args)
+                    .copied()
+                    .collect();
+                let asked = over(&mut table, &written, asked);
+                drop(table);
+                self.tysys
+                    .impl_reaches_at(&self.annotate_ctx, def, ImplAsk::Positions(&asked))
+            }
+            ImplAsk::Whole {
+                receiver,
+                trait_args: asked,
+            } => {
+                let receiver = receiver.map(|receiver| {
+                    let written = table.impl_target_whole(def);
+                    table.refused_over(written, receiver)
+                });
+                let asked = over(&mut table, trait_args, asked);
+                drop(table);
+                let ask = ImplAsk::Whole {
+                    receiver,
+                    trait_args: &asked,
+                };
+                self.tysys.impl_reaches_at(&self.annotate_ctx, def, ask)
+            }
+        }
     }
 
     /// Report the bound that keeps the impls `offers` picks from answering
@@ -1408,7 +1439,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .chain(on_ref)
                     .filter(|&def| offers(self, def))
                     .collect();
-                if self.refused_block_reaches(offering.iter().copied(), &args) {
+                if self.refused_block_reaches(offering.iter().copied(), ImplAsk::Positions(&args)) {
                     return true;
                 }
                 let unmet = offering.into_iter().find_map(|def| {
@@ -1490,12 +1521,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // A trait taking no parameter (`Ord`) takes `Self` there.
                     if written.is_empty() {
                         arg == ty
-                    // A key written over a refused type is no type to compare against.
-                    } else if written
-                        .iter()
-                        .any(|&key| s.tysys.type_table.borrow().mentions_error(key))
-                    {
-                        true
                     } else {
                         s.impl_takes_key(def, arg)
                     }
@@ -1568,7 +1593,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             receiver: None,
             trait_args: &[key],
         };
-        self.tysys.impl_reaches_at(&self.annotate_ctx, def, ask)
+        self.reaches_past_refusal(def, ask)
     }
 
     /// Check that `receiver` derives the trait declaring `method_name` once

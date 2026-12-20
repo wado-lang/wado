@@ -205,8 +205,11 @@ enum Binder {
 enum Variables<'a> {
     Refused,
     /// `literal` says which variables stand for a numeric literal's type.
+    /// `refused`, where given, is the variable a part already refused asks
+    /// as, so it constrains nothing while the parts beside it still do.
     Asked {
         literal: &'a dyn Fn(TypeId) -> bool,
+        refused: Option<&'a dyn Fn(TypeId) -> Var>,
     },
 }
 
@@ -945,14 +948,21 @@ impl Lowering {
                 .ok_or(Unsaid::Open),
             ResolvedType::InferVar(var) => match variables {
                 Variables::Refused => Err(Unsaid::Open),
-                Variables::Asked { literal } => Ok(SolverType::Var(Var::Infer {
+                Variables::Asked { literal, .. } => Ok(SolverType::Var(Var::Infer {
                     id: var.0,
                     literal: literal(id),
                 })),
             },
             // A run of elements no answer has a length for yet.
             ResolvedType::PackVar { .. } => Err(Unsaid::Open),
-            ResolvedType::Unknown | ResolvedType::Error => Err(Unsaid::Failed),
+            ResolvedType::Error => match variables {
+                Variables::Asked {
+                    refused: Some(refused),
+                    ..
+                } => Ok(SolverType::Var(refused(id))),
+                _ => Err(Unsaid::Failed),
+            },
+            ResolvedType::Unknown => Err(Unsaid::Failed),
         }
     }
 }
@@ -2835,7 +2845,10 @@ impl SolverBridge {
             ctx,
             type_id,
             asked,
-            Variables::Asked { literal: &literal },
+            Variables::Asked {
+                literal: &literal,
+                refused: None,
+            },
         ) {
             Ok(q) => !matches!(
                 holds_with_args(&self.program, &q.env, &q.ty, q.trait_, &q.args),
@@ -3212,7 +3225,15 @@ impl SolverBridge {
         };
         let literal = |var: TypeId| ctx.awaits_literal(var);
         let (env, ty) = self
-            .env_for(tysys, ctx, type_id, Variables::Asked { literal: &literal })
+            .env_for(
+                tysys,
+                ctx,
+                type_id,
+                Variables::Asked {
+                    literal: &literal,
+                    refused: None,
+                },
+            )
             .ok()?;
         let ty = match through_ref {
             Some(is_mut) => SolverType::Ref {
@@ -3632,11 +3653,16 @@ impl SolverBridge {
             })
         };
         let literal = |_| false;
-        let variables = Variables::Asked { literal: &literal };
+        let refused = |id| ask.unknown(Some(id));
+        let variables = Variables::Asked {
+            literal: &literal,
+            refused: Some(&refused),
+        };
         // A position not known yet, or one the lowering cannot say (a run of
         // elements whose length is not known, a reported failure, a shape it
-        // has no words for), constrains nothing. A slot it binds holds it as
-        // it is, and nothing where it is not known.
+        // has no words for), constrains nothing, and so does a reported
+        // failure inside one. A slot it binds holds it as it is, and nothing
+        // where it is not known.
         let mut lowered: Vec<SolverType> = Vec::with_capacity(positions.len());
         // A second pass asks each type met lowering as another one does as a
         // variable standing for it, so the slot it binds reads it back as
