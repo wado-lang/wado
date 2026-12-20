@@ -9,7 +9,7 @@ use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
 
-use super::arena_query::{block_contains_loop, contains_loop, strip_refs};
+use super::arena_query::{block_contains_loop, contains_loop, mentions_local_except, strip_refs};
 use super::assign_to_let::promote_lone_assignments;
 use super::gate::{FunctionGate, GatedPass};
 
@@ -142,15 +142,21 @@ fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId,
     // Flattening a block a `break` names would strip the target the jump
     // needs, so only what runs before the first such statement leaves it. Any
     // shorter prefix runs whenever the block does too, so the hoist stops at
-    // the first statement it may not take rather than giving up.
+    // the first statement it may not take rather than giving up. Nor does it
+    // part a binding from the statement after it that reads it: a pair the
+    // peephole rules fold (`labeled_block_fusion`, `aggregate_forward`) must
+    // stay side by side.
     if let Some(first_break) = stmts
         .iter()
         .position(|&s| body.breaks_to(NodeRef::Stmt(s), label))
     {
-        let len = stmts[..first_break]
+        let mut len = stmts[..first_break]
             .iter()
             .position(|&s| contains_loop(body, NodeRef::Stmt(s)) || is_shadow_copy(body, s))
             .unwrap_or(first_break);
+        while len > 0 && read_by(body, stmts[len - 1], stmts[len]) {
+            len -= 1;
+        }
         return (len > 0).then_some((value_e, inner, Opening::Prefix(len)));
     }
     let (&tail, leading) = stmts.split_last()?;
@@ -176,6 +182,14 @@ fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId,
         return None;
     }
     (!leading.iter().any(|&s| is_shadow_copy(body, s))).then_some((value_e, inner, Opening::Whole))
+}
+
+/// Whether `binding` binds a local that `reader` reads.
+fn read_by(body: &Body, binding: StmtId, reader: StmtId) -> bool {
+    let StmtKind::Let { local_index, .. } = body.stmts[binding].kind else {
+        return false;
+    };
+    mentions_local_except(body, NodeRef::Stmt(reader), None, local_index)
 }
 
 /// Whether `stmt` is a shadow a session dissolver owns: an immutable local copy
