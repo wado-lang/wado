@@ -47,6 +47,10 @@ only the host knows the drive's current directory; the host entry makes such a
 path absolute. Two paths under different roots are never spelled relative to
 each other.
 
+A folded relative path that starts with a name starts with `./`, so it is also
+the specifier a `use` writes for it. No step turns a folded path into a
+specifier: the two are one text.
+
 `core:fs` has one public path type, `Path`, which holds the folded spelling.
 `PathPattern::matches` takes a `Path`. A `Path` method replaces each free
 function that read path text: `join`, `parent`, `file_name`, `file_stem` and

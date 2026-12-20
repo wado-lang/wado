@@ -524,7 +524,7 @@ fn names_spec(base_dir: &Path, file: &str, spec: &str) -> bool {
     let relative = Path::new(file)
         .strip_prefix(base_dir)
         .unwrap_or(Path::new(file));
-    relative.strip_prefix("./").unwrap_or(relative) == Path::new(spec.trim_start_matches("./"))
+    wado_path::of_host(relative).is_ok_and(|path| path == spec)
 }
 
 /// `[target, ...extra]` with `target` first and any duplicate of it dropped.
@@ -561,7 +561,7 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
                 .strip_prefix(root)
                 .expect("discover_tree yields paths under the root it walked");
             // A file no Wado path names is no module a `use` reaches.
-            Some(format!("./{}", wado_path::of_host(rel).ok()?))
+            wado_path::of_host(rel).ok()
         })
         .collect();
     specs.sort();
@@ -823,12 +823,8 @@ pub async fn run_reach(
         .transpose()?;
     let target = parsed.as_ref().map(|parsed| parsed.module.as_str());
     let (engine, dropped) = open_workspace(&env, target, None).await?;
-    let left_out: Vec<String> = dropped
-        .iter()
-        .map(|spec| spec.trim_start_matches("./").to_string())
-        .collect();
     let mut entries = match engine
-        .reach_report(&env.uri, parsed.as_ref(), &left_out, &env.host)
+        .reach_report(&env.uri, parsed.as_ref(), &dropped, &env.host)
         .await
     {
         Ok(entries) => entries,
@@ -843,7 +839,8 @@ pub async fn run_reach(
         let under = dir
             .strip_prefix(&env.base_dir)
             .expect("a package root encloses its directories");
-        entries.retain(|entry| Path::new(&entry.module).starts_with(under));
+        let under = wado_path::of_host(under).map_err(|e| CliExit::error(format!("{e}")))?;
+        entries.retain(|entry| wado_path::contains(&under, &entry.module));
     }
     if let Some(from) = &from {
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
@@ -873,8 +870,7 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
     let module = wado_path::of_host(relative).map_err(|_| missing())?;
     let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
-    if owner.as_deref().unwrap_or(root) != root
-        || !workspace_module_specs(root)?.contains(&format!("./{module}"))
+    if owner.as_deref().unwrap_or(root) != root || !workspace_module_specs(root)?.contains(&module)
     {
         return Err(missing());
     }

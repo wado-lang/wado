@@ -1366,8 +1366,8 @@ mod tests {
             resolve_arg_path(&arg).unwrap(),
             display_path(&root.join("f.wado"))
         );
-        assert_eq!(resolve_arg_path("src/a.wado").unwrap(), "src/a.wado");
-        assert_eq!(resolve_arg_path("src/../a.wado").unwrap(), "a.wado");
+        assert_eq!(resolve_arg_path("src/a.wado").unwrap(), "./src/a.wado");
+        assert_eq!(resolve_arg_path("src/../a.wado").unwrap(), "./a.wado");
     }
 
     // A path above the working directory has no relative form the later steps
@@ -1394,9 +1394,9 @@ mod tests {
 
     #[test]
     fn a_trailing_separator_leaves_the_same_display_path() {
-        assert_eq!(display_path(Path::new("pkg/tests/")), "pkg/tests");
-        assert_eq!(display_path(Path::new("./pkg/tests/")), "pkg/tests");
-        assert_eq!(display_path(Path::new("pkg/tests//")), "pkg/tests");
+        assert_eq!(display_path(Path::new("pkg/tests/")), "./pkg/tests");
+        assert_eq!(display_path(Path::new("./pkg/tests/")), "./pkg/tests");
+        assert_eq!(display_path(Path::new("pkg/tests//")), "./pkg/tests");
         assert_eq!(display_path(Path::new("/")), "/");
         assert_eq!(display_path(Path::new("./")), ".");
     }
@@ -1421,11 +1421,11 @@ mod tests {
     #[test]
     fn retain_under_matches_whole_segments() {
         let files = ["pkg/lib/core/a.wado", "pkg/lib/core2/a.wado"];
-        assert_eq!(retained(&files, "pkg/lib/core"), ["pkg/lib/core/a.wado"]);
+        assert_eq!(retained(&files, "pkg/lib/core"), ["./pkg/lib/core/a.wado"]);
         // Shell completion writes `wado test some/dir/`.
-        assert_eq!(retained(&files, "pkg/lib/core/"), ["pkg/lib/core/a.wado"]);
+        assert_eq!(retained(&files, "pkg/lib/core/"), ["./pkg/lib/core/a.wado"]);
         let docs = ["pkg/lib/core/a.md", "pkg/lib/core2/a.md"];
-        assert_eq!(retained(&docs, "pkg/lib/core"), ["pkg/lib/core/a.md"]);
+        assert_eq!(retained(&docs, "pkg/lib/core"), ["./pkg/lib/core/a.md"]);
     }
 
     // The walk and the filters that select a `*.wado` file select a `*.md` one

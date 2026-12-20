@@ -71,7 +71,7 @@ fn plans_merge_across_test_files() {
     assert_eq!(body_of_one["function"], "one");
     assert_eq!(
         body_of_one["tests"],
-        serde_json::json!(["one_test.wado::one"])
+        serde_json::json!(["./one_test.wado::one"])
     );
 }
 
@@ -125,7 +125,7 @@ fn the_failure_recap_follows_the_coverage_summary() {
         .failure()
         .stdout(
             predicate::str::is_match(
-                r"(?s)coverage: lines .*\ntest failures:\n    fail_test\.wado :: fails\n$",
+                r"(?s)coverage: lines .*\ntest failures:\n    \./fail_test\.wado :: fails\n$",
             )
             .unwrap(),
         );

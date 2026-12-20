@@ -2011,7 +2011,10 @@ default = "https://wa.dev"
                     second,
                 }) => {
                     assert_eq!(package, "acme:c@0.1.0");
-                    assert_eq!([first.as_str(), second.as_str()], ["vendor/a", "vendor/b"]);
+                    assert_eq!(
+                        [first.as_str(), second.as_str()],
+                        ["./vendor/a", "./vendor/b"]
+                    );
                 }
                 other => panic!("{other:?}"),
             }

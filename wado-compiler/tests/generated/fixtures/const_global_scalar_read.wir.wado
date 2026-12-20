@@ -27,9 +27,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//const_global_scalar_read.wado/run" = fn();  // TypeId(11)
+type "functype//./const_global_scalar_read.wado/run" = fn();  // TypeId(11)
 
-type "functype//const_global_scalar_read.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./const_global_scalar_read.wado/$cm_export__run" = fn();  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,9 +66,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:const_global_scalar_read.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 20, 30, 40);
+global global:./const_global_scalar_read.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 20, 30, 40);
 
-fn "const_global_scalar_read.wado/run"() with Stdout {
+fn "./const_global_scalar_read.wado/run"() with Stdout {
     let j: i32;
     let total: i32;
     let start_200: i32;
@@ -82,13 +82,13 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 (builtin::i64_extend_i32_s(j) + 3_i64) >= 4_i64;
-            total = total + builtin::array_get_value<i32>(global:const_global_scalar_read.wado::$const_obj_0, j);
+            total = total + builtin::array_get_value<i32>(global:./const_global_scalar_read.wado::$const_obj_0, j);
             j = j + 1;
-            total = total + builtin::array_get_value<i32>(global:const_global_scalar_read.wado::$const_obj_0, j);
+            total = total + builtin::array_get_value<i32>(global:./const_global_scalar_read.wado::$const_obj_0, j);
             j = j + 1;
-            total = total + builtin::array_get_value<i32>(global:const_global_scalar_read.wado::$const_obj_0, j);
+            total = total + builtin::array_get_value<i32>(global:./const_global_scalar_read.wado::$const_obj_0, j);
             j = j + 1;
-            total = total + builtin::array_get_value<i32>(global:const_global_scalar_read.wado::$const_obj_0, j);
+            total = total + builtin::array_get_value<i32>(global:./const_global_scalar_read.wado::$const_obj_0, j);
             j = j + 1;
             continue l1;
         };
@@ -96,7 +96,7 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     b2: block {
         l3: loop {
             break_if b2 j >= 4;
-            total = total + builtin::array_get_value<i32>(global:const_global_scalar_read.wado::$const_obj_0, j);
+            total = total + builtin::array_get_value<i32>(global:./const_global_scalar_read.wado::$const_obj_0, j);
             j = j + 1;
             continue l3;
         };
@@ -206,7 +206,7 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     };
     total = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     j = builtin::i32_wrap_i64(x >> 32_i64);
-    total = "const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "./const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_200(out_29.used) + 1)), 0, out_29.repr, 0, start_200);
     builtin::array_set<u8>(arr, start_200, 10);
     start_200 = start_200 + 1;
@@ -215,12 +215,12 @@ fn "const_global_scalar_read.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(total);
 }
 
-fn "const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./const_global_scalar_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "const_global_scalar_read.wado/$cm_export__run"() {
-    "const_global_scalar_read.wado/run"();
+fn "./const_global_scalar_read.wado/$cm_export__run"() {
+    "./const_global_scalar_read.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -345,4 +345,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "const_global_scalar_read.wado/$cm_export__run" as "run"
+export fn "./const_global_scalar_read.wado/$cm_export__run" as "run"

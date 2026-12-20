@@ -1751,6 +1751,17 @@ mod tests {
 
     const HEADER: &str = "#![generated(by = \"ns:proto@1.0.0\", sources = [])]\n";
 
+    /// A test host's files, served at their folded paths as a real host's are.
+    fn folded_sources(sources: &[(&str, &[u8])]) -> indexmap::IndexMap<String, Vec<u8>> {
+        sources
+            .iter()
+            .map(|(path, bytes)| {
+                let key = wado_path::fold(path).expect("a test host serves a path that folds");
+                (key, bytes.to_vec())
+            })
+            .collect()
+    }
+
     mod execute_tests {
         use super::*;
         use indexmap::IndexMap;
@@ -1772,12 +1783,8 @@ mod tests {
                 sources: &[(&str, &[u8])],
                 response: Result<GeneratorResponse, GeneratorRunnerError>,
             ) -> Self {
-                let sources = sources
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                    .collect();
                 Self {
-                    sources,
+                    sources: folded_sources(sources),
                     response: Mutex::new(Some(response)),
                     requests: Mutex::new(Vec::new()),
                 }
@@ -1970,9 +1977,9 @@ mod tests {
                 .unwrap();
 
             assert_eq!(run.outputs.len(), 2);
-            assert_eq!(run.outputs[0].path, "build/kiln/proto/lib.wado");
+            assert_eq!(run.outputs[0].path, "./build/kiln/proto/lib.wado");
             assert!(run.outputs[0].is_entry);
-            assert_eq!(run.outputs[1].path, "build/kiln/proto/sub/mod.wado");
+            assert_eq!(run.outputs[1].path, "./build/kiln/proto/sub/mod.wado");
             assert!(!run.outputs[1].is_entry);
 
             let lib =
@@ -2038,7 +2045,7 @@ mod tests {
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             match err {
-                ExecuteError::LoadInput { path, .. } => assert_eq!(path, "schema.proto"),
+                ExecuteError::LoadInput { path, .. } => assert_eq!(path, "./schema.proto"),
                 other => panic!("expected LoadInput, got {other:?}"),
             }
         }
@@ -2084,9 +2091,9 @@ mod tests {
             let reqs = host.requests.lock().unwrap();
             assert_eq!(reqs.len(), 1);
             assert_eq!(reqs[0].options, options);
-            assert_eq!(reqs[0].primary.path, "schema.proto");
+            assert_eq!(reqs[0].primary.path, "./schema.proto");
             assert_eq!(reqs[0].inputs.len(), 1);
-            assert_eq!(reqs[0].inputs[0].path, "dep.proto");
+            assert_eq!(reqs[0].inputs[0].path, "./dep.proto");
         }
 
         /// A file served a range at a time, remembering the furthest byte read.
@@ -2196,8 +2203,8 @@ mod tests {
             let tmp = tempfile::tempdir().unwrap();
             let host = RangedHost {
                 files: [
-                    ("schema.proto".to_string(), checkpoint(b"{}", 64)),
-                    ("dep.proto".to_string(), checkpoint(b"{\"w\":1}", 1 << 20)),
+                    ("./schema.proto".to_string(), checkpoint(b"{}", 64)),
+                    ("./dep.proto".to_string(), checkpoint(b"{\"w\":1}", 1 << 20)),
                 ]
                 .into_iter()
                 .collect(),
@@ -2208,7 +2215,7 @@ mod tests {
                 .unwrap();
 
             assert_eq!(run.extents, [Some(10), Some(15)]);
-            for (path, extent) in [("schema.proto", 10), ("dep.proto", 15)] {
+            for (path, extent) in [("./schema.proto", 10), ("./dep.proto", 15)] {
                 assert_eq!(*host.files[path].furthest.lock().unwrap(), extent, "{path}");
             }
             let reqs = host.requests.lock().unwrap();
@@ -2232,10 +2239,7 @@ mod tests {
         impl HashOnlyHost {
             fn new(sources: &[(&str, &[u8])]) -> Self {
                 Self {
-                    sources: sources
-                        .iter()
-                        .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                        .collect(),
+                    sources: folded_sources(sources),
                 }
             }
         }
@@ -2342,10 +2346,7 @@ mod tests {
                 }
             }
             let host = H {
-                sources: sources
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                    .collect(),
+                sources: folded_sources(sources),
                 response: Mutex::new(Some(Ok(response))),
             };
             runtime()
@@ -2382,14 +2383,14 @@ mod tests {
 
             assert_eq!(entry.invocation, "proto");
             assert_eq!(entry.generator, "ns:proto@1.0.0");
-            assert_eq!(entry.primary.path, "schema.proto");
+            assert_eq!(entry.primary.path, "./schema.proto");
             assert_eq!(entry.primary.hash.len(), 64);
             assert!(entry.primary.hash.chars().all(|c| c.is_ascii_hexdigit()));
             assert_eq!(entry.inputs.len(), 1);
-            assert_eq!(entry.inputs[0].path, "dep.proto");
+            assert_eq!(entry.inputs[0].path, "./dep.proto");
             assert_eq!(entry.options_hash, "sha256:optdigest");
             assert_eq!(entry.outputs.len(), 1);
-            assert_eq!(entry.outputs[0].path, "build/kiln/proto/lib.wado");
+            assert_eq!(entry.outputs[0].path, "./build/kiln/proto/lib.wado");
             assert!(entry.outputs[0].entry);
         }
         #[test]
@@ -2511,11 +2512,11 @@ mod tests {
             let deleted = reconcile_outputs(
                 tmp.path(),
                 &out_dir,
-                &["build/kiln/proto/kept.wado".to_string()],
+                &["./build/kiln/proto/kept.wado".to_string()],
             )
             .unwrap();
 
-            assert_eq!(deleted, vec!["build/kiln/proto/orphan.wado".to_string()]);
+            assert_eq!(deleted, vec!["./build/kiln/proto/orphan.wado".to_string()]);
             assert!(kept_path.exists());
             assert!(!orphan_path.exists());
             assert!(hand_written_path.exists());
@@ -2557,7 +2558,7 @@ mod tests {
                 reconcile_outputs(tmp.path(), &tmp.path().join("build/kiln/proto"), &[]).unwrap();
             assert_eq!(
                 deleted,
-                vec!["build/kiln/proto/sub/orphan.wado".to_string()]
+                vec!["./build/kiln/proto/sub/orphan.wado".to_string()]
             );
         }
     }

@@ -218,8 +218,9 @@ impl InMemoryDependencyProvider {
     }
 
     /// Add a manifest at a local path.
-    pub fn add_path_manifest(&mut self, path: impl Into<String>, manifest: Manifest) {
-        self.path_manifests.insert(path.into(), manifest);
+    pub fn add_path_manifest(&mut self, path: &str, manifest: Manifest) {
+        let key = wado_path::fold(path).expect("a provider serves a path that folds");
+        self.path_manifests.insert(key, manifest);
     }
 }
 
@@ -229,16 +230,15 @@ impl Default for InMemoryDependencyProvider {
     }
 }
 
-/// `path` from `directory` of a repository, as a directory from its root (`""`
-/// for the root itself). `None` when it climbs out of the repository or the
-/// fold refuses it.
+/// `path` from `directory` of a repository, as a git `directory` names a
+/// directory from its root: no leading `./`, and `""` for the root itself.
+/// `None` when it climbs out of the repository or the fold refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
     let joined = wado_path::join(directory, path).ok()?;
     if joined == "." {
         return Some(String::new());
     }
-    (joined != ".." && !joined.starts_with("../") && !wado_path::is_rooted(&joined))
-        .then_some(joined)
+    joined.strip_prefix("./").map(str::to_string)
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a

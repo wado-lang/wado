@@ -33,7 +33,8 @@ impl std::error::Error for PathError {}
 
 /// `path` folded: an empty or `.` component dropped, and `name/..` cancelled.
 /// A relative path keeps a leading `..`, a rooted one drops it, and the base
-/// is `.`.
+/// is `.`. A relative path that starts with a name starts with `./`, so the
+/// folded path is also the specifier a `use` writes for it.
 pub fn fold(path: &str) -> Result<String, PathError> {
     let (root, rest) = split_root(path)?;
     let mut names: Vec<&str> = Vec::new();
@@ -61,9 +62,28 @@ pub fn fold(path: &str) -> Result<String, PathError> {
     let body = names.join("/");
     Ok(match root {
         Some(root) => format!("{root}/{body}"),
-        None if body.is_empty() => ".".to_string(),
-        None => body,
+        None => relative_text(&names),
     })
+}
+
+/// `path` folded, for a path written after a prefix that anchors it, such as a
+/// URI's scheme or a package's coordinate: no `./` before its first name, since
+/// the prefix stands where `.` would.
+pub fn fold_suffix(path: &str) -> Result<String, PathError> {
+    let folded = fold(path)?;
+    Ok(match folded.strip_prefix("./") {
+        Some(names) => names.to_string(),
+        None => folded,
+    })
+}
+
+/// The relative path made of `names`: `.` for none, `./` before a leading name.
+fn relative_text(names: &[&str]) -> String {
+    match names.first() {
+        None => ".".to_string(),
+        Some(&"..") => names.join("/"),
+        Some(_) => format!("./{}", names.join("/")),
+    }
 }
 
 /// `path` folded, a path the operating system gave: the one entry from the
@@ -151,11 +171,12 @@ pub fn relative(base: &str, target: &str) -> Option<String> {
     }
     let mut out: Vec<&str> = vec![".."; base_names.len() - common];
     out.extend(&target_names[common..]);
-    Some(if out.is_empty() {
-        ".".to_string()
-    } else {
-        out.join("/")
-    })
+    Some(relative_text(&out))
+}
+
+/// Whether `path` is the directory `dir` or lies below it, both folded first.
+pub fn contains(dir: &str, path: &str) -> bool {
+    relative(dir, path).is_some_and(|rest| rest == "." || rest.starts_with("./"))
 }
 
 /// Whether a component of a folded path is the base itself, which only a
@@ -225,16 +246,16 @@ mod tests {
     #[test]
     fn a_path_joins_onto_its_base_unless_rooted() {
         for (base, path, joined) in [
-            ("pkgs/a", "../b", Some("pkgs/b")),
-            (".", "./a", Some("a")),
-            ("", "./a", Some("a")),
+            ("pkgs/a", "../b", Some("./pkgs/b")),
+            (".", "./a", Some("./a")),
+            ("", "./a", Some("./a")),
             ("", "..", Some("..")),
             ("a", "../../b", Some("../b")),
             ("/repo/app", "../b", Some("/repo/b")),
             ("/repo", "/other/x", Some("/other/x")),
             ("C:/repo", "D:/x/../y", Some("D:/y")),
             ("//srv/share/a", "../../x", Some("//srv/share/x")),
-            ("x", r"..\b", Some(r"x/..\b")),
+            ("x", r"..\b", Some(r"./x/..\b")),
             ("x", "C:a", None),
             ("..", "C:a", None),
         ] {
@@ -254,7 +275,7 @@ mod tests {
             (r"\\?\c:\p", "C:/p"),
             (r"\\?\UNC\srv\share\x", "//srv/share/x"),
             (r"\\srv\share\x", "//srv/share/x"),
-            (r"a\..\b", "b"),
+            (r"a\..\b", "./b"),
         ] {
             assert_eq!(fold(&windows_text(text)).as_deref(), Ok(folded), "{text:?}");
         }
@@ -279,17 +300,17 @@ mod tests {
     #[test]
     fn a_relative_path_rejoins_with_its_base() {
         for (base, target, expected) in [
-            ("/p/src", "/p/src/gen/x.wado", Some("gen/x.wado")),
+            ("/p/src", "/p/src/gen/x.wado", Some("./gen/x.wado")),
             ("/p/src", "/p/shared/h.wado", Some("../shared/h.wado")),
             ("/p/a/b", "/p/x.wado", Some("../../x.wado")),
             ("/p/src", "/p/src", Some(".")),
-            (".", "./x.wado", Some("x.wado")),
+            (".", "./x.wado", Some("./x.wado")),
             (".", "../../x.wado", Some("../../x.wado")),
             ("src", "shared/h.wado", Some("../shared/h.wado")),
-            ("../a", "../a/x.wado", Some("x.wado")),
+            ("../a", "../a/x.wado", Some("./x.wado")),
             ("../a", "../b.wado", Some("../b.wado")),
             ("..", "../../b.wado", Some("../b.wado")),
-            ("C:/p", "C:/p/x", Some("x")),
+            ("C:/p", "C:/p/x", Some("./x")),
             ("//srv/share/p", "//srv/share/x", Some("../x")),
             ("../lib", "src/x.wado", None),
             ("/p/src", "rel/x.wado", None),
@@ -307,6 +328,34 @@ mod tests {
                     "{target:?} from {base:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_directory_contains_itself_and_what_lies_below_it() {
+        for (dir, path, expected) in [
+            ("./a", "./a", true),
+            ("./a", "./a/b.wado", true),
+            (".", "./a/b.wado", true),
+            ("/p", "/p/a", true),
+            ("./a", "./ab/c", false),
+            ("./a", "./b", false),
+            (".", "../a", false),
+            ("/p", "./p/a", false),
+        ] {
+            assert_eq!(contains(dir, path), expected, "{path:?} in {dir:?}");
+        }
+    }
+
+    #[test]
+    fn a_suffix_folds_with_no_leading_dot() {
+        for (path, expected) in [
+            ("src/./x.wado", "src/x.wado"),
+            ("./x.wado", "x.wado"),
+            ("../x.wado", "../x.wado"),
+            (".", "."),
+        ] {
+            assert_eq!(fold_suffix(path).as_deref(), Ok(expected), "{path:?}");
         }
     }
 }

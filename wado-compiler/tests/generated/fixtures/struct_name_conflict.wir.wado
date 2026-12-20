@@ -20,7 +20,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//struct_name_conflict.wado/$cm_export__run" = fn();  // TypeId(9)
+type "functype//./struct_name_conflict.wado/$cm_export__run" = fn();  // TypeId(9)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(10)
 
@@ -40,7 +40,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(18)
 
-type "functype//struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
+type "functype//./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -55,48 +55,48 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:struct_name_conflict.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(114, 101, 109, 111, 116, 101, 32, 102, 105, 101, 108, 100, 115, 58, 32, 49, 48, 44, 32, 50, 48);
-global global:struct_name_conflict.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(108, 111, 99, 97, 108, 32, 102, 105, 101, 108, 100, 115, 58, 32, 49, 44, 32, 50, 44, 32, 51);
-global global:struct_name_conflict.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(114, 101, 109, 111, 116, 101, 32, 115, 117, 109, 58, 32, 51, 48);
-global global:struct_name_conflict.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(108, 111, 99, 97, 108, 32, 116, 111, 116, 97, 108, 58, 32, 54);
+global global:./struct_name_conflict.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(114, 101, 109, 111, 116, 101, 32, 102, 105, 101, 108, 100, 115, 58, 32, 49, 48, 44, 32, 50, 48);
+global global:./struct_name_conflict.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(108, 111, 99, 97, 108, 32, 102, 105, 101, 108, 100, 115, 58, 32, 49, 44, 32, 50, 44, 32, 51);
+global global:./struct_name_conflict.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(114, 101, 109, 111, 116, 101, 32, 115, 117, 109, 58, 32, 51, 48);
+global global:./struct_name_conflict.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(108, 111, 99, 97, 108, 32, 116, 111, 116, 97, 108, 58, 32, 54);
 
-fn "struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "struct_name_conflict.wado/$cm_export__run"() {
+fn "./struct_name_conflict.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_24: i32;
     let $sroa_$pattern_temp_0_1_14_25: i32;
     let new_repr_30: ref Array<u8>;
     let $cm_pair_7_18: i64;
     $sroa_$pattern_temp_0_0_13_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7_18("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_25 = builtin::i32_wrap_i64($cm_pair_7_18 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_24 = "struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
-    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(15)), 0, global:struct_name_conflict.wado::$const_obj_3, 0, 14);
+    $sroa_$pattern_temp_0_0_13_24 = "./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
+    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(15)), 0, global:./struct_name_conflict.wado::$const_obj_3, 0, 14);
     builtin::array_set<u8>(new_repr_30, 14, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_25, new_repr_30);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_24);
     $sroa_$pattern_temp_0_0_13_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7_18("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_25 = builtin::i32_wrap_i64($cm_pair_7_18 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_24 = "struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
-    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(15)), 0, global:struct_name_conflict.wado::$const_obj_2, 0, 14);
+    $sroa_$pattern_temp_0_0_13_24 = "./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
+    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(15)), 0, global:./struct_name_conflict.wado::$const_obj_2, 0, 14);
     builtin::array_set<u8>(new_repr_30, 14, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_25, new_repr_30);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_24);
     $sroa_$pattern_temp_0_0_13_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7_18("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_25 = builtin::i32_wrap_i64($cm_pair_7_18 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_24 = "struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
-    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(22)), 0, global:struct_name_conflict.wado::$const_obj_1, 0, 21);
+    $sroa_$pattern_temp_0_0_13_24 = "./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
+    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(22)), 0, global:./struct_name_conflict.wado::$const_obj_1, 0, 21);
     builtin::array_set<u8>(new_repr_30, 21, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_25, new_repr_30);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_24);
     $sroa_$pattern_temp_0_0_13_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7_18("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_25 = builtin::i32_wrap_i64($cm_pair_7_18 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_24 = "struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
-    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(22)), 0, global:struct_name_conflict.wado::$const_obj_0, 0, 21);
+    $sroa_$pattern_temp_0_0_13_24 = "./struct_name_conflict.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_24);
+    builtin::array_copy<u8>(local.tee new_repr_30(builtin::array_new<u8>(22)), 0, global:./struct_name_conflict.wado::$const_obj_0, 0, 21);
     builtin::array_set<u8>(new_repr_30, 21, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_25, new_repr_30);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_25);
@@ -283,4 +283,4 @@ fn "core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]"(arr
     };
 }
 
-export fn "struct_name_conflict.wado/$cm_export__run" as "run"
+export fn "./struct_name_conflict.wado/$cm_export__run" as "run"

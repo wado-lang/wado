@@ -1260,9 +1260,9 @@ mod tests {
     fn relative_path_climbs_from_the_base_to_the_target() {
         for (base, target, expected) in [
             ("/p/gen", "/p/gen", "."),
-            ("/p", "/p/a/b.wado", "a/b.wado"),
+            ("/p", "/p/a/b.wado", "./a/b.wado"),
             ("/p/src", "/p/shared/h.wado", "../shared/h.wado"),
-            ("/p/a/../src", "/p/src/x.wado", "x.wado"),
+            ("/p/a/../src", "/p/src/x.wado", "./x.wado"),
             ("../pkg/src", "../pkg/shared/h.wado", "../shared/h.wado"),
             ("../pkg", "../../x.wado", "../../x.wado"),
         ] {

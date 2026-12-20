@@ -69,7 +69,7 @@ fn regions_are_reported_in_order_and_reproduce() {
     let [entry] = json.as_array().unwrap().as_slice() else {
         panic!("one metered test: {first}");
     };
-    assert_eq!(entry["file"], "loops_test.wado");
+    assert_eq!(entry["file"], "./loops_test.wado");
     assert_eq!(entry["test"], "loops");
     let regions = entry["regions"].as_array().unwrap();
     let labels: Vec<_> = regions

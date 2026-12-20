@@ -8,7 +8,7 @@ use { DescriptorFlags, OpenFlags, PathFlags } from "wasi:filesystem";
 // directory is emptied first, so what a previous run left is not an input.
 
 fn scratch<S: AsStrSlice>(case: S) -> String with Preopens {
-    let dir = `target/core-fs-test/${case}`;
+    let dir = `./target/core-fs-test/${case}`;
     fs::remove_dir_all(&dir).unwrap();
     fs::create_dir_all(&dir).unwrap();
     return dir;
@@ -868,23 +868,23 @@ test "a path folds as the toolchain folds it, on the shared cases" {
     }
 }
 
-test "a path spells itself the way it parses" {
-    let path = Path::parse("./a//b/../c").unwrap();
-    assert `${path}` == "a/c";
-    assert path.to_string() == "a/c";
+test "a path writes itself the way it parses" {
+    let path = Path::parse("a//b/../c").unwrap();
+    assert `${path}` == "./a/c";
+    assert path.to_string() == "./a/c";
     assert Path::parse(&path).unwrap() == path;
 }
 
 test "join folds what it appends, and refuses what leaves the preopen" {
     let base = Path::parse("a/b").unwrap();
-    assert base.join("c/d").unwrap() == "a/b/c/d";
-    assert base.join("..").unwrap() == "a";
-    assert base.join("").unwrap() == "a/b";
-    assert Path::parse(".").unwrap().join("c").unwrap() == "c";
+    assert base.join("c/d").unwrap() == "./a/b/c/d";
+    assert base.join("..").unwrap() == "./a";
+    assert base.join("").unwrap() == "./a/b";
+    assert Path::parse(".").unwrap().join("c").unwrap() == "./c";
     assert base.join("../../..").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("/c").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("C:/c").unwrap_err().kind matches { Io(_::NotPermitted) };
-    assert base.join("c\\..\\d").unwrap() == "a/b/c\\..\\d";
+    assert base.join("c\\..\\d").unwrap() == "./a/b/c\\..\\d";
 }
 
 test "a listed name that would read as a root is yielded as an error" {
@@ -897,7 +897,7 @@ test "a listed name that would read as a root is yielded as an error" {
     let first = fs::glob("C:core-fs-test*").unwrap().next().unwrap();
     root.unlink_file_at("C:core-fs-test").wait().unwrap();
     let e = first.unwrap_err();
-    assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
+    assert e.kind matches { Io(_::NotPermitted) } && e.path == "./C:core-fs-test";
 }
 
 test "a walk yields a listed name that would read as a root as an error" {
@@ -908,7 +908,7 @@ test "a walk yields a listed name that would read as a root as an error" {
     // Other tests make names at the preopen concurrently, so only this one counts.
     assert found
         .into_iter()
-        .any(|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-walk" });
+        .any(|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "./C:core-fs-walk" });
 }
 
 test "a glob reports no error for a listed name its pattern cannot select" {
@@ -922,7 +922,7 @@ test "a glob reports no error for a listed name its pattern cannot select" {
 }
 
 test "parent drops the last name, and the preopen has none" {
-    assert Path::parse("a/b/c").unwrap().parent().unwrap() == "a/b";
+    assert Path::parse("a/b/c").unwrap().parent().unwrap() == "./a/b";
     assert Path::parse("a").unwrap().parent().unwrap() == ".";
     assert Path::parse(".").unwrap().parent() matches { null };
 }

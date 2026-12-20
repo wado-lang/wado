@@ -1221,15 +1221,15 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     fn recorded_sources_round_trip_from_a_relative_base() {
         let cases = [
             // (base, recorded path as the host reports it, expected entry)
-            ("./src", "./atn.wado", "atn.wado"),
-            ("./src", "atn.wado", "atn.wado"),
-            ("src", "./nested/atn.wado", "nested/atn.wado"),
-            ("/pkg/src", "/pkg/src/atn.wado", "atn.wado"),
+            ("./src", "./atn.wado", "./atn.wado"),
+            ("./src", "atn.wado", "./atn.wado"),
+            ("src", "./nested/atn.wado", "./nested/atn.wado"),
+            ("/pkg/src", "/pkg/src/atn.wado", "./atn.wado"),
             ("/pkg/src", "/pkg/shared/atn.wado", "../shared/atn.wado"),
-            ("/pkg/./src", "/pkg/src/./atn.wado", "atn.wado"),
+            ("/pkg/./src", "/pkg/src/./atn.wado", "./atn.wado"),
             // A `..` chain must survive: popping one would name another
             // directory outright.
-            ("../../pkg/src", "../../pkg/src/atn.wado", "atn.wado"),
+            ("../../pkg/src", "../../pkg/src/atn.wado", "./atn.wado"),
             (
                 "./../pkg/src",
                 "./../pkg/shared/atn.wado",
@@ -1264,8 +1264,8 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         assert_eq!(
             resolutions_in(Path::new("/pkg"), "", &index),
             [(
-                "p/lib.wado:lib:chosen".to_string(),
-                "a/lib.wado".to_string()
+                "./p/lib.wado:lib:chosen".to_string(),
+                "./a/lib.wado".to_string()
             )]
         );
     }

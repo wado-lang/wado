@@ -1954,8 +1954,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 continue;
             }
             for (written, span) in written_paths(module) {
-                let anchored = written.starts_with("./") || written.starts_with("../");
-                if !anchored || written.contains('*') {
+                if !is_cwd_relative(written) || written.contains('*') {
                     continue;
                 }
                 let path = resolve_relative_file(source, written, &entry_dir)
@@ -2784,14 +2783,14 @@ mod resolve_include_path_tests {
         // `./pkg/src/./pkg/src/runtime.wado`.
         let entry = "./pkg/src/main.wado";
         let resolved = resolve(Some(entry), entry, "./runtime.wado");
-        assert_eq!(resolved, "runtime.wado");
+        assert_eq!(resolved, "./runtime.wado");
     }
 
     #[test]
     fn entry_without_prefix_strips_only() {
         let entry = "pkg/src/main.wado";
         let resolved = resolve(Some(entry), entry, "./runtime.wado");
-        assert_eq!(resolved, "runtime.wado");
+        assert_eq!(resolved, "./runtime.wado");
     }
 
     #[test]
@@ -2816,18 +2815,18 @@ mod resolve_include_path_tests {
         // An imported module sitting beside the entry uses the dir-prefixed
         // form so that `base_path.join(...)` lands in the importer's
         // directory, not at base_path's root.
-        let entry = "main.wado";
-        let import = "sub/helper.wado";
+        let entry = "./main.wado";
+        let import = "./sub/helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
-        assert_eq!(resolved, "sub/data.txt");
+        assert_eq!(resolved, "./sub/data.txt");
     }
 
     #[test]
     fn import_at_base_root_stays_at_base_root() {
-        let entry = "main.wado";
-        let import = "helper.wado";
+        let entry = "./main.wado";
+        let import = "./helper.wado";
         let resolved = resolve(Some(entry), import, "./data.txt");
-        assert_eq!(resolved, "data.txt");
+        assert_eq!(resolved, "./data.txt");
     }
 
     #[test]

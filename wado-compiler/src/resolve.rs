@@ -1809,7 +1809,7 @@ mod tests {
     );
 
     fn resolve_with_ast(entry: &str, other: &str) -> Resolved {
-        resolve_sources(entry, other, |i| i.local("other.wado"))
+        resolve_sources(entry, other, |i| i.local("./other.wado"))
     }
 
     /// Resolve `entry` against a second module whose source the caller mints —

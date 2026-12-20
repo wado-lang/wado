@@ -8,6 +8,7 @@ use crate::hashmap::IndexMap;
 use crate::kiln::cache::{encode_options_canonical, encode_written_options};
 use crate::kiln::inline::default_output_dir;
 use crate::kiln::options_check::CanonicalOptions;
+use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote};
 use crate::token::Span;
 use std::fmt;
@@ -62,13 +63,17 @@ impl InvocationPath {
         wado_path::fold(raw).map(Self)
     }
 
-    /// The literal a `use` wrote, as the key its redirect is found by: folded
-    /// where it folds, and as written where it does not. Whether a relative
-    /// literal folds alone says nothing of the path it names joined onto its
-    /// module (`./C:x` folds onto `dir/m.wado`), so it is not refused here.
+    /// The literal a `use` wrote, as the key its redirect is found by: a `./`
+    /// or `../` path folded where it folds, and anything else as written, a
+    /// package reference being no path. Whether a relative literal folds alone
+    /// says nothing of the path it names joined onto its module (`./C:x` folds
+    /// onto `dir/m.wado`), so it is not refused here.
     #[must_use]
     pub fn literal(raw: &str) -> Self {
-        Self::parse(raw).unwrap_or_else(|_| Self(raw.to_string()))
+        is_cwd_relative(raw)
+            .then(|| wado_path::fold(raw).ok())
+            .flatten()
+            .map_or_else(|| Self(raw.to_string()), Self)
     }
 
     /// [`Self::parse`] on a path the caller knows folds: one the compiler
@@ -408,7 +413,7 @@ mod tests {
 
     #[test]
     fn a_path_folds_by_its_text() {
-        assert_eq!(InvocationPath::normalize("./foo/bar").as_str(), "foo/bar");
+        assert_eq!(InvocationPath::normalize("foo/./bar").as_str(), "./foo/bar");
         assert_eq!(
             InvocationPath::normalize("C:/pkg/./g.wado").as_str(),
             "C:/pkg/g.wado"

@@ -73,11 +73,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//array_bounds_elim_panic_block_inner_read.wado/sum" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(18)
+type "functype//./array_bounds_elim_panic_block_inner_read.wado/sum" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(18)
 
-type "functype//array_bounds_elim_panic_block_inner_read.wado/run" = fn();  // TypeId(19)
+type "functype//./array_bounds_elim_panic_block_inner_read.wado/run" = fn();  // TypeId(19)
 
-type "functype//array_bounds_elim_panic_block_inner_read.wado/$cm_export__run" = fn();  // TypeId(20)
+type "functype//./array_bounds_elim_panic_block_inner_read.wado/$cm_export__run" = fn();  // TypeId(20)
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(21)
 
@@ -159,7 +159,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slic
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(60)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(61)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(61)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(62)
 
@@ -169,7 +169,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(65)
 
-type "functype//array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(66)
+type "functype//./array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(66)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(67)
 
@@ -187,7 +187,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
+fn "./array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
     let i: i32;
     let s: i32;
     let $licm_used_26: i32;
@@ -206,10 +206,10 @@ fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
                 s = xs.used;
                 if @unlikely(i >=u s) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, s, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:14"), used: 48 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, s, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_panic_block_inner_read.wado:14"), used: 50 });
                     unreachable;
                 }
-                multivalue_bind [$mv_repr_1, s] = "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(builtin::array_get_value<i32>(xs.repr, i));
+                multivalue_bind [$mv_repr_1, s] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(builtin::array_get_value<i32>(xs.repr, i));
                 "core:cli/println"($mv_repr_1, s);
                 cold_path;
                 "core:rt/panic"(array.new_data<u8>("unreachable in this test"), 24);
@@ -217,7 +217,7 @@ fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
             }
             s = s + if @unlikely(i >=u $licm_used_26) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_used_26, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:17"), used: 48 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_used_26, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_panic_block_inner_read.wado:17"), used: 50 });
                 unreachable;
             }; builtin::array_get_value<i32>($licm_repr_27, i);
             i = i + 1;
@@ -227,7 +227,7 @@ fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
     return s;
 }
 
-fn "array_bounds_elim_panic_block_inner_read.wado/run"() with Stdout {
+fn "./array_bounds_elim_panic_block_inner_read.wado/run"() with Stdout {
     let $sroa_xs_used_21: i32;
     let $sroa_$iter_0_next_22: i32;
     let current: i32;
@@ -254,10 +254,10 @@ fn "array_bounds_elim_panic_block_inner_read.wado/run"() with Stdout {
             continue l6;
         };
     };
-    multivalue_bind [$mv$message_25$repr, $sroa_xs_used_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("array_bounds_elim_panic_block_inner_read.wado/sum"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_xs_repr_20, used: $sroa_xs_used_21 }));
+    multivalue_bind [$mv$message_25$repr, $sroa_xs_used_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./array_bounds_elim_panic_block_inner_read.wado/sum"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_xs_repr_20, used: $sroa_xs_used_21 }));
     $sroa_$iter_0_next_22 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     current = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_next_22 = "array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_22);
+    $sroa_$iter_0_next_22 = "./array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_22);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_xs_used_21 + 1)), 0, $mv$message_25$repr, 0, $sroa_xs_used_21);
     builtin::array_set<u8>(new_repr, $sroa_xs_used_21, 10);
     $sroa_xs_used_21 = $sroa_xs_used_21 + 1;
@@ -266,12 +266,12 @@ fn "array_bounds_elim_panic_block_inner_read.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_22);
 }
 
-fn "array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "array_bounds_elim_panic_block_inner_read.wado/$cm_export__run"() {
-    "array_bounds_elim_panic_block_inner_read.wado/run"();
+fn "./array_bounds_elim_panic_block_inner_read.wado/$cm_export__run"() {
+    "./array_bounds_elim_panic_block_inner_read.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -282,7 +282,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./array_bounds_elim_panic_block_inner_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
     $mv$message$used = $mv$message$used + 1;
@@ -1114,7 +1114,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -1225,4 +1225,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bound
     return $sroa_out_repr_480, $sroa_out_used_481;
 }
 
-export fn "array_bounds_elim_panic_block_inner_read.wado/$cm_export__run" as "run"
+export fn "./array_bounds_elim_panic_block_inner_read.wado/$cm_export__run" as "run"

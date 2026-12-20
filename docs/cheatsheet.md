@@ -1988,10 +1988,10 @@ tests.matches(&fs::Path::parse("src/a/b_test.wado")?);       // true, no I/O
 for let found of fs::glob(&tests)? { println(`${found?.path}`); }
 for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 
-// A Path folds its spelling, with no I/O; every call above takes one, or text
-let path = fs::Path::parse("a/./b/../c.txt")?;   // "a/c.txt"; NotPermitted past the preopen
-path.join("d")?;                                 // "a/c.txt/d"; a rooted `d` is refused
-path.parent();                                   // Some("a"); None on the preopen
+// A Path folds its text, with no I/O; every call above takes one, or text
+let path = fs::Path::parse("a/./b/../c.txt")?;   // "./a/c.txt"; NotPermitted past the preopen
+path.join("d")?;                                 // "./a/c.txt/d"; a rooted `d` is refused
+path.parent();                                   // Some("./a"); None on the preopen
 path.file_name();                                // Some("c.txt"); None on the preopen
 path.file_stem();                                // Some("c")
 path.extension();                                // Some("txt")

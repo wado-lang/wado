@@ -399,20 +399,20 @@ pub fn remove_dir_all<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preope
     return remove_dir(&path);
 }
 
-/// A path under the preopen, as its spelling defines it: the names it reaches,
-/// one `/` between each, and `.` for the preopen itself. Every call of this
-/// module reads its path as one, so the text a call is given never reaches the
-/// host. See [the spec](../../../../docs/spec-paths.md).
+/// A path under the preopen, as its text defines it: `./` and the names it
+/// reaches, one `/` between each, and `.` for the preopen itself. Every call of
+/// this module reads its path as one, so the text a call is given never reaches
+/// the host. See [the spec](../../../../docs/spec-paths.md).
 ///
 /// A `Path` is text too: it goes wherever text does, and compares equal to
-/// text spelled as it is.
+/// text written as it is.
 pub struct Path {
-    /// `.`, or names joined by `/`.
+    /// `.`, or `.` and each name, joined by `/`.
     text: String,
 }
 
 impl Path {
-    /// `path` folded by its spelling: an empty or `.` component is dropped, and
+    /// `path` folded by its text: an empty or `.` component is dropped, and
     /// `..` drops the name before it. Only `/` separates; `\` is part of a
     /// name. A `..` is not read through the filesystem, so a symlink before it
     /// does not change where it leads. A rooted path, one starting with `/` or
@@ -459,10 +459,7 @@ impl Path {
         if self.is_preopen() {
             return null;
         }
-        return match self.text.rfind("/") {
-            Some(at) => Option::Some(Path { text: self.text.substr_bytes(0, at) }),
-            null => Option::Some(preopen_path()),
-        };
+        return Option::Some(Path { text: self.text.substr_bytes(0, self.last_slash()) });
     }
 
     /// The last name, or `None` for the preopen.
@@ -471,10 +468,16 @@ impl Path {
             return null;
         }
         let view = self.text.as_str_slice();
-        return match view.rfind("/") {
-            Some(at) => Option::Some(view.slice(at + 1, view.len())),
-            null => Option::Some(view),
+        return Option::Some(view.slice(self.last_slash() + 1, view.len()));
+    }
+
+    /// Where the `/` before the last name is. Every path but the preopen has
+    /// one, after its leading `.`.
+    fn last_slash(&self) -> i32 {
+        let Some(at) = self.text.rfind("/") else {
+            unreachable();
         };
+        return at;
     }
 
     /// The last name up to its extension. A name that is all extension, such
@@ -508,9 +511,6 @@ impl Path {
     /// This path with the one name `name` below it, which must hold no
     /// separator and be neither `.` nor `..`.
     fn below<S: AsStrSlice>(&self, name: S) -> Path {
-        if self.is_preopen() {
-            return Path { text: name.to_string() };
-        }
         return Path { text: `${self.text}/${name}` };
     }
 

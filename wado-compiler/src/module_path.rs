@@ -79,7 +79,12 @@ pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, PathErr
         None if origin.contains("//") => format!("/{relative}"),
         None => relative.to_string(),
     };
-    Ok(format!("{origin}{}", wado_path::fold(&joined)?))
+    let path = if origin.is_empty() {
+        wado_path::fold(&joined)?
+    } else {
+        wado_path::fold_suffix(&joined)?
+    };
+    Ok(format!("{origin}{path}"))
 }
 
 /// Split a URI's `scheme:` and `//authority` off its path. A one-letter scheme is
@@ -365,11 +370,11 @@ pub fn resolve_import_with_entry(
     Ok(interner.local(&normalize_module_path(import_source)?))
 }
 
-/// The entry point's identity: its file name, which is where every identity
-/// [`canonical_local_path`] spells is read from. `src/main.wado` gives
-/// `main.wado`.
+/// The entry point's identity: its file name, in the directory every identity
+/// [`canonical_local_path`] makes is read from. `src/main.wado` gives
+/// `./main.wado`.
 pub fn canonicalize_entry_point(filename: &str) -> String {
-    filename.rsplit('/').next().unwrap_or(filename).to_string()
+    format!("./{}", filename.rsplit('/').next().unwrap_or(filename))
 }
 
 #[cfg(test)]
@@ -409,12 +414,12 @@ mod tests {
     #[test]
     fn a_module_path_folds_by_its_text() {
         let cases = [
-            ("./geometry.wado", "geometry.wado"),
-            ("./a/b/../c/./d.wado", "a/c/d.wado"),
+            ("./geometry.wado", "./geometry.wado"),
+            ("./a/b/../c/./d.wado", "./a/c/d.wado"),
             ("../lib.wado", "../lib.wado"),
             // A filesystem string: never percent-decoded (#1417).
-            ("./a b.wado", "a b.wado"),
-            ("./a%20b.wado", "a%20b.wado"),
+            ("./a b.wado", "./a b.wado"),
+            ("./a%20b.wado", "./a%20b.wado"),
             ("/abs/a/../b.wado", "/abs/b.wado"),
             // Opaque identifiers stay as written.
             ("core:cli", "core:cli"),
@@ -433,11 +438,11 @@ mod tests {
     #[test]
     fn an_import_resolves_against_its_module() {
         let cases = [
-            ("main.wado", "./geometry.wado", "geometry.wado"),
-            ("a/b/main.wado", "./file.wado", "a/b/file.wado"),
-            ("sub/main.wado", "../lib.wado", "lib.wado"),
-            ("a/b/main.wado", "../../c.wado", "c.wado"),
-            ("main.wado", "../lib.wado", "../lib.wado"),
+            ("./main.wado", "./geometry.wado", "./geometry.wado"),
+            ("./a/b/main.wado", "./file.wado", "./a/b/file.wado"),
+            ("./sub/main.wado", "../lib.wado", "./lib.wado"),
+            ("./a/b/main.wado", "../../c.wado", "./c.wado"),
+            ("./main.wado", "../lib.wado", "../lib.wado"),
             // A rooted base keeps its root, spaces and all (#1417).
             (
                 "/abs/My Project/sub/main.wado",
@@ -461,8 +466,8 @@ mod tests {
             ),
             ("https://host:8080", "./c.wado", "https://host:8080/c.wado"),
             // An opaque identifier is not joined.
-            ("sub/main.wado", "core:cli", "core:cli"),
-            ("sub/main.wado", "wasi:filesystem", "wasi:filesystem"),
+            ("./sub/main.wado", "core:cli", "core:cli"),
+            ("./sub/main.wado", "wasi:filesystem", "wasi:filesystem"),
         ];
         for (base, import, resolved) in cases {
             assert_eq!(
@@ -473,21 +478,21 @@ mod tests {
         }
         // Where the joined path starts as a drive, the fold refuses it;
         // inside a directory the same name is a file's.
-        assert!(resolve_module_path("main.wado", "./C:x.wado").is_err());
+        assert!(resolve_module_path("./main.wado", "./C:x.wado").is_err());
         assert_eq!(
-            resolve_module_path("sub/main.wado", "./C:x.wado").unwrap(),
-            "sub/C:x.wado"
+            resolve_module_path("./sub/main.wado", "./C:x.wado").unwrap(),
+            "./sub/C:x.wado"
         );
     }
 
     #[test]
     fn test_canonicalize_entry_point() {
-        assert_eq!(canonicalize_entry_point("main.wado"), "main.wado");
+        assert_eq!(canonicalize_entry_point("main.wado"), "./main.wado");
         assert_eq!(
             canonicalize_entry_point("/absolute/path/main.wado"),
-            "main.wado"
+            "./main.wado"
         );
-        assert_eq!(canonicalize_entry_point("C:/path/main.wado"), "main.wado");
+        assert_eq!(canonicalize_entry_point("C:/path/main.wado"), "./main.wado");
     }
 
     #[test]

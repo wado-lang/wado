@@ -1536,10 +1536,11 @@ fn assert_coverage(
     for counts in per_test {
         coverage.record(&registered, counts, None);
     }
-    let name = fixture_path.file_name().unwrap().to_string_lossy();
+    let name =
+        wado_compiler::module_path::canonicalize_entry_point(&fixture_path.to_string_lossy());
     let file = coverage
         .files
-        .get(name.as_ref())
+        .get(&name)
         .unwrap_or_else(|| panic!("[{test_id}] no plan for {name}"));
 
     let lines = file.uncovered_lines();

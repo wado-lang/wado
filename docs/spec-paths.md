@@ -20,7 +20,10 @@ A path folds as follows:
   is the base whatever `link` points to, as in the shell's logical `cd`.
 - A `..` with no name before it stays in a relative path, and is dropped at a
   root.
-- The base itself is spelled `.`.
+- The base itself is written `.`.
+- A relative path that starts with a name starts with `./`. A folded relative
+  path is then also the specifier a `use` writes for it, which `./` or `../`
+  must start.
 
 ## Roots
 
@@ -69,20 +72,20 @@ path relative to another under a different root.
 
 ## Cases
 
-| Path          | `core:fs` | The toolchain  |
-| ------------- | --------- | -------------- |
-| `""`          | `.`       | `.`            |
-| `./a/`        | `a`       | `a`            |
-| `a/./b`       | `a/b`     | `a/b`          |
-| `a/../b`      | `b`       | `b`            |
-| `a\..\b`      | `a\..\b`  | `a\..\b`       |
-| `../a`        | refused   | `../a`         |
-| `a/../../b`   | refused   | `../b`         |
-| `/a/../b`     | refused   | `/b`           |
-| `/..`         | refused   | `/`            |
-| `C:/a/../b`   | refused   | `C:/b`         |
-| `//srv/share` | refused   | `//srv/share/` |
-| `C:a`         | refused   | refused        |
-| `x/../C:a`    | refused   | refused        |
-| `a/C:b`       | `a/C:b`   | `a/C:b`        |
-| `//srv`       | refused   | refused        |
+| Path          | `core:fs`  | The toolchain  |
+| ------------- | ---------- | -------------- |
+| `""`          | `.`        | `.`            |
+| `a/`          | `./a`      | `./a`          |
+| `a/./b`       | `./a/b`    | `./a/b`        |
+| `a/../b`      | `./b`      | `./b`          |
+| `a\..\b`      | `./a\..\b` | `./a\..\b`     |
+| `../a`        | refused    | `../a`         |
+| `a/../../b`   | refused    | `../b`         |
+| `/a/../b`     | refused    | `/b`           |
+| `/..`         | refused    | `/`            |
+| `C:/a/../b`   | refused    | `C:/b`         |
+| `//srv/share` | refused    | `//srv/share/` |
+| `C:a`         | refused    | refused        |
+| `x/../C:a`    | refused    | refused        |
+| `a/C:b`       | `./a/C:b`  | `./a/C:b`      |
+| `//srv`       | refused    | refused        |

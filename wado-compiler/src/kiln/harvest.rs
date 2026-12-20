@@ -536,7 +536,7 @@ fn key_of(entry_key: &str, identity: &str) -> String {
     let key = if wado_path::is_rooted(identity) {
         wado_path::fold(identity)
     } else {
-        resolve_module_path(entry_key, &format!("./{identity}"))
+        resolve_module_path(entry_key, identity)
     };
     key.expect("a loader identity and the entry's key fold")
 }
@@ -643,12 +643,16 @@ mod tests {
     #[test]
     fn a_key_is_spelled_from_the_entry_unless_it_is_absolute() {
         for (identity, expected) in [
-            ("../dep/lib.wado", "dep/lib.wado"),
-            ("gen/x.wado", "src/gen/x.wado"),
+            ("../dep/lib.wado", "./dep/lib.wado"),
+            ("./gen/x.wado", "./src/gen/x.wado"),
             ("C:/cache/pkg/lib.wado", "C:/cache/pkg/lib.wado"),
             ("/cache/pkg/lib.wado", "/cache/pkg/lib.wado"),
         ] {
-            assert_eq!(key_of("src/main.wado", identity), expected, "{identity:?}");
+            assert_eq!(
+                key_of("./src/main.wado", identity),
+                expected,
+                "{identity:?}"
+            );
         }
     }
 
@@ -701,12 +705,12 @@ mod tests {
     fn walks_past_the_entry_into_imported_modules() {
         // Keyed the way the loader reads them: entry-dir-relative identities.
         let sources: &[(&str, &str)] = &[
-            ("lib.wado", "use { b } from \"./deep/util.wado\";\n"),
-            ("deep/util.wado", "pub fn b() {}\n"),
+            ("./lib.wado", "use { b } from \"./deep/util.wado\";\n"),
+            ("./deep/util.wado", "pub fn b() {}\n"),
         ];
         let harvest = block_on(walk(
-            "src/main.wado",
-            "src/main.wado",
+            "./src/main.wado",
+            "./main.wado",
             ast_of("use { a } from \"./lib.wado\";\n"),
             &IndexSet::default(),
             exact(sources),
@@ -714,26 +718,26 @@ mod tests {
 
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/main.wado", "src/lib.wado", "src/deep/util.wado"],
+            ["./src/main.wado", "./src/lib.wado", "./src/deep/util.wado"],
         );
         // Identities are anchored on the entry's directory, which is what the
         // loader names a local module by (`Loader::resolve_import`).
         assert_eq!(
-            harvest.identities.get("src/deep/util.wado").unwrap(),
-            "deep/util.wado",
+            harvest.identities.get("./src/deep/util.wado").unwrap(),
+            "./deep/util.wado",
         );
     }
 
     #[test]
     fn walks_into_source_whatever_its_extension_and_not_into_a_schema_or_asset() {
         let sources: &[(&str, &str)] = &[
-            ("helpers.g4", "pub fn h() {}\n"),
-            ("Calc.g4", "grammar Calc;\n"),
-            ("m.wasm", "\0asm"),
+            ("./helpers.g4", "pub fn h() {}\n"),
+            ("./Calc.g4", "grammar Calc;\n"),
+            ("./m.wasm", "\0asm"),
         ];
         let harvest = block_on(walk(
-            "src/main.wado",
-            "src/main.wado",
+            "./src/main.wado",
+            "./main.wado",
             ast_of(
                 "use { h } from \"./helpers.g4\";\n\
                  use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n\
@@ -745,7 +749,7 @@ mod tests {
 
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/main.wado", "src/helpers.g4"],
+            ["./src/main.wado", "./src/helpers.g4"],
         );
     }
 
@@ -753,10 +757,10 @@ mod tests {
     /// answered with `/out/calc.wado`.
     fn walk_from_calc(sources: &'static [(&'static str, &'static str)]) -> Harvest {
         let mut redirects = InvocationIndex::default();
-        redirects.insert("src/main.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        redirects.insert("./main.wado", "./Calc.g4", "kiln:/out/calc.wado");
         block_on(harvest_module_graph(
-            "src/main.wado",
-            "src/main.wado",
+            "./src/main.wado",
+            "./main.wado",
             ast_of("use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n"),
             &IndexSet::default(),
             &redirects,
@@ -785,7 +789,7 @@ mod tests {
         // The second clause has no redirect yet, so nothing it names is read.
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/main.wado", "/out/calc.wado", "/out/tokens.wado"],
+            ["./src/main.wado", "/out/calc.wado", "/out/tokens.wado"],
         );
     }
 
@@ -805,7 +809,7 @@ mod tests {
         // The loader refuses `other.wado` for lacking the output's header.
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/main.wado", "/out/calc.wado"],
+            ["./src/main.wado", "/out/calc.wado"],
         );
     }
 
@@ -819,16 +823,16 @@ mod tests {
 
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/main.wado", "/out/calc.wado"],
+            ["./src/main.wado", "/out/calc.wado"],
         );
     }
 
     #[test]
     fn a_cycle_terminates() {
-        let sources: &[(&str, &str)] = &[("b.wado", "use { y } from \"./a.wado\";\n")];
+        let sources: &[(&str, &str)] = &[("./b.wado", "use { y } from \"./a.wado\";\n")];
         let harvest = block_on(walk(
-            "src/a.wado",
-            "src/a.wado",
+            "./src/a.wado",
+            "./a.wado",
             ast_of("use { x } from \"./b.wado\";\n"),
             &IndexSet::default(),
             exact(sources),
@@ -836,7 +840,7 @@ mod tests {
 
         assert_eq!(harvest.modules.len(), 2);
         // The back-reference keeps the entry's pinned identity.
-        assert_eq!(harvest.identities.get("src/a.wado").unwrap(), "src/a.wado");
+        assert_eq!(harvest.identities.get("./src/a.wado").unwrap(), "./a.wado");
     }
 
     #[test]
@@ -914,14 +918,14 @@ mod tests {
     #[test]
     fn an_unloadable_module_is_skipped_not_fatal() {
         let harvest = block_on(walk(
-            "main.wado",
-            "main.wado",
+            "./main.wado",
+            "./main.wado",
             ast_of("use { a } from \"./missing.wado\";\n"),
             &IndexSet::default(),
             async |_, _| Err(Unloaded::Reported),
         ));
 
-        assert_eq!(harvest.modules.keys().collect::<Vec<_>>(), ["main.wado"]);
+        assert_eq!(harvest.modules.keys().collect::<Vec<_>>(), ["./main.wado"]);
     }
 
     #[test]
@@ -953,8 +957,8 @@ mod tests {
             ("../shapes/src/helper.wado", "pub fn h() {}\n"),
         ];
         let harvest = block_on(harvest_module_graph(
-            "main.wado",
-            "main.wado",
+            "./main.wado",
+            "./main.wado",
             ast_of(
                 "use { l } from \"lib:shapes\";\n\
                  use { p } from \"lib:shapes/src/point.wado\";\n\
@@ -970,7 +974,7 @@ mod tests {
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
             [
-                "main.wado",
+                "./main.wado",
                 "../shapes/src/lib.wado",
                 "../shapes/src/point.wado",
                 "../shapes/src/helper.wado"
@@ -984,7 +988,7 @@ mod tests {
             harvest.packages["../shapes/src/helper.wado"].as_deref(),
             Some(manifest)
         );
-        assert!(!harvest.packages.contains_key("main.wado"));
+        assert!(!harvest.packages.contains_key("./main.wado"));
     }
 
     #[test]
@@ -993,23 +997,23 @@ mod tests {
         let pin = Integrity::of(b"pub fn r() {}\n");
         let sources = [
             (
-                "a.wado".to_string(),
+                "./a.wado".to_string(),
                 format!("use {{ r }} from \"{url}\";\n"),
             ),
             (
-                "b.wado".to_string(),
+                "./b.wado".to_string(),
                 "use { c } from \"./c.wado\";\n".to_string(),
             ),
             (
-                "c.wado".to_string(),
+                "./c.wado".to_string(),
                 format!("use {{ r }} from \"{url}\" with {{ integrity: \"{pin}\" }};\n"),
             ),
             (url.to_string(), "pub fn r() {}\n".to_string()),
         ];
         let asked = std::cell::RefCell::new(Vec::new());
         block_on(walk(
-            "main.wado",
-            "main.wado",
+            "./main.wado",
+            "./main.wado",
             ast_of("use { a } from \"./a.wado\";\nuse { b } from \"./b.wado\";\n"),
             &IndexSet::default(),
             async |path: &str, pin| {
@@ -1028,13 +1032,13 @@ mod tests {
     #[test]
     fn a_settled_module_is_neither_read_nor_walked() {
         let sources: &[(&str, &str)] = &[
-            ("shared.wado", "use { b } from \"./deep.wado\";\n"),
-            ("deep.wado", "pub fn b() {}\n"),
+            ("./shared.wado", "use { b } from \"./deep.wado\";\n"),
+            ("./deep.wado", "pub fn b() {}\n"),
         ];
-        let settled: IndexSet<String> = ["src/shared.wado".to_string()].into_iter().collect();
+        let settled: IndexSet<String> = ["./src/shared.wado".to_string()].into_iter().collect();
         let harvest = block_on(walk(
-            "src/a_test.wado",
-            "src/a_test.wado",
+            "./src/a_test.wado",
+            "./a_test.wado",
             ast_of("use { a } from \"./shared.wado\";\n"),
             &settled,
             exact(sources),
@@ -1042,7 +1046,7 @@ mod tests {
 
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
-            ["src/a_test.wado"]
+            ["./src/a_test.wado"]
         );
     }
 }
