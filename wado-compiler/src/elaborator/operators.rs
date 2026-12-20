@@ -269,7 +269,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         left: TypeId,
         op: BinaryOp,
         right_ast: &ast::Expr,
-        ctx: &mut FunctionContext,
+        ctx: &FunctionContext,
     ) -> Option<TypeId> {
         if self.literal_takes_operand_type(op, left) {
             return Some(left);
