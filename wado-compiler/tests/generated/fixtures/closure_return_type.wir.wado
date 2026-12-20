@@ -430,14 +430,16 @@ fn "closure_return_type.wado/$cm_export__$test_2_zero_arg_closure_with_an_explic
 }
 
 fn "closure_return_type.wado/$cm_export__$test_3___inside_an_explicitly_typed_closure_resolves_against_its_return_type"() {
+    let $local_5_22: i32;
     let $v_4: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>";
-    let $v_5: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee $v_5(select i32(ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $v_4($inline_closure_return_type_wado__Closure_3___call_4: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
-        break $inline_closure_return_type_wado__Closure_3___call_4: struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err" { discriminant: 1, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("div by zero"), used: 11 } }; break $inline_closure_return_type_wado__Closure_3___call_4 + 1 };
+    if @unlikely(local.tee $local_5_22(select i32(ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $v_4($inline_closure_return_type_wado__Closure_3___call_4: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
+        struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err" { discriminant: 1, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("div by zero"), used: 11 } };
+        $local_5_22 = break $inline_closure_return_type_wado__Closure_3___call_4;
+        break $inline_closure_return_type_wado__Closure_3___call_4: struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: $local_5_22 + 1 };
     })), -1, -99)) != -99) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<closure_return_type.wado/$tmpl$57e18c36f36dc732,[core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32]>"(struct.new "closure_return_type.wado//$tmpl$57e18c36f36dc732" { h0: $v_4, h1: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3___inside_an_explicitly_typed_closure_resolves_against_its_return_type at closure_return_type.wado:41
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<closure_return_type.wado/$tmpl$57e18c36f36dc732,[core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32]>"(struct.new "closure_return_type.wado//$tmpl$57e18c36f36dc732" { h0: $v_4, h1: $local_5_22, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3___inside_an_explicitly_typed_closure_resolves_against_its_return_type at closure_return_type.wado:41
 condition: match f(10, 0) { Ok(_) => -1, Err(_) => -99, } == -99
 f(10, 0): "), used: 204 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3___inside_an_explicitly_typed_closure_resolves_against_its_return_type at closure_return_type.wado:41
 condition: match f(10, 0) { Ok(_) => -1, Err(_) => -99, } == -99

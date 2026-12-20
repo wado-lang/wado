@@ -363,22 +363,24 @@ global global:core:prelude/numeric.wado::$const_obj_3: ref "core:prelude/string.
 
 fn "impl_param_from_trait_arg_from.wado/$cm_export__$test_0"() {
     let i_32: i32;
-    let a_end_27: i32;
+    let $hoisted_value_33: i32;
     let $licm_repr_38: ref Array<u8>;
     let $v_3: ref "core:prelude/string.wado//String";
-    a_end_27 = local.tee $v_3($thread_$inline_converts_8: block -> ref "impl_param_from_trait_arg_from.wado//Failure" {
-        "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<i32>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap_err() on an Ok value"), used: 42 }, struct.new "impl_param_from_trait_arg_from.wado//Failure" { reason: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("i64 7"), used: 5 } }; break $thread_$inline_converts_8);
+    $hoisted_value_33 = local.tee $v_3($thread_$inline_converts_8: block -> ref "impl_param_from_trait_arg_from.wado//Failure" {
+        struct.new "impl_param_from_trait_arg_from.wado//Failure" { reason: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("i64 7"), used: 5 } };
+        $hoisted_value_33 = break $thread_$inline_converts_8;
+        "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<i32>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap_err() on an Ok value"), used: 42 }, $hoisted_value_33);
         unreachable;
     }.reason).used;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_11: block -> bool {
-        if a_end_27 != 5 {
+        if $hoisted_value_33 != 5 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_11: 0;
         }
         i_32 = 0;
         $licm_repr_38 = $v_3.repr;
         b2: block {
             l3: loop {
-                break_if b2 (builtin::i64_extend_i32_s(i_32) + 3_i64) >= builtin::i64_extend_i32_s(a_end_27);
+                break_if b2 (builtin::i64_extend_i32_s(i_32) + 3_i64) >= builtin::i64_extend_i32_s($hoisted_value_33);
                 if builtin::array_get_value<u8>($licm_repr_38, i_32) != builtin::array_get_value<u8>(global:impl_param_from_trait_arg_from.wado::$const_obj_0, i_32) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_11: 0;
                 }
@@ -397,7 +399,7 @@ fn "impl_param_from_trait_arg_from.wado/$cm_export__$test_0"() {
         };
         b8: block {
             l9: loop {
-                break_if b8 i_32 >= a_end_27;
+                break_if b8 i_32 >= $hoisted_value_33;
                 if builtin::array_get_value<u8>($licm_repr_38, i_32) != builtin::array_get_value<u8>(global:impl_param_from_trait_arg_from.wado::$const_obj_0, i_32) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_11: 0;
                 }

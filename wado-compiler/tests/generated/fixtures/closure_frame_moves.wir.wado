@@ -293,7 +293,7 @@ fn "closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$close
     let $sroa_$iter_2_index_107: i32;
     let t: i32;
     let $mv$bumped$used: i32;
-    let end_56: i32;
+    let $cse_111: bool;
     let $sroa_opaque_repr_84: ref Array<i32>;
     let $licm_repr_105: ref Array<i32>;
     let $mv$bumped$repr: ref Array<i32>;
@@ -319,12 +319,12 @@ fn "closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$close
                         if builtin::array_get_value<i32>($mv$bumped$repr, i_6) > 0 {
                             multivalue_bind [$mv_repr_1, $mv$bumped$used] = "closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "closure_frame_moves.wado//Cfg">($mv$closed$repr, i_6), builtin::array_get_value<i32>($licm_repr_105, t));
                             self_41 = struct.new "core:prelude/list.wado//List<closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: $mv$bumped$used };
-                            end_56 = $mv$bumped$used;
+                            $cse_111 = $mv$bumped$used;
                             $mv_repr_1 = self_41.repr;
                             $sroa_$iter_2_index_107 = 0;
                             b8: block {
                                 l9: loop {
-                                    break_if b8 $sroa_$iter_2_index_107 >= end_56;
+                                    break_if b8 $sroa_$iter_2_index_107 >= $cse_111;
                                     item = builtin::array_get_value<ref "closure_frame_moves.wado//Cfg">($mv_repr_1, $sroa_$iter_2_index_107);
                                     $sroa_$iter_2_index_107 = $sroa_$iter_2_index_107 + 1;
                                     if item.pos == -1 {
@@ -406,12 +406,12 @@ fn "closure_frame_moves.wado/build$specialized0$lend"($mv$closed$repr, $mv$close
                             unreachable;
                         }
                         if builtin::array_get_value<i32>($mv$bumped$repr, i_6) > 0 {
-                            multivalue_bind [$mv_repr_1, end_56] = "closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "closure_frame_moves.wado//Cfg">($mv$closed$repr, i_6), builtin::array_get_value<i32>($licm_repr_105, t));
-                            $mv_repr_1 = struct.new "core:prelude/list.wado//List<closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: end_56 }.repr;
+                            multivalue_bind [$mv_repr_1, $cse_111] = "closure_frame_moves.wado/advance$lend"(builtin::array_get_value<ref "closure_frame_moves.wado//Cfg">($mv$closed$repr, i_6), builtin::array_get_value<i32>($licm_repr_105, t));
+                            $mv_repr_1 = struct.new "core:prelude/list.wado//List<closure_frame_moves.wado/Cfg>" { repr: $mv_repr_1, used: $cse_111 }.repr;
                             $sroa_$iter_2_index_107 = 0;
                             b29: block {
                                 l30: loop {
-                                    break_if b29 $sroa_$iter_2_index_107 >= end_56;
+                                    break_if b29 $sroa_$iter_2_index_107 >= $cse_111;
                                     item = builtin::array_get_value<ref "closure_frame_moves.wado//Cfg">($mv_repr_1, $sroa_$iter_2_index_107);
                                     $sroa_$iter_2_index_107 = $sroa_$iter_2_index_107 + 1;
                                     if item.pos == -1 {
