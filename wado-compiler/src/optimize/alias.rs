@@ -1280,11 +1280,8 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             | StmtKind::Continue => {}
         },
         NodeRef::Expr(e) => match &body.exprs[e].kind {
-            // `&local` or `&mut local` escapes a reference. The OLD
-            // WIR-level pass distinguished by `stores` annotation, but
-            // at NIR we don't have a callee-level view here — be
-            // conservative and treat any Ref/MutRef on a Local as
-            // alias-creating.
+            // `&local` escapes a reference. With no view of what the
+            // reference's holder does, any one aliases the local.
             ExprKind::Unary {
                 op: NirUnaryOp::Ref,
                 expr: inner,
