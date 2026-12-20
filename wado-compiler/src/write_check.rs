@@ -258,8 +258,15 @@ impl Checker<'_, '_> {
                 .ref_pointee(reference.type_id)
                 .expect("an accessor lends a reference");
             self.judge(site, reference, self.lent_reach(element), span);
-        } else if self.sem.types.represented_ref_kind(reference.type_id) == Some(RefKind::Mut) {
-            self.judge(site, reference, Reach::Referent, span);
+        } else {
+            match self.sem.types.represented_ref_kind(reference.type_id) {
+                Some(RefKind::Mut) => self.judge(site, reference, Reach::Referent, span),
+                // A `&mut self` receiver handed a `&`.
+                Some(RefKind::ImmutableReference) => {
+                    self.refuse(Refusal::ThroughSharedReference, site, span);
+                }
+                None => {}
+            }
         }
     }
 
@@ -280,20 +287,24 @@ impl Checker<'_, '_> {
             && self.sem.types.represented_ref_kind(expr.type_id) == Some(RefKind::Mut)
     }
 
-    /// How far a write into `reach` of a place reaches once it goes through
-    /// `base`, where `base` may be a reference: through a `&` it is refused,
-    /// and through a `&mut` it reaches the referent. A reference an index
-    /// accessor hands out is to a part of its container, which the walk goes
-    /// on to. How a write into a part of the element reaches the container is
-    /// the subscript's, which the elaborator settled, so which accessor reify
-    /// chose refuses nothing; only the element replaced whole through a `&`
-    /// is refused. Reached through, an accessor is never the place the write
+    /// How far a write into `reach` of `at` reaches once it goes through its
+    /// base `base`, where `base` may be a reference: through a `&` it is
+    /// refused, and through a `&mut` it reaches the referent. A reference an
+    /// index accessor hands out is to a part of its container, which the walk
+    /// goes on to. How a write into a part of a subscript's element reaches
+    /// the container the elaborator settled, so which accessor reify chose
+    /// refuses nothing; only the element replaced whole through a `&` is
+    /// refused. Reached through, an accessor is never the place the write
     /// replaces whole.
-    fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
+    fn through(&self, at: &TirExpr, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
         let kind = self.sem.types.represented_ref_kind(base.type_id);
-        if is_accessor_call(base, self.sem.types.compiler_items()) {
+        let items = self.sem.types.compiler_items();
+        if is_accessor_call(base, items) {
             return match (kind, reach) {
                 (Some(RefKind::ImmutableReference), Reach::Whole) => {
+                    Err(Refusal::ThroughSharedReference)
+                }
+                (Some(RefKind::ImmutableReference), _) if subscript_accessor(at, items).is_none() => {
                     Err(Refusal::ThroughSharedReference)
                 }
                 _ => Ok(reach.into_part()),
@@ -351,7 +362,7 @@ impl Checker<'_, '_> {
             } else {
                 break;
             };
-            reach = match self.through(base, reach) {
+            reach = match self.through(at, base, reach) {
                 Ok(reach) => reach,
                 Err(refusal) => return Some(refusal),
             };
@@ -410,6 +421,19 @@ fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
     matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
 }
 
+/// The accessor a subscript reads its element through, where `expr` is that
+/// element: no lend the source wrote, but the subscript's, which a write
+/// reaching it judges.
+fn subscript_accessor<'t>(expr: &'t TirExpr, items: &CompilerItems) -> Option<&'t TirExpr> {
+    match &expr.kind {
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: accessor,
+        } if expr.marks().element && is_accessor_call(accessor, items) => Some(accessor),
+        _ => None,
+    }
+}
+
 /// The place a call reaching an element writes a part of: the container it
 /// takes first, past the borrow its receiver is taken by.
 fn container(args: &[CallArg]) -> &TirExpr {
@@ -429,9 +453,12 @@ impl TirRefVisitor for Checker<'_, '_> {
         } = &stmt.kind
             && value.marks().operand
         {
-            // The lends in the operand are judged where it is evaluated.
+            // A write through the operand judges the accessors on the way to
+            // it; any other lend in it is judged where it is evaluated.
+            let mut lends = Vec::new();
             let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
-                .map(|reach| self.refusal(value, reach, &mut Vec::new()));
+                .map(|reach| self.refusal(value, reach, &mut lends));
+            self.judged.extend(lends.into_iter().map(from_ref));
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
@@ -487,6 +514,18 @@ impl TirRefVisitor for Checker<'_, '_> {
                         expr.span,
                     );
                 }
+            }
+            TirExprKind::Unary { .. }
+                if let Some(accessor) = subscript_accessor(expr, self.sem.types.compiler_items()) =>
+            {
+                let TirExprKind::Call { args, .. } = &accessor.kind else {
+                    unreachable!("an accessor is a call");
+                };
+                self.visit_expr(container(args));
+                for arg in &args[1..] {
+                    self.visit_expr(&arg.expr);
+                }
+                return;
             }
             TirExprKind::Unary {
                 op: TirUnaryOp::MutRef,
