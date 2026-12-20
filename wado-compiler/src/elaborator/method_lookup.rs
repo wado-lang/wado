@@ -1329,8 +1329,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Report the bound that keeps the impls `offers` picks from answering
     /// `receiver`: the first that reaches it but whose bound its arguments
-    /// miss. Whether one was reported; the caller says the impl is absent
-    /// where none was.
+    /// miss. Whether one was reported, or a block `offers` picks is written
+    /// over a type already refused; the caller says the impl is absent where
+    /// neither was.
     ///
     /// Each link of the receiver's newtype chain is searched in turn, behind
     /// any reference, at the arguments that link spells, as dispatch reaches
@@ -1367,26 +1368,35 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .into_iter()
                         .filter(|&def| self.tysys.type_table.borrow().impl_target_decl(def) == decl)
                 });
-                let unmet = trait_env
+                let offering: Vec<DefId> = trait_env
                     .all_impl_keys(&target)
                     .into_iter()
                     .chain(on_ref)
-                    .find_map(|def| {
-                        if !offers(self, def)
-                            || !self
-                                .tysys
-                                .impl_reaches(&self.annotate_ctx, def, Some(&args))
-                        {
-                            return None;
-                        }
-                        self.tysys.unmet_impl_bound(
-                            &self.annotate_ctx,
-                            def,
-                            Some(receiver),
-                            Some(&args),
-                            Unsettled::MayHold,
-                        )
-                    });
+                    .filter(|&def| offers(self, def))
+                    .collect();
+                // A block written over a refused type may be the one the call
+                // meant, and the refusal already said why it answers nothing.
+                if offering.iter().any(|&def| {
+                    let table = self.tysys.type_table.borrow();
+                    table.mentions_error(table.impl_target_whole(def))
+                }) {
+                    return true;
+                }
+                let unmet = offering.into_iter().find_map(|def| {
+                    if !self
+                        .tysys
+                        .impl_reaches(&self.annotate_ctx, def, Some(&args))
+                    {
+                        return None;
+                    }
+                    self.tysys.unmet_impl_bound(
+                        &self.annotate_ctx,
+                        def,
+                        Some(receiver),
+                        Some(&args),
+                        Unsettled::MayHold,
+                    )
+                });
                 if let Some(unmet) = unmet {
                     return self.report_unmet(unmet, span);
                 }

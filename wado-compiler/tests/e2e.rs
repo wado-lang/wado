@@ -182,9 +182,10 @@ struct TestSpec {
     #[serde(default)]
     compile_error_count: Option<usize>,
 
-    /// Substrings that must each appear in *some* error diagnostic. Where
-    /// `compile_error` pins the one the compilation failed with, this reaches
-    /// the ones behind it.
+    /// Substrings that must each appear in *some* error diagnostic, read as the
+    /// report prints it when it comes first, as `compile_error` is, so one may
+    /// pin a position. Where `compile_error` pins the one the compilation
+    /// failed with, this reaches the ones behind it.
     #[serde(default)]
     compile_errors_contains: Vec<String>,
 
@@ -1340,7 +1341,7 @@ fn run_with_allocator(
 
     for expected in &spec.compile_errors_contains {
         assert!(
-            errors.iter().any(|e| e.message.contains(expected)),
+            error_reports.iter().any(|report| report.begins(expected)),
             "[{test_id}] expected an error containing {expected:?}\n  errors: {}",
             error_text()
         );
