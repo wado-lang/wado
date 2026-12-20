@@ -1210,6 +1210,14 @@ fn representative(
     }
 }
 
+/// Declaration `head` at its own `params` type parameters, by position.
+fn at_own_params(head: TypeDeclId, params: usize) -> SolverType {
+    let params = (0..params)
+        .map(|i| SolverType::Param(u32::try_from(i).expect("fewer than 2^32 parameters")))
+        .collect();
+    SolverType::Decl(head, params)
+}
+
 /// The newtype declarations with their base types. A `flags` type sits in the
 /// same table and is not one.
 fn newtype_decls<'a>(
@@ -1943,20 +1951,8 @@ impl SolverBridge {
         head: TypeDeclId,
         params: usize,
     ) {
-        let own = SolverType::Decl(
-            head,
-            (0..params)
-                .map(|i| SolverType::Param(u32::try_from(i).expect("fewer than 2^32 parameters")))
-                .collect(),
-        );
-        let mut level = own.clone();
-        let mut seen = vec![own.clone()];
-        while let SolverType::Decl(at, args) = &level
-            && let Some(base) = program.types.get(at).and_then(|def| def.newtype_base.as_ref())
-            && let Some(base) = base.map_params(&|i| args.get(i as usize).cloned())
-            // A newtype cycle is reported where it is declared.
-            && !seen.contains(&base)
-        {
+        let own = at_own_params(head, params);
+        for base in program.newtype_chain(&own) {
             for [source, target] in [[&own, &base], [&base, &own]] {
                 let id = program.push_impl(ImplDef {
                     trait_: Some(from),
@@ -1967,8 +1963,6 @@ impl SolverBridge {
                 });
                 program.not_inherited.insert(id);
             }
-            seen.push(base.clone());
-            level = base;
         }
     }
 
@@ -2092,10 +2086,21 @@ impl SolverBridge {
             program.never.expect("`!` is interned before the facts"),
             Vec::new(),
         );
-        let bases: IndexMap<TypeDeclId, SolverType> = program
-            .types
-            .iter()
-            .filter_map(|(&head, def)| Some((head, def.newtype_base.clone()?)))
+        // Each newtype at its own parameters, with the bases down its chain.
+        let newtypes: Vec<(TypeDeclId, SolverType, Vec<SolverType>)> = newtype_decls(data, table)
+            .map(|(def, _)| (def, 0))
+            .chain(
+                data.generic_newtypes
+                    .iter()
+                    .map(|(&def, info)| (def, info.type_params.len())),
+            )
+            .filter(|&(def, _)| eligible(def))
+            .map(|(def, params)| {
+                let head = lowering.declared_type(def);
+                let own = at_own_params(head, params);
+                let chain = program.newtype_chain(&own);
+                (head, own, chain)
+            })
             .collect();
         // `named` is the kind's other associated types: a struct's
         // `FieldInputs`, `Members` and `FieldSlots`, a kind's `Members`, a
@@ -2279,24 +2284,15 @@ impl SolverBridge {
                 );
             }
         }
-        let newtypes = newtype_decls(data, table).map(|(def, _)| (def, 0)).chain(
-            data.generic_newtypes
-                .iter()
-                .map(|(&def, info)| (def, info.type_params.len())),
-        );
-        for (def, params) in newtypes {
-            if !eligible(def) {
-                continue;
-            }
-            let head = lowering.declared_type(def);
-            let base = bases.get(&head);
+        for (head, own, chain) in newtypes {
+            let base = chain
+                .first()
+                .map(|base| (REFLECT_NEWTYPE_BASE, base.clone()));
             state(
                 head,
                 OnBoundTrait::ReflectNewtype,
                 None,
-                base.map(|base| (REFLECT_NEWTYPE_BASE, base.clone()))
-                    .into_iter()
-                    .collect(),
+                base.into_iter().collect(),
                 false,
             );
             // A newtype holds the kind of the declaration down its chain
@@ -2304,28 +2300,17 @@ impl SolverBridge {
             // handle names the newtype, while a payload stays what the
             // declaration wrote. Inheritance would name the newtype for every
             // mention of the base (`type W = Node` over `next: Option<Node>`).
-            let mut level = base.cloned();
-            while let Some(SolverType::Decl(link, args)) = level {
-                let at_args = |index: u32| args.get(index as usize).cloned();
-                if let Some((kind, members, closed)) = payloads.get(&link) {
-                    let Some(members) = members.map_params(&at_args) else {
-                        break;
-                    };
-                    let own = SolverType::Decl(
-                        head,
-                        (0..params)
-                            .map(|i| {
-                                SolverType::Param(
-                                    u32::try_from(i).expect("fewer than 2^32 parameters"),
-                                )
-                            })
-                            .collect(),
-                    );
-                    let named = payload_named(*kind, Some(own), &members, *closed);
-                    state(head, *kind, Some(members), named, true);
-                    break;
-                }
-                level = bases.get(&link).and_then(|next| next.map_params(&at_args));
+            let declared = chain.iter().find_map(|level| {
+                let SolverType::Decl(link, args) = level else {
+                    return None;
+                };
+                let (kind, members, closed) = payloads.get(link)?;
+                let members = members.map_params(&|i| args.get(i as usize).cloned())?;
+                Some((*kind, members, *closed))
+            });
+            if let Some((kind, members, closed)) = declared {
+                let named = payload_named(kind, Some(own), &members, closed);
+                state(head, kind, Some(members), named, true);
             }
         }
     }

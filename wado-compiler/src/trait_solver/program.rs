@@ -1152,6 +1152,21 @@ pub struct AssocEquality {
 }
 
 impl Program {
+    /// The bases down newtype `ty`'s chain, nearest first, each at `ty`'s
+    /// arguments. A cycle ends it; it is reported where it is declared.
+    #[must_use]
+    pub fn newtype_chain(&self, ty: &SolverType) -> Vec<SolverType> {
+        let mut seen = vec![ty.clone()];
+        while let SolverType::Decl(at, args) = seen.last().expect("seeded")
+            && let Some(base) = self.types.get(at).and_then(|def| def.newtype_base.as_ref())
+            && let Some(base) = base.map_params(&|i| args.get(i as usize).cloned())
+            && !seen.contains(&base)
+        {
+            seen.push(base);
+        }
+        seen.split_off(1)
+    }
+
     /// Adds `declarations`, and grows [`Self::projecting`] to every
     /// declaration a member of reaches a projection off a parameter through
     /// the others. Each derived trait declares the same ones again.
