@@ -6,7 +6,7 @@ use { println, Stdout } from "core:cli";
 fn count<S: AsStrSlice>(name: S, names: &List<String>) -> i32 {
     let mut n = 0;
     for let s of names {
-        if *s == name.as_str_slice() {
+        if s.as_str_slice() == name.as_str_slice() {
             n += 1;
         }
     }
@@ -15,7 +15,7 @@ fn count<S: AsStrSlice>(name: S, names: &List<String>) -> i32 {
 
 fn mark<S: AsStrSlice>(name: S, names: &mut List<String>) {
     for let s of names {
-        if *s == name.as_str_slice() {
+        if s.as_str_slice() == name.as_str_slice() {
             s.push_str("!");
         }
     }

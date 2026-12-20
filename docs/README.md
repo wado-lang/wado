@@ -238,6 +238,7 @@
 - [Associated Type Bounds, and the Indexing Traits on One Element Type](./wep-2026-12-19-associated-type-bounds.md)
 - [Path Names — What a Path Pattern Is Matched Against](./wep-2026-12-19-path-names.md)
 - [Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
+- [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
 
 ## Standard Library
 

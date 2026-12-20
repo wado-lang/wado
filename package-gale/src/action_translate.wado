@@ -73,7 +73,7 @@ internal fn resolve_attr_ref<S: AsStrSlice>(
 /// The single source of truth for the `$ctx.toStringTree` special: a `ctx`
 /// reference with the `toStringTree` member.
 fn is_ctx_to_string_tree_ref<S: AsStrSlice>(name: S, member: &Option<String>) -> bool {
-    return name == "ctx" && *member matches { Some("toStringTree") };
+    return name.as_str_slice() == "ctx" && *member matches { Some("toStringTree") };
 }
 
 fn is_ctx_to_string_tree(r: &ResolvedAttr) -> bool {
@@ -202,7 +202,7 @@ internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSli
     member: S2,
 ) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some(m) && member == m } && dedup_base == binding_name(&r.name) {
+        if r.member matches { Some(m) && member.eq_str(m) } && dedup_base.eq_str(binding_name(&r.name)) {
             return true;
         }
     }
@@ -454,7 +454,7 @@ variant LexerAttr {
 }
 
 fn lexer_attr<S: AsStrSlice>(name: S) -> LexerAttr {
-    return match name {
+    return match name.as_str_slice() {
         "text" => LexerAttr::Window(lexer_matched_text_expr()),
         "pos" => LexerAttr::Window(lexer_cursor_column_expr()),
         "index" => LexerAttr::Window("pos"),
@@ -773,14 +773,14 @@ fn field_type<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> String {
 }
 
 fn find_field<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<&AttrDecl> {
-    if let Some(d) = rule.returns_decls.iter_ref().find(|d| name == d.name) {
+    if let Some(d) = rule.returns_decls.iter_ref().find(|d| name.eq_str(&d.name)) {
         return Option::Some(d);
     }
-    return rule.locals_decls.iter_ref().find(|d| name == d.name);
+    return rule.locals_decls.iter_ref().find(|d| name.eq_str(&d.name));
 }
 
 fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
-    return rule.args.iter_ref().any(|d| name == d.name);
+    return rule.args.iter_ref().any(|d| name.eq_str(&d.name));
 }
 
 /// Whether a rule exposes a value channel to callers (a defaultable
@@ -835,5 +835,5 @@ internal fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
 }
 
 fn is_numeric_type<S: AsStrSlice>(t: S) -> bool {
-    return t matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
+    return t.as_str_slice() matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
 }

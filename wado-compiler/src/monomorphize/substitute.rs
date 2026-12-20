@@ -225,7 +225,9 @@ impl Monomorphizer {
         }
     }
 
-    /// Substitute type parameters in a pattern
+    /// Substitute type parameters in a pattern's own types. The expressions it
+    /// holds are substituted by `substitute_types_in_arm_pattern`, which walks
+    /// them with the body's.
     pub fn substitute_types_in_pattern(
         &self,
         pattern: &mut TirPattern,
@@ -233,7 +235,10 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) {
         match pattern {
-            TirPattern::Wildcard | TirPattern::Literal(_) | TirPattern::Range { .. } => {}
+            TirPattern::Wildcard
+            | TirPattern::Literal(_)
+            | TirPattern::Range { .. }
+            | TirPattern::ConstantValue { .. } => {}
             TirPattern::Binding { type_id, .. }
             | TirPattern::Narrow { type_id, .. }
             | TirPattern::PerInstance {
@@ -278,9 +283,6 @@ impl Monomorphizer {
                 for p in alternatives {
                     self.substitute_types_in_pattern(p, substitution, type_table);
                 }
-            }
-            TirPattern::ConstantValue { expr } => {
-                expr.type_id = self.substitute_type(expr.type_id, substitution, type_table);
             }
         }
     }

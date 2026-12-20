@@ -589,7 +589,7 @@ impl TraitDeclHeader {
     }
 }
 
-/// What a trait's type parameters declare as defaults (`trait Eq<Rhs = Self>`,
+/// What a trait's type parameters declare as defaults (`trait Add<Rhs = Self>`,
 /// `trait Tr<A, B = A>`), each resolved once in the trait's own module.
 #[derive(Clone, Debug)]
 pub(super) struct DeclaredDefaults {
@@ -1602,17 +1602,6 @@ impl TraitEnv {
         self.declares_trait(key).then_some(*key)
     }
 
-    /// [`Self::methodful_impls_by_receiver`] narrowed to the impls answering
-    /// `trait_` at its declared defaults: `Eq<Self>`, not `Eq<String>`.
-    pub(crate) fn methodful_default_impls_by_receiver<'a>(
-        &'a self,
-        receiver: &'a name::Receiver,
-        trait_: DefId,
-    ) -> impl Iterator<Item = DefId> + 'a {
-        self.methodful_impls_by_receiver(receiver, trait_)
-            .filter(move |&entry| self.block_answers(entry, trait_, &[]))
-    }
-
     /// The trait an [`crate::name::FqTraitName`] names, when it names a trait
     /// declaration.
     pub(crate) fn trait_def_of_fq(&self, fq: &name::FqTraitName) -> Option<DefId> {
@@ -1716,9 +1705,10 @@ impl TraitEnv {
         module_source: Option<&ModuleSource>,
         covers: impl Fn(DefId) -> bool,
     ) -> bool {
-        self.methodful_default_impls_by_receiver(receiver, trait_)
+        self.methodful_impls_by_receiver(receiver, trait_)
             .any(|entry| {
-                module_source.is_none_or(|module| self.defs.module(entry) == module)
+                self.block_answers(entry, trait_, &[])
+                    && module_source.is_none_or(|module| self.defs.module(entry) == module)
                     && covers(entry)
             })
     }

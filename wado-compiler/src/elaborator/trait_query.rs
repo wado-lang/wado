@@ -1897,10 +1897,9 @@ impl TypeSystem {
     }
 
     /// The link of `type_id`'s newtype chain, itself included, that leaves it
-    /// no `Ord`: the first writing `eq` at `Self` alone, below every link
-    /// writing an `Ord`. No member derives an `Ord` then, and no base lends one
-    /// (spec-traits.md §Derivation Policy). An `Eq` at another `Rhs` is no
-    /// `==` between two values, so the walk passes it. A primitive's `Ord` is
+    /// no `Ord`: the first writing `eq` alone, below every link writing an
+    /// `Ord`. No member derives an `Ord` then, and no base lends one
+    /// (spec-traits.md §Derivation Policy). A primitive's `Ord` is
     /// the compiler's, so one writing `eq` (`v128`) still has it.
     pub(super) fn ord_withheld_by(&self, type_id: TypeId) -> Option<TypeId> {
         let ord = self.compiler_trait_def(CompilerItem::Ord)?;
@@ -2895,7 +2894,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = candidate;
         let fq_trait_name = FqTraitName::declared(self.tysys.resolutions.defs(), decl);
         // The arguments the bound writes name the trait the way the impl that
-        // answers it is named, so `T: Eq<String>` reaches `impl Eq<String>`.
+        // answers it is named, so `T: Add<String>` reaches `impl Add<String>`.
         let fq_trait_name = self.tysys.trait_env.fq_trait_named_by_bound(
             fq_trait_name,
             &bound,
@@ -3020,7 +3019,16 @@ impl TypeSystem {
         }
         let affine_params = ctx.trait_ctx.affine_params();
         let unmet = |param: &str, subjects: &[TypeId]| {
-            self.unmet_param_bound(ctx, header, param, subjects, &affine_params, &[], unsettled)
+            self.unmet_param_bound(
+                ctx,
+                def,
+                header,
+                param,
+                subjects,
+                &affine_params,
+                &[],
+                unsettled,
+            )
         };
 
         // `impl<T: Bound> Trait for &T` writes no position, so `T` stands for
@@ -3090,6 +3098,7 @@ impl TypeSystem {
             let subjects = self.bound_subjects(is_pack, type_arg);
             self.unmet_param_bound(
                 ctx,
+                def,
                 header,
                 param,
                 &subjects,
@@ -3108,6 +3117,7 @@ impl TypeSystem {
     fn unmet_param_bound(
         &self,
         ctx: &Scope,
+        def: DefId,
         header: &ImplHeader,
         param: &str,
         subjects: &[TypeId],
@@ -3116,9 +3126,27 @@ impl TypeSystem {
         unsettled: Unsettled,
     ) -> Option<UnmetImplBound> {
         let declared = header.type_params.iter().find(|p| p.name == param)?;
+        // A bound reading a slot only the trait arguments settle (`T: Add<R>`
+        // in `impl<T: Add<R>, R> Add<Bx<R>> for Bx<T>`) is owed once the use
+        // settles that slot, which `settle_trait_arg_slots` defers.
+        let unsettled_slots: Vec<String> = {
+            let names = ImplParamSlots::of(&header.ty, &header.type_params);
+            self.type_table
+                .borrow()
+                .impl_trait_arg_slots(def)
+                .iter()
+                .filter_map(|slot| names.name_of(slot.index))
+                .filter(|&name| {
+                    let binder = ParamRef::of(def, name).binder(&self.resolutions);
+                    !at.iter().any(|(settled, _)| *settled == binder)
+                })
+                .map(str::to_string)
+                .collect()
+        };
         let bounds: Vec<FqTraitName> = declared
             .bounds
             .iter()
+            .filter(|b| !b.reads_any(&unsettled_slots))
             .filter_map(|b| self.bound_written(b))
             .map(|bound| spelled_at(&bound, at))
             .collect();
@@ -3264,7 +3292,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `trait_`'s parameters as a reference writing its first `written`
     /// arguments binds them. A default is the trait's own argument, so its
     /// kind is the trait's to answer: an affine trait treats `Self` as affine,
-    /// which `Eq<Rhs = Self>` passes on to `Rhs` for an affine implementor.
+    /// which `affine trait Tr<R = Self>` passes on to `R` for an affine
+    /// implementor.
     fn trait_ref_params(&self, trait_: DefId, written: usize) -> Vec<ast::GenericParam> {
         let mut params: Vec<ast::GenericParam> = self
             .tysys
@@ -3767,7 +3796,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// What a bound binds `decl`'s slots to: slot 0 is `Self`, and the trait's
-    /// own parameters what it writes (`T: Eq<String>`), else their defaults.
+    /// own parameters what it writes (`T: Add<String>`), else their defaults.
     /// On the trait's own `Self` they are its own parameters.
     pub(super) fn bound_slots(
         &mut self,
@@ -3789,7 +3818,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return slots;
         }
         // Slot 0 is the trait's `Self`. An argument the bound wrote means
-        // whatever wrote it; a defaulted one (`Eq<Rhs = Self>`) is written in
+        // whatever wrote it; a defaulted one (`Add<Rhs = Self>`) is written in
         // the trait's space and means the bounded type.
         let written: Vec<(u32, ast::Type, BoundSelf)> =
             trait_params_from_impl(&trait_params, &bound.type_args)
@@ -4383,29 +4412,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether the right operand is a value of the receiver's own type, and no
-    /// impl written for the receiver answers `trait_` at its defaults, so that
-    /// only a derived impl can answer the pair.
-    fn only_derived_answers_at_self(
-        &self,
-        rhs: Option<&ArgClass>,
-        receiver: TypeId,
-        trait_: DefId,
-    ) -> bool {
-        let Some(&ArgClass::Exact(rhs)) = rhs else {
-            return false;
-        };
-        if rhs != receiver {
-            return false;
-        }
-        let receiver_key = self.tysys.type_table.borrow().impl_receiver_key(receiver);
-        self.tysys
-            .trait_env
-            .methodful_default_impls_by_receiver(&receiver_key, trait_)
-            .next()
-            .is_none()
-    }
-
     /// Single entry point for resolving a trait method a binary operator
     /// dispatches to (Eq / Ord / Add / … / Shr), returning a fully-populated
     /// [`ResolvedTraitMethod`] with `rhs_type` already substituted so no caller
@@ -4423,29 +4429,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `find_arithmetic_trait_impl` would default `output_type` to the
         // receiver type absent a `type Output`.
         //
-        // Retrying unselected is what leaves a lone `Eq<Self>` impl to
-        // type-check the operand and report a mismatch as one. An impl at
-        // another `Rhs` (`Eq<String>`) does not stand for the type's own, so
-        // two values of the type reach the derived one before it.
+        // Retrying unselected is what leaves a lone impl to type-check the
+        // operand and report a mismatch as one.
         let auto_derive = self.tysys.auto_derive_by_trait(trait_);
         let written = rhs
             .and_then(|rhs| {
                 self.find_arithmetic_trait_impl(lookup_type_id, trait_, method_name, Some(rhs))
             })
-            .or_else(|| {
-                if let Some((item, _)) = auto_derive
-                    && self.only_derived_answers_at_self(rhs, lookup_type_id, trait_)
-                    && let Some(derived) = self.tysys.compiler_trait(item)
-                    && self.tysys.type_implements_trait(
-                        &self.annotate_ctx,
-                        lookup_type_id,
-                        &derived,
-                    )
-                {
-                    return None;
-                }
-                self.find_arithmetic_trait_impl(lookup_type_id, trait_, method_name, None)
-            });
+            .or_else(|| self.find_arithmetic_trait_impl(lookup_type_id, trait_, method_name, None));
         if let Some(info) = written {
             let found = OperatorImpl {
                 info,

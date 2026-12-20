@@ -761,7 +761,7 @@ fn pattern_bindings(pattern: &Pattern, is_mut: bool, out: &mut Vec<Binding>) {
                 recurse(first, out);
             }
         }
-        Pattern::Literal(_)
+        Pattern::Literal { .. }
         | Pattern::Wildcard
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
