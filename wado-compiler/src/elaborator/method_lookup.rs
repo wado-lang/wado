@@ -1327,6 +1327,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .decl_in_scope(self.frame_module(), trait_)
     }
 
+    /// Whether one of `blocks` is written over a type already refused. Such a
+    /// block may be the one a site meant, and the refusal already said why it
+    /// answers nothing, so the site reports no miss on top of it.
+    pub(super) fn written_over_refused(&self, blocks: impl IntoIterator<Item = DefId>) -> bool {
+        let table = self.tysys.type_table.borrow();
+        blocks
+            .into_iter()
+            .any(|def| table.mentions_error(table.impl_target_whole(def)))
+    }
+
     /// Report the bound that keeps the impls `offers` picks from answering
     /// `receiver`: the first that reaches it but whose bound its arguments
     /// miss. Whether one was reported, or a block `offers` picks is written
@@ -1374,12 +1384,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .chain(on_ref)
                     .filter(|&def| offers(self, def))
                     .collect();
-                // A block written over a refused type may be the one the call
-                // meant, and the refusal already said why it answers nothing.
-                if offering.iter().any(|&def| {
-                    let table = self.tysys.type_table.borrow();
-                    table.mentions_error(table.impl_target_whole(def))
-                }) {
+                if self.written_over_refused(offering.iter().copied()) {
                     return true;
                 }
                 let unmet = offering.into_iter().find_map(|def| {
@@ -1457,8 +1462,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .impl_trait(def)
                 .is_some_and(|t| traits.contains(&t))
                 && trait_arg.is_none_or(|arg| {
+                    // A refused block's key is no type to compare against.
+                    if s.written_over_refused([def]) {
+                        true
                     // A trait taking no parameter (`Ord`) takes `Self` there.
-                    if s.tysys.signatures.impl_sig(def).trait_type_args.is_empty() {
+                    } else if s.tysys.signatures.impl_sig(def).trait_type_args.is_empty() {
                         arg == ty
                     } else {
                         s.impl_takes_key(def, arg)

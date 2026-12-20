@@ -1,6 +1,7 @@
 // `A` and `B` are each other's base, so neither reaches a type. The cycle is
 // reported once, at the first newtype on it, and a literal meeting an impl
-// for `Box<A>` does not walk the chain forever.
+// for `Box<A>` does not walk the chain forever. A method call, a bound and an
+// operator that only a block for `Box<A>` could answer raise nothing more.
 
 type A = B;
 type B = A;
@@ -19,13 +20,26 @@ impl Tag for Box<A> {
     }
 }
 
+impl Add for Box<A> {
+    type Output = Box<A>;
+    fn add(&self, rhs: &Box<A>) -> Box<A> {
+        return Box { v: self.v };
+    }
+}
+
+fn need<T: Tag>(t: T) -> i32 {
+    return t.tag();
+}
+
 test {
     assert wrap(1).tag() == 1;
+    assert need(wrap(2)) == 1;
+    let _sum = wrap(3) + wrap(4);
 }
 
 __DATA__
 {
     "compile_error": "analysis error:",
     "compile_error_count": 1,
-    "compile_errors_contains": [":5:6: analysis error: circular newtype: 'A' names itself in its own base via A -> B -> A"]
+    "compile_errors_contains": [":6:6: analysis error: circular newtype: 'A' names itself in its own base via A -> B -> A"]
 }

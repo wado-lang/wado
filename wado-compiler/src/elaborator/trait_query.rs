@@ -3747,6 +3747,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;
         }
+        if let Some(decl) = trait_.canonical() {
+            let trait_env = &self.tysys.trait_env;
+            let blocks = trait_env
+                .all_impl_keys(&self.impl_target_of(type_arg))
+                .into_iter()
+                .filter(|def| trait_env.impl_headers[def].trait_def() == Some(decl));
+            if self.written_over_refused(blocks) {
+                return false;
+            }
+        }
         let type_name = self.tysys.type_id_to_string(type_arg);
         let reason = trait_
             .canonical()
