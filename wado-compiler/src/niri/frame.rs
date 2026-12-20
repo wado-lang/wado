@@ -176,7 +176,9 @@ fn leading_call(body: &Body, e: ExprId) -> Option<ExprId> {
         }
         | ExprKind::FieldAccess { expr: next, .. }
         | ExprKind::Binary { left: next, .. } => *next,
-        ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => *value,
+        ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => {
+            *value
+        }
         _ => return None,
     };
     leading_call(body, next.as_expr()?)
