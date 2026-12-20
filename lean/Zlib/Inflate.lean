@@ -294,6 +294,10 @@ def fixedDist : Huffman := Huffman.ofLengths fixedDistLengths.toArray
 def codeLengthOrder : Array Nat :=
   #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
+theorem codeLengthOrder_lt : ∀ j, j < 19 → codeLengthOrder[j]! < 19 := by decide
+
+theorem codeLengthOrder_onto : ∀ s, s < 19 → ∃ j, j < 19 ∧ codeLengthOrder[j]! = s := by decide
+
 /-- Reads `total` code lengths with the code length code (section 3.2.7). "The
 code length repeat codes can cross from HLIT + 257 to the HDIST + 1 code
 lengths", so the lengths are one sequence; a repeat that runs past its end

@@ -37,8 +37,6 @@ theorem order_list_yields (F : Nat) (H : Mem → Prop) :
 
 theorem order_eq : ∀ i, i < 19 → orderArr[i]! = Int32.ofNat codeLengthOrder[i]! := by decide
 
-theorem order_lt : ∀ i, i < 19 → codeLengthOrder[i]! < 19 := by decide
-
 /-- The lengths once the loop has taken `i` passes: the first `i` in section
 3.2.7's order set, to three bits each for the first `k`, the rest zero. -/
 def clL (data : ByteArray) (p k : Nat) (la0 : Array UInt16) (i : Nat) : Array UInt16 :=
@@ -68,7 +66,7 @@ theorem cl_pass_yields (st : State) (data : ByteArray) (p b k : Nat) (la0 : Arra
     refine Yields.bind (order_list_yields F H) ?_
     refine Yields.bind (get_i32_yields orderArr 19 rfl (by decide) i F hi H) ?_
     rw [order_eq i hi]
-    have ho := order_lt i hi
+    have ho := codeLengthOrder_lt i hi
     have hk31 : k < 2 ^ 31 := by omega
     by_cases hik : i < k
     · simp only [i32_lt i k (by omega) hk31, hik, decide_true, ↓reduceIte]

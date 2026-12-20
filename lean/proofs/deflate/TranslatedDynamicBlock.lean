@@ -172,7 +172,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
   refine for_bind d.cl.length (by omega) (fun j w => Holds w (B5 ++ (d.cl.take j).flatMap (lsbBits · 3)))
     _ (by simp only [List.take_zero, List.flatMap_nil, List.append_nil]; exact hw5) _ F (by omega) ?_ ?_ _ _ ?_
   · intro i s hi hs
-    have hord := order_lt i (by omega)
+    have hord := codeLengthOrder_lt i (by omega)
     have hci : d.cl[i] = BL codeLengthOrder[i]! := by
       rw [List.getElem_of_eq hclEq hi]
       simp
