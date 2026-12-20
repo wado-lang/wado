@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797753832955,
+  "lastUpdate": 1797761464096,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97341,6 +97341,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/aef2ca588fa0bd40d80b7e99c5e57e9c25077de1"
         },
         "date": 1797753832317,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9299bf60616bdde093e9778b260061be96b7547",
+          "message": "Merge pull request #3158 from wado-lang/gfx/newtype-over-reference\n\nfix(compiler): a newtype over a reference reads as the reference it wraps",
+          "timestamp": "2026-12-20T18:48:32+09:00",
+          "tree_id": "4470b8728acc90a12d19f6b1da116829aaa07a7b",
+          "url": "https://github.com/wado-lang/wado/commit/f9299bf60616bdde093e9778b260061be96b7547"
+        },
+        "date": 1797761463364,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
