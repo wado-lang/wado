@@ -113,7 +113,7 @@ fn entry_plan() -> String {
         .expect("assert plans present after annotate");
     let entry = text
         .split("// --- Module: ")
-        .find(|block| block.starts_with("entry.wado"))
+        .find(|block| block.starts_with("./entry.wado"))
         .expect("entry module has a plan block");
     entry.to_string()
 }
