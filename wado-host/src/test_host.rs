@@ -96,7 +96,8 @@ impl TestState {
     pub fn report(&mut self) {
         let mut reported = lock(&self.tree_coverage);
         for (region, runs) in self.coverage.counts() {
-            *reported.entry(region).or_default() += runs;
+            let total = reported.entry(region).or_default();
+            *total = total.saturating_add(runs);
         }
     }
 
@@ -169,6 +170,20 @@ mod tests {
         report.hit(6);
         report.count(6, 3);
         assert_eq!(report.counts(), BTreeMap::from([(5, 1), (6, 3)]));
+    }
+
+    #[test]
+    fn a_tree_saturates_what_its_stores_forged() {
+        let mut test = TestState::default();
+        let mut worker = test.for_worker();
+        test.coverage.count(1, i64::MAX);
+        worker.coverage.count(1, i64::MAX);
+        test.report();
+        worker.report();
+        assert_eq!(
+            *lock(&test.tree_coverage()),
+            BTreeMap::from([(1, i64::MAX)])
+        );
     }
 
     #[test]
