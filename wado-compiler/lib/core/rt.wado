@@ -421,28 +421,27 @@ internal fn cm_await_blocked(handle: i32, packed: i32) -> i32 with WaitableSet {
 }
 
 /// The buffer of the copy on `handle` that answered `packed`, holding the `size`
-/// bytes at `ptr`. A copy that blocked joins a set of its own, which it waits
-/// through unless a `Selector` takes it first.
+/// bytes at `ptr`. A copy that blocked owns a set of its own, which it waits
+/// through.
 #[compiler_item("cm_copy_buffer")]
 internal fn cm_copy_buffer(handle: i32, packed: i32, ptr: i32, size: i32, align: i32) -> CopyBuffer with WaitableSet {
-    return CopyBuffer { handle, packed, ptr, size, align, set: waiting_set(handle, packed == CM_BLOCKED) };
+    return CopyBuffer { handle, packed, ptr, size, align, set: waiting_set(packed == CM_BLOCKED) };
 }
 
 /// The set the call whose subtask is `handle` waits through, or None for a call
 /// that completed synchronously, whose handle is 0.
 #[compiler_item("cm_call_set")]
 internal fn cm_call_set(handle: i32) -> Option<WaitableSet> with WaitableSet {
-    return waiting_set(handle, handle != 0);
+    return waiting_set(handle != 0);
 }
 
-/// A new set holding `handle` where it `blocked`, None otherwise.
-fn waiting_set(handle: i32, blocked: bool) -> Option<WaitableSet> with WaitableSet {
+/// A new set where the call or copy `blocked`, None otherwise. The handle joins
+/// it only while a wait runs through it.
+fn waiting_set(blocked: bool) -> Option<WaitableSet> with WaitableSet {
     if !blocked {
         return null;
     }
-    let set = WaitableSet::new();
-    set.join(ResourceId { handle });
-    return Option::Some(set);
+    return Option::Some(WaitableSet::new());
 }
 
 /// `waitable-join` as `WaitableSet::join` takes it: the set first.

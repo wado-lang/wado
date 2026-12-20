@@ -302,7 +302,6 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelud
 
 fn "async_call_dropped_unawaited.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) with MonotonicClock {
     let $subtask_handle: i32;
-    let set_12: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
     let $dead_field_slot_6: ref "canonical//CanonicalClosure_0";
     $subtask_handle = "wasi/$wasi:clocks/monotonic-clock@0.3.0#wait-for"(how_long) >>u 4;
@@ -312,8 +311,7 @@ fn "async_call_dropped_unawaited.wado/$cm_binding__wasi:clocks/monotonic-clock@0
     }
     $inline_cm_call_set_0: block {
         break_if $inline_cm_call_set_0 $subtask_handle == 0;
-        set_12 = "wasi/waitable-set-new"();
-        "wasi/waitable-join"($subtask_handle, set_12);
+        drop("wasi/waitable-set-new"());
         break $inline_cm_call_set_0;
     };
     $dead_field_slot_6 = global:core:builtin::$shared$canonical//CanonicalClosure_0$1;

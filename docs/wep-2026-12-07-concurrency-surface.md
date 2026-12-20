@@ -144,9 +144,10 @@ waiting specially.
   ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
   so it declares every resource that finishing the value needs.
 - A value in flight owns the set it waits through, made when the call or copy
-  blocks. Waiting on the value alone waits through that set. Inserting it into
-  a `Selector` moves its handle to the selector's set, since a waitable joins
-  one set at a time. A marker naming a resource the type does not hold was the
+  blocks. Waiting on the value alone waits through that set, and inserting it
+  into a `Selector` waits through the selector's. The handle joins a set only
+  for the wait, so a synchronous cancel, which traps on a waitable in a set,
+  finds it in none outside one. A marker naming a resource the type does not hold was the
   alternative. It adds a concept, and the type would claim what it lacks.
 - Joining and leaving a set are operations of `WaitableSet`. A waitable's
   handle may be any of several resources, and the set is always one.

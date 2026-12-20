@@ -240,9 +240,9 @@ call resolved in, `Copied` with the `CopyResult` a started stream or future
 copy ended on, or `Unreported` for a member that neither has a handle for the
 host to report nor an event of its own. A member whose event is already known
 enters ready with that event, whether the host reported it to another selector
-or the call or copy settled as it started. Inserting a member moves its handle
-out of the set it owns into the selector's, since a handle joins one set at a
-time. Every method of a selector that reaches the host declares `WaitableSet`.
+or the call or copy settled as it started. A handle joins a set only while
+something waits through it: the selector's while it is a member, or its own
+while it is waited on alone. Every method of a selector that reaches the host declares `WaitableSet`.
 A selector that drops drops its remaining members first. `drain` instead moves
 every member out, the ready ones first, so a race keeps its losers.
 

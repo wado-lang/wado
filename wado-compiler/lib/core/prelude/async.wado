@@ -861,9 +861,8 @@ impl<affine W: Waitable> Selector<W> {
         return Selector { set: WaitableSet::new(), members: [], ready: [] };
     }
 
-    /// Moves `member` in, its handle out of the set it waited through alone: a
-    /// handle is in one set at a time. Whether the host has an event left for
-    /// it is settled here.
+    /// Moves `member` in, joining its handle to the selector's set. Whether the
+    /// host has an event left for it is settled here.
     pub fn insert(&mut self, member: W) with WaitableSet {
         match member.wait_on() {
             Host(id) => {

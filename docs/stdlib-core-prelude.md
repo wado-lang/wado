@@ -6308,9 +6308,8 @@ _Fields are private._
 
 #### `pub fn insert(&mut self, member: W) with WaitableSet`
 
-Moves `member` in, its handle out of the set it waited through alone: a
-handle is in one set at a time. Whether the host has an event left for
-it is settled here.
+Moves `member` in, joining its handle to the selector's set. Whether the
+host has an event left for it is settled here.
 
 #### `pub fn wait(&mut self) -> Ready<W> with WaitableSet`
 
