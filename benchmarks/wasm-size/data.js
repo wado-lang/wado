@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797739330600,
+  "lastUpdate": 1797740360035,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97165,6 +97165,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6d90ed41e4b6aed86a20b3004e2ba6470582675a"
         },
         "date": 1797739330163,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7eef6bd0f39d8845595f4c9cb5049072397ba737",
+          "message": "Merge pull request #3153 from wado-lang/claude/loam-reductions\n\nfeat(loam): lower ReduceMax, ReduceMin and ReduceProd on every backend",
+          "timestamp": "2026-12-20T12:45:57+09:00",
+          "tree_id": "c6b8bab8b73abefd2e0f6f58b0738305f3bfc0c4",
+          "url": "https://github.com/wado-lang/wado/commit/7eef6bd0f39d8845595f4c9cb5049072397ba737"
+        },
+        "date": 1797740359369,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
