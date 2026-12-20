@@ -748,16 +748,14 @@ impl ElementKind {
         return self matches { _::I64 | _::I32 };
     }
 
-    /// `v` as this integer element, or a bool as 0 or 1, holds it: truncated
-    /// and saturated as `as` converts a float, so -∞ is its least value and ∞
-    /// its greatest.
+    /// `v` as this integer element holds it: truncated and saturated as `as`
+    /// converts a float, so -∞ is its least value and ∞ its greatest.
     pub fn saturated(&self, v: f32) -> i64 {
         return match self {
             _::U8 => v as u8 as i64,
             _::I32 => v as i32 as i64,
             _::I64 => v as i64,
-            _::Bool => if v >= 1.0 { 1 } else { 0 },
-            _::F32 | _::F16 | _::BF16 => unreachable(),
+            _::Bool | _::F32 | _::F16 | _::BF16 => unreachable(),
         };
     }
 
@@ -1026,13 +1024,13 @@ pub enum BinaryOp {
 
 /// A fold of a step along a row of a row kernel.
 pub enum RowOp {
-    /// Added from 0.0, in the row's order.
+    /// Added from 0.0.
     Sum,
     /// Folded from negative infinity by `ieee754_max`.
     Max,
     /// Folded from infinity by `ieee754_min`.
     Min,
-    /// Multiplied from 1.0, in the row's order.
+    /// Multiplied from 1.0.
     Prod,
 }
 
