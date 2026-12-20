@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797742695699,
+  "lastUpdate": 1797752152810,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97253,6 +97253,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/62b02cfa2461a188da38a1cbb70dec016ca44413"
         },
         "date": 1797742695218,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2eaf45601cc4aefbb493d03fffd9b839d0787ada",
+          "message": "Merge pull request #3159 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(lean): state each shared zlib proof fact once",
+          "timestamp": "2026-12-20T16:16:08+09:00",
+          "tree_id": "eafdcbadecd264ab808dae4d2298bdb871ad50e5",
+          "url": "https://github.com/wado-lang/wado/commit/2eaf45601cc4aefbb493d03fffd9b839d0787ada"
+        },
+        "date": 1797752151771,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
