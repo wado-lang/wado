@@ -10,11 +10,11 @@ use crate::ast::{AttrEntry, AttrObject, AttrValue, ImportAttributes, Module, Use
 use crate::compiler_host::{Code, Diagnostic, Severity};
 use crate::hashmap::IndexMap;
 use crate::module_path::{
-    is_package_namespace, resolve_module_path, spelled_from, split_exported_file,
+    is_package_namespace, relative_from, resolve_module_path, split_exported_file,
 };
 use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, pin_of, url_fault};
-use wado_path_pattern::spelling::{self, SpellingError};
+use wado_path_pattern::path::{self, PathError};
 
 use super::cache::{encode_written_options, hex_digest};
 use super::invocation::{
@@ -698,9 +698,9 @@ impl Clause<'_> {
         }
         assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
         let anchored = |path: &str| {
-            spelling::join(manifest_dir, path).expect("both spellings were checked where read")
+            path::join(manifest_dir, path).expect("both spellings were checked where read")
         };
-        InvocationPath(spelled_from(&anchored(root), &anchored(path.as_str())))
+        InvocationPath(relative_from(&anchored(root), &anchored(path.as_str())))
     }
 }
 
@@ -733,7 +733,7 @@ fn resolve_decl_relative(
     module_path: &str,
     raw: &str,
     manifest_root: &str,
-) -> Result<InvocationPath, SpellingError> {
+) -> Result<InvocationPath, PathError> {
     Ok(from_manifest_root(
         manifest_root,
         &resolve_module_path(module_path, raw)?,
@@ -742,7 +742,7 @@ fn resolve_decl_relative(
 
 /// `path`, spelled as a module's key is, re-anchored to the manifest root.
 fn from_manifest_root(manifest_root: &str, path: &str) -> InvocationPath {
-    InvocationPath(spelled_from(manifest_root, path))
+    InvocationPath(relative_from(manifest_root, path))
 }
 
 /// Resolve a `from` / `inputs` / `output_dir` path, enforcing the Wado path

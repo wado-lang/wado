@@ -11,7 +11,7 @@ use crate::kiln::options_check::CanonicalOptions;
 use crate::remote::{Integrity, is_remote};
 use crate::token::Span;
 use std::fmt;
-use wado_path_pattern::spelling::{self, SpellingError};
+use wado_path_pattern::path::{self, PathError};
 
 /// The `core:kiln/generator` world FQ name: what a generator package declares
 /// in `[world]`, and the target world its source is analyzed under.
@@ -51,15 +51,15 @@ pub fn spec_key(spec: &str) -> &str {
 pub struct InvocationPath(pub String);
 
 impl InvocationPath {
-    /// `raw` folded by its spelling ([`spelling::fold`]), refused where the
+    /// `raw` folded by its spelling ([`path::fold`]), refused where the
     /// spelling is. Full NFC normalization happens in [`crate::kiln::cache`] at
     /// cache-key time. A URL is kept as written: its `//` and its trailing `/`
     /// are the server's.
-    pub fn parse(raw: &str) -> Result<Self, SpellingError> {
+    pub fn parse(raw: &str) -> Result<Self, PathError> {
         if is_remote(raw) {
             return Ok(Self(raw.to_string()));
         }
-        spelling::fold(raw).map(Self)
+        path::fold(raw).map(Self)
     }
 
     /// The literal a `use` wrote, as the key its redirect is found by: folded

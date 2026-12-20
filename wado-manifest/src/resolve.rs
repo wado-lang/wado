@@ -30,7 +30,7 @@ use crate::manifest::{
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
-use wado_path_pattern::spelling::{self, SpellingError};
+use wado_path_pattern::path::{self, PathError};
 
 #[derive(Debug, Clone)]
 pub enum ResolveError {
@@ -70,7 +70,7 @@ pub enum ResolveError {
     InvalidPath {
         dep: String,
         path: String,
-        reason: SpellingError,
+        reason: PathError,
     },
     /// Two directories declare one package: one package is one directory.
     PackageClaimedTwice {
@@ -640,7 +640,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         match base {
             Base::Local(dir) => {
                 let dep_path =
-                    spelling::join(dir, path).map_err(|reason| ResolveError::InvalidPath {
+                    path::join(dir, path).map_err(|reason| ResolveError::InvalidPath {
                         dep: key.to_string(),
                         path: path.to_string(),
                         reason,

@@ -1,5 +1,5 @@
 //! Module paths and import resolution. A module path is a filesystem
-//! representation, not a URI: folded by its spelling ([`spelling::fold`]),
+//! representation, not a URI: folded by its spelling ([`path::fold`]),
 //! never percent-encoded, and project-root-relative.
 
 use crate::ast::UseDecl;
@@ -7,7 +7,7 @@ use crate::kiln::InvocationIndex;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::is_cwd_relative;
 use crate::remote::{is_remote, resolve_url};
-use wado_path_pattern::spelling::{self, SpellingError};
+use wado_path_pattern::path::{self, PathError};
 
 /// Validate that a string can name a module.
 ///
@@ -39,17 +39,17 @@ fn has_special_prefix(path: &str) -> bool {
     path.starts_with("core:") || CmNamespace::split_specifier(path).is_some() || is_remote(path)
 }
 
-/// A module path folded by [`spelling::fold`], a space and a `%` kept as they
+/// A module path folded by [`path::fold`], a space and a `%` kept as they
 /// are. Special prefixes (`core:`, `wasi:`, `http://`, `https://`) are opaque
 /// and returned verbatim.
 ///
 /// # Errors
 /// The spelling's refusal, for a path no host reads the same way.
-pub fn normalize_module_path(path: &str) -> Result<String, SpellingError> {
+pub fn normalize_module_path(path: &str) -> Result<String, PathError> {
     if has_special_prefix(path) {
         return Ok(path.to_string());
     }
-    spelling::fold(path)
+    path::fold(path)
 }
 
 /// [`normalize_module_path`] gated by [`validate_module_path`], for a caller
@@ -66,7 +66,7 @@ pub fn try_normalize_module_path(path: &str) -> Result<String, String> {
 ///
 /// # Errors
 /// The spelling's refusal of the joined path.
-pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, SpellingError> {
+pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, PathError> {
     if has_special_prefix(relative) {
         return Ok(relative.to_string());
     }
@@ -79,7 +79,7 @@ pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, Spellin
         None if origin.contains("//") => format!("/{relative}"),
         None => relative.to_string(),
     };
-    Ok(format!("{origin}{}", spelling::fold(&joined)?))
+    Ok(format!("{origin}{}", path::fold(&joined)?))
 }
 
 /// Split a URI's `scheme:` and `//authority` off its path. A one-letter scheme is
@@ -111,20 +111,20 @@ fn split_uri_origin(path: &str) -> (&str, &str) {
 /// spells the same file two ways — so re-anchoring is what lets the loader intern
 /// each file once. Empty `entry_dir` just folds, and a path under a root other
 /// than `entry_dir`'s is spelled from that root.
-fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, SpellingError> {
+fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, PathError> {
     if entry_dir.is_empty() {
         return normalize_module_path(resolved);
     }
-    let anchored = spelling::join(entry_dir, resolved)?;
-    Ok(spelled_from(entry_dir, &anchored))
+    let anchored = path::join(entry_dir, resolved)?;
+    Ok(relative_from(entry_dir, &anchored))
 }
 
 /// The folded `path`, spelled relative to `base` where a relative spelling
 /// reaches it, and as it is otherwise: under another root than `base`'s, or
 /// where `base` climbs out of the names they share.
 #[must_use]
-pub fn spelled_from(base: &str, path: &str) -> String {
-    spelling::relative(base, path).unwrap_or_else(|| path.to_string())
+pub fn relative_from(base: &str, path: &str) -> String {
+    path::relative(base, path).unwrap_or_else(|| path.to_string())
 }
 
 /// The entry directory of an entry [`ModuleSource`], for use as the
@@ -165,7 +165,7 @@ pub fn resolve_local_identity(
     entry_dir: &str,
     from_path: Option<&str>,
     import_source: &str,
-) -> Result<String, SpellingError> {
+) -> Result<String, PathError> {
     let resolved = match from_path {
         Some(from_path) => resolve_module_path(from_path, import_source)?,
         None => normalize_module_path(import_source)?,
@@ -232,7 +232,7 @@ pub fn resolve_import_with_invocations(
     use_decl: &UseDecl,
     entry_module: Option<&ModuleSource>,
     invocations: &InvocationIndex,
-) -> Result<ModuleSource, SpellingError> {
+) -> Result<ModuleSource, PathError> {
     let import_source = use_decl.source.as_str();
     if use_decl.names_generator()
         && let Some(entry_uri) = invocations.redirect(decl_file_of(from_module), import_source)
@@ -264,7 +264,7 @@ pub fn resolve_import_with_entry(
     from_module: &ModuleSource,
     import_source: &str,
     entry_module: Option<&ModuleSource>,
-) -> Result<ModuleSource, SpellingError> {
+) -> Result<ModuleSource, PathError> {
     // Handle special prefixes
     if let Some(name) = import_source.strip_prefix("core:") {
         return Ok(interner.core(name));

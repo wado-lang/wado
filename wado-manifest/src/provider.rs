@@ -3,7 +3,7 @@ use std::future::Future;
 
 use indexmap::IndexMap;
 
-use wado_path_pattern::spelling;
+use wado_path_pattern::path;
 
 use crate::manifest::Manifest;
 use crate::version::Version;
@@ -233,12 +233,11 @@ impl Default for InMemoryDependencyProvider {
 /// for the root itself). `None` when it climbs out of the repository or the
 /// spelling refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = spelling::join(directory, path).ok()?;
+    let joined = path::join(directory, path).ok()?;
     if joined == "." {
         return Some(String::new());
     }
-    (joined != ".." && !joined.starts_with("../") && !spelling::is_rooted(&joined))
-        .then_some(joined)
+    (joined != ".." && !joined.starts_with("../") && !path::is_rooted(&joined)).then_some(joined)
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a

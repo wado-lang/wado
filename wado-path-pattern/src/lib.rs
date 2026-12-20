@@ -5,7 +5,7 @@
 //! `wado-compiler/lib/core/fs/path_pattern_cases.json`.
 
 mod language;
-pub mod spelling;
+pub mod path;
 
 pub use language::path_outside;
 

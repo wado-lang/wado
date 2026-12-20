@@ -12,7 +12,7 @@ use crate::hashmap;
 use crate::intern::{InternedStr, StringInterner};
 use crate::loader::{LoadError, strip_kiln_scheme};
 use crate::module_path::{
-    canonicalize_entry_point, is_package_namespace, module_parent_dir, spelled_from,
+    canonicalize_entry_point, is_package_namespace, module_parent_dir, relative_from,
 };
 use crate::name::{DeclaredHead, effect_namespace, packaged_module_name};
 use crate::parallel::lock;
@@ -23,7 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::spelling;
+use wado_path_pattern::path;
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -424,7 +424,7 @@ impl ModuleSourceInterner {
                     // The modules in no package share the scope a package
                     // would give them, rooted where their names are.
                     let path =
-                        spelled_from(&self.build_root, &join_dir(&dir.path, file_name(&file)));
+                        relative_from(&self.build_root, &join_dir(&dir.path, file_name(&file)));
                     return (!path.starts_with("../")).then_some(path);
                 };
                 let path = join_dir(&package.dir, file_name(&file));
@@ -469,9 +469,9 @@ impl ModuleSourceInterner {
                 ..
             }) => packaged_module_name(coordinate, &join_dir(dir, file)),
             Some(ModuleDir { path: dir, .. }) => {
-                spelled_from(&self.build_root, &join_dir(dir, file))
+                relative_from(&self.build_root, &join_dir(dir, file))
             }
-            None => spelled_from(&self.build_root, path),
+            None => relative_from(&self.build_root, path),
         };
         self.intern(&name)
     }
@@ -1566,7 +1566,7 @@ fn file_name(path: &str) -> &str {
 
 /// `file` in the directory `dir`, both relative paths the host spelled.
 fn join_dir(dir: &str, file: &str) -> String {
-    spelling::join(dir, file).expect("the host spells paths that fold")
+    path::join(dir, file).expect("the host spells paths that fold")
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1797,7 +1797,7 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = spelling::join(self.base, module_parent_dir(path)).unwrap();
+            let dir = path::join(self.base, module_parent_dir(path)).unwrap();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),
@@ -1818,7 +1818,7 @@ mod tests {
             });
             ModuleDir {
                 package,
-                path: spelled_from(self.base, &dir),
+                path: relative_from(self.base, &dir),
             }
         }
 

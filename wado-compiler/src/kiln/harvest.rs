@@ -12,8 +12,8 @@ use crate::kiln::inline::{
 use crate::kiln::invocation::{ClausePackage, Invocation};
 use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
-    spelled_from,
+    canonicalize_entry_point, decl_file_of, relative_from, resolve_import_with_entry,
+    resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -22,7 +22,7 @@ use crate::name::packaged_module_name;
 use crate::parse;
 use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
-use wado_path_pattern::spelling;
+use wado_path_pattern::path;
 
 /// Why the walk's `load` gave no text for a module.
 pub enum Unloaded {
@@ -212,7 +212,7 @@ impl Harvest {
             .strip_suffix(&inside)
             .expect("a module's key ends in its path inside its package")
             .trim_end_matches('/');
-        let root = spelled_from(manifest_root, root);
+        let root = relative_from(manifest_root, root);
         let name = package.coordinate.unwrap_or_else(|| root.clone());
         (root, name)
     }
@@ -533,8 +533,8 @@ fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Remot
 /// entry's directory: the same path, spelled from the walk's root. A rooted
 /// identity, a package on another drive, has no such spelling and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
-    let key = if spelling::is_rooted(identity) {
-        spelling::fold(identity)
+    let key = if path::is_rooted(identity) {
+        path::fold(identity)
     } else {
         resolve_module_path(entry_key, &format!("./{identity}"))
     };

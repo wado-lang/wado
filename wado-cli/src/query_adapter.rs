@@ -17,7 +17,7 @@ use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
-use wado_path_pattern::spelling;
+use wado_path_pattern::path;
 
 use crate::args::CliExit;
 use crate::compile::{
@@ -561,7 +561,7 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
                 .strip_prefix(root)
                 .expect("discover_tree yields paths under the root it walked");
             // A file the spelling cannot name is no module a `use` reaches.
-            Some(format!("./{}", spelling::of_host(rel).ok()?))
+            Some(format!("./{}", path::of_host(rel).ok()?))
         })
         .collect();
     specs.sort();
@@ -871,7 +871,7 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
         return Err(missing());
     }
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
-    let module = spelling::of_host(relative).map_err(|_| missing())?;
+    let module = path::of_host(relative).map_err(|_| missing())?;
     let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
     if owner.as_deref().unwrap_or(root) != root
         || !workspace_module_specs(root)?.contains(&format!("./{module}"))

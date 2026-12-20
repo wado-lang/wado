@@ -14,7 +14,7 @@ use wado_compiler::Code;
 use wado_compiler::kiln::{GENERATOR_WORLD_FQ, InvocationIndex};
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
-use wado_path_pattern::spelling;
+use wado_path_pattern::path;
 
 use crate::args::{self, CliExit};
 use crate::build;
@@ -253,7 +253,7 @@ async fn check_package(
         let Ok(inside) = path.strip_prefix(root) else {
             return Ok(None);
         };
-        let spelled = spelling::of_host(inside)
+        let spelled = path::of_host(inside)
             .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))?;
         Ok(Some(spelled).filter(|rel| rel != ".." && !rel.starts_with("../")))
     };

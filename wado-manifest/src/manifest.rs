@@ -6,7 +6,7 @@ use std::str::FromStr;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::spelling::{self, SpellingError};
+use wado_path_pattern::path::{self, PathError};
 
 use crate::dependency::key_coordinate;
 use crate::validate;
@@ -446,7 +446,7 @@ pub enum ManifestError {
     InvalidPath {
         dep_name: String,
         path: String,
-        reason: SpellingError,
+        reason: PathError,
     },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
@@ -1027,7 +1027,7 @@ fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestErr
     };
     let source = match (raw.path, remote) {
         (Some(path), publish_source) => {
-            if let Err(reason) = spelling::fold(&path) {
+            if let Err(reason) = path::fold(&path) {
                 return Err(ManifestError::InvalidPath {
                     dep_name: name.to_string(),
                     path,
@@ -1108,7 +1108,7 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
             directory: directory.to_string(),
         });
     }
-    if spelling::is_rooted(directory) || directory.split('/').any(|segment| segment == "..") {
+    if path::is_rooted(directory) || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),

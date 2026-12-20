@@ -7,7 +7,7 @@ use std::fmt;
 
 /// Why a spelling names no path.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SpellingError {
+pub enum PathError {
     /// `C:a`: relative to the drive's current directory, which only the host
     /// knows.
     DriveRelative,
@@ -15,26 +15,26 @@ pub enum SpellingError {
     IncompleteShare,
 }
 
-impl fmt::Display for SpellingError {
+impl fmt::Display for PathError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SpellingError::DriveRelative => write!(
+            PathError::DriveRelative => write!(
                 f,
                 "a drive must be followed by `/`: `C:x` is relative to the drive's current directory"
             ),
-            SpellingError::IncompleteShare => {
+            PathError::IncompleteShare => {
                 write!(f, "a share must be spelled `//server/share`")
             }
         }
     }
 }
 
-impl std::error::Error for SpellingError {}
+impl std::error::Error for PathError {}
 
 /// `path` folded: an empty or `.` component dropped, and `name/..` cancelled.
 /// A relative path keeps a leading `..`, a rooted one drops it, and the base
 /// is `.`.
-pub fn fold(path: &str) -> Result<String, SpellingError> {
+pub fn fold(path: &str) -> Result<String, PathError> {
     let (root, rest) = split_root(path)?;
     let mut names: Vec<&str> = Vec::new();
     for name in rest.split('/') {
@@ -56,7 +56,7 @@ pub fn fold(path: &str) -> Result<String, SpellingError> {
     // Judged again after folding: `./C:a` folds to `C:a`, and `a/../C:/x` to
     // what reads as the root `C:/x`.
     if root.is_none() && names.first().is_some_and(|first| reads_as_drive(first)) {
-        return Err(SpellingError::DriveRelative);
+        return Err(PathError::DriveRelative);
     }
     let body = names.join("/");
     Ok(match root {
@@ -76,7 +76,7 @@ pub fn fold(path: &str) -> Result<String, SpellingError> {
 /// # Errors
 /// The spelling's refusal: on a host other than Windows, a relative path whose
 /// first name starts as a drive does (a file named `C:x`).
-pub fn of_host(path: &std::path::Path) -> Result<String, SpellingError> {
+pub fn of_host(path: &std::path::Path) -> Result<String, PathError> {
     #[cfg(windows)]
     {
         use std::path::Component;
@@ -113,7 +113,7 @@ fn windows_text(text: &str) -> String {
 
 /// `path` read from the directory `base`, folded. A rooted `path` names itself,
 /// and an empty `base` is `.`, as `fold` spells it.
-pub fn join(base: &str, path: &str) -> Result<String, SpellingError> {
+pub fn join(base: &str, path: &str) -> Result<String, PathError> {
     match split_root(path)? {
         (None, _) if !base.is_empty() => fold(&format!("{base}/{path}")),
         _ => fold(path),
@@ -166,7 +166,7 @@ fn is_base(name: &str) -> bool {
 
 /// `path`'s root without its closing `/` (empty for `/`, `C:`, or
 /// `//server/share`), or `None` for a relative path; and what follows it.
-fn split_root(path: &str) -> Result<(Option<&str>, &str), SpellingError> {
+fn split_root(path: &str) -> Result<(Option<&str>, &str), PathError> {
     if let Some(after) = path.strip_prefix("//")
         && !after.starts_with('/')
     {
@@ -174,7 +174,7 @@ fn split_root(path: &str) -> Result<(Option<&str>, &str), SpellingError> {
         let server = parts.next().unwrap_or_default();
         let share = parts.next().unwrap_or_default();
         if server.is_empty() || share.is_empty() {
-            return Err(SpellingError::IncompleteShare);
+            return Err(PathError::IncompleteShare);
         }
         let end = "//".len() + server.len() + "/".len() + share.len();
         return Ok((Some(&path[..end]), parts.next().unwrap_or_default()));
@@ -185,7 +185,7 @@ fn split_root(path: &str) -> Result<(Option<&str>, &str), SpellingError> {
     if reads_as_drive(path) {
         return match path.as_bytes().get(2) {
             Some(b'/') => Ok((Some(&path[..2]), &path[3..])),
-            Some(_) | None => Err(SpellingError::DriveRelative),
+            Some(_) | None => Err(PathError::DriveRelative),
         };
     }
     Ok((None, path))
