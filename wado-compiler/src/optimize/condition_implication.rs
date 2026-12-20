@@ -601,7 +601,13 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
 /// sequence after the `let` leaves [`Binds`] without the local but its value
 /// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
-    length_valued_within(engine, binds, op, MAX_BIND_CHAIN, &mut hashmap::IndexMap::default())
+    length_valued_within(
+        engine,
+        binds,
+        op,
+        MAX_BIND_CHAIN,
+        &mut hashmap::IndexMap::default(),
+    )
 }
 
 /// [`is_length_valued`] within `depth` locals. `seen` holds the answer for each

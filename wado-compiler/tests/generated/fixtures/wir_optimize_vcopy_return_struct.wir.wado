@@ -214,7 +214,9 @@ fn "wir_optimize_vcopy_return_struct.wado/make_outer$sroa[return]$specialized0$d
 }
 
 fn "wir_optimize_vcopy_return_struct.wado/make_outer$sroa[return]$specialized1$dae[v]"() {
-    return 0, struct.new "wir_optimize_vcopy_return_struct.wado//Outer" { inner: return 1, ref.null none, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("negative"), used: 8 }, tag: -10 }, ref.null none;
+    let inner: ref "wir_optimize_vcopy_return_struct.wado//Inner";
+    inner = return 1, ref.null none, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("negative"), used: 8 };
+    return 0, struct.new "wir_optimize_vcopy_return_struct.wado//Outer" { inner: inner, tag: -10 }, ref.null none;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
