@@ -230,8 +230,8 @@ These were considered and left as they are:
    report in those states before making a `CallState`, and
    `CallState::is_resolved` is gone.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
-   `begin_read` and `begin_write` take the end by value, and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
-   and waits.
+   `begin_read` and `begin_write` take the end by value, and dropping a
+   `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels and waits.
 4. A handler has its declaration's type. Done when the compiler no longer
    wraps a handler's result, handlers answer with `AsyncCall::settled`, and
    [Async Operations](./spec-effects.md#async-operations) says so.
