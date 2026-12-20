@@ -2798,7 +2798,8 @@ impl Monomorphizer {
     }
 
     /// The trait arguments the impl the order selects for `owner` at `info`'s
-    /// trait names itself by, where an impl written at `owner` itself answers.
+    /// trait names itself by, where one answers at `owner`'s own level, a
+    /// blanket included: its instance is named by the same spelling.
     fn selected_impl_args(
         &self,
         info: &LocalMethodName,
