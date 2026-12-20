@@ -17,8 +17,8 @@ use crate::tir::{
 
 use super::affine_drop;
 use super::traits::{
-    REFLECT_MEMBERS_ASSOC, generate_case_bridge_helpers, generate_field_bridge_helpers,
-    generate_hole_bridge_helpers, generate_variant_instance_discriminant_fn,
+    generate_case_bridge_helpers, generate_field_bridge_helpers, generate_hole_bridge_helpers,
+    generate_variant_instance_discriminant_fn,
 };
 use crate::hashmap;
 use crate::name::variant_tag_helper_name;
@@ -42,17 +42,14 @@ pub fn synthesize_monomorphized_reflect_bridges(flat: &mut FlatPackage) {
 /// `$hole_ref$S$V` and `$template_segment$S` where that shape is a template's.
 fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<TirFunction>>>) {
     let targets: Vec<usize> = {
-        let mut tt = flat.type_table.borrow_mut();
+        let tt = flat.type_table.borrow();
         flat.structs
             .iter()
             .enumerate()
             .filter(|(_, s)| match s.def {
                 StructDef::Anon(shape) => !tt.anon_struct_is_written(shape),
                 StructDef::Decl(decl) => {
-                    s.monomorph_info.is_some() && {
-                        let decl = tt.defs().ast_id(decl);
-                        tt.has_generic_assoc_type_def_for_decl(decl, REFLECT_MEMBERS_ASSOC)
-                    }
+                    s.monomorph_info.is_some() && tt.is_reflected_generic(decl)
                 }
             })
             .map(|(i, _)| i)
@@ -117,7 +114,7 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
     // collapses onto one helper.
     let mut seen_subjects: hashmap::IndexSet<String> = hashmap::IndexSet::default();
     let instances: Vec<(TypeId, DefId, Vec<TypeId>)> = {
-        let mut tt = flat.type_table.borrow_mut();
+        let tt = flat.type_table.borrow();
         let variants: Vec<TypeId> = tt
             .iter_type_ids()
             .filter(|&id| matches!(tt.get(id), ResolvedType::Variant { .. }))
@@ -137,7 +134,7 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
                 let concrete = !type_args.iter().any(|&arg| {
                     tt.contains_type_param(arg) || tt.contains_assoc_type_projection(arg)
                 });
-                if !concrete || !tt.has_generic_assoc_type_def(id, REFLECT_MEMBERS_ASSOC) {
+                if !concrete || !tt.is_reflected_generic(def) {
                     return None;
                 }
                 seen_subjects

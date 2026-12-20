@@ -7,6 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { CORE } from "./decompose.wado";
 use { Named, kind_of_dtype, kind_of_number } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
@@ -788,19 +789,6 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
     }
     return kept;
 }
-
-/// The operators the analyses read, which a function body is written in.
-global CORE: List<OnnxOp> = [
-    _::Abs, _::Acos, _::Acosh, _::Add, _::And, _::ArgMax, _::Asin, _::Asinh, _::Atan, _::Atanh, _::BitShift,
-    _::BitwiseAnd, _::BitwiseOr, _::BitwiseXor, _::Cast, _::CastLike, _::Ceil, _::Concat, _::Constant,
-    _::ConstantOfShape, _::Conv, _::Cos, _::Cosh, _::Div, _::Equal, _::Erf, _::Exp, _::Expand, _::Flatten, _::Floor,
-    _::Gather, _::Gemm, _::Greater, _::GreaterOrEqual, _::Identity, _::If, _::Less, _::LessOrEqual, _::Log, _::MatMul,
-    _::Max, _::MaxPool, _::Min, _::Mod, _::Mul, _::Neg, _::Or, _::Pow, _::Range, _::ReduceMax, _::ReduceMean,
-    _::ReduceMin, _::ReduceProd, _::ReduceSum, _::Relu, _::Reshape, _::Round, _::Shape, _::Sigmoid, _::Sin, _::Sinh,
-    _::Slice, _::Softmax, _::Split, _::Sqrt, _::Squeeze, _::Sub, _::Tan, _::Tanh, _::Transpose, _::Unsqueeze, _::Where,
-    _::Xor, _::ComMicrosoftGroupQueryAttention, _::ComMicrosoftMatMulNBits, _::ComMicrosoftGatherBlockQuantized,
-    _::ComMicrosoftQMoE,
-];
 
 /// An operator defined as a function of the core ones: how many leading
 /// operands its body reads, the operands its specification broadcasts

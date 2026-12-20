@@ -24,6 +24,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    Fold,
     GatherDims,
     Backend,
     Graph,
@@ -163,12 +164,12 @@ pub variant Operation {
     /// The start, the limit and the stride of each axis.
     Slice([List<i32>, List<i32>, List<i32>]),
     Concatenate(i32),
-    Reduce([Binary, f32, List<i32>]),
+    Reduce([Fold, List<i32>]),
     DotGeneral(DotDims),
     Gather(GatherDims),
     Scatter(ScatterDims),
     Convolution(Convolution),
-    ReduceWindow([Binary, f32, WindowReduce]),
+    ReduceWindow([Fold, WindowReduce]),
     Reverse(List<i32>),
     /// `Graph::arg_max` along the axis.
     ArgMax(i32),
@@ -450,9 +451,9 @@ impl Graph for Recorder {
         return self.value(Operation::Concatenate(dimension), [a.id, b.id], E::kind(), extents);
     }
 
-    fn reduce<E: Element, In, Out>(&mut self, x: &Value<E, In>, op: Binary, init: f32, dims: List<i32>) -> Value<E, Out> {
+    fn reduce<E: Element, In, Out>(&mut self, x: &Value<E, In>, fold: Fold, dims: List<i32>) -> Value<E, Out> {
         let extents = reduced_extents(&self.extents(x.id), &dims);
-        return self.value(Operation::Reduce([op, init, dims]), [x.id], E::kind(), extents);
+        return self.value(Operation::Reduce([fold, dims]), [x.id], E::kind(), extents);
     }
 
     fn dot_general<E: Float, A, B, Out>(
@@ -501,17 +502,11 @@ impl Graph for Recorder {
         return self.value(Operation::Convolution(*conv), [x.id, kernel.id], E::kind(), extents);
     }
 
-    fn reduce_window<E: Float, In, Out>(
-        &mut self,
-        x: &Value<E, In>,
-        op: Binary,
-        init: f32,
-        window: &WindowReduce,
-    ) -> Value<E, Out> {
+    fn reduce_window<E: Float, In, Out>(&mut self, x: &Value<E, In>, fold: Fold, window: &WindowReduce) -> Value<E, Out> {
         let input = self.extents(x.id);
         let mut extents: List<i32> = [input[0], input[1]];
         extents.extend(&pooled_window(&input, window).output);
-        return self.value(Operation::ReduceWindow([op, init, *window]), [x.id], E::kind(), extents);
+        return self.value(Operation::ReduceWindow([fold, *window]), [x.id], E::kind(), extents);
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &Value<E, Axes>, dims: List<i32>) -> Value<E, Axes> {
@@ -1894,12 +1889,7 @@ impl<affine G: Graph> Run<G> {
                 _::I32 => Any::I32(g.convert::<E, i32, Untyped>(self.of::<E>(node, 0))),
                 _::Bool => Any::Bool(g.convert::<E, bool, Untyped>(self.of::<E>(node, 0))),
             },
-            Reduce([op, init, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(
-                self.of::<E>(node, 0),
-                *op,
-                *init,
-                *dims,
-            )),
+            Reduce([fold, dims]) => E::any::<G>(g.reduce::<E, Untyped, Untyped>(self.of::<E>(node, 0), *fold, *dims)),
             Binary(op) => E::any::<G>(g.binary::<E, Untyped>(*op, self.of::<E>(node, 0), self.of::<E>(node, 1))),
             Compare(direction) => Any::Bool(g.compare::<E, Untyped>(
                 *direction,
@@ -1950,10 +1940,9 @@ impl<affine G: Graph> Run<G> {
                 self.of::<E>(node, 1),
                 conv,
             )),
-            ReduceWindow([op, init, window]) => E::any::<G>(g.reduce_window::<E, Untyped, Untyped>(
+            ReduceWindow([fold, window]) => E::any::<G>(g.reduce_window::<E, Untyped, Untyped>(
                 self.of::<E>(node, 0),
-                *op,
-                *init,
+                *fold,
                 window,
             )),
             ArgMax(axis) => Any::I64(g.arg_max::<E, Untyped>(self.of::<E>(node, 0), *axis)),

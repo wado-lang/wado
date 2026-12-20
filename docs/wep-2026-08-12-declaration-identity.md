@@ -703,20 +703,14 @@ A bound is a bare name — the parser reads `<...>` after one as associated-type
 bindings — so a bound always means the trait at its declared defaults. The
 arguments an identity carries are therefore only the ones an impl writes beyond
 those defaults, `Self` meaning the impl's target: `impl Add<Cm> for Cm` and
-`impl Add for Cm` are one identity, `impl Add<Inch> for Cm` another. One
-predicate decides it for both the impl's minted name and the key its associated
-types register under, so §8's rendering and the registry cannot disagree.
+`impl Add for Cm` are one identity, `impl Add<Inch> for Cm` another.
 
 A bound therefore selects only an impl at that instantiation, and the
-associated type it pins is read from whichever registry the serving impl wrote
-to — a concrete impl records a resolution, a generic one a definition to
-substitute. Reading one of the two is what let a widening
-`impl<T> Mul for W<T>` satisfy `Mul<Output = T>`.
-
-The key names a nominal receiver by its declaration and arguments, and keeps
-any reference layer. It does not use that receiver's `TypeId` slot, because a
-generic instance and the struct it monomorphizes to are two slots for one type.
-An impl on the reference itself answers before the reference is looked through.
+associated type it pins is what the impl the solver selects there binds it to
+([WEP: Trait Resolution](./wep-2026-09-01-trait-resolution.md)), a concrete
+impl's and a generic one's alike. Reading only one kind of impl is what let a
+widening `impl<T> Mul for W<T>` satisfy `Mul<Output = T>`. An impl on the
+reference itself answers before the reference is looked through.
 
 Fixtures: `assoc_type_per_trait_args.wado`,
 `reference_impl_assoc_type_projects.wado`,
@@ -829,8 +823,8 @@ A parameter the target does not write as a whole argument, such as `T` in
 `Pair<List<T>, i32>`, takes a slot past the target's positions. The receiver
 fills that slot by matching, not by position.
 
-One answer, `ImplParamSlots`, serves the block's own frame, its methods, and the
-associated types it registers. Where each site computes its own, they read the
+One answer, `ImplParamSlots`, serves the block's own frame and its methods.
+Where each site computes its own, they read the
 target differently. One unwraps a reference and another does not; one counts the
 arguments the target writes and another the parameters it bound. A block both
 sites reach then carries two numbers for one parameter, and the cross-check
@@ -847,9 +841,9 @@ land on the other.
 An impl is filed under its target's head, so every impl on `List<_>` answers a
 lookup for `List<String>`. The written arguments decide which of them applies.
 That decision is `TypeSystem::impl_reaches`, wherever the answer is used.
-Registering a block's associated types without it files
-`impl Kind for List<u8>`'s `Out` under `List<String>` too. The last impl in
-build order then decides both, which is the pick this WEP forbids.
+Answering a block's associated types without it reads
+`impl Kind for List<u8>`'s `Out` at `List<String>` too. The last impl in build
+order then decides both, which is the pick this WEP forbids.
 
 A reference target is where a reading comes apart most easily. Every impl on one
 is filed under a single receiver key, so the written arguments are what choose

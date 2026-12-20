@@ -33,7 +33,6 @@ use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
 use super::default_check::mismatched_defaults;
-use super::method_lookup::ImplParamSlots;
 use super::sem::decls::ModuleDecls;
 use super::type_resolution::{DeclParams, slot_type_ids};
 use super::types::{
@@ -68,7 +67,7 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
 use crate::name::{
-    FqTypeName, NEVER_TYPE_NAME, RefKind, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
+    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
     namespace_member_alias, split_namespace_member,
 };
 use crate::primitive::PrimitiveType;
@@ -79,7 +78,7 @@ use crate::stdlib_snapshot::{
     Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
 };
 use crate::symbol::SymbolKind;
-use crate::tir::{StructDef, TirFunction, TraitRef};
+use crate::tir::{StructDef, TirFunction};
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 use crate::wit_consume::{
@@ -1507,18 +1506,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // lower phase.
         Self::register_symbol_key_type_indices(symbols, &type_table);
 
-        // Register generic associated type defs from ALL modules before any
-        // module is resolved, so resolving module X can look up an associated
-        // type from module Y's impl even when Y is processed later. Keyed by
-        // the declaring `AstId`, so it must follow the index above.
-        Self::register_all_generic_assoc_type_defs(
-            modules,
-            &type_table,
-            &served,
-            &resolutions,
-            &trait_env,
-        );
-
         // A module served from the snapshot runs no pass this compile, so it
         // shares the snapshot's facts; every other module starts empty for the
         // walks in `build_tir_from_state` to fill.
@@ -2506,124 +2493,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
         }
         Ok(unknown)
-    }
-
-    /// Pre-pass: scan all modules and register `generic_assoc_type_defs` for every
-    /// non-concrete trait impl with associated types. This runs before any module is
-    /// fully resolved so that `find_trait_method_for_type` can look up associated types
-    /// across module boundaries regardless of resolution order.
-    fn register_all_generic_assoc_type_defs(
-        modules: &IndexMap<ModuleSource, Module>,
-        type_table: &Rc<RefCell<TypeTable>>,
-        served: &IndexSet<ModuleSource>,
-        resolutions: &Resolutions,
-        trait_env: &TraitEnv,
-    ) {
-        for (module_source, module) in modules {
-            if served.contains(module_source) {
-                // Served generic-assoc defs are baked into the seeded
-                // `TypeTable` via the snapshot.
-                continue;
-            }
-            for item in &module.items {
-                let Item::Impl(impl_block) = item else {
-                    continue;
-                };
-                if impl_block.trait_type.is_none() || impl_block.associated_types.is_empty() {
-                    continue;
-                }
-                // The header's own reference site says which trait declares
-                // these bindings; a block whose trait position names no trait
-                // registers nothing.
-                let Some(trait_key) = impl_block
-                    .trait_type
-                    .as_ref()
-                    .and_then(|t| resolutions.impl_trait_decl(t))
-                else {
-                    continue;
-                };
-
-                // Skip impls with no type params (concrete impls are handled differently)
-                let param_slots = ParamSlot::list(&impl_block.type_params);
-                if param_slots.is_empty() {
-                    continue;
-                }
-                let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
-                let impl_def = resolutions.defs().def_at(impl_block.id);
-                let param_at = |name: &str| {
-                    let param = param_slots.iter().find(|p| p.name == name)?;
-                    Some((slots.of_name(name)?, param))
-                };
-
-                // A generic associated type's binding names parameters of its
-                // own, which only the frame resolver brings into scope.
-                for binding in impl_block
-                    .associated_types
-                    .iter()
-                    .filter(|binding| binding.type_params.is_empty())
-                {
-                    let type_param_id = match &binding.ty {
-                        // Simple case: `type Item = T` — T is a type param
-                        Type::Named(named) => {
-                            let Some((idx, _)) = param_at(&named.name) else {
-                                continue;
-                            };
-                            type_table.borrow_mut().make_type_param(
-                                impl_def,
-                                named.name.clone(),
-                                idx,
-                            )
-                        }
-                        // Chained case: `type Item = I::InnerName` — I is a type param
-                        Type::NamespacedGeneric(ns) if ns.args.is_empty() => {
-                            let Some((idx, param)) = param_at(&ns.namespace) else {
-                                continue;
-                            };
-                            let Some(owning_trait) = trait_env.bound_declaring_assoc_type(
-                                &param.bounds,
-                                &ns.name,
-                                resolutions,
-                            ) else {
-                                continue;
-                            };
-                            let inner_param_id = type_table.borrow_mut().make_type_param(
-                                impl_def,
-                                ns.namespace.clone(),
-                                idx,
-                            );
-                            type_table.borrow_mut().make_assoc_type_projection(
-                                inner_param_id,
-                                owning_trait,
-                                None,
-                                ns.name.clone(),
-                                vec![],
-                                vec![],
-                            )
-                        }
-                        _ => continue,
-                    };
-
-                    // The target is named at the header's own site, like
-                    // `trait_key` above. Rendered back to the declaring node
-                    // because the key stays `AstId`-shaped: its readers arrive
-                    // through `decl_of_type`, which also answers for
-                    // monomorphized instances and `BuiltinArray`.
-                    let base_decl = resolutions
-                        .head_decl(&impl_block.ty)
-                        .map(|def| resolutions.defs().ast_id(def));
-                    if let Some(base_decl) = base_decl {
-                        type_table.borrow_mut().register_generic_assoc_type_def(
-                            base_decl,
-                            RefKind::from_ast(&impl_block.ty),
-                            TraitRef::bare(trait_key),
-                            binding.name.clone(),
-                            type_param_id,
-                            Some(resolutions.defs().def_at(impl_block.id)),
-                        );
-                    }
-                }
-            }
-        }
     }
 }
 

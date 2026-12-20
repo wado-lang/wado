@@ -24,6 +24,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    Fold,
     GatherDims,
     Graph,
     Quantized,
@@ -61,7 +62,6 @@ use {
     Holds,
     KeptWeight,
     Prologue,
-    RowOp,
     Tensor,
     constant,
     element_count,
@@ -74,7 +74,6 @@ use {
     Pair,
     Plan,
     binary_op,
-    row_op,
     compared_op,
     planned,
     replanned,
@@ -594,25 +593,21 @@ impl Graph for WebGpuBackend {
         return Placed::Device(to);
     }
 
-    /// The row kernel where `init` is the fold's identity, so the fold from it
-    /// is the fold of the elements alone.
     fn reduce<E: Element, In, Out>(
         &mut self,
         x: &Placed<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         dims: List<i32>,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // WGSL holds no 64-bit integer, so an integer stays on the host.
         if !E::is_float() {
-            return hosted(self.cpu.reduce(&self.on_cpu(x), op, init, dims));
+            return hosted(self.cpu.reduce(&self.on_cpu(x), fold, dims));
         }
-        let fold = row_op(op, init).map(|kind: RowOp| operand(0).row(kind));
         let view = self.device_view(x);
-        if let Some(e) = fold && let Some(kept) = self.reduced(&view, &dims, &e.stored_as(E::kind())) {
+        if let Some(kept) = self.reduced(&view, &dims, &operand(0).row(fold).stored_as(E::kind())) {
             return Placed::Device(self.reshaped(&kept, &reduced_extents(&view.extents, &dims)));
         }
-        return hosted(self.cpu.reduce(&self.on_cpu(x), op, init, dims));
+        return hosted(self.cpu.reduce(&self.on_cpu(x), fold, dims));
     }
 
     /// One product of `[batch…, rows, inner]` by `[batch…, inner, columns]`,
@@ -727,11 +722,10 @@ impl Graph for WebGpuBackend {
     fn reduce_window<E: Float, In, Out>(
         &mut self,
         x: &Placed<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         window: &WindowReduce,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return hosted(self.cpu.reduce_window(&self.on_cpu(x), op, init, window));
+        return hosted(self.cpu.reduce_window(&self.on_cpu(x), fold, window));
     }
 
     /// A view: each reversed axis read from its last element back.
