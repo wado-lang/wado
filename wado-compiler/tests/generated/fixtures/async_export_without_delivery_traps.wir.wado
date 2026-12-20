@@ -25,7 +25,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//async_export_without_delivery_traps.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./async_export_without_delivery_traps.wado/$cm_export__run" = fn();  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -47,7 +47,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
-type "functype//async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+type "functype//./async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -62,13 +62,13 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:async_export_without_delivery_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(103, 111, 116, 32);
+global global:./async_export_without_delivery_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(103, 111, 116, 32);
 
-fn "async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "async_export_without_delivery_traps.wado/$cm_export__run"() {
+fn "./async_export_without_delivery_traps.wado/$cm_export__run"() {
     let $sroa_t_h0_136: i32;
     let $sroa_out_used_356: i32;
     let is_negative_87: bool;
@@ -82,7 +82,7 @@ fn "async_export_without_delivery_traps.wado/$cm_export__run"() {
     $sroa_t_h0_136 = unreachable;
     $sroa_out_repr_355 = builtin::array_new<u8>(20);
     $sroa_out_used_356 = 4;
-    builtin::array_copy<u8>($sroa_out_repr_355, 0, global:async_export_without_delivery_traps.wado::$const_obj_0, 0, 4);
+    builtin::array_copy<u8>($sroa_out_repr_355, 0, global:./async_export_without_delivery_traps.wado::$const_obj_0, 0, 4);
     is_negative_87 = $sroa_t_h0_136 < 0;
     x = builtin::i64_extend_i32_s($sroa_t_h0_136);
     x = select i64(x < 0_i64, 0_i64 - x, x);
@@ -174,12 +174,12 @@ fn "async_export_without_delivery_traps.wado/$cm_export__run"() {
     if $sroa_t_h0_136 > start_204 {
         builtin::array_set<u8>($sroa_out_repr_355, start_204, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format_async_export_without_delivery_traps_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_async_export_without_delivery_traps_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format___async_export_without_delivery_traps_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format___async_export_without_delivery_traps_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     $sroa_t_h0_136 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_87 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_136 = "async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_136);
+    $sroa_t_h0_136 = "./async_export_without_delivery_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_136);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_356 + 1)), 0, $sroa_out_repr_355, 0, $sroa_out_used_356);
     builtin::array_set<u8>(new_repr, $sroa_out_used_356, 10);
     $sroa_out_used_356 = $sroa_out_used_356 + 1;
@@ -310,4 +310,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "async_export_without_delivery_traps.wado/$cm_export__run" as "run"
+export fn "./async_export_without_delivery_traps.wado/$cm_export__run" as "run"

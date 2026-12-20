@@ -20,7 +20,10 @@ A path folds as follows:
   is the base whatever `link` points to, as in the shell's logical `cd`.
 - A `..` with no name before it stays in a relative path, and is dropped at a
   root.
-- The base itself is spelled `.`.
+- The base itself is written `.`.
+- A relative path that starts with a name starts with `./`. A folded relative
+  path is then also the specifier a `use` writes for it, which `./` or `../`
+  must start.
 
 ## Roots
 
@@ -51,6 +54,8 @@ operating system returns, becomes a spelling where it enters. On Windows:
 - `\` separates components.
 - `\\?\C:\x` is spelled `C:/x`.
 - `\\?\UNC\server\share\x` is spelled `//server/share/x`.
+- A drive's letter is spelled in upper case, since `c:\` and `C:\` are one
+  drive.
 - A drive-relative path is made absolute against the drive's current directory.
 
 On any other host, the path is its own spelling.
@@ -67,20 +72,20 @@ path relative to another under a different root.
 
 ## Cases
 
-| Path          | `core:fs` | The toolchain  |
-| ------------- | --------- | -------------- |
-| `""`          | `.`       | `.`            |
-| `./a/`        | `a`       | `a`            |
-| `a/./b`       | `a/b`     | `a/b`          |
-| `a/../b`      | `b`       | `b`            |
-| `a\..\b`      | `a\..\b`  | `a\..\b`       |
-| `../a`        | refused   | `../a`         |
-| `a/../../b`   | refused   | `../b`         |
-| `/a/../b`     | refused   | `/b`           |
-| `/..`         | refused   | `/`            |
-| `C:/a/../b`   | refused   | `C:/b`         |
-| `//srv/share` | refused   | `//srv/share/` |
-| `C:a`         | refused   | refused        |
-| `x/../C:a`    | refused   | refused        |
-| `a/C:b`       | `a/C:b`   | `a/C:b`        |
-| `//srv`       | refused   | refused        |
+| Path          | `core:fs`  | The toolchain  |
+| ------------- | ---------- | -------------- |
+| `""`          | `.`        | `.`            |
+| `a/`          | `./a`      | `./a`          |
+| `a/./b`       | `./a/b`    | `./a/b`        |
+| `a/../b`      | `./b`      | `./b`          |
+| `a\..\b`      | `./a\..\b` | `./a\..\b`     |
+| `../a`        | refused    | `../a`         |
+| `a/../../b`   | refused    | `../b`         |
+| `/a/../b`     | refused    | `/b`           |
+| `/..`         | refused    | `/`            |
+| `C:/a/../b`   | refused    | `C:/b`         |
+| `//srv/share` | refused    | `//srv/share/` |
+| `C:a`         | refused    | refused        |
+| `x/../C:a`    | refused    | refused        |
+| `a/C:b`       | `./a/C:b`  | `./a/C:b`      |
+| `//srv`       | refused    | refused        |

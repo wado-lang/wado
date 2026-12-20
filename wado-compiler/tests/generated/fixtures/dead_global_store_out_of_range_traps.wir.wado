@@ -56,9 +56,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//dead_global_store_out_of_range_traps.wado/build_table$dae[return]" = fn();  // TypeId(15)
+type "functype//./dead_global_store_out_of_range_traps.wado/build_table$dae[return]" = fn();  // TypeId(15)
 
-type "functype//dead_global_store_out_of_range_traps.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./dead_global_store_out_of_range_traps.wado/$cm_export__run" = fn();  // TypeId(16)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(17)
 
@@ -122,7 +122,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(47)
 
-type "functype//dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(48)
+type "functype//./dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(48)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(49)
 
@@ -140,10 +140,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:dead_global_store_out_of_range_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101);
+global global:./dead_global_store_out_of_range_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
-fn "dead_global_store_out_of_range_traps.wado/build_table$dae[return]"() {
+fn "./dead_global_store_out_of_range_traps.wado/build_table$dae[return]"() {
     let i: i32;
     let repr: ref Array<u8>;
     builtin::array_fill<u8>(local.tee repr(builtin::array_new<u8>(256)), 0, 255, 256);
@@ -164,20 +164,20 @@ fn "dead_global_store_out_of_range_traps.wado/build_table$dae[return]"() {
     return;
 }
 
-fn "dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "dead_global_store_out_of_range_traps.wado/$cm_export__run"() {
+fn "./dead_global_store_out_of_range_traps.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    "dead_global_store_out_of_range_traps.wado/build_table$dae[return]"();
+    "./dead_global_store_out_of_range_traps.wado/build_table$dae[return]"();
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(12)), 0, global:dead_global_store_out_of_range_traps.wado::$const_obj_0, 0, 11);
+    $sroa_$pattern_temp_0_0_13 = "./dead_global_store_out_of_range_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(12)), 0, global:./dead_global_store_out_of_range_traps.wado::$const_obj_0, 0, 11);
     builtin::array_set<u8>(new_repr, 11, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
@@ -710,4 +710,4 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-export fn "dead_global_store_out_of_range_traps.wado/$cm_export__run" as "run"
+export fn "./dead_global_store_out_of_range_traps.wado/$cm_export__run" as "run"

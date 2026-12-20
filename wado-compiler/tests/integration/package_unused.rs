@@ -42,8 +42,8 @@ fn compile_package_given(files: &[(&str, &str)], world: &str, lints: Lints) -> V
     let host = in_memory_host(&rooted);
     let package = PackageSources {
         root: ".".to_string(),
-        members: files.iter().map(|(path, _)| (*path).to_string()).collect(),
-        given_worlds: BTreeMap::from([(files[0].0.to_string(), vec![world.to_string()])]),
+        members: rooted.iter().map(|(path, _)| (*path).to_string()).collect(),
+        given_worlds: BTreeMap::from([(rooted[0].0.to_string(), vec![world.to_string()])]),
     };
     let options = CompilerOptions {
         target_world: Some("test".to_string()),

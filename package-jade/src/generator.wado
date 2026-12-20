@@ -59,12 +59,18 @@ fn input_uri(path: &String) -> Uri {
     if path.starts_with("https://") || path.starts_with("http://") {
         return Uri::from_str(path).unwrap();
     }
-    let segments: List<String> = path.split("/").map(|s| percent_encode(s)).collect();
+    // A folded path's leading `.` marks where `file:///` stands; a `..` names
+    // a directory above it, which resolving against `file:///` would lose.
+    let segments: List<String> = path.split("/").filter(|s| s != ".").map(|s| percent_encode(s)).collect();
     return Uri::from_str(`file:///${segments.join("/")}`).unwrap();
 }
 
 test "a path's segments are percent-encoded into its URI" {
-    assert `${input_uri(&"tests/a b/ü.json")}` == "file:///tests/a%20b/%C3%BC.json";
+    assert `${input_uri(&"./tests/a b/ü.json")}` == "file:///tests/a%20b/%C3%BC.json";
+}
+
+test "an input outside the package keeps its climb, apart from one inside" {
+    assert `${input_uri(&"../shared/a.json")}` == "file:///../shared/a.json";
 }
 
 test "a remote input is retrieved from its URL" {

@@ -18,6 +18,7 @@ use wado_host::kiln::driver::{
     GeneratorProvider, PipelineOutcome, ProviderError, ResolvedGenerator, run_pipeline,
 };
 use wado_host::kiln::metadata as kiln_metadata;
+use wado_path_pattern::wado_path;
 
 use crate::common::runtime;
 
@@ -56,18 +57,15 @@ struct StubHost {
 }
 
 impl StubHost {
+    /// A host keyed by each path folded, as the pipeline asks for it.
     fn new(sources: &[(&str, &[u8])], responses: Vec<(&str, GeneratorResponse)>) -> Self {
+        let folded = |path: &str| wado_path::fold(path).expect("a test path folds");
         Self {
             sources: sources
                 .iter()
-                .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
+                .map(|(k, v)| (folded(k), (*v).to_vec()))
                 .collect(),
-            responses: Mutex::new(
-                responses
-                    .into_iter()
-                    .map(|(k, v)| (k.to_string(), v))
-                    .collect(),
-            ),
+            responses: Mutex::new(responses.into_iter().map(|(k, v)| (folded(k), v)).collect()),
             diagnostics: Mutex::new(Vec::new()),
         }
     }
@@ -269,9 +267,9 @@ fn a_cached_output_naming_another_run_warns_as_the_run_that_wrote_it_did() {
             .collect()
     };
     let expected = [
-        "kiln: generated file \"build/kiln/kiln-alpha/alpha.wado\" opens with a header naming \
+        "kiln: generated file \"./build/kiln/kiln-alpha/alpha.wado\" opens with a header naming \
          by = \"test\", sources = []; this run is by = \"ns:proto@1.0.0\", \
-         sources = [\"alpha.proto\"]",
+         sources = [\"./alpha.proto\"]",
     ];
 
     let sources: &[(&str, &[u8])] = &[
@@ -281,7 +279,7 @@ fn a_cached_output_naming_another_run_warns_as_the_run_that_wrote_it_did() {
     let beta = GeneratorResponse {
         files: vec![GeneratorOutputFile {
             path: "beta.wado".to_string(),
-            content: "#![generated(by = \"ns:graphql@1.0.0\", sources = [\"beta.graphql\"])]\n"
+            content: "#![generated(by = \"ns:graphql@1.0.0\", sources = [\"./beta.graphql\"])]\n"
                 .to_string(),
             is_entry: true,
         }],

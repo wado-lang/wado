@@ -67,16 +67,16 @@ struct core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement> {  /
     mut used: i32,
 }
 
-struct core:prelude/async.wado//WriteCopy<u8> {  // TypeId(9)
-    mut copy: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>>",
-}
-
-struct core:prelude/async.wado//StreamWrite<u8> {}  // TypeId(10)
-
-struct core:prelude/async.wado//StartedWrite<u8> {  // TypeId(11)
+struct core:prelude/async.wado//StartedWrite<u8> {  // TypeId(9)
     mut buffer: ref null "core:prelude/async.wado//CopyBuffer",
     mut data: ref "core:prelude/list.wado//List<u8>",
 }
+
+struct core:prelude/async.wado//WriteCopy<u8> {  // TypeId(10)
+    mut copy: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>>",
+}
+
+struct core:prelude/async.wado//StreamWrite<u8> {}  // TypeId(11)
 
 struct core:prelude/list.wado//List<u8> {  // TypeId(12)
     mut repr: ref Array<u8>,
@@ -131,9 +131,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
 
-type "functype//stream_write_hello.wado/$cm_export__run" = fn();  // TypeId(30)
+type "functype//./stream_write_hello.wado/$cm_export__run" = fn();  // TypeId(30)
 
-type "functype//stream_write_hello.wado/$initialize_modules$cold0" = fn();  // TypeId(31)
+type "functype//./stream_write_hello.wado/$initialize_modules$cold0" = fn();  // TypeId(31)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(32)
 
@@ -179,7 +179,7 @@ type "functype//core:prelude/async.wado/$initialize_module" = fn();  // TypeId(5
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(53)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(54)
+type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(54)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(55)
 
@@ -249,7 +249,7 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(87)
 
 type "functype//wasi/stream-cancel-write" = fn(i32) -> u32;  // TypeId(88)
 
-type "functype//stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(89)
+type "functype//./stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(89)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(90)
 
@@ -270,18 +270,18 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/stream-cancel-write from "wasi/stream-cancel-write";
 
 global mut global:core:prelude/async.wado::SETTLED_COPIES: ref null "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>" = ref.null none;
-global mut global:stream_write_hello.wado::$modules_initialized: bool = 0;
-global global:stream_write_hello.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(119, 114, 105, 116, 101, 32, 111, 107);
-global global:stream_write_hello.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(72, 101, 108, 108, 111, 10);
+global mut global:./stream_write_hello.wado::$modules_initialized: bool = 0;
+global global:./stream_write_hello.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(119, 114, 105, 116, 101, 32, 111, 107);
+global global:./stream_write_hello.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(72, 101, 108, 108, 111, 10);
 global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>$0: ref "core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>" = struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>" { 0 };
 global global:core:builtin::$shared$core:prelude/async.wado//StreamWrite<u8>$1: ref "core:prelude/async.wado//StreamWrite<u8>" = struct.new "core:prelude/async.wado//StreamWrite<u8>" {};
 
-fn "stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "stream_write_hello.wado/$cm_export__run"() {
+fn "./stream_write_hello.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_12: i32;
     let ptr_58: i32;
     let packed: i32;
@@ -296,14 +296,14 @@ fn "stream_write_hello.wado/$cm_export__run"() {
     let self_28: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>>";
     let data_68: ref "core:prelude/list.wado//List<u8>";
     $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:stream_write_hello.wado::$modules_initialized);
+        break_if $inline__initialize_modules_0 @likely(global:./stream_write_hello.wado::$modules_initialized);
         cold_path;
-        "stream_write_hello.wado/$initialize_modules$cold0"();
+        "./stream_write_hello.wado/$initialize_modules$cold0"();
     };
     $inline__initialize_modules_2: block {
-        break_if $inline__initialize_modules_2 @likely(global:stream_write_hello.wado::$modules_initialized);
+        break_if $inline__initialize_modules_2 @likely(global:./stream_write_hello.wado::$modules_initialized);
         cold_path;
-        "stream_write_hello.wado/$initialize_modules$cold0"();
+        "./stream_write_hello.wado/$initialize_modules$cold0"();
     };
     $sroa_$pattern_temp_0_0_12 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_13 = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64), backing: ref.null eq };
@@ -312,7 +312,7 @@ fn "stream_write_hello.wado/$cm_export__run"() {
         unreachable;
     }
     $sroa_$pattern_temp_0_0_12 = $sroa_$pattern_temp_0_1_13.value;
-    ptr_58 = builtin::i32_wrap_i64(ptr_58 = "mem/realloc"(0, 0, 1, 6); "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(global:stream_write_hello.wado::$const_obj_1, ptr_58); builtin::i64_extend_i32_u(ptr_58) | 25769803776_i64);
+    ptr_58 = builtin::i32_wrap_i64(ptr_58 = "mem/realloc"(0, 0, 1, 6); "core:rt/gc_array_to_memory$specialized1$dae[src_start]$specialized0$dae[len]"(global:./stream_write_hello.wado::$const_obj_1, ptr_58); builtin::i64_extend_i32_u(ptr_58) | 25769803776_i64);
     packed = "wasi/stream-write"($sroa_$pattern_temp_0_0_12, ptr_58, 6);
     started_45 = struct.new "core:prelude/async.wado//StartedWrite<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: $sroa_$pattern_temp_0_0_12, packed: packed, ptr: ptr_58, size: 6, align: 1 }, data: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_data<u8>("Hello
 "), used: 6 } };
@@ -352,8 +352,8 @@ fn "stream_write_hello.wado/$cm_export__run"() {
     }
     $sroa_$pattern_temp_0_0_12 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     ptr_58 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_12 = "stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(9)), 0, global:stream_write_hello.wado::$const_obj_0, 0, 8);
+    $sroa_$pattern_temp_0_0_12 = "./stream_write_hello.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(9)), 0, global:./stream_write_hello.wado::$const_obj_0, 0, 8);
     builtin::array_set<u8>(new_repr, 8, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(ptr_58, new_repr);
     "wasi/stream-drop-writable"(ptr_58);
@@ -361,9 +361,9 @@ fn "stream_write_hello.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "stream_write_hello.wado/$initialize_modules$cold0"() {
+fn "./stream_write_hello.wado/$initialize_modules$cold0"() {
     "core:prelude/async.wado/$initialize_module"();
-    global:stream_write_hello.wado::$modules_initialized = 1;
+    global:./stream_write_hello.wado::$modules_initialized = 1;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -820,7 +820,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized1$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -1483,4 +1483,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "stream_write_hello.wado/$cm_export__run" as "run"
+export fn "./stream_write_hello.wado/$cm_export__run" as "run"

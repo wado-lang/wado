@@ -29,9 +29,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//assert_inspect_mut_ref.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./assert_inspect_mut_ref.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(12)
+type "functype//./assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]" = fn(ref "core:prelude//$Cell<i32>");  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -84,17 +84,17 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:assert_inspect_mut_ref.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(10);
-global global:assert_inspect_mut_ref.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(10, 42, 109, 114, 58, 32);
-global mut global:assert_inspect_mut_ref.wado::$const_obj_2: ref null Array<u8> = ref.null none;
-global global:assert_inspect_mut_ref.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(38, 109, 117, 116, 32);
+global global:./assert_inspect_mut_ref.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(10);
+global global:./assert_inspect_mut_ref.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(10, 42, 109, 114, 58, 32);
+global mut global:./assert_inspect_mut_ref.wado::$const_obj_2: ref null Array<u8> = ref.null none;
+global global:./assert_inspect_mut_ref.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(38, 109, 117, 116, 32);
 
-fn "assert_inspect_mut_ref.wado/$cm_export__run"() {
-    "assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(struct.new "core:prelude//$Cell<i32>" { value: 100 });
+fn "./assert_inspect_mut_ref.wado/$cm_export__run"() {
+    "./assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(struct.new "core:prelude//$Cell<i32>" { value: 100 });
     unreachable;
 }
 
-fn "assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(mr) {
+fn "./assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(mr) {
     let new_used_338: i32;
     let start_339: i32;
     let new_used_445: i32;
@@ -115,7 +115,7 @@ fn "assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(mr) {
         }
         start_339 = out_49.used;
         out_49.used = new_used_338;
-        builtin::array_copy<u8>(local.tee $load_3(out_49.repr), start_339, global:assert_inspect_mut_ref.wado::$const_obj_3, 0, 5);
+        builtin::array_copy<u8>(local.tee $load_3(out_49.repr), start_339, global:./assert_inspect_mut_ref.wado::$const_obj_3, 0, 5);
         if @unlikely(local.tee new_used_338(new_used_338 + 3) > builtin::array_len($load_3)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_49, new_used_338);
@@ -128,19 +128,19 @@ fn "assert_inspect_mut_ref.wado/check$cold0$dae[$v_1]"(mr) {
         };
         out_49;
     });
-    if ref.is_null(global:assert_inspect_mut_ref.wado::$const_obj_2) {
-        global:assert_inspect_mut_ref.wado::$const_obj_2 = array.new_data<u8>("Assertion failed in check at assert_inspect_mut_ref.wado:5
+    if ref.is_null(global:./assert_inspect_mut_ref.wado::$const_obj_2) {
+        global:./assert_inspect_mut_ref.wado::$const_obj_2 = array.new_data<u8>("Assertion failed in check at ./assert_inspect_mut_ref.wado:5
 condition: *mr == 99
 mr: ");
     }
-    $load_3 = builtin::array_new<u8>(123);
-    new_used_338 = 84;
-    builtin::array_copy<u8>($load_3, 0, global:assert_inspect_mut_ref.wado::$const_obj_2, 0, 84);
+    $load_3 = builtin::array_new<u8>(125);
+    new_used_338 = 86;
+    builtin::array_copy<u8>($load_3, 0, global:./assert_inspect_mut_ref.wado::$const_obj_2, 0, 86);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__36: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_0: block {
                 break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_0 local.tee start_339(out_49.used) == 0;
-                if @unlikely(local.tee new_used_445(84 + start_339) > 123) {
+                if @unlikely(local.tee new_used_445(86 + start_339) > 125) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1222(struct.new "core:prelude/string.wado//String" { repr: $load_3, used: new_used_338 }), new_used_445);
                     $load_3 = $sroa_write_back_1222.repr;
@@ -160,7 +160,7 @@ mr: ");
     }
     new_used_445 = new_used_338;
     new_used_338 = start_339;
-    builtin::array_copy<u8>($load_3, new_used_445, global:assert_inspect_mut_ref.wado::$const_obj_1, 0, 6);
+    builtin::array_copy<u8>($load_3, new_used_445, global:./assert_inspect_mut_ref.wado::$const_obj_1, 0, 6);
     if @unlikely(local.tee start_339(new_used_338 + 3) > builtin::array_len($load_3)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee out_49(struct.new "core:prelude/string.wado//String" { repr: $load_3, used: new_used_338 }), start_339);
@@ -176,7 +176,7 @@ mr: ");
     }
     new_used_445 = new_used_338;
     new_used_338 = start_339;
-    builtin::array_copy<u8>($load_3, new_used_445, global:assert_inspect_mut_ref.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($load_3, new_used_445, global:./assert_inspect_mut_ref.wado::$const_obj_0, 0, 1);
     "core:rt/panic"($load_3, new_used_338);
     unreachable;
 }
@@ -372,4 +372,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "assert_inspect_mut_ref.wado/$cm_export__run" as "run"
+export fn "./assert_inspect_mut_ref.wado/$cm_export__run" as "run"

@@ -22,7 +22,7 @@ use { HashMap, HashSet } from "core:collections";
 use { from_string } from "core:json";
 use { Value } from "core:value";
 
-global FIXTURE_DIR: String = "wado-compiler/tests/fixtures";
+global FIXTURE_DIR: String = "./wado-compiler/tests/fixtures";
 
 /// The test attributes whose claim is that the body traps.
 global TRAP_EXPECTATIONS: List<String> = ["expect_trap", "TODO"];
@@ -93,7 +93,8 @@ pub fn reference_of(block: &FencedCode) -> Result<Option<Citation>, String> {
             if *key == "fixture" {
                 fixture = Option::Some(path);
             } else {
-                source = Option::Some(path);
+                let folded = fs::Path::parse(&path).map_err(|e| `the reference's \`source\` is no path: ${e}`)?;
+                source = Option::Some(folded.to_string());
             }
         } else if *key == "assert" {
             if !*value matches { Bool(false) } {
@@ -372,7 +373,9 @@ test "a block names what it quotes in the JSON comment before it" {
     );
     assert blocks.len() == 3;
     assert reference_of(&blocks[0]) == Result::Ok(Option::Some(Citation { reference: Reference::Fixture("a.wado") }));
-    assert reference_of(&blocks[1]) == Result::Ok(Option::Some(Citation { reference: Reference::Source("lib/b.wado") }));
+    assert reference_of(&blocks[1]) == Result::Ok(Option::Some(
+        Citation { reference: Reference::Source("./lib/b.wado") },
+    ));
     assert reference_of(&blocks[2]) == Result::Ok(null);
 }
 
@@ -499,9 +502,9 @@ test "a block stating no claim breaks the rule unless its fixture is rejected" {
 
 test "a source is quoted whole, with no assert asked of it" {
     let markdown = "<!-- {\"source\": \"lib/a.wado\"} -->\n```wado\nfn f() {}\n__DATA__\nraw\n```\n";
-    let files = file_map("lib/a.wado", "fn f() {}\n__DATA__\nraw\n");
+    let files = file_map("./lib/a.wado", "fn f() {}\n__DATA__\nraw\n");
     assert why_of(markdown, &files) == null;
-    assert why_of(markdown, &file_map("lib/a.wado", "fn f() {}\n")) matches { Some(_) };
+    assert why_of(markdown, &file_map("./lib/a.wado", "fn f() {}\n")) matches { Some(_) };
     assert why_of(markdown, &HashMap::new()) matches { Some(_) };
 }
 

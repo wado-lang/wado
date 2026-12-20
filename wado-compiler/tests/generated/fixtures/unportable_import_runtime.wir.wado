@@ -8,9 +8,9 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(1)
 
 type "functype//wasi/$core:process/process@0.1.0#get-availability" = fn() -> i32;  // TypeId(2)
 
-type "functype//unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability" = fn() -> "core:process/types.wado//enum:Availability";  // TypeId(3)
+type "functype//./unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability" = fn() -> "core:process/types.wado//enum:Availability";  // TypeId(3)
 
-type "functype//unportable_import_runtime.wado/$cm_export__run" = fn();  // TypeId(4)
+type "functype//./unportable_import_runtime.wado/$cm_export__run" = fn();  // TypeId(4)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(5)
 
@@ -19,13 +19,13 @@ import fn wasi/$core:process/process@0.1.0#get-availability from "wasi/$core:pro
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability"() with Process {
+fn "./unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability"() with Process {
     return "wasi/$core:process/process@0.1.0#get-availability"();
 }
 
-fn "unportable_import_runtime.wado/$cm_export__run"() {
-    drop("unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability"());
+fn "./unportable_import_runtime.wado/$cm_export__run"() {
+    drop("./unportable_import_runtime.wado/$cm_binding__core:process/process@0.1.0#get-availability"());
     "wasi/task-return"(0);
 }
 
-export fn "unportable_import_runtime.wado/$cm_export__run" as "run"
+export fn "./unportable_import_runtime.wado/$cm_export__run" as "run"

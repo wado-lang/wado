@@ -62,21 +62,21 @@ fn a_site_names_its_decision_and_why() {
     let log = decisions("medium", 1);
     assert!(
         log.contains(
-            "callee `medium` in entry.wado: hot 6, size 6, 1 params, 2 sites -> everywhere: under the threshold"
+            "callee `medium` in ./entry.wado: hot 6, size 6, 1 params, 2 sites -> everywhere: under the threshold"
         ),
         "{log}"
     );
     assert!(
         log.contains(
-            "site `work` in entry.wado at entry.wado:5:17 (plain) -> `medium` in entry.wado: \
+            "site `work` in ./entry.wado at ./entry.wado:5:17 (plain) -> `medium` in ./entry.wado: \
              spliced"
         ),
         "{log}"
     );
     assert!(
         log.contains(
-            "site `work` in entry.wado at entry.wado:8:14 (cold, in the run from entry.wado:7:9) \
-             -> `medium` in entry.wado: declined, a cold site takes only `#[inline(always)]` or a \
+            "site `work` in ./entry.wado at ./entry.wado:8:14 (cold, in the run from ./entry.wado:7:9) \
+             -> `medium` in ./entry.wado: declined, a cold site takes only `#[inline(always)]` or a \
              callee within one instruction of the call"
         ),
         "{log}"
@@ -88,7 +88,7 @@ fn a_synthesized_call_names_no_position() {
     let log = decisions("", 1);
     assert!(
         log.contains(
-            "site `$cm_export__run` in entry.wado at (synthesized) (plain) -> `run` in entry.wado"
+            "site `$cm_export__run` in ./entry.wado at (synthesized) (plain) -> `run` in ./entry.wado"
         ),
         "{log}"
     );
@@ -107,7 +107,7 @@ fn a_named_caller_shows_the_callees_turned_down_before_any_site() {
     let log = decisions("run", 1);
     assert!(
         log.lines()
-            .any(|line| line.starts_with("  callee `kept` in entry.wado:")
+            .any(|line| line.starts_with("  callee `kept` in ./entry.wado:")
                 && line.ends_with("-> nowhere: `#[inline(never)]`")),
         "{log}"
     );
@@ -116,7 +116,10 @@ fn a_named_caller_shows_the_callees_turned_down_before_any_site() {
 #[test]
 fn a_forced_callee_is_reported_at_its_price() {
     let log = decisions("forced", 1);
-    assert!(log.contains("callee `forced` in entry.wado: hot "), "{log}");
+    assert!(
+        log.contains("callee `forced` in ./entry.wado: hot "),
+        "{log}"
+    );
     assert!(!log.contains("hot 0,"), "{log}");
     assert!(log.contains("-> everywhere: `#[inline(always)]`"), "{log}");
 }

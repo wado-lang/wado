@@ -7,8 +7,8 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-struct core:prelude/list.wado//List<cm_list_of_own_param.wado/Device> {  // TypeId(1)
-    mut repr: ref null "Array<cm_list_of_own_param.wado/Device>",
+struct core:prelude/list.wado//List<./cm_list_of_own_param.wado/Device> {  // TypeId(1)
+    mut repr: ref null "Array<./cm_list_of_own_param.wado/Device>",
     mut used: i32,
 }
 
@@ -16,7 +16,7 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(3)
 
-array Array<cm_list_of_own_param.wado/Device> (mut ref null "core:prelude//$Resource");  // TypeId(4)
+array Array<./cm_list_of_own_param.wado/Device> (mut ref null "core:prelude//$Resource");  // TypeId(4)
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(5)
 
@@ -36,11 +36,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#pick" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "core:prelude/list.wado//List<cm_list_of_own_param.wado/Device>") -> u32;  // TypeId(14)
+type "functype//./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "core:prelude/list.wado//List<./cm_list_of_own_param.wado/Device>") -> u32;  // TypeId(14)
 
-type "functype//cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(15)
+type "functype//./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(15)
 
-type "functype//cm_list_of_own_param.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./cm_list_of_own_param.wado/$cm_export__run" = fn();  // TypeId(16)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
@@ -89,13 +89,13 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(ds) with Gfx {
+fn "./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(ds) with Gfx {
     let $ds_i: i32;
     let $ds_addr: i32;
     let $ds_base: i32;
     let self_15: i32;
     let $ds_elem: ref null "core:prelude//$Resource";
-    let $licm_repr_26: ref null "Array<cm_list_of_own_param.wado/Device>";
+    let $licm_repr_26: ref null "Array<./cm_list_of_own_param.wado/Device>";
     self_15 = ds.used;
     if @unlikely(536870911 <u self_15) {
         cold_path;
@@ -154,12 +154,12 @@ fn "cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(ds) with Gf
     return $ds_i;
 }
 
-fn "cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+fn "./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-device"(), backing: ref.null eq };
 }
 
-fn "cm_list_of_own_param.wado/$cm_export__run"() {
-    drop("cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "core:prelude/list.wado//List<cm_list_of_own_param.wado/Device>" { repr: array.new_fixed<ref null "core:prelude//$Resource">("cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), "cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"()), used: 2 }));
+fn "./cm_list_of_own_param.wado/$cm_export__run"() {
+    drop("./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "core:prelude/list.wado//List<./cm_list_of_own_param.wado/Device>" { repr: array.new_fixed<ref null "core:prelude//$Resource">("./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), "./cm_list_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"()), used: 2 }));
     "wasi/task-return"(0);
 }
 
@@ -315,4 +315,4 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "cm_list_of_own_param.wado/$cm_export__run" as "run"
+export fn "./cm_list_of_own_param.wado/$cm_export__run" as "run"

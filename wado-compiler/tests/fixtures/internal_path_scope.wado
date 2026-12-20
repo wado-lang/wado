@@ -3,9 +3,16 @@
 
 use { shared, Holder } from "./sub/internal_path_scope_lib.wado";
 
+// Its own file is among the modules a path-scoped item reaches, so a function
+// private to the file may name it.
+internal("./sub/*.wado") struct Narrow { n: i32 }
+
+fn narrow() -> Narrow { return Narrow { n: 4 }; }
+
 test {
     assert shared().value == 1;
     let h = Holder { value: 2 };
     assert h.value == 2;
     assert Holder::make().value == 3;
+    assert narrow().n == 4;
 }
