@@ -2542,7 +2542,7 @@ fn cases() -> Vec<(String, Spec)> {
             &format!("{op}Int64"),
             compared(
                 op,
-                int64(&[2, 2], &[5, -3, p53, 0]),
+                int64(&[2, 2], &[5, -3, 0, p53]),
                 int64(&[2], &[5, p53 - 1]),
             ),
         );
@@ -2910,7 +2910,8 @@ fn cases() -> Vec<(String, Spec)> {
         );
         add(&format!("{op}Half"), over_wide_halves(op));
     }
-    // A product past 2^53 that an i64 holds, which onnxruntime rounds.
+    // A product past 2^53 that an i64 holds. onnxruntime rounds the first
+    // column's 9223372030926249001 to 9223372030926248960.
     add(
         "ReduceProdInt64Wide",
         integer_reduction("ReduceProd", &[3_037_000_499, -2, 3, 3_037_000_499, 5, -7])
