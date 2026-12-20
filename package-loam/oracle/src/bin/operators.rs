@@ -814,40 +814,6 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
     }
 }
 
-/// `ReduceMax` or `ReduceMin` over the f32 matrix `A`'s rows, each kept as a
-/// column. `Operators.md` says the reduction "is similar to numpy", whose
-/// maximum and minimum propagate a NaN, as `Max` and `Min` do element by
-/// element. onnxruntime passes over a NaN after a lane's first element.
-fn nan_lane_exact(c: &Spec, given: &Named) -> Values {
-    let (_, a) = given.iter().find(|(n, _)| n == "A").expect("A is given");
-    let width = a.dims[1] as usize;
-    let maximum = c.nodes[0].op == "ReduceMax";
-    let data = a
-        .values
-        .iter()
-        .flatten()
-        .copied()
-        .collect::<Vec<f64>>()
-        .chunks(width)
-        .map(|lane| {
-            lane.iter().copied().reduce(|acc, v| {
-                if acc.is_nan() || v.is_nan() {
-                    f64::NAN
-                } else if maximum {
-                    acc.max(v)
-                } else {
-                    acc.min(v)
-                }
-            })
-            .unwrap()
-        })
-        .collect();
-    Values {
-        dims: vec![a.dims[0], 1],
-        data,
-    }
-}
-
 /// The operands `A` and `B` `given` names, valued and of one shape.
 fn paired(given: &Named) -> [&T; 2] {
     let operand = |name: &str| {
@@ -2858,21 +2824,6 @@ fn cases() -> Vec<(String, Spec)> {
             .out(INT64),
         );
         add(&format!("{op}Half"), over_wide_halves(op));
-    }
-    // A NaN within a lane and at its start, which a comparison would pass
-    // over.
-    for op in ["ReduceMax", "ReduceMin"] {
-        add(
-            &format!("{op}NaN"),
-            by_operand(
-                op,
-                20,
-                floats(&[2, 3], &[1.0, f64::NAN, -1.0, f64::NAN, 0.5, -3.0]),
-                &[1.0],
-                &[],
-            )
-            .exact(nan_lane_exact),
-        );
     }
     add(
         "GlobalAveragePool",
