@@ -6,6 +6,11 @@ statements, not the proofs.
 
 ## Rules
 
+- Develop `lean/` for translation validation: a check, per build, that the
+  Wasm build does what the translation does. Until that check exists, the
+  agreement below is assumed. Keep each translation and each theorem so that
+  the check would carry it to the Wasm build: a theorem is about what the build
+  exports, and assumes nothing beyond the agreement's conditions.
 - After changing a definition the oracle runs, run
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
