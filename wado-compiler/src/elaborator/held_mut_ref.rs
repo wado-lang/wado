@@ -69,6 +69,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Holder::Held(_) if !self.borrows_in_place(pointee) => Some((pointee, holder)),
                 _ => self.held_mut_ref(pointee, holder),
             },
+            // A newtype holds what its base holds, a `&mut` included.
+            ResolvedType::Newtype { base_type, .. } => self.held_mut_ref(base_type, holder),
             // A `&mut` behind a `&` reads as a `&`, so nothing writes through
             // it, and a function had its own type checked where it was made.
             ResolvedType::Ref(_) => None,

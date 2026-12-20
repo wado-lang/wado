@@ -61,3 +61,215 @@ test "a primitive's arithmetic answers the newtype" {
     let c: Cm = sum(3 as Cm, 4 as Cm);
     assert c == 7 as Cm;
 }
+
+// An inherited associated type names the newtype where the base's impl named
+// the base, as an inherited method's signature does: `N::O` is `N`, the type
+// `n.out()` returns.
+
+trait Out with () {
+    type O;
+    fn out(&self) -> Self::O;
+}
+
+impl Out for B {
+    type O = B;
+    fn out(&self) -> B { return *self; }
+}
+
+fn out_of<T: Out>(t: T) -> T::O {
+    return t.out();
+}
+
+fn out_is_self<T: Out<O = T>>(t: T) -> T {
+    return t.out();
+}
+
+test "an inherited associated type names the newtype" {
+    let n: N = { v: 7 };
+    let direct: N = n.out();
+    let through: N = out_of(n);
+    let pinned: N = out_is_self(n);
+    assert (direct as B).v == 7;
+    assert (through as B).v == 7;
+    assert (pinned as B).v == 7;
+    let b: B = out_of(B { v: 1 });
+    assert b.v == 1;
+}
+
+fn tag_of_out<T: Out<O = U>, U: Tag>(t: T) -> i32 {
+    return t.out().tag();
+}
+
+test "an instance dispatches on the newtype the member names" {
+    let m: M = { v: 0 };
+    assert tag_of_out(m) == 3;
+    assert tag_of_out(B { v: 0 }) == 1;
+}
+
+// The impl's parameters are solved before the base is replaced, so an answer
+// that only the solve made the base names the newtype too.
+
+struct Boxed<T> { v: T }
+
+impl<T> Out for Boxed<T> {
+    type O = Boxed<T>;
+    fn out(&self) -> Boxed<T> { return *self; }
+}
+
+type Bi = Boxed<i32>;
+
+test "an answer the solve made the base names the newtype" {
+    let n: Bi = { v: 3 };
+    let pinned: Bi = out_is_self(n);
+    assert (pinned as Boxed<i32>).v == 3;
+}
+
+// Through a reference, the base is replaced inside it: `&N` reads `&B`'s
+// `type O = &B` as `&N`.
+
+struct R { v: i32 }
+
+trait RefOut with () {
+    type O;
+    fn ref_out(self) -> Self::O;
+}
+
+impl RefOut for &R {
+    type O = &R;
+    fn ref_out(self) -> &R { return self; }
+}
+
+type Rn = R;
+
+fn ref_out_is_self<T: RefOut<O = T>>(t: T) -> T {
+    return t.ref_out();
+}
+
+test "an answer through a reference keeps the reference" {
+    let n: Rn = { v: 8 };
+    let back: &Rn = ref_out_is_self(&n);
+    assert back.v == 8;
+}
+
+// A blanket counts at the link where its bounds hold. At `Bn` only `Bb` carries
+// `Marked`, so the blanket counts at `Bb`, where `Bb`'s own impl wins: a bound
+// on `Bn` reads the `O` the call does.
+
+struct Bb { v: i32 }
+
+trait Marked with () {
+    fn marked(&self) -> i32;
+}
+
+impl Marked for Bb {
+    fn marked(&self) -> i32 { return 1; }
+}
+
+trait Picked with () {
+    type O;
+    fn picked(&self) -> Self::O;
+}
+
+impl<T: Marked> Picked for T {
+    type O = T;
+    fn picked(&self) -> T { return *self; }
+}
+
+impl Picked for Bb {
+    type O = String;
+    fn picked(&self) -> String { return "own"; }
+}
+
+type Bn = Bb;
+
+fn picked_string<T: Picked<O = String>>(t: T) -> String {
+    return t.picked();
+}
+
+test "a blanket counts where its bounds hold" {
+    let n: Bn = { v: 1 };
+    assert n.picked() == "own";
+    assert picked_string(n) == "own";
+}
+
+// A question naming the base asks for the base's own answer: `N: Rated<B>`
+// reads `B`'s `type Score = B`, while `N: Rated` reads it at `N`.
+
+trait Rated<Rhs = Self> with () {
+    type Score;
+    fn score(&self) -> Self::Score;
+}
+
+impl Rated for B {
+    type Score = B;
+    fn score(&self) -> B { return *self; }
+}
+
+fn score_at_base<T: Rated<B, Score = B>>(t: T) -> B {
+    return t.score();
+}
+
+fn score_at_self<T: Rated<Score = T>>(t: T) -> T {
+    return t.score();
+}
+
+test "a question naming the base keeps the base's answer" {
+    let n: N = { v: 4 };
+    assert score_at_base(n).v == 4;
+    let s: N = score_at_self(n);
+    assert (s as B).v == 4;
+}
+
+// An impl writing the trait's defaults is the impl leaving them, so a bare name
+// and a bound read it at the defaults alike: `Self::Score` in `impl Rn2` is
+// `Rn2` under `impl Rated<R2> for R2`.
+
+struct R2 { v: i32 }
+
+impl Rated<R2> for R2 {
+    type Score = R2;
+    fn score(&self) -> R2 { return *self; }
+}
+
+type Rn2 = R2;
+
+impl Rn2 {
+    fn rescored(&self) -> Self::Score {
+        return self.score();
+    }
+}
+
+test "a bare name reads the defaults an impl wrote" {
+    let n: Rn2 = { v: 6 };
+    let s: Rn2 = n.rescored();
+    assert (s as R2).v == 6;
+    let bound: Rn2 = score_at_self(n);
+    assert (bound as R2).v == 6;
+}
+
+// On a chain, only the link the impl is declared on becomes the receiver: an
+// answer naming a middle link keeps it, as an inherited method's return does.
+
+trait Pick with () {
+    type P;
+    fn pick(&self) -> Self::P;
+}
+
+impl Pick for B {
+    type P = N;
+    fn pick(&self) -> N { return *self as N; }
+}
+
+fn pick_of<T: Pick>(t: T) -> T::P {
+    return t.pick();
+}
+
+type Top = N;
+
+test "an answer naming a middle link keeps it" {
+    let t: Top = { v: 5 };
+    let direct: N = t.pick();
+    let through: N = pick_of(t);
+    assert (direct as B).v == 5;
+    assert (through as B).v == 5;
+}

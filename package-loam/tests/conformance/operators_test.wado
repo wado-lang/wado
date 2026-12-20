@@ -1048,6 +1048,9 @@ test "QMoE of one token runs the experts it picks" {
     assert_agrees(#include_bytes("./operators/QMoeStep.onnx"), #include_str("./operators/QMoeStep.txt"), QMOE_TOLERANCE);
 }
 
+// onnxruntime weighs the picks as normalized whether or not
+// `normalize_routing_weights` is set, so the case holds Loam to the definition.
+
 test "QMoE without normalized routing weighs each pick by its softmax over every expert" {
     assert_agrees(
         #include_bytes("./operators/QMoeUnnormalized.onnx"),
@@ -1756,6 +1759,16 @@ test "ReduceProd over an empty axis is 1" {
 
 test "ReduceProd over int64 multiplies exactly" {
     assert_agrees(#include_bytes("./operators/ReduceProdInt64.onnx"), #include_str("./operators/ReduceProdInt64.txt"));
+}
+
+// onnxruntime rounds this product to 9223372030926248960, so the case holds
+// Loam to the exact 9223372030926249001.
+
+test "ReduceProd over int64 holds a product past 2^53 exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdInt64Wide.onnx"),
+        #include_str("./operators/ReduceProdInt64Wide.txt"),
+    );
 }
 
 test "ReduceProd over an empty axis of int32 is 1" {

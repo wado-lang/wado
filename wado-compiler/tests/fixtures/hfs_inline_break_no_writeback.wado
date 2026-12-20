@@ -15,13 +15,13 @@ impl Scanner {
         if self.pos >= self.data.len() {
             return -1;
         }
-        return unchecked self.data.byte_at(self.pos) as i32;
+        return vouched self.data.byte_at(self.pos) as i32;
     }
 
     #[inline(never)]
     fn skip_spaces(&mut self) {
         while self.pos < self.data.len() {
-            let b = unchecked self.data.byte_at(self.pos) as i32;
+            let b = vouched self.data.byte_at(self.pos) as i32;
             if b == ' ' as i32 {
                 self.pos += 1;
             } else {

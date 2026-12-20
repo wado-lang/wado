@@ -30,7 +30,7 @@ global INPUT_BYTES: i32 = 65536;
 fn scan_scalar(s: &String, from: i32, len: i32) -> i32 {
     let mut i = from;
     while i < len {
-        let b = unchecked s.byte_at(i);
+        let b = vouched s.byte_at(i);
         if b == b'"' || b == b'\\' || b >= 0x80 as u8 {
             return i;
         }
@@ -54,7 +54,7 @@ fn scan_gathered(s: &String, from: i32, len: i32) -> i32 {
 
     let mut i = from;
     while i + 16 <= len {
-        let m = delimiters(&unchecked u8x16::from_string(s, i), &quote, &escape);
+        let m = delimiters(&vouched u8x16::from_string(s, i), &quote, &escape);
         if m != 0 {
             return i + i32::ctz(m);
         }
@@ -94,7 +94,7 @@ fn pack(s: &String) -> Array<u8x16> {
     let mut out = Array::<u8x16>::new(len / 16);
     let mut i = 0;
     while i < len {
-        out.set(i >> 4, unchecked u8x16::from_string(s, i));
+        out.set(i >> 4, vouched u8x16::from_string(s, i));
         i += 16;
     }
     return out;
@@ -118,7 +118,7 @@ fn sum_bytes_scalar(s: &String, len: i32) -> i32 {
     let mut total = 0;
     let mut i = 0;
     while i < len {
-        total += unchecked s.byte_at(i) as i32;
+        total += vouched s.byte_at(i) as i32;
         i += 1;
     }
     return total;

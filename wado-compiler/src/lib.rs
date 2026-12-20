@@ -90,6 +90,7 @@ mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
+mod write_check;
 mod write_sites;
 use crate::ast::{Item, Type, UseDecl, attrs_allow, inner_attrs_allow, lint};
 use std::sync::Arc;
@@ -192,6 +193,7 @@ pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
+pub use write_check::{WriteError, check_writes};
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -1792,12 +1794,22 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let write_errors = {
+        let _span = logger.span("effect-check/writes");
+        write_check::check_writes(sem)
+    };
     let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
         scoped_places::scoped_place_diagnostics(sem, lints)
             .into_iter()
             .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    let had_error = !diags.is_empty()
+        || !move_errors.is_empty()
+        || !write_errors.is_empty()
+        || !scoped_errors.is_empty();
+    for error in write_errors {
+        let _ = logger.error(error);
+    }
     for error in scoped_errors {
         let _ = logger.error(error);
     }
@@ -2740,7 +2752,7 @@ fn build_after_load<H: CompilerHost>(
     // the program, and only the compile that reports it may.
     if let CheckedMarks::Only(_) = checked_marks {
         let entry = EntryCode::new(&nir, &space_modules);
-        let needless = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
+        let needless = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
         return Ok(Pipeline::Reverified(needless.into_keys().collect()));
     }
 
@@ -2751,12 +2763,12 @@ fn build_after_load<H: CompilerHost>(
     // out (the default CLI level is `warn`).
     if remarks_logged {
         let entry = EntryCode::new(&nir, &space_modules);
-        let needless_unchecked = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
-        let needless_unchecked = match reverify {
-            Some(reverify) if !needless_unchecked.is_empty() => {
-                reverify.confirm(needless_unchecked, logger.host())
+        let needless_vouched = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
+        let needless_vouched = match reverify {
+            Some(reverify) if !needless_vouched.is_empty() => {
+                reverify.confirm(needless_vouched, logger.host())
             }
-            _ => needless_unchecked,
+            _ => needless_vouched,
         };
         let residual = remarks::collect_value_copy_remarks(&nir, &entry)
             .into_iter()
@@ -2780,7 +2792,7 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
-            .chain(remarks::needless_unchecked_remarks(needless_unchecked))
+            .chain(remarks::needless_vouched_remarks(needless_vouched))
             .chain(
                 nir.specialization_cap
                     .as_ref()
@@ -2887,7 +2899,7 @@ impl Pipeline {
     }
 }
 
-/// Which calls `unchecked` marks a compile under `-f contract-checks` checks.
+/// Which calls `vouched` marks a compile under `-f contract-checks` checks.
 #[derive(Clone, Copy)]
 enum CheckedMarks<'m> {
     /// Every one: what the flag asks for.

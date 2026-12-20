@@ -1,0 +1,22 @@
+// A newtype holds what its base holds, so one over a `&mut Option<i32>` is a
+// held `&mut` of a type replaced on assignment, as the reference is.
+
+type OptMut = &mut Option<i32>;
+type OptMutMut = &mut OptMut;
+
+fn bump(b: OptMutMut) {
+    if let Some(v) = b {
+        *v += 1;
+    }
+}
+
+export fn run() {
+    let mut o: Option<i32> = Some(1);
+    let mut a = &mut o as OptMut;
+    bump(&mut a as OptMutMut);
+}
+
+__DATA__
+{
+    "compile_error": ":15:13: analysis error: a variable cannot hold a `&mut Option<i32>`"
+}

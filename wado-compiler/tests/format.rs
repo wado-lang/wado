@@ -617,12 +617,12 @@ fn test_format_double_ampersand_roundtrips() {
 }
 
 /// `?` binds tighter than every prefix and binary operator, so an operand
-/// built from one keeps its parens: `unchecked f()?` marks the `?`, an error.
+/// built from one keeps its parens: `vouched f()?` marks the `?`, an error.
 #[test]
 fn test_format_try_operand_keeps_its_parens() {
     let source = concat!(
         "fn f() -> Result<i32, E> {\n",
-        "    let a = (unchecked g())?;\n",
+        "    let a = (vouched g())?;\n",
         "    let b = (-h())?;\n",
         "    let c = (x + y)?;\n",
         "    return Result::Ok(a);\n",
@@ -5301,18 +5301,18 @@ fn test_format_trait_contract_clauses() {
     assert_format_preserves_ast(source);
 }
 
-/// `unchecked` is a prefix operator, so it prints as `-` does, and its operand
+/// `vouched` is a prefix operator, so it prints as `-` does, and its operand
 /// keeps the parentheses that limit it to one call of a chain.
 #[test]
-fn test_format_unchecked_operator() {
+fn test_format_vouched_operator() {
     let source = concat!(
         "fn run(s: String, xs: List<i32>) {\n",
-        "    let a = unchecked s.get_byte(0);\n",
-        "    let b = (unchecked s.slice(0, 1)).len();\n",
-        "    let c = unchecked xs[0] + 1;\n",
-        "    let d = (unchecked xs[0]).to_string();\n",
-        "    let e = unchecked xs[0] as i64;\n",
-        "    let f = &mut unchecked ps[0];\n",
+        "    let a = vouched s.get_byte(0);\n",
+        "    let b = (vouched s.slice(0, 1)).len();\n",
+        "    let c = vouched xs[0] + 1;\n",
+        "    let d = (vouched xs[0]).to_string();\n",
+        "    let e = vouched xs[0] as i64;\n",
+        "    let f = &mut vouched ps[0];\n",
         "}\n",
     );
     let formatted = wado_compiler::format(source).expect("format failed");

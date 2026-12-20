@@ -10,6 +10,7 @@ use crate::ast::{
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
+use crate::name::RefKind;
 use crate::tir::{InstancePattern, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
 use crate::token::Span;
@@ -1615,10 +1616,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Where the constant pattern `written`'s `scrutinee == constant` is a
-    /// trait call, dispatch it on the pattern and reserve the local reify holds
-    /// the scrutinee in. A constant holding a float names a value only the run
-    /// shows, so it is noted for `float_literal_pattern` at `site`.
+    /// Check the constant pattern `written` against the value `scrutinee`
+    /// matches, read through every reference. Where its `scrutinee == constant`
+    /// is a trait call, dispatch it on the pattern and reserve the local reify
+    /// holds the scrutinee in. A constant holding a float names a value only
+    /// the run shows, so it is noted for `float_literal_pattern` at `site`.
     fn resolve_constant_pattern(
         &mut self,
         written: &Pattern,
@@ -1628,6 +1630,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Span,
     ) {
         let (pattern_id, span) = util::constant_pattern_site(written);
+        let matched = self.tysys.type_table.borrow().matched_type(scrutinee);
+        self.typecheck(constant, matched, span);
         if self.tysys.holds_float(constant) {
             self.note_inexact_float_pattern(site, unparse_pattern_source(written));
         }
@@ -1635,11 +1639,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let type_table = self.tysys.type_table.borrow();
             // A scalar compares by instruction, and a wide int's constant is
             // folded to a literal pattern.
-            if type_table.is_scalar_primitive_like(scrutinee) || type_table.is_wide_int(scrutinee) {
+            if type_table.is_scalar_primitive_like(matched) || type_table.is_wide_int(matched) {
                 return;
             }
         }
-        self.dispatch_constant_eq(pattern_id, span, [scrutinee, constant], scrutinee, ctx);
+        self.dispatch_constant_eq(pattern_id, span, [matched, constant], scrutinee, ctx);
     }
 
     /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
@@ -1844,7 +1848,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // An associated constant (`i32::MAX`, `f64::PI`) or a
                     // namespaced global binds nothing: it matches by value.
                     if let Some(constant) = self.resolve_pattern_constant(pattern, ctx) {
-                        self.typecheck(constant, scrutinee_type, *span);
                         self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                         return Vec::new();
                     }
@@ -2204,10 +2207,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                     return Vec::new();
                 }
-                let Pattern::Ident {
-                    span: name_span, ..
-                } = &**operand
-                else {
+                let Pattern::Ident { .. } = &**operand else {
                     return self.resolve_if_pattern_inner(
                         operand,
                         scrutinee_type,
@@ -2220,8 +2220,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let constant = self
                     .resolve_pattern_constant(operand, ctx)
                     .expect("`names_pattern_constant` answered for it");
-                let (peeled, _) = self.tysys.peel_scrutinee_refs(scrutinee_type, ref_binding);
-                self.typecheck(constant, peeled, *name_span);
                 self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                 Vec::new()
             }
@@ -2545,7 +2543,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         span: Span,
     ) {
-        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
         if scrutinee == TypeTable::ERROR {
             return;
         }
@@ -3626,31 +3624,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// `type_id` with its reference layers peeled, and the reference kind a
+    /// [`TypeTable::matched_type`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let tt = self.type_table.borrow();
-        let mut current = type_id;
-        let mut ref_binding = ref_binding;
-        loop {
-            match tt.get(current) {
-                ResolvedType::Ref(inner) => {
-                    current = *inner;
-                    ref_binding = RefBinding::Ref;
-                }
-                ResolvedType::MutRef(inner) => {
-                    current = *inner;
-                    if ref_binding == RefBinding::None {
-                        ref_binding = RefBinding::MutRef;
-                    }
-                }
-                _ => return (current, ref_binding),
-            }
-        }
+        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
+        let ref_binding =
+            kinds
+                .into_iter()
+                .fold(ref_binding, |binding, kind| match (kind, binding) {
+                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
+                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+                    (RefKind::Mut, binding) => binding,
+                });
+        (matched, ref_binding)
     }
 
     /// Whether a struct pattern's qualifier declares the scrutinee's own head;

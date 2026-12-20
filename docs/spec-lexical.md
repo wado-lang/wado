@@ -197,7 +197,7 @@ else      enum      export    false     fn        for       global
 if        impl      import    in        interface internal  let
 loop      match     matches   mut       null      pub       resource
 return    struct    trait     true      unchecked use       variant
-while     with      world
+vouched   while     with      world
 ```
 
 A keyword may name a member: a struct field, a case of an `enum`, `variant` or

@@ -30,7 +30,7 @@ since removing it changes what the program does.
 | `-Os` | 15         | 16               | off             | Strips the name section; a failed `assert` only traps; no loop unrolling |
 
 The levels differ in what a program does, not only in its speed: below `-O2`, a
-call marked `unchecked` traps when it breaks its contract (see
+call marked `vouched` traps when it breaks its contract (see
 [Contract Checks](./spec-assertions.md#contract-checks)).
 
 The inline threshold bounds what one inlined copy adds to its caller. That is

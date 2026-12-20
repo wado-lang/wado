@@ -562,9 +562,9 @@ as the callee's, so a scope holding one leaves the slot alone.
 The method's own type default is settled before the value defaults are walked,
 against the same slots the call's own inference uses. It runs only where the
 method declares a value default: resolving one is what needs the receiver's
-associated types registered (`Iterator::collect` writes
-`<C: FromIterator<Elem = Self::Item> = List<Self::Item>>`), and that
-registration is not safe this early.
+associated types (`Iterator::collect` writes
+`<C: FromIterator<Elem = Self::Item> = List<Self::Item>>`), which the
+receiver does not answer before the call's inference settles it.
 
 An `interface` operation is absent by rule, not by omission: an operation
 declares neither parameter defaults nor type parameters (see

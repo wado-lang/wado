@@ -80,6 +80,15 @@ test "and a blanket of the module's own" {
     assert out_of(&p) == "plain";
 }
 
+fn out_as_text<X: Out<Of = String>>(x: X) -> String {
+    return x.out();
+}
+
+test "a pin reads the binding of the impl that outranks the blanket" {
+    let p = Plain {};
+    assert out_as_text(&p) == "plain";
+}
+
 test "a blanket answers at its own trait arguments" {
     let p = Plain {};
     let n = conv_int(&p);

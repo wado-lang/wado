@@ -1,6 +1,6 @@
 // An impl states its own clauses on a method its trait leaves unbound. A call
 // checks them however it reaches the impl, through a bound included, and
-// `unchecked` vouches for them only where the impl is the callee it names.
+// `vouched` vouches for them only where the impl is the callee it names.
 use { println, Stdout } from "core:cli";
 
 trait Get with () {
@@ -23,7 +23,7 @@ fn through<T: Get>(t: &T, i: i32) -> i32 {
 
 export fn run() with Stdout {
     let s = Small { value: 1 };
-    println(`${unchecked s.get(builtin::black_box(2))}`);
+    println(`${vouched s.get(builtin::black_box(2))}`);
     println(`${through(&s, builtin::black_box(3))}`);
     println(`${through(&s, builtin::black_box(10))}`);
 }
