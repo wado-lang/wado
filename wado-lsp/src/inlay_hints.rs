@@ -150,7 +150,7 @@ impl<'a> HintCollector<'a> {
             Pattern::Typed { .. } => {}
             Pattern::Range { .. }
             | Pattern::Equal { .. }
-            | Pattern::Literal(_)
+            | Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Error(_) => {}
         }

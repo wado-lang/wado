@@ -104,7 +104,7 @@ impl Builder {
     }
 
     /// [`Self::supertrait`] where the clause writes the supertrait's own
-    /// arguments (`trait AsStrSlice: Eq<String>`).
+    /// arguments (`trait Gauge: Measure<String>`).
     pub(super) fn supertrait_args(mut self, sub: TraitDeclId, super_: ParamBound) -> Self {
         self.program.traits.insert(
             sub,

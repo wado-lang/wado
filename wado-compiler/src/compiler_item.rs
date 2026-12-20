@@ -1114,6 +1114,23 @@ impl CompilerItem {
     /// Total number of variants. `ALL.len()` at compile time.
     pub const COUNT: usize = Self::ALL.len();
 
+    /// The arithmetic, bitwise and shift operator traits, unary ones included:
+    /// every operator but a comparison.
+    pub const OPERATORS: [Self; 12] = [
+        Self::Add,
+        Self::Sub,
+        Self::Mul,
+        Self::Div,
+        Self::Rem,
+        Self::Neg,
+        Self::BitAnd,
+        Self::BitOr,
+        Self::BitXor,
+        Self::BitNot,
+        Self::Shl,
+        Self::Shr,
+    ];
+
     /// The reflection traits: the root, which holds of every kind ungated by
     /// field visibility, and one per reflected kind. A blanket bounded on one
     /// of them derives over reflection rather than covering every type
@@ -2501,7 +2518,7 @@ impl CompilerItems {
     }
 
     /// The trait's declaration identity, which is what an impl of it is matched
-    /// by: an impl writes the trait with its own type arguments (`Eq<String>`),
+    /// by: an impl writes the trait with its own type arguments (`Add<String>`),
     /// so the spelling does not settle which trait it is.
     #[must_use]
     pub fn trait_def(&self, item: CompilerItem) -> Option<DefId> {

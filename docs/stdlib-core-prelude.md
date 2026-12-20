@@ -58,12 +58,12 @@ caller can lead the run here, check the contract with `panic` or `assert`.
 
 ## Traits
 
-### `pub affine trait Eq<Rhs = Self> with ()`
+### `pub affine trait Eq with ()`
 
 Trait for equality comparisons.
 Types implementing this trait can be compared with `==` and `!=` operators.
 
-#### `fn eq(&self, other: &Rhs) -> bool`
+#### `fn eq(&self, other: &Self) -> bool`
 
 Returns true if self equals other.
 
@@ -942,7 +942,7 @@ Trait for creating a collection from any iterator of `Elem`.
 
 #### `fn from_iter<affine I: Iterator<Item = Self::Elem>>(iter: &mut I) -> Self with _`
 
-### `pub trait AsStrSlice: Eq<String> + Display with ()`
+### `pub trait AsStrSlice: Display with ()`
 
 Conversion to a `StrSlice` that copies no bytes, so one signature takes an
 owned string, a reference to one, or a view of part of one.
@@ -1527,6 +1527,58 @@ aliases a variable or a field.
 #### `impl Eq for Shared<T>`
 
 ##### `pub fn eq(&self, other: &Self) -> bool`
+
+#### `impl Ord for Shared<T>`
+
+##### `pub fn cmp(&self, other: &Self) -> Ordering`
+
+#### `impl Add<Shared<R>> for Shared<T>`
+
+##### `pub fn add(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Sub<Shared<R>> for Shared<T>`
+
+##### `pub fn sub(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Mul<Shared<R>> for Shared<T>`
+
+##### `pub fn mul(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Div<Shared<R>> for Shared<T>`
+
+##### `pub fn div(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Rem<Shared<R>> for Shared<T>`
+
+##### `pub fn rem(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitAnd<Shared<R>> for Shared<T>`
+
+##### `pub fn bitand(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitOr<Shared<R>> for Shared<T>`
+
+##### `pub fn bitor(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitXor<Shared<R>> for Shared<T>`
+
+##### `pub fn bitxor(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Shl<Shared<R>> for Shared<T>`
+
+##### `pub fn shl(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Shr<Shared<R>> for Shared<T>`
+
+##### `pub fn shr(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Neg for Shared<T>`
+
+##### `pub fn neg(&self) -> T::Output`
+
+#### `impl BitNot for Shared<T>`
+
+##### `pub fn bitnot(&self) -> T::Output`
 
 #### `impl Default for Shared<T>`
 
@@ -5126,10 +5178,6 @@ view per call, which a scan over a generic body's text pays per byte.
 Already a `String`: the default would rebuild one byte by byte, which a
 per-field wire name pays on every serialization.
 
-#### `impl Eq<StrSlice> for String`
-
-##### `pub fn eq(&self, other: &StrSlice) -> bool`
-
 ### `pub struct StrUtf8ByteIter`
 
 Iterator over the raw UTF-8 bytes of a String, yielding each as `u8`.
@@ -5308,8 +5356,8 @@ Byte order against any text, the `cmp` a generic body cannot reach:
 
 #### `pub fn eq_str<S: AsStrSlice>(&self, other: S) -> bool`
 
-Byte equality against any text. `==` reaches a `String` and another
-`StrSlice`; this reaches whatever a type parameter turns out to be.
+Byte equality against any text. `==` compares two `StrSlice`s; this
+reaches a `String` or whatever a type parameter turns out to be.
 
 #### `pub fn eq_ignore_ascii_case<S: AsStrSlice>(&self, other: S) -> bool`
 
@@ -5393,6 +5441,10 @@ If `count` is negative, replaces all occurrences.
 
 ##### `fn as_str_slice(&self) -> StrSlice`
 
+#### `impl From<String> for StrSlice`
+
+##### `fn from(value: String) -> StrSlice`
+
 #### `impl Eq for StrSlice`
 
 ##### `pub fn eq(&self, other: &Self) -> bool`
@@ -5404,10 +5456,6 @@ If `count` is negative, replaces all occurrences.
 #### `impl Hash for StrSlice`
 
 ##### `pub fn hash<H: Hasher>(&self, h: &mut H)`
-
-#### `impl Eq<String> for StrSlice`
-
-##### `pub fn eq(&self, other: &String) -> bool`
 
 ### `pub affine struct Formatter`
 

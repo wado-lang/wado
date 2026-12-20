@@ -732,7 +732,7 @@ fn inflate_table(
 // (RFC 1951 section 3.2.7): "(HCLEN + 4) x 3 bits: code lengths for the code
 // length alphabet given just above, in the order: 16, 17, 18, 0, 8, 7, ...".
 
-global INFLATE_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+global CODE_LENGTH_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 affine struct InflateState {
     // input position, and where the input ends
@@ -1169,7 +1169,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
 
     state.need_bits(input, ncode * 3)?;
     for let mut i = 0; i < 19; i += 1 {
-        state.lens[INFLATE_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
+        state.lens[CODE_LENGTH_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
     }
     let code_lengths = inflate_table(CODES_TYPE, &state.lens, 0, 19, &mut state.codes, 0, 7, &mut state.work);
     if code_lengths.0 != 0 {
@@ -2072,8 +2072,6 @@ struct DynamicPlan {
     bits: i64,
 }
 
-global BL_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-
 fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> DynamicPlan {
     // build_huffman_tree needs a distance code even for a stream of pure
     // literals. The forced code is never emitted, so drop it again before
@@ -2176,7 +2174,7 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     let bl_tree = gen_huffman_codes(&bl_lengths, 19, MAX_BL_BITS);
 
     let mut nbl = 19;
-    while nbl > 4 && bl_lengths[BL_ORDER[nbl - 1]] == 0 {
+    while nbl > 4 && bl_lengths[CODE_LENGTH_ORDER[nbl - 1]] == 0 {
         nbl -= 1;
     }
 
@@ -2237,7 +2235,7 @@ fn write_dynamic_block(
 
     // Send BL code lengths in permuted order
     for let mut j = 0; j < nbl; j += 1 {
-        bw.write_bits(bl_lengths[BL_ORDER[j]] as u32, 3);
+        bw.write_bits(bl_lengths[CODE_LENGTH_ORDER[j]] as u32, 3);
     }
 
     // Send RLE-encoded code lengths

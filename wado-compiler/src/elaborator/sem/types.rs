@@ -256,7 +256,7 @@ macro_rules! with_body_facts {
             /// Implicit conversion is confined to a literal position (WEP
             /// 2026-08-24), so only elements the elaborator saw as literals
             /// leave an entry.
-            ann_literal_conversions => literal_conversions: $crate::elaborator::sem::types::LiteralFromCall,
+            ann_literal_conversions => literal_conversions: $crate::elaborator::sem::types::LiteralConversion,
             /// The `From<T>::from` call a `?` converts its error through,
             /// keyed by the `?` expression's [`AstId`]. See [`FromCallFacts`].
             ann_from_call_facts => from_call_facts: $crate::elaborator::sem::types::FromCallFacts,
@@ -606,7 +606,7 @@ impl BodyFacts {
         let literals = self
             .literal_conversions
             .iter()
-            .map(|(id, call)| (id, &call.callee))
+            .filter_map(|(id, conversion)| Some((id, &conversion.call.as_ref()?.callee)))
             .chain(
                 self.sequence_coercions
                     .iter()
@@ -916,6 +916,18 @@ pub(crate) struct LiteralFromCall {
     /// `Array<E>` itself, which needs no conversion at all.
     pub(crate) output_type: tir::TypeId,
     pub(crate) callee: LiteralCallee,
+}
+
+/// How a scalar literal reaches its target: through the `From` of the first
+/// link of the target's newtype chain that has one, or as itself where that
+/// link is the literal's own type (`call` is `None`), the result cast back to
+/// the target.
+#[derive(Clone)]
+pub(crate) struct LiteralConversion {
+    /// The type the literal has without the conversion.
+    pub(crate) literal_type: tir::TypeId,
+    pub(crate) call: Option<LiteralFromCall>,
+    pub(crate) newtype_cast_to: Option<tir::TypeId>,
 }
 
 /// The `From<Array<E>>` a `[e0, e1, …]` literal coerces through (WEP

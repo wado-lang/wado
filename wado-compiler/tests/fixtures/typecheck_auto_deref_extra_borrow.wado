@@ -1,0 +1,34 @@
+// An argument is not dereferenced, so one written `&r` where `r` is already the
+// reference due has one `&` too many, and the mismatch says to remove it. One
+// with no `&` written still says to write `*r`.
+fn take(s: &String) -> i32 {
+    return s.len();
+}
+
+fn bump(m: &mut i32) {
+    *m += 1;
+}
+
+fn pass(r: &String) -> i32 {
+    return take(&r);
+}
+
+fn pass_mut(m: &mut i32) {
+    bump(&mut m);
+}
+
+fn pass_nested(rr: &&String) -> i32 {
+    return take(rr);
+}
+
+export fn run() {
+    let s: String = "x";
+    let r = &s;
+    let _ = take(&r);
+    let held: &String = &r;
+}
+
+__DATA__
+{
+    "compile_error": ":13:17: analysis error: type mismatch: expected '&String', found '&&String': remove the `&`, since the value is a reference already; 17:10: type mismatch: expected '&mut i32', found '&mut &mut i32': remove the `&`, since the value is a reference already; 21:17: type mismatch: expected '&String', found '&&String': dereference the reference (`*r`) to use its value; 27:18: type mismatch: expected '&String', found '&&String': remove the `&`, since the value is a reference already; 28:25: type mismatch: expected '&String', found '&&String': remove the `&`, since the value is a reference already"
+}

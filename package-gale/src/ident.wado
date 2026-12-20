@@ -216,7 +216,7 @@ fn spell_literal<S: AsStrSlice>(prefix: String, text: S, spelling: LiteralSpelli
 /// how many times it was taken.
 internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> String {
     for let entry of &mut *counts {
-        if base == entry.0 {
+        if base.eq_str(&entry.0) {
             entry.1 += 1;
             return `${base}_${entry.1}`;
         }

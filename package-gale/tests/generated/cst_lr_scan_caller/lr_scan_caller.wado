@@ -4937,7 +4937,7 @@ pub fn to_string_tree(result: &ParseResult) -> String {
 }
 
 pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String {
-    let Some(kind) = RULE_NAMES.position(|name| rule == name) else { return ""; };
+    let Some(kind) = RULE_NAMES.position(|name| rule.eq_str(name)) else { return ""; };
     let sub = result.cst.find_child(0, kind as NodeKind);
     if sub < 0 { return ""; }
     return result.cst.to_string_tree(sub, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);

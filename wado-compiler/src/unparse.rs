@@ -2749,7 +2749,7 @@ impl<'a> Unparser<'a> {
                 self.output.push_str("mut ");
                 self.output.push_str(name);
             }
-            Pattern::Literal(lit) => self.unparse_literal(lit),
+            Pattern::Literal { value, .. } => self.unparse_literal(value),
             Pattern::Wildcard => self.output.push('_'),
             Pattern::Tuple(patterns, has_rest) => {
                 self.output.push('[');
