@@ -938,3 +938,11 @@ reflection. Reopening it takes both of:
 Two traits declaring one associated function name for one type (a function
 with no `self`) are ambiguous at `Type::f(…)`, and no spelling selects one,
 since a qualified call binds `Self` from its receiver argument.
+
+### A question past the depth bound reads as unmet
+
+A bound whose question grows at each step never repeats one, so the solver
+stops at a fixed depth of open questions and answers that the bound is not
+met. The report then says the type does not implement the trait, not that the
+question never ends. Selection also reads that answer as a refuted candidate,
+so it may pick another impl where one applies.
