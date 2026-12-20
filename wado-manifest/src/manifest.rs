@@ -6,6 +6,7 @@ use std::str::FromStr;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
+use wado_path_pattern::WadoPath;
 use wado_path_pattern::wado_path::{self, PathError};
 
 use crate::dependency::key_coordinate;
@@ -1027,7 +1028,7 @@ fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestErr
     };
     let source = match (raw.path, remote) {
         (Some(path), publish_source) => {
-            if let Err(reason) = wado_path::fold(&path) {
+            if let Err(reason) = WadoPath::parse(&path) {
                 return Err(ManifestError::InvalidPath {
                     dep_name: name.to_string(),
                     path,

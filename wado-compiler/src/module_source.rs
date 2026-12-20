@@ -23,7 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -413,7 +413,9 @@ impl ModuleSourceInterner {
                 Some(_) => name.to_string(),
                 None => format!("{name}.wado"),
             };
-            wado_path::fold(&file).expect("a stdlib module's name folds")
+            WadoPath::parse(&file)
+                .expect("a stdlib module's name folds")
+                .into_string()
         };
         match source {
             ModuleSource::Core { name } => Some(in_tree(name)),
@@ -434,7 +436,11 @@ impl ModuleSourceInterner {
                 if source.package_id() != PackageId::Core {
                     return Some(path);
                 }
-                wado_path::relative(STDLIB_TEST_CORE_DIR, &path)
+                let core_dir = WadoPath::parse(STDLIB_TEST_CORE_DIR).expect("the core dir folds");
+                WadoPath::parse(&path)
+                    .expect("the host writes paths that fold")
+                    .relative_to(&core_dir)
+                    .map(WadoPath::into_string)
                     .filter(|rest| rest.starts_with("./"))
             }
             ModuleSource::Redirected { .. }
@@ -1568,7 +1574,10 @@ fn file_name(path: &str) -> &str {
 
 /// `file` in the directory `dir`, both relative paths the host wrote.
 fn join_dir(dir: &str, file: &str) -> String {
-    wado_path::join(dir, file).expect("the host writes paths that fold")
+    WadoPath::parse(dir)
+        .and_then(|dir| dir.join(file))
+        .expect("the host writes paths that fold")
+        .into_string()
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1802,7 +1811,10 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = wado_path::join(self.base, module_parent_dir(path)).unwrap();
+            let dir = WadoPath::parse(self.base)
+                .and_then(|base| base.join(module_parent_dir(path)))
+                .unwrap()
+                .into_string();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),

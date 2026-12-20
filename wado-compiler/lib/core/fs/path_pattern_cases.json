@@ -44,12 +44,22 @@
     { "pattern": "\\*\\*", "path": "a", "matches": false },
     { "pattern": "\\*\\*/x", "path": "a/x", "matches": false },
     { "pattern": "*\\**", "path": "a*b", "matches": true },
-    { "pattern": "*\\**", "path": "ab", "matches": false }
+    { "pattern": "*\\**", "path": "ab", "matches": false },
+    { "pattern": "src/**", "path": "src/../secret", "matches": false },
+    { "pattern": "src/**", "path": "lib/../src/a", "matches": true },
+    { "pattern": "**", "path": "a/..", "matches": true }
   ],
   "rooted_matches": [
     { "pattern": "**/*foo*", "path": "/home/u/foo_test.wado", "matches": true },
     { "pattern": "*foo*", "path": "/home/u/foo_test.wado", "matches": false },
-    { "pattern": "*/home/x", "path": "/home/x", "matches": false }
+    { "pattern": "*/home/x", "path": "/home/x", "matches": false },
+    { "pattern": "**", "path": "/../x", "matches": true }
+  ],
+  "outside_matches": [
+    { "pattern": "**", "path": "..", "matches": false },
+    { "pattern": "**/b", "path": "../b", "matches": false },
+    { "pattern": "*/b", "path": "../b", "matches": false },
+    { "pattern": "**/*_test.wado", "path": "../../pkg/a_test.wado", "matches": false }
   ],
   "malformed": [
     "",
@@ -70,6 +80,5 @@
     "a\\/b",
     "a\\.b",
     "\\a"
-  ],
-  "not_names": ["src/../secret", "a/../b", "..", "../b", "../../pkg/a_test.wado", "/../x", "./.."]
+  ]
 }

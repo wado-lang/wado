@@ -11,7 +11,7 @@ use crate::ast::{AstId, Item, Visibility};
 use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::reach::{PathSet, Reach, Reaches, bound_attribute, package_names};
+use crate::reach::{PathSet, Reach, Reaches, bound_attribute, package_path};
 use crate::resolve::Resolutions;
 use crate::semantics::Semantics;
 use crate::token::Span;
@@ -238,7 +238,7 @@ impl Reporter<'_> {
                 .iter()
                 .map(|(_, path)| *path)
                 .chain(self.left_out.iter().map(String::as_str))
-                .any(|path| pattern.matches(&package_names(path)));
+                .any(|path| pattern.matches(&package_path(path)));
             if !matches_one && !unmatched.iter().any(|seen| seen == written) {
                 unmatched.push(written.to_string());
             }

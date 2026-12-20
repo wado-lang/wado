@@ -18,7 +18,7 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_manifest::DevDependencies;
-use wado_path_pattern::PathPattern;
+use wado_path_pattern::{PathPattern, WadoPath};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 
@@ -653,8 +653,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         for run in &mut package_runs {
             for list in [&mut run.paths, &mut run.markdown] {
                 list.retain(|path| {
-                    discover::path_names(Path::new(path))
-                        .is_some_and(|names| patterns.iter().any(|pat| pat.matches(&names)))
+                    WadoPath::parse(path)
+                        .is_ok_and(|path| patterns.iter().any(|pat| pat.matches(&path)))
                 });
             }
         }

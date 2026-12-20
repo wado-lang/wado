@@ -30,7 +30,8 @@ use crate::manifest::{
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
-use wado_path_pattern::wado_path::{self, PathError};
+use wado_path_pattern::WadoPath;
+use wado_path_pattern::wado_path::PathError;
 
 #[derive(Debug, Clone)]
 pub enum ResolveError {
@@ -639,12 +640,14 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
         match base {
             Base::Local(dir) => {
-                let dep_path =
-                    wado_path::join(dir, path).map_err(|reason| ResolveError::InvalidPath {
+                let dep_path = WadoPath::parse(dir)
+                    .and_then(|dir| dir.join(path))
+                    .map_err(|reason| ResolveError::InvalidPath {
                         dep: key.to_string(),
                         path: path.to_string(),
                         reason,
-                    })?;
+                    })?
+                    .into_string();
                 let (directory, m) = self
                     .provider
                     .load_path_manifest(&dep_path)

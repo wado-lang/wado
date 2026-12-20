@@ -10,8 +10,7 @@ use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
-use wado_path_pattern::wado_path;
-use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
+use wado_path_pattern::{PathPattern, PathPatternError, WadoPath};
 
 use crate::args::CliExit;
 use crate::git;
@@ -75,14 +74,10 @@ impl<R: GlobRole> GlobSet<R> {
         })
     }
 
-    /// True when `path` matches any pattern.
-    pub fn matches(&self, path: &PathNames<'_>) -> bool {
-        self.patterns.iter().any(|p| p.matches(path))
-    }
-
-    /// True when `path`, as [`path_names`] reads it, matches any pattern.
+    /// True when `path`, a host path, matches any pattern. A path the fold
+    /// refuses matches none.
     pub fn matches_path(&self, path: &Path) -> bool {
-        path_names(path).is_some_and(|names| self.matches(&names))
+        WadoPath::of_host(path).is_ok_and(|path| self.patterns.iter().any(|p| p.matches(&path)))
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -469,20 +464,7 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
 /// `exclude` patterns are matched against. A name the fold refuses, a file
 /// `C:x` at the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
-    wado_path::of_host(p).unwrap_or_else(|_| p.display().to_string())
-}
-
-/// The names `path` holds, or `None` where one is not UTF-8, which no pattern
-/// matches. `path` holds no `..`: a walk reached it by names, or
-/// [`resolve_arg_path`] folded it.
-pub fn path_names(path: &Path) -> Option<PathNames<'_>> {
-    match PathNames::parse(path) {
-        Ok(names) => Some(names),
-        Err(PathNamesError::NotUtf8) => None,
-        Err(PathNamesError::ParentComponent) => {
-            unreachable!("{} is folded free of `..`", path.display())
-        }
-    }
+    WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
 }
 
 /// `arg`, a path the user named, in the one form every later step reads:
@@ -491,15 +473,19 @@ pub fn path_names(path: &Path) -> Option<PathNames<'_>> {
 /// symbolic link too. A path that climbs above the working directory is
 /// joined onto the working directory, since a later step reads no `..`.
 pub fn resolve_arg_path(arg: &str) -> Result<String, CliExit> {
-    let folded = wado_path::of_host(Path::new(arg))
+    let folded = WadoPath::of_host(Path::new(arg))
         .map_err(|reason| CliExit::error(format!("invalid path '{arg}': {reason}")))?;
-    if folded != ".." && !folded.starts_with("../") {
-        return Ok(folded);
+    let text = folded.as_str();
+    if text != ".." && !text.starts_with("../") {
+        return Ok(folded.into_string());
     }
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot resolve '{arg}': {e}")))?;
-    let cwd = wado_path::of_host(&cwd).expect("the working directory is absolute");
-    Ok(wado_path::join(&cwd, &folded).expect("a folded path joins onto a root"))
+    let cwd = WadoPath::of_host(&cwd).expect("the working directory is absolute");
+    Ok(cwd
+        .join(text)
+        .expect("a folded path joins onto a root")
+        .into_string())
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -718,6 +704,7 @@ mod tests {
     use super::*;
     use std::assert_matches;
     use std::collections::BTreeSet;
+    use wado_path_pattern::wado_path;
 
     use super::discover_wado_files as discover_with_listings;
     use super::fixture::{git_init, one, touch, write_manifest};

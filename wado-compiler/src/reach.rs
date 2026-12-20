@@ -7,10 +7,9 @@
 //!
 //! See `docs/spec-modules.md` § Path-Scoped Reach.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use wado_path_pattern::{PathNames, PathPattern, path_outside};
+use wado_path_pattern::{PathPattern, WadoPath, path_outside};
 
 use crate::ast::{AstId, AttrArg, InnerAttribute, Item, Module, PathScope, StrLit, Visibility};
 use crate::attribute::INTERNAL;
@@ -35,17 +34,16 @@ pub struct PathSet {
     written: String,
 }
 
-/// The names of `path`, a module's path in its package, which names it from
-/// the package's root and so holds no `..`.
-pub fn package_names(path: &str) -> PathNames<'_> {
-    PathNames::parse(Path::new(path))
-        .unwrap_or_else(|e| unreachable!("the package path {path:?} spells names: {e}"))
+/// `path`, a module's path in its package, which names it from the package's
+/// root.
+pub fn package_path(path: &str) -> WadoPath {
+    WadoPath::parse(path).unwrap_or_else(|e| unreachable!("the package path {path:?} folds: {e}"))
 }
 
 impl PathSet {
     fn matches(&self, path: &str) -> bool {
-        let names = package_names(path);
-        self.patterns.iter().any(|pattern| pattern.matches(&names))
+        let path = package_path(path);
+        self.patterns.iter().any(|pattern| pattern.matches(&path))
     }
 
     #[must_use]
@@ -571,12 +569,12 @@ mod tests {
     #[test]
     fn a_path_starts_from_its_file_s_directory() {
         let p = resolve_path("src/lower.wado", "./g4/**").unwrap();
-        assert!(p.matches(&package_names("src/g4/a.wado")));
-        assert!(!p.matches(&package_names("g4/a.wado")));
+        assert!(p.matches(&package_path("src/g4/a.wado")));
+        assert!(!p.matches(&package_path("g4/a.wado")));
         let up = resolve_path("src/emit/x.wado", "../ir.wado").unwrap();
-        assert!(up.matches(&package_names("src/ir.wado")));
+        assert!(up.matches(&package_path("src/ir.wado")));
         let tests = resolve_path("src/ir.wado", "../tests/**").unwrap();
-        assert!(tests.matches(&package_names("tests/a/b_test.wado")));
+        assert!(tests.matches(&package_path("tests/a/b_test.wado")));
     }
 
     /// `a.wado`, `src/b.wado` and `src/c.wado` of one package, and the sets

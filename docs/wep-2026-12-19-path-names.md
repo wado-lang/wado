@@ -43,4 +43,5 @@ handle rather than a silent `false`. Each source then decides:
 
 [WEP: Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
 later settled `..` by text everywhere, so a `..` that cancels a name is folded
-away before a match. `core:fs` merged `PathNames` into its `Path` there.
+away before a match. `core:fs` merged `PathNames` into its `Path` there, and
+the toolchain into its `WadoPath`.

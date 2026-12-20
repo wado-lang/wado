@@ -8,9 +8,9 @@ mod language;
 pub mod wado_path;
 
 pub use language::path_outside;
+pub use wado_path::WadoPath;
 
 use std::fmt;
-use std::path::{Component, Path};
 
 /// A parsed path pattern, matched against a path one component at a time.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -94,10 +94,12 @@ impl PathPattern {
         Ok(Self { components })
     }
 
-    /// Whether `path` matches the whole pattern.
+    /// Whether `path` matches the whole pattern. A path starting with `..`
+    /// lies outside what the pattern is relative to, and matches nothing.
     #[must_use]
-    pub fn matches(&self, path: &PathNames<'_>) -> bool {
-        match_components(&self.components, &path.names)
+    pub fn matches(&self, path: &WadoPath) -> bool {
+        path.names()
+            .is_some_and(|names| match_components(&self.components, &names))
     }
 
     /// The pattern matching exactly the path `names` spells, a `*` in a name
@@ -121,54 +123,6 @@ impl PathPattern {
             .collect();
         components.extend(self.components.iter().cloned());
         Self { components }
-    }
-}
-
-/// The names a path spells, which is what a pattern is matched against. A `.`
-/// component is dropped, and an absolute path's root is an empty first name,
-/// which only `**` matches. A path holding `..` spells no names: where a `..`
-/// leads depends on the filesystem, so whoever trusts the path resolves it
-/// there, and whoever does not refuses it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PathNames<'a> {
-    names: Vec<&'a str>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PathNamesError {
-    ParentComponent,
-    NotUtf8,
-}
-
-impl fmt::Display for PathNamesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PathNamesError::ParentComponent => {
-                write!(f, "a path matched against a pattern must not hold `..`")
-            }
-            PathNamesError::NotUtf8 => {
-                write!(f, "a path matched against a pattern must be UTF-8")
-            }
-        }
-    }
-}
-
-impl std::error::Error for PathNamesError {}
-
-impl<'a> PathNames<'a> {
-    pub fn parse(path: &'a Path) -> Result<Self, PathNamesError> {
-        let utf8 = |name: &'a std::ffi::OsStr| name.to_str().ok_or(PathNamesError::NotUtf8);
-        let mut names: Vec<&str> = Vec::new();
-        for component in path.components() {
-            match component {
-                Component::CurDir => {}
-                Component::RootDir => names.push(""),
-                Component::ParentDir => return Err(PathNamesError::ParentComponent),
-                Component::Prefix(prefix) => names.push(utf8(prefix.as_os_str())?),
-                Component::Normal(name) => names.push(utf8(name)?),
-            }
-        }
-        Ok(Self { names })
     }
 }
 
@@ -272,15 +226,15 @@ mod tests {
     fn matches(pattern: &str, path: &str) -> bool {
         PathPattern::parse(pattern)
             .expect("the pattern must parse")
-            .matches(&PathNames::parse(Path::new(path)).expect("the path must spell names"))
+            .matches(&WadoPath::parse(path).expect("the path must fold"))
     }
 
     #[derive(serde::Deserialize)]
     struct SharedCases {
         matches: Vec<MatchCase>,
         rooted_matches: Vec<MatchCase>,
+        outside_matches: Vec<MatchCase>,
         malformed: Vec<String>,
-        not_names: Vec<String>,
     }
 
     #[derive(serde::Deserialize)]
@@ -296,7 +250,12 @@ mod tests {
             "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
         ))
         .expect("the shared cases must parse");
-        for case in cases.matches.into_iter().chain(cases.rooted_matches) {
+        for case in cases
+            .matches
+            .into_iter()
+            .chain(cases.rooted_matches)
+            .chain(cases.outside_matches)
+        {
             assert_eq!(
                 matches(&case.pattern, &case.path),
                 case.matches,
@@ -309,13 +268,6 @@ mod tests {
             assert!(
                 PathPattern::parse(&pattern).is_err(),
                 "{pattern:?} is malformed"
-            );
-        }
-        for path in cases.not_names {
-            assert_eq!(
-                PathNames::parse(Path::new(&path)),
-                Err(PathNamesError::ParentComponent),
-                "{path:?} spells no names"
             );
         }
     }
@@ -432,7 +384,7 @@ mod tests {
 
     #[test]
     fn a_literal_pattern_names_one_path_whatever_it_holds() {
-        let names = |path: &'static str| PathNames::parse(Path::new(path)).unwrap();
+        let names = |path: &'static str| WadoPath::parse(path).unwrap();
         let starred = PathPattern::literal(&["a*", "b.wado"]);
         assert!(starred.matches(&names("a*/b.wado")));
         assert!(!starred.matches(&names("ax/b.wado")));

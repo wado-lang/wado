@@ -18,7 +18,7 @@ use wado_host::kiln::driver::{
     GeneratorProvider, PipelineOutcome, ProviderError, ResolvedGenerator, run_pipeline,
 };
 use wado_host::kiln::metadata as kiln_metadata;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 use crate::common::runtime;
 
@@ -59,7 +59,11 @@ struct StubHost {
 impl StubHost {
     /// A host keyed by each path folded, as the pipeline asks for it.
     fn new(sources: &[(&str, &[u8])], responses: Vec<(&str, GeneratorResponse)>) -> Self {
-        let folded = |path: &str| wado_path::fold(path).expect("a test path folds");
+        let folded = |path: &str| {
+            WadoPath::parse(path)
+                .expect("a test path folds")
+                .into_string()
+        };
         Self {
             sources: sources
                 .iter()
