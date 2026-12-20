@@ -1,0 +1,25 @@
+// A `&self` method reads its receiver, so a `&mut` reached through a `&` may
+// receive it: only a `&mut self` method writes through the `&`.
+
+struct Cell { n: i32 }
+
+impl Cell {
+    fn positive(&self) -> bool { return self.n > 0; }
+}
+
+test "a `&self` method takes a `&mut` read through a `&`" {
+    let mut c = Cell { n: 1 };
+    let held: Option<&mut Cell> = Some(&mut c);
+    let positive = match &held {
+        Some(r) && r.positive() => true,
+        _ => false,
+    };
+    assert positive;
+}
+
+test "a `&self` method takes a `&mut` a `&` holds" {
+    let mut c = Cell { n: 2 };
+    let m = &mut c;
+    let r = &m;
+    assert r.positive();
+}

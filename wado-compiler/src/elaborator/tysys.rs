@@ -24,9 +24,9 @@ use super::sem::decls::ModuleDecls;
 use super::trait_env::{NamespaceImports, TraitEnv};
 use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
-use crate::ast::{AstId, GenericParam};
+use crate::ast::{AstId, GenericParam, SelfKind};
 use crate::defs::DefId;
-use crate::elaborator::sig::{self, DeclSig};
+use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
@@ -231,6 +231,14 @@ impl TypeSystem {
 
     /// The declaration `callee` is called by.
     fn callee_decl(&self, callee: DefId) -> Option<&DeclSig> {
+        match self.callee_method_sig(callee) {
+            Some(sig) => Some(&sig.decl),
+            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
+        }
+    }
+
+    /// The method declaration `callee` is called by: an impl's, or a trait's.
+    fn callee_method_sig(&self, callee: DefId) -> Option<&MethodSig> {
         let trait_method = || {
             let table = self.type_table.borrow();
             let defs = table.defs();
@@ -242,10 +250,13 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => Some(&sig.decl),
-            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
-        }
+        self.signatures.method_sig(callee).or_else(trait_method)
+    }
+
+    /// Whether `callee` is a method declared to take `&mut self`.
+    pub(crate) fn takes_mut_receiver(&self, callee: DefId) -> bool {
+        self.callee_method_sig(callee)
+            .is_some_and(|sig| sig.self_kind == SelfKind::MutRef)
     }
 
     /// Whether a borrow passed at parameter `operand` of a call of `callee`

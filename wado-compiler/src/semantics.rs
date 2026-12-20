@@ -38,6 +38,7 @@ use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
+use crate::name::RefKind;
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
@@ -798,6 +799,21 @@ impl Semantics {
             .expect("the move check runs on annotated semantics")
             .tysys;
         callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
+    }
+
+    /// Whether a call of `func` takes its receiver `&mut`: the declaration
+    /// its signature instantiates says so, or, with none, the receiver's own
+    /// type, which reify gave the parameter's.
+    pub(crate) fn takes_mut_receiver(&self, func: &FunctionRef, receiver: TypeId) -> bool {
+        let tysys = &self
+            .state
+            .as_ref()
+            .expect("the write check runs on annotated semantics")
+            .tysys;
+        match self.declared_callee(func) {
+            Some(def) => tysys.takes_mut_receiver(def),
+            None => self.types.represented_ref_kind(receiver) == Some(RefKind::Mut),
+        }
     }
 
     /// Every function reify made of the module `source`, `module` in

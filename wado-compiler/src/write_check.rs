@@ -284,13 +284,22 @@ impl Checker<'_, '_> {
     /// `base`, where `base` may be a reference: through a `&` it is refused,
     /// and through a `&mut` it reaches the referent. A reference an index
     /// accessor hands out is to a part of its container, which the walk goes
-    /// on to: which accessor reify chose refuses nothing. Reached through, an
-    /// accessor is never the place the write replaces whole.
+    /// on to. How a write into a part of the element reaches the container is
+    /// the subscript's, which the elaborator settled, so which accessor reify
+    /// chose refuses nothing; only the element replaced whole through a `&`
+    /// is refused. Reached through, an accessor is never the place the write
+    /// replaces whole.
     fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
+        let kind = self.sem.types.represented_ref_kind(base.type_id);
         if is_accessor_call(base, self.sem.types.compiler_items()) {
-            return Ok(reach.into_part());
+            return match (kind, reach) {
+                (Some(RefKind::ImmutableReference), Reach::Whole) => {
+                    Err(Refusal::ThroughSharedReference)
+                }
+                _ => Ok(reach.into_part()),
+            };
         }
-        match self.sem.types.represented_ref_kind(base.type_id) {
+        match kind {
             Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
             Some(RefKind::Mut) => Ok(Reach::Referent),
             None => Ok(reach),
@@ -465,7 +474,9 @@ impl TirRefVisitor for Checker<'_, '_> {
                 self.judge_lend(site, expr, expr.span);
             }
             TirExprKind::Call { .. } => {
-                if let Some((receiver, func, _)) = expr.kind.as_method_call() {
+                if let Some((receiver, func, _)) = expr.kind.as_method_call()
+                    && self.sem.takes_mut_receiver(func, receiver.type_id)
+                {
                     let method = func
                         .method_info
                         .as_ref()
