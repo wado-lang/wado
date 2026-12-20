@@ -329,7 +329,7 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
         ast::Expr::Unary(unary)
             if matches!(
                 unary.op,
-                UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Unchecked
+                UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched
             ) =>
         {
             expected_type_use(&unary.expr, tysys)
@@ -395,7 +395,7 @@ impl TypeSystem {
         let item = match op {
             UnaryOp::Neg => CompilerItem::Neg,
             UnaryOp::BitNot => CompilerItem::BitNot,
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 return false;
             }
         };
@@ -1069,7 +1069,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         })?;
                     Some(pointee[0])
                 }),
-            UnaryOp::Unchecked => expected_type,
+            UnaryOp::Vouched => expected_type,
             _ if unary_passes_expected_type(unary) => expected_type,
             // Either keeps the variable a pending call is still to answer,
             // dispatched again once it is.
@@ -1192,7 +1192,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (method_name, item, op_symbol) = match op {
             UnaryOp::Neg => ("neg", CompilerItem::Neg, "-"),
             UnaryOp::BitNot => ("bitnot", CompilerItem::BitNot, "~"),
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 panic!("only `-` and `~` dispatch through a trait")
             }
         };

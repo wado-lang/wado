@@ -60,7 +60,7 @@ use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
     namespace_imports_of, written_arg_nodes,
 };
-use crate::elaborator::unchecked::{BodyFault, misplaced_unchecked};
+use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -1977,7 +1977,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data.publish(&sem.decls.local, &sem.decls.fn_local_defs);
         }
 
-        // `unchecked` reads the callees the body walks settled, so it waits
+        // `vouched` reads the callees the body walks settled, so it waits
         // for every module's walk. Only a clean walk settled them all.
         // `#[wire(tag)]` reads its cases' payloads and their `Serialize` impls,
         // so it waits for the same; reify reads neither, so it faults nothing.
@@ -1987,7 +1987,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
                 let _ = logger.error_in(module_source, diagnostic);
             }
-            let mut faults = misplaced_unchecked(
+            let mut faults = misplaced_vouched(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,

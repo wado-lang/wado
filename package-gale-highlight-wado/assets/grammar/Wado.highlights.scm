@@ -44,9 +44,9 @@
 "self" @constant.builtin
 
 ; `matches` lexes as a keyword but is a binary pattern-test operator, and
-; `unchecked` a prefix one.
+; `vouched` a prefix one.
 "matches" @operator
-"unchecked" @operator
+"vouched" @operator
 
 ; Identifiers the grammar can classify on its own, most specific first. An
 ; override matches anywhere under its rule and the first one declared wins, so

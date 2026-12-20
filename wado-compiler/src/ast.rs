@@ -3657,7 +3657,7 @@ impl Expr {
             Expr::MethodCall(e) => e.span,
             Expr::StaticMethodCall(e) => e.span,
             Expr::FieldAccess(e) => e.span,
-            Expr::Index(e) => e.unchecked.unwrap_or(e.span),
+            Expr::Index(e) => e.vouched.unwrap_or(e.span),
             Expr::Block(e) => e.span,
             Expr::If(e) => e.span,
             Expr::Match(e) => e.span,
@@ -4204,10 +4204,10 @@ pub enum UnaryOp {
     Ref,
     MutRef,
     Deref,
-    /// `unchecked call`: the caller vouches for the callee's contract, so only
+    /// `vouched call`: the caller vouches for the callee's contract, so only
     /// a build under `-f contract-checks` checks it. A marked subscript is
-    /// [`IndexExpr::unchecked`] instead.
-    Unchecked,
+    /// [`IndexExpr::vouched`] instead.
+    Vouched,
 }
 
 #[derive(Debug, Clone)]
@@ -4281,10 +4281,10 @@ pub struct IndexExpr {
     pub expr: Expr,
     pub index: Expr,
     pub span: Span,
-    /// The span of `unchecked c[i]` where the subscript is marked. The mark
+    /// The span of `vouched c[i]` where the subscript is marked. The mark
     /// sits on the subscript rather than around it, so the marked subscript is
     /// still the place `c[i]` to every rule that reads one.
-    pub unchecked: Option<Span>,
+    pub vouched: Option<Span>,
 }
 
 /// An `if`, in expression and in statement position alike.

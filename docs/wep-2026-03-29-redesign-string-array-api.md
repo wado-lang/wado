@@ -48,7 +48,7 @@ clamp a caller's bug to 0.
 
 ### Preconditions
 
-A method states what it requires as a `contract`, and a call marked `unchecked`
+A method states what it requires as a `contract`, and a call marked `vouched`
 skips the check. No public method name carries `_unchecked`.
 [Contract Checks](./wep-2026-10-06-contract-checks.md) holds the mechanism.
 

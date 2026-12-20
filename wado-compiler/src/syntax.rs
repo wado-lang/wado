@@ -182,6 +182,7 @@ keyword_registry! {
     "null" => Null : Constant,
     "matches" => Matches : Operator,
     "unchecked" => Unchecked : Operator,
+    "vouched" => Vouched : Operator,
 }
 
 operator_registry! {

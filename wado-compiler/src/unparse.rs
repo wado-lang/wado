@@ -2501,8 +2501,8 @@ impl<'a> Unparser<'a> {
     }
 
     fn unparse_index(&mut self, i: &IndexExpr) {
-        if i.unchecked.is_some() {
-            self.output.push_str(unary_op_str(UnaryOp::Unchecked));
+        if i.vouched.is_some() {
+            self.output.push_str(unary_op_str(UnaryOp::Vouched));
         }
         self.unparse_postfix_base(&i.expr);
         self.output.push('[');
@@ -3545,7 +3545,7 @@ fn unary_op_str(op: UnaryOp) -> &'static str {
         UnaryOp::Ref => "&",
         UnaryOp::MutRef => "&mut ",
         UnaryOp::Deref => "*",
-        UnaryOp::Unchecked => "unchecked ",
+        UnaryOp::Vouched => "vouched ",
     }
 }
 
@@ -3688,7 +3688,7 @@ fn prints_first(expr: &Expr, opens: &impl Fn(&Expr) -> bool) -> bool {
         Expr::MethodCall(m) => prints_first_bare(&m.receiver, OperandSlot::Postfix, opens),
         Expr::FieldAccess(f) => prints_first_bare(&f.expr, OperandSlot::Postfix, opens),
         Expr::Index(i) => {
-            i.unchecked.is_none() && prints_first_bare(&i.expr, OperandSlot::Postfix, opens)
+            i.vouched.is_none() && prints_first_bare(&i.expr, OperandSlot::Postfix, opens)
         }
         Expr::TryOp(t) => prints_first_bare(&t.expr, OperandSlot::Postfix, opens),
         Expr::Cast(c) => prints_first_bare(&c.expr, OperandSlot::Cast, opens),
@@ -3781,8 +3781,8 @@ enum OperandSlot {
 /// `(p as Point).x` lost its parens and re-parsed the field access into the
 /// cast's type, and `(a < b < c).to_string()` read the call off `c`.
 fn binds_tighter_than(expr: &Expr, slot: OperandSlot) -> bool {
-    // A marked subscript opens with the prefix `unchecked`.
-    let marked = matches!(expr, Expr::Index(i) if i.unchecked.is_some());
+    // A marked subscript opens with the prefix `vouched`.
+    let marked = matches!(expr, Expr::Index(i) if i.vouched.is_some());
     let postfix = !marked
         && matches!(
             expr,

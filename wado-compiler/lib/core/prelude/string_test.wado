@@ -907,8 +907,8 @@ test "String::from_utf8 from a view and from a String" {
     assert String::from_utf8(original) == original;
 }
 
-test "unchecked String::from_utf8" {
-    assert unchecked String::from_utf8([0xC3, 0xB1] as ByteList) == "ñ";
+test "vouched String::from_utf8" {
+    assert vouched String::from_utf8([0xC3, 0xB1] as ByteList) == "ñ";
 }
 
 #[expect_trap]
@@ -1315,7 +1315,7 @@ test "char_at_byte ASCII" {
 test "char_at_byte multibyte" {
     let s = "日本";
     assert s.char_at_byte(0) == '日';
-    assert unchecked s.char_at_byte(3) == '本';
+    assert vouched s.char_at_byte(3) == '本';
 }
 
 fn first_char<S: AsStrSlice>(s: S) -> char {
@@ -1339,7 +1339,7 @@ test "char_at_byte at the length" {
 test "byte_at reads a byte" {
     let s = "héllo";
     assert s.byte_at(0) == b'h';
-    assert unchecked s.byte_at(2) == 0xA9;
+    assert vouched s.byte_at(2) == 0xA9;
 }
 
 #[expect_trap]
@@ -1350,7 +1350,7 @@ test "byte_at at the length" {
 test "push_ascii appends a byte" {
     let mut s = "a";
     s.push_ascii(b'b');
-    unchecked s.push_ascii(b'c');
+    vouched s.push_ascii(b'c');
     assert s == "abc";
 }
 
@@ -1374,10 +1374,10 @@ test "push_bytes empty" {
     assert s == "abc";
 }
 
-test "unchecked push_bytes multibyte" {
+test "vouched push_bytes multibyte" {
     let mut s = "x";
     let bytes: ByteList = [0xE6, 0x97, 0xA5];  // "日"
-    unchecked s.push_bytes(&bytes);
+    vouched s.push_bytes(&bytes);
     assert s == "x日";
 }
 
@@ -1388,40 +1388,40 @@ test "push_bytes with half a character" {
     s.push_bytes(&bytes);
 }
 
-test "unchecked slice" {
+test "vouched slice" {
     let src = "日本語";
-    assert unchecked src.slice(3, 6) == "本";
-    assert unchecked src.as_str_slice().slice(0, 3) == "日";
-    assert unchecked "hello".slice(2, 2) == "";
+    assert vouched src.slice(3, 6) == "本";
+    assert vouched src.as_str_slice().slice(0, 3) == "日";
+    assert vouched "hello".slice(2, 2) == "";
 }
 
-test "unchecked substr_bytes" {
+test "vouched substr_bytes" {
     let s = "hello";
-    assert unchecked s.substr_bytes(1, 4) == "ell";
-    assert unchecked s.as_str_slice().substr_bytes(0, 2) == "he";
+    assert vouched s.substr_bytes(1, 4) == "ell";
+    assert vouched s.as_str_slice().substr_bytes(0, 2) == "he";
 }
 
-test "unchecked truncate" {
+test "vouched truncate" {
     let mut s = "hello";
-    unchecked s.truncate(3);
+    vouched s.truncate(3);
     assert s == "hel";
 }
 
-test "unchecked insert" {
+test "vouched insert" {
     let mut s = "ac";
-    unchecked s.insert(1, 'b');
+    vouched s.insert(1, 'b');
     assert s == "abc";
 }
 
-test "unchecked insert_str" {
+test "vouched insert_str" {
     let mut s = "<>";
-    unchecked s.insert_str(1, "x");
+    vouched s.insert_str(1, "x");
     assert s == "<x>";
 }
 
-test "unchecked remove" {
+test "vouched remove" {
     let mut s = "abc";
-    let c = unchecked s.remove(1);
+    let c = vouched s.remove(1);
     assert c == 'b';
     assert s == "ac";
 }

@@ -311,7 +311,7 @@ pub trait Sequence with () {
     fn at(&self, index: i32) -> Self::Elem
         contract 0 <= index < self.len();
 
-    #[unavailable("write `unchecked xs.at(i)`")]
+    #[unavailable("write `vouched xs.at(i)`")]
     fn get_unchecked(&self);
 
     fn is_empty(&self) -> bool {
@@ -322,7 +322,7 @@ pub trait Sequence with () {
         if index < 0 || index >= self.len() {
             return null;
         }
-        return Option::Some(unchecked self.at(index));
+        return Option::Some(vouched self.at(index));
     }
 
     fn first(&self) -> Option<Self::Elem> {
@@ -335,7 +335,7 @@ pub trait Sequence with () {
 
     fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _ {
         for let mut i = 0; i < self.len(); i += 1 {
-            if pred(unchecked self.at(i)) {
+            if pred(vouched self.at(i)) {
                 return Option::Some(i);
             }
         }
@@ -367,7 +367,7 @@ pub trait AsSlice: Sequence with () {
     fn windows(&self, size: i32) -> SliceWindows<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().windows(size);
+        return vouched self.as_slice().windows(size);
     }
 
     /// Non-overlapping chunks of up to `size` elements; the last may be
@@ -375,7 +375,7 @@ pub trait AsSlice: Sequence with () {
     fn chunks(&self, size: i32) -> SliceChunks<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().chunks(size);
+        return vouched self.as_slice().chunks(size);
     }
 }
 ```
@@ -1175,7 +1175,7 @@ index must satisfy differs by container, so each impl states its own. A
 single-index read of a `List` requires `index < self.len()`, since a negative
 index traps in the array access anyway, and one of a `Slice` requires
 `0 <= index < self.len()`, since the view's start would otherwise move. `c[i]`
-checks the clause before reading, and `unchecked c[i]` on one of them vouches
+checks the clause before reading, and `vouched c[i]` on one of them vouches
 for it. The read then runs with no check outside a `-f contract-checks` build.
 `Array` states none, since the Wasm array access traps on its own; a map states
 none, and a missing key panics; a range index clamps rather than fails.
@@ -1183,9 +1183,9 @@ none, and a missing key panics; a range index clamps rather than fails.
 map's inserts the key. `IndexSwap` on a `List` requires both indices in range.
 
 A transposition that exchanges through `IndexSwap` reads neither subscript on
-its right side, so `unchecked` there vouches for the `index_swap` call. The
+its right side, so `vouched` there vouches for the `index_swap` call. The
 call's contract covers both reads, so marking both
-(`[c[i], c[j]] = [unchecked c[j], unchecked c[i]]`) runs it unchecked; marking
+(`[c[i], c[j]] = [vouched c[j], vouched c[i]]`) runs it unchecked; marking
 one leaves it checked. Either way, the callee must state a contract.
 
 `Ref` and `RefMut` are sealed marker traits the compiler provides for every

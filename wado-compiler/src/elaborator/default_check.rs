@@ -12,7 +12,7 @@ use crate::ast::Module;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::typecheck::{Dereference, TypeCheckResult, check_assignable};
 use crate::elaborator::types::TypeError;
-use crate::elaborator::unchecked::BodyFault;
+use crate::elaborator::vouched::BodyFault;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::type_table::TypeTable;

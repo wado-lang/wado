@@ -1,0 +1,16 @@
+// `unchecked` was the marker's earlier spelling. It stays reserved, and a call
+// marked with it says what to write instead.
+fn half(n: i32) -> i32
+    contract n % 2 == 0
+{
+    return n / 2;
+}
+
+export fn run() {
+    let _ = unchecked half(4);
+}
+
+__DATA__
+{
+  "compile_error": ":10:13: parse error: `unchecked` is `vouched` now: write `vouched`, which says that the caller keeps the contract"
+}

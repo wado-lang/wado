@@ -295,7 +295,7 @@ impl Dfa {
             h = (h ^ *k as i64) * 1099511628211;
         }
         let next = self.bounds.len() - 1;
-        let row = unchecked self.index.find_or_insert(HashIndex::spread(h as u64), |row| self.key_is(row, &key), next);
+        let row = vouched self.index.find_or_insert(HashIndex::spread(h as u64), |row| self.key_is(row, &key), next);
         let state = row << 2 | flags;
         if row != next {
             return state;
@@ -474,11 +474,11 @@ impl Dfa {
                 // on it and does not hand back at once.
                 if self.exit >= 0 {
                     let exit = self.exit as u8;
-                    while pos < unmarked && unchecked text.byte_at(pos) != exit {
+                    while pos < unmarked && vouched text.byte_at(pos) != exit {
                         pos += 1;
                     }
                 } else {
-                    while pos < unmarked && unchecked self.idles_on[unchecked text.byte_at(pos) as i32] != 0 {
+                    while pos < unmarked && vouched self.idles_on[vouched text.byte_at(pos) as i32] != 0 {
                         pos += 1;
                     }
                 }
@@ -490,8 +490,8 @@ impl Dfa {
             let mut symbol = 0;
             if self.looks == 0 {
                 while pos < len {
-                    symbol = unchecked text.byte_at(pos) as i32;
-                    next = unchecked self.transitions[(state >> 2 << 8) + symbol];
+                    symbol = vouched text.byte_at(pos) as i32;
+                    next = vouched self.transitions[(state >> 2 << 8) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
                     }
@@ -503,8 +503,8 @@ impl Dfa {
                 }
             } else {
                 while pos < len {
-                    symbol = (unchecked oracle.bits[pos + 1] as i32 << 8) + unchecked text.byte_at(pos) as i32;
-                    next = unchecked self.transitions[(state >> 2 << shift) + symbol];
+                    symbol = (vouched oracle.bits[pos + 1] as i32 << 8) + vouched text.byte_at(pos) as i32;
+                    next = vouched self.transitions[(state >> 2 << shift) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
                     }
@@ -565,8 +565,8 @@ impl Dfa {
             let mut symbol = 0;
             if self.looks == 0 {
                 while pos > floor {
-                    symbol = unchecked text.byte_at(pos - 1) as i32;
-                    let next = unchecked self.transitions[(state >> 2 << 8) + symbol];
+                    symbol = vouched text.byte_at(pos - 1) as i32;
+                    let next = vouched self.transitions[(state >> 2 << 8) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
                     }
@@ -575,8 +575,8 @@ impl Dfa {
                 }
             } else {
                 while pos > floor {
-                    symbol = (unchecked oracle.bits[pos - 1] as i32 << 8) + unchecked text.byte_at(pos - 1) as i32;
-                    let next = unchecked self.transitions[(state >> 2 << shift) + symbol];
+                    symbol = (vouched oracle.bits[pos - 1] as i32 << 8) + vouched text.byte_at(pos - 1) as i32;
+                    let next = vouched self.transitions[(state >> 2 << shift) + symbol];
                     if next & (ACCEPT | DEAD) != 0 {
                         break;
                     }
@@ -623,11 +623,11 @@ impl Dfa {
             if state == self.idle {
                 if self.exit >= 0 {
                     let exit = self.exit as u8;
-                    while pos != limit && unchecked text.byte_at(pos - behind) != exit {
+                    while pos != limit && vouched text.byte_at(pos - behind) != exit {
                         pos += step;
                     }
                 } else {
-                    while pos != limit && unchecked self.idles_on[unchecked text.byte_at(pos - behind) as i32] != 0 {
+                    while pos != limit && vouched self.idles_on[vouched text.byte_at(pos - behind) as i32] != 0 {
                         pos += step;
                     }
                 }
@@ -638,10 +638,10 @@ impl Dfa {
             if state & ACCEPT != 0 {
                 oracle.set(text, index, pos);
             }
-            let byte = unchecked text.byte_at(pos - behind) as i32;
+            let byte = vouched text.byte_at(pos - behind) as i32;
             pos += step;
-            let symbol = ((unchecked lookarounds[pos] as i32 & settled) << 8) + byte;
-            let next = unchecked self.transitions[(state >> 2 << shift) + symbol];
+            let symbol = ((vouched lookarounds[pos] as i32 & settled) << 8) + byte;
+            let next = vouched self.transitions[(state >> 2 << shift) + symbol];
             state = if next == UNKNOWN { self.step(state >> 2, symbol) } else { next };
             if self.gave_up {
                 return;
