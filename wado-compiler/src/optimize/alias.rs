@@ -27,6 +27,8 @@ use crate::parallel::{Executor, lock};
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
+use super::arena_query::{copy_edge, holds_reference, storage_root};
+
 /// Per-function alias annotations, computed once by [`build_alias_info`]:
 /// `aliased` are locals reachable through another handle, and `alias_groups`
 /// the union-find over reference-typed `let dst = src` copies. Bounds
@@ -552,8 +554,6 @@ impl TypeWalk {
         result
     }
 }
-
-use super::arena_query::{copy_edge, holds_reference, storage_root};
 
 /// The per-call verdicts the value-graph builder reads, from one walk. `pure`
 /// implies `receiver_immutable`.
