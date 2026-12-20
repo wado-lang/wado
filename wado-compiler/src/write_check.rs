@@ -22,9 +22,9 @@ use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::tir::{
     CallArg, CaptureSource, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
-    TirStmt, TirStmtKind, TirUnaryOp,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, borrowed, is_index_accessor, step};
+use crate::tir_place::{Step, borrowed, is_index_accessor, past_reinterprets, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 
@@ -236,20 +236,41 @@ impl Checker<'_, '_> {
     }
 
     /// Judge the lend `lend` as `site`, reported at `span`: the place a
-    /// `&mut` borrows, or the element an accessor lends. Anything else lends
-    /// a reference it was handed, which its own lend judged.
+    /// `&mut` borrows, or the element an accessor lends. Any other `&mut` is
+    /// one handed on, which reaches no further than the place it was read
+    /// from lets it. A cast reinterpreting a reference reaches what it does.
     fn judge_lend(&mut self, site: Site, lend: &TirExpr, span: Span) {
+        let reference = past_reinterprets(lend);
         if !self.judged.insert(from_ref(lend)) {
             return;
         }
+        self.judged.insert(from_ref(reference));
         if let TirExprKind::Unary {
             op: TirUnaryOp::MutRef,
             expr: place,
-        } = &lend.kind
+        } = &reference.kind
         {
-            self.judge(site, place, Reach::Part, span);
-        } else if self.lends_element(lend) {
-            self.judge(site, lend, Reach::Part, span);
+            self.judge(site, place, self.lent_reach(place.type_id), span);
+        } else if self.lends_element(reference) {
+            let element = self
+                .sem
+                .types
+                .ref_pointee(reference.type_id)
+                .expect("an accessor lends a reference");
+            self.judge(site, reference, self.lent_reach(element), span);
+        } else if self.sem.types.represented_ref_kind(reference.type_id) == Some(RefKind::Mut) {
+            self.judge(site, reference, Reach::Referent, span);
+        }
+    }
+
+    /// What a lend of a place of type `lent` writes: a place holding a
+    /// reference or a cell is written in what it names, which no binding's
+    /// `mut` governs.
+    fn lent_reach(&self, lent: TypeId) -> Reach {
+        if self.sem.types.names_elsewhere(lent) {
+            Reach::Referent
+        } else {
+            Reach::Part
         }
     }
 
@@ -263,18 +284,14 @@ impl Checker<'_, '_> {
     /// `base`, where `base` may be a reference: through a `&` it is refused,
     /// and through a `&mut` it reaches the referent. A reference an index
     /// accessor hands out is to a part of its container, which the walk goes
-    /// on to. A write landing past a `&mut` the element holds only reads the
-    /// element, so the accessor reify chose for the read refuses nothing.
-    /// Reached through, an accessor is never the place the write replaces
-    /// whole.
+    /// on to: which accessor reify chose refuses nothing. Reached through, an
+    /// accessor is never the place the write replaces whole.
     fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
-        let accessor = is_accessor_call(base, self.sem.types.compiler_items());
+        if is_accessor_call(base, self.sem.types.compiler_items()) {
+            return Ok(reach.into_part());
+        }
         match self.sem.types.represented_ref_kind(base.type_id) {
-            Some(RefKind::ImmutableReference) if accessor && matches!(reach, Reach::Referent) => {
-                Ok(reach)
-            }
             Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
-            Some(RefKind::Mut) if accessor => Ok(reach.into_part()),
             Some(RefKind::Mut) => Ok(Reach::Referent),
             None => Ok(reach),
         }
