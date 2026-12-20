@@ -374,7 +374,7 @@ impl ModuleSourceInterner {
     /// The file at `path` as the host places it: one name for every path that
     /// reaches it.
     fn host_file(&mut self, path: &str, host: &impl PackageHost) -> String {
-        join_dir(&self.dir_of(path, host).path, file_name(path))
+        join_dir(&self.dir_of(path, host).path, file_name(path)).into_string()
     }
 
     /// `source` named by where the host says its file lies, the host asked
@@ -427,10 +427,10 @@ impl ModuleSourceInterner {
                 let Some(package) = &dir.package else {
                     // The modules in no package share the scope a package
                     // would give them, rooted where their names are.
-                    return folded(&join_dir(&dir.path, file_name(&file)))
+                    return join_dir(&dir.path, file_name(&file))
                         .subpath_of(&folded(&self.build_root));
                 };
-                let path = folded(&join_dir(&package.dir, file_name(&file)));
+                let path = join_dir(&package.dir, file_name(&file));
                 if source.package_id() != PackageId::Core {
                     return Some(
                         Subpath::try_from(path).expect("a package's directory lies in it"),
@@ -470,9 +470,9 @@ impl ModuleSourceInterner {
                         ..
                     }),
                 ..
-            }) => packaged_module_name(coordinate, &join_dir(dir, file)),
+            }) => packaged_module_name(coordinate, join_dir(dir, file).as_str()),
             Some(ModuleDir { path: dir, .. }) => {
-                relative_from(&self.build_root, &join_dir(dir, file))
+                relative_from(&self.build_root, join_dir(dir, file).as_str())
             }
             None => relative_from(&self.build_root, path),
         };
@@ -1555,7 +1555,7 @@ fn shared_dir_len(path: &str, root: &str) -> usize {
 /// The package root, from a directory `path` that lies at `dir` inside it.
 fn climb(path: &str, dir: &str) -> String {
     let ups = dir.split('/').filter(|segment| !segment.is_empty()).count();
-    join_dir(path, &"../".repeat(ups))
+    join_dir(path, &"../".repeat(ups)).into_string()
 }
 
 /// Where the package of a stdlib test, the compiler crate's, holds the tree
@@ -1568,11 +1568,10 @@ fn file_name(path: &str) -> &str {
 }
 
 /// `file` in the directory `dir`, both relative paths the host wrote.
-fn join_dir(dir: &str, file: &str) -> String {
+fn join_dir(dir: &str, file: &str) -> WadoPath {
     WadoPath::parse(dir)
         .and_then(|dir| dir.join(file))
         .expect("the host writes paths that fold")
-        .into_string()
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1806,10 +1805,7 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = WadoPath::parse(self.base)
-                .and_then(|base| base.join(module_parent_dir(path)))
-                .unwrap()
-                .into_string();
+            let dir = join_dir(self.base, module_parent_dir(path)).into_string();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),
