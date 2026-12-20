@@ -448,7 +448,7 @@ fn resolve_paths(
         } else {
             // `--exclude` applies to explicit args too: the flag is documented
             // as "drop files whose path matches".
-            if excludes.matches(&discover::filter_subpath(p)?) {
+            if !excludes.is_empty() && excludes.matches(&discover::filter_subpath(p)?) {
                 continue;
             }
             if p.extension().is_some_and(|ext| ext == "md") {
