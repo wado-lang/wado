@@ -8724,10 +8724,7 @@ impl<'a> Reify<'a> {
         // elaborator says nothing more of it; any other lookup that failed
         // reported, which kept its body from reify.
         assert!(
-            self.tysys
-                .type_table
-                .borrow()
-                .mentions_error(receiver_type),
+            self.tysys.type_table.borrow().mentions_error(receiver_type),
             "reify_method_call: dispatch annotation missing for `{}` — \
              annotate should have recorded or short-circuited via desugar",
             method_call.method

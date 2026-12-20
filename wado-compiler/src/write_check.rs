@@ -226,9 +226,7 @@ impl Checker<'_, '_> {
             {
                 // What an accessor returns is a temporary: the reference
                 // replaced whole, or the element handed out by value.
-                if matches!(reach, Reach::Whole)
-                    || self.sem.types.ref_kind(at.type_id).is_none()
-                {
+                if matches!(reach, Reach::Whole) || self.sem.types.ref_kind(at.type_id).is_none() {
                     break;
                 }
                 reach = reach.into_part();
