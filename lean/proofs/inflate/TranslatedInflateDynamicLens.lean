@@ -8,7 +8,7 @@ length loop reads the literal/length and distance code lengths as the spec's
 `readLengths` does, for any decoder of the code length code `decode` follows.
 -/
 
-open Wado Translated Zlib TranslatedInflateBits TranslatedInflateTableRun TranslatedInflateSymbol
+open Wado Translated Zlib TranslatedStep TranslatedInflateBits TranslatedInflateTableRun TranslatedInflateSymbol
 
 namespace TranslatedInflateDynamic
 
@@ -29,11 +29,8 @@ theorem get_i32_yields (r : Array Int32) (n : Nat) (hr : r.size = n) (hn : n < 2
     Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
   exact Yields.pure _ _ _
 
-/-- Section 3.2.7's order, as `INFLATE_ORDER` holds it. -/
-def orderArr : Array Int32 := #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
-
 theorem order_list_yields (F : Nat) (H : Mem → Prop) :
-    Yields F «core:zlib/INFLATE_ORDER» ({ repr := orderArr, used := Int32.ofNat 19 } : L32) H := fun _ _ => rfl
+    Yields F «core:zlib/CODE_LENGTH_ORDER» ({ repr := orderArr, used := Int32.ofNat 19 } : L32) H := fun _ _ => rfl
 
 theorem order_eq : ∀ i, i < 19 → orderArr[i]! = Int32.ofNat codeLengthOrder[i]! := by decide
 

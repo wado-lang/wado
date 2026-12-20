@@ -222,6 +222,9 @@ theorem ints_has_push (l : Ints) (vs : List Int32) (v : Int32) (h : IntsHas l vs
       simp only [Nat.zero_le, Nat.zero_add, Nat.sub_zero, hk, show k < repr.size by omega, and_self, ↓reduceIte]
       exact hd k hk
 
+theorem toUInt8_beq (a b : Nat) (ha : a < 256) (hb : b < 256) : (a.toUInt8 == b.toUInt8) = decide (a = b) := by
+  rw [u8_beq, toNat_toUInt8 ha, toNat_toUInt8 hb]
+
 /-- The loop that drops trailing zero lengths, down to `lo` of them. -/
 theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (S lo : Nat) (hl : LensHold ll L S)
     (hL : ∀ x, x < S → L x < 256) (hlo : 1 ≤ lo) (hS : lo ≤ S) (F : Nat) (hF : S < F)
@@ -260,13 +263,9 @@ theorem trim_bind {β : Type} {H : Mem → Prop} (ll : Lens) (L : Nat → Nat) (
           exact Yields.pure _ _ _
       · refine ⟨_, Or.inr ⟨0, _, rfl, n, rfl, h1, h2, hz⟩,
           Yields.bind (lens_get ll L S hl (n - 1) (by omega) F H) ?_⟩
-        have : ((L (n - 1)).toUInt8 == 0) = false := by
-          simp only [beq_eq_false_iff_ne, ne_eq]
-          intro e
-          have := congrArg UInt8.toNat e
-          rw [toNat_toUInt8 hL1] at this
-          exact h0 this
-        simp only [this, Bool.not_false, ↓reduceIte]
+        have hz0 : ((L (n - 1)).toUInt8 == 0) = false := by
+          have := toUInt8_beq (L (n - 1)) 0 hL1 (by decide); simp only [h0, decide_false] at this; exact this
+        simp only [hz0, Bool.not_false, ↓reduceIte]
         exact Yields.pure _ _ _
     · simp only [gt_iff_lt, i32_lt lo n (by omega) (by omega), hn, decide_false, Bool.false_eq_true,
         ↓reduceIte, pure_bind, Bool.not_false]
@@ -471,15 +470,8 @@ theorem symBytes_get (ops : List LenOp) (k : Nat) (hk : k < ops.length) :
   rw [symBytes, bytesOf_get, getElem!_pos _ k (by simpa using hk)]
   simp
 
-theorem bl_order_eq : «core:zlib/BL_ORDER» =
-    pure ⟨#[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15], 19⟩ := rfl
-
-theorem bl_order_hold : IntsHold ⟨#[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15], 19⟩
-    (fun j => Int32.ofNat codeLengthOrder[j]!) 19 :=
+theorem bl_order_hold : IntsHold ⟨orderArr, 19⟩ (fun j => Int32.ofNat codeLengthOrder[j]!) 19 :=
   ⟨rfl, rfl, by decide, by decide⟩
-
-theorem toUInt8_beq (a b : Nat) (ha : a ≤ 15) (hb : b ≤ 15) : (a.toUInt8 == b.toUInt8) = decide (a = b) := by
-  rw [u8_beq, toNat_toUInt8 (v := a) (by omega), toNat_toUInt8 (v := b) (by omega)]
 
 theorem two_le_length {l : List Nat} {a b : Nat} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) : 2 ≤ l.length := by
   match l with
@@ -722,6 +714,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         · split
           · have := (hfitD (x - nlit) (by omega)).2; omega
           · omega
+      have hC8 : ∀ x, C x < 256 := fun x => by have := hC15 x; omega
       generalize hT : nlit + ndist = T at hcm
       have hT316 : T ≤ 316 := by omega
       have hcl_len : ((List.range T).map C).length = T := by simp
@@ -769,12 +762,12 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
                   · exact hrun j h1 (by omega)
                 · show T - (Int32.ofNat (k + 1)).toBitVec.toNat < T - (Int32.ofNat k).toBitVec.toNat
                   rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
-                · simp only [toUInt8_beq _ _ (hC15 _) (hC15 _), he, decide_true, Bool.not_true, Bool.false_eq_true,
+                · simp only [toUInt8_beq _ _ (hC8 _) (hC8 _), he, decide_true, Bool.not_true, Bool.false_eq_true,
                     ↓reduceIte]
                   exact Yields.pure _ _ _
               · refine ⟨_, Or.inr ⟨0, _, rfl, k, rfl, hk1, hkT, hrun, Or.inr he⟩,
                   Yields.bind (lens_get cm C T hcm (c + k) hck F H) ?_⟩
-                simp only [toUInt8_beq _ _ (hC15 _) (hC15 _), he, decide_false, Bool.not_false, ↓reduceIte]
+                simp only [toUInt8_beq _ _ (hC8 _) (hC8 _), he, decide_false, Bool.not_false, ↓reduceIte]
                 exact Yields.pure _ _ _
             · simp only [hck, decide_false, Bool.false_eq_true, ↓reduceIte, pure_bind, Bool.not_false]
               exact ⟨_, Or.inr ⟨0, _, rfl, k, rfl, hk1, hkT, hrun, Or.inl (by omega)⟩, Yields.pure _ _ _⟩
@@ -861,7 +854,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
               · exact ⟨c + k, done ++ runOps (C c) k, i32_add c k, by omega, hf, hi, hnext, hlen⟩
               · exact hμ
           · have hz : ((C c).toUInt8 == 0) = false := by
-              have := toUInt8_beq (C c) 0 (hC15 c) (by omega); simp only [hv0, decide_false] at this; exact this
+              have := toUInt8_beq (C c) 0 (hC8 c) (by decide); simp only [hv0, decide_false] at this; exact this
             have hro : runOps (C c) k = .len (C c) :: repRun (C c) (k - 1) := by
               simp only [runOps, hv0, ↓reduceIte]
             simp only [hz, Bool.false_eq_true, ↓reduceIte]
@@ -985,7 +978,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
           (by omega) (by omega) hleftB.1 F (by omega) H
         refine bind_ex eyt ?_
         have u8_beqB : ∀ x, x < 19 → ((BL x).toUInt8 == 0) = decide (BL x = 0) := fun x hx =>
-          toUInt8_beq (BL x) 0 (by have := (hfitB x hx).2; omega) (by omega)
+          toUInt8_beq (BL x) 0 (by have := (hfitB x hx).2; omega) (by decide)
         refine loop_bind_measure (Int32.ofNat 19) _ _
           (fun s => ∃ j, s = Int32.ofNat j ∧ 4 ≤ j ∧ j ≤ 19 ∧ ∀ t, j ≤ t → t < 19 → BL codeLengthOrder[t]! = 0)
           (fun s => s.toBitVec.toNat)
@@ -995,7 +988,7 @@ theorem plan_dynamic_block_ok (lf df : Ints) (fL fD : Nat → Nat)
         · rintro s ⟨j, rfl, h4, h19, hz⟩
           simp only [gt_iff_lt, i32_lt 4 j (by omega) (by omega)]
           by_cases hj : 4 < j
-          · simp only [hj, decide_true, ↓reduceIte, bl_order_eq, pure_bind, i32_sub j 1 (by omega),
+          · simp only [hj, decide_true, ↓reduceIte, code_length_order_eq, pure_bind, i32_sub j 1 (by omega),
               ints_get _ _ 19 bl_order_hold (j - 1) (by omega), bind_assoc]
             have ho := codeLengthOrder_lt (j - 1) (by omega)
             by_cases hb : BL codeLengthOrder[j - 1]! = 0

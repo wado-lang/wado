@@ -178,7 +178,7 @@ theorem write_dynamic_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl :
       simp
     have h8 : BL codeLengthOrder[i]! < 8 := hci ▸ hcl8 _ (List.getElem_mem hi)
     simp only [i32_lt i d.cl.length (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
-      ↓reduceIte, bl_order_eq, pure_bind, ints_get _ _ 19 bl_order_hold i (by omega)]
+      ↓reduceIte, code_length_order_eq, pure_bind, ints_get _ _ 19 bl_order_hold i (by omega)]
     obtain ⟨b, hb, hy⟩ := bits_bind s _ hs (BL codeLengthOrder[i]!) 3 (by omega) (by decide)
       (by rw [List.length_append, flat3, List.length_take, hB5l]; omega) F (by omega) H (fun x => pure (Step.next (x.snd, Int32.ofNat i + Int32.ofNat 1)))
       (fun st => ∃ s', Holds s' (B5 ++ (d.cl.take (i + 1)).flatMap (lsbBits · 3)) ∧
