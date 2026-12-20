@@ -1850,7 +1850,6 @@ fn compile_after_load<H: CompilerHost>(
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
-        needless_unchecked: _,
     } = build_after_load(
         load_result,
         dependencies,
@@ -1860,7 +1859,8 @@ fn compile_after_load<H: CompilerHost>(
         filename,
         None,
         CheckedMarks::All,
-    )?;
+    )?
+    .built();
 
     // === Phase 14: Emit Wasm (WirPackage → Wasm component bytes) ===
     let wasm = {
@@ -1905,9 +1905,6 @@ struct Built {
     wit_emit_snapshot: Option<wit_emit::WitEmitSnapshot>,
     kiln_options_descriptor: Option<kiln::OptionsDescriptor>,
     marked_regions: Vec<String>,
-    /// The marked calls whose check the optimizer removed, in a compile
-    /// [`Reverify`] runs.
-    needless_unchecked: IndexSet<Span>,
 }
 
 /// The views of the analysis that `dump` reports, taken before the pipeline
@@ -1945,7 +1942,7 @@ fn build_after_load<H: CompilerHost>(
     filename: Option<String>,
     mut views: Option<&mut DumpViews>,
     checked_marks: CheckedMarks<'_>,
-) -> Result<Built, Bail> {
+) -> Result<Pipeline, Bail> {
     let _skipped = optimize::pass_dump::SkipScope::enter(&options.opt.skip_passes);
     let module_name = filename.unwrap_or_else(|| "module".to_string());
     // Kept for attributing optimizer remarks to the entry file; `module_name`
@@ -2741,10 +2738,15 @@ fn build_after_load<H: CompilerHost>(
 
     let entry = (remarks_logged || matches!(checked_marks, CheckedMarks::Only(_)))
         .then(|| EntryCode::new(&nir, &space_modules));
-    let mut needless_unchecked = match &entry {
+    let needless_unchecked = match &entry {
         Some(entry) => remarks::needless_unchecked_calls(&nir, entry, &marked_calls),
         None => IndexMap::default(),
     };
+    // A reverify has what it came for. The phases past here can still reject
+    // the program, and only the compile that reports it may.
+    if let CheckedMarks::Only(_) = checked_marks {
+        return Ok(Pipeline::Reverified(needless_unchecked.into_keys().collect()));
+    }
 
     // Emit optimizer remarks for residual value-semantic copies that survived
     // the NIR pipeline. NIR is the last IR with per-expression spans; see
@@ -2753,7 +2755,6 @@ fn build_after_load<H: CompilerHost>(
     // out (the default CLI level is `warn`).
     if remarks_logged {
         let entry = entry.expect("built where remarks are logged");
-        let needless_unchecked = std::mem::take(&mut needless_unchecked);
         let needless_unchecked = match reverify {
             Some(reverify) if !needless_unchecked.is_empty() => {
                 reverify.confirm(needless_unchecked, logger.host())
@@ -2860,15 +2861,33 @@ fn build_after_load<H: CompilerHost>(
     }
     wir_package.declare_memory64();
 
-    Ok(Built {
+    Ok(Pipeline::Built(Box::new(Built {
         nir,
         wir_package,
         entry_ast,
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
-        needless_unchecked: needless_unchecked.into_keys().collect(),
-    })
+    })))
+}
+
+/// Where [`build_after_load`] stops.
+enum Pipeline {
+    /// At optimized WIR, which a compile checking every marked call reaches.
+    Built(Box<Built>),
+    /// Short of WIR build, with the marked calls whose check the optimizer
+    /// removed: what a compile [`Reverify`] runs reaches.
+    Reverified(IndexSet<Span>),
+}
+
+impl Pipeline {
+    /// The program, from a compile under [`CheckedMarks::All`].
+    fn built(self) -> Built {
+        match self {
+            Self::Built(built) => *built,
+            Self::Reverified(_) => unreachable!("only a reverify stops short of WIR"),
+        }
+    }
 }
 
 /// Which calls `unchecked` marks a compile under `-f contract-checks` checks.
@@ -2914,7 +2933,7 @@ impl Reverify {
         let logger = Logger::new(host, LogLevel::Off);
         loop {
             let checked = needless.keys().copied().collect();
-            let Ok(built) = build_after_load(
+            let Ok(Pipeline::Reverified(removed)) = build_after_load(
                 self.load_result.clone(),
                 self.dependencies.clone(),
                 self.options.clone(),
@@ -2924,10 +2943,10 @@ impl Reverify {
                 None,
                 CheckedMarks::Only(&checked),
             ) else {
-                panic!("a program that compiled failed to compile again");
+                panic!("a program that passed optimization failed to pass it again");
             };
             let before = needless.len();
-            needless.retain(|span, _| built.needless_unchecked.contains(span));
+            needless.retain(|span, _| removed.contains(span));
             if needless.len() == before || needless.is_empty() {
                 return needless;
             }
@@ -3111,7 +3130,8 @@ async fn dump_body(
         filename,
         Some(&mut views),
         CheckedMarks::All,
-    );
+    )
+    .map(Pipeline::built);
     let (rejected, optimized_package, wir_package) = match built {
         Ok(built) => (false, Some(built.nir), Some(built.wir_package)),
         Err(Bail) if views.analysis.is_some() => (true, None, None),
