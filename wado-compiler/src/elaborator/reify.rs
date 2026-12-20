@@ -3109,15 +3109,21 @@ impl<'a> Reify<'a> {
                     }
                 };
                 let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
-                let (field_index, field_name, _) =
+                let (field_index, field_name, field_type) =
                     self.lookup_struct_field_index(struct_type, &field_access.field);
-                // The walk's type, which a part read through a `&` gives its
-                // shared view (`&T` for a `&mut T`).
+                // A part read through a `&` reads as its shared view (`&T` for
+                // a `&mut T`), which the walk decided and recorded.
+                let shared_view = self.tysys.shared_view(field_type);
+                let read_type = if recorded_type == shared_view {
+                    shared_view
+                } else {
+                    field_type
+                };
                 tir::field_access(
                     inner,
                     field_index,
                     field_name,
-                    recorded_type,
+                    read_type,
                     span,
                     &self.tysys.type_table.borrow(),
                 )
