@@ -138,8 +138,7 @@ waiting specially.
   A function handed the value holds nothing for it, since a resource its
   signature mentions is not held
   ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
-  so it declares them: `RawWaitableSet`, and `Stream` or `Future` where
-  finishing lifts what a copy moved.
+  so it declares every resource that finishing the value needs.
 
 ### A promise is a type of its own
 
