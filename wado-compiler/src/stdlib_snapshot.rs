@@ -14,7 +14,6 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 
 use crate::affine_move_check::check_affine_moves_semantic;
-use crate::write_check::check_writes;
 use crate::analyze::Analyzer;
 use crate::ast;
 use crate::cm_type_decls::CmTypeDecls;
@@ -36,6 +35,7 @@ use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib;
 use crate::tir::{FunctionKind, TirFunction, TirModule};
 use crate::type_table::TypeTable;
+use crate::write_check::check_writes;
 
 thread_local! {
     static SNAPSHOT: OnceCell<Rc<Semantics>> = const { OnceCell::new() };

@@ -14,7 +14,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::affine_move_check::check_affine_moves_semantic;
-use crate::write_check::check_writes;
 use crate::ast::{AstIdSpace, Item, declares_extern_handle};
 use crate::compiler_host::{
     CompilerHost, DependencyIndex, Diagnostic, ErasedHost, GeneratorRequest, GeneratorResponse,
@@ -31,6 +30,7 @@ use crate::name::synthesized_module_path;
 use crate::remote::Integrity;
 use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib_snapshot::reparsed_snapshot_module;
+use crate::write_check::check_writes;
 
 /// The dependency modules a snapshot serves, each with the parse it was built
 /// over and what its imports resolved to, in a fixed order.

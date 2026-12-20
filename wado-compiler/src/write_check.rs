@@ -4,9 +4,8 @@
 //! immutable binding are refused. A bare name assigned is the binder's to
 //! judge, with the rest of what a binding's initialization admits.
 
-use crate::affine_move_check::judged_bodies;
+use crate::affine_move_check::{judged_bodies, sort_in_source_order};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::compiler_item::CompilerItems;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
@@ -18,7 +17,6 @@ use crate::tir::{
 use crate::tir_place::{Step, borrowed, is_index_accessor, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
-use crate::type_table::TypeTable;
 
 /// A write the check refuses, and where its target is.
 #[derive(Debug, Clone)]
@@ -68,12 +66,6 @@ impl From<WriteError> for Diagnostic {
 
 /// The refused writes of every body the checks judge, in source order.
 pub fn check_writes(sem: &Semantics) -> Vec<WriteError> {
-    let module_order: IndexMap<String, usize> = sem
-        .modules
-        .keys()
-        .enumerate()
-        .map(|(order, source)| (source.source_path(), order))
-        .collect();
     let mut out = Vec::new();
     judged_bodies(sem, |module, function, twin, _| {
         check_function(sem, module, function, &mut out);
@@ -81,7 +73,7 @@ pub fn check_writes(sem: &Semantics) -> Vec<WriteError> {
             check_function(sem, module, twin, &mut out);
         }
     });
-    out.sort_by_key(|error| (module_order[&error.module], error.span.start));
+    sort_in_source_order(sem, &mut out, |error| (&error.module, error.span));
     out.dedup_by(|a, b| a.span == b.span && a.refusal == b.refusal);
     out
 }
@@ -97,8 +89,6 @@ fn check_function(
     };
     let mut checker = Checker {
         sem,
-        type_table: &sem.types,
-        items: sem.types.compiler_items(),
         module: &module.module_source,
         frames: vec![Frame {
             slots: function.locals.iter().map(Slot::of).collect(),
@@ -131,16 +121,20 @@ struct Frame {
     slots: Vec<Slot>,
     captures: Vec<Slot>,
     /// The bindings reify made to read an operand once, by slot, each with
-    /// what a write into it meets: the refusal of a write into the operand
-    /// itself, then into a part of it. Such a binding holds no place of its
-    /// own, so a write into it is a write into the operand.
+    /// what a write into it meets, by [`Reach`]. Such a binding holds no place
+    /// of its own, so a write into it is a write into the operand.
     operands: IndexMap<u32, [Option<Refusal>; 2]>,
+}
+
+/// How much of a place a write replaces.
+#[derive(Clone, Copy)]
+enum Reach {
+    Whole,
+    Part,
 }
 
 struct Checker<'s, 'o> {
     sem: &'s Semantics,
-    type_table: &'s TypeTable,
-    items: &'s CompilerItems,
     module: &'s ModuleSource,
     frames: Vec<Frame>,
     out: &'o mut Vec<WriteError>,
@@ -169,30 +163,26 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Judge a write into `target`.
-    fn judge(&mut self, target: &TirExpr) {
-        if let Some(refusal) = self.refusal(target) {
-            self.refuse(refusal, target.span);
+    /// Judge a write into `reach` of `at`, reported at `span`.
+    fn judge(&mut self, at: &TirExpr, reach: Reach, span: Span) {
+        if let Some(refusal) = self.refusal(at, reach) {
+            self.refuse(refusal, span);
         }
     }
 
-    /// Why a write into `target` is refused, if it is. The walk follows the
-    /// place toward its storage. A dereference ends the binding's say in it,
-    /// since the storage is the referent's, but a `&` anywhere on the way
-    /// still refuses. The element an index accessor hands out is a part of
-    /// its container.
-    fn refusal(&self, target: &TirExpr) -> Option<Refusal> {
-        self.refusal_of(target, false)
-    }
-
-    /// [`Self::refusal`] of a write into a part of `at` where `projected`.
-    fn refusal_of(&self, mut at: &TirExpr, mut projected: bool) -> Option<Refusal> {
+    /// Why a write into `reach` of `at` is refused, if it is. The walk follows
+    /// the place toward its storage. A dereference ends the binding's say in
+    /// it, since the storage is the referent's, but a `&` anywhere on the way
+    /// still refuses. The element an index accessor hands out is a part of its
+    /// container.
+    fn refusal(&self, mut at: &TirExpr, mut reach: Reach) -> Option<Refusal> {
+        let items = self.sem.types.compiler_items();
         let mut dereferenced = false;
         loop {
             if let TirExprKind::Call { func, args, .. } = &at.kind
-                && is_index_accessor(func, self.items)
+                && is_index_accessor(func, items)
             {
-                projected = true;
+                reach = Reach::Part;
                 at = container(args);
                 continue;
             }
@@ -200,7 +190,7 @@ impl Checker<'_, '_> {
                 break;
             };
             match step_taken {
-                Step::Field | Step::Payload | Step::Index => projected = true,
+                Step::Field | Step::Payload | Step::Index => reach = Reach::Part,
                 Step::Deref => {
                     let TirExprKind::Unary {
                         op: TirUnaryOp::Deref,
@@ -211,9 +201,9 @@ impl Checker<'_, '_> {
                     };
                     let accessor = matches!(
                         &reference.kind,
-                        TirExprKind::Call { func, .. } if is_index_accessor(func, self.items)
+                        TirExprKind::Call { func, .. } if is_index_accessor(func, items)
                     );
-                    if self.type_table.represented_ref_kind(reference.type_id)
+                    if self.sem.types.represented_ref_kind(reference.type_id)
                         == Some(RefKind::ImmutableReference)
                     {
                         return Some(Refusal::ThroughSharedReference);
@@ -231,26 +221,32 @@ impl Checker<'_, '_> {
         if dereferenced {
             return None;
         }
-        match &at.kind {
+        let frame = self.frame();
+        let slot = match &at.kind {
             TirExprKind::Local { index, .. } => {
-                if let Some(outcomes) = self.frame().operands.get(index) {
-                    return outcomes[usize::from(projected)].clone();
+                if let Some(outcomes) = frame.operands.get(index) {
+                    return outcomes[reach as usize].clone();
                 }
-                let slot = &self.frame().slots[*index as usize];
-                (projected && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
+                &frame.slots[*index as usize]
             }
-            TirExprKind::Capture { index, .. } => {
-                let slot = &self.frame().captures[*index as usize];
-                (projected && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
-            }
+            TirExprKind::Capture { index, .. } => &frame.captures[*index as usize],
             TirExprKind::GlobalVarGet {
                 module_source,
                 name,
-            } => (!self.global_is_mut(module_source, name))
-                .then(|| Refusal::ImmutableGlobal(name.clone())),
-            _ if projected => Some(Refusal::Temporary),
-            _ => Some(Refusal::NotAPlace),
-        }
+            } => {
+                return (!self.global_is_mut(module_source, name))
+                    .then(|| Refusal::ImmutableGlobal(name.clone()));
+            }
+            _ => {
+                return Some(match reach {
+                    Reach::Whole => Refusal::NotAPlace,
+                    Reach::Part => Refusal::Temporary,
+                });
+            }
+        };
+        // A whole binding assigned is the binder's to judge.
+        (matches!(reach, Reach::Part) && !slot.is_mut)
+            .then(|| Refusal::ImmutableBinding(slot.name.clone()))
     }
 
     fn global_is_mut(&self, module_source: &ModuleSource, name: &str) -> bool {
@@ -282,7 +278,10 @@ impl TirRefVisitor for Checker<'_, '_> {
         } = &stmt.kind
             && value.marks().operand
         {
-            let outcomes = [self.refusal_of(value, false), self.refusal_of(value, true)];
+            let outcomes = [
+                self.refusal(value, Reach::Whole),
+                self.refusal(value, Reach::Part),
+            ];
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
@@ -294,7 +293,7 @@ impl TirRefVisitor for Checker<'_, '_> {
 
     fn visit_expr(&mut self, expr: &TirExpr) {
         match &expr.kind {
-            TirExprKind::Assign { target, .. } => self.judge(target),
+            TirExprKind::Assign { target, .. } => self.judge(target, Reach::Whole, target.span),
             TirExprKind::GlobalVarSet {
                 module_source,
                 name,
@@ -306,9 +305,7 @@ impl TirRefVisitor for Checker<'_, '_> {
             // included; the target starts where its container does.
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
                 let container = container(args);
-                if let Some(refusal) = self.refusal_of(container, true) {
-                    self.refuse(refusal, container.span);
-                }
+                self.judge(container, Reach::Part, container.span);
             }
             TirExprKind::Closure {
                 params,

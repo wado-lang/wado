@@ -81,7 +81,6 @@ pub mod remarks;
 pub mod remote;
 pub mod resolve;
 mod scoped_places;
-mod write_check;
 pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
@@ -91,6 +90,7 @@ mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
+mod write_check;
 mod write_sites;
 use crate::ast::{Item, Type, UseDecl, attrs_allow, inner_attrs_allow, lint};
 use std::sync::Arc;
@@ -163,7 +163,6 @@ pub use semantics::{
 };
 
 pub use affine_move_check::{AffineMoveError, check_affine_moves_semantic};
-pub use write_check::{WriteError, check_writes};
 pub use attribute::WadoHost;
 use binding_free_let_else::binding_free_let_else_diagnostics;
 pub use compiler_host::InMemoryCompilerHost;
@@ -194,6 +193,7 @@ pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
+pub use write_check::{WriteError, check_writes};
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -1794,7 +1794,10 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
-    let write_errors = write_check::check_writes(sem);
+    let write_errors = {
+        let _span = logger.span("effect-check/writes");
+        write_check::check_writes(sem)
+    };
     let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
         scoped_places::scoped_place_diagnostics(sem, lints)
             .into_iter()

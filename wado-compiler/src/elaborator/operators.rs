@@ -39,9 +39,7 @@ use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
 use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
 use crate::name::FqTraitName;
-use crate::source_place::{
-    self, Write, landing_subscripts, reachable_subscripts,
-};
+use crate::source_place::{self, Write, landing_subscripts, reachable_subscripts};
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {

@@ -1379,17 +1379,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return result;
         }
 
-        // Check for global variables in current module
-        if let Some(&(ty, mutable)) = self.sem.decls.current_module_globals.get(&ident.name) {
-            self.record_item_reference_by_name(ident.id, &ident.name);
-            if mutable {
-                self.sem.types.mutable_global_reads.insert(ident.id);
-            }
-            return self.value_without_turbofish(ident, ty);
-        }
-
-        // Check for imported global variables
-        if let Some(&(_, _, ty, mutable)) = self.sem.decls.imported_globals.get(&ident.name) {
+        // A global of this module, or an imported one.
+        let global = (self
+            .sem
+            .decls
+            .current_module_globals
+            .get(&ident.name)
+            .copied())
+        .or_else(|| {
+            (self.sem.decls.imported_globals.get(&ident.name))
+                .map(|&(_, _, ty, mutable)| (ty, mutable))
+        });
+        if let Some((ty, mutable)) = global {
             self.record_item_reference_by_name(ident.id, &ident.name);
             if mutable {
                 self.sem.types.mutable_global_reads.insert(ident.id);

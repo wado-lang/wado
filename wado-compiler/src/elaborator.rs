@@ -1399,7 +1399,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(key, sem::types::CoercionChoice { kind, target_type });
     }
 
-
     /// Record that the case construction at `site` is a case of `owner`.
     pub(super) fn record_case_owner(&mut self, site: AstId, owner: DefId) {
         self.sem.types.case_owners.insert(site, owner);
