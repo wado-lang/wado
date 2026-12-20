@@ -22,7 +22,7 @@ use crate::name::packaged_module_name;
 use crate::parse;
 use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 
 /// Why the walk's `load` gave no text for a module.
 pub enum Unloaded {
@@ -533,8 +533,8 @@ fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Remot
 /// entry's directory: the same path, spelled from the walk's root. A rooted
 /// identity, a package on another drive, has no such spelling and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
-    let key = if path::is_rooted(identity) {
-        path::fold(identity)
+    let key = if wado_path::is_rooted(identity) {
+        wado_path::fold(identity)
     } else {
         resolve_module_path(entry_key, &format!("./{identity}"))
     };

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, git_lock_id, git_pins, registry_component_needs_locked,
@@ -141,7 +141,7 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 /// `target` sits above it, and `.` for `base` itself. Where `target` has a
 /// root `base` lacks (another drive, or `base` relative), no relative spelling
 /// exists, and `target` is spelled rooted. Both are host paths, read through
-/// [`path::of_host`].
+/// [`wado_path::of_host`].
 ///
 /// A relative `target` is spelled from the working directory alone, so `base`
 /// must be relative too and climb no higher than `target`: past that, the
@@ -149,12 +149,12 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 #[must_use]
 pub fn relative_path(base: &Path, target: &Path) -> String {
     let spelled = |path: &Path| {
-        path::of_host(path).unwrap_or_else(|reason| panic!("{}: {reason}", path.display()))
+        wado_path::of_host(path).unwrap_or_else(|reason| panic!("{}: {reason}", path.display()))
     };
     let (base_spelling, target_spelling) = (spelled(base), spelled(target));
-    path::relative(&base_spelling, &target_spelling).unwrap_or_else(|| {
+    wado_path::relative(&base_spelling, &target_spelling).unwrap_or_else(|| {
         assert!(
-            path::is_rooted(&target_spelling),
+            wado_path::is_rooted(&target_spelling),
             "a relative target needs a base no higher than itself: {} from {}",
             target.display(),
             base.display()

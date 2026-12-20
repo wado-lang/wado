@@ -23,7 +23,7 @@ use crate::kiln::options_check::CanonicalOptions;
 use crate::module_path::module_parent_dir;
 use crate::remote::{Integrity, PinMismatch, PinnedBy, held_to_use, is_remote};
 use crate::token::{Span, widen};
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 
 /// Log level for filtering diagnostics and log messages
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -1310,7 +1310,7 @@ impl InMemoryCompilerHost {
 
     /// Add a binary file, served at `path`'s spelling.
     pub fn add_bytes(&mut self, path: &str, bytes: Vec<u8>) {
-        let key = path::fold(path).expect("a host serves a path that folds");
+        let key = wado_path::fold(path).expect("a host serves a path that folds");
         self.sources.insert(key, bytes);
     }
 
@@ -1336,7 +1336,7 @@ impl InMemoryCompilerHost {
 
 impl CompilerHost for InMemoryCompilerHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        path::fold(path)
+        wado_path::fold(path)
             .ok()
             .and_then(|key| self.sources.get(&key))
             .cloned()

@@ -38,7 +38,7 @@ use crate::remote::{
 use crate::token::{Span, widen};
 use crate::wit_consume::{ComponentBindings, ExportedInterface, build_bindings};
 use crate::{bind, demanded_imports, hashmap, parser, stdlib};
-use wado_path_pattern::path::{self, PathError};
+use wado_path_pattern::wado_path::{self, PathError};
 
 /// Error that can occur during module loading
 #[derive(Debug, Clone)]
@@ -711,11 +711,11 @@ pub fn path_to_kiln_uri(path: &str) -> String {
         encoder::{Data, Path},
     };
     assert!(
-        path::is_rooted(path),
+        wado_path::is_rooted(path),
         "a redirect names a rooted spelling: {path}"
     );
     // Encode per segment so `/` stays a separator.
-    let encoded = path::fold(path)
+    let encoded = wado_path::fold(path)
         .expect("a host path's spelling folds")
         .split('/')
         .map(|segment| {
@@ -748,7 +748,7 @@ pub(crate) fn strip_kiln_scheme(uri: &str) -> Option<String> {
     }
     let path = parsed.path().decode().to_string_lossy().into_owned();
     Some(match path.strip_prefix('/') {
-        Some(drive_path) if path::is_rooted(drive_path) && !drive_path.starts_with('/') => {
+        Some(drive_path) if wado_path::is_rooted(drive_path) && !drive_path.starts_with('/') => {
             drive_path.to_string()
         }
         _ => path,
@@ -2760,8 +2760,8 @@ fn resolve_include_path_impl(
     include_path: &str,
 ) -> Result<String, PathError> {
     assert!(is_cwd_relative(include_path), "an include path is relative");
-    if entry_module_source == Some(module_source_str) && !path::is_rooted(module_source_str) {
-        return path::fold(include_path);
+    if entry_module_source == Some(module_source_str) && !wado_path::is_rooted(module_source_str) {
+        return wado_path::fold(include_path);
     }
     resolve_module_path(module_source_str, include_path)
 }

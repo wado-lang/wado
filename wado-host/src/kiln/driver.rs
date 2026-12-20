@@ -46,7 +46,7 @@ use wado_compiler::kiln::{
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
 use wado_lsp::host::discovery::absolute;
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 
 use super::metadata::{
     self as kiln_metadata, FileHash as MetaFileHash, METADATA_VERSION, Metadata,
@@ -273,8 +273,8 @@ pub async fn execute<H: CompilerHost>(
     for file in &response.files {
         let rel = validate_rel_output_path(&file.path)?;
         // Spelled as the host will name the file it writes.
-        let normalized = path::of_host(&rel)
-            .and_then(|rel| path::join(invocation.output_dir.as_str(), &rel))
+        let normalized = wado_path::of_host(&rel)
+            .and_then(|rel| wado_path::join(invocation.output_dir.as_str(), &rel))
             .map_err(|_| ExecuteError::InvalidOutputPath {
                 path: file.path.clone(),
             })?;
@@ -710,7 +710,7 @@ fn walk_and_delete(
         };
         // No output is spelled as the spelling refuses, so such a file is not
         // this run's to delete.
-        let Ok(rel_str) = path::of_host(rel) else {
+        let Ok(rel_str) = wado_path::of_host(rel) else {
             continue;
         };
         if kept.contains(rel_str.as_str()) {
@@ -1220,7 +1220,8 @@ pub async fn harvest_invocations(
     // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let manifest_dir = path::of_host(&manifest_dir).expect("an absolute path's spelling folds");
+    let manifest_dir =
+        wado_path::of_host(&manifest_dir).expect("an absolute path's spelling folds");
     let (invocations, diagnostics) =
         harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {

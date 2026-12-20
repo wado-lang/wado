@@ -1,5 +1,5 @@
 //! Module paths and import resolution. A module path is a filesystem
-//! representation, not a URI: folded by its spelling ([`path::fold`]),
+//! representation, not a URI: folded by its spelling ([`wado_path::fold`]),
 //! never percent-encoded, and project-root-relative.
 
 use crate::ast::UseDecl;
@@ -7,7 +7,7 @@ use crate::kiln::InvocationIndex;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::is_cwd_relative;
 use crate::remote::{is_remote, resolve_url};
-use wado_path_pattern::path::{self, PathError};
+use wado_path_pattern::wado_path::{self, PathError};
 
 /// Validate that a string can name a module.
 ///
@@ -39,7 +39,7 @@ fn has_special_prefix(path: &str) -> bool {
     path.starts_with("core:") || CmNamespace::split_specifier(path).is_some() || is_remote(path)
 }
 
-/// A module path folded by [`path::fold`], a space and a `%` kept as they
+/// A module path folded by [`wado_path::fold`], a space and a `%` kept as they
 /// are. Special prefixes (`core:`, `wasi:`, `http://`, `https://`) are opaque
 /// and returned verbatim.
 ///
@@ -49,7 +49,7 @@ pub fn normalize_module_path(path: &str) -> Result<String, PathError> {
     if has_special_prefix(path) {
         return Ok(path.to_string());
     }
-    path::fold(path)
+    wado_path::fold(path)
 }
 
 /// [`normalize_module_path`] gated by [`validate_module_path`], for a caller
@@ -79,7 +79,7 @@ pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, PathErr
         None if origin.contains("//") => format!("/{relative}"),
         None => relative.to_string(),
     };
-    Ok(format!("{origin}{}", path::fold(&joined)?))
+    Ok(format!("{origin}{}", wado_path::fold(&joined)?))
 }
 
 /// Split a URI's `scheme:` and `//authority` off its path. A one-letter scheme is
@@ -115,7 +115,7 @@ fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, PathE
     if entry_dir.is_empty() {
         return normalize_module_path(resolved);
     }
-    let anchored = path::join(entry_dir, resolved)?;
+    let anchored = wado_path::join(entry_dir, resolved)?;
     Ok(relative_from(entry_dir, &anchored))
 }
 
@@ -124,7 +124,7 @@ fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, PathE
 /// where `base` climbs out of the names they share.
 #[must_use]
 pub fn relative_from(base: &str, path: &str) -> String {
-    path::relative(base, path).unwrap_or_else(|| path.to_string())
+    wado_path::relative(base, path).unwrap_or_else(|| path.to_string())
 }
 
 /// The entry directory of an entry [`ModuleSource`], for use as the

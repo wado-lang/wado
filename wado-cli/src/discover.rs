@@ -10,7 +10,7 @@ use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
@@ -469,7 +469,7 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
 /// patterns are matched against. A name the spelling refuses, a file `C:x` at
 /// the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
-    path::of_host(p).unwrap_or_else(|_| p.display().to_string())
+    wado_path::of_host(p).unwrap_or_else(|_| p.display().to_string())
 }
 
 /// The names `path` spells, or `None` where one is not UTF-8, which no pattern
@@ -492,15 +492,15 @@ pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
 /// directory is spelled from the working directory's root, since a later step
 /// reads no `..`.
 pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
-    let folded = path::of_host(Path::new(arg))
+    let folded = wado_path::of_host(Path::new(arg))
         .map_err(|reason| CliExit::error(format!("invalid path '{arg}': {reason}")))?;
     if folded != ".." && !folded.starts_with("../") {
         return Ok(folded);
     }
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot resolve '{arg}': {e}")))?;
-    let cwd = path::of_host(&cwd).expect("the working directory is absolute");
-    Ok(path::join(&cwd, &folded).expect("a folded spelling joins onto a root"))
+    let cwd = wado_path::of_host(&cwd).expect("the working directory is absolute");
+    Ok(wado_path::join(&cwd, &folded).expect("a folded spelling joins onto a root"))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -1376,7 +1376,7 @@ mod tests {
     #[test]
     fn a_path_above_the_working_directory_is_spelled_rooted() {
         let spelled = resolve_spelling("../a.wado").unwrap();
-        assert!(path::is_rooted(&spelled), "{spelled}");
+        assert!(wado_path::is_rooted(&spelled), "{spelled}");
         assert!(spelled.ends_with("/a.wado"), "{spelled}");
     }
 

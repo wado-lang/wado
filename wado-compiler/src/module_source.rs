@@ -23,7 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::path;
+use wado_path_pattern::wado_path;
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -1566,7 +1566,7 @@ fn file_name(path: &str) -> &str {
 
 /// `file` in the directory `dir`, both relative paths the host spelled.
 fn join_dir(dir: &str, file: &str) -> String {
-    path::join(dir, file).expect("the host spells paths that fold")
+    wado_path::join(dir, file).expect("the host spells paths that fold")
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1797,7 +1797,7 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = path::join(self.base, module_parent_dir(path)).unwrap();
+            let dir = wado_path::join(self.base, module_parent_dir(path)).unwrap();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),
