@@ -2011,3 +2011,25 @@ pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand
     let e = engine.alloc_expr(ExprKind::Local { index, name }, ty, span);
     Operand::Expr(e)
 }
+
+/// The local `node` binds and the value it binds to it: `let dst = value` or
+/// `dst = value`. The one reader of the copy shape every alias collector asks
+/// about, so they cannot drift apart over which statements count.
+pub(crate) fn copy_edge(body: &Body, node: NodeRef) -> Option<(u32, Operand)> {
+    match node {
+        NodeRef::Stmt(s) => match &body.stmts[s].kind {
+            StmtKind::Let {
+                local_index, value, ..
+            } => Some((*local_index, (*value)?)),
+            _ => None,
+        },
+        NodeRef::Expr(e) => match &body.exprs[e].kind {
+            ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
+                ExprKind::Local { index, .. } => Some((*index, *value)),
+                _ => None,
+            },
+            _ => None,
+        },
+        NodeRef::Block(_) | NodeRef::Pat(_) => None,
+    }
+}

@@ -19,7 +19,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::needs_value_copy;
 use crate::nir::{FuncId, FuncParts, NirUnaryOp};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
-use crate::nir_engine::Engine;
+use crate::nir_engine::{Beside, Engine};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool};
 use crate::rarity::Rarity;
@@ -152,14 +152,14 @@ enum Holder {
 /// the order they were pushed in so a block's exit pops what it pushed.
 struct Avail<K> {
     order: Vec<K>,
-    by_value: IndexMap<K, Vec<Held>>,
+    by_key: IndexMap<K, Vec<Held>>,
 }
 
 impl<K> Default for Avail<K> {
     fn default() -> Self {
         Self {
             order: Vec::new(),
-            by_value: IndexMap::default(),
+            by_key: IndexMap::default(),
         }
     }
 }
@@ -177,21 +177,21 @@ struct Held {
 }
 
 impl<K: Clone + Eq + std::hash::Hash> Avail<K> {
-    fn push(&mut self, value: K, held: Held) {
-        self.order.push(value.clone());
-        self.by_value.entry(value).or_default().push(held);
+    fn push(&mut self, key: K, held: Held) {
+        self.order.push(key.clone());
+        self.by_key.entry(key).or_default().push(held);
     }
 
-    fn top(&self, value: &K) -> Option<Held> {
-        self.by_value.get(value)?.last().copied()
+    fn top(&self, key: &K) -> Option<Held> {
+        self.by_key.get(key)?.last().copied()
     }
 
     fn truncate(&mut self, len: usize) {
         while self.order.len() > len {
-            let value = self.order.pop().expect("longer than len");
-            self.by_value
-                .get_mut(&value)
-                .expect("pushed with its value")
+            let key = self.order.pop().expect("longer than len");
+            self.by_key
+                .get_mut(&key)
+                .expect("pushed with its key")
                 .pop();
         }
     }
@@ -659,12 +659,6 @@ fn bind(engine: &mut Engine, holder: Holder) -> u32 {
         },
         span,
     );
-    let mut stmts = engine.body.blocks[block].stmts.clone();
-    let pos = stmts
-        .iter()
-        .position(|&s| s == stmt)
-        .expect("the holder's statement lies in its block");
-    stmts.insert(pos, bound);
-    engine.set_block_stmts(block, stmts);
+    engine.place_stmt(block, stmt, Beside::Before, bound);
     index
 }

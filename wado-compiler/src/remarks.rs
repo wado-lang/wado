@@ -24,7 +24,7 @@ use crate::niri::{
     build_callee_map, build_ctfe_builtin_map, is_ctfe_runnable, materializing_globals,
     region_queries,
 };
-use crate::optimize::arena_query::{MarkerBuiltins, RareRuns};
+use crate::optimize::arena_query::{MarkerBuiltins, RareRuns, copy_edge};
 use crate::optimize::is_constant_arg;
 use crate::parallel::Executor;
 use crate::rarity::Rarity;
@@ -396,25 +396,7 @@ fn global_assignments(body: &Body) -> Vec<(GlobalKey, Operand)> {
 fn local_values(body: &Body) -> IndexMap<u32, Vec<Operand>> {
     let mut values: IndexMap<u32, Vec<Operand>> = IndexMap::default();
     body.for_each_reachable_node(|node| {
-        let binding = match node {
-            NodeRef::Stmt(s) => match &body.stmts[s].kind {
-                StmtKind::Let {
-                    local_index,
-                    value: Some(value),
-                    ..
-                } => Some((*local_index, *value)),
-                _ => None,
-            },
-            NodeRef::Expr(e) => match &body.exprs[e].kind {
-                ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
-                    ExprKind::Local { index, .. } => Some((*index, *value)),
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some((local, value)) = binding {
+        if let Some((local, value)) = copy_edge(body, node) {
             values.entry(local).or_default().push(value);
         }
     });

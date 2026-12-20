@@ -161,28 +161,6 @@ pub(super) fn alias_classes(body: &Body, type_table: &TypeTable) -> AliasGroups 
     alias_groups_from_edges(edges)
 }
 
-/// The local `node` binds and the value it binds to it: `let dst = value` or
-/// `dst = value`. The one reader of the copy shape every alias collector asks
-/// about, so they cannot drift apart over which statements count.
-pub(super) fn copy_edge(body: &Body, node: NodeRef) -> Option<(u32, Operand)> {
-    match node {
-        NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            StmtKind::Let {
-                local_index, value, ..
-            } => Some((*local_index, (*value)?)),
-            _ => None,
-        },
-        NodeRef::Expr(e) => match &body.exprs[e].kind {
-            ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
-                ExprKind::Local { index, .. } => Some((*index, *value)),
-                _ => None,
-            },
-            _ => None,
-        },
-        NodeRef::Block(_) | NodeRef::Pat(_) => None,
-    }
-}
-
 /// The value a binding stores, and the local it binds when the shape names one.
 /// Widens [`copy_edge`] to the shapes that name none: a destructure, and a store
 /// into `x.f`.
@@ -575,6 +553,7 @@ impl TypeWalk {
     }
 }
 
+use super::arena_query::copy_edge;
 use super::arena_query::{holds_reference, storage_root};
 
 /// The per-call verdicts the value-graph builder reads, from one walk. `pure`

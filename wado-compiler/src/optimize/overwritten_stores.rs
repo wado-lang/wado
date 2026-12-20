@@ -163,9 +163,9 @@ impl Scan<'_, '_> {
         }
         let (_, path) = field_path(self.body, store.target).expect("a store's target is a chain");
         let (holder, field) = path[0];
-        let Some(key) = tt.heap_object_key(holder) else {
-            return true;
-        };
+        let key = tt
+            .heap_object_key(holder)
+            .expect("a field's holder is a heap object");
         let at = |site: NodeRef| between.contains(&site);
         if self
             .frame

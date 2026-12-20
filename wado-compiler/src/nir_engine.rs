@@ -55,6 +55,15 @@ impl FieldValues {
     }
 }
 
+/// Where [`Engine::place_stmt`] puts a statement, relative to its anchor.
+#[derive(Clone, Copy)]
+pub enum Beside {
+    Before,
+    After,
+    /// In the anchor's place, which leaves the block.
+    Instead,
+}
+
 /// Per-local use information: where the local is defined and every node that
 /// reads it. Used by the engine to re-enqueue a local's uses when its
 /// definition is rewritten (copy propagation, const-fold through a `Let`, …).
@@ -1503,6 +1512,21 @@ impl<'a> Engine<'a> {
         self.body.exprs[dst].type_id = type_id;
         self.body.exprs[dst].span = span;
         self.replace_expr_kind(dst, src_kind);
+    }
+
+    /// Edit API: put `stmt` into `block` beside `anchor`, a statement of it.
+    pub fn place_stmt(&mut self, block: BlockId, anchor: StmtId, beside: Beside, stmt: StmtId) {
+        let mut stmts = self.body.blocks[block].stmts.clone();
+        let at = stmts
+            .iter()
+            .position(|&s| s == anchor)
+            .expect("the anchor is a statement of the block");
+        match beside {
+            Beside::Before => stmts.insert(at, stmt),
+            Beside::After => stmts.insert(at + 1, stmt),
+            Beside::Instead => stmts[at] = stmt,
+        }
+        self.set_block_stmts(block, stmts);
     }
 
     /// Edit API: replace a block's statement list. Re-parents the new

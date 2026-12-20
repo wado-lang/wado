@@ -41,7 +41,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::SeqField;
 use crate::nir::{FuncParts, FunctionRef, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, BlockId, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind};
-use crate::nir_engine::{Engine, EngineBuffers, Rule};
+use crate::nir_engine::{Beside, Engine, EngineBuffers, Rule};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::parallel::Executor;
@@ -1342,13 +1342,7 @@ fn apply_version(
         let mut retests = Vec::with_capacity(reload.points.len());
         for &(block, after) in &reload.points {
             let retest = alloc_retest(engine, plan, lim, floor, span);
-            let mut stmts = engine.body.blocks[block].stmts.clone();
-            let pos = stmts
-                .iter()
-                .position(|&s| s == after)
-                .expect("a re-test point is a statement of its block");
-            stmts.insert(pos + 1, retest);
-            engine.set_block_stmts(block, stmts);
+            engine.place_stmt(block, after, Beside::After, retest);
             retests.push((block, retest));
         }
         (lim, retests)
@@ -2139,13 +2133,7 @@ fn try_fill_idiom(
         },
         span,
     );
-    let mut stmts = engine.body.blocks[fill.block].stmts.clone();
-    let at = stmts
-        .iter()
-        .position(|&s| s == loop_stmt)
-        .expect("checked in place above");
-    stmts[at] = fill_if;
-    engine.set_block_stmts(fill.block, stmts);
+    engine.place_stmt(fill.block, loop_stmt, Beside::Instead, fill_if);
     true
 }
 

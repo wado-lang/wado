@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::compiler_trace;
 use crate::hashmap::IndexMap;
 use crate::nir_arena::{ExprId, ExprKind, NodeRef, StmtKind};
-use crate::nir_engine::{Engine, EngineBuffers};
+use crate::nir_engine::{Beside, Engine, EngineBuffers};
 use crate::nir_value_graph::{ValueId, ValueKind};
 use crate::trace::filter;
 
@@ -575,10 +575,7 @@ fn apply_field_materialise(
         },
         span,
     );
-    let mut stmts = engine.body.blocks[b].stmts.clone();
-    let pos = stmts.iter().position(|&x| x == s).unwrap_or(0);
-    stmts.insert(pos, let_stmt);
-    engine.set_block_stmts(b, stmts);
+    engine.place_stmt(b, s, Beside::Before, let_stmt);
     let mut changed = false;
     for &id in ids {
         let span = engine.body.exprs[id].span;
@@ -671,10 +668,7 @@ fn apply_value_freeze(
             },
             Span::default(),
         );
-        let mut stmts = engine.body.blocks[block].stmts.clone();
-        let pos = stmts.iter().position(|&x| x == anchor).unwrap_or(0);
-        stmts.insert(pos, let_stmt);
-        engine.set_block_stmts(block, stmts);
+        engine.place_stmt(block, anchor, Beside::Before, let_stmt);
         for &id in ids {
             changed |= engine.redirect_expr(id, Operand::Value(read));
         }
