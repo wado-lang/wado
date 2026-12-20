@@ -110,15 +110,15 @@ construct changes the other.
 The language has two words for a condition that must hold. They split on who
 owes it:
 
-| Word                 | Who owes the condition         | Where it is checked     | `unchecked` |
-| -------------------- | ------------------------------ | ----------------------- | ----------- |
-| `assert`             | the code that states it        | where it stands         | no          |
-| `contract` on a `fn` | the caller                     | at the call             | yes         |
-| `contract` on a type | whoever produces a value of it | where a value enters it | yes         |
+| Word                 | Who owes the condition         | Where it is checked     | `vouched` |
+| -------------------- | ------------------------------ | ----------------------- | --------- |
+| `assert`             | the code that states it        | where it stands         | no        |
+| `contract` on a `fn` | the caller                     | at the call             | yes       |
+| `contract` on a type | whoever produces a value of it | where a value enters it | yes       |
 
 A function's contract and a type's are one idea at two boundaries, a call and a
 value. They share their semantics: when a check runs, whom it blames, how
-`-f contract-checks` and `unchecked` treat it, and what a clause may do. A
+`-f contract-checks` and `vouched` treat it, and what a clause may do. A
 clause performs no effect, writes only the values it creates, and names nothing
 less visible than the declaration it guards.
 
@@ -232,7 +232,7 @@ else does:
 
 - `R::from(b)` returns the `R` under a contract that states the clauses. An
   unmarked call traps on a failed clause, reporting it and blaming the caller.
-  `unchecked R::from(b)` vouches for them, and only a build that checks
+  `vouched R::from(b)` vouches for them, and only a build that checks
   contracts checks it.
 - `R::try_from(b)` returns a `Result`. Its error names the clause that failed,
   through `Refine::describe` or the condition's text.
@@ -400,7 +400,7 @@ code points.
 ## Related WEPs
 
 - [Contract Checks](./wep-2026-10-06-contract-checks.md) — the `contract` and
-  `unchecked` this extends from calls to values
+  `vouched` this extends from calls to values
 - [Newtype Semantics](./wep-2026-01-29-newtype-semantics.md) — the construct a
   refined type is not
 - [Resource Inheritance](./wep-2026-04-28-resource-inheritance.md) — the

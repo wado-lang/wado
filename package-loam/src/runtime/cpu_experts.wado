@@ -505,15 +505,15 @@ impl QuantizedRow {
 
     /// The 16 bytes of the values from `at`.
     fn at(&self, at: i32) -> i8x16 {
-        return unchecked self.bytes.load_at::<v128>(at) as i8x16;
+        return vouched self.bytes.load_at::<v128>(at) as i8x16;
     }
 
     fn sum(&self, b: i32) -> i32 {
-        return unchecked self.bytes.load_at::<i32>(sum_at(self.blocks, b));
+        return vouched self.bytes.load_at::<i32>(sum_at(self.blocks, b));
     }
 
     fn scale(&self, b: i32) -> f32 {
-        return unchecked self.bytes.load_at::<f32>(scale_at(self.blocks, b));
+        return vouched self.bytes.load_at::<f32>(scale_at(self.blocks, b));
     }
 }
 
@@ -537,7 +537,7 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
     let blocks = width / BLOCK;
     for let b of 0..<blocks {
         let first = from + 4 * BLOCK * b;
-        let v = |k: i32| unchecked values.load_at::<v128>(first + 16 * k) as f32x4;
+        let v = |k: i32| vouched values.load_at::<v128>(first + 16 * k) as f32x4;
         let mut largest = f32x4::splat(0.0);
         for let k of 0..<8 {
             largest = largest.max(&v(k).abs());
@@ -550,7 +550,7 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
             continue;
         }
         let scale = most / LARGEST;
-        unchecked into.store_at::<f32>(at + scale_at(blocks, b), scale);
+        vouched into.store_at::<f32>(at + scale_at(blocks, b), scale);
         let steps = f32x4::splat(scale);
         let q = |k: i32| rounded(v(k) / steps);
         let [q0, q1, q2, q3, q4, q5, q6, q7] = [
@@ -607,11 +607,11 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
             low as v128,
             high as v128,
         );
-        unchecked into.store_at::<v128>(at + BLOCK * b, evens);
-        unchecked into.store_at::<v128>(at + BLOCK * b + BLOB, odds);
+        vouched into.store_at::<v128>(at + BLOCK * b, evens);
+        vouched into.store_at::<v128>(at + BLOCK * b + BLOB, odds);
         let sums = q0 + q1 + q2 + q3 + q4 + q5 + q6 + q7;
         let sum = sums.extract_lane(0) + sums.extract_lane(1) + sums.extract_lane(2) + sums.extract_lane(3);
-        unchecked into.store_at::<i32>(at + sum_at(blocks, b), sum);
+        vouched into.store_at::<i32>(at + sum_at(blocks, b), sum);
     }
 }
 
@@ -649,7 +649,7 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
     let mut zeros = LinearArray::<u8>::filled(16 * shape.blocks, 0);
     if p.zero_points matches { null } {
         for let b of 0..<shape.blocks {
-            unchecked zeros.store_at::<v128>(16 * b, i32x4::splat(CENTER) as v128);
+            vouched zeros.store_at::<v128>(16 * b, i32x4::splat(CENTER) as v128);
         }
     }
     for let mut r = 0; r < shape.rows; r += ROWS_AT_ONCE {
@@ -669,8 +669,8 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
                 block_dot(p, block + 2 * blocks, x_evens, x_odds),
                 block_dot(p, block + 3 * blocks, x_evens, x_odds),
             );
-            let offsets = i32x4::splat(x.sum(b)) * unchecked zeros.load_at::<v128>(16 * b) as i32x4;
-            let scale = unchecked scales.load_at::<v128>(16 * b) as f32x4 * f32x4::splat(x.scale(b));
+            let offsets = i32x4::splat(x.sum(b)) * vouched zeros.load_at::<v128>(16 * b) as i32x4;
+            let scale = vouched scales.load_at::<v128>(16 * b) as f32x4 * f32x4::splat(x.scale(b));
             s = s + f32x4::convert_i32x4_s(sums - offsets) * scale;
         }
         for let n of 0..<ROWS_AT_ONCE {
@@ -690,7 +690,7 @@ global ROWS_AT_ONCE: i32 = 4;
 /// Block `block` of `p`'s weight times the block of activations whose values
 /// at even and odd places `x_evens` and `x_odds` hold: lanes that sum to it.
 fn block_dot(p: &HostProjection, block: i64, x_evens: i8x16, x_odds: i8x16) -> i32x4 {
-    let packed = unchecked p.packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
+    let packed = vouched p.packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
     let evens = (packed & u8x16::splat(15)) as i16x8;
     let odds = (packed >> 4) as i16x8;
     // Each lane sums 4 products of at most 127 · 15, which an i16 holds, so
@@ -722,22 +722,22 @@ fn laid_by_block(p: &HostProjection, row: i64, scales: &mut LinearArray<u8>, zer
             interleaved_low(r2, r3),
             interleaved_high(r2, r3),
         ];
-        unchecked scales.store_at::<v128>(16 * b, low_halves(low01, low23) as v128);
-        unchecked scales.store_at::<v128>(16 * (b + 1), high_halves(low01, low23) as v128);
-        unchecked scales.store_at::<v128>(16 * (b + 2), low_halves(high01, high23) as v128);
-        unchecked scales.store_at::<v128>(16 * (b + 3), high_halves(high01, high23) as v128);
+        vouched scales.store_at::<v128>(16 * b, low_halves(low01, low23) as v128);
+        vouched scales.store_at::<v128>(16 * (b + 1), high_halves(low01, low23) as v128);
+        vouched scales.store_at::<v128>(16 * (b + 2), low_halves(high01, high23) as v128);
+        vouched scales.store_at::<v128>(16 * (b + 3), high_halves(high01, high23) as v128);
         b += 4;
     }
     for let tail of b..<blocks {
         for let n of 0..<ROWS_AT_ONCE {
             let at = first + (n * blocks + tail) as i64;
-            unchecked scales.store_at::<f32>(16 * tail + 4 * n, value_at(p.kind, p.scales, at));
+            vouched scales.store_at::<f32>(16 * tail + 4 * n, value_at(p.kind, p.scales, at));
         }
     }
     if let Some(z) = p.zero_points {
         for let at of 0..<blocks {
             for let n of 0..<ROWS_AT_ONCE {
-                unchecked zeros.store_at::<i32>(16 * at + 4 * n, zero_point(z, shape.zero_bytes, row + n as i64, at));
+                vouched zeros.store_at::<i32>(16 * at + 4 * n, zero_point(z, shape.zero_bytes, row + n as i64, at));
             }
         }
     }
@@ -753,10 +753,10 @@ fn four_by_four_scales(p: &HostProjection, first: i64, stride: i64) -> [i32x4, i
     let s = p.scales;
     return match p.kind {
         _::F32 => [
-            unchecked s.load_at::<v128>(a) as i32x4,
-            unchecked s.load_at::<v128>(b) as i32x4,
-            unchecked s.load_at::<v128>(c) as i32x4,
-            unchecked s.load_at::<v128>(d) as i32x4,
+            vouched s.load_at::<v128>(a) as i32x4,
+            vouched s.load_at::<v128>(b) as i32x4,
+            vouched s.load_at::<v128>(c) as i32x4,
+            vouched s.load_at::<v128>(d) as i32x4,
         ],
         _::F16 => [
             f16_widened(halves(s, a)) as i32x4,
@@ -796,7 +796,7 @@ fn high_halves(a: i32x4, b: i32x4) -> i32x4 {
 
 /// The four 16-bit values from `from`, each in a lane's low bits.
 fn halves(bytes: &LinearArray64<u8>, from: i64) -> i32x4 {
-    let four = unchecked bytes.load_at::<i64>(from);
+    let four = vouched bytes.load_at::<i64>(from);
     return i32x4::extend_low_i16x8_u(i64x2::splat(four) as i16x8);
 }
 
@@ -835,7 +835,7 @@ global CENTER: i32 = 8;
 /// points `z`, `zero_bytes` to a row and packed two to a byte as the values
 /// are.
 fn zero_point(z: &LinearArray64<u8>, zero_bytes: i32, row: i64, b: i32) -> i32 {
-    let byte = unchecked z.at(row * zero_bytes as i64 + (b / 2) as i64) as i32;
+    let byte = vouched z.at(row * zero_bytes as i64 + (b / 2) as i64) as i32;
     return byte >> b % 2 * 4 & 15;
 }
 

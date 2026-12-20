@@ -129,7 +129,7 @@ impl<affine T> List<T> {
     /// Appends a single element assuming the capacity was already reserved
     /// (see `reserve`). Skips the grow check `push` performs on every call, so
     /// a burst of appends after one `reserve` pays a single capacity check
-    /// instead of one per element, when the call is marked `unchecked`. The
+    /// instead of one per element, when the call is marked `vouched`. The
     /// Wasm array bounds check still guards the store, so an under-reserved call
     /// traps rather than corrupting memory.
     #[optimizer_callee]
@@ -448,7 +448,7 @@ impl<T> Sequence for List<T> {
     }
 
     fn at(&self, index: i32) -> T {
-        return unchecked self[index];
+        return vouched self[index];
     }
 }
 

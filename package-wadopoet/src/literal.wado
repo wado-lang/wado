@@ -125,7 +125,7 @@ fn write_escaped(out: &mut String, b: u8, quote: u8)
 {
     if b == quote || b == b'\\' || b == b'$' {
         out.push('\\');
-        unchecked out.push_ascii(b);
+        vouched out.push_ascii(b);
         return;
     }
     match b {
@@ -142,29 +142,29 @@ fn write_escaped(out: &mut String, b: u8, quote: u8)
 fn escape_in_place(out: &mut String, at: i32, quote: u8) {
     let n = out.len();
     let mut i = at;
-    while i < n && !needs_escape(unchecked out.byte_at(i), quote) {
+    while i < n && !needs_escape(vouched out.byte_at(i), quote) {
         i += 1;
     }
     if i == n {
         return;
     }
-    let tail = unchecked out.substr_bytes(i, n);
-    unchecked out.truncate(i);
+    let tail = vouched out.substr_bytes(i, n);
+    vouched out.truncate(i);
     let end = tail.len();
     let mut from = 0;
     for let mut j = 0; j < end; j += 1 {
-        let b = unchecked tail.byte_at(j);
+        let b = vouched tail.byte_at(j);
         if !needs_escape(b, quote) {
             continue;
         }
         if j > from {
-            out.push_str(unchecked tail.slice(from, j));
+            out.push_str(vouched tail.slice(from, j));
         }
         write_escaped(out, b, quote);
         from = j + 1;
     }
     if end > from {
-        out.push_str(unchecked tail.slice(from, end));
+        out.push_str(vouched tail.slice(from, end));
     }
 }
 
@@ -187,7 +187,7 @@ pub fn wado<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
         if let Some(quote) = hole_quote(ctx) {
             escape_in_place(&mut out, at, quote);
         } else if is_comment(ctx) {
-            assert keeps_comment(ctx, unchecked out.slice(at, out.len())), "a comment has no escapes, so a `wado` hole in one cannot hold what ends it";
+            assert keeps_comment(ctx, vouched out.slice(at, out.len())), "a comment has no escapes, so a `wado` hole in one cannot hold what ends it";
         }
     }
     out.push_str(&ReflectTemplate::<T>::tail(&t));
@@ -201,13 +201,13 @@ pub fn byte_string_literal<S: AsByteSlice>(bytes: S) -> String {
     let mut out = String::with_capacity(view.len() * 4 + 3);
     out.push_str("b\"");
     for let mut i = 0; i < view.len(); i += 1 {
-        let b = unchecked view[i];
+        let b = vouched view[i];
         if b'\x20' <= b <= b'\x7e' && b != b'"' && b != b'\\' {
-            unchecked out.push_ascii(b);
+            vouched out.push_ascii(b);
         } else {
             out.push_str("\\x");
-            unchecked out.push_ascii(unchecked HEX_DIGITS.byte_at((b >> 4) as i32));
-            unchecked out.push_ascii(unchecked HEX_DIGITS.byte_at((b & 0xf) as i32));
+            vouched out.push_ascii(vouched HEX_DIGITS.byte_at((b >> 4) as i32));
+            vouched out.push_ascii(vouched HEX_DIGITS.byte_at((b & 0xf) as i32));
         }
     }
     out.push('"');

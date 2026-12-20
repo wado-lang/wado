@@ -2740,7 +2740,7 @@ fn build_after_load<H: CompilerHost>(
     // the program, and only the compile that reports it may.
     if let CheckedMarks::Only(_) = checked_marks {
         let entry = EntryCode::new(&nir, &space_modules);
-        let needless = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
+        let needless = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
         return Ok(Pipeline::Reverified(needless.into_keys().collect()));
     }
 
@@ -2751,12 +2751,12 @@ fn build_after_load<H: CompilerHost>(
     // out (the default CLI level is `warn`).
     if remarks_logged {
         let entry = EntryCode::new(&nir, &space_modules);
-        let needless_unchecked = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
-        let needless_unchecked = match reverify {
-            Some(reverify) if !needless_unchecked.is_empty() => {
-                reverify.confirm(needless_unchecked, logger.host())
+        let needless_vouched = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
+        let needless_vouched = match reverify {
+            Some(reverify) if !needless_vouched.is_empty() => {
+                reverify.confirm(needless_vouched, logger.host())
             }
-            _ => needless_unchecked,
+            _ => needless_vouched,
         };
         let residual = remarks::collect_value_copy_remarks(&nir, &entry)
             .into_iter()
@@ -2780,7 +2780,7 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
-            .chain(remarks::needless_unchecked_remarks(needless_unchecked))
+            .chain(remarks::needless_vouched_remarks(needless_vouched))
             .chain(
                 nir.specialization_cap
                     .as_ref()
@@ -2887,7 +2887,7 @@ impl Pipeline {
     }
 }
 
-/// Which calls `unchecked` marks a compile under `-f contract-checks` checks.
+/// Which calls `vouched` marks a compile under `-f contract-checks` checks.
 #[derive(Clone, Copy)]
 enum CheckedMarks<'m> {
     /// Every one: what the flag asks for.

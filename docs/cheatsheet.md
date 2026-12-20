@@ -989,7 +989,7 @@ assert x > 0, "x must be positive";
 ```
 
 A `contract` clause states what a caller owes. An unmarked call checks it in
-every build; a call marked `unchecked` vouches for it, and only a build that
+every build; a call marked `vouched` vouches for it, and only a build that
 checks contracts checks it: `wado test` at any level, `-O0` and `-O1` (the
 default of `wado run`, `wado serve` and `wado test`), or `-f contract-checks`. A
 clause runs at the call, so a `return` or `?` inside it is an error. See
@@ -1003,7 +1003,7 @@ fn half(n: i32) -> i32
 }
 
 half(4);             // checked, always
-unchecked half(4);   // the caller vouches; checked only where the build checks
+vouched half(4);     // the caller vouches; checked only where the build checks
 
 trait Pick {
     fn pick(&self, i: i32) -> i32
@@ -1012,12 +1012,12 @@ trait Pick {
 }
 ```
 
-Mark a call `unchecked` where the code around it plainly keeps the contract,
+Mark a call `vouched` where the code around it plainly keeps the contract,
 not where the call is hot.
 
 ```wado
 for let i of 0..<xs.len() {
-    sum += unchecked xs[i];   // the loop bound keeps i in range
+    sum += vouched xs[i];   // the loop bound keeps i in range
 }
 ```
 
@@ -1367,7 +1367,7 @@ affine trait Ord: Eq with () { fn cmp(&self, other: &Self) -> Ordering; }
 affine trait Default with () { fn default() -> Self; }
 
 // For [] operators. List's and Slice's impls require the index in range, so
-// `unchecked xs[i]` on one skips the range check as a marked call does.
+// `vouched xs[i]` on one skips the range check as a marked call does.
 affine trait IndexRef<I> with () { affine type Output: Ref; fn index_ref(&self, index: I) -> &Self::Output; }
 affine trait IndexRefMut<I> with () { affine type Output: RefMut; fn index_ref_mut(&mut self, index: I) -> &mut Self::Output; }
 affine trait IndexValue<I> with () { type Output; fn index_value(&self, index: I) -> Self::Output; }
@@ -1529,7 +1529,7 @@ x.div_ceil(2)                         // x = -7: -3, toward +Inf (every integer 
 let code = 'A' as i32;                // 65
 let c = char::from_u32(65);           // 'A'; traps on a surrogate or past 0x10FFFF
 let d = char::try_from(n);            // Result<char, ConvertError>, for a u32
-let e = unchecked char::from_u32(65); // if you have already validated the value
+let e = vouched char::from_u32(65);   // if you have already validated the value
 'A'.is_ascii_uppercase()              // true
 'a'.is_ascii_lowercase()              // true
 'A'.to_ascii_lowercase()              // 'a'

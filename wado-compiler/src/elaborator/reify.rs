@@ -70,12 +70,12 @@ use crate::elaborator::stmt::{
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
 use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
-use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
     settles_literal_patterns,
 };
+use crate::elaborator::vouched::Contracts;
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };
@@ -2879,7 +2879,7 @@ impl<'a> Reify<'a> {
                 let inner = self.reify_expr(&cast.expr, ctx, None);
                 lower_cast(&self.tysys.type_table, inner, target_type, span)
             }
-            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Unchecked => {
+            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Vouched => {
                 let mut call = self.reify_expr(&unary.expr, ctx, expected_type);
                 retarget_to_unchecked_twin(&mut call, unary.expr.span());
                 call
@@ -11292,8 +11292,8 @@ fn contract_check(check: TirStmt, span: Span) -> TirStmt {
     )
 }
 
-/// Retarget the call `unchecked` marks, spanning `call_span`, to its callee's
-/// twin, which the check of `unchecked`'s operand established it has. A
+/// Retarget the call `vouched` marks, spanning `call_span`, to its callee's
+/// twin, which the check of `vouched`'s operand established it has. A
 /// marked subscript goes through [`unchecked_subscript`] instead.
 /// Reify may wrap that call (a default argument naming another parameter
 /// hoists the arguments into a block around it), so the call is found by the
@@ -11322,19 +11322,19 @@ fn retarget_to_unchecked_twin(expr: &mut TirExpr, call_span: Span) {
         found: false,
     };
     marked.visit_expr(expr);
-    assert!(marked.found, "`unchecked` marks a call: {:?}", expr.kind);
+    assert!(marked.found, "`vouched` marks a call: {:?}", expr.kind);
 }
 
-/// `dispatch`, aimed at its callee's `unchecked` twin where `index` is marked,
+/// `dispatch`, aimed at its callee's unchecked twin where `index` is marked,
 /// which the check of the mark established it has.
 fn unchecked_subscript(index: &ast::IndexExpr, mut dispatch: OperatorDispatch) -> OperatorDispatch {
-    if index.unchecked.is_some() {
+    if index.vouched.is_some() {
         dispatch.function_ref.retarget_to_unchecked_twin();
     }
     dispatch
 }
 
-/// The `unchecked` twin of `func`, reified from `decl`, where `decl` writes a
+/// The unchecked twin of `func`, reified from `decl`, where `decl` writes a
 /// `contract` clause. See [`split_unchecked_twin`].
 fn unchecked_twin(
     decl: &ast::Function,
@@ -11347,7 +11347,7 @@ fn unchecked_twin(
 }
 
 /// Split `func`, whose body opens with its `clauses` `contract` clauses as
-/// [`contract_check`]s, into its `unchecked` twin, holding the rest of the
+/// [`contract_check`]s, into its unchecked twin, holding the rest of the
 /// body, and `func` itself, left as the clauses and a call to the twin.
 fn split_unchecked_twin(
     func: &mut TirFunction,
@@ -11536,7 +11536,7 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::Ref => TirUnaryOp::Ref,
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
         ast::UnaryOp::Deref => TirUnaryOp::Deref,
-        ast::UnaryOp::Unchecked => panic!("`unchecked` is reified as its operand"),
+        ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
     }
 }
 

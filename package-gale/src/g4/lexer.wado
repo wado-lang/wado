@@ -275,7 +275,7 @@ internal fn scalar_or_replacement(code: i32) -> char {
     if code < 0 || !char::is_scalar_value(code as u32) {
         return '\u{FFFD}';
     }
-    return unchecked char::from_i32(code);
+    return vouched char::from_i32(code);
 }
 
 /// Raw code point of a `\uXXXX` / `\u{…}` escape body (`pos` enters past the
@@ -313,7 +313,7 @@ fn scan_hex_digits(src: &StrSlice, pos: &mut i32, limit: i32) -> [i32, i32] {
     let mut n = 0;
     while n < limit && *pos < src.len() && src.byte_at(*pos).is_hexdigit() {
         if val <= CODE_POINT_MAX {
-            val = val * 16 + unchecked (src.byte_at(*pos) as char).hex_digit_value();
+            val = val * 16 + vouched (src.byte_at(*pos) as char).hex_digit_value();
         }
         *pos += 1;
         n += 1;

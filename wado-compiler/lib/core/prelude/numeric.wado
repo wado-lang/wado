@@ -269,10 +269,10 @@ fn write_int_exp(f: &mut Formatter, is_negative: bool, abs_value: u64, upper: bo
     } else if f.sign_plus {
         f.write_char('+');
     }
-    f.write_char(unchecked digits.char_at_byte(0));
+    f.write_char(vouched digits.char_at_byte(0));
     if precision > 0 || precision < 0 && fraction_len > 0 {
         f.write_char('.');
-        f.buf.push_str(unchecked digits.slice(1, digits.len()));
+        f.buf.push_str(vouched digits.slice(1, digits.len()));
         for let mut i = fraction_len; i < precision; i += 1 {
             f.write_char('0');
         }
@@ -388,7 +388,7 @@ impl i8 {
         contract 2 <= radix <= 36
     {
         return Result::Ok(
-            (unchecked parse_i64_radix(&s.as_str_slice(), radix, i8::MAX as i64, i8::MAX as u64 + 1))? as i8,
+            (vouched parse_i64_radix(&s.as_str_slice(), radix, i8::MAX as i64, i8::MAX as u64 + 1))? as i8,
         );
     }
 }
@@ -512,7 +512,7 @@ impl u8 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<u8, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return Result::Ok((unchecked parse_u64_radix(&s.as_str_slice(), radix, u8::MAX as u64))? as u8);
+        return Result::Ok((vouched parse_u64_radix(&s.as_str_slice(), radix, u8::MAX as u64))? as u8);
     }
 }
 
@@ -591,7 +591,7 @@ impl i16 {
         contract 2 <= radix <= 36
     {
         return Result::Ok(
-            (unchecked parse_i64_radix(&s.as_str_slice(), radix, i16::MAX as i64, i16::MAX as u64 + 1))? as i16,
+            (vouched parse_i64_radix(&s.as_str_slice(), radix, i16::MAX as i64, i16::MAX as u64 + 1))? as i16,
         );
     }
 }
@@ -663,7 +663,7 @@ impl u16 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<u16, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return Result::Ok((unchecked parse_u64_radix(&s.as_str_slice(), radix, u16::MAX as u64))? as u16);
+        return Result::Ok((vouched parse_u64_radix(&s.as_str_slice(), radix, u16::MAX as u64))? as u16);
     }
 }
 
@@ -765,7 +765,7 @@ impl i32 {
         contract 2 <= radix <= 36
     {
         return Result::Ok(
-            (unchecked parse_i64_radix(&s.as_str_slice(), radix, i32::MAX as i64, i32::MAX as u64 + 1))? as i32,
+            (vouched parse_i64_radix(&s.as_str_slice(), radix, i32::MAX as i64, i32::MAX as u64 + 1))? as i32,
         );
     }
 }
@@ -844,7 +844,7 @@ impl u32 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<u32, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return Result::Ok((unchecked parse_u64_radix(&s.as_str_slice(), radix, u32::MAX as u64))? as u32);
+        return Result::Ok((vouched parse_u64_radix(&s.as_str_slice(), radix, u32::MAX as u64))? as u32);
     }
 }
 
@@ -946,7 +946,7 @@ impl i64 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<i64, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return unchecked parse_i64_radix(&s.as_str_slice(), radix, i64::MAX, i64::MAX as u64 + 1);
+        return vouched parse_i64_radix(&s.as_str_slice(), radix, i64::MAX, i64::MAX as u64 + 1);
     }
 }
 
@@ -1048,7 +1048,7 @@ impl u64 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<u64, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return unchecked parse_u64_radix(&s.as_str_slice(), radix, u64::MAX);
+        return vouched parse_u64_radix(&s.as_str_slice(), radix, u64::MAX);
     }
 }
 
