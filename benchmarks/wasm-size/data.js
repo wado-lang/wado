@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797805619842,
+  "lastUpdate": 1797806487327,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97649,6 +97649,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f6fb9fd7973c7202e43497628cfae874009d2407"
         },
         "date": 1797805619257,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dbd4499e99cf6edcca4e9cd88ab03056ca4500a0",
+          "message": "Merge pull request #3171 from wado-lang/claude/test-on-device-hosts\n\nrefactor(host): a runner can link what a test reaches",
+          "timestamp": "2026-12-21T07:00:20+09:00",
+          "tree_id": "dfd9631e5c35566a612083962357449ac5496d9b",
+          "url": "https://github.com/wado-lang/wado/commit/dbd4499e99cf6edcca4e9cd88ab03056ca4500a0"
+        },
+        "date": 1797806486536,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
