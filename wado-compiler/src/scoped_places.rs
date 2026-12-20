@@ -17,9 +17,10 @@ use crate::ast::{
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::elaborator::util::literal_subscript;
 use crate::module_source::ModuleSource;
+use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place::{self, Write, landing_subscripts};
-use crate::tir::{ResolvedType, TypeId};
+use crate::tir::TypeId;
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
 
@@ -255,7 +256,7 @@ impl Checker<'_> {
         let key = self.sem.expression_type(index.index.id());
         let tuple = self.sem.expression_type(index.expr.id()).is_some_and(|ty| {
             let types = &self.sem.types;
-            types.is_tuple(types.peel_spelled_refs(ty))
+            types.is_tuple(types.peel_refs(ty))
         });
         place.steps.push(match constant {
             Some(n) if tuple => Step::Field(n.to_string()),
@@ -336,7 +337,7 @@ impl Checker<'_> {
         let ty = self.sem.expression_type(scrutinee.id())?;
         self.sem
             .types
-            .is_spelled_mut_ref(ty)
+            .is_mut_ref(ty)
             .then(|| Some((self.place(scrutinee)?, None)))?
     }
 
@@ -347,7 +348,7 @@ impl Checker<'_> {
             fn visit_pattern(&mut self, pat: &Pattern) {
                 if let Pattern::Ident { id, .. } | Pattern::MutIdent { id, .. } = pat
                     && let Some(ty) = self.0.sem.local_type(*id)
-                    && let ResolvedType::MutRef(value) = *self.0.sem.types.get(ty)
+                    && let Some((RefKind::Mut, value)) = self.0.sem.types.reference(ty)
                     && self.0.stores_back(value)
                 {
                     self.1.push(*id);
@@ -404,7 +405,7 @@ impl Checker<'_> {
             && self
                 .sem
                 .expression_type(ident.id)
-                .is_some_and(|ty| self.sem.types.is_spelled_reference(ty))
+                .is_some_and(|ty| self.sem.types.is_reference(ty))
         {
             return;
         }
@@ -512,16 +513,12 @@ impl Checker<'_> {
     /// the same steps.
     fn aliased(&self, written: &Place, at: Span) -> Option<Found> {
         let types = &self.sem.types;
-        let pointee = |root: AstId| {
-            self.sem
-                .local_type(root)
-                .map(|ty| types.peel_spelled_refs(ty))
-        };
+        let pointee = |root: AstId| self.sem.local_type(root).map(|ty| types.peel_refs(ty));
         let through = self.sem.local_type(written.root)?;
         let holds_an_arm = self.scopes.iter().any(
             |scope| matches!(&scope.kind, ScopeKind::Arm { holders } if holders.contains(&written.root)),
         );
-        if !types.is_spelled_reference(through) || holds_an_arm {
+        if !types.is_reference(through) || holds_an_arm {
             return None;
         }
         self.around(at).find_map(|scope| {
@@ -679,7 +676,7 @@ impl Checker<'_> {
                 && self
                     .sem
                     .expression_type(arg.id())
-                    .is_some_and(|ty| self.sem.types.is_spelled_mut_ref(ty))
+                    .is_some_and(|ty| self.sem.types.is_mut_ref(ty))
             {
                 self.written_in_guard(&handed, span);
             }

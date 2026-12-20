@@ -185,5 +185,51 @@ test "== on a newtype over a reference compares the pointees" {
     assert ha != hc;
 }
 
+type StrRef = &String;
+
+fn view_of(s: StrRef) -> String {
+    let v = s.as_str_slice();
+    return match v {
+        "hi" => v.to_string(),
+        _ => "",
+    };
+}
+
+test "a method returning a view reads through a newtype over a reference" {
+    let s: String = "hi";
+    assert view_of(&s as StrRef) == "hi";
+}
+
+interface Steps {
+    fn step() -> i32;
+}
+
+struct Stepper {
+    n: i32,
+}
+
+impl Steps for Stepper {
+    fn step(&mut self) -> i32 {
+        self.n += 1;
+        resume self.n
+    }
+}
+
+type StepperMut = &mut Stepper;
+
+fn two_steps(h: StepperMut) -> i32 {
+    let mut sum = 0;
+    with Steps => h do {
+        sum = Steps::step() + Steps::step();
+    }
+    return sum;
+}
+
+test "a handler is installed from a newtype over a reference to it" {
+    let mut s = Stepper { n: 0 };
+    assert two_steps(&mut s as StepperMut) == 3;
+    assert s.n == 2;
+}
+
 __DATA__
 {"test": {}}

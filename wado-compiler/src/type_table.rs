@@ -7141,6 +7141,15 @@ impl TypeTable {
         self.nominal_def(self.peel_spelled_refs(self.impl_target(def).whole))
     }
 
+    /// Whether impl block `def` is written for a newtype on `receiver`'s
+    /// chain: the newtype's own, not one of what it is represented as.
+    pub fn impl_on_newtype_link(&self, def: DefId, receiver: TypeId) -> bool {
+        let decl = self.impl_target_decl(def);
+        self.newtype_chain(receiver).any(|link| {
+            matches!(self.get(link), ResolvedType::Newtype { .. }) && self.nominal_def(link) == decl
+        })
+    }
+
     /// `receiver`'s arguments as declaration `decl` names them, read at the
     /// link of its newtype chain that `decl` declares: a newtype's own impls
     /// take the newtype's arguments, its base's impls the base's, and a

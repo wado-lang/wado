@@ -464,6 +464,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
     }
 
+    /// The reference a newtype receiver wraps, where no link of its chain
+    /// above that reference gives it `method_name`. `None` for any other
+    /// receiver, and for the newtype's own methods.
+    fn wrapped_reference_view(&self, receiver: TypeId, method_name: &str) -> Option<TypeId> {
+        let mut link = self.tysys.type_table.borrow().peel_spelled_refs(receiver);
+        if !self.tysys.wraps_reference(link) {
+            return None;
+        }
+        loop {
+            if self.gives_method(link, method_name) {
+                return None;
+            }
+            let below = self.tysys.type_table.borrow().link_below(link)?;
+            if self.tysys.type_table.borrow().is_spelled_reference(below) {
+                return Some(below);
+            }
+            link = below;
+        }
+    }
+
     /// Whether an `impl` written for `receiver` gives it `method_name`, its
     /// bounds holding for the arguments `receiver` itself declares: a
     /// newtype's own, not its base's.
@@ -519,6 +539,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 None
             }
             None => receiver_ast,
+        };
+
+        // A method the newtype's own links do not give is the call of the
+        // reference it wraps, made on that reference (`spec-types`, "A Newtype
+        // over a Reference"). A diagnostic names the receiver as written.
+        let named_receiver = receiver;
+        let through_wrapped = match self.wrapped_reference_view(receiver, method_name) {
+            Some(wrapped) => {
+                receiver = wrapped;
+                true
+            }
+            None => false,
         };
 
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
@@ -1179,7 +1211,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.check_mut_receiver(receiver, receiver_ast, method_name, span, ctx);
         }
 
-        let written_receiver = receiver;
         // An impl the reference lookup adopted is for `&X`, whose `Self` holds
         // one reference.
         receiver = adjusted_receiver_type(
@@ -1335,9 +1366,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .tysys
                     .type_table
                     .borrow()
-                    .ref_kind(written_receiver)
+                    .ref_kind(named_receiver)
                     .is_some())
-            .then_some(written_receiver);
+            .then_some(named_receiver);
             let self_copied_out = self_out_of_reference.and_then(|receiver| {
                 let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
                 let copies = kinds.contains(&RefKind::Mut)
@@ -1355,7 +1386,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 dispatched_method_def,
                 &func,
                 self_kind,
-                matches!(owner, MethodOwner::Referent(_)),
+                through_wrapped || matches!(owner, MethodOwner::Referent(_)),
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),

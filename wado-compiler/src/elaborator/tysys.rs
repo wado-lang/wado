@@ -672,7 +672,7 @@ impl TypeSystem {
         let tt = self.type_table.borrow();
         links(&tt, type_id)
             .take_while(|&tid| tid != link)
-            .any(|tid| matches!(tt.get(tid), ResolvedType::Ref(_) | ResolvedType::MutRef(_)))
+            .any(|tid| tt.is_spelled_reference(tid))
     }
 
     /// [`Self::impl_link`], stopping above a scalar base: a primitive's

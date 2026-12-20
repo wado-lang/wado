@@ -7354,10 +7354,23 @@ impl<'a> Reify<'a> {
             };
             let handler = self.reify_expr(&binding.handler, ctx, None);
             for entry in &facts.effects {
+                // A newtype over a reference answers by its own impl, else as
+                // the reference it wraps.
+                let own = entry.impl_def.is_some_and(|block| {
+                    self.tysys
+                        .type_table
+                        .borrow()
+                        .impl_on_newtype_link(block, handler.type_id)
+                });
+                let handler = if own {
+                    handler.clone()
+                } else {
+                    self.unwrapped_reference(handler.clone())
+                };
                 bindings.push(TirHandlerBinding {
                     effect: entry.effect.clone(),
                     trait_type_args: entry.trait_type_args.clone(),
-                    handler: handler.clone(),
+                    handler,
                     handler_type: facts.handler_type,
                     impl_def: entry.impl_def,
                     span: binding.span,
