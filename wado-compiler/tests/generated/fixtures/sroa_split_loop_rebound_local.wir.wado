@@ -1132,9 +1132,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::trim_end"($mv$se
             }; p) + 1;
             $cse_41 = p + 2;
             break_if b136 $inline_char__is_whitespace_sroa_self_value__0: block -> bool {
-                b0 = builtin::array_get_value<u8>($mv$self$repr, p);
                 if (local.tee $cse_41(local.tee $cse_40($inline_decode_char_at_1: block -> ref "tuple//[u32, i32]" {
-                    if b0 <u 128 {
+                    if local.tee b0(builtin::array_get_value<u8>($mv$self$repr, p)) <u 128 {
                         break $inline_decode_char_at_1: struct.new "tuple//[u32, i32]" { 0: b0, 1: 1 };
                     }
                     if b0 <u 224 {
@@ -1581,10 +1580,10 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/iter.wado/Iterator::next$specialized0"(self) {
-    let j: i32;
-    let i: i32;
     let $load_29: i32;
     let limit: i32;
+    let i: i32;
+    let j: i32;
     let $licm_sep_repr_24: ref Array<u8>;
     let $licm_repr_23: ref Array<u8>;
     let part_3: ref "core:prelude/string.wado//String";
@@ -1602,35 +1601,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/
                 self.pos = $load_29;
                 break b226;
             }
-            j = 0;
             if $inline_bytes_match_at_0: block -> bool {
+                j = 0;
                 b230: block {
                     l231: loop {
-                        break_if b230 (builtin::i64_extend_i32_s(j) + 3_i64) >= builtin::i64_extend_i32_s(1);
+                        break_if b230 j >= 1;
                         if builtin::array_get_value<u8>($licm_repr_23, i + j) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
-                            break $inline_bytes_match_at_0: 0;
-                        }
-                        if builtin::array_get_value<u8>($licm_repr_23, i + local.tee j(j + 1)) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
-                            break $inline_bytes_match_at_0: 0;
-                        }
-                        if builtin::array_get_value<u8>($licm_repr_23, i + local.tee j(j + 1)) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
-                            break $inline_bytes_match_at_0: 0;
-                        }
-                        if builtin::array_get_value<u8>($licm_repr_23, i + local.tee j(j + 1)) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
                             break $inline_bytes_match_at_0: 0;
                         }
                         j = j + 1;
                         continue l231;
-                    };
-                };
-                b236: block {
-                    l237: loop {
-                        break_if b236 j >= 1;
-                        if builtin::array_get_value<u8>($licm_repr_23, i + j) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
-                            break $inline_bytes_match_at_0: 0;
-                        }
-                        j = j + 1;
-                        continue l237;
                     };
                 };
                 break $inline_bytes_match_at_0: 1;

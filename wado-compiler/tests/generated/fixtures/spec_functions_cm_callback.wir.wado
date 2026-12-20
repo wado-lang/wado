@@ -417,10 +417,10 @@ fn "spec_functions_cm_callback.wado/$cm_callback__call-i32"(closure, a0) {
 fn "spec_functions_cm_callback.wado/$cm_export__$test_0"() {
     let i: i32;
     let a_end: i32;
-    let $saved: ref null "spec_functions_cm_callback.wado//$Dispatch_spec_functions_cm_callback.wado/Target";
-    let $save_spec_functions_cm_callback.wado/Target: ref null "spec_functions_cm_callback.wado//$Dispatch_spec_functions_cm_callback.wado/Target";
     let $licm_repr_28: ref Array<i32>;
     let seen: ref "core:prelude/list.wado//List<i32>";
+    let $local_2: ref null "spec_functions_cm_callback.wado//$Dispatch_spec_functions_cm_callback.wado/Target";
+    let $save_spec_functions_cm_callback.wado/Target: ref null "spec_functions_cm_callback.wado//$Dispatch_spec_functions_cm_callback.wado/Target";
     let self_10: ref "core:prelude//$Cell<extern>";
     let listener: ref "spec_functions_cm_callback.wado//$Closure_1";
     let target: ref extern;
@@ -434,20 +434,18 @@ fn "spec_functions_cm_callback.wado/$cm_export__$test_0"() {
     global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = struct.new "spec_functions_cm_callback.wado//$Dispatch_spec_functions_cm_callback.wado/Target" { outer: local.tee $save_spec_functions_cm_callback.wado/Target(global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_1" { env: struct.new "spec_functions_cm_callback.wado//$Closure_0" { $capture_0: $h_spec_functions_cm_callback.wado/Target }, func: ref.func "closure/spec_functions_cm_callback.wado/$closure_wrapper_0" } };
     self_10 = struct.new "core:prelude//$Cell<extern>" { value: target };
     listener = struct.new "spec_functions_cm_callback.wado//$Closure_1" { $capture_0: seen };
-    $saved = global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target;
     $inline__effect_dispatch__spec_functions_cm_callback_wado_Target__listen__Closure_1_5: block {
-        if ref.is_null($saved) == 0 {
-            global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = local.tee $local_3(ref.as_non_null($saved)).outer;
+        if ref.is_null(local.tee $local_2(global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target)) == 0 {
+            global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = local.tee $local_3(ref.as_non_null($local_2)).outer;
             call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_3.op_listen).env, self_10, struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/spec_functions_cm_callback.wado/$closure_wrapper_1" });
-            break $inline__effect_dispatch__spec_functions_cm_callback_wado_Target__listen__Closure_1_5: global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = $saved;
+            break $inline__effect_dispatch__spec_functions_cm_callback_wado_Target__listen__Closure_1_5: global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = $local_2;
         } else {
             break $inline__effect_dispatch__spec_functions_cm_callback_wado_Target__listen__Closure_1_5: "spec_functions_cm_callback.wado/$cm_binding__example:demo/target#listen"(self_10.value, extern.externalize(struct.new "canonical//CanonicalClosure_0" { env: listener, func: ref.func "closure/spec_functions_cm_callback.wado/$closure_wrapper_1" }));
         }
     };
     global:spec_functions_cm_callback.wado::$effect_spec_functions_cm_callback.wado/Target = $save_spec_functions_cm_callback.wado/Target;
-    a_end = seen.used;
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
-        if a_end != 1 {
+        if local.tee a_end(seen.used) != 1 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
         }
         i = 0;

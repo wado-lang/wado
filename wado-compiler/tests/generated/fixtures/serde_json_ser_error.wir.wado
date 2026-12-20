@@ -846,9 +846,8 @@ fn "core:json/write_json_f32"(buf, v) {
     let v_10: f64;
     let $mv_arg_4: ref "core:prelude/string.wado//String";
     if (v - v) != 0_f32 {
-        v_10 = builtin::f64_promote_f32(v);
         return $inline_write_json_f64_0: block -> ref null "core:serde//SerializeError" {
-            if v_10 != v_10 {
+            if local.tee v_10(builtin::f64_promote_f32(v)) != v_10 {
                 break $inline_write_json_f64_0: struct.new "core:serde//SerializeError" { kind: 0 };
             }
             if (v_10 - v_10) != 0 {
@@ -1293,11 +1292,9 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
                 continue l100;
             };
         };
-        $av_180 = index_30 + nd;
-        p = p - nd;
         $inline_zeros_at_20: block {
-            break_if $inline_zeros_at_20 p <= 0;
-            builtin::array_fill<u8>(buf.repr, $av_180, 48, p);
+            break_if $inline_zeros_at_20 local.tee p(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, index_30 + nd, 48, p);
         };
     } else {
         start_164 = local.tee $av_180($av_180 + (nd + 1)) & (($av_180 >> 31) ^ -1);
@@ -1955,13 +1952,13 @@ fn "core:prelude/numeric.wado/fmt_float_special$specialized0$specialized0$sroa[f
     } else {
         self_5 = f.used;
         if kind == 2 {
-            is_neg = local.tee other_21((if is_neg -> ref "core:prelude/string.wado//String" {
+            other_21 = (if is_neg -> ref "core:prelude/string.wado//String" {
                 struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45, 105, 110, 102), used: 4 };
             } else {
                 struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 102), used: 3 };
-            })).used;
+            });
             $inline_core_prelude_string_wado_String__internal_push_string_10: block {
-                break_if $inline_core_prelude_string_wado_String__internal_push_string_10 is_neg == 0;
+                break_if $inline_core_prelude_string_wado_String__internal_push_string_10 local.tee is_neg(other_21.used) == 0;
                 if @unlikely(local.tee kind(self_5 + is_neg) > builtin::array_len(f.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, kind);
@@ -1971,13 +1968,13 @@ fn "core:prelude/numeric.wado/fmt_float_special$specialized0$specialized0$sroa[f
                 builtin::array_copy<u8>(f.repr, self_5, other_21.repr, 0, is_neg);
             };
         } else {
-            is_neg = local.tee other_21((if is_neg -> ref "core:prelude/string.wado//String" {
+            other_21 = (if is_neg -> ref "core:prelude/string.wado//String" {
                 struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45), used: 1 };
             } else {
                 struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-            })).used;
+            });
             $inline_core_prelude_string_wado_String__internal_push_string_16: block {
-                break_if $inline_core_prelude_string_wado_String__internal_push_string_16 is_neg == 0;
+                break_if $inline_core_prelude_string_wado_String__internal_push_string_16 local.tee is_neg(other_21.used) == 0;
                 if @unlikely(local.tee kind(self_5 + is_neg) > builtin::array_len(f.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, kind);
@@ -2182,9 +2179,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
     let n_4: i32;
     let new_used: i32;
     let start_9: i32;
-    n_4 = self.used;
     $inline_core_prelude_string_wado_String__internal_push_string_0: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_string_0 n_4 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_0 local.tee n_4(self.used) == 0;
         if @unlikely(local.tee new_used(out.used + n_4) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);

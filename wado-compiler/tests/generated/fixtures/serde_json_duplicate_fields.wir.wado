@@ -1285,11 +1285,9 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     } else if p >= nd {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p);
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_6, d, nd);
-        start_6 = start_6 + nd;
-        p = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___3: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___3 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_6, 48, p);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___3 local.tee p(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_6 + nd, 48, p);
         };
     } else {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, nd + 1);
@@ -1367,20 +1365,16 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             };
         };
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_7 + p, d, digits_to_output);
-        p = (start_7 + p) + digits_to_output;
-        nd = precision - digits_to_output;
         $inline_zeros_at_sroa__mut_buf_repr___4: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___4 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, p, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___4 local.tee nd(precision - digits_to_output) <= 0;
+            builtin::array_fill<u8>(buf.repr, (start_7 + p) + digits_to_output, 48, nd);
         };
     } else if p >= nd {
         start_7 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p + select i32(precision > 0, 1 + precision, 0));
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_7, d, nd);
-        digits_to_output = start_7 + nd;
-        nd = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___5: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___5 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, digits_to_output, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___5 local.tee digits_to_output(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_7 + nd, 48, digits_to_output);
         };
         if precision > 0 {
             builtin::array_set<u8>(buf.repr, start_7 + p, 46);
@@ -2402,8 +2396,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     }
     char_count_25 = f.precision;
     end_30 = 0;
-    seen = 0;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, $mv$text$repr, $inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
+        seen = 0;
         b248: block {
             l249: loop {
                 break_if b248 ((end_30 < $mv$text$used) & (seen < char_count_25)) == 0;
@@ -3171,8 +3165,8 @@ fn "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self) {
     }
     pos_1 = pos_1 + 2;
     len_2 = $load_30.end - $load_31;
-    $licm_repr_72 = $load_30.repr;
     return $inline_core_json_JsonDeserializer__peek_after_whitespace_run_0: block -> i32 {
+        $licm_repr_72 = $load_30.repr;
         b358: block {
             l359: loop {
                 break_if b358 (pos_1 + 4) > len_2;
@@ -4368,9 +4362,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
         };
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, 48, new_used_22);
         self_9 = self.buf;
-        $mv$content$end = $mv$content$end - start_23;
         $inline_core_prelude_string_wado_String__internal_push_view_38: block {
-            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 $mv$content$end == 0;
+            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 local.tee $mv$content$end($mv$content$end - start_23) == 0;
             if @unlikely(local.tee new_used_22(self_9.used + $mv$content$end) > builtin::array_len(self_9.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_9, new_used_22);
@@ -4508,9 +4501,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
         };
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, 48, new_used_19);
         self_9 = self.buf;
-        $mv$content$used = $mv$content$used - start_20;
         $inline_core_prelude_string_wado_String__internal_push_view_38: block {
-            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 $mv$content$used == 0;
+            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 local.tee $mv$content$used($mv$content$used - start_20) == 0;
             if @unlikely(local.tee new_used_19(self_9.used + $mv$content$used) > builtin::array_len(self_9.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_9, new_used_19);
@@ -4925,9 +4917,8 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
     let n_8: i32;
     let new_used: i32;
     let start_14: i32;
-    n_8 = self.end - self.start;
     $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 n_8 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
         if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
@@ -5523,9 +5514,8 @@ fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv$
             $cse_81 = from + 2;
             b_6 = $mv$self$start + b_6;
             $cse_81 = $mv$self$start + $cse_81;
-            b0_21 = builtin::array_get_value<u8>($mv$self$repr, $mv$self$start + from);
             if @unlikely(local.tee b_6($inline_core_prelude_string_wado_String__utf8_sequence_len_0: block -> i32 {
-                if @likely(b0_21 <u 128) {
+                if @likely(local.tee b0_21(builtin::array_get_value<u8>($mv$self$repr, $mv$self$start + from)) <u 128) {
                     break $inline_core_prelude_string_wado_String__utf8_sequence_len_0: 1;
                 }
                 if @unlikely(b0_21 <u 194) {
@@ -5662,9 +5652,10 @@ fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($
         "core:prelude/numeric.wado/i32::clamp$contract_report0"(start, $mv$self$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:108"), used: 27 });
         unreachable;
     }
-    $mv$self$start = ($mv$self$start + select i32(end < $mv$self$end, local.tee end(select i32(end > start, end, start)), $mv$self$end)) - local.tee start($mv$self$start + start);
+    $mv$self$end = select i32(end < $mv$self$end, local.tee end(select i32(end > start, end, start)), $mv$self$end);
+    start = $mv$self$start + start;
     $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1: block {
-        break_if $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1 $mv$self$start == 0;
+        break_if $inline_core_prelude_string_wado_String__push_bytes_unchecked_core_prelude_bytes_wado_ByteSlice__1 local.tee $mv$self$start(($mv$self$start + $mv$self$end) - start) == 0;
         if @unlikely(local.tee $mv$self$end(dst.used + $mv$self$start) > builtin::array_len(dst.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(dst, $mv$self$end);
@@ -6156,9 +6147,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:serde/
     $inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    n_140 = t.used;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 n_140 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_140(t.used) == 0;
         if @unlikely(n_140 > 16) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_535(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_526, used: 0 }), n_140);

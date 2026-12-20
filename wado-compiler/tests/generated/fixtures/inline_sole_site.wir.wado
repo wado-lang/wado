@@ -191,9 +191,8 @@ global global:core:prelude/format.wado::$const_obj_9: ref "core:prelude/string.w
 
 fn "inline_sole_site.wado/first_code"(bytes, pos) {
     let b0: i32;
-    b0 = builtin::array_get_value<u8>(bytes, pos);
     return $inline_decode_at_0: block -> ref "tuple//[i32, i32]" {
-        if b0 < 128 {
+        if local.tee b0(builtin::array_get_value<u8>(bytes, pos)) < 128 {
             break $inline_decode_at_0: struct.new "tuple//[i32, i32]" { 0: b0, 1: 1 };
         }
         if b0 < 224 {

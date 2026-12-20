@@ -695,12 +695,12 @@ fn "mut_ref_affine_reborrow.wado/$cm_export__$test_4_a_by_value_self_lends_a__mu
     let a_end: i32;
     let $licm_repr_38: ref Array<i32>;
     let r: ref "core:prelude/range.wado//RangeExclusiveIter<i32>";
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $v_0: ref "core:prelude/list.wado//List<i32>";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     let self_29: ref "core:prelude/option.wado//Option<i32>";
-    a_end = local.tee $v_0("core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterTake<&mut core:prelude/range.wado/RangeExclusiveIter<i32>>>with()"(struct.new "core:prelude/iter.wado//IterTake<&mut core:prelude/range.wado/RangeExclusiveIter<i32>>" { inner: local.tee r(struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: 6 }), remaining: 2 })).used;
+    $v_0 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterTake<&mut core:prelude/range.wado/RangeExclusiveIter<i32>>>with()"(struct.new "core:prelude/iter.wado//IterTake<&mut core:prelude/range.wado/RangeExclusiveIter<i32>>" { inner: local.tee r(struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: 6 }), remaining: 2 });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: block -> bool {
-        if a_end != 2 {
+        if local.tee a_end($v_0.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_5: 0;
         }
         i = 0;
@@ -789,9 +789,8 @@ fn "mut_ref_affine_reborrow.wado/$cm_export__$test_5_a_literal_s_element_and_a_d
     let c_18: ref "mut_ref_affine_reborrow.wado//Counter";
     let $v_4: i32;
     let $sroa_s_value_28: ref null "mut_ref_affine_reborrow.wado//Counter";
-    n = struct.new "mut_ref_affine_reborrow.wado//Counter" { n: 0 };
     block {
-        n.n = 1;
+        local.tee n(struct.new "mut_ref_affine_reborrow.wado//Counter" { n: 0 }).n = 1;
         local.tee c_18((if ref.is_null(local.tee $sroa_s_value_28(n)) == 0 -> ref "core:prelude//$Cell<mut_ref_affine_reborrow.wado/Counter>" {
             struct.new "core:prelude//$Cell<mut_ref_affine_reborrow.wado/Counter>" { value: ref.as_non_null($sroa_s_value_28) };
         } else {

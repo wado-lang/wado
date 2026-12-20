@@ -480,7 +480,7 @@ taken(Step::loop(4)): "), used: 23 }, s2: struct.new "core:prelude/string.wado//
 }
 
 fn "keyword_member_names.wado/$cm_export__$test_1_a_keyword_names_an_operation"() {
-    let $saved: ref null "keyword_member_names.wado//$Dispatch_keyword_member_names.wado/Gate";
+    let $local_1: ref null "keyword_member_names.wado//$Dispatch_keyword_member_names.wado/Gate";
     let $save_keyword_member_names.wado/Gate: ref null "keyword_member_names.wado//$Dispatch_keyword_member_names.wado/Gate";
     let $local_3: i32;
     let t: ref "keyword_member_names.wado//Twice";
@@ -489,14 +489,13 @@ fn "keyword_member_names.wado/$cm_export__$test_1_a_keyword_names_an_operation"(
     let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     t = global:core:builtin::$shared$keyword_member_names.wado//Twice$1;
     global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate = struct.new "keyword_member_names.wado//$Dispatch_keyword_member_names.wado/Gate" { outer: local.tee $save_keyword_member_names.wado/Gate(global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate), op_if: struct.new "canonical//CanonicalClosure_0" { env: struct.new "keyword_member_names.wado//$Closure_0" { $capture_0: t }, func: ref.func "closure/keyword_member_names.wado/$closure_wrapper_0" } };
-    $saved = global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate;
     if @unlikely(local.tee $local_3($inline__effect_dispatch__keyword_member_names_wado_Gate__if_2: block -> i32 {
-        if @likely(ref.is_null($saved) == 0) {
-            global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate = local.tee $local_2(ref.as_non_null($saved)).outer;
+        if @likely(ref.is_null(local.tee $local_1(global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate)) == 0) {
+            global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate = local.tee $local_2(ref.as_non_null($local_1)).outer;
             $local_3 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2.op_if).env, 4);
             };
-            global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate = $saved;
+            global:keyword_member_names.wado::$effect_keyword_member_names.wado/Gate = $local_1;
             break $inline__effect_dispatch__keyword_member_names_wado_Gate__if_2: $local_3;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:keyword_member_names.wado::$const_obj_1).repr, $mv_arg_1.used);

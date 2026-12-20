@@ -460,9 +460,8 @@ fn "numeric_literal_cast.wado/$cm_export__$test_1_a_cast_literal_holds_the_value
     let $float_cmp_1: f32;
     let $float_cmp_2: f32;
     kept_17 = local.tee bits_16(builtin::i32_reinterpret_f32(2_f32)) >>u 16;
-    bits_16 = bits_16 & 65535;
     bits_16 = $inline_round_to_even_13: block -> u16 {
-        if bits_16 >u 32768 {
+        if local.tee bits_16(bits_16 & 65535) >u 32768 {
             break $inline_round_to_even_13: (kept_17 + 1) & 65535;
         }
         if (bits_16 == 32768) & ((kept_17 & 1) == 1) {

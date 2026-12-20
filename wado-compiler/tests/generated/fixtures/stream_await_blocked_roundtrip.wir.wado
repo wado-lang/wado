@@ -977,9 +977,8 @@ fn "stream_await_blocked_roundtrip.wado/$cm_future_write_core:prelude/option.wad
             }
         }
     }
-    self_86 = "wasi/future-write:transmission-wasi:http/types.wado#ErrorCode"(handle, ptr_2);
     self_86 = $inline_cm_await_blocked_36: block -> i32 {
-        if self_86 != -1 {
+        if local.tee self_86("wasi/future-write:transmission-wasi:http/types.wado#ErrorCode"(handle, ptr_2)) != -1 {
             break $inline_cm_await_blocked_36: self_86;
         }
         "wasi/waitable-join"(handle, local.tee self_86("wasi/waitable-set-new"()));
@@ -2165,8 +2164,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[ret
     return 1, ref.null none, struct.new "core:prelude/async.wado//ReadyEvent::Copied" { discriminant: 2, payload_0: (if local.tee $mv$self$handle((if $mv$self$packed != -1 -> i32 {
         $mv$self$packed;
     } else {
-        $mv$self$packed = 0;
         $fused_$inline_settled_copy_at_sroa_return__0: block -> i32 {
+            $mv$self$packed = 0;
             b301: block {
                 l302: loop {
                     break_if b301 $mv$self$packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;

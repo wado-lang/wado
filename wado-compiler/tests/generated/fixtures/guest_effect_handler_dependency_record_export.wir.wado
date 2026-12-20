@@ -125,19 +125,18 @@ fn "guest_effect_handler_dependency_record_export.wado/$cm_export__make"() {
 }
 
 fn "guest_effect_handler_dependency_record_export.wado/$cm_export__wado:host/host@0.1.0#get"() {
-    let $saved: ref null "guest_effect_handler_dependency_record_export.wado//$Dispatch_sub/wasm_import_cm_guest_effect_record.wat/Host";
+    let $local_0: ref null "guest_effect_handler_dependency_record_export.wado//$Dispatch_sub/wasm_import_cm_guest_effect_record.wat/Host";
     let $local_1_3: ref "guest_effect_handler_dependency_record_export.wado//$Dispatch_sub/wasm_import_cm_guest_effect_record.wat/Host";
     let $local_2: u32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
-    $saved = global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host;
     return $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_record_wat_Host__get_1: block -> u32 {
-        if @likely(ref.is_null($saved) == 0) {
-            global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = local.tee $local_1_3(ref.as_non_null($saved)).outer;
+        if @likely(ref.is_null(local.tee $local_0(global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host)) == 0) {
+            global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = local.tee $local_1_3(ref.as_non_null($local_0)).outer;
             $local_2 = block -> u32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_3.op_get).env);
             };
-            global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = $saved;
+            global:guest_effect_handler_dependency_record_export.wado::$effect_sub/wasm_import_cm_guest_effect_record.wat/Host = $local_0;
             break $inline__effect_dispatch__sub_wasm_import_cm_guest_effect_record_wat_Host__get_1: $local_2;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:guest_effect_handler_dependency_record_export.wado::$const_obj_0).repr, $mv_arg_1.used);

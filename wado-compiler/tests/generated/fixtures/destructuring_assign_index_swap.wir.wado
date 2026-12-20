@@ -1140,9 +1140,8 @@ fn "destructuring_assign_index_swap.wado/run"() with Stdout {
     $inline_core_prelude_string_wado_String__internal_push_view_32: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_32;
     };
-    e_2816 = $sroa_write_back_845.used;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 e_2816 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee e_2816($sroa_write_back_845.used) == 0;
         if @unlikely(e_2816 > 33) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1707(struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: 0 }), e_2816);
@@ -1165,9 +1164,8 @@ fn "destructuring_assign_index_swap.wado/run"() with Stdout {
     $sroa_$pattern_temp_0_1_14_402 = $mv_used_2;
     $mv_used_2 = e_2816;
     builtin::array_copy<u8>($mv_repr_1, $sroa_$pattern_temp_0_1_14_402, global:destructuring_assign_index_swap.wado::$const_obj_0, 0, 1);
-    e_2816 = $sroa_t_h1_775.used;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 e_2816 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee e_2816($sroa_t_h1_775.used) == 0;
         if @unlikely(local.tee $sroa_$pattern_temp_0_1_14_402($mv_used_2 + e_2816) > builtin::array_len($mv_repr_1)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_845(struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 }), $sroa_$pattern_temp_0_1_14_402);
@@ -1721,8 +1719,8 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr_18: i32;
     let count_19: i32;
+    let evt_ptr: i32;
     let taken: i32;
     let ptr_13: i32;
     let status: i32;
@@ -1733,31 +1731,30 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     taken = 0;
     block {
         l217: loop {
-            ptr_18 = "wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455));
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                if ptr_18 != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
+            evt_ptr = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
+                if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
+                    break $inline_cm_stream_write_once_4: count_19;
                 }
-                "wasi/waitable-join"(handle, local.tee ptr_18("wasi/waitable-set-new"()));
-                drop("wasi/waitable-set-wait"(ptr_18, local.tee count_19("mem/realloc"(0, 0, 4, 8))));
-                status = builtin::load_i32(count_19 + 4);
-                drop("mem/realloc"(count_19, 8, 4, 0));
+                "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
+                drop("wasi/waitable-set-wait"(count_19, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
+                status = builtin::load_i32(evt_ptr + 4);
+                drop("mem/realloc"(evt_ptr, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
-                "wasi/waitable-set-drop"(ptr_18);
+                "wasi/waitable-set-drop"(count_19);
                 break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
-            if ((local.tee ptr_18((if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
-            } else if ptr_18 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
                 1;
-            } else if @likely(ptr_18 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
                 2;
             } else {
                 "core:rt/unreachable"();
                 unreachable;
-            })) != 0) | (count_19 <= 0)) | (local.tee taken(taken + count_19) >= $mv$data$end) {
+            })) != 0) | (evt_ptr <= 0)) | (local.tee taken(taken + evt_ptr) >= $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_18;
+                return count_19;
             }
             continue l217;
         };
@@ -1774,8 +1771,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     }
     char_count_25 = f.precision;
     end_30 = 0;
-    seen = 0;
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, $mv$text$repr, $inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
+        seen = 0;
         b224: block {
             l225: loop {
                 break_if b224 ((end_30 < $mv$text$used) & (seen < char_count_25)) == 0;
@@ -2208,8 +2205,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<destructuring_assign_index_swap.wado/$tmpl$2f6003fd8c5442c7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,i32]>"(t) {
-    let end_66: i32;
     let $sroa_out_used_3295: i32;
+    let end_66: i32;
     let new_used_1199: i32;
     let start_1200: i32;
     let $sroa_out_repr_3294: ref Array<u8>;
@@ -2231,9 +2228,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<destructuri
         $sroa_out_used_3295 = end_66;
         builtin::array_copy<u8>($sroa_out_repr_3294, 0, $sroa_view_repr_3236, 0, end_66);
     };
-    end_66 = local.tee $sroa_write_back_3296(t.h0).used;
+    $sroa_write_back_3296 = t.h0;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 end_66 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee end_66($sroa_write_back_3296.used) == 0;
         if @unlikely(local.tee new_used_1199($sroa_out_used_3295 + end_66) > builtin::array_len($sroa_out_repr_3294)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_3297(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_3294, used: $sroa_out_used_3295 }), new_used_1199);
@@ -2262,9 +2259,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<destructuri
         $sroa_out_used_3295 = new_used_1199;
         builtin::array_copy<u8>($sroa_out_repr_3294, start_1200, $sroa_view_repr_3236, 0, end_66);
     };
-    end_66 = local.tee $sroa_write_back_3296(t.h1).used;
+    $sroa_write_back_3296 = t.h1;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 end_66 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__2__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee end_66($sroa_write_back_3296.used) == 0;
         if @unlikely(local.tee new_used_1199($sroa_out_used_3295 + end_66) > builtin::array_len($sroa_out_repr_3294)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_3297(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_3294, used: $sroa_out_used_3295 }), new_used_1199);
@@ -2293,9 +2290,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<destructuri
         $sroa_out_used_3295 = new_used_1199;
         builtin::array_copy<u8>($sroa_out_repr_3294, start_1200, $sroa_view_repr_3236, 0, end_66);
     };
-    end_66 = local.tee $sroa_write_back_3296(t.h2).used;
+    $sroa_write_back_3296 = t.h2;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__4__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__4__$inline_core_prelude_string_wado_String__internal_push_string_2 end_66 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__4__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee end_66($sroa_write_back_3296.used) == 0;
         if @unlikely(local.tee new_used_1199($sroa_out_used_3295 + end_66) > builtin::array_len($sroa_out_repr_3294)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_3297(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_3294, used: $sroa_out_used_3295 }), new_used_1199);
@@ -2324,9 +2321,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<destructuri
         $sroa_out_used_3295 = new_used_1199;
         builtin::array_copy<u8>($sroa_out_repr_3294, start_1200, $sroa_view_repr_3236, 0, end_66);
     };
-    end_66 = local.tee $sroa_write_back_3296(t.h3).used;
+    $sroa_write_back_3296 = t.h3;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__6__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__6__$inline_core_prelude_string_wado_String__internal_push_string_2 end_66 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__6__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee end_66($sroa_write_back_3296.used) == 0;
         if @unlikely(local.tee new_used_1199($sroa_out_used_3295 + end_66) > builtin::array_len($sroa_out_repr_3294)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_3297(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_3294, used: $sroa_out_used_3295 }), new_used_1199);
@@ -2431,15 +2428,15 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
         l289: loop {
             $cse_51 = $mv$self$root * 31;
             lo = 0;
-            hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
             if local.tee lo($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____search_node_0: block -> i32 {
+                hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
                 b291: block {
                     l292: loop {
                         break_if b291 lo >= hi;
                         min_len = select i32($mv$key$used < b_end, $mv$key$used, local.tee b_end(local.tee other(builtin::array_get_value<ref "core:prelude/string.wado//String">($mv$self$nkeys, $cse_51 + local.tee mid((lo + hi) >> 1))).used));
                         i = 0;
-                        $licm_repr_32 = other.repr;
                         if local.tee b_end($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
+                            $licm_repr_32 = other.repr;
                             b294: block {
                                 l295: loop {
                                     break_if b294 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
@@ -2811,9 +2808,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
         };
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, 48, new_used_22);
         self_9 = self.buf;
-        $mv$content$end = $mv$content$end - start_23;
         $inline_core_prelude_string_wado_String__internal_push_view_38: block {
-            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 $mv$content$end == 0;
+            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 local.tee $mv$content$end($mv$content$end - start_23) == 0;
             if @unlikely(local.tee new_used_22(self_9.used + $mv$content$end) > builtin::array_len(self_9.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_9, new_used_22);
@@ -2972,9 +2968,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
         };
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, 48, new_used_19);
         self_9 = self.buf;
-        $mv$content$used = $mv$content$used - start_20;
         $inline_core_prelude_string_wado_String__internal_push_view_38: block {
-            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 $mv$content$used == 0;
+            break_if $inline_core_prelude_string_wado_String__internal_push_view_38 local.tee $mv$content$used($mv$content$used - start_20) == 0;
             if @unlikely(local.tee new_used_19(self_9.used + $mv$content$used) > builtin::array_len(self_9.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_9, new_used_19);
@@ -3070,8 +3065,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     let n_11: i32;
     let i_122: i32;
     let b_end_118: i32;
-    let $contract_arg_0_12: i32;
     let lo: i32;
+    let $contract_arg_0_12: i32;
     let min_len_121: i32;
     let hi: i32;
     let x_123: u8;
@@ -3134,8 +3129,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                         break_if b400 lo >= hi;
                         min_len_121 = select i32($licm_used_75 < b_end_118, $licm_used_75, local.tee b_end_118(local.tee other_107(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_131, $cse_129 + local.tee mid((lo + hi) >> 1))).used));
                         i_122 = 0;
-                        $licm_repr_32 = other_107.repr;
                         if local.tee b_end_118($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
+                            $licm_repr_32 = other_107.repr;
                             b403: block {
                                 l404: loop {
                                     break_if b403 (builtin::i64_extend_i32_s(i_122) + 3_i64) >= builtin::i64_extend_i32_s(min_len_121);
@@ -3199,9 +3194,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                 };
                 break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____search_node_0: -1 - lo;
             }) >= 0 {
-                $contract_arg_0_12 = builtin::array_get_value<i32>($licm_slots_77, local.tee n_11($cse_129 + lo));
                 return $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____claim_9: block -> i32 {
-                    if builtin::array_get_value<bool>(self.log.alive, $contract_arg_0_12) {
+                    if builtin::array_get_value<bool>(self.log.alive, local.tee $contract_arg_0_12(builtin::array_get_value<i32>($licm_slots_77, local.tee n_11($cse_129 + lo)))) {
                         break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____claim_9: $contract_arg_0_12;
                     }
                     builtin::array_set<i32>($licm_slots_77, n_11, e);
@@ -3222,8 +3216,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                 $load_132 = $licm_lens_130;
                 mid = select i32($licm_used_75 < hi, $licm_used_75, local.tee hi(local.tee other_107(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_131, $cse_129 + lo)).used));
                 b_end_118 = 0;
-                $licm_repr_32 = other_107.repr;
                 if local.tee hi($inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
+                    $licm_repr_32 = other_107.repr;
                     b424: block {
                         l425: loop {
                             break_if b424 (builtin::i64_extend_i32_s(b_end_118) + 3_i64) >= builtin::i64_extend_i32_s(mid);
@@ -3279,9 +3273,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
                 } else if hi == 2 {
                     lo = lo + 1;
                 } else {
-                    $contract_arg_0_12 = builtin::array_get_value<i32>($licm_slots_77, local.tee n_11($cse_129 + lo));
                     return $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____claim_17: block -> i32 {
-                        if builtin::array_get_value<bool>(self.log.alive, $contract_arg_0_12) {
+                        if builtin::array_get_value<bool>(self.log.alive, local.tee $contract_arg_0_12(builtin::array_get_value<i32>($licm_slots_77, local.tee n_11($cse_129 + lo)))) {
                             break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String_core_prelude_list_wado_List_i32____claim_17: $contract_arg_0_12;
                         }
                         builtin::array_set<i32>($licm_slots_77, n_11, e);
@@ -3561,9 +3554,8 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
     let n_8: i32;
     let new_used: i32;
     let start_14: i32;
-    n_8 = self.end - self.start;
     $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 n_8 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
         if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
@@ -3630,9 +3622,9 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
                 b475: block {
                     l476: loop {
                         break_if b475 lo >= hi;
-                        other_91 = builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($licm_nkeys_122, $cse_120 + local.tee mid((lo + hi) >> 1));
+                        mid = (lo + hi) >> 1;
                         if local.tee other_91($inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                            if key < other_91 {
+                            if key < local.tee other_91(builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($licm_nkeys_122, $cse_120 + mid)) {
                                 break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: 0;
                             }
                             if key > other_91 {
@@ -3651,9 +3643,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
                 };
                 break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__0: -1 - lo;
             }) >= 0 {
-                n_11 = builtin::array_get_value<i32>($licm_slots_77, local.tee key($cse_120 + lo));
                 return $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____claim_9: block -> i32 {
-                    if builtin::array_get_value<bool>(self.log.alive, n_11) {
+                    if builtin::array_get_value<bool>(self.log.alive, local.tee n_11(builtin::array_get_value<i32>($licm_slots_77, local.tee key($cse_120 + lo)))) {
                         break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____claim_9: n_11;
                     }
                     builtin::array_set<i32>($licm_slots_77, key, e);
@@ -3676,9 +3667,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
                 $licm_slots_77 = self.slots;
                 $licm_kids_78 = self.kids;
                 $load_123 = $licm_lens_121;
-                hi = builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($licm_nkeys_122, $cse_120 + lo);
                 if local.tee hi($inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__15: block -> "core:prelude/traits.wado//enum:Ordering" {
-                    if key < hi {
+                    if key < local.tee hi(builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($licm_nkeys_122, $cse_120 + lo)) {
                         break $inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__15: 0;
                     }
                     if key > hi {
@@ -3689,9 +3679,8 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
                 } else if hi == 2 {
                     lo = lo + 1;
                 } else {
-                    n_11 = builtin::array_get_value<i32>($licm_slots_77, local.tee key($cse_120 + lo));
                     return $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____claim_17: block -> i32 {
-                        if builtin::array_get_value<bool>(self.log.alive, n_11) {
+                        if builtin::array_get_value<bool>(self.log.alive, local.tee n_11(builtin::array_get_value<i32>($licm_slots_77, local.tee key($cse_120 + lo)))) {
                             break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____claim_17: n_11;
                         }
                         builtin::array_set<i32>($licm_slots_77, key, e);
@@ -3830,10 +3819,10 @@ fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]$specialized0"(self,
 
 fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destructuring_assign_index_swap.wado/Color,core:prelude/list.wado/List<i32>>::find_index$specialized0$dae[key]"($mv$self$log, $mv$self$slots, $mv$self$nkeys, $mv$self$kids, $mv$self$lens, $mv$self$root, $mv$self$height) {
     let lo: i32;
-    let other: "destructuring_assign_index_swap.wado//enum:Color";
+    let mid: i32;
     let depth: i32;
     let hi: i32;
-    let mid: i32;
+    let other: "destructuring_assign_index_swap.wado//enum:Color";
     let $cse_32: i32;
     if $mv$self$root == -1 {
         return -1;
@@ -3843,14 +3832,14 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
         l509: loop {
             $cse_32 = $mv$self$root * 31;
             lo = 0;
-            hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
             if local.tee lo($inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized0_0: block -> i32 {
+                hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
                 b511: block {
                     l512: loop {
                         break_if b511 lo >= hi;
-                        other = builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($mv$self$nkeys, $cse_32 + local.tee mid((lo + hi) >> 1));
+                        mid = (lo + hi) >> 1;
                         if local.tee other($inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized0_0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                            if 1 < other {
+                            if 1 < local.tee other(builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($mv$self$nkeys, $cse_32 + mid)) {
                                 break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized0_0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: 0;
                             }
                             if 1 > other {
@@ -3883,10 +3872,10 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
 
 fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destructuring_assign_index_swap.wado/Color,core:prelude/list.wado/List<i32>>::find_index$specialized1$dae[key]"($mv$self$log, $mv$self$slots, $mv$self$nkeys, $mv$self$kids, $mv$self$lens, $mv$self$root, $mv$self$height) {
     let lo: i32;
-    let other: "destructuring_assign_index_swap.wado//enum:Color";
+    let mid: i32;
     let depth: i32;
     let hi: i32;
-    let mid: i32;
+    let other: "destructuring_assign_index_swap.wado//enum:Color";
     let $cse_32: i32;
     if $mv$self$root == -1 {
         return -1;
@@ -3896,14 +3885,14 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<destruct
         l520: loop {
             $cse_32 = $mv$self$root * 31;
             lo = 0;
-            hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
             if local.tee lo($inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized1_0: block -> i32 {
+                hi = builtin::array_get_value<i32>($mv$self$lens, $mv$self$root);
                 b522: block {
                     l523: loop {
                         break_if b522 lo >= hi;
-                        other = builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($mv$self$nkeys, $cse_32 + local.tee mid((lo + hi) >> 1));
+                        mid = (lo + hi) >> 1;
                         if local.tee other($inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized1_0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                            if 0 < other {
+                            if 0 < local.tee other(builtin::array_get_value<"destructuring_assign_index_swap.wado//enum:Color">($mv$self$nkeys, $cse_32 + mid)) {
                                 break $inline_core_collections_treemap_wado_TreeMap_destructuring_assign_index_swap_wado_Color_core_prelude_list_wado_List_i32____search_node_sroa_key_value__specialized1_0__$inline_destructuring_assign_index_swap_wado_Color_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__1: 0;
                             }
                             if 0 > other {

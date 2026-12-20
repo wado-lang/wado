@@ -118,9 +118,8 @@ fn "licm_hoist_through_ref_forwarding.wado/$cm_export__run"() {
     is_negative_602 = $sroa_out_used_1645;
     $sroa_out_used_1645 = at_2;
     builtin::array_copy<u8>($sroa_out_repr_1644, is_negative_602, global:licm_hoist_through_ref_forwarding.wado::$const_obj_1, 0, 1);
-    is_negative_602 = out_0.used;
     $inline_core_prelude_string_wado_String__format_licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_string_wado_String__format_licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_2 is_negative_602 == 0;
+        break_if $inline_core_prelude_string_wado_String__format_licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee is_negative_602(out_0.used) == 0;
         if @unlikely(local.tee at_2(at_2 + is_negative_602) > builtin::array_len($sroa_out_repr_1644)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1647(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1644, used: $sroa_out_used_1645 }), at_2);
@@ -372,8 +371,8 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr_19: i32;
     let count_20: i32;
+    let evt_ptr: i32;
     let taken: i32;
     let ptr_13: i32;
     let status: i32;
@@ -384,31 +383,30 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     taken = 0;
     block {
         l51: loop {
-            ptr_19 = "wasi/stream-write"(handle, ptr_13 + taken, select i32(count_20 < 268435455, local.tee count_20($mv$data$end - taken), 268435455));
-            count_20 = local.tee ptr_19($inline_cm_stream_write_once_5: block -> i32 {
-                if ptr_19 != -1 {
-                    break $inline_cm_stream_write_once_5: ptr_19;
+            evt_ptr = local.tee count_20($inline_cm_stream_write_once_5: block -> i32 {
+                if local.tee count_20("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_20 < 268435455, local.tee count_20($mv$data$end - taken), 268435455))) != -1 {
+                    break $inline_cm_stream_write_once_5: count_20;
                 }
-                "wasi/waitable-join"(handle, local.tee ptr_19("wasi/waitable-set-new"()));
-                drop("wasi/waitable-set-wait"(ptr_19, local.tee count_20("mem/realloc"(0, 0, 4, 8))));
-                status = builtin::load_i32(count_20 + 4);
-                drop("mem/realloc"(count_20, 8, 4, 0));
+                "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
+                drop("wasi/waitable-set-wait"(count_20, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
+                status = builtin::load_i32(evt_ptr + 4);
+                drop("mem/realloc"(evt_ptr, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
-                "wasi/waitable-set-drop"(ptr_19);
+                "wasi/waitable-set-drop"(count_20);
                 break $inline_cm_stream_write_once_5: status;
             }) >>u 4;
-            if ((local.tee ptr_19((if local.tee ptr_19(ptr_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
-            } else if ptr_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if count_20 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
                 1;
-            } else if @likely(ptr_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if @likely(count_20 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
                 2;
             } else {
                 "core:rt/unreachable"();
                 unreachable;
-            })) != 0) | (count_20 <= 0)) | (local.tee taken(taken + count_20) >= $mv$data$end) {
+            })) != 0) | (evt_ptr <= 0)) | (local.tee taken(taken + evt_ptr) >= $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_19;
+                return count_20;
             }
             continue l51;
         };

@@ -605,9 +605,8 @@ fn "default_arg_earlier_param_once.wado/$test_15_a_default_names_the_receiver__e
             continue l5;
         };
     };
-    self_52 = seen.used;
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_25: block -> bool {
-        if self_52 != 1 {
+        if local.tee self_52(seen.used) != 1 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_25: 0;
         }
         self_79 = 0;
@@ -845,7 +844,7 @@ fn "default_arg_earlier_param_once.wado/$cm_export__$test_10_a_trait_method_s_de
 }
 
 fn "default_arg_earlier_param_once.wado/$cm_export__$test_11_an_operation_s_default_reads_its_argument_once"() {
-    let $saved: ref null "default_arg_earlier_param_once.wado//$Dispatch_default_arg_earlier_param_once.wado/Echo";
+    let $local_2: ref null "default_arg_earlier_param_once.wado//$Dispatch_default_arg_earlier_param_once.wado/Echo";
     let $save_default_arg_earlier_param_once.wado/Echo: ref null "default_arg_earlier_param_once.wado//$Dispatch_default_arg_earlier_param_once.wado/Echo";
     let $local_4: i32;
     let d: ref "default_arg_earlier_param_once.wado//Doubler";
@@ -856,14 +855,13 @@ fn "default_arg_earlier_param_once.wado/$cm_export__$test_11_an_operation_s_defa
     d = global:core:builtin::$shared$default_arg_earlier_param_once.wado//Doubler$1;
     global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo = struct.new "default_arg_earlier_param_once.wado//$Dispatch_default_arg_earlier_param_once.wado/Echo" { outer: local.tee $save_default_arg_earlier_param_once.wado/Echo(global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo), op_echo: struct.new "canonical//CanonicalClosure_1" { env: struct.new "default_arg_earlier_param_once.wado//$Closure_2" { $capture_0: d }, func: ref.func "closure/default_arg_earlier_param_once.wado/$closure_wrapper_0" } };
     global:default_arg_earlier_param_once.wado::trace = (global:default_arg_earlier_param_once.wado::trace * 10) + 7;
-    $saved = global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo;
     if @unlikely(local.tee $local_4($inline__effect_dispatch__default_arg_earlier_param_once_wado_Echo__echo_4: block -> i32 {
-        if @likely(ref.is_null($saved) == 0) {
-            global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo = local.tee $local_3(ref.as_non_null($saved)).outer;
+        if @likely(ref.is_null(local.tee $local_2(global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo)) == 0) {
+            global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo = local.tee $local_3(ref.as_non_null($local_2)).outer;
             $local_4 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_2.func, local.tee $indirect_call_2($local_3.op_echo).env, 7, 14);
             };
-            global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo = $saved;
+            global:default_arg_earlier_param_once.wado::$effect_default_arg_earlier_param_once.wado/Echo = $local_2;
             break $inline__effect_dispatch__default_arg_earlier_param_once_wado_Echo__echo_4: $local_4;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:default_arg_earlier_param_once.wado::$const_obj_2).repr, $mv_arg_1.used);

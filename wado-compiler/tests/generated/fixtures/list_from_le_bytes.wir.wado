@@ -482,17 +482,17 @@ fn "list_from_le_bytes.wado/run"() {
     let $licm_repr_215: ref Array<u16>;
     let $licm_repr_216: ref Array<u16>;
     let m: ref "core:prelude/list.wado//List<u16>";
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
     let g: ref "core:prelude/list.wado//List<f32>";
+    let $mv_arg_3: ref "core:prelude/string.wado//String";
     let bytes: ref "core:prelude/list.wado//List<u8>";
     if @unlikely((local.tee $v_3_87(local.tee end_99(local.tee bytes(black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_data<u8>(0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x20, 0xc0), used: 8 })).used) % 4) == 0) == 0) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<f32>::from_le_bytes<core:prelude/bytes.wado/ByteList>$contract_report0"($v_3_87, end_99, 32, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("list_from_le_bytes.wado:6"), used: 25 });
         unreachable;
     }
-    end_99 = local.tee g("core:prelude/list.wado/core:prelude/list.wado/List<f32>::from_le_bytes$unchecked<core:prelude/bytes.wado/ByteList>"(bytes.repr, bytes.used)).used;
+    g = "core:prelude/list.wado/core:prelude/list.wado/List<f32>::from_le_bytes$unchecked<core:prelude/bytes.wado/ByteList>"(bytes.repr, bytes.used);
     if @unlikely($inline_core_prelude_list_wado_List_f32__core_prelude_traits_wado_Eq__eq_11: block -> bool {
-        if end_99 != 2 {
+        if local.tee end_99(g.used) != 2 {
             break $inline_core_prelude_list_wado_List_f32__core_prelude_traits_wado_Eq__eq_11: 0;
         }
         $v_3_87 = 0;
@@ -935,11 +935,9 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
     } else if p >= nd {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p);
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_6, d, nd);
-        start_6 = start_6 + nd;
-        p = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___1: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___1 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_6, 48, p);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___1 local.tee p(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_6 + nd, 48, p);
         };
     } else {
         start_6 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, nd + 1);
@@ -1017,20 +1015,16 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             };
         };
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_7 + p, d, digits_to_output);
-        p = (start_7 + p) + digits_to_output;
-        nd = precision - digits_to_output;
         $inline_zeros_at_sroa__mut_buf_repr___2: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___2 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, p, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___2 local.tee nd(precision - digits_to_output) <= 0;
+            builtin::array_fill<u8>(buf.repr, (start_7 + p) + digits_to_output, 48, nd);
         };
     } else if p >= nd {
         start_7 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p + select i32(precision > 0, 1 + precision, 0));
         "core:prelude/fpfmt.wado/write_digits_at$sroa[&mut(buf.repr)]"(buf.repr, start_7, d, nd);
-        digits_to_output = start_7 + nd;
-        nd = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___3: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___3 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, digits_to_output, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___3 local.tee digits_to_output(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_7 + nd, 48, digits_to_output);
         };
         if precision > 0 {
             builtin::array_set<u8>(buf.repr, start_7 + p, 46);

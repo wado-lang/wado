@@ -345,7 +345,7 @@ fn "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#s
 }
 
 fn "cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0"() {
-    let $saved: ref null "cm_interface_name_shared_with_stdlib.wado//$Dispatch_cm_interface_name_shared_with_stdlib.wado/Client";
+    let $local_1: ref null "cm_interface_name_shared_with_stdlib.wado//$Dispatch_cm_interface_name_shared_with_stdlib.wado/Client";
     let $save_cm_interface_name_shared_with_stdlib.wado/Client: ref null "cm_interface_name_shared_with_stdlib.wado//$Dispatch_cm_interface_name_shared_with_stdlib.wado/Client";
     let $local_3: i32;
     let $h_cm_interface_name_shared_with_stdlib.wado/Client: ref "cm_interface_name_shared_with_stdlib.wado//Mock";
@@ -353,14 +353,13 @@ fn "cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0"() {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     $h_cm_interface_name_shared_with_stdlib.wado/Client = global:core:builtin::$shared$cm_interface_name_shared_with_stdlib.wado//Mock$0;
     global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = struct.new "cm_interface_name_shared_with_stdlib.wado//$Dispatch_cm_interface_name_shared_with_stdlib.wado/Client" { outer: local.tee $save_cm_interface_name_shared_with_stdlib.wado/Client(global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client), op_send: struct.new "canonical//CanonicalClosure_0" { env: struct.new "cm_interface_name_shared_with_stdlib.wado//$Closure_0" { $capture_0: $h_cm_interface_name_shared_with_stdlib.wado/Client }, func: ref.func "closure/cm_interface_name_shared_with_stdlib.wado/$closure_wrapper_0" } };
-    $saved = global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client;
     if @unlikely(local.tee $local_3($inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: block -> i32 {
-        if ref.is_null($saved) == 0 {
-            global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = local.tee $local_2(ref.as_non_null($saved)).outer;
+        if ref.is_null(local.tee $local_1(global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client)) == 0 {
+            global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = local.tee $local_2(ref.as_non_null($local_1)).outer;
             $local_3 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_2.op_send).env, 1);
             };
-            global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = $saved;
+            global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = $local_1;
             break $inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: $local_3;
         } else {
             break $inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send"(1);

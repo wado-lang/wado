@@ -436,14 +436,14 @@ fn "closure_return_from_never_turbofish.wado/$cm_export__$test_1_a_free_function
             continue l3;
         };
     };
-    $sroa_$iter_0_next_26 = local.tee out((if @likely(ref.test "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,!>::Ok"(local.tee r(struct.new "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,!>::Ok" { discriminant: 0, payload_0: out }))) -> ref "core:prelude/list.wado//List<i32>" {
+    out = (if @likely(ref.test "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,!>::Ok"(local.tee r(struct.new "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,!>::Ok" { discriminant: 0, payload_0: out }))) -> ref "core:prelude/list.wado//List<i32>" {
         ref.cast "core:prelude/option.wado//Result<core:prelude/list.wado/List<i32>,!>::Ok"(r).payload_0;
     } else {
         "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<!>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap() on an Err value"), used: 39 }, unreachable);
         unreachable;
-    })).used;
+    });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_4: block -> bool {
-        if $sroa_$iter_0_next_26 != 3 {
+        if local.tee $sroa_$iter_0_next_26(out.used) != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_4: 0;
         }
         current = 0;

@@ -416,7 +416,7 @@ fn "default_call_routes.wado/$cm_export__$test_12_a_trait_whose_fn_bound_paramet
 }
 
 fn "default_call_routes.wado/$cm_export__$test_13_an_interface_operation"() {
-    let $saved: ref null "default_call_routes.wado//$Dispatch_default_call_routes.wado/Op";
+    let $local_1: ref null "default_call_routes.wado//$Dispatch_default_call_routes.wado/Op";
     let $save_default_call_routes.wado/Op: ref null "default_call_routes.wado//$Dispatch_default_call_routes.wado/Op";
     let $local_3: i32;
     let h: ref "default_call_routes.wado//H";
@@ -425,14 +425,13 @@ fn "default_call_routes.wado/$cm_export__$test_13_an_interface_operation"() {
     let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     h = global:core:builtin::$shared$default_call_routes.wado//H$0;
     global:default_call_routes.wado::$effect_default_call_routes.wado/Op = struct.new "default_call_routes.wado//$Dispatch_default_call_routes.wado/Op" { outer: local.tee $save_default_call_routes.wado/Op(global:default_call_routes.wado::$effect_default_call_routes.wado/Op), op_go: struct.new "canonical//CanonicalClosure_0" { env: struct.new "default_call_routes.wado//$Closure_0" { $capture_0: h }, func: ref.func "closure/default_call_routes.wado/$closure_wrapper_0" } };
-    $saved = global:default_call_routes.wado::$effect_default_call_routes.wado/Op;
     if @unlikely(local.tee $local_3($inline__effect_dispatch__default_call_routes_wado_Op__go_2: block -> i32 {
-        if @likely(ref.is_null($saved) == 0) {
-            global:default_call_routes.wado::$effect_default_call_routes.wado/Op = local.tee $local_2(ref.as_non_null($saved)).outer;
+        if @likely(ref.is_null(local.tee $local_1(global:default_call_routes.wado::$effect_default_call_routes.wado/Op)) == 0) {
+            global:default_call_routes.wado::$effect_default_call_routes.wado/Op = local.tee $local_2(ref.as_non_null($local_1)).outer;
             $local_3 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2.op_go).env, 1);
             };
-            global:default_call_routes.wado::$effect_default_call_routes.wado/Op = $saved;
+            global:default_call_routes.wado::$effect_default_call_routes.wado/Op = $local_1;
             break $inline__effect_dispatch__default_call_routes_wado_Op__go_2: $local_3;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:default_call_routes.wado::$const_obj_1).repr, $mv_arg_1.used);

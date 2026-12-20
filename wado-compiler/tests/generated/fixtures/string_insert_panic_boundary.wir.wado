@@ -183,9 +183,8 @@ fn "string_insert_panic_boundary.wado/$cm_export__run"() {
         unreachable;
     }
     if 10 > builtin::array_len($sroa_s_repr_44) {
-        capacity_26 = builtin::array_len($sroa_s_repr_44);
         $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3: block {
-            break_if $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3 10 <= capacity_26;
+            break_if $inline_core_prelude_string_wado_String__insert_unchecked_2__$inline_core_prelude_string_wado_String__grow_3 10 <= local.tee capacity_26(builtin::array_len($sroa_s_repr_44));
             builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > 10_i64, local.tee value(builtin::i64_extend_i32_s(capacity_26) * 2_i64), 10_i64)), 2147483647_i64)))), 0, $sroa_s_repr_44, 0, 9);
             $sroa_s_repr_44 = new_repr;
         };

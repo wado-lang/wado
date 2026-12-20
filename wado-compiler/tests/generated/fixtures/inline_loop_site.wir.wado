@@ -251,9 +251,8 @@ fn "inline_loop_site.wado/sum_codes"(bytes) {
 
 fn "inline_loop_site.wado/first_code"(bytes) {
     let b0: i32;
-    b0 = builtin::array_get_value<u8>(bytes, 0);
     return $inline_decode_at_specialized0_0: block -> ref "tuple//[i32, i32]" {
-        if b0 < 128 {
+        if local.tee b0(builtin::array_get_value<u8>(bytes, 0)) < 128 {
             break $inline_decode_at_specialized0_0: struct.new "tuple//[i32, i32]" { 0: b0, 1: 1 };
         }
         if b0 < 224 {

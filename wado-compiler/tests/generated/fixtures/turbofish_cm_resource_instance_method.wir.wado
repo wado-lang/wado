@@ -583,9 +583,9 @@ fn "turbofish_cm_resource_instance_method.wado/$cm_future_read_i32"(handle) {
     let evt_ptr: i32;
     let status_10: i32;
     let result: ref "core:prelude/option.wado//Option<i32>";
-    packed = "wasi/future-read:s32"(handle, local.tee ptr("mem/realloc"(0, 0, 4, 4)));
+    ptr = "mem/realloc"(0, 0, 4, 4);
     packed = $inline_cm_await_blocked_0: block -> i32 {
-        if packed != -1 {
+        if local.tee packed("wasi/future-read:s32"(handle, ptr)) != -1 {
             break $inline_cm_await_blocked_0: packed;
         }
         "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));

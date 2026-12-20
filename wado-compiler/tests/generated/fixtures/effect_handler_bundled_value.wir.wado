@@ -161,10 +161,10 @@ fn "effect_handler_bundled_value.wado/$cm_export__run"() {
     let $mv$message_17$repr: ref Array<u8>;
     let new_repr_36: ref Array<u8>;
     let $local_2_10: ref "core:prelude/string.wado//String";
-    let $saved_11: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter";
-    let $save_effect_handler_bundled_value.wado/Counter: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter";
     let $cm_pair_7_24: i64;
-    let $saved_8: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Greeting";
+    let $local_0_11: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter";
+    let $save_effect_handler_bundled_value.wado/Counter: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter";
+    let $local_0_8: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Greeting";
     let $save_effect_handler_bundled_value.wado/Greeting: ref null "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Greeting";
     let $local_1_12: ref "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter";
     let $indirect_call_4: ref null "canonical//CanonicalClosure_1";
@@ -175,44 +175,39 @@ fn "effect_handler_bundled_value.wado/$cm_export__run"() {
     $h_bundle_0 = struct.new "effect_handler_bundled_value.wado//MultiMock" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("value"), used: 5 }, count: 0 };
     global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting = struct.new "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Greeting" { outer: local.tee $save_effect_handler_bundled_value.wado/Greeting(global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting), op_hello: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_bundled_value.wado//$Closure_0" { $capture_0: $h_bundle_0 }, func: ref.func "closure/effect_handler_bundled_value.wado/$closure_wrapper_0" } };
     global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = struct.new "effect_handler_bundled_value.wado//$Dispatch_effect_handler_bundled_value.wado/Counter" { outer: local.tee $save_effect_handler_bundled_value.wado/Counter(global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter), op_tick: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_bundled_value.wado//$Closure_1" { $capture_0: $h_bundle_0 }, func: ref.func "closure/effect_handler_bundled_value.wado/$closure_wrapper_1" } };
-    $saved_8 = global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting;
-    $local_2_10 = $inline__effect_dispatch__effect_handler_bundled_value_wado_Greeting__hello_4: block -> ref "core:prelude/string.wado//String" {
-        if @likely(ref.is_null($saved_8) == 0) {
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting = local.tee $local_1_9(ref.as_non_null($saved_8)).outer;
+    multivalue_bind [$mv$message_17$repr, $local_2_13] = "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_bundled_value.wado/$tmpl$3535ba0f72edc9e4,[core:prelude/string.wado/String,i32,i32,i32]>"(struct.new "effect_handler_bundled_value.wado//$tmpl$3535ba0f72edc9e4" { h0: $inline__effect_dispatch__effect_handler_bundled_value_wado_Greeting__hello_4: block -> ref "core:prelude/string.wado//String" {
+        if @likely(ref.is_null(local.tee $local_0_8(global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting)) == 0) {
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_10 = block -> ref "core:prelude/string.wado//String" {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_9.op_hello).env);
             };
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting = $saved_8;
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Greeting = $local_0_8;
             break $inline__effect_dispatch__effect_handler_bundled_value_wado_Greeting__hello_4: $local_2_10;
         } else {
             "core:rt/panic"(local.tee $local_2_10(global:effect_handler_bundled_value.wado::$const_obj_3).repr, $local_2_10.used);
             unreachable;
         }
         unreachable;
-    };
-    $saved_11 = global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter;
-    $local_2_13 = $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_5: block -> i32 {
-        if @likely(ref.is_null($saved_11) == 0) {
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = local.tee $local_1_12(ref.as_non_null($saved_11)).outer;
+    }, h1: $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_5: block -> i32 {
+        if @likely(ref.is_null(local.tee $local_0_11(global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter)) == 0) {
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = local.tee $local_1_12(ref.as_non_null($local_0_11)).outer;
             $local_2_13 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_4.func, local.tee $indirect_call_4($local_1_12.op_tick).env);
             };
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = $saved_11;
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = $local_0_11;
             break $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_5: $local_2_13;
         } else {
             "core:rt/panic"(local.tee $local_2_10(global:effect_handler_bundled_value.wado::$const_obj_1).repr, $local_2_10.used);
             unreachable;
         }
         unreachable;
-    };
-    $saved_11 = global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter;
-    multivalue_bind [$mv$message_17$repr, $local_2_13] = "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_bundled_value.wado/$tmpl$3535ba0f72edc9e4,[core:prelude/string.wado/String,i32,i32,i32]>"(struct.new "effect_handler_bundled_value.wado//$tmpl$3535ba0f72edc9e4" { h0: $local_2_10, h1: $local_2_13, h2: $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_6: block -> i32 {
-        if @likely(ref.is_null($saved_11) == 0) {
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = local.tee $local_1_12(ref.as_non_null($saved_11)).outer;
+    }, h2: $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_6: block -> i32 {
+        if @likely(ref.is_null(local.tee $local_0_11(global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter)) == 0) {
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = local.tee $local_1_12(ref.as_non_null($local_0_11)).outer;
             $local_2_13 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_4.func, local.tee $indirect_call_4($local_1_12.op_tick).env);
             };
-            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = $saved_11;
+            global:effect_handler_bundled_value.wado::$effect_effect_handler_bundled_value.wado/Counter = $local_0_11;
             break $inline__effect_dispatch__effect_handler_bundled_value_wado_Counter__tick_6: $local_2_13;
         } else {
             "core:rt/panic"(local.tee $local_2_10(global:effect_handler_bundled_value.wado::$const_obj_1).repr, $local_2_10.used);
@@ -456,8 +451,8 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr_18: i32;
     let count_19: i32;
+    let evt_ptr: i32;
     let taken: i32;
     let ptr_13: i32;
     let status: i32;
@@ -468,31 +463,30 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     taken = 0;
     block {
         l53: loop {
-            ptr_18 = "wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455));
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                if ptr_18 != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
+            evt_ptr = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
+                if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
+                    break $inline_cm_stream_write_once_4: count_19;
                 }
-                "wasi/waitable-join"(handle, local.tee ptr_18("wasi/waitable-set-new"()));
-                drop("wasi/waitable-set-wait"(ptr_18, local.tee count_19("mem/realloc"(0, 0, 4, 8))));
-                status = builtin::load_i32(count_19 + 4);
-                drop("mem/realloc"(count_19, 8, 4, 0));
+                "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
+                drop("wasi/waitable-set-wait"(count_19, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
+                status = builtin::load_i32(evt_ptr + 4);
+                drop("mem/realloc"(evt_ptr, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
-                "wasi/waitable-set-drop"(ptr_18);
+                "wasi/waitable-set-drop"(count_19);
                 break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
-            if ((local.tee ptr_18((if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
-            } else if ptr_18 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
                 1;
-            } else if @likely(ptr_18 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
                 2;
             } else {
                 "core:rt/unreachable"();
                 unreachable;
-            })) != 0) | (count_19 <= 0)) | (local.tee taken(taken + count_19) >= $mv$data$end) {
+            })) != 0) | (evt_ptr <= 0)) | (local.tee taken(taken + evt_ptr) >= $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_18;
+                return count_19;
             }
             continue l53;
         };
@@ -542,9 +536,9 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_hand
         $sroa_out_used_1558 = end_57;
         builtin::array_copy<u8>($sroa_out_repr_1557, 0, $sroa_view_repr_1510, 0, end_57);
     };
-    end_57 = local.tee $sroa_write_back_1559(t.h0).used;
+    $sroa_write_back_1559 = t.h0;
     $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 end_57 == 0;
+        break_if $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee end_57($sroa_write_back_1559.used) == 0;
         if @unlikely(local.tee new_used_566($sroa_out_used_1558 + end_57) > builtin::array_len($sroa_out_repr_1557)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1560(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1557, used: $sroa_out_used_1558 }), new_used_566);
@@ -689,8 +683,8 @@ fn "effect_handler_bundled_value.wado/effect_handler_bundled_value.wado/$Closure
     let x_175: i64;
     let $load_2: ref "effect_handler_bundled_value.wado//MultiMock";
     local.tee $load_2(self.$capture_0).count = local.tee $load_4($load_2.count + 1);
-    return $sroa_out_repr_894 = builtin::array_new<u8>(48), $sroa_out_used_895 = 7, builtin::array_copy<u8>($sroa_out_repr_894, 0, global:effect_handler_bundled_value.wado::$const_obj_6, 0, 7), n_268 = local.tee text_54($load_2.name).used, $inline_core_prelude_string_wado_String__format_effect_handler_bundled_value_wado__tmpl_c0721a21c4b87a16__core_prelude_string_wado_String_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_string_wado_String__format_effect_handler_bundled_value_wado__tmpl_c0721a21c4b87a16__core_prelude_string_wado_String_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 n_268 == 0;
+    return $sroa_out_repr_894 = builtin::array_new<u8>(48), $sroa_out_used_895 = 7, builtin::array_copy<u8>($sroa_out_repr_894, 0, global:effect_handler_bundled_value.wado::$const_obj_6, 0, 7), text_54 = $load_2.name, $inline_core_prelude_string_wado_String__format_effect_handler_bundled_value_wado__tmpl_c0721a21c4b87a16__core_prelude_string_wado_String_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
+        break_if $inline_core_prelude_string_wado_String__format_effect_handler_bundled_value_wado__tmpl_c0721a21c4b87a16__core_prelude_string_wado_String_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee n_268(text_54.used) == 0;
         if @unlikely(local.tee $sroa_out_used_895(7 + n_268) > 48) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_897(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_894, used: 7 }), $sroa_out_used_895);

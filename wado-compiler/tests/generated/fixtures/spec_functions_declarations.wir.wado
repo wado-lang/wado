@@ -490,9 +490,8 @@ fn "spec_functions_declarations.wado/is_even"(n) {
     if n == 0 {
         return 1;
     }
-    n = n - 1;
     return $inline_is_odd_0: block -> bool {
-        if n == 0 {
+        if local.tee n(n - 1) == 0 {
             break $inline_is_odd_0: 0;
         }
         break $inline_is_odd_0: "spec_functions_declarations.wado/is_even"(n - 1);

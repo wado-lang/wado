@@ -775,10 +775,10 @@ fn "spec_literals_objects.wado/$test_0"() {
     let $licm_repr_255: ref Array<u8>;
     let $array_clone_dst_14: ref Array<u8>;
     let key_113: ref "core:prelude/string.wado//String";
-    let self_160: ref null "core:prelude/string.wado//String";
-    let $v_22: ref null "core:prelude/string.wado//String";
-    let $v_21: ref null "core:prelude/string.wado//String";
     let self_76: ref "core:collections/hashmap.wado//HashSeed";
+    let $v_22: ref null "core:prelude/string.wado//String";
+    let self_160: ref null "core:prelude/string.wado//String";
+    let $v_21: ref null "core:prelude/string.wado//String";
     let $v_5: ref null "core:prelude/option.wado//Option<i32>";
     let $v_6: ref null "core:prelude/option.wado//Option<i32>";
     let self_115: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>";
@@ -939,9 +939,9 @@ map[\"x\"] == 10: "), used: 17 }, r7: struct.new "core:prelude/string.wado//Stri
 map[\"x\"] == 10: "), used: 17 }, s8: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r8: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, key_113.used);
         unreachable;
     }
-    self_160 = "core:collections/entries.wado/core:collections/entries.wado/MapKeysRefIter<core:prelude/string.wado/String,i32>^core:prelude/iter.wado/Iterator::next"(local.tee keys(struct.new "core:collections/entries.wado//MapKeysRefIter<core:prelude/string.wado/String,i32>" { log: map.log, index: 0 }));
+    keys = struct.new "core:collections/entries.wado//MapKeysRefIter<core:prelude/string.wado/String,i32>" { log: map.log, index: 0 };
     e_72 = local.tee key_113($inline_core_prelude_option_wado_Option__core_prelude_string_wado_String___unwrap_50: block -> ref "core:prelude/string.wado//String" {
-        if @likely(ref.is_null(self_160) == 0) {
+        if @likely(ref.is_null(local.tee self_160("core:collections/entries.wado/core:collections/entries.wado/MapKeysRefIter<core:prelude/string.wado/String,i32>^core:prelude/iter.wado/Iterator::next"(keys))) == 0) {
             break $inline_core_prelude_option_wado_Option__core_prelude_string_wado_String___unwrap_50: ref.as_non_null(self_160);
         } else {
         }
@@ -2907,6 +2907,7 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
     let hi: i64;
     let self_22: ref "core:collections/hashmap.wado//HashSeed";
     let self_71: ref "core:prelude/string.wado//String";
+    let $licm_log_29: ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>";
     let $licm_keys_32: ref "Array<core:prelude/string.wado/String>";
     if ((local.tee e_2(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
         "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>::rebuild_table$unchecked"(self, $v_1 = local.tee b_20(select i32(8 > b_20, 8, local.tee b_20(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_20 & $v_1) == 0) == 0) {
@@ -2927,8 +2928,9 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
     $v_2 = b_20 >>u self.shift;
     $licm_table_27 = self.table;
     $licm_fps_28 = self.fps;
-    $licm_keys_32 = self.log.keys;
+    $licm_log_29 = self.log;
     if local.tee $mv$key$used($inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_i32___find_slot_0: block -> i32 {
+        $licm_keys_32 = $licm_log_29.keys;
         block {
             l344: loop {
                 if local.tee e_63(builtin::array_get_value<i32>($licm_table_27, $v_2)) == -1 {

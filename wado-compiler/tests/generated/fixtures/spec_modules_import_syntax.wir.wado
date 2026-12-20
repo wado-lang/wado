@@ -475,10 +475,10 @@ fn "spec_modules_import_syntax.wado/$hole_fmt$spec_modules_import_syntax.wado/$t
 }
 
 fn "spec_modules_import_syntax.wado/$cm_export__$test_0"() {
-    let i_270: i32;
-    let a_end_265: i32;
     let $sroa_buf_repr_741: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
+    let i_270: i32;
+    let a_end_265: i32;
     let $sroa_write_back_751: ref "core:prelude/string.wado//String";
     let $eq_other_Ok_3: ref "core:prelude/string.wado//String";
     let $v_2: ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>";
@@ -500,9 +500,8 @@ fn "spec_modules_import_syntax.wado/$cm_export__$test_0"() {
     $v_2 = struct.new "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("{\"port\":80}"), used: 11 } };
     $sroa_write_back_751 = ref.as_non_null($sroa_slot_76);
     $eq_other_Ok_3 = ref.cast "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok"($v_2).payload_0;
-    a_end_265 = $sroa_write_back_751.used;
     if @unlikely($inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: block -> bool {
-        if a_end_265 != 11 {
+        if local.tee a_end_265($sroa_write_back_751.used) != 11 {
             break $inline_core_prelude_option_wado_Result_core_prelude_string_wado_String_core_serde_SerializeError__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__1: 0;
         }
         i_270 = 0;
@@ -1476,9 +1475,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let n_6: i32;
     let new_used: i32;
     let start_12: i32;
-    n_6 = self.end - self.start;
     $inline_core_prelude_string_wado_String__internal_push_view_1: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_1 n_6 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_1 local.tee n_6(self.end - self.start) == 0;
         if @unlikely(local.tee new_used(out.used + n_6) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);

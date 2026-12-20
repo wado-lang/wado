@@ -414,9 +414,9 @@ fn "self_by_value_through_reference_copies.wado/$cm_export__$test_1_an_adapter_o
     let $v_1: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     r = struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: 5 };
-    a_end = local.tee $v_1("core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterTake<core:prelude/range.wado/RangeExclusiveIter<i32>>>with()"(struct.new "core:prelude/iter.wado//IterTake<core:prelude/range.wado/RangeExclusiveIter<i32>>" { inner: struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: 5 }, remaining: 2 })).used;
+    $v_1 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterTake<core:prelude/range.wado/RangeExclusiveIter<i32>>>with()"(struct.new "core:prelude/iter.wado//IterTake<core:prelude/range.wado/RangeExclusiveIter<i32>>" { inner: struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: 5 }, remaining: 2 });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
-        if a_end != 2 {
+        if local.tee a_end($v_1.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
         }
         i = 0;

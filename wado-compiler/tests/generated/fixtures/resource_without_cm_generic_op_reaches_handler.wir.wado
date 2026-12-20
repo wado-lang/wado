@@ -112,7 +112,7 @@ fn "resource_without_cm_generic_op_reaches_handler.wado/$cm_export__run"() {
     let q: u64;
     let $sroa_out_repr_532: ref Array<u8>;
     let new_repr: ref Array<u8>;
-    let $saved: ref null "resource_without_cm_generic_op_reaches_handler.wado//$Dispatch_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>";
+    let $local_1: ref null "resource_without_cm_generic_op_reaches_handler.wado//$Dispatch_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>";
     let $save_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>: ref null "resource_without_cm_generic_op_reaches_handler.wado//$Dispatch_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let c: ref "resource_without_cm_generic_op_reaches_handler.wado//Ctx";
@@ -120,12 +120,11 @@ fn "resource_without_cm_generic_op_reaches_handler.wado/$cm_export__run"() {
     let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
     c = struct.new "resource_without_cm_generic_op_reaches_handler.wado//Ctx" { seen: 0 };
     global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32> = struct.new "resource_without_cm_generic_op_reaches_handler.wado//$Dispatch_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>" { outer: local.tee $save_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>(global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>), op_add: struct.new "canonical//CanonicalClosure_0" { env: struct.new "resource_without_cm_generic_op_reaches_handler.wado//$Closure_0" { $capture_0: c }, func: ref.func "closure/resource_without_cm_generic_op_reaches_handler.wado/$closure_wrapper_0" } };
-    $saved = global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>;
     $inline__effect_dispatch__resource_without_cm_generic_op_reaches_handler_wado_Tally_i32___add_3: block {
-        if @likely(ref.is_null($saved) == 0) {
-            global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32> = local.tee $local_2(ref.as_non_null($saved)).outer;
+        if @likely(ref.is_null(local.tee $local_1(global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32>)) == 0) {
+            global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32> = local.tee $local_2(ref.as_non_null($local_1)).outer;
             call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2.op_add).env, 7);
-            break $inline__effect_dispatch__resource_without_cm_generic_op_reaches_handler_wado_Tally_i32___add_3: global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32> = $saved;
+            break $inline__effect_dispatch__resource_without_cm_generic_op_reaches_handler_wado_Tally_i32___add_3: global:resource_without_cm_generic_op_reaches_handler.wado::$effect_resource_without_cm_generic_op_reaches_handler.wado/Tally<i32> = $local_1;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:resource_without_cm_generic_op_reaches_handler.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
@@ -342,8 +341,8 @@ fn "core:rt/unreachable"() {
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
-    let ptr_18: i32;
     let count_19: i32;
+    let evt_ptr: i32;
     let taken: i32;
     let ptr_13: i32;
     let status: i32;
@@ -354,31 +353,30 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     taken = 0;
     block {
         l44: loop {
-            ptr_18 = "wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455));
-            count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
-                if ptr_18 != -1 {
-                    break $inline_cm_stream_write_once_4: ptr_18;
+            evt_ptr = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
+                if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
+                    break $inline_cm_stream_write_once_4: count_19;
                 }
-                "wasi/waitable-join"(handle, local.tee ptr_18("wasi/waitable-set-new"()));
-                drop("wasi/waitable-set-wait"(ptr_18, local.tee count_19("mem/realloc"(0, 0, 4, 8))));
-                status = builtin::load_i32(count_19 + 4);
-                drop("mem/realloc"(count_19, 8, 4, 0));
+                "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
+                drop("wasi/waitable-set-wait"(count_19, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
+                status = builtin::load_i32(evt_ptr + 4);
+                drop("mem/realloc"(evt_ptr, 8, 4, 0));
                 "wasi/waitable-join"(handle, 0);
-                "wasi/waitable-set-drop"(ptr_18);
+                "wasi/waitable-set-drop"(count_19);
                 break $inline_cm_stream_write_once_4: status;
             }) >>u 4;
-            if ((local.tee ptr_18((if local.tee ptr_18(ptr_18 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
                 0;
-            } else if ptr_18 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if count_19 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
                 1;
-            } else if @likely(ptr_18 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            } else if @likely(count_19 == 2) -> "core:prelude/async.wado//enum:CopyResult" {
                 2;
             } else {
                 "core:rt/unreachable"();
                 unreachable;
-            })) != 0) | (count_19 <= 0)) | (local.tee taken(taken + count_19) >= $mv$data$end) {
+            })) != 0) | (evt_ptr <= 0)) | (local.tee taken(taken + evt_ptr) >= $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
-                return ptr_18;
+                return count_19;
             }
             continue l44;
         };

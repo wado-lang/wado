@@ -1408,8 +1408,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
     let $range_f32_24: f32;
     sign_91 = (local.tee bits_90(builtin::i32_reinterpret_f32(-0_f32)) >>u 16) & 32768;
     exp_92 = (bits_90 >>u 23) & 255;
-    bits_90 = bits_90 & 8388607;
     if @unlikely(local.tee exp_92((if (local.tee $range_f32_24("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee sign_91(black_box(local.tee bits_90($inline_f16__from_f32_specialized0_dae_v__0: block -> u16 {
+        bits_90 = bits_90 & 8388607;
         if exp_92 == 255 {
             break $inline_f16__from_f32_specialized0_dae_v__0: ((sign_91 | 31744) | select u16(bits_90 == 0, 0, 512)) & 65535;
         }
@@ -1422,9 +1422,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
             }
             kept_98 = (local.tee bits_90(bits_90 | 8388608) >>u local.tee exp_92(14 - exp_92)) & 65535;
             half_109 = 1 << (exp_92 - 1);
-            bits_90 = bits_90 & ((1 << exp_92) - 1);
             break $inline_f16__from_f32_specialized0_dae_v__0: (sign_91 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: block -> u16 {
-                if bits_90 >u half_109 {
+                if local.tee bits_90(bits_90 & ((1 << exp_92) - 1)) >u half_109 {
                     break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_98 + 1) & 65535;
                 }
                 if (bits_90 == half_109) & ((kept_98 & 1) == 1) {
@@ -1434,9 +1433,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
             }) & 65535;
         }
         exp_92 = ((exp_92 << 10) | (bits_90 >>u 13)) & 65535;
-        bits_90 = bits_90 & 8191;
         break $inline_f16__from_f32_specialized0_dae_v__0: (sign_91 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: block -> u16 {
-            if bits_90 >u 4096 {
+            if local.tee bits_90(bits_90 & 8191) >u 4096 {
                 break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_92 + 1) & 65535;
             }
             if (bits_90 == 4096) & ((exp_92 & 1) == 1) {
@@ -1455,8 +1453,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
     }
     sign_91 = (local.tee bits_90(builtin::i32_reinterpret_f32(1_f32)) >>u 16) & 32768;
     exp_92 = (bits_90 >>u 23) & 255;
-    bits_90 = bits_90 & 8388607;
     if @unlikely(local.tee exp_92((if (local.tee $range_f32_24("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee sign_91(black_box(local.tee bits_90($inline_f16__from_f32_specialized1_dae_v__1: block -> u16 {
+        bits_90 = bits_90 & 8388607;
         if exp_92 == 255 {
             break $inline_f16__from_f32_specialized1_dae_v__1: ((sign_91 | 31744) | select u16(bits_90 == 0, 0, 512)) & 65535;
         }
@@ -1469,9 +1467,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
             }
             kept_98 = (local.tee bits_90(bits_90 | 8388608) >>u local.tee exp_92(14 - exp_92)) & 65535;
             half_109 = 1 << (exp_92 - 1);
-            bits_90 = bits_90 & ((1 << exp_92) - 1);
             break $inline_f16__from_f32_specialized1_dae_v__1: (sign_91 | $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: block -> u16 {
-                if bits_90 >u half_109 {
+                if local.tee bits_90(bits_90 & ((1 << exp_92) - 1)) >u half_109 {
                     break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: (kept_98 + 1) & 65535;
                 }
                 if (bits_90 == half_109) & ((kept_98 & 1) == 1) {
@@ -1481,9 +1478,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
             }) & 65535;
         }
         exp_92 = ((exp_92 << 10) | (bits_90 >>u 13)) & 65535;
-        bits_90 = bits_90 & 8191;
         break $inline_f16__from_f32_specialized1_dae_v__1: (sign_91 | $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: block -> u16 {
-            if bits_90 >u 4096 {
+            if local.tee bits_90(bits_90 & 8191) >u 4096 {
                 break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: (exp_92 + 1) & 65535;
             }
             if (bits_90 == 4096) & ((exp_92 & 1) == 1) {
@@ -1519,9 +1515,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
         unreachable;
     }
     sign_91 = local.tee bits_90(builtin::i32_reinterpret_f32(1.5_f32)) >>u 16;
-    bits_90 = bits_90 & 65535;
     if @unlikely(local.tee exp_92((local.tee $range_f32_24(builtin::f32_reinterpret_i32(local.tee sign_91(black_box(local.tee bits_90($inline_round_to_even_20: block -> u16 {
-        if bits_90 >u 32768 {
+        if local.tee bits_90(bits_90 & 65535) >u 32768 {
             break $inline_round_to_even_20: (sign_91 + 1) & 65535;
         }
         if (bits_90 == 32768) & ((sign_91 & 1) == 1) {
@@ -1534,9 +1529,8 @@ fn "float_range_pattern.wado/$test_2_a_half_compares_as_its_widened_value"() {
         unreachable;
     }
     sign_91 = local.tee bits_90(builtin::i32_reinterpret_f32(2_f32)) >>u 16;
-    bits_90 = bits_90 & 65535;
     if @unlikely((local.tee exp_92((local.tee $range_f32_24(builtin::f32_reinterpret_i32(local.tee sign_91(black_box(local.tee bits_90($inline_round_to_even_31: block -> u16 {
-        if bits_90 >u 32768 {
+        if local.tee bits_90(bits_90 & 65535) >u 32768 {
             break $inline_round_to_even_31: (sign_91 + 1) & 65535;
         }
         if (bits_90 == 32768) & ((sign_91 & 1) == 1) {
@@ -2020,8 +2014,8 @@ fn "float_range_pattern.wado/$cm_export__$test_4_a_float_range_on_a_type_paramet
     }
     sign = (local.tee $v_8(builtin::i32_reinterpret_f32(0.75_f32)) >>u 16) & 32768;
     exp = ($v_8 >>u 23) & 255;
-    $v_8 = $v_8 & 8388607;
     if @unlikely((local.tee $v_3("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee sign(black_box(local.tee $v_8($inline_f16__from_f32_specialized2_dae_v__0: block -> u16 {
+        $v_8 = $v_8 & 8388607;
         if exp == 255 {
             break $inline_f16__from_f32_specialized2_dae_v__0: ((sign | 31744) | select u16($v_8 == 0, 0, 512)) & 65535;
         }
@@ -2034,9 +2028,8 @@ fn "float_range_pattern.wado/$cm_export__$test_4_a_float_range_on_a_type_paramet
             }
             kept_56 = (local.tee $v_8($v_8 | 8388608) >>u local.tee exp(14 - exp)) & 65535;
             half_67 = 1 << (exp - 1);
-            $v_8 = $v_8 & ((1 << exp) - 1);
             break $inline_f16__from_f32_specialized2_dae_v__0: (sign | $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: block -> u16 {
-                if $v_8 >u half_67 {
+                if local.tee $v_8($v_8 & ((1 << exp) - 1)) >u half_67 {
                     break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: (kept_56 + 1) & 65535;
                 }
                 if ($v_8 == half_67) & ((kept_56 & 1) == 1) {
@@ -2046,9 +2039,8 @@ fn "float_range_pattern.wado/$cm_export__$test_4_a_float_range_on_a_type_paramet
             }) & 65535;
         }
         exp = ((exp << 10) | ($v_8 >>u 13)) & 65535;
-        $v_8 = $v_8 & 8191;
         break $inline_f16__from_f32_specialized2_dae_v__0: (sign | $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: block -> u16 {
-            if $v_8 >u 4096 {
+            if local.tee $v_8($v_8 & 8191) >u 4096 {
                 break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: (exp + 1) & 65535;
             }
             if ($v_8 == 4096) & ((exp & 1) == 1) {
@@ -2062,9 +2054,8 @@ fn "float_range_pattern.wado/$cm_export__$test_4_a_float_range_on_a_type_paramet
         unreachable;
     }
     sign = local.tee $v_8(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
-    $v_8 = $v_8 & 65535;
     if @unlikely((local.tee exp((local.tee $v_3(builtin::f32_reinterpret_i32(local.tee sign(black_box(local.tee $v_8($inline_round_to_even_13: block -> u16 {
-        if $v_8 >u 32768 {
+        if local.tee $v_8($v_8 & 65535) >u 32768 {
             break $inline_round_to_even_13: (sign + 1) & 65535;
         }
         if ($v_8 == 32768) & ((sign & 1) == 1) {
@@ -2752,11 +2743,9 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         "core:prelude/fpfmt.wado/write_digits_at"(buf, (start_6 + 2) + p, d, nd);
     } else if p >= nd {
         "core:prelude/fpfmt.wado/write_digits_at"(buf, local.tee start_6("core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p)), d, nd);
-        start_6 = start_6 + nd;
-        p = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___1: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___1 p <= 0;
-            builtin::array_fill<u8>(buf.repr, start_6, 48, p);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___1 local.tee p(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_6 + nd, 48, p);
         };
     } else {
         "core:prelude/fpfmt.wado/write_digits_at"(buf, local.tee start_6("core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, nd + 1)), d, nd);
@@ -2842,19 +2831,15 @@ fn "core:prelude/fpfmt.wado/write_decimal_prec"(buf, d, p, nd, precision) {
             };
         };
         "core:prelude/fpfmt.wado/write_digits_at"(buf, start_7 + p, d, digits_to_output);
-        p = (start_7 + p) + digits_to_output;
-        nd = precision - digits_to_output;
         $inline_zeros_at_sroa__mut_buf_repr___2: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___2 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, p, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___2 local.tee nd(precision - digits_to_output) <= 0;
+            builtin::array_fill<u8>(buf.repr, (start_7 + p) + digits_to_output, 48, nd);
         };
     } else if p >= nd {
         "core:prelude/fpfmt.wado/write_digits_at"(buf, local.tee start_7("core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(buf, p + select i32(precision > 0, 1 + precision, 0))), d, nd);
-        digits_to_output = start_7 + nd;
-        nd = p - nd;
         $inline_zeros_at_sroa__mut_buf_repr___3: block {
-            break_if $inline_zeros_at_sroa__mut_buf_repr___3 nd <= 0;
-            builtin::array_fill<u8>(buf.repr, digits_to_output, 48, nd);
+            break_if $inline_zeros_at_sroa__mut_buf_repr___3 local.tee digits_to_output(p - nd) <= 0;
+            builtin::array_fill<u8>(buf.repr, start_7 + nd, 48, digits_to_output);
         };
         if precision > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(buf, start_7 + p, 46);

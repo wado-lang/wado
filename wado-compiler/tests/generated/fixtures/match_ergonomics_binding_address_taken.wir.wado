@@ -284,16 +284,16 @@ fn "match_ergonomics_binding_address_taken.wado/$hole_fmt$match_ergonomics_bindi
 fn "match_ergonomics_binding_address_taken.wado/$cm_export__run"() {
     let $v_1: i32;
     let $v_11: i32;
-    let c: ref null "core:prelude/option.wado//Option<i32>";
-    let $v_9: ref null "core:prelude/option.wado//Option<i32>";
     let $v_8: ref "core:prelude/option.wado//Option<i32>";
     let $local_3: ref "core:prelude/option.wado//Option<i32>";
+    let $v_9: ref null "core:prelude/option.wado//Option<i32>";
+    let c: ref null "core:prelude/option.wado//Option<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let x: ref "core:prelude//$Cell<i32>";
+    let $v_10: ref "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>";
     let v: ref null "core:prelude//$Cell<i32>";
     let point: ref null "match_ergonomics_binding_address_taken.wado//P";
     let p: ref "match_ergonomics_binding_address_taken.wado//P";
-    let $v_10: ref "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>";
     drop(black_box(struct.new "core:prelude//$Cell<$Cell<i32>>" { value: local.tee x(struct.new "core:prelude//$Cell<i32>" { value: black_box(42) }) }));
     if @unlikely(local.tee $v_1(x.value) != 42) {
         cold_path;
@@ -316,9 +316,9 @@ x: "), used: 97 }, s1: struct.new "core:prelude/string.wado//String" { repr: arr
     } else {
         unreachable;
     }
-    c = local.tee $v_10(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>" { value: local.tee $v_9(local.tee $v_8(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: local.tee $v_1(black_box(3)) })) }).value;
+    $v_10 = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>>" { value: local.tee $v_9(local.tee $v_8(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: local.tee $v_1(black_box(3)) })) };
     if @unlikely(local.tee $v_11($inline_nested_leaf_sroa_c_value__3: block -> i32 {
-        if (if ref.is_null(c) == 0 -> i32 {
+        if (if ref.is_null(local.tee c($v_10.value)) == 0 -> i32 {
             if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $local_3(ref.as_non_null(c))) -> i32 {
                 v = struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"($local_3).payload_0 };
                 1;

@@ -1832,8 +1832,8 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/i128::abs_u128"(self) {
 fn "core:prelude/int128.wado/core:prelude/int128.wado/i128::div_rem"(self, divisor) {
     let $load_52: i64;
     let self_11: i64;
-    let abs_dividend: ref "core:prelude/int128.wado//u128";
     let abs_divisor: ref "core:prelude/int128.wado//u128";
+    let abs_dividend: ref "core:prelude/int128.wado//u128";
     let dividend_neg: bool;
     let divisor_neg: bool;
     if @unlikely((divisor.low == 0_i64) & (local.tee $load_52(divisor.high) == 0_i64)) {
@@ -1843,16 +1843,14 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/i128::div_rem"(self, divis
     }
     dividend_neg = local.tee self_11(self.high) < 0_i64;
     divisor_neg = $load_52 < 0_i64;
-    abs_dividend = $inline_core_prelude_int128_wado_i128__abs_u128_2: block -> ref "core:prelude/int128.wado//u128" {
+    multivalue_bind [abs_dividend, abs_divisor] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"($inline_core_prelude_int128_wado_i128__abs_u128_2: block -> ref "core:prelude/int128.wado//u128" {
         if self_11 < 0_i64 {
             multivalue_bind [$load_52, self_11] = i64.sub128(0_i64, 0_i64, self.low, self_11);
             break $inline_core_prelude_int128_wado_i128__abs_u128_2: struct.new "core:prelude/int128.wado//u128" { low: $load_52, high: self_11 };
         }
         break $inline_core_prelude_int128_wado_i128__abs_u128_2: struct.new "core:prelude/int128.wado//u128" { low: self.low, high: self.high };
-    };
-    $load_52 = divisor.high;
-    multivalue_bind [abs_dividend, abs_divisor] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"(abs_dividend, local.tee abs_divisor($inline_core_prelude_int128_wado_i128__abs_u128_9: block -> ref "core:prelude/int128.wado//u128" {
-        if $load_52 < 0_i64 {
+    }, local.tee abs_divisor($inline_core_prelude_int128_wado_i128__abs_u128_9: block -> ref "core:prelude/int128.wado//u128" {
+        if local.tee $load_52(divisor.high) < 0_i64 {
             multivalue_bind [$load_52, self_11] = i64.sub128(0_i64, 0_i64, divisor.low, $load_52);
             break $inline_core_prelude_int128_wado_i128__abs_u128_9: struct.new "core:prelude/int128.wado//u128" { low: $load_52, high: self_11 };
         }
@@ -1887,17 +1885,14 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/i128^core:prelude/traits.w
     let hi_14: i64;
     let other_5: ref "core:prelude/int128.wado//u128";
     let self_4: ref "core:prelude/int128.wado//u128";
-    self_8 = self.high;
-    self_4 = $inline_core_prelude_int128_wado_i128__abs_u128_2: block -> ref "core:prelude/int128.wado//u128" {
-        if self_8 < 0_i64 {
+    multivalue_bind [self_4, other_5] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"($inline_core_prelude_int128_wado_i128__abs_u128_2: block -> ref "core:prelude/int128.wado//u128" {
+        if local.tee self_8(self.high) < 0_i64 {
             multivalue_bind [self_8, hi_14] = i64.sub128(0_i64, 0_i64, self.low, self_8);
             break $inline_core_prelude_int128_wado_i128__abs_u128_2: struct.new "core:prelude/int128.wado//u128" { low: self_8, high: hi_14 };
         }
         break $inline_core_prelude_int128_wado_i128__abs_u128_2: struct.new "core:prelude/int128.wado//u128" { low: self.low, high: self.high };
-    };
-    self_8 = other.high;
-    multivalue_bind [self_4, other_5] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"(self_4, local.tee other_5($inline_core_prelude_int128_wado_i128__abs_u128_9: block -> ref "core:prelude/int128.wado//u128" {
-        if self_8 < 0_i64 {
+    }, local.tee other_5($inline_core_prelude_int128_wado_i128__abs_u128_9: block -> ref "core:prelude/int128.wado//u128" {
+        if local.tee self_8(other.high) < 0_i64 {
             multivalue_bind [self_8, hi_14] = i64.sub128(0_i64, 0_i64, other.low, self_8);
             break $inline_core_prelude_int128_wado_i128__abs_u128_9: struct.new "core:prelude/int128.wado//u128" { low: self_8, high: hi_14 };
         }
@@ -3015,63 +3010,60 @@ fn "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$lend"(self, 
             }; $mv$divisor$low);
             return struct.new "core:prelude/int128.wado//u128" { low: $av_86, high: $mv$divisor$high /u $mv$divisor$low }, struct.new "core:prelude/int128.wado//u128" { low: $contract_arg_0, high: 0_i64 };
         }
-    } else {
-        $av_86 = self.high;
-        if $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: block -> "core:prelude/traits.wado//enum:Ordering" {
-            if $av_86 <u $mv$divisor$high {
-                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 0;
-            }
-            if $av_86 >u $mv$divisor$high {
-                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 2;
-            }
-            if local.tee $av_86(self.low) <u $mv$divisor$low {
-                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 0;
-            }
-            if $av_86 >u $mv$divisor$low {
-                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 2;
-            }
-            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 1;
-        } == 0 {
-            return struct.new "core:prelude/int128.wado//u128" { low: 0_i64, high: 0_i64 }, self;
-        } else {
-            $contract_arg_0 = $mv$divisor$high << local.tee $av_86(builtin::i64_clz($mv$divisor$high));
-            if $av_86 != 0_i64 {
-                $contract_arg_0 = $contract_arg_0 | ($mv$divisor$low >>u (64_i64 - $av_86));
-            }
-            multivalue_bind [$contract_arg_0, half_high] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$unchecked"(local.tee half_high(local.tee $load_80(self.high) >>u 1_i64), (local.tee $load_81(self.low) >>u 1_i64) | ($load_80 << 63_i64), if @unlikely(half_high >=u $contract_arg_0) {
-                cold_path;
-                "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$contract_report0"(half_high, $contract_arg_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/int128.wado:376"), used: 28 });
-                unreachable;
-            }; $contract_arg_0);
-            if @unlikely(local.tee $av_86($contract_arg_0 >>u (63_i64 - $av_86)) == 0_i64) {
-                cold_path;
-                "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$cold0$dae[self,divisor]"($av_86);
-                unreachable;
-            }
-            multivalue_bind [$contract_arg_0, half_high] = i64.mul_wide_u(local.tee $av_86($av_86 - 1_i64), $mv$divisor$low);
-            multivalue_bind [$contract_arg_0, $load_80] = i64.sub128($load_81, $load_80, $contract_arg_0, (half_high + ($av_86 * $mv$divisor$high)) + (0_i64 * $mv$divisor$low));
-            self = struct.new "core:prelude/int128.wado//u128" { low: $contract_arg_0, high: $load_80 };
-            if $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: block -> "core:prelude/traits.wado//enum:Ordering" {
-                if self.high <u $mv$divisor$high {
-                    break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 0;
-                }
-                if self.high >u $mv$divisor$high {
-                    break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 2;
-                }
-                if self.low <u $mv$divisor$low {
-                    break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 0;
-                }
-                if self.low >u $mv$divisor$low {
-                    break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 2;
-                }
-                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 1;
-            } != 0 {
-                $av_86 = $av_86 + 1_i64;
-                multivalue_bind [$mv$divisor$low, $mv$divisor$high] = i64.sub128(self.low, self.high, $mv$divisor$low, $mv$divisor$high);
-                self = struct.new "core:prelude/int128.wado//u128" { low: $mv$divisor$low, high: $mv$divisor$high };
-            }
-            return struct.new "core:prelude/int128.wado//u128" { low: $av_86, high: 0_i64 }, self;
+    } else if $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: block -> "core:prelude/traits.wado//enum:Ordering" {
+        if local.tee $av_86(self.high) <u $mv$divisor$high {
+            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 0;
         }
+        if $av_86 >u $mv$divisor$high {
+            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 2;
+        }
+        if local.tee $av_86(self.low) <u $mv$divisor$low {
+            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 0;
+        }
+        if $av_86 >u $mv$divisor$low {
+            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 2;
+        }
+        break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_4: 1;
+    } == 0 {
+        return struct.new "core:prelude/int128.wado//u128" { low: 0_i64, high: 0_i64 }, self;
+    } else {
+        $contract_arg_0 = $mv$divisor$high << local.tee $av_86(builtin::i64_clz($mv$divisor$high));
+        if $av_86 != 0_i64 {
+            $contract_arg_0 = $contract_arg_0 | ($mv$divisor$low >>u (64_i64 - $av_86));
+        }
+        multivalue_bind [$contract_arg_0, half_high] = "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$unchecked"(local.tee half_high(local.tee $load_80(self.high) >>u 1_i64), (local.tee $load_81(self.low) >>u 1_i64) | ($load_80 << 63_i64), if @unlikely(half_high >=u $contract_arg_0) {
+            cold_path;
+            "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem_wide$contract_report0"(half_high, $contract_arg_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/int128.wado:376"), used: 28 });
+            unreachable;
+        }; $contract_arg_0);
+        if @unlikely(local.tee $av_86($contract_arg_0 >>u (63_i64 - $av_86)) == 0_i64) {
+            cold_path;
+            "core:prelude/int128.wado/core:prelude/int128.wado/u128::div_rem$cold0$dae[self,divisor]"($av_86);
+            unreachable;
+        }
+        multivalue_bind [$contract_arg_0, half_high] = i64.mul_wide_u(local.tee $av_86($av_86 - 1_i64), $mv$divisor$low);
+        multivalue_bind [$contract_arg_0, $load_80] = i64.sub128($load_81, $load_80, $contract_arg_0, (half_high + ($av_86 * $mv$divisor$high)) + (0_i64 * $mv$divisor$low));
+        self = struct.new "core:prelude/int128.wado//u128" { low: $contract_arg_0, high: $load_80 };
+        if $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: block -> "core:prelude/traits.wado//enum:Ordering" {
+            if self.high <u $mv$divisor$high {
+                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 0;
+            }
+            if self.high >u $mv$divisor$high {
+                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 2;
+            }
+            if self.low <u $mv$divisor$low {
+                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 0;
+            }
+            if self.low >u $mv$divisor$low {
+                break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 2;
+            }
+            break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_9: 1;
+        } != 0 {
+            $av_86 = $av_86 + 1_i64;
+            multivalue_bind [$mv$divisor$low, $mv$divisor$high] = i64.sub128(self.low, self.high, $mv$divisor$low, $mv$divisor$high);
+            self = struct.new "core:prelude/int128.wado//u128" { low: $mv$divisor$low, high: $mv$divisor$high };
+        }
+        return struct.new "core:prelude/int128.wado//u128" { low: $av_86, high: 0_i64 }, self;
     }
 }
 

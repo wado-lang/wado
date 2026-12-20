@@ -242,7 +242,7 @@ fn "effect_op_default_cross_module.wado/$cm_export__run"() {
     let name_9: ref "core:prelude/string.wado//String";
     let $local_3_29: ref "core:prelude/string.wado//String";
     let $licm_repr_42: ref Array<u8>;
-    let $saved_10: ref null "effect_op_default_cross_module.wado//$Dispatch_sub/effect_op_default_lib.wado/Greet";
+    let $local_1_10: ref null "effect_op_default_cross_module.wado//$Dispatch_sub/effect_op_default_lib.wado/Greet";
     let $save_sub/effect_op_default_lib.wado/Greet: ref null "effect_op_default_cross_module.wado//$Dispatch_sub/effect_op_default_lib.wado/Greet";
     let $local_2_11: ref "effect_op_default_cross_module.wado//$Dispatch_sub/effect_op_default_lib.wado/Greet";
     let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
@@ -250,14 +250,13 @@ fn "effect_op_default_cross_module.wado/$cm_export__run"() {
     h = global:core:builtin::$shared$effect_op_default_cross_module.wado//Mock$0;
     global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = struct.new "effect_op_default_cross_module.wado//$Dispatch_sub/effect_op_default_lib.wado/Greet" { outer: local.tee $save_sub/effect_op_default_lib.wado/Greet(global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet), op_hello: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_op_default_cross_module.wado//$Closure_0" { $capture_0: h }, func: ref.func "closure/effect_op_default_cross_module.wado/$closure_wrapper_0" } };
     name_9 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("world"), used: 5 };
-    $saved_10 = global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet;
     a_end_20 = local.tee name_9($inline__effect_dispatch__sub_effect_op_default_lib_wado_Greet__hello_3: block -> ref "core:prelude/string.wado//String" {
-        if @likely(ref.is_null($saved_10) == 0) {
-            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = local.tee $local_2_11(ref.as_non_null($saved_10)).outer;
+        if @likely(ref.is_null(local.tee $local_1_10(global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet)) == 0) {
+            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = local.tee $local_2_11(ref.as_non_null($local_1_10)).outer;
             name_9 = block -> ref "core:prelude/string.wado//String" {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2_11.op_hello).env, name_9);
             };
-            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = $saved_10;
+            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = $local_1_10;
             break $inline__effect_dispatch__sub_effect_op_default_lib_wado_Greet__hello_3: name_9;
         } else {
             "core:rt/panic"(local.tee name_9(global:effect_op_default_cross_module.wado::$const_obj_1).repr, name_9.used);
@@ -311,14 +310,13 @@ Greet::hello(): "), used: 126 }, s1: struct.new "core:prelude/string.wado//Strin
         unreachable;
     }
     name_9 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(119, 97, 100, 111), used: 4 };
-    $saved_10 = global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet;
     a_end_20 = local.tee $local_3_29($inline__effect_dispatch__sub_effect_op_default_lib_wado_Greet__hello_8: block -> ref "core:prelude/string.wado//String" {
-        if @likely(ref.is_null($saved_10) == 0) {
-            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = local.tee $local_2_11(ref.as_non_null($saved_10)).outer;
+        if @likely(ref.is_null(local.tee $local_1_10(global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet)) == 0) {
+            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = local.tee $local_2_11(ref.as_non_null($local_1_10)).outer;
             $local_3_29 = block -> ref "core:prelude/string.wado//String" {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_2_11.op_hello).env, name_9);
             };
-            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = $saved_10;
+            global:effect_op_default_cross_module.wado::$effect_sub/effect_op_default_lib.wado/Greet = $local_1_10;
             break $inline__effect_dispatch__sub_effect_op_default_lib_wado_Greet__hello_8: $local_3_29;
         } else {
             "core:rt/panic"(local.tee name_9(global:effect_op_default_cross_module.wado::$const_obj_1).repr, name_9.used);
@@ -787,9 +785,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
     let n_4: i32;
     let new_used: i32;
     let start_9: i32;
-    n_4 = self.used;
     $inline_core_prelude_string_wado_String__internal_push_string_0: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_string_0 n_4 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_0 local.tee n_4(self.used) == 0;
         if @unlikely(local.tee new_used(out.used + n_4) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
@@ -813,9 +810,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let n_6: i32;
     let new_used: i32;
     let start_12: i32;
-    n_6 = self.end - self.start;
     $inline_core_prelude_string_wado_String__internal_push_view_1: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_1 n_6 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_1 local.tee n_6(self.end - self.start) == 0;
         if @unlikely(local.tee new_used(out.used + n_6) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
@@ -1048,9 +1044,8 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
     let n_8: i32;
     let new_used: i32;
     let start_14: i32;
-    n_8 = self.end - self.start;
     $inline_core_prelude_string_wado_String__internal_push_view_2: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 n_8 == 0;
+        break_if $inline_core_prelude_string_wado_String__internal_push_view_2 local.tee n_8(self.end - self.start) == 0;
         if @unlikely(local.tee new_used(out.used + n_8) > builtin::array_len(out.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
