@@ -77,9 +77,7 @@ global global:sroa_whole_local_copy.wado::$const_obj_1: ref Array<u8> = array.ne
 
 fn "sroa_whole_local_copy.wado/copy_then_write"(seed) {
     let $sroa_a_y_5: i32;
-    let $sroa_c_y_9: i32;
-    $sroa_c_y_9 = local.tee $sroa_a_y_5(seed + 1);
-    return (((seed * 1000) + ($sroa_a_y_5 * 100)) + 100) + $sroa_c_y_9;
+    return (((seed * 1000) + (local.tee $sroa_a_y_5(seed + 1) * 100)) + 100) + $sroa_a_y_5;
 }
 
 fn "sroa_whole_local_copy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {

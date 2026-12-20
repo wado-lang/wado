@@ -1460,9 +1460,9 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
 }
 
 fn "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::scan$specialized0"(self) {
-    let pos: i32;
     let $hfs_pos_52: i32;
     let $licm_used_43: i32;
+    let $hfs_pos_54: i32;
     let b: i32;
     let $licm_repr_44: ref Array<i32>;
     let $licm_buf_42: ref "core:prelude/list.wado//List<i32>";
@@ -1489,47 +1489,48 @@ fn "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disj
         };
     };
     $licm_buf_42 = self.buf;
-    pos = local.tee $hfs_pos_52(self.pos);
+    $hfs_pos_52 = self.pos;
     $licm_repr_44 = $licm_buf_42.repr;
+    $hfs_pos_54 = $hfs_pos_52;
     b134: block {
         l135: loop {
-            if pos >= 3 {
-                self.pos = $hfs_pos_52;
+            if $hfs_pos_52 >= 3 {
+                self.pos = $hfs_pos_54;
                 break b134;
             }
-            if @unlikely(pos >=u $licm_used_43) {
+            if @unlikely($hfs_pos_52 >=u $licm_used_43) {
                 cold_path;
-                self.pos = $hfs_pos_52;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(pos, $licm_used_43, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_value_copy_share_past_disjoint_write.wado:25"), used: 48 });
+                self.pos = $hfs_pos_54;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($hfs_pos_52, $licm_used_43, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_value_copy_share_past_disjoint_write.wado:25"), used: 48 });
                 unreachable;
             }
-            if local.tee b(builtin::array_get_value<i32>($licm_repr_44, pos)) > 0 {
-                pos = local.tee $hfs_pos_52(pos + 1);
-                self.pos = $hfs_pos_52;
+            if local.tee b(builtin::array_get_value<i32>($licm_repr_44, $hfs_pos_52)) > 0 {
+                $hfs_pos_52 = local.tee $hfs_pos_54($hfs_pos_52 + 1);
+                self.pos = $hfs_pos_54;
                 b139: block {
                     l140: loop {
-                        if (if pos < 3 -> i32 {
-                            if @unlikely(pos >=u $licm_used_43) {
+                        if (if $hfs_pos_52 < 3 -> i32 {
+                            if @unlikely($hfs_pos_52 >=u $licm_used_43) {
                                 cold_path;
-                                self.pos = pos;
-                                "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::skip$cold0$sroa[self.pos]"(pos, $licm_used_43);
+                                self.pos = $hfs_pos_52;
+                                "opt_value_copy_share_past_disjoint_write.wado/opt_value_copy_share_past_disjoint_write.wado/Reader::skip$cold0$sroa[self.pos]"($hfs_pos_52, $licm_used_43);
                                 unreachable;
-                            }; builtin::array_get_value<i32>($licm_repr_44, pos) == 0;
+                            }; builtin::array_get_value<i32>($licm_repr_44, $hfs_pos_52) == 0;
                         } else {
                             0;
                         }) == 0 {
-                            self.pos = pos;
+                            self.pos = $hfs_pos_52;
                             break b139;
                         } else {
                         }
-                        pos = pos + 1;
-                        self.pos = $hfs_pos_52;
+                        $hfs_pos_52 = $hfs_pos_52 + 1;
+                        self.pos = $hfs_pos_54;
                         continue l140;
                     };
                 };
                 return b;
             }
-            pos = pos + 1;
+            $hfs_pos_52 = $hfs_pos_52 + 1;
             continue l135;
         };
     };

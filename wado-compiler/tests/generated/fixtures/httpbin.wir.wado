@@ -8358,8 +8358,8 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/iter.wado/Iterator::next$specialized0"(self) {
     let $load_29: i32;
     let limit: i32;
-    let i: i32;
     let j: i32;
+    let $hfs_pos_27: i32;
     let $licm_sep_repr_24: ref Array<u8>;
     let $licm_repr_23: ref Array<u8>;
     let part_3: ref "core:prelude/string.wado//String";
@@ -8368,13 +8368,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/
         return ref.null none;
     }
     limit = self.used - 1;
-    i = local.tee $load_29(self.pos);
+    $load_29 = self.pos;
     $licm_repr_23 = self.repr;
     $licm_sep_repr_24 = self.sep_repr;
+    $hfs_pos_27 = $load_29;
     b1129: block {
         l1130: loop {
-            if i > limit {
-                self.pos = $load_29;
+            if $load_29 > limit {
+                self.pos = $hfs_pos_27;
                 break b1129;
             }
             if $inline_bytes_match_at_0: block -> bool {
@@ -8382,7 +8383,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/
                 b1133: block {
                     l1134: loop {
                         break_if b1133 j >= 1;
-                        if builtin::array_get_value<u8>($licm_repr_23, i + j) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
+                        if builtin::array_get_value<u8>($licm_repr_23, $load_29 + j) != builtin::array_get_value<u8>($licm_sep_repr_24, j) {
                             break $inline_bytes_match_at_0: 0;
                         }
                         j = j + 1;
@@ -8391,14 +8392,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSplitIter^core:prelude/
                 };
                 break $inline_bytes_match_at_0: 1;
             } {
-                builtin::array_copy<u8>(local.tee $licm_sep_repr_24(builtin::array_new<u8>(local.tee limit(i - $load_29))), 0, $licm_repr_23, $load_29, limit);
+                builtin::array_copy<u8>(local.tee $licm_sep_repr_24(builtin::array_new<u8>(local.tee limit($load_29 - $hfs_pos_27))), 0, $licm_repr_23, $hfs_pos_27, limit);
                 part_3 = struct.new "core:prelude/string.wado//String" { repr: $licm_sep_repr_24, used: limit };
-                $load_29 = i + 1;
+                $hfs_pos_27 = $load_29 + 1;
                 $hfs_call_28 = part_3;
-                self.pos = $load_29;
+                self.pos = $hfs_pos_27;
                 return $hfs_call_28;
             }
-            i = i + 1;
+            $load_29 = $load_29 + 1;
             continue l1130;
         };
     };

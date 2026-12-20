@@ -161,7 +161,6 @@ fn "opt_hfs_mixed_ref_sync.wado/run"() {
     let total: i32;
     let $hfs_x_7: i32;
     let i: i32;
-    let $load_6: i32;
     let c: ref "opt_hfs_mixed_ref_sync.wado//Counter";
     c = struct.new "opt_hfs_mixed_ref_sync.wado//Counter" { x: 1, y: 100 };
     total = 0;
@@ -170,8 +169,7 @@ fn "opt_hfs_mixed_ref_sync.wado/run"() {
     b0: block {
         l1: loop {
             break_if b0 i >= 3;
-            $hfs_x_7 = local.tee $load_6($hfs_x_7 + 1);
-            total = ((total + $load_6) + $load_6) + "opt_hfs_mixed_ref_sync.wado/read_counter$specialized0$sroa[c.x]"($load_6);
+            total = ((total + local.tee $hfs_x_7($hfs_x_7 + 1)) + $hfs_x_7) + "opt_hfs_mixed_ref_sync.wado/read_counter$specialized0$sroa[c.x]"($hfs_x_7);
             c.x = $hfs_x_7;
             "opt_hfs_mixed_ref_sync.wado/scale_x$dae[factor]"(c);
             total = total + local.tee $hfs_x_7(c.x);

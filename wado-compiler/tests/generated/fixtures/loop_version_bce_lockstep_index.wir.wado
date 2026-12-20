@@ -239,7 +239,7 @@ fn "loop_version_bce_lockstep_index.wado/run"() with Stdout {
     let self_264: i32;
     let written_245: i32;
     let b: i32;
-    let $cse_234: i32;
+    let start_155: i32;
     let $sroa_out_repr_1068: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let $drop_spill_10: ref null "core:linear//LinearArray<u8>";
@@ -262,8 +262,8 @@ fn "loop_version_bce_lockstep_index.wado/run"() with Stdout {
     b9: block {
         l10: loop {
             break_if b9 self_264 >= 8;
-            self_264 = local.tee $cse_234(local.tee b(self_264) + 1);
-            builtin::store_u8(written_245 + b, $cse_234);
+            self_264 = local.tee b(self_264) + 1;
+            builtin::store_u8(written_245 + b, self_264);
             continue l10;
         };
     };
@@ -285,17 +285,17 @@ fn "loop_version_bce_lockstep_index.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1070(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1068, used: self_264 }), b);
         $sroa_out_repr_1068 = $sroa_write_back_1070.repr;
     }
-    $cse_234 = self_264;
+    start_155 = self_264;
     self_264 = b;
-    builtin::array_copy<u8>($sroa_out_repr_1068, $cse_234, global:loop_version_bce_lockstep_index.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1068, start_155, global:loop_version_bce_lockstep_index.wado::$const_obj_0, 0, 1);
     if @unlikely(local.tee b(b + local.tee written_245("core:prelude/numeric.wado/count_digits_u64"(local.tee abs_val_122(builtin::i64_extend_i32_s(written_245))))) > builtin::array_len($sroa_out_repr_1068)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1070(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1068, used: self_264 }), b);
         $sroa_out_repr_1068 = $sroa_write_back_1070.repr;
     }
-    $cse_234 = self_264;
+    start_155 = self_264;
     self_264 = b;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1068, $cse_234, abs_val_122, written_245);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1068, start_155, abs_val_122, written_245);
     $inline_core_prelude_string_wado_String__internal_push_view_70: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_70;
     };

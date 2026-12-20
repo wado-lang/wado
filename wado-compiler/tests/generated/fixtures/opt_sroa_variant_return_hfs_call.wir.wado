@@ -278,7 +278,6 @@ fn "opt_sroa_variant_return_hfs_call.wado/opt_sroa_variant_return_hfs_call.wado/
     let $hfs_pos_16: i32;
     let $licm_used_14: i32;
     let b: i32;
-    let $load_12: i32;
     let $licm_data_13: ref "core:prelude/string.wado//String";
     let $licm_repr_15: ref Array<u8>;
     let $hfs_call_17: ref null "opt_sroa_variant_return_hfs_call.wado//Fail";
@@ -293,10 +292,10 @@ fn "opt_sroa_variant_return_hfs_call.wado/opt_sroa_variant_return_hfs_call.wado/
             return 1, 0, $hfs_call_17;
         }
         b = builtin::array_get_value<u8>($licm_repr_15, $hfs_pos_16);
-        $hfs_pos_16 = local.tee $load_12($hfs_pos_16 + 1);
+        $hfs_pos_16 = $hfs_pos_16 + 1;
         if b == 59 {
             self.pos = $hfs_pos_16;
-            return 0, $load_12, ref.null none;
+            return 0, $hfs_pos_16, ref.null none;
         }
         continue l18;
     };

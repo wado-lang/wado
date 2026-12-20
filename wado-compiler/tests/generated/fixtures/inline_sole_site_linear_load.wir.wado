@@ -177,14 +177,13 @@ fn "inline_sole_site_linear_load.wado/$cm_export__run"() {
     let $sroa_$iter_0_next_15: i32;
     let p: i32;
     let current: i32;
-    let $cse_17: i32;
     p = "mem/realloc"(0, 0, 4, 16);
     $sroa_$iter_0_next_15 = 0;
     b5: block {
         l6: loop {
             break_if b5 $sroa_$iter_0_next_15 >= 4;
-            $sroa_$iter_0_next_15 = local.tee $cse_17(local.tee current($sroa_$iter_0_next_15) + 1);
-            builtin::store_i32(p + (current * 4), $cse_17);
+            $sroa_$iter_0_next_15 = local.tee current($sroa_$iter_0_next_15) + 1;
+            builtin::store_i32(p + (current * 4), $sroa_$iter_0_next_15);
             continue l6;
         };
     };

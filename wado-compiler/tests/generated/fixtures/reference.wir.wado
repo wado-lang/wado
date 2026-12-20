@@ -452,8 +452,8 @@ fn "reference.wado/ref_mut_while_condition_test"() with Stdout {
 
 fn "reference.wado/ref_mut_array_append_complex_test"() with Stdout {
     let val: u8;
-    let i_25: i32;
     let $sroa_out_used_147: i32;
+    let i_25: i32;
     let value_57: u8;
     let start_319: i32;
     let $cse_153: i32;
@@ -490,20 +490,20 @@ fn "reference.wado/ref_mut_array_append_complex_test"() with Stdout {
                     $sroa_out_repr_146 = $sroa_write_back_150.repr;
                 }
                 builtin::array_set<u8>($sroa_out_repr_146, $sroa_out_used_147, value_57);
-                $sroa_out_used_147 = local.tee value_57($sroa_out_used_147 + 1);
-                if @unlikely(((0 <= local.tee val(val + 1)) & (val < value_57)) == 0) {
+                $sroa_out_used_147 = $sroa_out_used_147 + 1;
+                if @unlikely(((0 <= local.tee val(val + 1)) & (val < $sroa_out_used_147)) == 0) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(val, value_57, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("reference.wado:365"), used: 18 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(val, $sroa_out_used_147, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("reference.wado:365"), used: 18 });
                     unreachable;
                 }
                 val = builtin::array_get_value<u8>($sroa_out_repr_146, val);
-                if @unlikely(value_57 >= builtin::array_len($sroa_out_repr_146)) {
+                if @unlikely($sroa_out_used_147 >= builtin::array_len($sroa_out_repr_146)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(local.tee $sroa_write_back_150(struct.new "core:prelude/list.wado//List<u8>" { repr: $sroa_out_repr_146, used: $sroa_out_used_147 }));
                     $sroa_out_repr_146 = $sroa_write_back_150.repr;
                 }
-                builtin::array_set<u8>($sroa_out_repr_146, value_57, val);
-                $sroa_out_used_147 = value_57 + 1;
+                builtin::array_set<u8>($sroa_out_repr_146, $sroa_out_used_147, val);
+                $sroa_out_used_147 = $sroa_out_used_147 + 1;
             }
             i_25 = i_25 + 1;
             continue l13;

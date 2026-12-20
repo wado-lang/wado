@@ -295,8 +295,8 @@ fn "opt_codewriter_miscompile.wado/emit_body"(w, tag) {
 }
 
 fn "opt_codewriter_miscompile.wado/emit_alts"(w, n) {
-    let is_negative_410: bool;
     let digit_count_412: i32;
+    let is_negative_410: bool;
     let start_823: i32;
     let $sroa_out_used_1815: i32;
     let new_used_24: i32;
@@ -524,20 +524,20 @@ fn "opt_codewriter_miscompile.wado/emit_alts"(w, n) {
             w.indent_level = is_negative_410;
             "opt_codewriter_miscompile.wado/emit_body"(w, multivalue_bind [$sroa_out_repr_1814, digit_count_412] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_codewriter_miscompile.wado/$tmpl$fb51c04d54491732,[i32]>$specialized2$specialized1$sroa[t.h0]"($load_321); struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1814, used: digit_count_412 });
             $sroa_out_repr_1814 = $sroa_write_back_1822.repr;
-            is_negative_410 = local.tee digit_count_412(is_negative_410 - 1);
-            start_823 = 0;
+            is_negative_410 = is_negative_410 - 1;
+            digit_count_412 = 0;
             b49: block {
                 l50: loop {
-                    break_if b49 start_823 >= digit_count_412;
-                    if @unlikely(local.tee new_used_24($sroa_write_back_1822.used + 4) > builtin::array_len($sroa_out_repr_1814)) {
+                    break_if b49 digit_count_412 >= is_negative_410;
+                    if @unlikely(local.tee start_823($sroa_write_back_1822.used + 4) > builtin::array_len($sroa_out_repr_1814)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($sroa_write_back_1822, new_used_24);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($sroa_write_back_1822, start_823);
                         $sroa_out_repr_1814 = $sroa_write_back_1822.repr;
                     }
-                    start_25 = $sroa_write_back_1822.used;
-                    $sroa_write_back_1822.used = new_used_24;
-                    builtin::array_copy<u8>($sroa_out_repr_1814, start_25, global:opt_codewriter_miscompile.wado::$const_obj_0, 0, 4);
-                    start_823 = start_823 + 1;
+                    new_used_24 = $sroa_write_back_1822.used;
+                    $sroa_write_back_1822.used = start_823;
+                    builtin::array_copy<u8>($sroa_out_repr_1814, new_used_24, global:opt_codewriter_miscompile.wado::$const_obj_0, 0, 4);
+                    digit_count_412 = digit_count_412 + 1;
                     continue l50;
                 };
             };
@@ -562,20 +562,20 @@ fn "opt_codewriter_miscompile.wado/emit_alts"(w, n) {
                 w.indent_level = is_negative_410;
                 break b53;
             }
-            is_negative_410 = local.tee digit_count_412(is_negative_410 - 1);
-            start_823 = 0;
+            is_negative_410 = is_negative_410 - 1;
+            digit_count_412 = 0;
             b56: block {
                 l57: loop {
-                    break_if b56 start_823 >= digit_count_412;
-                    if @unlikely(local.tee new_used_24($sroa_write_back_1822.used + 4) > builtin::array_len($sroa_out_repr_1814)) {
+                    break_if b56 digit_count_412 >= is_negative_410;
+                    if @unlikely(local.tee start_823($sroa_write_back_1822.used + 4) > builtin::array_len($sroa_out_repr_1814)) {
                         cold_path;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($sroa_write_back_1822, new_used_24);
+                        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($sroa_write_back_1822, start_823);
                         $sroa_out_repr_1814 = $sroa_write_back_1822.repr;
                     }
-                    start_25 = $sroa_write_back_1822.used;
-                    $sroa_write_back_1822.used = new_used_24;
-                    builtin::array_copy<u8>($sroa_out_repr_1814, start_25, global:opt_codewriter_miscompile.wado::$const_obj_0, 0, 4);
-                    start_823 = start_823 + 1;
+                    new_used_24 = $sroa_write_back_1822.used;
+                    $sroa_write_back_1822.used = start_823;
+                    builtin::array_copy<u8>($sroa_out_repr_1814, new_used_24, global:opt_codewriter_miscompile.wado::$const_obj_0, 0, 4);
+                    digit_count_412 = digit_count_412 + 1;
                     continue l57;
                 };
             };

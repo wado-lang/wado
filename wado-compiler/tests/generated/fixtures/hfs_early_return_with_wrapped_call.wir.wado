@@ -90,12 +90,12 @@ fn "hfs_early_return_with_wrapped_call.wado/step"(b) {
     b0: block {
         l1: loop {
             break_if b0 i >= 100;
-            $hfs_v_4 = $hfs_v_4;
+            $hfs_v_4 = ($hfs_v_4 + black_box(0)) + black_box(0);
             if i >= 3 {
                 b.v = $hfs_v_4;
                 return "hfs_early_return_with_wrapped_call.wado/external_inc_and_read"(b);
             }
-            $hfs_v_4 = $hfs_v_4 + 1;
+            $hfs_v_4 = ($hfs_v_4 + 1) + black_box(0);
             i = i + 1;
             b.v = $hfs_v_4;
             continue l1;

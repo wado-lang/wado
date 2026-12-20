@@ -1846,13 +1846,13 @@ fn "core:cbor/core:cbor/CborDeserializer::read_head$sroa[return]"(self) {
 }
 
 fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, arg, indef) {
-    let end_106: i32;
     let n_98: i32;
     let $load_47_141: i32;
     let $load_48_142: i32;
     let end_55: i32;
+    let end_106: i32;
+    let a_69: i32;
     let new_used_52: i32;
-    let n_47: i32;
     let out_3: ref "core:prelude/list.wado//List<u8>";
     let $sroa_other_repr_42_136: ref Array<u8>;
     let $licm_repr_93: ref Array<u8>;
@@ -1931,31 +1931,31 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
             cold_path;
             return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid chunk in indefinite byte string"), used: 39 }, offset: builtin::i64_extend_i32_s(end_106), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
         }
-        if @unlikely(arg >u builtin::i64_extend_i32_s($load_47_141 - local.tee end_106(local.tee n_98(end_106)))) {
+        if @unlikely(arg >u builtin::i64_extend_i32_s($load_47_141 - local.tee n_98(end_106))) {
             cold_path;
-            $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(end_106));
+            $qm_e_5 = "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s(n_98));
             cold_path;
             return 1, ref.null none, $qm_e_5;
         }
-        end_55 = end_106 + local.tee n_47(builtin::i32_wrap_i64(arg));
+        end_55 = n_98 + local.tee end_106(builtin::i32_wrap_i64(arg));
         if @unlikely($load_48_142) {
             cold_path;
             "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, $load_47_141, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:107"), used: 27 });
             unreachable;
         }
-        end_55 = select i32(end_55 < $load_47_141, local.tee end_55(select i32(end_55 > end_106, end_55, local.tee end_106(select i32(end_106 < $load_47_141, local.tee end_106(select i32(end_106 > 0, end_106, 0)), $load_47_141)))), $load_47_141);
-        end_106 = indef + end_106;
+        end_55 = select i32(end_55 < $load_47_141, local.tee end_55(select i32(end_55 > a_69, end_55, local.tee a_69(select i32(a_69 < $load_47_141, local.tee a_69(select i32(n_98 > 0, n_98, 0)), $load_47_141)))), $load_47_141);
+        a_69 = indef + a_69;
         $inline_core_cbor_CborDeserializer__append_bytes_1__$inline_core_prelude_list_wado_List_u8___extend_from_slice_1: block {
-            break_if $inline_core_cbor_CborDeserializer__append_bytes_1__$inline_core_prelude_list_wado_List_u8___extend_from_slice_1 local.tee end_55((indef + end_55) - end_106) == 0;
+            break_if $inline_core_cbor_CborDeserializer__append_bytes_1__$inline_core_prelude_list_wado_List_u8___extend_from_slice_1 local.tee end_55((indef + end_55) - a_69) == 0;
             if @unlikely(local.tee new_used_52(out_3.used + end_55) > builtin::array_len($licm_repr_93)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(out_3, new_used_52);
                 $licm_repr_93 = out_3.repr;
             }
-            builtin::array_copy<u8>($licm_repr_93, out_3.used, $sroa_other_repr_42_136, end_106, end_55);
+            builtin::array_copy<u8>($licm_repr_93, out_3.used, $sroa_other_repr_42_136, a_69, end_55);
             out_3.used = new_used_52;
         };
-        n_98 = n_98 + n_47;
+        n_98 = n_98 + end_106;
         $thread_$inline_core_cbor_CborDeserializer__append_bytes_1: block {
             break $thread_$inline_core_cbor_CborDeserializer__append_bytes_1;
         };

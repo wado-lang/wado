@@ -211,22 +211,21 @@ global global:core:prelude/numeric.wado::$const_obj_12: ref Array<u8> = array.ne
 
 fn "licm_entry_guarded_element_read.wado/spread"($mv$cs$repr, $mv$cs$used) {
     let current_40: i32;
-    let $cse_112: i32;
     let $sroa_$iter_0_next_103: i32;
+    let $sroa_$iter_1_next_105: i32;
     let $licm_entry_117: ref "licm_entry_guarded_element_read.wado//Cell";
     let w: f64;
     $sroa_$iter_0_next_103 = 0;
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_next_103 >= $mv$cs$used;
-            $sroa_$iter_0_next_103 = local.tee $cse_112(local.tee current_40($sroa_$iter_0_next_103) + 1);
-            if $cse_112 >= $mv$cs$used {
+            if local.tee $sroa_$iter_1_next_105(local.tee $sroa_$iter_0_next_103(local.tee current_40($sroa_$iter_0_next_103) + 1)) >= $mv$cs$used {
             } else {
                 $licm_entry_117 = builtin::array_get_value<ref "licm_entry_guarded_element_read.wado//Cell">($mv$cs$repr, current_40);
                 b3: block {
                     l4: loop {
-                        break_if b3 $cse_112 >= $mv$cs$used;
-                        $cse_112 = local.tee current_40($cse_112) + 1;
+                        break_if b3 $sroa_$iter_1_next_105 >= $mv$cs$used;
+                        $sroa_$iter_1_next_105 = local.tee current_40($sroa_$iter_1_next_105) + 1;
                         builtin::array_get_value<ref "licm_entry_guarded_element_read.wado//Cell">($mv$cs$repr, current_40).acc = builtin::array_get_value<ref "licm_entry_guarded_element_read.wado//Cell">($mv$cs$repr, current_40).acc + local.tee w(($licm_entry_117.v * builtin::array_get_value<ref "licm_entry_guarded_element_read.wado//Cell">($mv$cs$repr, current_40).v) + $licm_entry_117.acc);
                         $licm_entry_117.acc = $licm_entry_117.acc - w;
                         continue l4;

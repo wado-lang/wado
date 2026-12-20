@@ -637,30 +637,30 @@ fn "mut_ref_type_param_field_written_back.wado/$cm_export__$test_2_a_float_field
 }
 
 fn "mut_ref_type_param_field_written_back.wado/$cm_export__$test_3_a_half_float_field_is_replaced"() {
-    let $before__4: u16;
     let $sroa_$write_back_2_value_14: u16;
-    let mantissa: u32;
     let $sroa_c_v_13: u16;
+    let mantissa: u32;
+    let exp: u32;
     let magic: f32;
     let $float_cmp_1: f32;
-    $before__4 = local.tee $sroa_c_v_13(15872);
-    if local.tee $sroa_$write_back_2_value_14(16640) != $before__4 {
+    $sroa_c_v_13 = 15872;
+    if local.tee $sroa_$write_back_2_value_14(16640) != $sroa_c_v_13 {
         $sroa_c_v_13 = $sroa_$write_back_2_value_14;
     }
     if @unlikely(((local.tee $float_cmp_1("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"($sroa_c_v_13)) == local.tee magic($inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: block -> f32 {
-        $before__4 = (16640 & 32768) << 16;
-        $sroa_$write_back_2_value_14 = (16640 & 31744) >>u 10;
+        $sroa_$write_back_2_value_14 = (16640 & 32768) << 16;
+        exp = (16640 & 31744) >>u 10;
         mantissa = 16640 & 1023;
-        if $sroa_$write_back_2_value_14 == 0 {
+        if exp == 0 {
             if mantissa == 0 {
-                break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32($before__4);
+                break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32($sroa_$write_back_2_value_14);
             }
-            break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32($before__4 | builtin::i32_reinterpret_f32(builtin::f32_reinterpret_i32(947912704 | (mantissa << 13)) - builtin::f32_reinterpret_i32(947912704)));
-        } else if $sroa_$write_back_2_value_14 == 31 {
-            break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32(($before__4 | 2139095040) | (mantissa << 13));
+            break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32($sroa_$write_back_2_value_14 | builtin::i32_reinterpret_f32(builtin::f32_reinterpret_i32(947912704 | (mantissa << 13)) - builtin::f32_reinterpret_i32(947912704)));
+        } else if exp == 31 {
+            break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32(($sroa_$write_back_2_value_14 | 2139095040) | (mantissa << 13));
         } else {
         }
-        break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32(($before__4 | (($sroa_$write_back_2_value_14 + 112) << 23)) | (mantissa << 13));
+        break $inline_f32_core_prelude_traits_wado_From_f16___from_specialized0_dae_value__0: builtin::f32_reinterpret_i32(($sroa_$write_back_2_value_14 | ((exp + 112) << 23)) | (mantissa << 13));
     })) | (($float_cmp_1 != $float_cmp_1) & (magic != magic))) == 0) {
         cold_path;
         "mut_ref_type_param_field_written_back.wado/$test_3_a_half_float_field_is_replaced$cold0"($sroa_c_v_13);

@@ -158,9 +158,8 @@ fn "opt_hfs_immut_ref_no_reread.wado/reset"(c) {
 
 fn "opt_hfs_immut_ref_no_reread.wado/run"() {
     let total: i32;
-    let i: i32;
-    let $load_6: i32;
     let $hfs_x_7: i32;
+    let i: i32;
     let c: ref "opt_hfs_immut_ref_no_reread.wado//Counter";
     "opt_hfs_immut_ref_no_reread.wado/reset"(local.tee c(struct.new "opt_hfs_immut_ref_no_reread.wado//Counter" { x: 0 }));
     total = 0;
@@ -172,8 +171,7 @@ fn "opt_hfs_immut_ref_no_reread.wado/run"() {
                 c.x = $hfs_x_7;
                 break b0;
             }
-            $hfs_x_7 = local.tee $load_6($hfs_x_7 + 1);
-            total = ((total + $load_6) + $load_6) + "opt_hfs_immut_ref_no_reread.wado/read_x$sroa[c.x]"($load_6);
+            total = ((total + local.tee $hfs_x_7($hfs_x_7 + 1)) + $hfs_x_7) + "opt_hfs_immut_ref_no_reread.wado/read_x$sroa[c.x]"($hfs_x_7);
             i = i + 1;
             continue l1;
         };

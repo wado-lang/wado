@@ -158,7 +158,6 @@ fn "opt_hfs_mut_ref_reread.wado/run"() {
     let total: i32;
     let $hfs_x_7: i32;
     let i: i32;
-    let $load_6: i32;
     let c: ref "opt_hfs_mut_ref_reread.wado//Counter";
     c = struct.new "opt_hfs_mut_ref_reread.wado//Counter" { x: 1 };
     total = 0;
@@ -167,8 +166,7 @@ fn "opt_hfs_mut_ref_reread.wado/run"() {
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            $hfs_x_7 = local.tee $load_6($hfs_x_7 + 1);
-            total = (total + $load_6) + $load_6;
+            total = (total + local.tee $hfs_x_7($hfs_x_7 + 1)) + $hfs_x_7;
             c.x = $hfs_x_7;
             "opt_hfs_mut_ref_reread.wado/double_x"(c);
             total = total + local.tee $hfs_x_7(c.x);

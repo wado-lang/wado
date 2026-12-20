@@ -92,13 +92,14 @@ fn "hfs_match_guard_with_call.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            b.v = $hfs_v_514;
+            b.v = ($hfs_v_514 + black_box(0)) + black_box(0);
             $hfs_call_515 = "hfs_match_guard_with_call.wado/probe"(b) > 0;
             $hfs_v_514 = b.v;
             if $hfs_call_515 {
                 $hfs_v_514 = $hfs_v_514 + 1;
             } else {
             }
+            $hfs_v_514 = $hfs_v_514 + black_box(0);
             i = i + 1;
             b.v = $hfs_v_514;
             continue l1;

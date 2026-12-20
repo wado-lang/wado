@@ -90,7 +90,7 @@ fn "hfs_nested_loop_untouched_keeps_both.wado/peek"($mv$s$a, $mv$s$b) {
 fn "hfs_nested_loop_untouched_keeps_both.wado/run"() with Stdout {
     let sink: i32;
     let $hfs_a_970: i32;
-    let $load_170: i32;
+    let k: i32;
     let o: i32;
     let start_349: i32;
     let $sroa_out_repr_963: ref Array<u8>;
@@ -108,17 +108,15 @@ fn "hfs_nested_loop_untouched_keeps_both.wado/run"() with Stdout {
                 s.a = $hfs_a_970;
                 break b0;
             }
-            sink = sink + $hfs_a_970;
-            $hfs_a_970 = local.tee $load_170($hfs_a_970 + 1);
-            sink = sink + $load_170;
+            sink = (sink + $hfs_a_970) + local.tee $hfs_a_970($hfs_a_970 + 1);
             s.a = $hfs_a_970;
             sink = sink + "hfs_nested_loop_untouched_keeps_both.wado/peek"(s.a, s.b);
-            $load_170 = 0;
+            k = 0;
             b3: block {
                 l4: loop {
-                    break_if b3 $load_170 >= 2;
-                    sink = sink + $load_170;
-                    $load_170 = $load_170 + 1;
+                    break_if b3 k >= 2;
+                    sink = sink + k;
+                    k = k + 1;
                     continue l4;
                 };
             };
@@ -133,40 +131,40 @@ fn "hfs_nested_loop_untouched_keeps_both.wado/run"() with Stdout {
     $inline_core_prelude_string_wado_String__internal_push_view_16: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_16;
     };
-    $load_170 = sink < 0;
+    k = sink < 0;
     sink = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_69(select i64(x_69 < 0_i64, 0_i64 - local.tee x_69(builtin::i64_extend_i32_s(sink)), x_69)));
-    if $load_170 {
+    if k {
         $hfs_a_970 = 1;
         builtin::array_set<u8>($sroa_out_repr_963, 0, 45);
     } else {
     }
-    if @unlikely(local.tee $load_170($hfs_a_970 + sink) > 33) {
+    if @unlikely(local.tee k($hfs_a_970 + sink) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_966(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_963, used: $hfs_a_970 }), $load_170);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_966(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_963, used: $hfs_a_970 }), k);
         $sroa_out_repr_963 = $sroa_write_back_966.repr;
     }
     start_349 = $hfs_a_970;
-    $hfs_a_970 = $load_170;
+    $hfs_a_970 = k;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_963, start_349, x_69, sink);
     if @unlikely(local.tee sink($hfs_a_970 + 1) > builtin::array_len($sroa_out_repr_963)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_966(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_963, used: $hfs_a_970 }), sink);
         $sroa_out_repr_963 = $sroa_write_back_966.repr;
     }
-    $load_170 = $hfs_a_970;
+    k = $hfs_a_970;
     $hfs_a_970 = sink;
-    builtin::array_copy<u8>($sroa_out_repr_963, $load_170, global:hfs_nested_loop_untouched_keeps_both.wado::$const_obj_0, 0, 1);
-    $load_170 = o < 0;
+    builtin::array_copy<u8>($sroa_out_repr_963, k, global:hfs_nested_loop_untouched_keeps_both.wado::$const_obj_0, 0, 1);
+    k = o < 0;
     o = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_69(select i64(x_69 < 0_i64, 0_i64 - local.tee x_69(builtin::i64_extend_i32_s(o)), x_69)));
-    if $load_170 {
+    if k {
         if @unlikely(local.tee sink(sink + 1) > builtin::array_len($sroa_out_repr_963)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_966(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_963, used: $hfs_a_970 }), sink);
             $sroa_out_repr_963 = $sroa_write_back_966.repr;
         }
-        $load_170 = $hfs_a_970;
+        k = $hfs_a_970;
         $hfs_a_970 = sink;
-        builtin::array_set<u8>($sroa_out_repr_963, $load_170, 45);
+        builtin::array_set<u8>($sroa_out_repr_963, k, 45);
     } else {
     }
     if @unlikely(local.tee sink($hfs_a_970 + o) > builtin::array_len($sroa_out_repr_963)) {
@@ -174,9 +172,9 @@ fn "hfs_nested_loop_untouched_keeps_both.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_966(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_963, used: $hfs_a_970 }), sink);
         $sroa_out_repr_963 = $sroa_write_back_966.repr;
     }
-    $load_170 = $hfs_a_970;
+    k = $hfs_a_970;
     $hfs_a_970 = sink;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_963, $load_170, x_69, o);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_963, k, x_69, o);
     $inline_core_prelude_string_wado_String__internal_push_view_61: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_61;
     };

@@ -324,7 +324,6 @@ fn "affine_element_borrow_not_kept_by_callee.wado/$cm_export__$test_0"() {
     let $sroa_s_seen_63: i32;
     let current: i32;
     let $sroa_$iter_0_next_51: i32;
-    let $cse_55: i32;
     let $sroa_other_repr_47: ref null "Array<affine_element_borrow_not_kept_by_callee.wado/W>";
     $sroa_s_seen_63 = 0;
     $sroa_other_repr_47 = global:affine_element_borrow_not_kept_by_callee.wado::$const_obj_0;
@@ -332,8 +331,7 @@ fn "affine_element_borrow_not_kept_by_callee.wado/$cm_export__$test_0"() {
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_next_51 >= 2;
-            $sroa_$iter_0_next_51 = local.tee $cse_55(local.tee current($sroa_$iter_0_next_51) + 1);
-            $sroa_s_seen_63 = ($sroa_s_seen_63 + ($cse_55 + builtin::array_get_value<ref null "affine_element_borrow_not_kept_by_callee.wado//W">(global:affine_element_borrow_not_kept_by_callee.wado::$const_obj_0, current).n)) + ((2 + current) + builtin::array_get_value<ref null "affine_element_borrow_not_kept_by_callee.wado//W">($sroa_other_repr_47, current).n);
+            $sroa_s_seen_63 = ($sroa_s_seen_63 + (local.tee $sroa_$iter_0_next_51(local.tee current($sroa_$iter_0_next_51) + 1) + builtin::array_get_value<ref null "affine_element_borrow_not_kept_by_callee.wado//W">(global:affine_element_borrow_not_kept_by_callee.wado::$const_obj_0, current).n)) + ((2 + current) + builtin::array_get_value<ref null "affine_element_borrow_not_kept_by_callee.wado//W">($sroa_other_repr_47, current).n);
             continue l1;
         };
     };

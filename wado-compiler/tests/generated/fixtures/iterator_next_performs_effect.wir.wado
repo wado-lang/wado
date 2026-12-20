@@ -240,10 +240,10 @@ fn "iterator_next_performs_effect.wado/$cm_export__run"() {
 }
 
 fn "iterator_next_performs_effect.wado/iterator_next_performs_effect.wado/total<iterator_next_performs_effect.wado/Ticks>with()"(it) {
-    let $load_6: i32;
     let $hfs_n_38: i32;
     let t: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
+    let $mv$message_7$used: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let $cse_37: i32;
     let new_repr: ref Array<u8>;
@@ -254,13 +254,12 @@ fn "iterator_next_performs_effect.wado/iterator_next_performs_effect.wado/total<
     b6: block {
         l7: loop {
             break_if b6 $hfs_n_38 >= 2;
-            $hfs_n_38 = local.tee $load_6($hfs_n_38 + 1);
-            multivalue_bind [$mv$message_7$repr, $load_6] = "core:prelude/string.wado/core:prelude/string.wado/String::format<iterator_next_performs_effect.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($load_6);
+            multivalue_bind [$mv$message_7$repr, $mv$message_7$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<iterator_next_performs_effect.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(local.tee $hfs_n_38($hfs_n_38 + 1));
             $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
             $sroa_$pattern_temp_0_0_13 = "iterator_next_performs_effect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_37($load_6 + 1))), 0, $mv$message_7$repr, 0, $load_6);
-            builtin::array_set<u8>(new_repr, $load_6, 10);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_37($mv$message_7$used + 1))), 0, $mv$message_7$repr, 0, $mv$message_7$used);
+            builtin::array_set<u8>(new_repr, $mv$message_7$used, 10);
             it.n = $hfs_n_38;
             "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_37);
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);

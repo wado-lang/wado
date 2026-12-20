@@ -198,7 +198,7 @@ fn "array_literal_argument_scalarized.wado/$cm_export__run"() {
     let $sroa_$iter_0_next_40: i32;
     let n_149: i32;
     let current: i32;
-    let $cse_43: i32;
+    let start_231: i32;
     let out_19: ref "core:prelude/string.wado//String";
     let other_302: ref "core:prelude/string.wado//String";
     let bits: u64;
@@ -212,8 +212,8 @@ fn "array_literal_argument_scalarized.wado/$cm_export__run"() {
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_next_40 >= n_149;
-            $sroa_$iter_0_next_40 = local.tee $cse_43(local.tee current($sroa_$iter_0_next_40) + 1);
-            acc = acc f32x4.add f32x4.replace_lane(3, f32x4.replace_lane(2, f32x4.replace_lane(1, f32x4.replace_lane(0, v128.const(0), builtin::f32_convert_i32_s(current) * k), builtin::f32_convert_i32_s($cse_43) * k), builtin::f32_convert_i32_s(current + 2) * k), builtin::f32_convert_i32_s(current + 3) * k);
+            $sroa_$iter_0_next_40 = local.tee current($sroa_$iter_0_next_40) + 1;
+            acc = acc f32x4.add f32x4.replace_lane(3, f32x4.replace_lane(2, f32x4.replace_lane(1, f32x4.replace_lane(0, v128.const(0), builtin::f32_convert_i32_s(current) * k), builtin::f32_convert_i32_s($sroa_$iter_0_next_40) * k), builtin::f32_convert_i32_s(current + 2) * k), builtin::f32_convert_i32_s(current + 3) * k);
             continue l1;
         };
     };
@@ -308,9 +308,9 @@ fn "array_literal_argument_scalarized.wado/$cm_export__run"() {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_19, $sroa_$iter_0_next_40);
             }
-            $cse_43 = out_19.used;
+            start_231 = out_19.used;
             out_19.used = $sroa_$iter_0_next_40;
-            builtin::array_set<u8>(out_19.repr, $cse_43, 45);
+            builtin::array_set<u8>(out_19.repr, start_231, 45);
         } else {
         }
         "core:prelude/fpfmt.wado/write_decimal"(out_19, bits, n_149, current);

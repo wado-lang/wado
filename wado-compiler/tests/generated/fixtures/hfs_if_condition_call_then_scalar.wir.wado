@@ -92,12 +92,13 @@ fn "hfs_if_condition_call_then_scalar.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            b.v = $hfs_v_513;
+            b.v = ($hfs_v_513 + black_box(0)) + black_box(0);
             if "hfs_if_condition_call_then_scalar.wado/probe"(b) > 0 {
                 $hfs_v_513 = b.v + 1;
             } else {
                 $hfs_v_513 = b.v;
             }
+            $hfs_v_513 = $hfs_v_513 + black_box(0);
             i = i + 1;
             b.v = $hfs_v_513;
             continue l1;

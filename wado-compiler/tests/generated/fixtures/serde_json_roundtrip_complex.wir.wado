@@ -16537,9 +16537,9 @@ fn "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, precision, 
             sticky = builtin::i64_extend_i32_u(($sroa_slot_261 - bits) >u 1_i64);
             hi_tmp = hi_tmp - builtin::i64_extend_i32_u($sroa_slot_261 <u bits);
         }
-        bits = local.tee $sroa_slot_261(((local.tee bits((hi_tmp >>u builtin::i64_extend_i32_s($sroa_slot_264)) | sticky) + 1_i64) + ((bits >>u 2_i64) & 1_i64)) >>u 2_i64);
+        bits = ((local.tee bits((hi_tmp >>u builtin::i64_extend_i32_s($sroa_slot_264)) | sticky) + 1_i64) + ((bits >>u 2_i64) & 1_i64)) >>u 2_i64;
         $sroa_slot_264 = 0 - precision;
-        $sroa_slot_266 = local.tee $sroa_slot_266(((64 - builtin::i32_wrap_i64(builtin::i64_clz($sroa_slot_261))) * 78913) >> 18) + ($sroa_slot_261 >=u self_194 = global:core:prelude/fpfmt.wado::POW10; if @unlikely($sroa_slot_266 >=u 20) {
+        $sroa_slot_266 = local.tee $sroa_slot_266(((64 - builtin::i32_wrap_i64(builtin::i64_clz(bits))) * 78913) >> 18) + (bits >=u self_194 = global:core:prelude/fpfmt.wado::POW10; if @unlikely($sroa_slot_266 >=u 20) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($sroa_slot_266, 20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:33"), used: 26 });
             unreachable;

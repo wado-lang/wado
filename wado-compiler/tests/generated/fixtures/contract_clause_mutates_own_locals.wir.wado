@@ -200,14 +200,13 @@ fn "contract_clause_mutates_own_locals.wado/total"(xs) {
         $array_clone_dst_2 = $sroa_write_back_79.repr;
     }
     builtin::array_set<i32>($array_clone_dst_2, $sroa_$iter_0_index_67, 0);
-    $sroa_$iter_0_index_67 = local.tee ref_val_19($sroa_$iter_0_index_67 + 1);
-    if @unlikely(ref_val_19 >= builtin::array_len($array_clone_dst_2)) {
+    if @unlikely(local.tee $sroa_$iter_0_index_67($sroa_$iter_0_index_67 + 1) >= builtin::array_len($array_clone_dst_2)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_79(struct.new "core:prelude/list.wado//List<i32>" { repr: $array_clone_dst_2, used: $sroa_$iter_0_index_67 }));
         $array_clone_dst_2 = $sroa_write_back_79.repr;
     }
-    builtin::array_set<i32>($array_clone_dst_2, ref_val_19, 1);
-    if @unlikely(((sum_1 >= 0) & ((ref_val_19 + 1) == 5)) == 0) {
+    builtin::array_set<i32>($array_clone_dst_2, $sroa_$iter_0_index_67, 1);
+    if @unlikely(((sum_1 >= 0) & (($sroa_$iter_0_index_67 + 1) == 5)) == 0) {
         cold_path;
         "contract_clause_mutates_own_locals.wado/total$cold0$dae[xs]"();
         unreachable;

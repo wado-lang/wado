@@ -206,8 +206,7 @@ fn "hfs_nested_loop_break_converges.wado/run"() {
     let $hfs_pos_10: i32;
     let sink: i32;
     let o: i32;
-    let $load_7: i32;
-    let $load_8: i32;
+    let k: i32;
     let s: ref "hfs_nested_loop_break_converges.wado//S";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     s = struct.new "hfs_nested_loop_break_converges.wado//S" { pos: 0 };
@@ -217,23 +216,20 @@ fn "hfs_nested_loop_break_converges.wado/run"() {
     b0: block {
         l1: loop {
             break_if b0 o >= 3;
-            sink = sink + $hfs_pos_10;
-            $hfs_pos_10 = local.tee $load_7($hfs_pos_10 + 1);
-            sink = sink + $load_7;
-            $load_7 = 0;
+            sink = (sink + $hfs_pos_10) + local.tee $hfs_pos_10($hfs_pos_10 + 1);
+            k = 0;
             s.pos = $hfs_pos_10;
             b2: block {
                 l3: loop {
-                    break_if b2 $load_7 >= 4;
-                    $hfs_pos_10 = local.tee $load_8($hfs_pos_10 + 2);
-                    if $load_8 > 40 {
+                    break_if b2 k >= 4;
+                    if local.tee $hfs_pos_10($hfs_pos_10 + 2) > 40 {
                         s.pos = $hfs_pos_10;
                         break b2;
                     } else {
                     }
                     s.pos = $hfs_pos_10;
                     "hfs_nested_loop_break_converges.wado/bump"(s);
-                    $load_7 = $load_7 + 1;
+                    k = k + 1;
                     $hfs_pos_10 = s.pos;
                     continue l3;
                 };

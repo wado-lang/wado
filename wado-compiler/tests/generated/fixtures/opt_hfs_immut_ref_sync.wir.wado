@@ -161,9 +161,8 @@ fn "opt_hfs_immut_ref_sync.wado/bump_y"(c) {
 
 fn "opt_hfs_immut_ref_sync.wado/run"() {
     let total: i32;
-    let i: i32;
-    let $load_8: i32;
     let $hfs_x_9: i32;
+    let i: i32;
     let c: ref "opt_hfs_immut_ref_sync.wado//Counter";
     c = struct.new "opt_hfs_immut_ref_sync.wado//Counter" { x: 0, y: 0 };
     total = 0;
@@ -175,8 +174,7 @@ fn "opt_hfs_immut_ref_sync.wado/run"() {
                 c.x = $hfs_x_9;
                 break b0;
             }
-            $hfs_x_9 = local.tee $load_8($hfs_x_9 + 1);
-            total = ((total + $load_8) + $load_8) + "opt_hfs_immut_ref_sync.wado/read_x$sroa[c.x]"($load_8);
+            total = ((total + local.tee $hfs_x_9($hfs_x_9 + 1)) + $hfs_x_9) + "opt_hfs_immut_ref_sync.wado/read_x$sroa[c.x]"($hfs_x_9);
             "opt_hfs_immut_ref_sync.wado/bump_y"(c);
             i = i + 1;
             continue l1;

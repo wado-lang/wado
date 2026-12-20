@@ -98,9 +98,10 @@ fn "hfs_duplicate_mut_ref_args.wado/run"() with Stdout {
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            b.v = $hfs_v_970 + 1;
+            b.v = (($hfs_v_970 + black_box(0)) + black_box(0)) + 1;
             "hfs_duplicate_mut_ref_args.wado/double_via_two_refs"(b, b);
             sum = sum + local.tee $hfs_v_970(b.v);
+            $hfs_v_970 = $hfs_v_970 + black_box(0);
             i = i + 1;
             b.v = $hfs_v_970;
             continue l1;

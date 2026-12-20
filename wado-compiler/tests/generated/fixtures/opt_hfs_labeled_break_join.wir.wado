@@ -194,7 +194,6 @@ fn "opt_hfs_labeled_break_join.wado/run"() {
     let $hfs_x_7: i32;
     let total: i32;
     let i: i32;
-    let $load_6: i32;
     let c: ref "opt_hfs_labeled_break_join.wado//Counter";
     c = struct.new "opt_hfs_labeled_break_join.wado//Counter" { x: 1 };
     total = 0;
@@ -203,10 +202,10 @@ fn "opt_hfs_labeled_break_join.wado/run"() {
     b0: block {
         l1: loop {
             break_if b0 i >= 4;
-            $hfs_x_7 = local.tee $load_6($hfs_x_7 + 1);
+            $hfs_x_7 = $hfs_x_7 + 1;
             scope: block {
                 if (i % 2) == 0 {
-                    $hfs_x_7 = $load_6 + 1;
+                    $hfs_x_7 = $hfs_x_7 + 1;
                     break scope;
                 }
                 c.x = $hfs_x_7;
