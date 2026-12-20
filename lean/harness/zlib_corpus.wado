@@ -73,6 +73,29 @@ fn random_bytes(rng: &mut Xoshiro256pp, len: i32) -> ByteList {
     return out;
 }
 
+/// A name or comment of ASCII and multibyte characters, no NUL among them.
+fn random_text(rng: &mut Xoshiro256pp) -> String {
+    let pool: List<char> = ['a', 'Z', '0', ' ', '.', '/', 'é', 'あ', '😀'];
+    let mut out = "";
+    for let _ of 0..<rng.random_range(0..<20) {
+        out.push(pool[rng.random_range(0..<pool.len())]);
+    }
+    return out;
+}
+
+/// A gzip header with every field `decode` reads back set at random.
+fn random_header(rng: &mut Xoshiro256pp) -> GzipHeader {
+    let mut header = GzipHeader::new();
+    header.set_text(rng.random_bool());
+    header.set_hcrc(rng.random_bool());
+    header.set_time(rng.next_u64() as u32);
+    header.set_os(rng.random_range(0..<256));
+    header.set_extra(&random_bytes(rng, rng.random_range(0..<40)));
+    header.set_name(random_text(rng));
+    header.set_comment(random_text(rng));
+    return header;
+}
+
 /// Input of one of several shapes, each reaching a different part of the
 /// compressor: incompressible bytes, a skewed alphabet, runs, repeated words,
 /// and repeats farther back than the 32 KiB window.
@@ -182,9 +205,10 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         let level = rng.random_range(0..=9);
         let strategy = rng.random_range(0..=4);
         let plain = plain_input(&mut rng);
+        let header = random_header(&mut rng);
 
         let start = MonotonicClock::now();
-        let stream = compress(&plain, format, level, strategy);
+        let stream = compress(&plain, format, level, strategy, &header);
         let compressed = MonotonicClock::now();
         let round = decompress(&stream, format);
         inflate_ns += (MonotonicClock::now() - compressed) as u64;
