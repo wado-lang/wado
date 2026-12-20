@@ -300,11 +300,9 @@ impl Checker<'_, '_> {
         let kind = self.sem.types.represented_ref_kind(base.type_id);
         let items = self.sem.types.compiler_items();
         if is_accessor_call(base, items) {
-            return match (kind, reach) {
-                (Some(RefKind::ImmutableReference), Reach::Whole) => {
-                    Err(Refusal::ThroughSharedReference)
-                }
-                (Some(RefKind::ImmutableReference), _) if subscript_accessor(at, items).is_none() => {
+            let settled = !matches!(reach, Reach::Whole) && subscript_accessor(at, items).is_some();
+            return match kind {
+                Some(RefKind::ImmutableReference) if !settled => {
                     Err(Refusal::ThroughSharedReference)
                 }
                 _ => Ok(reach.into_part()),
@@ -516,7 +514,8 @@ impl TirRefVisitor for Checker<'_, '_> {
                 }
             }
             TirExprKind::Unary { .. }
-                if let Some(accessor) = subscript_accessor(expr, self.sem.types.compiler_items()) =>
+                if let Some(accessor) =
+                    subscript_accessor(expr, self.sem.types.compiler_items()) =>
             {
                 let TirExprKind::Call { args, .. } = &accessor.kind else {
                     unreachable!("an accessor is a call");
