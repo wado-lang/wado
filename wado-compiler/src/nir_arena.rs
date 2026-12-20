@@ -952,9 +952,10 @@ impl Body {
         }
     }
 
-    /// The local `s` binds to a field without the value copy, and the local the
-    /// field's chain starts from: the binding names the object in that field,
-    /// so a write through it is a write to the field.
+    /// The local `s` binds to a place without the value copy, and the local the
+    /// place's chain starts from: the binding names the object in that place,
+    /// so a write through it is a write to the place. The place may be another
+    /// such local, as `load_reuse` leaves a second binding of one field.
     pub fn interior_binding(&self, s: StmtId) -> Option<(u32, u32)> {
         let StmtKind::Let {
             local_index,
@@ -965,9 +966,6 @@ impl Body {
         else {
             return None;
         };
-        if !matches!(self.exprs[value].kind, ExprKind::FieldAccess { .. }) {
-            return None;
-        }
         Some((local_index, self.field_chain_root(value)?))
     }
 
@@ -2453,6 +2451,36 @@ mod tests {
             type_id: TypeId(0),
             span: Span::default(),
         })
+    }
+
+    /// `let b = a` without the copy names the object `a` names, as a copy-free
+    /// binding of `a.f` names the one in `a.f`: a write through `b` lands
+    /// where `a` points.
+    #[test]
+    fn a_copy_free_binding_of_a_local_is_an_interior_binding() {
+        let mut body = Body::empty();
+        let a = expr(
+            &mut body,
+            ExprKind::Local {
+                index: 0,
+                name: "a".to_string(),
+            },
+        );
+        let bind = |skip_value_copy| StmtNode {
+            kind: StmtKind::Let {
+                name: "b".to_string(),
+                local_index: 1,
+                is_mut: false,
+                type_id: TypeId(0),
+                value: Some(Operand::Expr(a)),
+                skip_value_copy,
+            },
+            span: Span::default(),
+        };
+        let copy_free = body.stmts.push(bind(true));
+        let copied = body.stmts.push(bind(false));
+        assert_eq!(body.interior_binding(copy_free), Some((1, 0)));
+        assert_eq!(body.interior_binding(copied), None);
     }
 
     #[test]
