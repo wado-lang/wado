@@ -94,8 +94,9 @@ promise settles. A set taking such a call compiles and traps.
 #### Two drops for one copy
 
 A `StartedRead` or `StartedWrite` dropped in flight waits for its copy. A
-`ReadCopy` or `WriteCopy` dropped in flight cancels it. Which type a program
-holds decides whether a drop blocks.
+`ReadCopy` or `WriteCopy` dropped in flight cancels it first, then waits for
+the cancel to settle. Which type a program holds decides whether a drop
+cancels.
 
 #### States no program can see
 
@@ -137,7 +138,8 @@ waiting specially.
   A function handed the value holds nothing for it, since a resource its
   signature mentions is not held
   ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
-  so it declares `RawWaitableSet`.
+  so it declares them: `RawWaitableSet`, and `Stream` or `Future` where
+  finishing lifts what a copy moved.
 
 ### A promise is a type of its own
 
