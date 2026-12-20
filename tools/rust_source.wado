@@ -1,5 +1,5 @@
 //! Reading the compiler's Rust sources as text, for the corpus checks: the
-//! sources under one directory, comments blanked so a quoted name in a doc
+//! sources a path pattern matches, comments blanked so a quoted name in a doc
 //! is no hit, and line numbers for a byte offset.
 
 use { eprintln, exit, Stderr, Exit } from "core:cli";
@@ -9,14 +9,14 @@ use { Preopens } from "core:fs";
 /// A Rust source file: its path from the repository root, and its text with
 /// every comment blanked ([`without_comments`]).
 pub struct RustSource {
-    pub path: String,
+    pub path: fs::Path,
     pub code: String,
 }
 
-/// Every `.rs` file under `dir`, its comments blanked, or the failure that
+/// Every file `pattern` matches, its comments blanked, or the failure that
 /// stopped the walk reported and the run ended.
-pub fn rust_sources(dir: &String) -> List<RustSource> with (Preopens, Stderr, Exit) {
-    let mut walk = match fs::walk_dir(dir) {
+pub fn rust_sources(pattern: String) -> List<RustSource> with (Preopens, Stderr, Exit) {
+    let mut walk = match fs::glob(pattern) {
         Ok(walk) => walk,
         Err(e) => fail(`${e}`),
     };
@@ -26,11 +26,8 @@ pub fn rust_sources(dir: &String) -> List<RustSource> with (Preopens, Stderr, Ex
             Ok(entry) => entry,
             Err(e) => fail(`${e}`),
         };
-        if !entry.path.ends_with(".rs") {
-            continue;
-        }
-        let path = `${entry.path}`;
-        let code = match fs::read_to_string(&entry.path) {
+        let path = entry.path;
+        let code = match fs::read_to_string(&path) {
             Ok(text) => without_comments(&text),
             Err(e) => fail(`${e}`),
         };

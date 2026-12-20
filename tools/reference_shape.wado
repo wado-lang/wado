@@ -17,7 +17,7 @@ use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
 use { rust_sources, is_ident_byte, line_of, fail } from "./rust_source.wado";
 
-global SRC: String = "wado-compiler/src";
+global SOURCES: String = "wado-compiler/src/**/*.rs";
 global TYPE_TABLE: String = "wado-compiler/src/type_table.rs";
 global BASELINE: String = "tools/reference_shape.baseline";
 
@@ -28,14 +28,15 @@ export fn run() with (Preopens, Stderr, Exit) {
     };
     let mut allowed = parse_baseline(&baseline_text);
     let mut failed = false;
-    for let source of rust_sources(&SRC) {
-        if source.path.as_str_slice() == TYPE_TABLE.as_str_slice() {
+    let type_table = repository_path(TYPE_TABLE.as_str_slice());
+    for let source of rust_sources(SOURCES) {
+        if source.path.as_str_slice() == type_table.as_str_slice() {
             continue;
         }
         let lines = reference_match_lines(&source.code);
         let count = lines.len();
         let limit = allowed.get_str(source.path.as_str_slice()).unwrap_or(0);
-        allowed.remove(source.path);
+        allowed.remove(source.path.to_string());
         if count > limit {
             for let line of lines {
                 eprintln(`${source.path}:${line}: a reference matched by hand`);
@@ -73,9 +74,18 @@ fn parse_baseline(text: &String) -> HashMap<String, i32> with (Stderr, Exit) {
             Ok(count) => count,
             Err(e) => fail(`${BASELINE}: \`${line}\`: ${e}`),
         };
-        allowed[line.slice(0, space).to_string()] = count;
+        allowed[repository_path(line.slice(0, space)).to_string()] = count;
     }
     return allowed;
+}
+
+/// `path` spelled as a walk of the repository spells it, so the baseline's
+/// names and the walk's compare as text.
+fn repository_path(path: StrSlice) -> fs::Path with (Stderr, Exit) {
+    return match fs::Path::parse(path) {
+        Ok(parsed) => parsed,
+        Err(e) => fail(`${BASELINE}: ${e}`),
+    };
 }
 
 /// The 1-based line of each `ResolvedType::Ref` or `ResolvedType::MutRef` in
