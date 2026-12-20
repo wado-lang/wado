@@ -4168,29 +4168,20 @@ impl Lowering {
                 };
                 let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
                 let args = raise_all(args, table)?;
-<<<<<<< HEAD
                 // A trait taking no parameters is reached at its one argument
-                // list; any other at arguments a projection does not carry.
-                let takes_none = program
-                    .traits
-                    .get(trait_)
-                    .is_some_and(|def| def.arg_defaults.is_empty());
-||||||| 20ae747b01b
-=======
-                let trait_args = trait_args
-                    .as_ref()
-                    .map_or(Some(None), |at| raise_all(at, table).map(Some))?;
->>>>>>> origin/main
+                // list, whether the projection carries it or not.
+                let trait_args = match trait_args {
+                    Some(at) => Some(raise_all(at, table)?),
+                    None => program
+                        .traits
+                        .get(trait_)
+                        .is_some_and(|def| def.arg_defaults.is_empty())
+                        .then(Vec::new),
+                };
                 Some(table.make_assoc_type_projection(
                     base,
                     trait_def,
-<<<<<<< HEAD
-                    takes_none.then(Vec::new),
-||||||| 20ae747b01b
-                    None,
-=======
                     trait_args,
->>>>>>> origin/main
                     name.clone(),
                     args,
                     Vec::new(),

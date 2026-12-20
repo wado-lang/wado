@@ -1479,16 +1479,8 @@ impl<'a> Query<'a> {
                         .is_none_or(|at| pinned_at(program, &base, *trait_, at)(written))
                 };
                 if let SolverType::Param(index) = base
-<<<<<<< HEAD
-                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, |_| true)
-                    && let Some(read) = self.followed(ty, &stated)
-||||||| 20ae747b01b
-                    && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, |_| true)
-                    && !self.following.contains(ty)
-=======
                     && let Some(stated) = stated_pin(self.env, index, *trait_, *assoc, pinned)
-                    && !self.following.contains(ty)
->>>>>>> origin/main
+                    && let Some(read) = self.followed(ty, &stated)
                 {
                     return read;
                 }
@@ -1496,29 +1488,13 @@ impl<'a> Query<'a> {
                     .as_ref()
                     .map(|at| at.iter().map(|a| self.normalized(a)).collect());
                 let args: Vec<SolverType> = args.iter().map(|a| self.normalized(a)).collect();
-<<<<<<< HEAD
-                let member = match self.holds(&base, *trait_, &[]) {
-                    Verdict::Holds(held) => held.assoc_at(*assoc, &args),
-                    Verdict::Fails | Verdict::Unknown => None,
-                };
-                match member.and_then(|member| self.followed(ty, &member)) {
-                    Some(read) => read,
-||||||| 20ae747b01b
-                let member = match self.holds(&base, *trait_, &[]) {
-                    Verdict::Holds(held) => held.assoc_at(*assoc, &args),
-                    Verdict::Fails | Verdict::Unknown => None,
-                };
-                match member {
-                    Some(ty) => self.normalized(&ty),
-=======
                 let member =
                     match self.holds(&base, *trait_, trait_args.as_deref().unwrap_or_default()) {
                         Verdict::Holds(held) => held.assoc_at(*assoc, &args),
                         Verdict::Fails | Verdict::Unknown => None,
                     };
-                match member {
-                    Some(ty) => self.normalized(&ty),
->>>>>>> origin/main
+                match member.and_then(|member| self.followed(ty, &member)) {
+                    Some(read) => read,
                     None => SolverType::Projection {
                         base: Box::new(base),
                         trait_: *trait_,
@@ -3991,6 +3967,7 @@ mod tests {
         let itself = SolverType::Projection {
             base: Box::new(decl(CM)),
             trait_: MUL,
+            trait_args: None,
             assoc: OUTPUT,
             args: Vec::new(),
         };

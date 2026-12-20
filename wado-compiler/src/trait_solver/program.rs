@@ -466,11 +466,15 @@ impl SolverType {
             Self::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => Self::Projection {
                 base: Box::new(base.renumbered(at)?),
                 trait_: *trait_,
+                trait_args: trait_args
+                    .as_deref()
+                    .map_or(Some(None), |written| each(written).map(Some))?,
                 assoc: *assoc,
                 args: each(args)?,
             },
@@ -1493,32 +1497,10 @@ impl Program {
         subject: &SolverType,
     ) -> Option<ParamBound> {
         let args = self.filled(sub, args.to_vec(), subject);
-<<<<<<< HEAD
-        let arg = |i: u32| match i {
+        clause.map_params(&|i| match i {
             CLAUSE_SELF => Some(subject.clone()),
             at => args.get(at as usize)?.clone(),
-        };
-        Some(ParamBound {
-            trait_: clause.trait_,
-            args: clause
-                .args
-                .iter()
-                .map(|ty| ty.map_params(&arg))
-                .collect::<Option<_>>()?,
         })
-||||||| 20ae747b01b
-        let arg = |i: u32| args.get(i as usize)?.clone();
-        Some(ParamBound {
-            trait_: clause.trait_,
-            args: clause
-                .args
-                .iter()
-                .map(|ty| ty.map_params(&arg))
-                .collect::<Option<_>>()?,
-        })
-=======
-        clause.map_params(&|i| args.get(i as usize)?.clone())
->>>>>>> origin/main
     }
 }
 
