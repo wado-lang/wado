@@ -583,6 +583,22 @@ impl StmtKind {
             StmtKind::Return { .. } | StmtKind::Break { .. } | StmtKind::Continue
         )
     }
+
+    /// The operand the statement evaluates before it does anything else. A
+    /// loop's body runs again, so nothing in it is first.
+    pub fn leading_operand(&self) -> Option<Operand> {
+        match self {
+            StmtKind::LetDestructure { value, .. }
+            | StmtKind::Expr(value)
+            | StmtKind::If {
+                condition: value, ..
+            } => Some(*value),
+            StmtKind::Let { value, .. }
+            | StmtKind::Return { value }
+            | StmtKind::Break { value, .. } => *value,
+            StmtKind::Loop { .. } | StmtKind::Continue | StmtKind::LabeledBlock { .. } => None,
+        }
+    }
 }
 
 /// Pattern kinds. Leaf payloads (`NirLiteralPattern`, range bounds) are

@@ -164,6 +164,24 @@ fn is_selection(body: &Body, e: ExprId) -> bool {
     )
 }
 
+/// The call `e` completes before anything else it evaluates reads or writes:
+/// one heading a selection's scrutinee, a field access's object, a binary
+/// operator's left operand, or the value stored to a plain local.
+fn leading_call(body: &Body, e: ExprId) -> Option<ExprId> {
+    let next = match &body.exprs[e].kind {
+        ExprKind::Call { .. } => return Some(e),
+        ExprKind::Match { expr: next, .. }
+        | ExprKind::If {
+            condition: next, ..
+        }
+        | ExprKind::FieldAccess { expr: next, .. }
+        | ExprKind::Binary { left: next, .. } => *next,
+        ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => *value,
+        _ => return None,
+    };
+    leading_call(body, next.as_expr()?)
+}
+
 /// The value `flow` leaves a value block with: its fallthrough, or what a
 /// `break` carries to the block's own label. Anything else — a `return`, a
 /// `continue`, a `break` past the block — is control, not a value, and is the
@@ -365,6 +383,9 @@ impl Interpreter<'_> {
             return Flow::Bail;
         }
         self.step_budget -= 1;
+        if self.run_leading_writing_call(body, s).is_none() {
+            return Flow::Bail;
+        }
         match &body.stmts[s].kind {
             StmtKind::Let {
                 local_index,
@@ -609,6 +630,41 @@ impl Interpreter<'_> {
             Some(()) => Some(Flow::Fallthrough(run.result)),
             None => Some(Flow::Bail),
         }
+    }
+
+    /// Run the call statement `s` completes first, when it writes through a
+    /// `&mut` parameter, and leave its value in `scratch_folds` for the value
+    /// path, which declines such a call because a projection may run twice.
+    /// Nothing else in the statement has run yet, so its writes land where the
+    /// program puts them. A call that is the whole of a `let` value or an
+    /// expression statement is left to [`Self::exec_call_stmt`], which those
+    /// arms run. `None` when the call ran and reached no constant.
+    fn run_leading_writing_call(&mut self, body: &mut Body, s: StmtId) -> Option<()> {
+        let kind = &body.stmts[s].kind;
+        let Some(op) = kind.leading_operand().and_then(Operand::as_expr) else {
+            return Some(());
+        };
+        let Some(call) = leading_call(body, op) else {
+            return Some(());
+        };
+        let runs_itself = call == op && matches!(kind, StmtKind::Let { .. } | StmtKind::Expr(_));
+        if runs_itself || !self.writes_through_mut_param(body, call) {
+            return Some(());
+        }
+        match self.exec_call_stmt(body, call)? {
+            Flow::Fallthrough(Lattice::Const(value)) => {
+                self.frame.scratch_folds.insert(call, value);
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `e` calls a known callee that takes a `&mut` parameter.
+    fn writes_through_mut_param(&self, body: &Body, e: ExprId) -> bool {
+        self.call_target(body, e)
+            .and_then(|(key, _)| self.facts.callees?.get(&key))
+            .is_some_and(|c| c.func.borrow().params.iter().any(|p| p.is_mut_ref))
     }
 
     /// Run the block-shaped arguments, the shape inlining leaves in an argument
@@ -1437,7 +1493,13 @@ impl Interpreter<'_> {
         // as a snapshot the next write to that storage leaves stale. A scalar
         // embeds nothing, and so does a retained reference to a place this frame
         // settles: `"abc".as_str_slice()` views a literal no write reaches.
-        let may_embed_caller_storage = !targets.is_empty() || retains_unsettled_storage;
+        // A result whose type reaches no `&mut` parameter's object cannot
+        // hold one: `advance(&mut cursor)` returning a `Result<i32, String>`.
+        let may_embed_caller_storage = retains_unsettled_storage
+            || callee.params.iter().filter(|p| p.is_mut_ref).any(|p| {
+                self.type_table
+                    .reaches_object(callee.return_type, self.type_table.object_kind(p.type_id))
+            });
 
         // Below here is the expensive half: a whole-body copy and a
         // trackability walk over it.

@@ -132,7 +132,7 @@ enum Opening {
 /// to hoist, return the block wrapper expression, the block, and what of it
 /// hoists.
 fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId, Opening)> {
-    let bound = strip_refs(body, leading_operand(&body.stmts[sid].kind)?.as_expr()?);
+    let bound = strip_refs(body, body.stmts[sid].kind.leading_operand()?.as_expr()?);
     let value_e = first_evaluated(body, bound);
     let ExprKind::LabeledBlock { label, block, .. } = &body.exprs[value_e].kind else {
         return None;
@@ -216,22 +216,6 @@ fn is_shadow_copy(body: &Body, stmt: StmtId) -> bool {
                 .is_some_and(|re| is_place_expr(&body.exprs[re].kind)),
             _ => false,
         })
-}
-
-/// The operand a statement evaluates before it does anything else. A loop's
-/// body runs again, so nothing in it is first.
-fn leading_operand(kind: &StmtKind) -> Option<Operand> {
-    match kind {
-        StmtKind::LetDestructure { value, .. }
-        | StmtKind::Expr(value)
-        | StmtKind::If {
-            condition: value, ..
-        } => Some(*value),
-        StmtKind::Let { value, .. }
-        | StmtKind::Return { value }
-        | StmtKind::Break { value, .. } => *value,
-        StmtKind::Loop { .. } | StmtKind::Continue | StmtKind::LabeledBlock { .. } => None,
-    }
 }
 
 /// The subexpression of `e` that runs first, which is where a block's leading
