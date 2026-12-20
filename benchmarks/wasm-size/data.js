@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797723784174,
+  "lastUpdate": 1797730703229,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -96989,6 +96989,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a2a7aec431c279b49644c64c14c065bef0b3bb3c"
         },
         "date": 1797723783414,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "17e5cfe601ae9da2b49ed40727752b5fba9a8ed5",
+          "message": "Merge pull request #3151 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(lean): make the deflate proofs independent of the inflate proofs",
+          "timestamp": "2026-12-20T10:19:47+09:00",
+          "tree_id": "4b088e161d99f1abdae3e531406525915d86b174",
+          "url": "https://github.com/wado-lang/wado/commit/17e5cfe601ae9da2b49ed40727752b5fba9a8ed5"
+        },
+        "date": 1797730702410,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
