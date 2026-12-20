@@ -6,7 +6,7 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Child, Command, Process } from "core:process";
 use { git, try_git } from "./git.wado";
-use { Runner, ENTER_TREE, running_reviewed } from "./tools.wado";
+use { Runner, ENTER_TREE, running_reviewed, under_preopen } from "./tools.wado";
 
 /// Where every review's checkout lives. One path for all of them keeps
 /// `cargo`'s build of the last review fresh for the next: it tells the
@@ -230,13 +230,8 @@ fn worktree_git_dir(repo: &String, root: &String) -> Option<String> with (Proces
         .collect();
     // git records a worktree by the absolute path of its `.git`, and only
     // `repo` can be asked for one: `root`'s is reached from where `repo` is.
-    let repo_path = fs::Path::parse(repo).unwrap();
-    let cwd = if repo_path.is_preopen() {
-        common[2];
-    } else {
-        common[2].strip_suffix(`/${repo_path}`).expect("the repository must be its own toplevel").to_string();
-    };
-    let wanted = `${cwd}/${fs::Path::parse(root).unwrap()}/.git`;
+    let cwd = common[2].strip_suffix(under_preopen(repo)).expect("the repository must be its own toplevel").to_string();
+    let wanted = `${cwd}${under_preopen(root)}/.git`;
     let records = `${*repo}/${common[0]}/worktrees`;
     let entries = match fs::read_dir(&records) {
         Ok(entries) => entries,

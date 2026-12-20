@@ -549,14 +549,14 @@ test "a reproducer's verdict is a finding only when a run showed it" {
 }
 
 test "a reviewer is told of the tools its workspace offers, and no others" {
-    let reading = searching(&Some(Workspace { root: "src" }));
+    let reading = searching(&Some(Workspace { root: "./src" }));
     assert reading.contains("Read, Grep and Glob");
     assert !reading.contains("FindSymbol") && !reading.contains("Write a test");
     assert !searching(&null).contains("Read, Grep and Glob");
 
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
     let running = reproducing(&Some(Workspace {
-        root: "src",
+        root: "./src",
         symbols: Some(empty_index()),
         runner: Some(runner),
     }));
@@ -565,7 +565,7 @@ test "a reviewer is told of the tools its workspace offers, and no others" {
 
 test "a reviewer is asked for a finding's words and nothing a report adds" {
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
-    let ws: Option<Workspace> = Some(Workspace { root: "src", runner: Some(runner) });
+    let ws: Option<Workspace> = Some(Workspace { root: "./src", runner: Some(runner) });
     for let told of [
         reproducing(&ws),
         searching(&ws),

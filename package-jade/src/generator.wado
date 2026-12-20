@@ -3,7 +3,7 @@
 //! describe.
 
 use { Error, InputFile, OutputFile, Request, Response, read_text } from "core:kiln";
-use { Uri } from "core:uri";
+use { Uri, UriReference } from "core:uri";
 use { percent_encode } from "core:url";
 use { ModuleSpec } from "wado-lang:wadopoet";
 use { GenerateOptions, file_stem, generate_in } from "./generate.wado";
@@ -60,11 +60,12 @@ fn input_uri(path: &String) -> Uri {
         return Uri::from_str(path).unwrap();
     }
     let segments: List<String> = path.split("/").map(|s| percent_encode(s)).collect();
-    return Uri::from_str(`file:///${segments.join("/")}`).unwrap();
+    let reference = UriReference::from_str(segments.join("/")).unwrap();
+    return Uri::from_str("file:///").unwrap().resolve(&reference);
 }
 
 test "a path's segments are percent-encoded into its URI" {
-    assert `${input_uri(&"tests/a b/ü.json")}` == "file:///tests/a%20b/%C3%BC.json";
+    assert `${input_uri(&"./tests/a b/ü.json")}` == "file:///tests/a%20b/%C3%BC.json";
 }
 
 test "a remote input is retrieved from its URL" {
