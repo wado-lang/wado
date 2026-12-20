@@ -136,6 +136,20 @@ test "a fold whose result the kernel reads per row writes one value a row" {
     assert k.reduced && k.extents == [3, 5] as List<i32>;
 }
 
+test "a fold by minimum or by product from its identity is a kernel, and from another start a node" {
+    for let [op, identity, other] of [
+        [Binary::Minimum, f32::INFINITY, 0.0],
+        [Binary::Multiply, 1.0, 2.0],
+    ] as List<[Binary, f32, f32]> {
+        let mut r = Recorder::new();
+        let x = r.parameter::<f32, Untyped>([3, 5]);
+        let folded = r.reduce::<f32, Untyped, Untyped>(&x, op, identity, [1]);
+        let started = r.reduce::<f32, Untyped, Untyped>(&x, op, other, [1]);
+        let recorded = r.finished([folded.id, started.id]);
+        assert spelled(&plan_of(&recorded)) == [`kernel ${folded.id}`, `node ${started.id}`] as List<String>;
+    }
+}
+
 test "a broadcast along a row's axis is a view the kernel reads, not a step of it" {
     let mut r = Recorder::new();
     let x = r.parameter::<f32, Untyped>([3, 2]);

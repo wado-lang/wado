@@ -477,6 +477,24 @@ test "reduce drops the axes it folds" {
     assert top.value().data == [2.0, 4.0, 6.0, 8.0] as List<f32>;
 }
 
+test "an integer reduce from an infinity folds from its element's least or greatest value" {
+    let g = &mut Cpu {};
+    let none = cpu(Tensor::<i32, [A, B]> {
+        data: [],
+        extents: [2, 0],
+    });
+    let top: CpuTensor<i32, [A]> = g.reduce(&none, Binary::Maximum, f32::NEG_INFINITY, [1]);
+    assert top.value().data == [i32::MIN, i32::MIN] as List<i32>;
+    let bottom: CpuTensor<i32, [A]> = g.reduce(&none, Binary::Minimum, f32::INFINITY, [1]);
+    assert bottom.value().data == [i32::MAX, i32::MAX] as List<i32>;
+    let bytes = cpu(Tensor::<u8, [A]> {
+        data: [],
+        extents: [0],
+    });
+    let least: CpuTensor<u8, []> = g.reduce(&bytes, Binary::Minimum, f32::INFINITY, [0]);
+    assert least.value().data == [255] as List<u8>;
+}
+
 test "dot_general puts the batch axes, then the left's free axes, then the right's" {
     let g = &mut Cpu {};
     // [batch 2, m 1, k 2] by [batch 2, k 2, n 2]

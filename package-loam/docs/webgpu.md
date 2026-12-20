@@ -36,7 +36,8 @@ runs.
 - Every operation GPT-2 needs runs on the device: the products of
   `dot_general` (a stretched batch a stride of 0), a `gather` of whole slices
   over a device table with indices from the host, `select`, `concatenate`,
-  `scatter`, a `reduce` summing or taking the maximum, and every elementwise
+  `scatter`, a `reduce` of floats summing, multiplying, or taking the maximum
+  or the minimum, and every elementwise
   operation. An elementwise operand that stretches any axis reads through a
   stride of 0.
 - A `bool` tensor lives on the device as 1.0 and 0.0. An `i64` tensor stays
@@ -124,7 +125,8 @@ so it starts no kernel of its own.
 #### A reduction along the last axis joins its row
 
 A row group is a kernel over the rows of its output, a row being the last axis.
-Its `Expr` may sum or take the maximum of a step along the row, and read the
+Its `Expr` may fold a step along the row by a sum, a product, a maximum or a
+minimum, and read the
 result at every element of that row. That is enough for a layer normalization,
 which reduces twice, and for a softmax:
 
@@ -141,8 +143,8 @@ that AStitch does on a GPU (Zheng et al., ASPLOS 2022). On WebGPU one workgroup
 owns a row, so a reduction needs a barrier within the workgroup and none across
 the device, which WebGPU does not have.
 
-A node joins a row group when it is elementwise, or a `reduce` summing or
-taking the maximum along the last axis, and every tensor it reads or writes
+A node joins a row group when it is elementwise, or a `reduce` along the last
+axis by one of those folds from its identity, and every tensor it reads or writes
 spans the group's rows: the whole row, or one value per row. A row group takes
 no contraction, so a product's epilogue stays elementwise.
 
