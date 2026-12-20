@@ -85,7 +85,8 @@ impl ProgramRunner {
     }
 
     /// Run `wasm` on `fuel`, blocking the thread: compiling it to machine code
-    /// takes seconds.
+    /// takes seconds. It drives a runtime of its own, so the caller is a
+    /// blocking thread, as `spawn_blocking` gives one, and never a runtime's.
     #[must_use]
     pub fn run(&self, wasm: &[u8], fuel: u64) -> Outcome {
         let (engine, linker) = self.engine.get_or_init(|| {
