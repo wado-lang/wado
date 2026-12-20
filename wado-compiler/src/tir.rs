@@ -572,6 +572,25 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
+/// `expr` dereferenced through every reference its type is represented as, a
+/// newtype over one cast to it first: a value of [`TypeTable::matched_type`].
+pub fn deref_to_matched(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    while let Some(pointee) = type_table.represented_referent(expr.type_id) {
+        let span = expr.span;
+        let reference_type = type_table.representation_head(expr.type_id);
+        let reference = reinterpret(expr, reference_type, span);
+        expr = TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(reference),
+            },
+            pointee,
+            span,
+        );
+    }
+    expr
+}
+
 /// `expr` dereferenced until `layers` references remain over its pointee: how
 /// a receiver reaches the impl of its pointee through however many references
 /// hold it.

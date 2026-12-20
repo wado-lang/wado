@@ -2967,12 +2967,14 @@ impl TypeTable {
         self.reaches_in(ty, Reach::MutRef, None, &mut IndexSet::default())
     }
 
-    /// The kind of GC object a place of `ty` reads its fields or elements
-    /// from: a reference names its referent's object, and a newtype its base's.
-    /// Two places of different kinds are two objects.
+    /// The type a value of `ty` is represented as once every reference is read
+    /// through, a newtype over one included: [`Self::matched_type`]'s
+    /// representation head. It is the kind of GC object a place of `ty` reads
+    /// its fields or elements from, and two places of different kinds are two
+    /// objects.
     #[must_use]
     pub fn object_kind(&self, ty: TypeId) -> TypeId {
-        self.representation_head(self.peel_refs(ty))
+        self.representation_head(self.matched_type(ty))
     }
 
     /// Whether a value of `ty` is, holds or references, at any depth, an object
@@ -3248,8 +3250,10 @@ impl TypeTable {
     /// never, or a reference to either — `&x` is transparent at the WIR level.
     /// `type_id_to_wir_type` asserts it answers `WirType::Unit` for exactly these.
     pub fn is_stackless(&self, type_id: TypeId) -> bool {
-        let head = self.representation_head(self.peel_refs(type_id));
-        matches!(self.get(head), ResolvedType::Unit | ResolvedType::Never)
+        matches!(
+            self.get(self.object_kind(type_id)),
+            ResolvedType::Unit | ResolvedType::Never
+        )
     }
 
     /// The referents a cast of `source` to `target` reads through, outermost
@@ -6247,15 +6251,8 @@ impl TypeTable {
     /// what fills the one position a function-type impl target writes, which
     /// is itself. `None` for a receiver of any other shape.
     pub fn function_position(&self, receiver: TypeId) -> Option<TypeId> {
-        let mut current = receiver;
-        loop {
-            let below = self.representation_head(self.peel_refs(current));
-            if below == current {
-                break;
-            }
-            current = below;
-        }
-        matches!(self.get(current), ResolvedType::Function { .. }).then_some(current)
+        let held = self.object_kind(receiver);
+        matches!(self.get(held), ResolvedType::Function { .. }).then_some(held)
     }
 
     /// The type one link down the chain [`Self::representation_head`] walks:

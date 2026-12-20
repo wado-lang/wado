@@ -385,9 +385,11 @@ impl TypeSystem {
         self.type_table.borrow_mut().make_ref(inner)
     }
 
-    /// `id` read through one reference, if it is one.
+    /// `id` read through one reference, if it is represented as one: a newtype
+    /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        self.pointee_of(id).unwrap_or(id)
+        let tt = self.type_table.borrow();
+        tt.ref_pointee(tt.representation_head(id)).unwrap_or(id)
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
@@ -398,10 +400,7 @@ impl TypeSystem {
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
         let tt = self.type_table.borrow();
-        let pointee = match tt.get(receiver) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
-            _ => receiver,
-        };
+        let pointee = tt.represented_referent(receiver).unwrap_or(receiver);
         tt.nominal_type_args(tt.representation_head(pointee))
             .filter(|args| !args.is_empty())
     }

@@ -104,7 +104,7 @@ use crate::tir::{
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
+    deref_to_layers, deref_to_matched, hold_hole, to_layers_of, wrapped_reference,
 };
 use crate::tir_place::{
     PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
@@ -3088,18 +3088,11 @@ impl<'a> Reify<'a> {
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
-                // A newtype over a reference is cast to the reference first.
-                let inner = {
-                    let tt = self.tysys.type_table.borrow();
-                    if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
-                        wrapped_reference(inner, &tt)
-                    } else {
-                        inner
-                    }
-                };
-                let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
+                // A field is read out of the value every reference reaches,
+                // a newtype over one included.
+                let inner = deref_to_matched(inner, &self.tysys.type_table.borrow());
                 let (field_index, field_name, field_type) =
-                    self.lookup_struct_field_index(struct_type, &field_access.field);
+                    self.lookup_struct_field_index(inner.type_id, &field_access.field);
                 tir::field_access(
                     inner,
                     field_index,
@@ -4773,6 +4766,16 @@ impl<'a> Reify<'a> {
         )
     }
 
+    /// `expr` as the reference it is represented as, where its type is a
+    /// newtype over one; itself otherwise.
+    fn unwrapped_reference(&self, expr: TirExpr) -> TirExpr {
+        if self.tysys.wraps_reference(expr.type_id) {
+            wrapped_reference(expr, &self.tysys.type_table.borrow())
+        } else {
+            expr
+        }
+    }
+
     /// The trait-method call `left.method(right)` an operator dispatched to, each
     /// side adjusted as the method declares it.
     fn binary_operator_call(
@@ -4789,15 +4792,10 @@ impl<'a> Reify<'a> {
         // An impl for a reference answers a newtype over one with the
         // reference it wraps.
         let (left, right) = if dispatch.is_ref_impl() {
-            let tt = self.tysys.type_table.borrow();
-            let unwrap = |operand: TirExpr| {
-                if self.tysys.wraps_reference(operand.type_id) {
-                    wrapped_reference(operand, &tt)
-                } else {
-                    operand
-                }
-            };
-            (unwrap(left), unwrap(right))
+            (
+                self.unwrapped_reference(left),
+                self.unwrapped_reference(right),
+            )
         } else {
             (left, right)
         };
@@ -5736,6 +5734,7 @@ impl<'a> Reify<'a> {
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
             let receiver = self.reify_expr(&index_expr.expr, ctx, None);
+            let receiver = self.unwrapped_reference(receiver);
             let receiver = self.adjust_operator_receiver(receiver, &dispatch, ctx);
             let index = self.reify_expr(&index_expr.index, ctx, None);
             return WritePlace::IndexAssign {
@@ -6385,6 +6384,7 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
     ) -> TirExpr {
         let receiver = self.reify_expr(&index.expr, ctx, None);
+        let receiver = self.unwrapped_reference(receiver);
         if self.tysys.type_table.borrow().is_never(receiver.type_id) {
             // The key never runs, yet resolve walked it, so its probes and
             // slots are reified here, after the receiver that diverges.
@@ -6836,7 +6836,7 @@ impl<'a> Reify<'a> {
         // feeds the return type only (Step 4).
         let expected_fn_type = expected_type.map(|t| {
             let table = self.tysys.type_table.borrow();
-            table.representation_head(table.peel_refs(t))
+            table.object_kind(t)
         });
         for p in &closure.params {
             let type_id = self.ann_local_type(p.id).unwrap_or(TypeTable::UNKNOWN);
@@ -8112,8 +8112,9 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// The callee value of a call annotate recorded as indirect, read down to
-    /// the function value as `build_indirect_call`'s `deref_to_value` does.
+    /// The callee value of a call annotate recorded as indirect, read through
+    /// every reference down to the function value, as `as_fn_signature` reads
+    /// its type.
     ///
     /// `kind` says which value, so the type test that decided it at annotate
     /// time is not repeated. Only a name this frame cannot reach is left to
@@ -8163,7 +8164,7 @@ impl<'a> Reify<'a> {
                 other.span().location()
             ),
         };
-        deref_to_layers(value, 0, &self.tysys.type_table.borrow())
+        deref_to_matched(value, &self.tysys.type_table.borrow())
     }
 
     /// Whether `func` reads `result`'s elements out of bytes as their raw bits:

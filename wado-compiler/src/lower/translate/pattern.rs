@@ -10,7 +10,7 @@ use crate::synthesis::common::bool_lit;
 use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, reinterpret,
+    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, deref_to_matched,
     struct_fields,
 };
 use crate::tir_place::step;
@@ -50,29 +50,6 @@ fn coerce_value_to_binding(
         ),
         _ => value,
     }
-}
-
-/// `expr` dereferenced through every reference its type `type_id` is
-/// represented as, and the type it ends at: [`TypeTable::matched_type`].
-fn deref_through_refs(
-    mut expr: TirExpr,
-    mut type_id: TypeId,
-    type_table: &TypeTable,
-    span: Span,
-) -> (TirExpr, TypeId) {
-    while let Some(t) = type_table.represented_referent(type_id) {
-        let reference = reinterpret(expr, type_table.representation_head(type_id), span);
-        expr = TirExpr::new(
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: Box::new(reference),
-            },
-            t,
-            span,
-        );
-        type_id = t;
-    }
-    (expr, type_id)
 }
 
 /// The type of the field `name`, which a struct pattern names.
@@ -381,9 +358,9 @@ impl<'a> PatternLowerer<'a> {
         out: &mut Vec<TirStmt>,
         type_table: &TypeTable,
     ) -> (TirExpr, TypeId) {
-        let base = self.pattern_base(value, span, out, type_table);
-        let base_type = base.type_id;
-        deref_through_refs(base, base_type, type_table, span)
+        let read = deref_to_matched(self.pattern_base(value, span, out, type_table), type_table);
+        let matched = read.type_id;
+        (read, matched)
     }
 
     /// The fields of the struct a struct pattern reads.
@@ -746,7 +723,7 @@ impl<'a> PatternLowerer<'a> {
                         elem_type,
                         span,
                     );
-                    deref_through_refs(local, elem_type, type_table, span).0
+                    deref_to_matched(local, type_table)
                 };
 
                 let cond = TirExpr::new(
@@ -804,7 +781,7 @@ impl<'a> PatternLowerer<'a> {
                         elem_type,
                         span,
                     );
-                    deref_through_refs(local, elem_type, type_table, span).0
+                    deref_to_matched(local, type_table)
                 };
 
                 // Generate enum discriminant comparison
@@ -1078,7 +1055,7 @@ impl<'a> PatternLowerer<'a> {
                     pattern_type,
                     span,
                 );
-                let (enum_expr, _) = deref_through_refs(enum_local, pattern_type, type_table, span);
+                let enum_expr = deref_to_matched(enum_local, type_table);
                 let eq_cond = TirExpr::new(
                     TirExprKind::Binary {
                         op: TirBinaryOp::Eq,
@@ -1466,9 +1443,8 @@ impl<'a> PatternLowerer<'a> {
         span: Span,
     ) -> TirExpr {
         // A newtype's `Eq` is the base's, so the call names the base.
-        let receiver_type = receiver.type_id;
-        let (receiver, matched) = deref_through_refs(receiver, receiver_type, type_table, span);
-        let scrutinee = type_table.representation_head(matched);
+        let receiver = deref_to_matched(receiver, type_table);
+        let scrutinee = type_table.representation_head(receiver.type_id);
         let receiver_name = type_table.fq_base_type_name(scrutinee);
         // `String` writes no argument, its `Rhs` being the restated `Self`.
         let trait_name = if receiver_name == self.text_eq.string_name {
@@ -2011,11 +1987,8 @@ impl<'a> PatternLowerer<'a> {
                 }
 
                 // Match ergonomics: peel Ref / MutRef off the scrutinee
-                let scrut_span = scrutinee.span;
-                let scrut_type = scrutinee.type_id;
                 let old = scrutinee.take();
-                let (peeled, _) = deref_through_refs(old, scrut_type, type_table, scrut_span);
-                *scrutinee.as_mut() = peeled;
+                *scrutinee.as_mut() = deref_to_matched(old, type_table);
                 let scrutinee_type_id = scrutinee.type_id;
 
                 let unsigned = type_table.is_unsigned_int(scrutinee_type_id);

@@ -1076,7 +1076,7 @@ impl TypeSystem {
     /// bounded `<F: fn(...)>` is called through its bound.
     pub(super) fn as_fn_signature(&self, type_id: TypeId) -> Option<FnSignature> {
         let table = self.type_table.borrow();
-        let base = table.callable_head(table.peel_refs(type_id));
+        let base = table.callable_head(table.matched_type(type_id));
         match table.get(base) {
             ResolvedType::Function {
                 is_mut,
