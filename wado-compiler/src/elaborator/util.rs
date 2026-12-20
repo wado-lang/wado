@@ -898,7 +898,7 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
 /// parameter answers by its bounds. `None` where the literal stays a `String`:
 /// on one, or on a type not yet known, which an earlier report answers for.
 pub(super) fn string_pattern_target(type_table: &TypeTable, scrutinee: TypeId) -> Option<TypeId> {
-    let target = type_table.peel_refs(scrutinee);
+    let target = type_table.matched_type(scrutinee);
     let known = settles_literal_patterns(type_table, target)
         || matches!(type_table.get(target), ResolvedType::TypeParam { .. });
     (known && !type_table.is_string(target)).then_some(target)

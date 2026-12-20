@@ -1643,26 +1643,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
         }
-<<<<<<< HEAD
-        self.resolve_binary_op(
-            matched,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
-||||||| a2a7aec431c
-        self.resolve_binary_op(
-            scrutinee,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
-=======
-        self.dispatch_constant_eq(pattern_id, span, [scrutinee, constant], scrutinee, ctx);
+        self.dispatch_constant_eq(pattern_id, span, [matched, constant], scrutinee, ctx);
     }
 
     /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
@@ -1678,7 +1659,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) {
         self.resolve_binary_op(left, BinaryOp::Eq, right, span, span, Some(pattern_id));
->>>>>>> origin/main
         if self.sem.types.operator_dispatch.contains_key(&pattern_id) {
             ctx.add_local(constant_pattern_local_name(), local_type, false, None);
         }

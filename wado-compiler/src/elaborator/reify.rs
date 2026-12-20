@@ -61,19 +61,9 @@ use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::sem::types::{
     BodyFacts, CoercionKind, DeclaredAttrs, DefaultHolderSig, DefaultSite, DesugarKind,
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
-<<<<<<< HEAD
-    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
-    MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
-    dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
-||||||| a2a7aec431c
-    KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
-    MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
-    impl_self_layers, site_params, with_body_facts,
-=======
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralConversion, LiteralFromCall,
     MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
-    dispatched_on_cell, impl_self_layers, site_params, with_body_facts,
->>>>>>> origin/main
+    dispatched_on_cell, dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -9848,7 +9838,8 @@ impl<'a> Reify<'a> {
                         {
                             Some(convert_literal(literal(), conversion, *span))
                         } else if let Some(facts) = self.ann_from_call_facts(*id) {
-                            let target = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+                            let target =
+                                self.tysys.type_table.borrow().matched_type(scrutinee_type);
                             Some(self.reify_from_call(target, literal(), *span, facts))
                         } else {
                             None
