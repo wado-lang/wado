@@ -104,7 +104,8 @@ use crate::tir::{
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    deref_to_layers, deref_to_matched, hold_hole, to_layers_of, wrapped_reference,
+    bool_block, bool_op, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
+    wrapped_reference,
 };
 use crate::tir_place::{
     PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
@@ -9557,15 +9558,7 @@ impl<'a> Reify<'a> {
             name: None,
             local_index,
             type_id: scrutinee,
-            test: Box::new(TirExpr::new(
-                TirExprKind::Binary {
-                    op: TirBinaryOp::And,
-                    left: Box::new(from_start),
-                    right: Box::new(to_end),
-                },
-                TypeTable::BOOL,
-                span,
-            )),
+            test: Box::new(bool_op(TirBinaryOp::And, from_start, to_end, span)),
             shown,
         }
     }
@@ -10510,15 +10503,10 @@ impl<'a> Reify<'a> {
                     let store = self.store_if_replaced(h.value_type, store, span);
                     stores.push(TirStmt::new(TirStmtKind::Expr(store), span));
                 }
-                let guard = arm.guard.clone().map(|guard| {
-                    let mut stmts = lent.clone();
-                    stmts.push(TirStmt::new(TirStmtKind::Expr(guard), span));
-                    TirExpr::new(
-                        TirExprKind::Block(TirBlock::new(stmts, span)),
-                        TypeTable::BOOL,
-                        span,
-                    )
-                });
+                let guard = arm
+                    .guard
+                    .clone()
+                    .map(|guard| bool_block(lent.clone(), guard, span));
                 TirMatchArm {
                     pattern,
                     guard,

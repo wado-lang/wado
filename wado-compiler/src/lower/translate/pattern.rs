@@ -10,8 +10,8 @@ use crate::synthesis::common::bool_lit;
 use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, deref_to_matched,
-    struct_fields,
+    TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, bool_block,
+    bool_op, deref_to_matched, struct_fields,
 };
 use crate::tir_place::step;
 use crate::tir_visitor::for_each_block_result;
@@ -247,19 +247,6 @@ fn narrow_into_binding(pattern: &mut TirPattern) -> (TirPattern, TirExpr) {
     (binding, *test)
 }
 
-/// `left op right`, where `op` answers a `bool`.
-fn bool_op(op: TirBinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        },
-        TypeTable::BOOL,
-        span,
-    )
-}
-
 /// `start <= value && value <(=) end`. A `char` range carries its bounds as
 /// code points, so they go back to char literals to keep the comparison
 /// well-typed.
@@ -295,16 +282,6 @@ fn range_condition(value: TirExpr, start: i128, end: i128, inclusive: bool, span
         TirBinaryOp::And,
         compare(TirBinaryOp::GtEq, bound(start)),
         compare(upper, bound(end)),
-        span,
-    )
-}
-
-/// `{ stmts; value }`, where `value` is a `bool`.
-fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExpr {
-    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
-    TirExpr::new(
-        TirExprKind::Block(TirBlock::new(stmts, span)),
-        TypeTable::BOOL,
         span,
     )
 }

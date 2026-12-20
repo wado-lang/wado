@@ -572,6 +572,29 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
+/// `left op right`, where `op` answers a `bool`.
+pub fn bool_op(op: TirBinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        TypeTable::BOOL,
+        span,
+    )
+}
+
+/// `{ stmts; value }`, where `value` is a `bool`.
+pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExpr {
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        TypeTable::BOOL,
+        span,
+    )
+}
+
 /// `expr` dereferenced through every reference its type is represented as, a
 /// newtype over one cast to it first: a value of [`TypeTable::matched_type`].
 pub fn deref_to_matched(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {

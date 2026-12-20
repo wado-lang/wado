@@ -17,8 +17,8 @@ use crate::resolve::Resolutions;
 use crate::synthesis::common::builtin_call;
 use crate::tir::{
     FloatBound, FloatBoundKind, InstancePattern, LetStorage, PatternLiteral, RangeBound,
-    ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirPattern,
-    TirStmt, TirStmtKind, TypeId, TypeParamId, reinterpret,
+    ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirLiteralPattern, TirPattern, TirStmt,
+    TirStmtKind, TypeId, TypeParamId, bool_block, bool_op, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -464,25 +464,15 @@ fn float_range_narrow(
         compare("eq", value, bound(range.start))
     } else {
         let below_end = if range.inclusive { "le" } else { "lt" };
-        TirExpr::new(
-            TirExprKind::Binary {
-                op: TirBinaryOp::And,
-                left: Box::new(compare("ge", value.clone(), bound(range.start))),
-                right: Box::new(compare(below_end, value, bound(range.end))),
-            },
-            TypeTable::BOOL,
+        bool_op(
+            TirBinaryOp::And,
+            compare("ge", value.clone(), bound(range.start)),
+            compare(below_end, value, bound(range.end)),
             span,
         )
     };
     let test = match widen {
-        Some(widen) => {
-            let stmts = vec![widen, TirStmt::new(TirStmtKind::Expr(test), span)];
-            TirExpr::new(
-                TirExprKind::Block(TirBlock::new(stmts, span)),
-                TypeTable::BOOL,
-                span,
-            )
-        }
+        Some(widen) => bool_block(vec![widen], test, span),
         None => test,
     };
     TirPattern::Narrow {
