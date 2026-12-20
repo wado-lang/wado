@@ -34,7 +34,7 @@ each of these:
 - `wado lean`'s check for a `&` held across a write to its place, a syntactic
   analysis in `wado-compiler/src/lean.rs`, refuses every such program. A
   translation holds the value the place had when the `&` was taken; the
-  [roadmap](#roadmap) is to translate the `&` instead.
+  [TODO](./TODO.md) is to translate the `&` instead.
 
 ## core:zlib
 
@@ -770,7 +770,7 @@ them, and `decode` hands them back to the caller.
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
 
-### Roadmap
+### Input bounds
 
 The translated `decode` inverts the translated `compress` (`round_trip_raw`,
 `round_trip_zlib` and `round_trip_gzip`). It does for every input below `2^26`
@@ -784,22 +784,4 @@ through every proof that carries those counts. `core:zlib`'s own bit counts do
 not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
 unwritten bits.
 
-#### Open
-
-- [ ] Prove `decompress` leaves no block it allocated in the heap
-- [ ] Prove the allocator reuses freed blocks, and with it drop
-  `decompress_gzip_eq`'s allowance of heap per member
-- [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
-  not by 258 bytes per bit, so `decompress_eq` covers such an input past 2^18
-  bytes
-- [ ] A fast decoder, proved equal to the spec one
-- [ ] Translate a `Shared` cell of an aggregate
-- [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
-  a read through it seeing what the place holds then, in place of refusing
-  one held across a write
-- [ ] Translate recursion
-- [ ] Prove that the Wasm build of `core:zlib` does what its translation does,
-  on the Lean model of Wasm that SpecTec generates from the specification. This
-  waits for SpecTec's Lean backend to land in `Wasm-DSL/spectec`. Until then,
-  `lean-zlib-check` compares the Wasm build with the spec on random streams,
-  and a miscompilation no stream reaches goes unseen.
+[TODO.md](./TODO.md) lists the work not done yet.
