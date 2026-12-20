@@ -1741,6 +1741,7 @@ fn emit_metadata_load_warning<H: CompilerHost>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::current_thread_runtime;
     use wado_compiler::kiln::InvocationInput;
 
     const HEADER: &str = "#![generated(by = \"ns:proto@1.0.0\", sources = [])]\n";
@@ -1933,13 +1934,6 @@ mod tests {
             assert_eq!(merged.len(), 2);
         }
 
-        fn runtime() -> tokio::runtime::Runtime {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-        }
-
         #[test]
         fn writes_outputs_as_returned_and_reports_hashes() {
             let tmp = tempfile::tempdir().unwrap();
@@ -1966,7 +1960,7 @@ mod tests {
             );
 
             let inv = sample_invocation();
-            let run = runtime()
+            let run = current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm-bytes", tmp.path(), &host).await })
                 .unwrap();
 
@@ -2007,7 +2001,7 @@ mod tests {
             );
 
             let inv = sample_invocation();
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm-bytes", tmp.path(), &host).await })
                 .unwrap_err();
 
@@ -2022,7 +2016,7 @@ mod tests {
                 &[("schema.proto", b"x"), ("dep.proto", b"y")],
                 Err(GeneratorRunnerError::Unsupported),
             );
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             assert_matches!(err, ExecuteError::Runner(GeneratorRunnerError::Unsupported));
@@ -2035,7 +2029,7 @@ mod tests {
                 &[("dep.proto", b"y")],
                 Err(GeneratorRunnerError::Unsupported),
             );
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             match err {
@@ -2055,7 +2049,7 @@ mod tests {
                 }],
             };
             let host = MockHost::new(&[("schema.proto", b"x"), ("dep.proto", b"y")], Ok(response));
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             match err {
@@ -2079,7 +2073,7 @@ mod tests {
             };
             inv.options = options.clone();
 
-            runtime()
+            current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm", tmp.path(), &host).await })
                 .unwrap();
             let reqs = host.requests.lock().unwrap();
@@ -2204,7 +2198,7 @@ mod tests {
                 .collect(),
                 requests: Mutex::default(),
             };
-            let run = runtime()
+            let run = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap();
 
@@ -2263,13 +2257,6 @@ mod tests {
             fn unpackaged_index(&self) -> DependencyIndex {
                 unreachable!("the entry lies in no package")
             }
-        }
-
-        fn runtime() -> tokio::runtime::Runtime {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
         }
 
         fn sample_invocation() -> Invocation {
@@ -2343,7 +2330,7 @@ mod tests {
                 sources: folded_sources(sources),
                 response: Mutex::new(Some(Ok(response))),
             };
-            runtime()
+            current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp, &host).await })
                 .unwrap()
         }
@@ -2403,7 +2390,7 @@ mod tests {
                 String::new(),
             );
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Hit);
@@ -2426,7 +2413,7 @@ mod tests {
                 String::new(),
             );
             let host = HashOnlyHost::new(&[("schema.proto", b"different"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Miss);
@@ -2449,7 +2436,7 @@ mod tests {
             );
             std::fs::remove_file(tmp.path().join("build/kiln/proto/lib.wado")).unwrap();
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Miss);
@@ -2477,7 +2464,7 @@ mod tests {
             )
             .unwrap();
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::HitButModified);

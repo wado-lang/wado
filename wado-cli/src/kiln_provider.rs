@@ -1193,6 +1193,7 @@ mod tests {
     use super::*;
     use crate::kiln_provider::make_relative_sources;
     use wado_compiler::kiln::{GeneratorSpec, InvocationPath};
+    use wado_host::sync::current_thread_runtime;
 
     const VERBOSE_GENERATOR: &str = "\
 use { Request, Response, Error } from \"core:kiln\";\n\
@@ -1205,13 +1206,6 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     let _ = req.options.verbose;\n\
     return Result::Ok(Response { files: [] });\n\
 }\n";
-
-    fn runtime() -> tokio::runtime::Runtime {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-    }
 
     /// A recorded path has to resolve back to the file it names, since it is
     /// re-hashed on every read. Entries like `.././atn.wado` resolve to
@@ -1308,7 +1302,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
 
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./plain-pkg"));
-        let err = runtime()
+        let err = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap_err();
         match err {
@@ -1326,7 +1320,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     #[test]
     fn missing_local_path_surfaces_internal() {
         let provider = CliGeneratorProvider::new(PathBuf::from("/nonexistent"));
-        let err = runtime().block_on(async {
+        let err = current_thread_runtime().block_on(async {
             provider
                 .resolve(&GeneratorModule::LocalPath(InvocationPath::normalize(
                     "./does-not-exist",
@@ -1357,7 +1351,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
 
         assert_eq!(provider.compile_count(), 0);
 
-        let resolved = runtime()
+        let resolved = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap_or_else(|e| panic!("compile failed: {e:?}"));
         assert!(resolved.wasm.starts_with(b"\0asm"), "wasm magic missing");
@@ -1399,7 +1393,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         // descriptor's `span` info is intentionally not persisted
         // through the index (it would drift across edits), so
         // compare descriptor facets rather than the whole struct.
-        let resolved2 = runtime()
+        let resolved2 = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap();
         assert_eq!(resolved.wasm, resolved2.wasm, "wasm must round-trip cache");
@@ -1439,7 +1433,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         std::fs::write(tmp.join("generator.wado"), VERBOSE_GENERATOR).unwrap();
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("first resolve");
         assert_eq!(provider.compile_count(), 1);
@@ -1453,7 +1447,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         );
         let another = format!("\"compiler\": \"{}\"", "0".repeat(64));
         std::fs::write(&index_path, index.replace(&built_by, &another)).unwrap();
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve under another compiler");
         assert_eq!(provider.compile_count(), 2);
@@ -1493,7 +1487,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
 
-        let first = runtime()
+        let first = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("first resolve");
         let first_desc = first.descriptor.expect("Options struct → Some(descriptor)");
@@ -1503,7 +1497,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         assert_eq!(provider.compile_count(), 1);
 
         // Second resolve, no edit: disk cache hits, no recompile.
-        let _ = runtime()
+        let _ = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("second resolve");
         assert_eq!(provider.compile_count(), 1);
@@ -1511,7 +1505,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         // Source edit → fresh compile.
         let updated_src = generator_src.replace("pub depth: i32,\n", "pub depth: i64,\n");
         std::fs::write(&gen_path, &updated_src).unwrap();
-        let third = runtime()
+        let third = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve after source edit");
         let third_desc = third.descriptor.expect("Options struct → Some(descriptor)");
@@ -1544,7 +1538,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let [a, b] = [consumer("a"), consumer("b")];
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("../gen/generator.wado"));
         for provider in [&a, &b, &a] {
-            runtime()
+            current_thread_runtime()
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"));
         }
@@ -1593,7 +1587,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let provider = CliGeneratorProvider::new(generator.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
         let resolve = |provider: &CliGeneratorProvider| {
-            runtime()
+            current_thread_runtime()
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"))
         };

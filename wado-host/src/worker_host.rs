@@ -23,7 +23,7 @@ use wasmtime::{AsContextMut, Store, StoreContextMut, Trap, UpdateDeadline};
 
 use crate::guest::{Guest, GuestState, new_store};
 use crate::streams::read_capacity;
-use crate::sync::spawn_detached;
+use crate::sync::{current_thread_runtime, spawn_detached};
 
 wasmtime::component::bindgen!({
     inline: "package wado:worker-host; world workers {
@@ -464,11 +464,7 @@ impl<T: WorkerState> Worker<T> {
     /// with its responder's drop. A trap answers the request it happened in
     /// with its reason, and every later one with `closed`.
     fn serve(self, state: T, jobs: mpsc::UnboundedReceiver<Job>, mut ending: watch::Receiver<()>) {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("a thread of its own can run a runtime");
-        runtime.block_on(async move {
+        current_thread_runtime().block_on(async move {
             let mut store = new_store(self.respond.engine(), state, self.max_memory);
             let ended = ending.clone();
             store.epoch_deadline_callback(move |_| {

@@ -877,6 +877,7 @@ fn relay_diagnostics<H: CompilerHost + ?Sized>(host: &H, diagnostics: Vec<Diagno
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::current_thread_runtime;
 
     #[test]
     fn malformed_component_is_host_error() {
@@ -964,13 +965,6 @@ mod tests {
         assert_eq!(digest, expected);
     }
 
-    fn runtime() -> tokio::runtime::Runtime {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-    }
-
     /// End-to-end: a typed-options generator drives through the dynamic
     /// `Val` invocation — options materialized against the introspected param
     /// type, `generate` called dynamically, and the `Result<Response, Error>`
@@ -1040,7 +1034,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
             target_world: Some("core:kiln/generator".to_string()),
             ..CompilerOptions::default()
         };
-        let compiled = runtime()
+        let compiled = current_thread_runtime()
             .block_on(compile_with_options(
                 SRC,
                 &NoopHost::new(),
@@ -1067,7 +1061,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
             options,
         };
 
-        let (outcome, _diags) = runtime().block_on(run_generator(
+        let (outcome, _diags) = current_thread_runtime().block_on(run_generator(
             &engine,
             &component,
             request,
@@ -1124,7 +1118,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
             target_world: Some("core:kiln/generator".to_string()),
             ..CompilerOptions::default()
         };
-        let compiled = runtime()
+        let compiled = current_thread_runtime()
             .block_on(compile_with_options(
                 SRC,
                 &NoopHost::new(),
@@ -1160,7 +1154,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
             options,
         };
 
-        let (outcome, _diags) = runtime().block_on(run_generator(
+        let (outcome, _diags) = current_thread_runtime().block_on(run_generator(
             &engine,
             &component,
             request,
@@ -1205,7 +1199,7 @@ export fn generate(req: Request) -> Result<Response, Error> with (Insecure, Inse
             target_world: Some("core:kiln/generator".to_string()),
             ..CompilerOptions::default()
         };
-        let compiled = runtime()
+        let compiled = current_thread_runtime()
             .block_on(compile_with_options(
                 SRC,
                 &NoopHost::new(),
@@ -1226,7 +1220,7 @@ export fn generate(req: Request) -> Result<Response, Error> with (Insecure, Inse
             module: "../gen".to_string(),
             options: CanonicalOptions::default(),
         };
-        let (outcome, _diags) = runtime().block_on(run_generator(
+        let (outcome, _diags) = current_thread_runtime().block_on(run_generator(
             &engine,
             &component,
             request,
