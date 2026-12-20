@@ -2008,7 +2008,6 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
     let packed_16: i32;
     let pending: ref "core:prelude/list.wado//List<u8>";
     let started: ref null "core:prelude/async.wado//StartedWrite<u8>";
-    let set_35: ref null "core:prelude//$Resource";
     let $array_clone_dst_2: ref Array<u8>;
     let $drop_spill_3: ref "core:prelude/async.wado//StreamWrite<u8>";
     pending = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(7)), 0, $mv$data$repr, 0, 7); $array_clone_dst_2, used: 7 };
@@ -2020,11 +2019,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
             if packed_16 != -1 {
                 break $inline_waiting_set_11: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$7;
             }
-            set_35 = struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq };
-            "wasi/waitable-join"(self, if @unlikely(ref.is_null(set_35.backing) == 0) {
-                unreachable;
-            }; set_35.value);
-            break $inline_waiting_set_11: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: set_35 };
+            break $inline_waiting_set_11: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
         } } }, data: struct.new "core:prelude/list.wado//List<u8>" { repr: $mv$data$repr = pending.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(local.tee packed_16(local.tee ptr_21(pending.used)))), 0, $mv$data$repr, 0, packed_16); $array_clone_dst_2, used: ptr_21 } }).buffer, started.data);
         if ref.is_null(started) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/StartedWrite<u8>^core:prelude/traits.wado/Drop::drop"(started.buffer, started.data);
