@@ -614,8 +614,9 @@ fn length_valued_within(engine: &mut Engine, binds: &Binds, op: Operand, depth: 
     if depth == 0 {
         return false;
     }
-    let Some(StmtKind::Let { value: Some(bound), .. }) =
-        sole_let(engine, local).map(|def| engine.body.stmts[def].kind.clone())
+    let Some(StmtKind::Let {
+        value: Some(bound), ..
+    }) = sole_let(engine, local).map(|def| engine.body.stmts[def].kind.clone())
     else {
         return false;
     };

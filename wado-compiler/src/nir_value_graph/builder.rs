@@ -1,4 +1,4 @@
-//! The scoped walk: one flow-sensitive walk of a region of a `Body`, assigning
+//! The scoped walk: one flow-sensitive walk of a `Body`, assigning
 //! a [`ValueId`] in a scratch pool to every pure [`ExprId`] it reaches and none
 //! to an impure or allocation-bearing one. Locals carry their RHS's value
 //! forward, and anything a branch, loop, or `break` path can disagree on goes
@@ -239,39 +239,10 @@ impl HeapState {
         self.reference_any = snap.reference_any;
         self.reference_by_type = snap.reference_by_type;
     }
-
-    /// Seed a fresh `HeapState` (as in [`build_scoped`]) with a snapshot taken at
-    /// a call site of the enclosing build, so a re-valued field read sees the
-    /// caller's version rather than a fresh `INITIAL`. `next` is advanced past
-    /// every restored version: a write inside the re-valued region then allocates
-    /// a generation that cannot collide with a caller-allocated one (the snapshot
-    /// does not carry the build's `next` counter).
-    fn seed_from(&mut self, snap: &HeapSnapshot) {
-        self.per_slot.clone_from(&snap.per_slot);
-        self.per_local.clone_from(&snap.per_local);
-        self.field_global.clone_from(&snap.field_global);
-        self.default_version = snap.default_version;
-        self.escaped_version = snap.escaped_version;
-        self.reference_any = snap.reference_any;
-        self.reference_by_type.clone_from(&snap.reference_by_type);
-        let max = snap
-            .per_slot
-            .values()
-            .chain(snap.per_local.values())
-            .chain(snap.field_global.values())
-            .chain(snap.reference_by_type.values())
-            .chain(std::iter::once(&snap.default_version))
-            .chain(std::iter::once(&snap.escaped_version))
-            .chain(std::iter::once(&snap.reference_any))
-            .copied()
-            .max()
-            .unwrap_or(HeapVersion::INITIAL);
-        self.next = max.bump();
-    }
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct HeapSnapshot {
+struct HeapSnapshot {
     per_slot: IndexMap<(u32, FieldSlot), HeapVersion>,
     per_local: IndexMap<u32, HeapVersion>,
     field_global: IndexMap<FieldSlot, HeapVersion>,
@@ -317,68 +288,37 @@ pub struct AliasSets {
     pub interior_referenced: IndexSet<u32>,
 }
 
-/// Scoped re-valuation of one inlined block, seeded with the call site's
-/// `param → value` map and a heap seeded from `heap_seed` — a fresh one would
-/// over-merge. Returns every caller-rooted re-emittable value (constants, plus
-/// arithmetic / field reads over the call-site args); the caller filters. Runs in
-/// `scratch`, cloned from `body.values` with ids preserved, so the shared graph
-/// is not perturbed.
-pub(crate) fn build_scoped(
-    body: &mut Body,
-    block: BlockId,
-    skip: usize,
-    param_locals: &[u32],
-    seed: &IndexMap<u32, ValueId>,
-    alias: &AliasSets,
-    type_table: &TypeTable,
-    calls: CallFacts<'_>,
-    scratch: &mut ValuePool,
-    heap_seed: Option<&HeapSnapshot>,
+/// Every value of a scoped walk whose leaves all predate the walk, re-interned
+/// from `scratch` into `live`: a constant, or a `FieldAccess` / arithmetic over
+/// values `live` already holds. A walk-local value is dropped: it has no
+/// identity in `live`.
+pub(crate) fn reintern_scoped(
+    scoped: ScopedWalk,
+    scratch: &ValuePool,
+    live: &mut ValuePool,
     live_base: u32,
+    type_table: &TypeTable,
 ) -> IndexMap<ExprId, ValueId> {
-    let scoped = walk_scoped(
-        body,
-        block,
-        skip,
-        param_locals,
-        seed,
-        alias,
-        type_table,
-        calls,
-        scratch,
-        heap_seed,
-    );
-    // Surface every caller-rooted re-emittable value (constants, plus
-    // `FieldAccess` / arithmetic over the call-site args at their true version),
-    // re-interned into the live pool. A walk-local value (an `Opaque` of a
-    // remapped callee local) is dropped — it has no caller-pool identity.
     let mut out = IndexMap::default();
     for (e, sv) in scoped.values {
-        if let Some(lv) = reintern_live_rooted(scratch, &mut body.values, sv, live_base, type_table)
-        {
+        if let Some(lv) = reintern_live_rooted(scratch, live, sv, live_base, type_table) {
             out.insert(e, lv);
         }
     }
     out
 }
 
-/// The walk half of [`build_scoped`], stopping before the re-intern: every
-/// `(expr, value)` the scratch walk produced, with the values living in
-/// `scratch`. A caller that only needs to know **which reads see the same
-/// value** wants this — the equivalence is what the walk establishes, while the
-/// scratch ids themselves mean nothing in the live pool (see
-/// `Engine::scoped_field_values`).
+/// A walk of the whole of `body`, its values living in `scratch`, cloned from
+/// `body.values` with ids preserved so the shared graph is not perturbed. The
+/// walk establishes which reads see the same value; its ids mean nothing in
+/// the live pool until [`reintern_scoped`] maps them there.
 pub(crate) fn walk_scoped(
     body: &Body,
-    block: BlockId,
-    skip: usize,
     param_locals: &[u32],
-    seed: &IndexMap<u32, ValueId>,
     alias: &AliasSets,
     type_table: &TypeTable,
     calls: CallFacts<'_>,
     scratch: &mut ValuePool,
-    heap_seed: Option<&HeapSnapshot>,
 ) -> ScopedWalk {
     let pool = std::mem::take(scratch);
     let mut b = Builder::new(body, alias, type_table, pool);
@@ -395,27 +335,18 @@ pub(crate) fn walk_scoped(
     b.call_writes.clone_from(calls.writes);
     b.field_facts = calls.fields.cloned();
     b.param_fields = calls.param_fields.to_vec();
-    b.current_value.extend(seed.iter().map(|(&l, &v)| (l, v)));
-    // Seed the heap with the caller's version state at the call site so a
-    // spliced field read carries the version a fresh whole-function build
-    // would assign (a fresh `INITIAL` heap collapses distinct versions — e.g.
-    // a `pop()`-shrunk `.used` — and would over-merge).
-    if let Some(h) = heap_seed {
-        b.heap_state.seed_from(h);
-    }
-    let stmts: Vec<StmtId> = b.body.blocks[block]
-        .stmts
-        .iter()
-        .skip(skip)
-        .copied()
-        .collect();
-    for s in stmts {
+    for &s in &body.blocks[body.root()].stmts {
         b.walk_stmt(s);
     }
     let values = b.value_of.iter().map(|(&e, &v)| (e, v)).collect();
     let stmt_entry_version = std::mem::take(&mut b.stmt_entry_version);
     let stored = std::mem::take(&mut b.stored);
-    let unchanged = b.unchanged.iter().filter(|&(_, &same)| same).map(|(&e, _)| e).collect();
+    let unchanged = b
+        .unchanged
+        .iter()
+        .filter(|&(_, &same)| same)
+        .map(|(&e, _)| e)
+        .collect();
     *scratch = b.pool;
     ScopedWalk {
         values,
@@ -1374,11 +1305,11 @@ impl<'a> Builder<'a> {
                         let (root, recv_v, bare_local, holder) = field_place.expect("field target");
                         let slot =
                             FieldSlot::of(self.type_table, self.operand_type(recv), field_index);
-                        // What a read of the place sees just before the store,
-                        // as the `FieldAccess` read arm resolves it.
-                        if let Some(rv) = recv_v
-                            && root.is_some()
-                        {
+                        // The receiver a read of the place resolves its value on.
+                        let read_recv = recv_v.filter(|_| root.is_some());
+                        // What such a read sees just before the store, as the
+                        // `FieldAccess` read arm resolves it.
+                        if let Some(rv) = read_recv {
                             let ver = self.guarded_version_of(rv, root, slot, holder);
                             let same = match self.field_store.get(&(rv, field_index, ver)) {
                                 Some(&held) => held == v,
@@ -1424,9 +1355,7 @@ impl<'a> Builder<'a> {
                         // Seed forwarding: a later `recv.f` read computes the
                         // version this store's place does, and so forwards `v`
                         // until a write bumps it.
-                        if let Some(rv) = recv_v
-                            && root.is_some()
-                        {
+                        if let Some(rv) = read_recv {
                             let ver = self.guarded_version_of(rv, root, slot, holder);
                             self.field_store.insert((rv, field_index, ver), v);
                             self.stored.insert(expr, v);
@@ -2099,7 +2028,8 @@ impl<'a> Builder<'a> {
             }
             let merged = if !diverged {
                 consensus.unwrap_or(saved_v)
-            } else if self.only_held_by(idx, arm_states.iter().map(|arm| arm_value_at(arm, i, idx))) {
+            } else if self.only_held_by(idx, arm_states.iter().map(|arm| arm_value_at(arm, i, idx)))
+            {
                 self.pool.fresh_opaque_local(idx)
             } else {
                 self.pool.fresh_opaque()
@@ -3195,18 +3125,7 @@ mod tests {
         calls: CallFacts<'_>,
     ) -> ValuePool {
         let mut pool = ValuePool::clone(&body.values);
-        walk_scoped(
-            body,
-            body.root(),
-            0,
-            params,
-            &IndexMap::default(),
-            alias,
-            &TypeTable::new(),
-            calls,
-            &mut pool,
-            None,
-        );
+        walk_scoped(body, params, alias, &TypeTable::new(), calls, &mut pool);
         pool
     }
 

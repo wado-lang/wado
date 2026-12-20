@@ -614,10 +614,8 @@ impl<'a> Engine<'a> {
         if forwardable.is_empty() && !include_fields {
             return Vec::new();
         }
-        let root = self.body.root();
         let live_base = self.body.values.len() as u32;
         let mut scratch = self.body.values.clone();
-        let empty = IndexMap::default();
         // The real alias sets, not a maximally-conservative `all`: with `all` as
         // `mut_escaped`, every call would bump every local to a fresh opaque
         // (`bump_call_effects`), destroying a local's reaching value across the
@@ -627,26 +625,13 @@ impl<'a> Engine<'a> {
         // ones for the same reason: a call this walk cannot call pure bumps
         // every escaped local's heap version, and a field read of one then
         // matches no store.
-        let vo = builder::build_scoped(
-            self.body,
-            root,
-            0,
-            seeded(&self.params, self.seeds_params),
-            &empty,
-            &self.alias,
-            self.type_table,
-            builder::CallFacts {
-                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
-                pure: &self.pure_calls,
-                receiver_immutable: &self.receiver_immutable_calls,
-                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
-                writes: &self.call_writes,
-                fields: self.field_facts,
-                param_fields: self.param_fields,
-            },
-            &mut scratch,
-            None,
+        let scoped = self.walk_body(&mut scratch);
+        let vo = builder::reintern_scoped(
+            scoped,
+            &scratch,
+            &mut self.body.values,
             live_base,
+            self.type_table,
         );
         let mut fields_seen = 0;
         let mut fields_const = 0;
@@ -763,13 +748,9 @@ impl<'a> Engine<'a> {
     /// expressions see one value, and the version counter at each statement's
     /// entry. The ids mean nothing in the live pool.
     pub(crate) fn walk_body(&self, scratch: &mut ValuePool) -> builder::ScopedWalk {
-        let empty = IndexMap::default();
         builder::walk_scoped(
             self.body,
-            self.body.root(),
-            0,
             seeded(&self.params, self.seeds_params),
-            &empty,
             &self.alias,
             self.type_table,
             builder::CallFacts {
@@ -782,7 +763,6 @@ impl<'a> Engine<'a> {
                 param_fields: self.param_fields,
             },
             scratch,
-            None,
         )
     }
 

@@ -553,8 +553,7 @@ impl TypeWalk {
     }
 }
 
-use super::arena_query::copy_edge;
-use super::arena_query::{holds_reference, storage_root};
+use super::arena_query::{copy_edge, holds_reference, storage_root};
 
 /// The per-call verdicts the value-graph builder reads, from one walk. `pure`
 /// implies `receiver_immutable`.
