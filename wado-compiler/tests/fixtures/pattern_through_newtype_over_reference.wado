@@ -170,6 +170,39 @@ test "literal and range sub-patterns reach a field of such a type" {
     assert classify(Scalars { n: &k as IntRef, c: &c as CharRef }) == 0;
 }
 
+global LOW: i32 = 3;
+
+type FloatRef = &f64;
+
+struct Bounds {
+    n: IntRef,
+    v: FloatRef,
+    m: &i32,
+    w: &f64,
+}
+
+// A constant bound and a float literal each test the value through a local.
+fn bounded(b: Bounds) -> i32 {
+    return match b {
+        { n: LOW..<10, .. } => 1,
+        { v: 1.5, .. } => 2,
+        { m: LOW..<10, .. } => 3,
+        { w: 1.5, .. } => 4,
+        _ => 0,
+    };
+}
+
+test "constant-bound and float sub-patterns reach a field of such a type" {
+    let [low, high] = [5, 20];
+    let [half, other] = [1.5, 2.5];
+    let b = Bounds { n: &high as IntRef, v: &other as FloatRef, m: &high, w: &other };
+    assert bounded(Bounds { ..b, n: &low as IntRef }) == 1;
+    assert bounded(Bounds { ..b, v: &half as FloatRef }) == 2;
+    assert bounded(Bounds { ..b, m: &low }) == 3;
+    assert bounded(Bounds { ..b, w: &half }) == 4;
+    assert bounded(b) == 0;
+}
+
 test "for-of destructures elements of such a type" {
     let p = Point { x: 1, y: 2 };
     let q = Point { x: 3, y: 4 };

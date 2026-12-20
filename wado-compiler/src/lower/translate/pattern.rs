@@ -226,25 +226,63 @@ fn binds_by_value(pattern: &TirPattern, type_table: &TypeTable) -> bool {
     }
 }
 
-/// Split a `Narrow` into the binding that holds the value and the test that
-/// reads it back.
-fn narrow_into_binding(pattern: &mut TirPattern) -> (TirPattern, TirExpr) {
-    let TirPattern::Narrow {
-        name,
-        local_index,
-        type_id,
-        test,
-        ..
-    } = std::mem::replace(pattern, TirPattern::Wildcard)
-    else {
-        panic!("narrow_into_binding takes a Narrow pattern");
-    };
-    let binding = TirPattern::Binding {
-        name: name.unwrap_or_else(|| minted_name("narrowed", local_index)),
-        local_index,
-        type_id,
-    };
-    (binding, *test)
+impl PatternLowerer<'_> {
+    /// Split a `Narrow` over a value of `value_type` into the binding that
+    /// holds the value and the test that reads it back. The `Narrow` reads
+    /// through every reference: where the value is a reference, a fresh local
+    /// binds it, and the test first sets the `Narrow`'s local to what it
+    /// reaches.
+    fn narrow_reading(
+        &mut self,
+        pattern: &mut TirPattern,
+        value_type: TypeId,
+        type_table: &TypeTable,
+    ) -> (TirPattern, TirExpr) {
+        let TirPattern::Narrow {
+            name,
+            local_index,
+            type_id,
+            test,
+            ..
+        } = std::mem::replace(pattern, TirPattern::Wildcard)
+        else {
+            panic!("narrow_reading takes a Narrow pattern");
+        };
+        let name = name.unwrap_or_else(|| minted_name("narrowed", local_index));
+        let test = *test;
+        if type_id == value_type {
+            let binding = TirPattern::Binding {
+                name,
+                local_index,
+                type_id,
+            };
+            return (binding, test);
+        }
+        let span = test.span;
+        let (index, temp_name, matched) =
+            self.matched_temp("narrowed", value_type, span, type_table);
+        assert_eq!(
+            matched.type_id, type_id,
+            "a `Narrow` reads the value it matches through every reference"
+        );
+        let narrowed = TirStmt::new(
+            TirStmtKind::Let {
+                name,
+                local_index,
+                is_mut: false,
+                type_id,
+                value: Some(matched),
+                storage: LetStorage::Planned,
+            },
+            span,
+        );
+        let binding = TirPattern::Binding {
+            name: temp_name,
+            local_index: index,
+            type_id: value_type,
+        };
+        (binding, bool_block(vec![narrowed], test, span))
+    }
 }
 
 /// `start <= value && value <(=) end`. A `char` range carries its bounds as
@@ -825,7 +863,7 @@ impl<'a> PatternLowerer<'a> {
                 *sub = binding;
             }
             TirPattern::Narrow { .. } => {
-                let (binding, mut test) = narrow_into_binding(sub);
+                let (binding, mut test) = self.narrow_reading(sub, elem_type, type_table);
                 self.lower_expr(&mut test, type_table);
                 conditions.push(test);
                 *sub = binding;
@@ -943,7 +981,8 @@ impl<'a> PatternLowerer<'a> {
                 |_, value| bool_op(TirBinaryOp::Eq, value, (**const_expr).clone(), span),
             ),
             TirPattern::Narrow { .. } => {
-                let (binding, mut test) = narrow_into_binding(&mut pattern.clone());
+                let (binding, mut test) =
+                    self.narrow_reading(&mut pattern.clone(), pattern_type, type_table);
                 self.lower_expr(&mut test, type_table);
                 let tested = bool_op(TirBinaryOp::And, test, continuation, span);
                 self.build_pattern_check(&binding, value, pattern_type, span, type_table, tested)
@@ -1835,7 +1874,8 @@ impl<'a> PatternLowerer<'a> {
 
                 for arm in arms.iter_mut() {
                     if let TirPattern::Narrow { .. } = &arm.pattern {
-                        let (binding, mut test) = narrow_into_binding(&mut arm.pattern);
+                        let (binding, mut test) =
+                            self.narrow_reading(&mut arm.pattern, scrutinee_type_id, type_table);
                         self.lower_expr(&mut test, type_table);
                         arm.pattern = binding;
                         guard_arm(arm, test);

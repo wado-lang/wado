@@ -16,7 +16,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
+    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
     display_generic_name,
 };
 use crate::source_place::{self, Step, Write, reachable_subscripts};
@@ -52,7 +52,7 @@ use crate::elaborator::scope::param_decl;
 use crate::elaborator::solver_bridge::{Commitment, Ordered};
 use crate::elaborator::types::{OverloadedCallForm, RequiredTrait, TraitLookup, TraitMethodMatch};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
-use crate::name::{FqTraitName, FqTypeName, RefKind, UNIT_TYPE_NAME};
+use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
 use crate::unparse::binary_op_str;
@@ -408,19 +408,33 @@ impl TypeSystem {
         }
     }
 
-    /// [`Self::impl_subject`] for a subscript, which any indexing trait serves.
-    pub(crate) fn index_subject(&self, id: TypeId) -> TypeId {
-        let traits: Vec<DefId> = [
-            CompilerItem::IndexValue,
-            CompilerItem::IndexRef,
-            CompilerItem::IndexRefMut,
-            CompilerItem::IndexAssign,
-            CompilerItem::IndexSwap,
-        ]
-        .into_iter()
-        .filter_map(|item| self.compiler_trait_def(item))
-        .collect();
+    /// [`Self::impl_subject`] for a subscript that the indexing traits `items`
+    /// serve.
+    pub(crate) fn index_subject(&self, id: TypeId, items: &[CompilerItem]) -> TypeId {
+        let traits: Vec<DefId> = items
+            .iter()
+            .filter_map(|&item| self.compiler_trait_def(item))
+            .collect();
         self.impl_subject(id, &traits)
+    }
+
+    /// Whether `id` reaches `subject` through a `&`, spelled or represented by
+    /// a newtype: a write to what `subject` holds is then refused.
+    pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
+        let tt = self.type_table.borrow();
+        let mut link = id;
+        while link != subject {
+            match tt.represented_ref_kind(link) {
+                Some(RefKind::ImmutableReference) => return true,
+                Some(RefKind::Mut) => {
+                    link = tt
+                        .represented_referent(link)
+                        .expect("a type represented as a reference has a referent");
+                }
+                None => return false,
+            }
+        }
+        false
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a

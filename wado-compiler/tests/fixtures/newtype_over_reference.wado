@@ -117,6 +117,24 @@ test "a newtype over a reference indexes by its own impl where it has one" {
     a[1] = 5;
     assert xs.len() == 3;
     assert xs[2] == 6;
+    assert a[0] == 1;
+}
+
+type Counter = fn mut() -> i32;
+type CounterMut = &mut Counter;
+
+fn tick(c: CounterMut) -> i32 {
+    return c();
+}
+
+test "a newtype over a mutable reference to a fn mut calls it" {
+    let mut n = 0;
+    let mut c: Counter = || {
+        n += 1;
+        return n;
+    };
+    assert tick(&mut c as CounterMut) == 1;
+    assert tick(&mut c as CounterMut) == 2;
 }
 
 interface Tally {
