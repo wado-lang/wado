@@ -60,8 +60,8 @@ pub fn try_normalize_module_path(path: &str) -> Result<String, String> {
     normalize_module_path(path).map_err(|refusal| refusal.to_string())
 }
 
-/// Resolve an import against the importing module's path: base `sub/main.wado`
-/// with `../lib.wado` gives `lib.wado`. A URI base keeps its scheme and
+/// Resolve an import against the importing module's path: base `./sub/main.wado`
+/// with `../lib.wado` gives `./lib.wado`. A URI base keeps its scheme and
 /// authority, and a remote one resolves as a URL reference does.
 ///
 /// # Errors

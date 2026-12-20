@@ -116,7 +116,10 @@ fn a_named_caller_shows_the_callees_turned_down_before_any_site() {
 #[test]
 fn a_forced_callee_is_reported_at_its_price() {
     let log = decisions("forced", 1);
-    assert!(log.contains("callee `forced` in ./entry.wado: hot "), "{log}");
+    assert!(
+        log.contains("callee `forced` in ./entry.wado: hot "),
+        "{log}"
+    );
     assert!(!log.contains("hot 0,"), "{log}");
     assert!(log.contains("-> everywhere: `#[inline(always)]`"), "{log}");
 }

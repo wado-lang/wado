@@ -972,7 +972,7 @@ pub enum ModuleSource {
     },
     /// A module read from a file the entry reaches by a path.
     Local {
-        /// The file, folded and relative to the host's base (e.g., "geometry.wado").
+        /// The file, folded and relative to the host's base (e.g., "./geometry.wado").
         path: InternedStr,
         /// The module's name, as [`ModuleSourceInterner`] makes it. Not part
         /// of identity, which is `path`; the two answer for each other.
@@ -1478,8 +1478,8 @@ impl ModuleSource {
     ///
     /// Examples:
     /// - `ModuleSource::prelude().qualify_name("Option")` → `"core:prelude//Option"`
-    /// - `interner.local("geometry.wado").qualify_name("Point")` → `"geometry.wado//Point"`
-    /// - `interner.entry_point("main.wado").qualify_name("Foo")` → `"main.wado//Foo"`
+    /// - `interner.local("./geometry.wado").qualify_name("Point")` → `"./geometry.wado//Point"`
+    /// - `interner.entry_point("main.wado").qualify_name("Foo")` → `"./main.wado//Foo"`
     #[must_use]
     pub fn qualify_name(&self, name: &str) -> String {
         format!("{self}//{name}")

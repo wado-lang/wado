@@ -373,7 +373,9 @@ test "a block names what it quotes in the JSON comment before it" {
     );
     assert blocks.len() == 3;
     assert reference_of(&blocks[0]) == Result::Ok(Option::Some(Citation { reference: Reference::Fixture("a.wado") }));
-    assert reference_of(&blocks[1]) == Result::Ok(Option::Some(Citation { reference: Reference::Source("./lib/b.wado") }));
+    assert reference_of(&blocks[1]) == Result::Ok(Option::Some(
+        Citation { reference: Reference::Source("./lib/b.wado") },
+    ));
     assert reference_of(&blocks[2]) == Result::Ok(null);
 }
 
