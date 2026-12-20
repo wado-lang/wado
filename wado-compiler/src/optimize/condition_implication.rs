@@ -601,10 +601,19 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
 /// sequence after the `let` leaves [`Binds`] without the local but its value
 /// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
-    length_valued_within(engine, binds, op, MAX_BIND_CHAIN)
+    length_valued_within(engine, binds, op, MAX_BIND_CHAIN, &mut hashmap::IndexMap::default())
 }
 
-fn length_valued_within(engine: &mut Engine, binds: &Binds, op: Operand, depth: usize) -> bool {
+/// [`is_length_valued`] within `depth` locals. `seen` holds the answer for each
+/// local and depth already asked, so a local that many writes store is
+/// walked once at each depth rather than once per path to it.
+fn length_valued_within(
+    engine: &mut Engine,
+    binds: &Binds,
+    op: Operand,
+    depth: usize,
+    seen: &mut hashmap::IndexMap<(u32, usize), bool>,
+) -> bool {
     if is_length_read(engine, binds, op) {
         return true;
     }
@@ -613,6 +622,9 @@ fn length_valued_within(engine: &mut Engine, binds: &Binds, op: Operand, depth: 
     };
     if depth == 0 {
         return false;
+    }
+    if let Some(&known) = seen.get(&(local, depth)) {
+        return known;
     }
     let Some(StmtKind::Let {
         value: Some(bound), ..
@@ -624,12 +636,14 @@ fn length_valued_within(engine: &mut Engine, binds: &Binds, op: Operand, depth: 
     let assigned = engine
         .local_assigned_values(local)
         .map(Iterator::collect::<Vec<_>>);
-    length_valued_within(engine, binds, bound, depth - 1)
+    let valued = length_valued_within(engine, binds, bound, depth - 1, seen)
         && assigned.is_some_and(|values| {
             values
                 .into_iter()
-                .all(|v| length_valued_within(engine, binds, v, depth - 1))
-        })
+                .all(|v| length_valued_within(engine, binds, v, depth - 1, seen))
+        });
+    seen.insert((local, depth), valued);
+    valued
 }
 
 /// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
