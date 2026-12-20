@@ -422,19 +422,9 @@ impl TypeSystem {
     /// a newtype: a write to what `subject` holds is then refused.
     pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        let mut link = id;
-        while link != subject {
-            match tt.represented_ref_kind(link) {
-                Some(RefKind::ImmutableReference) => return true,
-                Some(RefKind::Mut) => {
-                    link = tt
-                        .represented_referent(link)
-                        .expect("a type represented as a reference has a referent");
-                }
-                None => return false,
-            }
-        }
-        false
+        std::iter::successors(Some(id), |&link| tt.represented_referent(link))
+            .take_while(|&link| link != subject)
+            .any(|link| tt.represented_ref_kind(link) == Some(RefKind::ImmutableReference))
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a

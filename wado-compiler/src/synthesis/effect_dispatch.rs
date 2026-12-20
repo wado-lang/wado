@@ -1612,51 +1612,27 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             if let Some((existing_local, existing_name)) = bundle_locals.get(&group_id) {
                 (*existing_local, existing_name.clone())
             } else {
-                let local = ctx.alloc_local(handler_type);
-                let name = minted_name("h_bundle", group_id);
-                let handler = handler_reference(
+                let bound = bind_handler(
                     binding.handler.clone(),
                     handler_type,
-                    minted_name("hv_bundle", group_id),
+                    [
+                        minted_name("h_bundle", group_id),
+                        minted_name("hv_bundle", group_id),
+                    ],
                     ctx,
                     &mut prelude,
                 );
-                prelude.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: name.clone(),
-                        local_index: local,
-                        is_mut: false,
-                        type_id: handler_type,
-                        value: Some(handler),
-                        storage: LetStorage::Aliased,
-                    },
-                    span,
-                ));
-                bundle_locals.insert(group_id, (local, name.clone()));
-                (local, name)
+                bundle_locals.insert(group_id, bound.clone());
+                bound
             }
         } else {
-            let local = ctx.alloc_local(handler_type);
-            let name = minted_name("h", &label);
-            let handler = handler_reference(
+            bind_handler(
                 binding.handler.clone(),
                 handler_type,
-                minted_name("hv", &label),
+                [minted_name("h", &label), minted_name("hv", &label)],
                 ctx,
                 &mut prelude,
-            );
-            prelude.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: name.clone(),
-                    local_index: local,
-                    is_mut: false,
-                    type_id: handler_type,
-                    value: Some(handler),
-                    storage: LetStorage::Aliased,
-                },
-                span,
-            ));
-            (local, name)
+            )
         };
 
         // 2. let $save_<E> = global.get $effect_<E>;
@@ -2285,7 +2261,7 @@ fn forwarded_args(op: &TirEffectOp, span: Span) -> Vec<CallArg> {
 
 /// The type the dispatch closures hold a handler of `handler_type` as: a
 /// reference as it is, and a value as the `&mut` to the copy
-/// [`handler_reference`] makes.
+/// [`bind_handler`] makes.
 fn handler_reference_type(handler_type: TypeId, type_table: &RefCell<TypeTable>) -> TypeId {
     if type_table.borrow().ref_pointee(handler_type).is_some() {
         handler_type
@@ -2294,29 +2270,44 @@ fn handler_reference_type(handler_type: TypeId, type_table: &RefCell<TypeTable>)
     }
 }
 
-/// `handler` as the dispatch closures hold it, of `reference_type`
-/// ([`handler_reference_type`]): a reference as it is, and a value as `&mut`
-/// of a copy of it declared into `prelude`. A handler written by value is a
-/// copy, which its `&mut self` methods change for the rest of the block.
-fn handler_reference(
+/// Declare into `prelude` the local, named `name`, that the dispatch closures
+/// read `handler` from, of `reference_type` ([`handler_reference_type`]): a
+/// reference as it is, and a value as `&mut` of a copy of it named
+/// `copy_name`. A handler written by value is a copy, which its `&mut self`
+/// methods change for the rest of the block.
+fn bind_handler(
     handler: TirExpr,
     reference_type: TypeId,
-    copy_name: String,
+    [name, copy_name]: [String; 2],
     ctx: &mut LowerCtx,
     prelude: &mut Vec<TirStmt>,
-) -> TirExpr {
-    let value_type = handler.type_id;
-    if reference_type == value_type {
-        return handler;
-    }
+) -> (u32, String) {
     let span = handler.span;
-    let local = ctx.alloc_local(value_type);
-    prelude.push(let_mut_stmt(&copy_name, local, value_type, handler));
-    mut_ref_expr(
-        local_ref(local, &copy_name, value_type),
-        reference_type,
+    let value_type = handler.type_id;
+    let reference = if reference_type == value_type {
+        handler
+    } else {
+        let copy = ctx.alloc_local(value_type);
+        prelude.push(let_mut_stmt(&copy_name, copy, value_type, handler));
+        mut_ref_expr(
+            local_ref(copy, &copy_name, value_type),
+            reference_type,
+            span,
+        )
+    };
+    let local = ctx.alloc_local(reference_type);
+    prelude.push(TirStmt::new(
+        TirStmtKind::Let {
+            name: name.clone(),
+            local_index: local,
+            is_mut: false,
+            type_id: reference_type,
+            value: Some(reference),
+            storage: LetStorage::Aliased,
+        },
         span,
-    )
+    ));
+    (local, name)
 }
 
 /// Build the `op_<n>` closure `|<op_params>| $h_<E>.<E>::<op>(<op_params>)` for
