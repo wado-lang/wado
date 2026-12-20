@@ -389,11 +389,6 @@ pub(super) fn may_exit_enclosing_block(instr: &WirInstr) -> bool {
     instr.branches_within(0, u32::MAX)
 }
 
-/// Index of the first non-`Nop` statement at or after `from`.
-pub(super) fn next_non_nop(stmts: &[WirInstr], from: usize) -> Option<usize> {
-    (from..stmts.len()).find(|&k| !matches!(stmts[k], WirInstr::Nop))
-}
-
 /// Both operands are the same constant or the same local read, so evaluating
 /// one twice costs nothing and yields the same value.
 pub(super) fn is_same_free_read(a: &WirInstr, b: &WirInstr) -> bool {

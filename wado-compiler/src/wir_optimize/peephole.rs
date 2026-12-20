@@ -1707,16 +1707,23 @@ fn fuse_local_tee(
     only: Option<&IndexSet<WirLocalId>>,
 ) -> bool {
     let mut changed = false;
+    // The first statement after `i` that is not a `Nop`, kept as the sweep
+    // moves back rather than found again past every `Nop` a fusion left.
+    let mut next = None;
     // Last first: a set fused into the instruction after it leaves that
     // instruction next to the set before, `$a = x; $b = y; f($a, $b)` too.
     for i in (0..instrs.len()).rev() {
+        let consumer = next;
+        if !matches!(instrs[i], WirInstr::Nop) {
+            next = Some(i);
+        }
         let &WirInstr::LocalSet { local, .. } = &instrs[i] else {
             continue;
         };
         if only.is_some_and(|only| !only.contains(&local)) {
             continue;
         }
-        let Some(consumer) = util::next_non_nop(instrs, i + 1) else {
+        let Some(consumer) = consumer else {
             continue;
         };
         let WirInstr::LocalSet { value, .. } = &instrs[i] else {
@@ -1735,6 +1742,7 @@ fn fuse_local_tee(
             fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach, &passes);
         debug_assert!(fused, "leftmost check and fuse must agree");
         instrs[i] = WirInstr::Nop;
+        next = Some(consumer);
         changed = true;
     }
     changed
