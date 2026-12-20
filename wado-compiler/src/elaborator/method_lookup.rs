@@ -2378,6 +2378,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         refused
     }
 
+    /// Whether a write to a value of type `ty`, at `place` where it is one,
+    /// passes a `&`: in `ty` itself, or on the way to the place.
+    pub(super) fn writes_through_shared_ref(&self, ty: TypeId, place: Option<&ast::Expr>) -> bool {
+        self.tysys.reference_mutability(ty) == Some(false)
+            || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
+    }
+
     /// Reject a `&mut self` method call whose receiver place is rooted at an
     /// immutable reference: the callee's writes would land in a temporary
     /// copy, never in the storage the caller reads. Mirrors the
@@ -2395,9 +2402,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
         }
-        let immutable = self.tysys.reference_mutability(receiver) == Some(false)
-            || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));
-        if immutable {
+        if self.writes_through_shared_ref(receiver, receiver_ast) {
             let _ = self.emit(TypeError::CannotMutate {
                 message: format!(
                     "cannot call `&mut self` method `{method_name}` through immutable reference"

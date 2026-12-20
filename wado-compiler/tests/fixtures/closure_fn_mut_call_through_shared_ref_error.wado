@@ -1,0 +1,29 @@
+// Calling a `fn mut` writes what it captured, so a `&` on the way to it
+// refuses the call, a `mut` binding of the reference included, as it does
+// behind a newtype over one.
+
+type Counter = fn mut() -> i32;
+type CounterRef = &Counter;
+
+fn invoke(mut f: &Counter) -> i32 {
+    return f();
+}
+
+fn invoke_newtype(mut f: CounterRef) -> i32 {
+    return f();
+}
+
+export fn run() {
+    let mut n = 0;
+    let mut c: Counter = || {
+        n += 1;
+        return n;
+    };
+    invoke(&c);
+    invoke_newtype(&c as CounterRef);
+}
+
+__DATA__
+{
+    "compile_error": ":9:12: analysis error: cannot call a `fn mut` through immutable reference"
+}

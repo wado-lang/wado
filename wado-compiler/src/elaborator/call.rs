@@ -825,9 +825,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// declared `mut` *or* its type is `&mut T` — in the latter case
     /// the place is mutable through the reference even though the
     /// binding itself cannot be reassigned (matches Rust's rule for
-    /// `&mut self`).
-    fn check_fn_mut_root_mutability(&self, callee: &Expr, ctx: &FunctionContext, fn_is_mut: bool) {
+    /// `&mut self`). A callee of type `callee_type` reached through a `&` is
+    /// refused whatever its root, as a `&mut self` call through one is.
+    fn check_fn_mut_root_mutability(
+        &self,
+        callee: &Expr,
+        callee_type: TypeId,
+        ctx: &FunctionContext,
+        fn_is_mut: bool,
+    ) {
         if !fn_is_mut {
+            return;
+        }
+        if self.writes_through_shared_ref(callee_type, Some(callee)) {
+            let _ = self.emit(TypeError::CannotMutate {
+                message: "cannot call a `fn mut` through immutable reference".to_string(),
+                span: callee.span(),
+            });
             return;
         }
         let Some(root) = source_place::binding(callee) else {
@@ -1691,7 +1705,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 },
             );
             // A `fn mut` needs a `mut` root binding, Rust's FnMut rule.
-            self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
+            self.check_fn_mut_root_mutability(&call.callee, value_ty, ctx, sig.is_mut);
             return self.build_indirect_call(
                 call,
                 ctx,
@@ -1731,7 +1745,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `(h.f)()`, `arr[i]()`, `(arr[i].f)()`, … require the root
             // binding to be `mut` for a `fn mut`. A temporary root (call
             // result, literal, …) has no binding and is OK.
-            self.check_fn_mut_root_mutability(&call.callee, ctx, sig.is_mut);
+            self.check_fn_mut_root_mutability(&call.callee, callee_type, ctx, sig.is_mut);
             return self.build_indirect_call(
                 call,
                 ctx,
