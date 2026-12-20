@@ -2028,6 +2028,8 @@ impl<'a> Builder<'a> {
             let else_v = arm_value_at(else_state, i, idx);
             let merged = if then_v == else_v {
                 then_v
+            } else if self.only_held_by(idx, [then_v, else_v]) {
+                self.pool.fresh_opaque_local(idx)
             } else if let Some(cond) = cond_v {
                 self.pool.select(cond, then_v, else_v)
             } else {
@@ -2069,15 +2071,26 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            let merged = if diverged {
-                self.pool.fresh_opaque()
-            } else {
+            let merged = if !diverged {
                 consensus.unwrap_or(saved_v)
+            } else if self.only_held_by(idx, arm_states.iter().map(|arm| arm_value_at(arm, i, idx))) {
+                self.pool.fresh_opaque_local(idx)
+            } else {
+                self.pool.fresh_opaque()
             };
             if merged != saved_v {
                 self.current_value[i] = merged;
             }
         }
+    }
+
+    /// Whether every arm leaves `idx` holding a value known only as what `idx`
+    /// holds: what each arm knows of it is no more than the join knows, so the
+    /// join keeps that much.
+    fn only_held_by(&self, idx: u32, arm_values: impl IntoIterator<Item = ValueId>) -> bool {
+        arm_values.into_iter().all(|v| {
+            matches!(self.pool.kind(v), ValueKind::Opaque(o) if self.pool.opaque_local(*o) == Some(idx))
+        })
     }
 
     /// Join `ref_targets` across branch arms walked from a common pre-state:

@@ -578,27 +578,18 @@ impl Scan<'_, '_> {
     }
 }
 
-/// Whether `e` is read only to reach into it: the receiver of a chain of field
-/// reads that ends in a read of a value, or in the field an assignment writes,
-/// which the binding's object holds as the slot's does.
-fn reaches_field_read(engine: &Engine, mut e: ExprId) -> bool {
-    let mut through = false;
-    while let Some(NodeRef::Expr(parent)) = engine.parent_of(NodeRef::Expr(e))
-        && let ExprKind::FieldAccess {
-            expr: Operand::Expr(receiver),
-            ..
-        } = engine.body.exprs[parent].kind
-        && receiver == e
-    {
-        e = parent;
-        through = true;
-    }
-    let assigned = matches!(
+/// Whether `e` is read only to reach into it: the receiver of a field read.
+/// The binding that holds it skips the copy, so it names the slot's object,
+/// and the chain reaches the same field whatever it ends in: a value, a
+/// reference taken to a place, or the target of an assignment.
+fn reaches_field_read(engine: &Engine, e: ExprId) -> bool {
+    matches!(
         engine.parent_of(NodeRef::Expr(e)),
-        Some(NodeRef::Expr(parent))
-            if matches!(engine.body.exprs[parent].kind, ExprKind::Assign { target, .. } if target == e)
-    );
-    through && (assigned || !is_place_read(engine, e))
+        Some(NodeRef::Expr(parent)) if matches!(
+            engine.body.exprs[parent].kind,
+            ExprKind::FieldAccess { expr: Operand::Expr(receiver), .. } if receiver == e
+        )
+    )
 }
 
 /// Bind each holder a read takes from, and point the reads at it.
