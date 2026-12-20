@@ -199,13 +199,7 @@ fn named_files(path: &String, text: &String) -> List<String> {
 fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     let mut pending: List<String> = [];
     for let [path, _text] of files.entries() {
-<<<<<<< HEAD
-        if fs::parent(path) matches { Some(dir) && dir.eq_str(&FIXTURE_DIR) } {
-||||||| 1df3b9a9f
-        if fs::parent(path) matches { Some(dir) && dir == FIXTURE_DIR } {
-=======
-        if fs::Path::parse(path).unwrap().parent() matches { Some(dir) && dir == FIXTURE_DIR } {
->>>>>>> origin/main
+        if fs::Path::parse(path).unwrap().parent() matches { Some(dir) && dir.as_str_slice() == FIXTURE_DIR.as_str_slice() } {
             pending.push(*path);
         }
     }
