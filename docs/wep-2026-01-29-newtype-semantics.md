@@ -207,9 +207,11 @@ for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
 | `&T`          | `&U`                    | Yes, via `as` |
 | `Fn(T)`       | `Fn(U)`                 | No            |
 
-A cast is a value, as in Rust, so `&mut (c as i32)` lends a temporary. The
-storage of a newtype is reached by casting a reference to it:
-`&mut c as &mut i32` lends `c` itself.
+A newtype shares its base's representation and carries no invariant of its
+own, so a cast between them names the place its operand names:
+`&mut (c as i32)` and `&mut c as &mut i32` both lend `c` itself. Which order
+the borrow and the cast are written in does not change what is written. A cast
+that converts makes a value, as in Rust.
 
 ### Chained Newtypes
 

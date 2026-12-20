@@ -56,7 +56,7 @@ test {
 ## Moves
 
 The positions that take a value are a binding, a by-value parameter, a
-`return`, an element of an aggregate, a by-value `self`, an `as` cast, a
+`return`, an element of an aggregate, a by-value `self`, a converting `as` cast, a
 by-value pattern, and the handler of a `with`. Using a place after a move out
 of it is a compile error (`TYPE_MISMATCH`).
 
@@ -421,7 +421,12 @@ A borrow of an affine temporary refers into it as into a local whose scope is
 the temporary's statement, its iteration where a loop's head holds it, or the
 `let`'s scope where a `let` keeps the borrow, and the same rules hold. A
 temporary is any value no place holds: a call's result, a literal, what `?`
-unwraps, a cast. A cast makes a value of its own, so it takes its operand.
+unwraps, a converting cast. A converting cast makes a value of its own, so it
+takes its operand. A cast along a newtype chain names its operand's place, so
+it is a temporary where its operand is one.
+
+> Not yet implemented: a cast along a newtype chain makes a value of its own
+> too, and takes its operand.
 
 <!-- {"fixture":"affine_temporary_reference_read_after_statement.wado"} -->
 
