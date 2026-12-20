@@ -460,14 +460,16 @@ impl<'a> DecidedReads<'a> {
             .find_map(|local| self.through_local(local, seen))
     }
 
+    /// A local given one value reads it wherever it is read. One given several
+    /// may be read before a later one, which then decides nothing there.
     fn through_local(&self, local: u32, seen: &mut IndexSet<u32>) -> Option<&'a ParamOrigin> {
         if !seen.insert(local) {
             return None;
         }
-        self.values
-            .get(&local)?
-            .iter()
-            .find_map(|value| self.under_unseen(*value, seen))
+        let [value] = self.values.get(&local)?.as_slice() else {
+            return None;
+        };
+        self.under_unseen(*value, seen)
     }
 }
 
