@@ -24,14 +24,14 @@ use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 
 use crate::args::{self, CliExit};
 use crate::compile::{self, CompileFlags};
-use crate::coverage_host::{
+use crate::coverage_report::{
     CoverageFormats, CoverageOptions, CoverageRun, Measurement, Registration,
     parse_coverage_include, profile_file,
 };
 use crate::discover;
 use crate::eval_host::{EvalHost, EvalSession, TestClock};
 use crate::fingerprint::Input;
-use crate::fuel_host::{self, FuelRegion};
+use crate::fuel_report;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
     RuntimeKnobs, cores,
@@ -50,6 +50,7 @@ use wado_host::guest::Guest;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
+use wado_host::test_host::{FuelRegion, Tested};
 use wado_host::ticker::Ticker;
 use wado_host::worker_host::{WorkerState, WorkersCtx};
 
@@ -2069,9 +2070,9 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
     };
 
     let fuel = runtime::fuel_spent(&store);
-    let fuel_regions = std::mem::take(store.data_mut().fuel_regions());
+    let fuel_regions = std::mem::take(store.data_mut().test_state().fuel_regions());
     store.data_mut().report();
-    let coverage = store.data().tree_coverage();
+    let coverage = store.data_mut().test_state().tree_coverage();
     // The test's workers end with its store, and what they ran and held is
     // whole and released once they have.
     drop(store);
@@ -2888,7 +2889,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
                     let root = std::env::current_dir().map_err(|e| {
                         CliExit::error(format!("cannot read the current directory: {e}"))
                     })?;
-                    fuel_host::write_report(&root, &results)
+                    fuel_report::write_report(&root, &results)
                 })
             })
     } else {

@@ -26,7 +26,6 @@ use wasmtime_wasi_tls::{
 };
 
 use wado_compiler::ast::TodoMark;
-pub use wado_compiler::coverage::TestReport;
 use wado_compiler::world_registry::WorldSurface;
 use wado_compiler::{
     CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
@@ -36,6 +35,7 @@ use wado_host::engine::{default_config, guest_store};
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
+pub use wado_host::test_host::TestReport;
 use wado_host::timezone;
 pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};

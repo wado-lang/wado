@@ -1,6 +1,6 @@
-//! `wado test --coverage` and `--pgo`: the `core:coverage` host each test store
-//! reports its runs through, and the run-wide reports those runs and the
-//! components' plans make. See WEP 2026-09-28 (Test Coverage) and WEP
+//! `wado test --coverage` and `--pgo`: the run-wide reports that the runs each
+//! test store reports through `core:coverage` and the components' plans make.
+//! See WEP 2026-09-28 (Test Coverage) and WEP
 //! 2026-10-25 (Profile-Guided Optimization).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,14 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use wado_compiler::coverage::{
-    self, Coverage, CoverageScope, DecodedPlans, FileCoverage, PlanMismatch, Registered, TestReport,
+    self, Coverage, CoverageScope, DecodedPlans, FileCoverage, PlanMismatch, Registered,
 };
 use wado_compiler::pgo;
 #[cfg(not(feature = "dist"))]
 use wado_compiler::stdlib::DEV_STDLIB_ROOT;
 use wado_compiler::stdlib::core_module_file;
 use wado_lsp::host::discovery::{Disk, absolute};
-use wasmtime::component::{HasSelf, Linker};
 
 use crate::args::CliExit;
 use crate::compile::build_dir;
@@ -24,37 +23,6 @@ use crate::manifest::package_root;
 use crate::test::PackageTotals;
 use crate::test_report::TestReporter;
 use wado_host::sync::lock;
-
-wasmtime::component::bindgen!({
-    inline: "package wado:coverage-runner; world runner { import core:coverage/coverage-host@0.1.0; }",
-    path: "../wado-compiler/lib/core/coverage",
-    world: "wado:coverage-runner/runner",
-});
-
-use self::core::coverage::coverage_host;
-
-impl coverage_host::Host for TestReport {
-    fn hit(&mut self, id: u32) {
-        TestReport::hit(self, id);
-    }
-
-    fn count(&mut self, id: u32, runs: i64) {
-        TestReport::count(self, id, runs);
-    }
-}
-
-/// Link `core:coverage` into a test linker, reaching each store's report
-/// through `report`.
-///
-/// # Errors
-///
-/// Returns an error if the linker already defines the interface.
-pub fn add_to_linker<T: Send + 'static>(
-    linker: &mut Linker<T>,
-    report: fn(&mut T) -> &mut TestReport,
-) -> wasmtime::Result<()> {
-    coverage_host::add_to_linker::<T, HasSelf<TestReport>>(linker, report)
-}
 
 /// The reports `--coverage` writes to `build/coverage/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
