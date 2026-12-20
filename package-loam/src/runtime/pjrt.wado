@@ -11,6 +11,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    Fold,
     GatherDims,
     Graph,
     ScatterDims,
@@ -703,11 +704,10 @@ impl Graph for PjrtBackend {
     fn reduce<E: Element, In, Out>(
         &mut self,
         x: &Located<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         dims: List<i32>,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.reduce(&self.on_cpu(x), op, init, dims));
+        return hosted(self.cpu.reduce(&self.on_cpu(x), fold, dims));
     }
 
     fn dot_general<E: Float, A, B, Out>(
@@ -750,11 +750,10 @@ impl Graph for PjrtBackend {
     fn reduce_window<E: Float, In, Out>(
         &mut self,
         x: &Located<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         window: &WindowReduce,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.reduce_window(&self.on_cpu(x), op, init, window));
+        return hosted(self.cpu.reduce_window(&self.on_cpu(x), fold, window));
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &Located<E, Axes>, dims: List<i32>) -> Located<E, Axes> with PjrtHost {

@@ -1,4 +1,4 @@
-use { Binary, DotDims, Graph, Quantized, QuantizedWeight, Unary } from "../../src/runtime/hlo.wado";
+use { Binary, DotDims, Fold, Graph, Quantized, QuantizedWeight, Unary } from "../../src/runtime/hlo.wado";
 use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusion.wado";
 use { Any, Recorded, Recorder, Untyped, Value, constants, typed } from "../../src/runtime/recorded.wado";
 use {
@@ -47,7 +47,7 @@ fn last_axis_by_rows() -> DotDims {
 /// generator records one from ONNX's `SimplifiedLayerNormalization`.
 fn rms_norm(r: &mut Recorder, x: &Value<f32, Untyped>, w: &Value<f32, Untyped>) -> Value<f32, Untyped> {
     let squared = r.binary(Binary::Multiply, x, x);
-    let sum = r.reduce::<f32, Untyped, Untyped>(&squared, Binary::Add, 0.0, [2]);
+    let sum = r.reduce::<f32, Untyped, Untyped>(&squared, Fold::Sum, [2]);
     let two = r.upload(&Tensor::<f32, []> {
         data: [2.0],
         extents: [],
@@ -71,7 +71,7 @@ fn rms_norm(r: &mut Recorder, x: &Value<f32, Untyped>, w: &Value<f32, Untyped>) 
 fn centered(rows: i32, width: i32) -> Recorded {
     let mut r = Recorder::new();
     let x = r.parameter::<f32, Untyped>([rows, width]);
-    let sum = r.reduce::<f32, Untyped, Untyped>(&x, Binary::Add, 0.0, [1]);
+    let sum = r.reduce::<f32, Untyped, Untyped>(&x, Fold::Sum, [1]);
     let spread = r.broadcast_in_dim::<f32, Untyped, Untyped>(&sum, [rows, width], [0]);
     let y = r.binary(Binary::Subtract, &x, &spread);
     return r.finished([y.id]);
@@ -126,7 +126,7 @@ test "a value read outside the kernel is written by a kernel of its own" {
 test "a fold whose result the kernel reads per row writes one value a row" {
     let mut r = Recorder::new();
     let x = r.parameter::<f32, Untyped>([3, 5]);
-    let largest = r.reduce::<f32, Untyped, Untyped>(&x, Binary::Maximum, f32::NEG_INFINITY, [1]);
+    let largest = r.reduce::<f32, Untyped, Untyped>(&x, Fold::Max, [1]);
     let recorded = r.finished([largest.id]);
     let plan = plan_of(&recorded);
     assert spelled(&plan) == [`kernel ${largest.id}`] as List<String>;
@@ -136,24 +136,20 @@ test "a fold whose result the kernel reads per row writes one value a row" {
     assert k.reduced && k.extents == [3, 5] as List<i32>;
 }
 
-test "a fold by minimum or by product from its identity is a kernel, and from another start a node" {
-    for let [op, identity, other] of [
-        [Binary::Minimum, f32::INFINITY, 0.0],
-        [Binary::Multiply, 1.0, 2.0],
-    ] as List<[Binary, f32, f32]> {
+test "a fold of each kind along the row is a kernel" {
+    for let fold of [Fold::Sum, Fold::Max, Fold::Min, Fold::Prod] as List<Fold> {
         let mut r = Recorder::new();
         let x = r.parameter::<f32, Untyped>([3, 5]);
-        let folded = r.reduce::<f32, Untyped, Untyped>(&x, op, identity, [1]);
-        let started = r.reduce::<f32, Untyped, Untyped>(&x, op, other, [1]);
-        let recorded = r.finished([folded.id, started.id]);
-        assert spelled(&plan_of(&recorded)) == [`kernel ${folded.id}`, `node ${started.id}`] as List<String>;
+        let folded = r.reduce::<f32, Untyped, Untyped>(&x, fold, [1]);
+        let recorded = r.finished([folded.id]);
+        assert spelled(&plan_of(&recorded)) == [`kernel ${folded.id}`] as List<String>, fold;
     }
 }
 
 test "a broadcast along a row's axis is a view the kernel reads, not a step of it" {
     let mut r = Recorder::new();
     let x = r.parameter::<f32, Untyped>([3, 2]);
-    let column = r.reduce::<f32, Untyped, Untyped>(&x, Binary::Add, 0.0, [0]);
+    let column = r.reduce::<f32, Untyped, Untyped>(&x, Fold::Sum, [0]);
     let spread = r.broadcast_in_dim::<f32, Untyped, Untyped>(&column, [3, 2], [1]);
     let y = r.binary(Binary::Subtract, &x, &spread);
     let recorded = r.finished([y.id]);
@@ -165,7 +161,7 @@ test "a fold joins no kernel whose operands it would read neither per element no
     let mut r = Recorder::new();
     let z = r.parameter::<f32, Untyped>([3, 4, 5]);
     let y = r.parameter::<f32, Untyped>([3]);
-    let sum = r.reduce::<f32, Untyped, Untyped>(&z, Binary::Add, 0.0, [2]);
+    let sum = r.reduce::<f32, Untyped, Untyped>(&z, Fold::Sum, [2]);
     let spread = r.broadcast_in_dim::<f32, Untyped, Untyped>(&y, [3, 4], [0]);
     let biased = r.binary(Binary::Add, &sum, &spread);
     let recorded = r.finished([biased.id]);

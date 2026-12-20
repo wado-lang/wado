@@ -489,7 +489,7 @@ impl<'a> CaptureScanner<'a> {
             }
             // Bound whole, marker and all: a binding of the call alone would
             // leave the marker nothing to retarget.
-            Expr::Unary(u) if u.op == UnaryOp::Unchecked && self.scan_call_operands(&u.expr) => {
+            Expr::Unary(u) if u.op == UnaryOp::Vouched && self.scan_call_operands(&u.expr) => {
                 self.add(unparse_expr_source(expr), ast_id, false, pos);
             }
             Expr::Unary(u) => {

@@ -22,7 +22,7 @@ pub fn weights(experts: i32, rows: i32, cols: i32) -> Weights {
     let all = experts as i64 * rows as i64;
     let mut packed = LinearArray64::<u8>::filled(all * blocks as i64 * 16, 0);
     for let i of 0..<packed.len() {
-        unchecked packed.set(i, (i * 37 % 256) as u8);
+        vouched packed.set(i, (i * 37 % 256) as u8);
     }
     let mut scales = LinearArray64::<u8>::filled(2 * all * blocks as i64, 0);
     for let i of 0..<all * blocks as i64 {
