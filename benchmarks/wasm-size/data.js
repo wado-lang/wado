@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797767365389,
+  "lastUpdate": 1797768282676,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97429,6 +97429,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/19e2b72506b7bd74a12a3a7ff673ac0b8dfcd564"
         },
         "date": 1797767365119,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f82972e3a0d69f78b3766eb6e0229868adfada1d",
+          "message": "Merge pull request #3163 from wado-lang/claude/loam-maintainability\n\nrefactor(loam): state each operator fact once, and name a reduce by its fold",
+          "timestamp": "2026-12-20T20:39:19+09:00",
+          "tree_id": "720d52040e2a83e9d290b9f38dfb0ec6eff96446",
+          "url": "https://github.com/wado-lang/wado/commit/f82972e3a0d69f78b3766eb6e0229868adfada1d"
+        },
+        "date": 1797768281789,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
