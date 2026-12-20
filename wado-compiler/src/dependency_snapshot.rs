@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::affine_move_check::check_affine_moves_semantic;
+use crate::write_check::check_writes;
 use crate::ast::{AstIdSpace, Item, declares_extern_handle};
 use crate::compiler_host::{
     CompilerHost, DependencyIndex, Diagnostic, ErasedHost, GeneratorRequest, GeneratorResponse,
@@ -179,10 +180,12 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
         None,
         &IndexSet::default(),
     );
-    // A compile seeded from the snapshot skips its modules in the move check.
+    // A compile seeded from the snapshot skips its modules in the move and
+    // write checks.
     let clean = semantics.is_complete()
         && !build_host.failed.load(Ordering::Relaxed)
-        && check_affine_moves_semantic(&semantics).is_empty();
+        && check_affine_moves_semantic(&semantics).is_empty()
+        && check_writes(&semantics).is_empty();
     clean.then_some(semantics)
 }
 

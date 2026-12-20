@@ -16,6 +16,8 @@ use crate::unparse::unparse_type_into;
 
 mod body;
 
+pub(crate) use body::judged_bodies;
+
 #[derive(Debug, Clone)]
 pub struct AffineMoveError {
     kind: MoveError,

@@ -81,6 +81,7 @@ pub mod remarks;
 pub mod remote;
 pub mod resolve;
 mod scoped_places;
+mod write_check;
 pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
@@ -162,6 +163,7 @@ pub use semantics::{
 };
 
 pub use affine_move_check::{AffineMoveError, check_affine_moves_semantic};
+pub use write_check::{WriteError, check_writes};
 pub use attribute::WadoHost;
 use binding_free_let_else::binding_free_let_else_diagnostics;
 pub use compiler_host::InMemoryCompilerHost;
@@ -1792,12 +1794,19 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let write_errors = write_check::check_writes(sem);
     let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
         scoped_places::scoped_place_diagnostics(sem, lints)
             .into_iter()
             .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    let had_error = !diags.is_empty()
+        || !move_errors.is_empty()
+        || !write_errors.is_empty()
+        || !scoped_errors.is_empty();
+    for error in write_errors {
+        let _ = logger.error(error);
+    }
     for error in scoped_errors {
         let _ = logger.error(error);
     }
