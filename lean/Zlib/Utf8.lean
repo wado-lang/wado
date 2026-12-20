@@ -77,6 +77,52 @@ theorem charLen_within (d : ByteArray) (e i k : Nat) (h : charLen (fun j => byte
 
 theorem Valid.of_eq {d : ByteArray} {e i i' : Nat} (h : Valid d e i) (h' : i = i') : Valid d e i' := h' ▸ h
 
+set_option linter.unusedVariables false in
+/-- `Valid`, computed: whether the bytes of `d` from `i` to `e` are UTF8-chars. -/
+def validFrom (d : ByteArray) (e i : Nat) : Bool :=
+  if e ≤ i then i == e
+  else match hc : charLen (fun j => byte d e (i + j)) with
+    | some k => validFrom d e (i + k)
+    | none => false
+termination_by e - i
+decreasing_by have := charLen_within d e i k hc; omega
+
+theorem validFrom_iff (d : ByteArray) (e : Nat) : ∀ n i, e - i = n → (validFrom d e i = true ↔ Valid d e i) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro i hn
+    rw [validFrom]
+    by_cases hi : e ≤ i
+    · simp only [hi, ↓reduceIte, beq_iff_eq]
+      constructor
+      · intro h; subst h; exact .done
+      · intro h
+        cases h with
+        | done => rfl
+        | char hc _ => have := charLen_within d e i _ hc; omega
+    · simp only [hi, ↓reduceIte]
+      split
+      next k hc =>
+        have hw := charLen_within d e i k hc
+        rw [ih (e - (i + k)) (by omega) (i + k) rfl]
+        constructor
+        · exact fun h => .char hc h
+        · intro h
+          cases h with
+          | done => omega
+          | char hc' hv => rw [hc] at hc'; cases hc'; exact hv
+      next hc =>
+        simp only [Bool.false_eq_true, false_iff]
+        intro h
+        cases h with
+        | done => omega
+        | char hc' _ => rw [hc] at hc'; cases hc'
+
+/-- All of `d` is UTF-8, computed. -/
+theorem validFrom_all (d : ByteArray) : validFrom d d.size 0 = true ↔ ValidAll d :=
+  validFrom_iff d d.size _ 0 rfl
+
 /-- Validity moves with the bytes: `d2` from `s` reads as `d1` does. -/
 theorem Valid.shift {d1 d2 : ByteArray} {e1 e2 s : Nat} (he : e2 = e1 + s)
     (hb : ∀ x, byte d1 e1 x = byte d2 e2 (x + s)) {i : Nat} (h : Valid d1 e1 i) : Valid d2 e2 (i + s) := by
