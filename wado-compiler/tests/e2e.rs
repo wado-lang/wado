@@ -177,8 +177,8 @@ struct TestSpec {
 
     /// How many errors an occurrence of `compile_error` must begin at, each
     /// read as the report prints it when it comes first, header and position
-    /// included. One fault is one diagnostic, and a signature walked twice
-    /// used to say it twice.
+    /// included. One fault is one diagnostic, so a signature walked twice must
+    /// still say it once.
     #[serde(default)]
     compile_error_count: Option<usize>,
 

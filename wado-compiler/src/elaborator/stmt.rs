@@ -190,8 +190,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
             let expanding = self.tysys.expanding_decls(|def| defs.contains(&def));
-            let refused =
-                refused_expanding(items.iter().copied(), &expanding, |id| self.tysys.def_at(id));
+            let refused = refused_expanding(items.iter().copied(), &expanding, |id| {
+                self.tysys.def_at(id)
+            });
             for (def, error) in refused {
                 Rc::make_mut(&mut self.tysys.data).refuse_members(def);
                 self.sem.decls.local.refuse_members(def);

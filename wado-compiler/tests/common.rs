@@ -71,7 +71,10 @@ pub fn bail_to_compile_error(diagnostics: &[Diagnostic], filename: Option<&str>)
     use wado_compiler::Code;
 
     // Filter to only error/fatal diagnostics (skip span tracking and debug messages)
-    let errors: Vec<_> = diagnostics.iter().filter(|d| is_error(d.severity)).collect();
+    let errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| is_error(d.severity))
+        .collect();
 
     if let Some(d) = errors.first() {
         // Prefer the diagnostic's span file (the actual error location) over
@@ -1186,9 +1189,8 @@ fn compile_on(
                 .filter(|d| is_error(d.severity))
                 .cloned()
                 .collect();
-            let render = |errors: &[Diagnostic]| {
-                bail_to_compile_error(errors, Some(&filename)).to_string()
-            };
+            let render =
+                |errors: &[Diagnostic]| bail_to_compile_error(errors, Some(&filename)).to_string();
             (0..errors.len())
                 .map(|i| ErrorReport {
                     text: render(&errors[i..]),
