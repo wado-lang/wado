@@ -83,9 +83,9 @@ type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(37)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(38)
 
-type "functype//core:prelude/async.wado/wait_copy" = fn(i32, i32) -> i32;  // TypeId(39)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(39)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(40)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(40)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -177,18 +177,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/wait_copy"("wasi/waitable-set-new"(), handle);
-}
-
-fn "core:prelude/async.wado/wait_copy"(set, handle) with RawWaitableSet {
-    let record: i32;
-    "wasi/waitable-join"(handle, set);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(set, record));
-    set = builtin::load_i32(record + 4);
-    drop("mem/realloc"(record, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    return set;
+    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
@@ -383,6 +372,17 @@ fn "core:rt/coverage_probe$specialized6$dae[id]"() {
     }
     cold_path;
     "core:rt/coverage_probe$cold0"(8, len);
+}
+
+fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+    let record: i32;
+    "wasi/waitable-join"(id, self);
+    record = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(self, record));
+    self = builtin::load_i32(record + 4);
+    drop("mem/realloc"(record, 8, 4, 0));
+    "wasi/waitable-join"(id, 0);
+    return self;
 }
 
 export fn "coverage_generic.wado/$cm_export__$test_0_generic_and_default" as "$test_0_generic_and_default"

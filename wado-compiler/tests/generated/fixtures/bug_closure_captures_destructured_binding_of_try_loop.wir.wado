@@ -473,9 +473,9 @@ type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(156)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(157)
 
-type "functype//core:prelude/async.wado/wait_copy" = fn(i32, i32) -> i32;  // TypeId(158)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(158)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(159)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(159)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -936,18 +936,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/wait_copy"("wasi/waitable-set-new"(), handle);
-}
-
-fn "core:prelude/async.wado/wait_copy"(set, handle) with RawWaitableSet {
-    let record: i32;
-    "wasi/waitable-join"(handle, set);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(set, record));
-    set = builtin::load_i32(record + 4);
-    drop("mem/realloc"(record, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    return set;
+    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:prelude/fpfmt.wado/u64_bit_len"(x) {
@@ -2655,6 +2644,17 @@ fn "bug_closure_captures_destructured_binding_of_try_loop.wado/core:prelude/opti
         e_3 = ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err"(self).payload_0;
         return 1, 0, "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_closure_captures_destructured_binding_of_try_loop.wado/$tmpl$60f2adf5184ddec7,[core:prelude/string.wado/String,core:prelude/string.wado/String]>$specialized0$specialized0"(f.$capture_0, e_3);
     }
+}
+
+fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+    let record: i32;
+    "wasi/waitable-join"(id, self);
+    record = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(self, record));
+    self = builtin::load_i32(record + 4);
+    drop("mem/realloc"(record, 8, 4, 0));
+    "wasi/waitable-join"(id, 0);
+    return self;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {

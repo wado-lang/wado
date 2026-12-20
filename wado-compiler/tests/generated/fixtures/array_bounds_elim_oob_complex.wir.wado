@@ -76,9 +76,9 @@ type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(32)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(33)
 
-type "functype//core:prelude/async.wado/wait_copy" = fn(i32, i32) -> i32;  // TypeId(34)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(34)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(35)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(35)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -139,18 +139,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/wait_copy"("wasi/waitable-set-new"(), handle);
-}
-
-fn "core:prelude/async.wado/wait_copy"(set, handle) with RawWaitableSet {
-    let record: i32;
-    "wasi/waitable-join"(handle, set);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(set, record));
-    set = builtin::load_i32(record + 4);
-    drop("mem/realloc"(record, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    return set;
+    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -479,6 +468,17 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let $load_0: ref Array<i32>;
     builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
     self.repr = new_repr;
+}
+
+fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+    let record: i32;
+    "wasi/waitable-join"(id, self);
+    record = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(self, record));
+    self = builtin::load_i32(record + 4);
+    drop("mem/realloc"(record, 8, 4, 0));
+    "wasi/waitable-join"(id, 0);
+    return self;
 }
 
 export fn "array_bounds_elim_oob_complex.wado/$cm_export__run" as "run"

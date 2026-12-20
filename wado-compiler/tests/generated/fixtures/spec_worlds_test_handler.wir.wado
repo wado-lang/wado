@@ -393,9 +393,9 @@ type "functype//spec_worlds_test_handler.wado/$cm_binding__wasi:http/types@0.3.0
 
 type "functype//spec_worlds_test_handler.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32, ref null "core:prelude/option.wado//Option<wasi:http/types.wado/RequestOptions>") -> ref null "tuple//[wasi:http/types.wado/Request, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(99)
 
-type "functype//core:prelude/async.wado/wait_copy" = fn(i32, i32) -> i32;  // TypeId(100)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(100)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(101)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(101)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -1110,18 +1110,7 @@ fn "core:prelude/async.wado/copy_result"(packed) {
 }
 
 fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/wait_copy"("wasi/waitable-set-new"(), handle);
-}
-
-fn "core:prelude/async.wado/wait_copy"(set, handle) with RawWaitableSet {
-    let record: i32;
-    "wasi/waitable-join"(handle, set);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(set, record));
-    set = builtin::load_i32(record + 4);
-    drop("mem/realloc"(record, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    return set;
+    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
@@ -1323,6 +1312,17 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
             continue l155;
         };
     };
+}
+
+fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+    let record: i32;
+    "wasi/waitable-join"(id, self);
+    record = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(self, record));
+    self = builtin::load_i32(record + 4);
+    drop("mem/realloc"(record, 8, 4, 0));
+    "wasi/waitable-join"(id, 0);
+    return self;
 }
 
 export fn "spec_worlds_test_handler.wado/$cm_export__$test_0_only_the_root_is_served" as "$test_0_only_the_root_is_served"

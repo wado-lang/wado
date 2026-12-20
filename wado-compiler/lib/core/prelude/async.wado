@@ -660,39 +660,13 @@ fn settled_copy(handle: i32, packed: i32, set: &Option<RawWaitableSet>) -> i32 w
     let Some(set) = set else {
         unreachable();
     };
-    return wait_copy(set, handle);
+    return set.wait_copy(ResourceId { handle });
 }
 
 /// The packed result of the BLOCKED copy on `handle`, once the host reports it,
 /// for a binding that waits where it started the copy.
 internal fn cm_await_copy(handle: i32) -> i32 with RawWaitableSet {
-    return wait_copy(&RawWaitableSet::new(), handle);
-}
-
-/// The packed result of the BLOCKED copy on `handle`, waited for through `set`.
-/// A copy reports once, settled, so the payload is read off the event record
-/// without lifting the event.
-fn wait_copy(set: &RawWaitableSet, handle: i32) -> i32 with RawWaitableSet {
-    let id = ResourceId { handle };
-    set.join(id);
-    let record = builtin::realloc(0, 0, 4, 8);
-    let _ = builtin::waitable_set_wait(builtin::resource_handle(set), record);
-    let packed = builtin::i32_load(record + 4);
-    let _ = builtin::realloc(record, 8, 4, 0);
-    RawWaitableSet::leave(id);
-    return packed;
-}
-
-/// Waits through `set` until the call on `handle` resolves. The handle joins
-/// `set`, leaving any other, and leaves it again once resolved: a set still
-/// holding a handle cannot drop. A call that moved on without resolving
-/// reports too, so the wait goes on past it.
-fn wait_call(set: &RawWaitableSet, handle: i32) with RawWaitableSet {
-    let id = ResourceId { handle };
-    set.join(id);
-    while set.wait().event matches { Call(state) && !state.is_resolved() } {
-    }
-    RawWaitableSet::leave(id);
+    return RawWaitableSet::new().wait_copy(ResourceId { handle });
 }
 
 /// What a `WaitableSet` waits on: a value the host reports events for by its
@@ -834,6 +808,29 @@ impl RawWaitableSet {
     /// The event a joined handle has, or None where none has one yet.
     #[cm("waitable-set-poll")]
     internal fn poll(&self) -> Option<WaitEvent>;
+
+    /// The packed result the BLOCKED copy `id` names settles on, waited for
+    /// through this set. A copy reports once, settled, and only the payload is
+    /// wanted. Lifting the event checks its code, which no pass may drop, so
+    /// the payload is read off the event record instead.
+    internal fn wait_copy(&self, id: ResourceId) -> i32 {
+        self.join(id);
+        let record = builtin::realloc(0, 0, 4, 8);
+        let _ = builtin::waitable_set_wait(builtin::resource_handle(self), record);
+        let packed = builtin::i32_load(record + 4);
+        let _ = builtin::realloc(record, 8, 4, 0);
+        RawWaitableSet::leave(id);
+        return packed;
+    }
+
+    /// Waits through this set until the call `id` names resolves. A call that
+    /// moved on without resolving reports too, so the wait goes on past it.
+    internal fn wait_call(&self, id: ResourceId) {
+        self.join(id);
+        while self.wait().event matches { Call(state) && !state.is_resolved() } {
+        }
+        RawWaitableSet::leave(id);
+    }
 }
 
 /// A set of values the host reports events for, owning each while it waits.
@@ -1057,8 +1054,12 @@ impl<affine T> AsyncCall<T> {
     pub fn wait(self) -> T with RawWaitableSet {
         let mut call = self;
         if let Some(subtask) = call.subtask.take() {
-            if let Host(id) = subtask.wait_on() && let Some(set) = &call.set {
-                wait_call(set, id.handle);
+            if let Host(id) = subtask.wait_on() {
+                // `cm_call_set` made a set wherever it lifted a subtask.
+                let Some(set) = &call.set else {
+                    unreachable();
+                };
+                set.wait_call(id);
             }
             drop_resolved(subtask);
         }
