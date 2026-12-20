@@ -2736,16 +2736,12 @@ fn build_after_load<H: CompilerHost>(
 
     prelower_reach::audit(prelower_reached.as_ref(), &nir);
 
-    let entry = (remarks_logged || matches!(checked_marks, CheckedMarks::Only(_)))
-        .then(|| EntryCode::new(&nir, &space_modules));
-    let needless_unchecked = match &entry {
-        Some(entry) => remarks::needless_unchecked_calls(&nir, entry, &marked_calls),
-        None => IndexMap::default(),
-    };
     // A reverify has what it came for. The phases past here can still reject
     // the program, and only the compile that reports it may.
     if let CheckedMarks::Only(_) = checked_marks {
-        return Ok(Pipeline::Reverified(needless_unchecked.into_keys().collect()));
+        let entry = EntryCode::new(&nir, &space_modules);
+        let needless = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
+        return Ok(Pipeline::Reverified(needless.into_keys().collect()));
     }
 
     // Emit optimizer remarks for residual value-semantic copies that survived
@@ -2754,7 +2750,8 @@ fn build_after_load<H: CompilerHost>(
     // level so the NIR walk is skipped entirely when remarks would be filtered
     // out (the default CLI level is `warn`).
     if remarks_logged {
-        let entry = entry.expect("built where remarks are logged");
+        let entry = EntryCode::new(&nir, &space_modules);
+        let needless_unchecked = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
         let needless_unchecked = match reverify {
             Some(reverify) if !needless_unchecked.is_empty() => {
                 reverify.confirm(needless_unchecked, logger.host())
