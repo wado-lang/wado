@@ -1,0 +1,46 @@
+// A handler written by value is a copy that its `&mut self` methods change for
+// the rest of the block, whatever its type: one replaced on assignment, such as
+// an `i32` or a newtype over a reference, included.
+
+interface Tally {
+    fn next() -> i32;
+}
+
+impl Tally for i32 {
+    fn next(&mut self) -> i32 {
+        *self += 1;
+        resume *self
+    }
+}
+
+struct P {
+    x: i32,
+}
+
+type H = &mut P;
+
+impl Tally for H {
+    fn next(&mut self) -> i32 {
+        self.x += 10;
+        resume self.x
+    }
+}
+
+test "a scalar handler by value keeps its changes for the block" {
+    let n = 5;
+    with Tally => n do {
+        assert Tally::next() == 6;
+        assert Tally::next() == 7;
+    }
+    assert n == 5;
+}
+
+test "a newtype over a reference by value answers by its own impl" {
+    let mut p = P { x: 0 };
+    let h = &mut p as H;
+    with Tally => h do {
+        assert Tally::next() == 10;
+        assert Tally::next() == 20;
+    }
+    assert p.x == 20;
+}

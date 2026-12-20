@@ -17,8 +17,8 @@ use crate::resolve::Resolutions;
 use crate::synthesis::common::builtin_call;
 use crate::tir::{
     FloatBound, FloatBoundKind, InstancePattern, LetStorage, PatternLiteral, RangeBound,
-    ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirPattern,
-    TirStmt, TirStmtKind, TypeId, TypeParamId, reinterpret,
+    ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirLiteralPattern, TirPattern, TirStmt,
+    TirStmtKind, TypeId, TypeParamId, bool_block, bool_op, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -262,7 +262,7 @@ pub(super) fn settle_instance_pattern(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Result<SettledPattern, Vec<PatternLiteralError>> {
-    let is_unsigned = type_table.is_unsigned_int(type_table.peel_refs(scrutinee));
+    let is_unsigned = type_table.is_unsigned_int(type_table.matched_type(scrutinee));
     let format = float_format(scrutinee, type_table);
     match pattern {
         InstancePattern::Literal(value) => {
@@ -370,7 +370,7 @@ pub(super) fn reserve_float_pattern_locals(
     mut add_local: impl FnMut(String, TypeId) -> u32,
 ) -> FloatPatternLocals {
     // Lowering peels a reference scrutinee, as match ergonomics reads it.
-    let float_type = type_table.peel_refs(scrutinee);
+    let float_type = type_table.matched_type(scrutinee);
     let scrutinee = add_local(range_local_name(), float_type);
     let is_half = matches!(
         type_table.primitive_head(float_type),
@@ -468,25 +468,15 @@ fn float_range_narrow(
         compare("eq", value, bound(range.start))
     } else {
         let below_end = if range.inclusive { "le" } else { "lt" };
-        TirExpr::new(
-            TirExprKind::Binary {
-                op: TirBinaryOp::And,
-                left: Box::new(compare("ge", value.clone(), bound(range.start))),
-                right: Box::new(compare(below_end, value, bound(range.end))),
-            },
-            TypeTable::BOOL,
+        bool_op(
+            TirBinaryOp::And,
+            compare("ge", value.clone(), bound(range.start)),
+            compare(below_end, value, bound(range.end)),
             span,
         )
     };
     let test = match widen {
-        Some(widen) => {
-            let stmts = vec![widen, TirStmt::new(TirStmtKind::Expr(test), span)];
-            TirExpr::new(
-                TirExprKind::Block(TirBlock::new(stmts, span)),
-                TypeTable::BOOL,
-                span,
-            )
-        }
+        Some(widen) => bool_block(vec![widen], test, span),
         None => test,
     };
     TirPattern::Narrow {
@@ -743,7 +733,7 @@ pub(super) fn bound_value(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Result<BoundValue, PatternLiteralError> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     match (bound, float_format(scrutinee, type_table)) {
         (RangeBound::Discrete(lit), Some(format)) => match int_literal_float_bits(lit, format) {
             Some(bits) => bits.map(|bits| BoundValue::Float(format, bits)),
@@ -816,7 +806,7 @@ pub(super) fn takes_range_patterns(type_table: &TypeTable, scrutinee: TypeId) ->
 /// The float format of `scrutinee`, read through references and newtypes.
 fn float_format(scrutinee: TypeId, type_table: &TypeTable) -> Option<FloatFormat> {
     type_table
-        .primitive_head(type_table.peel_refs(scrutinee))
+        .primitive_head(type_table.matched_type(scrutinee))
         .and_then(FloatFormat::of)
 }
 
@@ -908,7 +898,7 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
 /// parameter answers by its bounds. `None` where the literal stays a `String`:
 /// on one, or on a type not yet known, which an earlier report answers for.
 pub(super) fn string_pattern_target(type_table: &TypeTable, scrutinee: TypeId) -> Option<TypeId> {
-    let target = type_table.peel_refs(scrutinee);
+    let target = type_table.matched_type(scrutinee);
     let known = settles_literal_patterns(type_table, target)
         || matches!(type_table.get(target), ResolvedType::TypeParam { .. });
     (known && !type_table.is_string(target)).then_some(target)
@@ -918,7 +908,7 @@ pub(super) fn string_pattern_target(type_table: &TypeTable, scrutinee: TypeId) -
 /// head cannot: an unresolved type is reported where it is unresolved, and a
 /// type parameter is judged per instance, as `TirPattern::PerInstance`.
 pub(super) fn settles_literal_patterns(type_table: &TypeTable, scrutinee: TypeId) -> bool {
-    let head = type_table.representation_head(type_table.peel_refs(scrutinee));
+    let head = type_table.representation_head(type_table.matched_type(scrutinee));
     match type_table.get(head) {
         ResolvedType::Struct { type_args, .. } | ResolvedType::Variant { type_args, .. }
             if !type_args.is_empty() =>
@@ -952,7 +942,7 @@ impl PatternLiteralError {
         match self {
             PatternLiteralError::Mismatch(expected) => TypeError::PatternTypeMismatch {
                 expected,
-                found: type_table.name(type_table.peel_refs(scrutinee)),
+                found: type_table.name(type_table.matched_type(scrutinee)),
                 span,
             },
             PatternLiteralError::Invalid(message) => TypeError::InvalidPattern { message, span },
@@ -966,7 +956,7 @@ pub(super) fn pattern_literal_error(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<PatternLiteralError> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     if let Some(expected) = pattern_literal_mismatch(lit, scrutinee, type_table) {
         return Some(PatternLiteralError::Mismatch(expected));
     }
@@ -994,7 +984,7 @@ fn pattern_literal_mismatch(
     scrutinee: TypeId,
     type_table: &TypeTable,
 ) -> Option<String> {
-    let scrutinee = type_table.peel_refs(scrutinee);
+    let scrutinee = type_table.matched_type(scrutinee);
     let head = type_table.representation_head(scrutinee);
     let expected = match lit {
         PatternLiteral::Int {

@@ -2974,12 +2974,14 @@ impl TypeTable {
         self.reaches_in(ty, Reach::MutRef, None, &mut IndexSet::default())
     }
 
-    /// The kind of GC object a place of `ty` reads its fields or elements
-    /// from: a reference names its referent's object, and a newtype its base's.
-    /// Two places of different kinds are two objects.
+    /// The type a value of `ty` is represented as once every reference is read
+    /// through, a newtype over one included: [`Self::matched_type`]'s
+    /// representation head. It is the kind of GC object a place of `ty` reads
+    /// its fields or elements from, and two places of different kinds are two
+    /// objects.
     #[must_use]
     pub fn object_kind(&self, ty: TypeId) -> TypeId {
-        self.representation_head(self.peel_refs(ty))
+        self.representation_head(self.matched_type(ty))
     }
 
     /// Whether a value of `ty` is, holds or references, at any depth, an object
@@ -3255,8 +3257,10 @@ impl TypeTable {
     /// never, or a reference to either — `&x` is transparent at the WIR level.
     /// `type_id_to_wir_type` asserts it answers `WirType::Unit` for exactly these.
     pub fn is_stackless(&self, type_id: TypeId) -> bool {
-        let head = self.representation_head(self.peel_refs(type_id));
-        matches!(self.get(head), ResolvedType::Unit | ResolvedType::Never)
+        matches!(
+            self.get(self.object_kind(type_id)),
+            ResolvedType::Unit | ResolvedType::Never
+        )
     }
 
     /// The referents a cast of `source` to `target` reads through, outermost
@@ -3357,14 +3361,31 @@ impl TypeTable {
     /// reference is that reference, at any depth.
     pub fn reference_path(&self, mut type_id: TypeId) -> (Vec<RefKind>, TypeId) {
         let mut kinds = Vec::new();
-        loop {
-            let head = self.representation_head(type_id);
-            let Some((kind, inner)) = self.ref_kind(head).zip(self.ref_pointee(head)) else {
-                return (kinds, type_id);
-            };
-            kinds.push(kind);
+        while let Some(inner) = self.represented_referent(type_id) {
+            kinds.push(
+                self.represented_ref_kind(type_id)
+                    .expect("a type with a referent is represented as a reference"),
+            );
             type_id = inner;
         }
+        (kinds, type_id)
+    }
+
+    /// What the reference `type_id` is represented as points at: a newtype
+    /// over a `&` or `&mut` is that reference. `None` for any other type, a
+    /// cell included.
+    pub fn represented_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.get(self.representation_head(type_id)) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
+            _ => None,
+        }
+    }
+
+    /// The type a pattern matches a value of `type_id` against: what it points
+    /// at through every reference, a newtype over one included. A newtype over
+    /// anything else stays, since a pattern's qualifier may name it.
+    pub fn matched_type(&self, type_id: TypeId) -> TypeId {
+        self.reference_path(type_id).1
     }
 
     /// The type the reference `type_id` points at. A cell is a reference to
@@ -6178,13 +6199,13 @@ impl TypeTable {
     /// The structure a match takes its cases from: references peeled for match
     /// ergonomics, then newtypes, a newtype's cases being its base's.
     pub fn scrutinee_structure_head(&self, id: TypeId) -> TypeId {
-        self.reflect_structure_head(self.peel_refs(id))
+        self.reflect_structure_head(self.matched_type(id))
     }
 
     /// Every declaration on `id`'s newtype chain, its head's included: the names
     /// that stand for one structure, so any of them names `id`'s cases.
     pub fn structure_chain_defs(&self, id: TypeId) -> Vec<DefId> {
-        self.newtype_chain(self.peel_refs(id))
+        self.newtype_chain(self.matched_type(id))
             .filter_map(|t| self.nominal_def(t))
             .collect()
     }
@@ -6245,15 +6266,8 @@ impl TypeTable {
     /// what fills the one position a function-type impl target writes, which
     /// is itself. `None` for a receiver of any other shape.
     pub fn function_position(&self, receiver: TypeId) -> Option<TypeId> {
-        let mut current = receiver;
-        loop {
-            let below = self.representation_head(self.peel_refs(current));
-            if below == current {
-                break;
-            }
-            current = below;
-        }
-        matches!(self.get(current), ResolvedType::Function { .. }).then_some(current)
+        let held = self.object_kind(receiver);
+        matches!(self.get(held), ResolvedType::Function { .. }).then_some(held)
     }
 
     /// The type one link down the chain [`Self::representation_head`] walks:

@@ -2380,7 +2380,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.resolve_expr(&index.index, ctx, None);
             return expr_type;
         }
-        let base_type_id = self.tysys.through_ref(expr_type);
+        let base_type_id = self.tysys.index_subject(expr_type, access.routes());
         let base_type = self.tysys.type_table.borrow().get(base_type_id).clone();
 
         // Handle tuple indexing: t[0] is equivalent to t.0
@@ -2545,11 +2545,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        let base_type_id = self.tysys.through_ref(receiver);
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        let find = |this: &mut Self, item: CompilerItem| {
+        // A read and its store-back each take the impl that answers them.
+        let base_type_id = self.tysys.index_subject(receiver, access.routes());
+        let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
             let method = this.tysys.operator_method_name(item);
-            this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let lookup = this.tysys.newtype_base_lookup(base);
+            this.index_lookup_or_newtype_base(base, lookup, |s, t| {
                 s.find_indexing_trait_impl(t, item, &method, Some(index_type))
             })
             .map(|(info, _)| info)
@@ -2557,7 +2558,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some((route, info)) = access
             .routes()
             .iter()
-            .find_map(|&item| find(self, item).map(|info| (item, info)))
+            .find_map(|&item| find(self, base_type_id, item).map(|info| (item, info)))
         else {
             if self.report_unmet_trait_impl_bound(
                 base_type_id,
@@ -2598,7 +2599,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
         );
         self.settle_store_back(id, access, route, |this| {
-            let Some(assign) = find(this, CompilerItem::IndexAssign) else {
+            let store = this
+                .tysys
+                .index_subject(receiver, &[CompilerItem::IndexAssign]);
+            let Some(assign) = find(this, store, CompilerItem::IndexAssign) else {
                 return false;
             };
             this.record_index_assign(id, span, &assign);
@@ -2617,17 +2621,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
-        let base_type_id = self.tysys.through_ref(recv_type);
-        if !self.tysys.has_struct_head(base_type_id) {
+        let read = self
+            .tysys
+            .index_subject(recv_type, IndexAccess::Value.routes());
+        if !self.tysys.has_struct_head(read) {
             return None;
         }
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+        let read_lookup = self.tysys.newtype_base_lookup(read);
+        self.index_lookup_or_newtype_base(read, read_lookup, |s, t| {
             s.find_index_trait_impl(t, None)
         })
         .and_then(|(i, _)| i.index_type)
         .or_else(|| {
-            self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let store = self
+                .tysys
+                .index_subject(recv_type, &[CompilerItem::IndexAssign]);
+            let store_lookup = self.tysys.newtype_base_lookup(store);
+            self.index_lookup_or_newtype_base(store, store_lookup, |s, t| {
                 s.find_index_assign_trait_impl(t, None)
             })
             .and_then(|(i, _)| i.index_type)

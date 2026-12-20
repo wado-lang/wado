@@ -1,0 +1,15 @@
+// A newtype over a `&` reaches its list through that `&`, so writing an
+// element through it is refused as writing through the `&` is.
+
+type Ints = &List<i32>;
+
+export fn run() {
+    let mut xs: List<i32> = [1, 2];
+    let mut n = &xs as Ints;
+    n[0] = 9;
+}
+
+__DATA__
+{
+    "compile_error": ":9:5: analysis error: cannot assign through immutable reference"
+}

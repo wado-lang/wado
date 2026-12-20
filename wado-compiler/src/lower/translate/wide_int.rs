@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate::lower::wide_int_literal::create_literal;
 use crate::tir::{
     LetStorage, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TypeId,
+    TirPattern, TirStmt, TirStmtKind, TypeId, bool_op,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -161,7 +161,7 @@ fn arm_condition(
             } else {
                 TirBinaryOp::Lt
             };
-            Some(logical(
+            Some(bool_op(
                 TirBinaryOp::And,
                 compare(scrutinee, TirBinaryOp::GtEq, *start, span, type_table),
                 compare(scrutinee, upper_op, *end, span, type_table),
@@ -174,7 +174,7 @@ fn arm_condition(
                 arm_condition(alt, scrutinee, span, type_table)
                     .expect("the match pre-pass keeps an or-pattern whole only over value tests")
             })
-            .reduce(|left, right| logical(TirBinaryOp::Or, left, right, span)),
+            .reduce(|left, right| bool_op(TirBinaryOp::Or, left, right, span)),
         _ => None,
     }
 }
@@ -193,33 +193,13 @@ fn compare(
         .wide_int_item(scrutinee.type_id)
         .expect("the caller checked the scrutinee is a wide integer");
     let literal = create_literal(item, bits, scrutinee.type_id, &type_table.borrow(), span);
-    TirExpr::new(
-        TirExprKind::Binary {
-            op,
-            left: Box::new(scrutinee.clone()),
-            right: Box::new(literal),
-        },
-        TypeTable::BOOL,
-        span,
-    )
-}
-
-fn logical(op: TirBinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        },
-        TypeTable::BOOL,
-        span,
-    )
+    bool_op(op, scrutinee.clone(), literal, span)
 }
 
 fn with_guard(condition: TirExpr, guard: Option<&TirExpr>, span: Span) -> TirExpr {
     match guard {
         None => condition,
-        Some(guard) => logical(TirBinaryOp::And, condition, guard.clone(), span),
+        Some(guard) => bool_op(TirBinaryOp::And, condition, guard.clone(), span),
     }
 }
 
