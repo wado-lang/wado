@@ -1,0 +1,105 @@
+//! Fails when a compiler source outside `type_table.rs` reads `&` or `&mut`
+//! off a type by matching `ResolvedType::Ref` or `ResolvedType::MutRef` more
+//! often than `tools/reference_shape.baseline` allows it.
+//!
+//! The type table answers what a reference is, a newtype over one included,
+//! and its `spelled_` questions answer for the reference spelled as one. A
+//! match written by hand sees only the spelled one, so a newtype over a
+//! reference slips past it. The baseline holds the matches written before the
+//! rule, each file's count, and only goes down: a file whose matches fall
+//! below its count fails too, until its line is lowered or removed.
+//!
+//! Run from the repository root: `wado run` reaches only the current directory.
+
+use { eprintln, exit, Stderr, Exit } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { HashMap } from "core:collections";
+use { rust_sources, is_ident_byte, line_of, fail } from "./rust_source.wado";
+
+global SRC: String = "wado-compiler/src";
+global TYPE_TABLE: String = "wado-compiler/src/type_table.rs";
+global BASELINE: String = "tools/reference_shape.baseline";
+
+export fn run() with (Preopens, Stderr, Exit) {
+    let baseline_text = match fs::read_to_string(&BASELINE) {
+        Ok(text) => text,
+        Err(e) => fail(`${e}`),
+    };
+    let mut allowed = parse_baseline(&baseline_text);
+    let mut failed = false;
+    for let source of rust_sources(&SRC) {
+        if source.path.as_str_slice() == TYPE_TABLE.as_str_slice() {
+            continue;
+        }
+        let lines = reference_match_lines(&source.code);
+        let count = lines.len();
+        let limit = allowed.get_str(source.path.as_str_slice()).unwrap_or(0);
+        allowed.remove(source.path);
+        if count > limit {
+            for let line of lines {
+                eprintln(`${source.path}:${line}: a reference matched by hand`);
+            }
+            eprintln(
+                `${source.path}: ${count} matches of ResolvedType::Ref or ::MutRef, ${limit} allowed; ask the TypeTable (reference, referent, peel_refs, or a spelled_ question)`,
+            );
+            failed = true;
+        } else if count < limit {
+            eprintln(`${BASELINE}: lower ${source.path} to ${count}`);
+            failed = true;
+        }
+    }
+    for let [path, _] of allowed.entries() {
+        eprintln(`${BASELINE}: remove ${path}, which holds no match`);
+        failed = true;
+    }
+    if failed {
+        exit(1);
+    }
+}
+
+/// Each `path count` line of the baseline.
+fn parse_baseline(text: &String) -> HashMap<String, i32> with (Stderr, Exit) {
+    let mut allowed = HashMap::<String, i32>::new();
+    for let line of text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some(space) = line.find(" ") else {
+            fail(`${BASELINE}: \`${line}\` is not \`path count\``);
+        };
+        let count = match i32::from_str(line.slice(space + 1, line.len())) {
+            Ok(count) => count,
+            Err(e) => fail(`${BASELINE}: \`${line}\`: ${e}`),
+        };
+        allowed[line.slice(0, space).to_string()] = count;
+    }
+    return allowed;
+}
+
+/// The 1-based line of each `ResolvedType::Ref` or `ResolvedType::MutRef` in
+/// `code`, whose comments are already blanked.
+fn reference_match_lines(code: &String) -> List<i32> {
+    let all = code.as_str_slice();
+    let mut lines: List<i32> = [];
+    let mut from = 0;
+    while let Some(at) = all.slice(from, all.len()).find("ResolvedType::") {
+        let name = from + at + "ResolvedType::".len();
+        let mut end = name;
+        while end < all.len() && is_ident_byte(all.as_bytes()[end]) {
+            end += 1;
+        }
+        let case_name = all.slice(name, end);
+        if case_name == "Ref" || case_name == "MutRef" {
+            lines.push(line_of(code, from + at));
+        }
+        from = end;
+    }
+    return lines;
+}
+
+test "a match of either reference variant is found, and no other variant" {
+    let text = "match t {\n    ResolvedType::Ref(x) => 1,\n    tir::ResolvedType::MutRef(_) => 2,\n    ResolvedType::RefCell => 3,\n    ResolvedType::Shared(_) => 4,\n}";
+    assert reference_match_lines(&text) == [2, 3];
+}
