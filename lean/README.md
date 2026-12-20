@@ -758,14 +758,14 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-zlib-check 2 1000` on 10.2 MB of input:
+`mise run lean-zlib-check 2 1000` on 11.5 MB of input:
 
 | Measure                     | Rate     |
 | --------------------------- | -------- |
 | `core:zlib` deflate, `-O2`  | 26 MB/s  |
-| `core:zlib` inflate, `-O2`  | 225 MB/s |
-| Lean decoder (spec) inflate | 27 MB/s  |
-| Lean Adler-32 and CRC-32    | 140 MB/s |
+| `core:zlib` inflate, `-O2`  | 229 MB/s |
+| Lean decoder (spec) inflate | 28 MB/s  |
+| Lean Adler-32 and CRC-32    | 139 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
