@@ -20,16 +20,8 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, ResolvedType,
     StructDef, TemplateShape, TirBinaryOp, TirBlock, TirEnumCase, TirExpr, TirExprKind,
     TirFlagsMember, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm, TirModule, TirParam,
-<<<<<<< HEAD
     TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TypeId,
-    field_access,
-||||||| 527bac714758
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
-    TypeId, field_access,
-=======
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
-    TypeId, bool_op, field_access,
->>>>>>> origin/main
+    bool_op, field_access,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
