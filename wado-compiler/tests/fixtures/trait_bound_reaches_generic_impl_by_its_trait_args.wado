@@ -4,26 +4,25 @@ struct Holder<T> {
     v: T,
 }
 
-impl<T: Eq> Eq<T> for Holder<T> {
-    fn eq(&self, other: &T) -> bool {
-        return self.v == *other;
+impl<T: Add<Output = T>> Add<T> for Holder<T> {
+    type Output = T;
+    fn add(&self, rhs: &T) -> T {
+        return self.v + *rhs;
     }
 }
 
-fn matches_op<S: Eq<i32>>(s: S, t: i32) -> bool {
-    return s == t;
+fn sum_op<S: Add<i32, Output = i32>>(s: S, t: i32) -> i32 {
+    return s + t;
 }
 
-fn matches_call<S: Eq<String>>(s: S, t: String) -> bool {
-    return s.eq(&t);
+fn sum_call<S: Add<String, Output = String>>(s: S, t: String) -> String {
+    return s.add(&t);
 }
 
 test "a bound with concrete arguments reaches the generic impl" {
     let h = Holder { v: 7 };
-    assert h == 7;
-    assert matches_op(h, 7);
-    assert !matches_op(h, 8);
+    assert h + 1 == 8;
+    assert sum_op(h, 1) == 8;
     let text = Holder::<String> { v: "x" };
-    assert matches_call(text, "x");
-    assert !matches_call(text, "y");
+    assert sum_call(text, "y") == "xy";
 }

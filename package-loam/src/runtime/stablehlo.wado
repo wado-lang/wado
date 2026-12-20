@@ -513,7 +513,7 @@ impl Writer {
         let into = accumulator(node.kind);
         let scalar = type_of(into, &[]);
         let n = node_name(id);
-        let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${init as i64}` };
+        let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${node.kind.saturated(init)}` };
         self.scalar(`${n}i`, value, scalar);
         let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n${n}r = "${binary_name(binary)}"(${n}a, ${n}b) : (${scalar}, ${scalar}) -> ${scalar}\n"stablehlo.return"(${n}r) : (${scalar}) -> ()\n})`;
         self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, body, attributes);

@@ -272,7 +272,7 @@ impl<'a> AstVisitor<'a> for Binders<'a> {
                 self.found.extend(merged.into_values());
                 return;
             }
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }

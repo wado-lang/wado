@@ -1,0 +1,97 @@
+// A pair of references has every operator its referents have and answers what
+// they answer: `&a + &b` is `a + b`, for `&T`, `&mut T` and `Shared<T>` alike.
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Meters {
+    v: f64,
+}
+
+struct Feet {
+    v: f64,
+}
+
+impl Add<Feet> for Meters {
+    type Output = Meters;
+    fn add(&self, rhs: &Feet) -> Meters {
+        return Meters { v: self.v + rhs.v * 0.5 };
+    }
+}
+
+fn through_mut(a: &mut i32, b: &mut i32) -> i32 {
+    return a * b - -a;
+}
+
+fn mut_beside_shared(a: &mut i32, b: &i32) -> bool {
+    return a < b;
+}
+
+fn sum<T: Add>(a: T, b: T) -> T::Output {
+    return a + b;
+}
+
+test "every operator on a pair of references" {
+    let a = 12;
+    let b = 5;
+    let [ra, rb] = [&a, &b];
+    assert ra + rb == 17;
+    assert ra - rb == 7;
+    assert ra * rb == 60;
+    assert ra / rb == 2;
+    assert ra % rb == 2;
+    assert (ra & rb) == 4;
+    assert (ra | rb) == 13;
+    assert (ra ^ rb) == 9;
+    assert ra << rb == 384;
+    assert ra >> &2 == 3;
+    assert -ra == -12;
+    assert ~rb == -6;
+    assert rb < ra && ra > rb && ra <= ra && rb >= rb;
+}
+
+test "a reference pair orders as its referents" {
+    let p1 = Point { x: 1, y: 2 };
+    let p2 = Point { x: 3, y: 4 };
+    assert &p1 < &p2 && &p2 >= &p1;
+}
+
+test "a pair of mutable references" {
+    let mut a = 3;
+    let mut b = 4;
+    assert through_mut(&mut a, &mut b) == 15;
+    assert mut_beside_shared(&mut a, &b);
+}
+
+test "a pair of references to different types" {
+    let m = Meters { v: 1.0 };
+    let f = Feet { v: 4.0 };
+    assert (&m + &f).v == 3.0;
+}
+
+test "a pair of strings" {
+    let s: String = "ab";
+    let t: String = "cd";
+    assert &s + &t == "abcd";
+}
+
+test "a pair of cells" {
+    let a = Shared::new(6);
+    let b = Shared::new(4);
+    assert a + b == 10;
+    assert a - b == 2;
+    assert a * b == 24;
+    assert a % b == 2;
+    assert -a == -6;
+    assert ~b == -5;
+    assert b < a;
+    *a += 1;
+    assert a + b == 11;
+}
+
+test "a reference pair satisfies a bound on its referents" {
+    let a = 2;
+    let b = 3;
+    assert sum(&a, &b) == 5;
+}

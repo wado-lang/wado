@@ -1,12 +1,12 @@
-// A string-literal pattern mints its `Eq::eq` call, so the call must name the
-// module defining the impl. Named after the module declaring the type, it minted
-// an extern stub for a function this package defines.
+// A string-literal pattern mints its `From::from` call, so the call must name
+// the module defining the impl. Named after the module declaring the type, it
+// minted an extern stub for a function this package defines.
 
 use { Tag } from "./sub/match_string_literal_impl_module_tag.wado";
 
-impl Eq<String> for Tag {
-    fn eq(&self, other: &String) -> bool {
-        return self.name == *other;
+impl From<String> for Tag {
+    fn from(name: String) -> Tag {
+        return Tag { name };
     }
 }
 

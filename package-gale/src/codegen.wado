@@ -781,7 +781,7 @@ fn gen_scan_gate_type(w: &mut CodeWriter, settings: &GenSettings, members: &Memb
 /// the members block declares, so the miss below cannot be reached from here.
 fn member_field<S: AsStrSlice>(members: &MemberDecls, name: S) -> [String, String] {
     for let mf of &members.fields {
-        if name == mf.name {
+        if name.eq_str(&mf.name) {
             return [mf.ty, mf.init];
         }
     }
@@ -937,7 +937,7 @@ fn hoist_std_use(imports: &mut List<HoistedUse>, block: &String) {
         panic(`a runtime fragment's use ends with its module: ${block}`);
     };
     let mut index = 0;
-    while index < imports.len() && imports[index].module != module {
+    while index < imports.len() && imports[index].module.as_str_slice() != module {
         index += 1;
     }
     if index == imports.len() {

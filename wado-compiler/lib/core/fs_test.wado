@@ -857,8 +857,16 @@ test "a path folds as the toolchain folds it, on the shared cases" {
     let cases = from_string::<PathCases>(#include_str("./fs/paths.json")).unwrap();
     for let case of cases.folds {
         match case.fs {
+<<<<<<< HEAD
             Some(folded) => {
                 assert Path::parse(&case.path).unwrap() == folded, `${case.path:?}`;
+||||||| 603da6ff655
+            Some(spelled) => {
+                assert Path::parse(&case.path).unwrap() == spelled, `${case.path:?}`;
+=======
+            Some(spelled) => {
+                assert Path::parse(&case.path).unwrap().as_str_slice() == spelled.as_str_slice(), `${case.path:?}`;
+>>>>>>> origin/main
             },
             null => {
                 let e = Path::parse(&case.path).unwrap_err();
@@ -877,14 +885,32 @@ test "a path writes itself the way it parses" {
 
 test "join folds what it appends, and refuses what leaves the preopen" {
     let base = Path::parse("a/b").unwrap();
+<<<<<<< HEAD
     assert base.join("c/d").unwrap() == "./a/b/c/d";
     assert base.join("..").unwrap() == "./a";
     assert base.join("").unwrap() == "./a/b";
     assert Path::parse(".").unwrap().join("c").unwrap() == "./c";
+||||||| 603da6ff655
+    assert base.join("c/d").unwrap() == "a/b/c/d";
+    assert base.join("..").unwrap() == "a";
+    assert base.join("").unwrap() == "a/b";
+    assert Path::parse(".").unwrap().join("c").unwrap() == "c";
+=======
+    assert base.join("c/d").unwrap().as_str_slice() == "a/b/c/d";
+    assert base.join("..").unwrap().as_str_slice() == "a";
+    assert base.join("").unwrap().as_str_slice() == "a/b";
+    assert Path::parse(".").unwrap().join("c").unwrap().as_str_slice() == "c";
+>>>>>>> origin/main
     assert base.join("../../..").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("/c").unwrap_err().kind matches { Io(_::NotPermitted) };
     assert base.join("C:/c").unwrap_err().kind matches { Io(_::NotPermitted) };
+<<<<<<< HEAD
     assert base.join("c\\..\\d").unwrap() == "./a/b/c\\..\\d";
+||||||| 603da6ff655
+    assert base.join("c\\..\\d").unwrap() == "a/b/c\\..\\d";
+=======
+    assert base.join("c\\..\\d").unwrap().as_str_slice() == "a/b/c\\..\\d";
+>>>>>>> origin/main
 }
 
 test "a listed name that would read as a root is yielded as an error" {
@@ -918,12 +944,20 @@ test "a glob reports no error for a listed name its pattern cannot select" {
     root.open_at(PathFlags::none(), "C:core-fs-unrelated", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
     let found: List<Result<fs::WalkEntry, FsError>> = fs::glob(`${dir}/*.txt`).unwrap().collect();
     root.unlink_file_at("C:core-fs-unrelated").wait().unwrap();
-    assert found.len() == 1 && found[0] matches { Ok(e) && e.path == `${dir}/a.txt` };
+    assert found.len() == 1 && found[0] matches { Ok(e) && e.path.to_string() == `${dir}/a.txt` };
 }
 
 test "parent drops the last name, and the preopen has none" {
+<<<<<<< HEAD
     assert Path::parse("a/b/c").unwrap().parent().unwrap() == "./a/b";
     assert Path::parse("a").unwrap().parent().unwrap() == ".";
+||||||| 603da6ff655
+    assert Path::parse("a/b/c").unwrap().parent().unwrap() == "a/b";
+    assert Path::parse("a").unwrap().parent().unwrap() == ".";
+=======
+    assert Path::parse("a/b/c").unwrap().parent().unwrap().as_str_slice() == "a/b";
+    assert Path::parse("a").unwrap().parent().unwrap().as_str_slice() == ".";
+>>>>>>> origin/main
     assert Path::parse(".").unwrap().parent() matches { null };
 }
 

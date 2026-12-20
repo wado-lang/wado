@@ -179,7 +179,7 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
 /// As a result, calls like `interner.core("prelude")`
 /// return the same `Arc` as the static — and therefore the same
 /// [`InternedStr`] as [`ModuleSource::prelude`].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ModuleSourceInterner {
     /// The dependencies the build imports, resolved, consulted for a `use` of a dependency key, plus
     /// declared-but-unresolved entries (with reasons) for precise errors.

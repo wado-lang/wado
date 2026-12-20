@@ -20,6 +20,7 @@ use {
     branching_inputs,
     elementwise,
     elementwise_inputs,
+    elementwise_pass,
     experts_case,
     halved,
     halved_inputs,
@@ -92,10 +93,7 @@ test "every recorded elementwise operation computes the CPU's" {
     let cpu = &mut Cpu {};
     let [x, y] = elementwise_inputs();
     let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
-    let mut r = Recorder::new();
-    let rx = r.parameter::<f32, [A]>(x.extents);
-    let ry = r.parameter::<f32, [A]>(y.extents);
-    let recorded = r.finished([elementwise(&mut r, &rx, &ry).id]);
+    let recorded = elementwise_pass(&mut Recorder::new());
     assert run(cpu, &recorded, &[
         host_of(&x),
         host_of(&y),

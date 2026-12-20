@@ -421,9 +421,9 @@ part.len();                      // 3, in bytes
 part.to_string();                // copies out, here and only here
 for let c of part.chars() { ... }
 
-part == "ana";                   // `==` and a match pattern both reach a literal,
-match part { "ana" => 1, _ => 0 };  // for a String, a &String or an S: AsStrSlice too,
-                                    // with no as_str_slice()
+part == "ana";                   // a literal converts to a StrSlice, so `==` and
+match part { "ana" => 1, _ => 0 };  // a match pattern compare two of one type
+// `==` compares one type: `*r == s` for r: &String, `s.as_str_slice() == "x"` for S: AsStrSlice
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();
@@ -715,8 +715,9 @@ ref_eq(hits, same);            // true: the two are one cell
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A cell has no `Ord`, `Hash` or `Serialize`, holds no affine value, and does not
-cross a component boundary.
+A pair of cells has the operators of what they hold; `hits == 1` is an error,
+`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
+value, and does not cross a component boundary.
 
 ## Operators
 
@@ -1351,8 +1352,9 @@ Traits use static dispatch. Use `Self::TypeName` to refer to associated types.
 // folding back into its own parameter writes `T: Add<Output = T>`
 trait Add<Rhs = Self> with () { type Output; fn add(&self, rhs: &Rhs) -> Self::Output; }
 
-// For == and != operators
-affine trait Eq<Rhs = Self> with () { fn eq(&self, other: &Rhs) -> bool; }
+// For == and != operators. A relation compares one type, so Eq, like Ord,
+// takes no `Rhs`; an operation such as Add keeps one.
+affine trait Eq with () { fn eq(&self, other: &Self) -> bool; }
 
 // A total order: what `<` `<=` `>` `>=`, `sort()`, `TreeMap` and a `T: Ord`
 // bound read, on every type. `a == b` exactly when `cmp` answers `Equal`.

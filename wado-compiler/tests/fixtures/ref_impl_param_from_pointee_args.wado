@@ -1,0 +1,29 @@
+// An impl for a reference to a generic type answers a call on that reference,
+// its parameter read off the pointee's arguments.
+trait Holds<T> with () {
+    fn holds(&self, v: &T) -> bool;
+}
+
+struct Holder<T> {
+    v: T,
+}
+
+impl<T: Eq> Holds<T> for &Holder<T> {
+    fn holds(&self, v: &T) -> bool {
+        return self.v == *v;
+    }
+}
+
+test "the impl's parameter is the pointee's argument" {
+    let text = Holder::<String> { v: "x" };
+    let r = &text;
+    let x: String = "x";
+    let y: String = "y";
+    assert r.holds(&x);
+    assert !r.holds(&y);
+
+    let num = Holder::<i32> { v: 7 };
+    let n = &num;
+    assert n.holds(&7);
+    assert !n.holds(&8);
+}

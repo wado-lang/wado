@@ -728,7 +728,7 @@ fn read_types(v: &Node, at: &String) -> Result<JsonTypes, SchemaError> {
 
 fn type_named(name: StrSlice, at: &String) -> Result<JsonTypes, SchemaError> {
     for let i of 0..<TYPE_NAMES.len() {
-        if name == TYPE_NAMES[i] {
+        if name.eq_str(&TYPE_NAMES[i]) {
             return Result::Ok(type_bit(i));
         }
     }

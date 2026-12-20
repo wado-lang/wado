@@ -1,0 +1,23 @@
+// A reference blanket answers a reference receiver only, so `Base::cmp` never
+// reaches the prelude's `impl<T: Ord> Ord for &T`: the derived `cmp` outranks
+// the value blanket `Mk`, as it does with no reference blanket in the trait.
+
+struct Base {
+    v: i32,
+}
+
+trait Mk with () {
+    fn cmp(x: Self, y: Self) -> i32;
+}
+
+impl<T: Eq> Mk for T {
+    fn cmp(x: T, y: T) -> i32 {
+        return 1;
+    }
+}
+
+test {
+    let a = Base { v: 1 };
+    let b = Base { v: 2 };
+    assert Base::cmp(&a, &b) matches { _::Less };
+}

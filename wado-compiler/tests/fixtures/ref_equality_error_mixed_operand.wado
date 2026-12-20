@@ -1,5 +1,5 @@
-// A reference beside a value has only the operators an impl for the pair
-// writes, so the report names the operator. Reading the
+// A reference beside a value has no operator, so the report names the
+// operator. Reading the
 // pair as a mismatch blamed the value, and typed `v + 1` as `&i32`, so the
 // `return` reported the opposite mismatch too.
 fn add_literal(v: &i32) -> i32 {
@@ -23,6 +23,7 @@ fn remainder(a: &f64, b: f64) -> f64 {
     return a % b;
 }
 
+// A pair of references has the operators of its referents, and `f64` has no `%`.
 fn remainder_of_pair(a: &f64, b: &f64) -> f64 {
     return a % b;
 }
@@ -50,8 +51,16 @@ __DATA__
         "operator `+` cannot be applied to types `i32` and `&i32`: dereference the reference (`*r`) to use its value",
         "operator `>` cannot be applied to types `&i32` and `i32`: dereference the reference (`*r`) to use its value",
         "operator `%` cannot be applied to types `&f64` and `f64`",
+<<<<<<< HEAD
         "operator `%` cannot be applied to type `&f64`",
         "operator `==` cannot be applied to types `&./sub/reference_hint_point.wado#Point` and `./ref_equality_error_mixed_operand.wado#Point`"
+||||||| 603da6ff655
+        "operator `%` cannot be applied to type `&f64`",
+        "operator `==` cannot be applied to types `&sub/reference_hint_point.wado#Point` and `ref_equality_error_mixed_operand.wado#Point`"
+=======
+        "type 'f64' does not implement trait 'Rem<f64>'",
+        "operator `==` cannot be applied to types `&sub/reference_hint_point.wado#Point` and `ref_equality_error_mixed_operand.wado#Point`"
+>>>>>>> origin/main
     ],
     "compile_errors_not_contains": [
         "type mismatch",

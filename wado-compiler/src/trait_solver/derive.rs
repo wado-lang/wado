@@ -85,7 +85,7 @@ pub fn derive_alongside(program: &mut Program, trait_: TraitDeclId, derived: Vec
 }
 
 /// The heads an impl of `trait_` already answers at every instance. An impl at
-/// other arguments (`Eq<String>`) leaves the defaults, where a derived impl
+/// other arguments (`Add<String>`) leaves the defaults, where a derived impl
 /// answers, to derive.
 fn covered_heads(program: &Program, trait_: TraitDeclId) -> IndexSet<TypeDeclId> {
     program
@@ -414,6 +414,7 @@ mod tests {
         let projected = SolverType::Projection {
             base: Box::new(SolverType::Param(0)),
             trait_: HOLDS,
+            trait_args: Some(vec![]),
             assoc: T,
             args: vec![],
         };
@@ -682,8 +683,9 @@ mod tests {
         assert_eq!(d, vec![]);
     }
 
-    /// `impl Eq<i32> for Point` answers another argument than a derived impl
-    /// would, so `Point` still derives `Eq<Self>`.
+    /// For a derivable trait taking `Rhs = Self`, `impl Tr<i32> for Point`
+    /// answers another argument than a derived impl would, so `Point` still
+    /// derives `Tr<Self>`.
     #[test]
     fn an_impl_at_another_argument_leaves_the_defaults_to_derive() {
         let mut p = prelude();
@@ -696,7 +698,7 @@ mod tests {
         assert_eq!(targets(&d), vec![decl(POINT)]);
     }
 
-    /// `impl<R> Eq<R> for Point` answers `Eq<Point>` too, so nothing is
+    /// `impl<R> Tr<R> for Point` answers `Tr<Point>` too, so nothing is
     /// derived beside it.
     #[test]
     fn an_impl_leaving_the_argument_open_blocks_derivation() {

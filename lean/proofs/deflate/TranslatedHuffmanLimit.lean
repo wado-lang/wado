@@ -169,7 +169,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
         · simp only [ν]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
         · simp only [i32_le (k + 1) m (by omega) (by omega), show k + 1 ≤ m by omega, decide_true,
             Bool.not_true, Bool.false_eq_true, ↓reduceIte, ints_get s _ _ hc' (k + 1) (by omega), pure_bind,
-            i32_sub m (k + 1) (by omega), TranslatedInflateTableRun.i32_shl _ (m - (k + 1)) (by omega), i32_add,
+            i32_sub m (k + 1) (by omega), i32_shl _ (m - (k + 1)) (by omega), i32_add,
             i32_lit]
           exact Yields.pure _ _ _
       · obtain rfl : k = m := by omega
@@ -179,7 +179,7 @@ theorem limit_counts_ok (l : Ints) (c : Nat → Nat) (m : Nat) (h : Counts l c m
         exact Yields.pure _ _ _
     · rintro ⟨e, kr, bi⟩ hq
       simp only at hq; subst hq
-      simp only [i32_lit, TranslatedInflateTableRun.i32_shl 1 m (by omega), Nat.one_mul,
+      simp only [i32_lit, i32_shl 1 m (by omega), Nat.one_mul,
         i32_le (kraftTo c' m m) (2 ^ m) (by omega) (by omega)]
       by_cases hle : kraftTo c' m m ≤ 2 ^ m
       · refine ⟨.done 0 s, Or.inr ⟨0, s, rfl, c', hc', ht, h0, by omega⟩, ?_⟩

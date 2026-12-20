@@ -283,8 +283,8 @@ one `/` between each, and `.` for the preopen itself. Every call of this
 module reads its path as one, so the text a call is given never reaches the
 host. See [the spec](../../../../docs/spec-paths.md).
 
-A `Path` is text too: it goes wherever text does, and compares equal to
-text spelled as it is.
+A `Path` is text too: it goes wherever text does, and its view
+(`as_str_slice()`) compares equal to text spelled as it is.
 
 _Fields are private._
 
@@ -328,10 +328,6 @@ Whether this path is the preopen itself.
 #### `impl Display for Path`
 
 ##### `fn fmt(&self, f: &mut Formatter)`
-
-#### `impl Eq<String> for Path`
-
-##### `fn eq(&self, other: &String) -> bool`
 
 #### `impl AsStrSlice for Path`
 

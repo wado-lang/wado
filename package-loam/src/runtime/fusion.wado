@@ -714,8 +714,8 @@ fn shared_group(readers: &HashMap<i32, List<i32>>, group_of: &HashMap<i32, i32>,
     return shared;
 }
 
-/// Whether a kernel computes `node`: an elementwise step, a view, or a sum or
-/// a maximum along the last axis, over elements a device holds as f32.
+/// Whether a kernel computes `node`: an elementwise step, a view, or a row
+/// fold along the last axis, over elements a device holds as f32.
 fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
@@ -728,13 +728,7 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
         Reduce([op, init, dims]) => {
             let x = &recorded.nodes[node.operands[0]].extents;
             let last = x.len() - 1;
-            *dims == [last] as List<i32>
-                && x[last] != 1
-                && match op {
-                    _::Add => init.to_bits() == 0,
-                    _::Maximum => *init == f32::NEG_INFINITY,
-                    _ => false,
-                };
+            *dims == [last] as List<i32> && x[last] != 1 && row_op(*op, *init) matches { Some(_) };
         },
         // The epilogue reads a value per row of the product's own rows, which
         // are the result's last axis where its right operand leaves one free.
@@ -1015,8 +1009,8 @@ impl Built {
             _::Reshape | BroadcastInDim(_) => {
                 return x;
             },
-            Reduce([_::Add, _, _]) => Step::Fold([RowOp::Sum, x]),
-            Reduce(_) => Step::Fold([RowOp::Max, x]),
+            // `fusable` admits only a reduce a row fold computes.
+            Reduce([op, init, _]) => Step::Fold([row_op(*op, *init).unwrap(), x]),
             _ => unreachable(),
         };
         let at = self.op.shared(step);
@@ -1085,6 +1079,18 @@ fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
         _::Tanh => UnaryOp::Tanh,
     };
     return e.shared(Step::Unary([u, x]));
+}
+
+/// The row fold a kernel computes for a `reduce` by `op` from `init`, or
+/// `None` where `init` is not the start [`RowOp`] folds from.
+pub fn row_op(op: Binary, init: f32) -> Option<RowOp> {
+    return match op {
+        _::Add && init.to_bits() == 0 => Option::Some(RowOp::Sum),
+        _::Maximum && init == f32::NEG_INFINITY => Option::Some(RowOp::Max),
+        _::Minimum && init == f32::INFINITY => Option::Some(RowOp::Min),
+        _::Multiply && init == 1.0 => Option::Some(RowOp::Prod),
+        _ => null,
+    };
 }
 
 /// `op` over what a device holds: a float, or a bool as 1.0 and 0.0, which is
