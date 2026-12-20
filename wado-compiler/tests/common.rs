@@ -41,15 +41,18 @@ pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
 
+/// Whether a diagnostic of `severity` fails the compile.
+fn is_error(severity: wado_compiler::Severity) -> bool {
+    use wado_compiler::Severity;
+    matches!(severity, Severity::Error | Severity::Fatal)
+}
+
 /// Convert a `Bail` + host diagnostics into a `CompileError` for test backward compat
 pub fn bail_to_compile_error(diagnostics: &[Diagnostic], filename: Option<&str>) -> CompileError {
-    use wado_compiler::{Code, Severity};
+    use wado_compiler::Code;
 
     // Filter to only error/fatal diagnostics (skip span tracking and debug messages)
-    let errors: Vec<_> = diagnostics
-        .iter()
-        .filter(|d| matches!(d.severity, Severity::Error | Severity::Fatal))
-        .collect();
+    let errors: Vec<_> = diagnostics.iter().filter(|d| is_error(d.severity)).collect();
 
     if let Some(d) = errors.first() {
         // Prefer the diagnostic's span file (the actual error location) over
@@ -278,6 +281,8 @@ pub struct CompiledFixture {
     pub wir_text: Option<String>,
     pub warnings: Vec<CapturedDiagnostic>,
     pub errors: Vec<CapturedDiagnostic>,
+    /// [`CapturedCompile::error_reports`].
+    pub error_reports: Vec<String>,
     pub remarks: Vec<String>,
     /// [`wado_compiler::CompileResult::marked_regions`], empty on a failed
     /// compile.
@@ -298,6 +303,7 @@ pub fn compile_fixture_on_worker(
             result,
             warnings,
             errors,
+            error_reports,
             remarks,
         } = compile_capturing_diagnostics(&path, &source, options, None, stubs);
         let (wasm, wir_text, marked_regions) = match result {
@@ -319,6 +325,7 @@ pub fn compile_fixture_on_worker(
             wir_text,
             warnings,
             errors,
+            error_reports,
             remarks,
             marked_regions,
         }
@@ -1059,6 +1066,10 @@ pub struct CapturedCompile {
     pub result: Result<wado_compiler::CompileResult, CompileError>,
     pub warnings: Vec<CapturedDiagnostic>,
     pub errors: Vec<CapturedDiagnostic>,
+    /// Each of `errors` as the compile error prints it when it comes first,
+    /// header and position included, so a count of reports matching one
+    /// expectation counts every error alike.
+    pub error_reports: Vec<String>,
     /// Each optimizer remark as `"file:line:col remark: …"`, so an expectation
     /// pins where it anchors as well as what it says.
     pub remarks: Vec<String>,
@@ -1151,7 +1162,12 @@ fn compile_on(
         result,
         warnings: captured(|s| s == Severity::Warning),
         // The same set `bail_to_compile_error` picks `compile_error` from.
-        errors: captured(|s| matches!(s, Severity::Error | Severity::Fatal)),
+        errors: captured(is_error),
+        error_reports: diagnostics
+            .iter()
+            .filter(|d| is_error(d.severity))
+            .map(|d| bail_to_compile_error(std::slice::from_ref(d), Some(&filename)).to_string())
+            .collect(),
         remarks: diagnostics
             .iter()
             .filter(|d| d.message.starts_with("remark:"))

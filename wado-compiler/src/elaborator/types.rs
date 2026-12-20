@@ -418,7 +418,7 @@ pub(crate) struct GenericNewtypeInfo {
 }
 
 impl GenericNewtypeInfo {
-    /// `base` is what [`CircularNewtypes::base_of`] makes of `decl`'s.
+    /// `base` is what [`DataDecls::newtype_base`] makes of `decl`'s.
     pub(crate) fn of_decl(decl: &ast::Newtype, base: ast::Type) -> Self {
         Self {
             type_params: RealTypeParams::of(&decl.type_params),

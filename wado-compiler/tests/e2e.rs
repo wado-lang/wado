@@ -175,9 +175,9 @@ struct TestSpec {
     #[serde(default)]
     compile_error: Option<String>,
 
-    /// How many times `compile_error` must occur in the reported message. One
-    /// fault is one diagnostic, and a signature walked twice used to say it
-    /// twice.
+    /// How many errors must match `compile_error`, each read as the report
+    /// prints it when it comes first, header and position included. One fault
+    /// is one diagnostic, and a signature walked twice used to say it twice.
     #[serde(default)]
     compile_error_count: Option<usize>,
 
@@ -1272,6 +1272,7 @@ fn run_with_allocator(
         wir_text,
         warnings,
         errors,
+        error_reports,
         remarks,
         marked_regions,
     } = common::compile_fixture_on_worker(
@@ -1371,9 +1372,12 @@ fn run_with_allocator(
                 if let Some(expected_count) = spec.compile_error_count {
                     assert!(
                         expected_count > 0,
-                        "[{test_id}] compile_error_count counts occurrences of compile_error, which the fixture already requires at least one of"
+                        "[{test_id}] compile_error_count counts the errors matching compile_error, which the fixture already requires at least one of"
                     );
-                    let actual = error_msg.matches(expected_error.as_str()).count();
+                    let actual = error_reports
+                        .iter()
+                        .filter(|report| report.contains(expected_error.as_str()))
+                        .count();
                     assert_eq!(
                         actual, expected_count,
                         "[{test_id}] expected '{expected_error}' {expected_count} time(s), found {actual}:\n  {error_msg}"

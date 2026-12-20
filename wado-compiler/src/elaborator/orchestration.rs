@@ -403,25 +403,64 @@ pub(super) struct CircularNewtypes {
 }
 
 impl CircularNewtypes {
-    /// Judged among the newtypes of `items`.
+    /// Judged among the newtypes of `items`. A base names what an application
+    /// in it leaves to its declaration's defaults too: `B<i32>` under
+    /// `type B<T, U = A>` is `B<i32, A>`.
     pub(super) fn of<'i>(
         items: impl IntoIterator<Item = &'i Item>,
         resolutions: &Resolutions,
     ) -> Self {
+        let items: Vec<&Item> = items.into_iter().collect();
         let newtypes: IndexMap<DefId, &ast::Newtype> = items
-            .into_iter()
+            .iter()
             .filter_map(|item| match item {
                 Item::Newtype(decl) => Some((resolutions.defs().def_at(decl.id), decl)),
                 _ => None,
             })
             .collect();
-        struct Named<'r> {
+        let type_params: IndexMap<DefId, &[GenericParam]> = items
+            .iter()
+            .filter_map(|item| {
+                let params: &[GenericParam] = match item {
+                    Item::Resource(decl) => &decl.type_params,
+                    _ => item.type_decl()?.type_params,
+                };
+                Some((resolutions.defs().def_at(item.id()), params))
+            })
+            .collect();
+        struct Named<'r, 'i> {
             resolutions: &'r Resolutions,
+            type_params: &'r IndexMap<DefId, &'i [GenericParam]>,
+            /// The applications whose omitted defaults this walk has entered,
+            /// by declaration and the count of arguments written.
+            expanded: IndexSet<(DefId, usize)>,
             found: Vec<DefId>,
         }
-        impl AstVisitor<'_> for Named<'_> {
+        impl<'i> AstVisitor<'i> for Named<'_, 'i> {
             fn visit_id(&mut self, id: AstId, _span: Span) {
                 self.found.extend(self.resolutions.declared(id));
+            }
+
+            fn visit_type(&mut self, ty: &'i Type) {
+                walk_type(self, ty);
+                let (site, given) = match ty {
+                    Type::Named(named) => (named.id, 0),
+                    Type::Generic(generic) => (generic.id, generic.args.len()),
+                    Type::NamespacedGeneric(generic) => (generic.id, generic.args.len()),
+                    _ => return,
+                };
+                let Some(target) = self.resolutions.declared(site) else {
+                    return;
+                };
+                let Some(&params) = self.type_params.get(&target) else {
+                    return;
+                };
+                if !self.expanded.insert((target, given)) {
+                    return;
+                }
+                for default in params.iter().skip(given).filter_map(|p| p.default.as_ref()) {
+                    self.visit_type(default);
+                }
             }
         }
         let named: IndexMap<DefId, Vec<DefId>> = newtypes
@@ -429,6 +468,8 @@ impl CircularNewtypes {
             .map(|(def, decl)| {
                 let mut walk = Named {
                     resolutions,
+                    type_params: &type_params,
+                    expanded: IndexSet::default(),
                     found: Vec::new(),
                 };
                 walk.visit_type(&decl.ty);
