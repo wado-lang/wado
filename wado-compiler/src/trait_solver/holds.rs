@@ -670,22 +670,32 @@ impl<'a> Query<'a> {
         // Only an impl of `trait_` itself answers. One of a subtrait owes an
         // impl of `trait_` beside it, and where that is missing the subtrait's
         // impl is the error, not this answer.
-        // The first impl not refuted answers, and one not yet known leaves which
-        // impl answers, and so what it binds, unknown. They are tried in the
-        // order `rank` prefers them, so what the answer binds is what the impl
-        // selection picks binds: `impl Out for &Plain` before
-        // `impl<T: Tagged> Out for &T`.
+        // They are tried in the order `rank` prefers them, so what the answer
+        // binds is what the impl selection picks binds: `impl Out for &Plain`
+        // before `impl<T: Tagged> Out for &T`. The first impl not refuted
+        // answers unless another `rank` cannot tell from it applies too, which
+        // leaves the bound with no impl to answer it, as a call reports. One
+        // not yet known leaves which impl answers, and so what it binds,
+        // unknown.
         let mut impls: Vec<(ImplId, &ImplDef)> = program.impls_for(trait_, ty).collect();
         impls.sort_by_key(|(_, def)| precedence(def));
-        let mut answer = Verdict::Fails;
+        // Each impl not refuted at the first precedence any answers at, and
+        // whether it is a marker, which asks for a body another impl there
+        // already gives.
+        let mut answers: Vec<(bool, Verdict)> = Vec::new();
+        let mut answered_at = None;
         for (id, def) in impls {
             if subject.is_some() && program.not_inherited.contains(&id) {
                 continue;
             }
+            let at = precedence(def);
+            if answered_at.is_some_and(|answered| answered != at) {
+                break;
+            }
             // A default reads `Self` as the type asked about, which a newtype
             // inheriting this impl is.
             let asked = program.args_at(trait_, args, subject.unwrap_or(ty));
-            answer = match self.answers_at_itself(id, def, ty, &asked, OpenArguments::Unbound) {
+            let this = match self.answers_at_itself(id, def, ty, &asked, OpenArguments::Unbound) {
                 // The bound's arguments are what the impl must answer at.
                 // Selection asks without this gate.
                 Verdict::Holds(answer) => {
@@ -695,11 +705,25 @@ impl<'a> Query<'a> {
                 Verdict::Fails => Verdict::Fails,
                 Verdict::Unknown => Verdict::Unknown,
             };
-            if !matches!(answer, Verdict::Fails) {
-                break;
+            if this != Verdict::Fails {
+                answered_at = Some(at);
+                answers.push((def.origin == ImplOrigin::Marker, this));
             }
         }
-        answer
+        if answers
+            .iter()
+            .any(|(marker, answer)| !marker && matches!(answer, Verdict::Holds(_)))
+        {
+            answers.retain(|(marker, _)| !marker);
+        }
+        match <[_; 1]>::try_from(answers) {
+            Ok([(_, answer)]) => answer,
+            Err(answers) if answers.is_empty() => Verdict::Fails,
+            Err(answers) if answers.iter().all(|(_, a)| matches!(a, Verdict::Holds(_))) => {
+                Verdict::Fails
+            }
+            Err(_) => Verdict::Unknown,
+        }
     }
 
     /// [`Self::impl_answers`] at `ty`'s own level: a bound the impl puts on `ty`

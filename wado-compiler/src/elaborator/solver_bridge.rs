@@ -2846,9 +2846,9 @@ impl SolverBridge {
         }
     }
 
-    /// The impls the order ties for a bound [`Self::answer_owing`] holds: a
-    /// bound reaches them as a call does, so neither may win by declaration
-    /// order.
+    /// The impls the order ties for a bound: a bound reaches them as a call
+    /// does, so neither may win by declaration order, and the bound holds
+    /// through neither.
     pub(super) fn tied_through_bound(
         &self,
         tysys: &TypeSystem,

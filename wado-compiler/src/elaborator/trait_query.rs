@@ -3708,13 +3708,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (type_arg, trait_)
         };
         let trait_ = &trait_;
-        if self
+        let implements = self
             .tysys
-            .type_implements_trait(&self.annotate_ctx, type_arg, trait_)
-        {
-            let tied = self.tysys.built_solver().map_or_else(Vec::new, |bridge| {
-                bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
-            });
+            .type_implements_trait(&self.annotate_ctx, type_arg, trait_);
+        // Impls the order cannot tell apart answer no bound, and the tie is
+        // what to report rather than an impl missing.
+        let tied = self.tysys.built_solver().map_or_else(Vec::new, |bridge| {
+            bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
+        });
+        if implements || !tied.is_empty() {
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;
         }
