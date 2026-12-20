@@ -475,7 +475,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         // Behind a spelled `&`, the reference the newtype wraps does not
         // answer for the one around it, so only the newtype itself is viewed.
-        if !self.tysys.wraps_reference(receiver) {
+        // A cell's view is the cell's own.
+        if !self.tysys.wraps_reference(receiver)
+            || self.tysys.type_table.borrow().reference(receiver).is_none()
+        {
             return None;
         }
         // Each newtype is a link, and the reference it reaches shares the
