@@ -186,6 +186,19 @@ mod tests {
     }
 
     #[test]
+    fn field_references_include_struct_pattern_keys() {
+        futures::executor::block_on(async {
+            let source = "struct P { x: i32, y: i32 }\nfn f(p: P) -> i32 {\n    let { x: a, y } = p;\n    let P { x, .. } = p;\n    return a + y + x;\n}\n";
+            // cursor on `x` in `struct P { x: i32, y: i32 }`
+            let refs = refs_at(source, 0, 11, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 10, 2, 11), (3, 12, 3, 13)]);
+            // cursor on `y`: the shorthand key, which also binds `y`
+            let refs = refs_at(source, 0, 19, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 16, 2, 17)]);
+        });
+    }
+
+    #[test]
     fn member_references_from_its_declaration_include_it() {
         futures::executor::block_on(async {
             let refs = refs_at(MEMBERS, 0, 11, true).await;
