@@ -422,11 +422,11 @@ the temporary's statement, its iteration where a loop's head holds it, or the
 `let`'s scope where a `let` keeps the borrow, and the same rules hold. A
 temporary is any value no place holds: a call's result, a literal, what `?`
 unwraps, a converting cast. A converting cast makes a value of its own, so it
-takes its operand. A cast along a newtype chain names its operand's place, so
-it is a temporary where its operand is one.
+takes its operand. A cast between types that share a base names its operand's
+place (`spec-types.md` § Casts), so it is a temporary where its operand is one.
 
-> Not yet implemented: a cast along a newtype chain makes a value of its own
-> too, and takes its operand.
+> Not yet implemented: a cast between types that share a base makes a value of
+> its own too, and takes its operand.
 
 <!-- {"fixture":"affine_temporary_reference_read_after_statement.wado"} -->
 

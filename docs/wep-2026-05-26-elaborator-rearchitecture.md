@@ -1302,15 +1302,15 @@ Finishing it: reify erases no layer, and one function takes a place apart.
 
 ### A cast that keeps the representation is a place
 
-A cast along a newtype chain names the place its operand names
+A cast between types that share a base names the place its operand names
 (`spec-types.md` § Casts). Whether a cast keeps the representation depends on
 the operand's type, which the AST does not carry. So the rule is decided once,
 in TIR, where a `Reinterpret` is a node of its own, and `tir_place::step` takes
 it as a step.
 
-Every judgment of a place moves to TIR first. The walker still decides some
-before reify, over the AST through `source_place`, and through a few matches of
-its own:
+Every judgment of a place moves to TIR first. The walker and the AST checks
+still decide some before reify or beside it, over the AST through
+`source_place`, and through a few matches of their own:
 
 - The write checks: whether an assignment's target is a place, whether a write
   lands in a temporary, and whether a `&` or an immutable binding stands
@@ -1323,6 +1323,10 @@ its own:
   the ones a mutable use reaches into their mutable form (`IndexMut`,
   `DerefMut`). Reify reads each subscript the same way, and a pass over
   TIR turns the written ones.
+- The rest: what a variable only assigned to is (`unused_variables`), whether
+  a `fn mut` callee's root binding is mutable, whether a destructuring
+  assignment swaps two elements in place, which operands an `assert` binds
+  ahead, and whether a `for` walks its iterable in place.
 
 The checks and the captures are steps of "The checks read sugar rather than
 TIR", and this waits on them. Each step below lands on its own pull request.
@@ -1334,6 +1338,8 @@ unchanged, positions included.
 - [ ] Decide how a subscript is reached over TIR, and delete
   `mut_place_subscripts`, `receiver_subscripts` and the landing walks over the
   AST.
+- [ ] Decide the rest over TIR, and delete `source_place` with the matches over
+  AST place nodes.
 - [ ] Make `Reinterpret` a step of `tir_place::step`. The fixtures that state a
   cast is a value change to the rule, and the `Not yet implemented` notes in
   `spec-types.md` and `spec-affine.md` go.
