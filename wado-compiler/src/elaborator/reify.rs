@@ -3738,10 +3738,10 @@ impl<'a> Reify<'a> {
 
         let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
         if operand.type_id != info.operand_type {
-            operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+            operand = self.as_walked(operand);
             assert_eq!(
                 operand.type_id, info.operand_type,
-                "only a cell walks as another type"
+                "only a cell or a newtype over a reference walks as another type"
             );
         }
         let iter_type = info.iter_type;
@@ -3921,7 +3921,7 @@ impl<'a> Reify<'a> {
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        let operand = self.as_walked(operand);
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -4766,6 +4766,13 @@ impl<'a> Reify<'a> {
             recorded_type,
             if_expr.span,
         )
+    }
+
+    /// What a for-of walks `operand` as: a cell as its `&mut`, a newtype over
+    /// a reference as that reference, anything else as itself.
+    fn as_walked(&self, operand: TirExpr) -> TirExpr {
+        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        self.unwrapped_reference(operand)
     }
 
     /// `expr` as the reference it is represented as, where its type is a

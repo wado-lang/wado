@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::trait_env::ImplTargetKey;
+use super::trait_env::{ImplTargetKey, TraitEnv};
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
@@ -464,16 +464,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
     }
 
-    /// The reference a newtype receiver wraps, where no link of its chain
-    /// above that reference gives it `method_name`. `None` for any other
-    /// receiver, and for the newtype's own methods.
-    fn wrapped_reference_view(&self, receiver: TypeId, method_name: &str) -> Option<TypeId> {
-        let mut link = self.tysys.type_table.borrow().peel_spelled_refs(receiver);
-        if !self.tysys.wraps_reference(link) {
+    /// The reference a newtype `receiver` wraps, where no link of its chain
+    /// above that reference answers `own`. `None` for any other receiver, and
+    /// where a link's own impls answer: a newtype's own impls come first.
+    pub(super) fn wrapped_reference_view(
+        &self,
+        receiver: TypeId,
+        own: impl Fn(&Self, TypeId) -> bool,
+    ) -> Option<TypeId> {
+        // Behind a spelled `&`, the reference the newtype wraps does not
+        // answer for the one around it, so only the newtype itself is viewed.
+        if !self.tysys.wraps_reference(receiver) {
             return None;
         }
+        let mut link = receiver;
         loop {
-            if self.gives_method(link, method_name) {
+            if own(self, link) {
                 return None;
             }
             let below = self.tysys.type_table.borrow().link_below(link)?;
@@ -484,10 +490,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether an `impl` written for `receiver` gives it `method_name`, its
-    /// bounds holding for the arguments `receiver` itself declares: a
+    /// Whether an `impl` written for `receiver` gives it `method_name`: a
     /// newtype's own, not its base's.
     fn gives_method(&self, receiver: TypeId, method_name: &str) -> bool {
+        self.own_impl_applies(receiver, |env, key| {
+            env.blocks_with_method_by_receiver(key, method_name)
+                .collect()
+        })
+    }
+
+    /// Whether an `impl` of `trait_` written for `receiver` applies to it: a
+    /// newtype's own, not its base's.
+    pub(super) fn gives_trait(&self, receiver: TypeId, trait_: DefId) -> bool {
+        self.own_impl_applies(receiver, |env, key| {
+            env.methodful_impls_by_receiver(key, trait_).collect()
+        })
+    }
+
+    /// Whether one of the `impl` blocks `written` selects among those written
+    /// for `receiver` applies, its bounds holding for the arguments `receiver`
+    /// itself declares.
+    fn own_impl_applies(
+        &self,
+        receiver: TypeId,
+        written: impl FnOnce(&TraitEnv, &Receiver) -> Vec<DefId>,
+    ) -> bool {
         let (key, args) = {
             let tt = self.tysys.type_table.borrow();
             let args = tt
@@ -496,8 +523,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (tt.impl_receiver_key(receiver), args)
         };
         let trait_env = Arc::clone(&self.tysys.trait_env);
-        trait_env
-            .blocks_with_method_by_receiver(&key, method_name)
+        written(&trait_env, &key)
+            .into_iter()
             .any(|block| self.impl_block_applies(block, receiver, args.as_deref()))
     }
 
@@ -545,7 +572,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // reference it wraps, made on that reference (`spec-types`, "A Newtype
         // over a Reference"). A diagnostic names the receiver as written.
         let named_receiver = receiver;
-        let through_wrapped = match self.wrapped_reference_view(receiver, method_name) {
+        let through_wrapped = match self
+            .wrapped_reference_view(receiver, |this, link| this.gives_method(link, method_name))
+        {
             Some(wrapped) => {
                 receiver = wrapped;
                 true

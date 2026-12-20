@@ -231,5 +231,40 @@ test "a handler is installed from a newtype over a reference to it" {
     assert s.n == 2;
 }
 
+fn double_each(xs: IntsMut) {
+    for let x of xs {
+        *x *= 2;
+    }
+}
+
+test "a loop over a newtype over a mutable reference writes each element" {
+    let mut xs: List<i32> = [1, 2];
+    double_each(&mut xs as IntsMut);
+    assert xs == [2, 4];
+}
+
+fn shout(s: StrRef) -> String {
+    return `${s}!`;
+}
+
+test "a newtype over a reference interpolates as what it points to" {
+    let s: String = "hi";
+    assert shout(&s as StrRef) == "hi!";
+}
+
+type Quoted = &String;
+
+impl Display for Quoted {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`"${**self}"`);
+    }
+}
+
+test "a newtype over a reference interpolates through its own Display" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert `${q}` == "\"hi\"";
+}
+
 __DATA__
 {"test": {}}

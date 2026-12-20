@@ -2729,6 +2729,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.cell_mut_ref(iterable_type_id)
                     .unwrap_or(iterable_type_id)
             };
+            // A newtype over a reference walks as that reference, unless its
+            // own impls walk it.
+            let iterable_type_id = self
+                .wrapped_reference_view(iterable_type_id, |this, link| {
+                    [
+                        CompilerItem::Iterator,
+                        CompilerItem::IntoIterator,
+                        CompilerItem::ForOf,
+                    ]
+                    .into_iter()
+                    .filter_map(|item| this.tysys.compiler_trait_def(item))
+                    .any(|trait_| this.gives_trait(link, trait_))
+                })
+                .unwrap_or(iterable_type_id);
             let in_place = if is_enumerate {
                 None
             } else {
@@ -2752,12 +2766,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
             // Check that the iterable type implements IntoIterator
-            let mut inner_type_id = iterable_type_id;
-            while let ResolvedType::Ref(t) | ResolvedType::MutRef(t) =
-                self.tysys.type_table.borrow().get(inner_type_id).clone()
-            {
-                inner_type_id = t;
-            }
+            let inner_type_id = self
+                .tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(iterable_type_id);
             let implements = |this: &Self, ty: TypeId, item: CompilerItem| {
                 this.tysys.compiler_trait(item).is_some_and(|trait_| {
                     this.tysys
@@ -2767,10 +2780,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `&mut I` is an iterator only where `I: RefMut`, which a loop
             // could hold across its turns. Any other is walked through the
             // reference with a `next` on `*it` each turn, as a place is.
-            let mut_pointee = match self.tysys.type_table.borrow().get(iterable_type_id) {
-                ResolvedType::MutRef(pointee) => Some(*pointee),
-                _ => None,
-            };
+            let mut_pointee = self
+                .tysys
+                .type_table
+                .borrow()
+                .spelled_mut_referent(iterable_type_id);
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
@@ -3402,9 +3416,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> Option<ForOfIndexWalk> {
-        let ResolvedType::MutRef(container) = *self.tysys.type_table.borrow().get(operand) else {
-            return None;
-        };
+        let container = self
+            .tysys
+            .type_table
+            .borrow()
+            .spelled_mut_referent(operand)?;
         let states_its_walk = [CompilerItem::IntoIterator, CompilerItem::ForOf]
             .into_iter()
             .any(|item| {

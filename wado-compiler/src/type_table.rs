@@ -3353,7 +3353,16 @@ impl TypeTable {
     /// Whether `type_id` is a `&mut` spelled as one; `false` for a newtype
     /// over one.
     pub fn is_spelled_mut_ref(&self, type_id: TypeId) -> bool {
-        matches!(self.get(type_id), ResolvedType::MutRef(_))
+        self.spelled_mut_referent(type_id).is_some()
+    }
+
+    /// What the `&mut` spelled as one `type_id` is points at; `None` for any
+    /// other type, a newtype over one included.
+    pub fn spelled_mut_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.get(type_id) {
+            ResolvedType::MutRef(inner) => Some(*inner),
+            _ => None,
+        }
     }
 
     /// The references holding `type_id`'s pointee, outermost first, and the
