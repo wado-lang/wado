@@ -55,15 +55,42 @@ pub struct ErrorReport {
     pub text: String,
     /// How much of `text` is the first error.
     pub own: usize,
+    /// How much of `text` is the name of the file heading it.
+    pub file: usize,
 }
 
 impl ErrorReport {
-    /// Whether `expected` first occurs in `text` beginning at its first error.
-    /// An expectation may span several errors, and is counted at the one it
-    /// begins at.
-    pub fn begins(&self, expected: &str) -> bool {
-        self.text.find(expected).is_some_and(|at| at < self.own)
+    /// Where `expected` first occurs in `text` past the file name heading it.
+    /// An occurrence wholly inside that name is the fixture's own name, not
+    /// what the compile reported.
+    fn found_at(&self, expected: &str) -> Option<usize> {
+        self.text
+            .match_indices(expected)
+            .map(|(at, _)| at)
+            .find(|at| at + expected.len() > self.file)
     }
+
+    /// Whether `expected` occurs in the report.
+    pub fn contains(&self, expected: &str) -> bool {
+        self.found_at(expected).is_some()
+    }
+
+    /// Whether `expected` first occurs in the report beginning at its first
+    /// error. An expectation may span several errors, and is counted at the
+    /// one it begins at.
+    pub fn begins(&self, expected: &str) -> bool {
+        self.found_at(expected).is_some_and(|at| at < self.own)
+    }
+}
+
+/// The file a report headed by `d` names: the one its span is in (the actual
+/// error location) over `filename` (the entry module).
+fn report_file(d: &Diagnostic, filename: Option<&str>) -> Option<String> {
+    d.span
+        .as_ref()
+        .map(|s| s.file.clone())
+        .filter(|file| !file.is_empty())
+        .or_else(|| filename.map(String::from))
 }
 
 /// Convert a `Bail` + host diagnostics into a `CompileError` for test backward compat
@@ -77,19 +104,7 @@ pub fn bail_to_compile_error(diagnostics: &[Diagnostic], filename: Option<&str>)
         .collect();
 
     if let Some(d) = errors.first() {
-        // Prefer the diagnostic's span file (the actual error location) over
-        // the passed-in filename (which is the entry module).
-        let fname = d
-            .span
-            .as_ref()
-            .and_then(|s| {
-                if s.file.is_empty() {
-                    None
-                } else {
-                    Some(s.file.clone())
-                }
-            })
-            .or_else(|| filename.map(String::from));
+        let fname = report_file(d, filename);
         let code = d.code;
         let message = d.message.clone();
         let line = d.span.as_ref().map_or(0, |s| s.line);
@@ -1195,6 +1210,7 @@ fn compile_on(
                 .map(|i| ErrorReport {
                     text: render(&errors[i..]),
                     own: render(&errors[i..=i]).len(),
+                    file: report_file(&errors[i], Some(&filename)).map_or(0, |file| file.len()),
                 })
                 .collect()
         },

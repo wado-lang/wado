@@ -699,6 +699,21 @@ fn a_twin_edit_names_text_the_program_holds_once() {
 }
 
 #[test]
+fn an_error_expectation_is_not_met_inside_the_file_name() {
+    let text = "dir/missing.wado:3:1: analysis error: boom; 4:2: missing".to_string();
+    let report = common::ErrorReport {
+        own: "dir/missing.wado:3:1: analysis error: boom".len(),
+        file: "dir/missing.wado".len(),
+        text,
+    };
+    assert!(!report.begins("missing"));
+    assert!(report.contains("missing"));
+    assert!(report.begins("missing.wado:3:1:"));
+    assert!(report.begins(":3:1: analysis error"));
+    assert!(!report.contains("dir/miss"));
+}
+
+#[test]
 fn wir_scope_names_one_function_whatever_the_order() {
     let wir = "fn \"m/ascending.wado/$cm_export__run\"() {\n    a;\n}\n\
                fn \"m/ascending.wado/ascending\"(xs) {\n    b;\n}\n\
@@ -1368,7 +1383,9 @@ fn run_with_allocator(
         match wasm {
             Err(error_msg) => {
                 assert!(
-                    error_msg.contains(expected_error),
+                    error_reports
+                        .first()
+                        .is_some_and(|report| report.contains(expected_error)),
                     "[{test_id}] compile error mismatch:\n  expected to contain: {expected_error}\n  actual error: {error_msg}"
                 );
                 if let Some(expected_count) = spec.compile_error_count {

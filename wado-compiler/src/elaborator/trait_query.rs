@@ -3753,7 +3753,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .all_impl_keys(&self.impl_target_of(type_arg))
                 .into_iter()
                 .filter(|def| trait_env.impl_headers[def].trait_def() == Some(decl));
-            if self.written_over_refused(blocks) {
+            let args = self
+                .tysys
+                .type_table
+                .borrow()
+                .nominal_type_args(type_arg)
+                .unwrap_or_default();
+            if self.refused_block_reaches(blocks, &args) {
                 return false;
             }
         }

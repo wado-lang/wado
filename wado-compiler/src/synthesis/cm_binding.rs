@@ -112,6 +112,7 @@ mod payload_validation {
                 tt,
                 registry,
                 check_records: reachable.contains(&(module_source.clone(), func.name.clone())),
+                anchor: func.span,
                 found: None,
             };
             finder.visit_block(body);
@@ -269,6 +270,9 @@ struct NamedPayloadFinder<'a> {
     /// Only where the world keeps the code: a record's resolvability depends on
     /// the world, unlike classifiability, which is always checked.
     check_records: bool,
+    /// Where a site the compiler wrote (a drop at the end of a scope) is
+    /// reported: the function holding it.
+    anchor: Span,
     /// Why the first site found cannot lower, and where it is.
     found: Option<(String, Span)>,
 }
@@ -276,13 +280,18 @@ struct NamedPayloadFinder<'a> {
 impl TirRefVisitor for NamedPayloadFinder<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found.is_none() {
+            let span = if expr.span.is_synthetic() {
+                self.anchor
+            } else {
+                expr.span
+            };
             self.found = unresolvable_future_stream_payload(
                 self.tt,
                 self.registry,
                 expr,
                 self.check_records,
             )
-            .map(|message| (message, expr.span));
+            .map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
