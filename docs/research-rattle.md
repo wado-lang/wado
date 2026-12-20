@@ -153,10 +153,13 @@ goal, later goals may use its fact, and it is never run and is no part of any
 theorem. Rattle's threat model says to put what must hold in a contract,
 because only the untrusted proof generator reads the hint.
 
-Wado's `assert` is checked in every build, so the optimizer may use its
-condition after it. That makes `assert` already the sound form of a hint: it
-gives the fact to what follows, and a false one traps rather than misleads.
-Wado needs no unchecked hint.
+Wado has no form that states a fact without checking it. An `assert` is
+checked in every build, so a false one traps rather than misleads
+([Assertions](./spec-assertions.md)). A `vouched` call skips a check only in a
+build that does not check contracts, and even there the compiler does not
+assume the condition holds
+([A skipped check is not an assumption](./wep-2026-10-06-contract-checks.md#a-skipped-check-is-not-an-assumption)).
+Rattle's hint is safe only because a checker reads it, which Wado lacks.
 
 ### The reader reviews contracts, not proofs
 
@@ -166,10 +169,12 @@ reader who trusts the checker reads `src/` and `specs/` and never `proofs/`.
 The proofs' author is the adversary: careless, lazy or looking for a shortcut.
 So a proof cannot leave a hole, declare an axiom, or be named by a spec.
 
-For Wado's gradual path toward proofs, this fixes what a proof may not do
-before any proof exists: change what a reader of the signature reads. A proof
-discharges an obligation the source already states. It never adds one, and it
-never weakens one.
+Wado has no proofs. Contract Checks considered a marker for calls the compiler
+proves and did not adopt it
+([No `proven` marker](./wep-2026-10-06-contract-checks.md#no-proven-marker)).
+Any future proof mechanism would face Rattle's constraint: a reader of the
+signature must not need to read the proof, so a proof could only discharge an
+obligation the source states, never add or weaken one.
 
 ### A contract can say less than it reads
 
@@ -204,7 +209,8 @@ A Rattle crate may use an axiom only if its build file lists it, every crate
 above it must list it too, and the verdict prints every axiom it rests on. A
 foreign function's contract is an axiom, so the same list holds it.
 
-Wado's counterpart of an unproved assumption is a `vouched` call, and a
+The nearest thing in Wado is a `vouched` call: a contract left to the caller's
+word, checked only in a build that checks contracts, and never assumed. A
 dependency's `vouched` calls are invisible to the package that uses it. The
 idea for Wado is a report of what a build takes on trust: its `vouched` calls,
 its dependencies' included, so a reader sees where a contract is left to a
@@ -218,8 +224,8 @@ linear items are taken with a `while let`. A linear value cannot live across an
 `await`, since the future may be dropped there.
 
 Wado's types are copyable values, and `affine` is opt-in
-([Affine Types](./spec-affine.md)). The `await` rule carries over to any
-affine value that must not be dropped silently.
+([Affine Types](./spec-affine.md)). The `await` rule would bear on any affine
+value that must not be dropped silently, if Wado added one.
 
 ### Several orders on one type, held by the type
 
