@@ -596,26 +596,39 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
 }
 
 /// Whether `op` is `>= 0` because it holds some length, if not the current one:
-/// [`is_length_read`], or a local every write of which stores one. A write to
-/// the sequence after the `let` leaves [`Binds`] without the local but its
-/// value still a length.
+/// [`is_length_read`], or a local every write of which stores one, itself or
+/// through another such local, up to [`MAX_BIND_CHAIN`] deep. A write to the
+/// sequence after the `let` leaves [`Binds`] without the local but its value
+/// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
+    length_valued_within(engine, binds, op, MAX_BIND_CHAIN)
+}
+
+fn length_valued_within(engine: &mut Engine, binds: &Binds, op: Operand, depth: usize) -> bool {
     if is_length_read(engine, binds, op) {
         return true;
     }
     let Some(local) = operand_local(engine.body, op) else {
         return false;
     };
-    let bound_to_length = sole_let(engine, local).is_some_and(|def| {
-        matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
-                if is_length_read(engine, binds, v))
-    });
-    // `is_length_read` takes the engine the assignments borrow.
-    bound_to_length
-        && engine
-            .local_assigned_values(local)
-            .map(Iterator::collect::<Vec<_>>)
-            .is_some_and(|values| values.into_iter().all(|v| is_length_read(engine, binds, v)))
+    if depth == 0 {
+        return false;
+    }
+    let Some(StmtKind::Let { value: Some(bound), .. }) =
+        sole_let(engine, local).map(|def| engine.body.stmts[def].kind.clone())
+    else {
+        return false;
+    };
+    // The recursion takes the engine the assignments borrow.
+    let assigned = engine
+        .local_assigned_values(local)
+        .map(Iterator::collect::<Vec<_>>);
+    length_valued_within(engine, binds, bound, depth - 1)
+        && assigned.is_some_and(|values| {
+            values
+                .into_iter()
+                .all(|v| length_valued_within(engine, binds, v, depth - 1))
+        })
 }
 
 /// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
