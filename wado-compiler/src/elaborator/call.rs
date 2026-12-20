@@ -2430,6 +2430,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // operation as a static method on the interface and mangles a body
         // nothing declares.
         if let Some(op) = effect_op {
+            self.record_prefix_receiver_reference(site, prefix);
+            let (use_id, span) = ident
+                .segments
+                .last()
+                .map_or((ident.id, ident.span), |seg| (seg.id, seg.span));
+            if self.record_reference_to_decl(use_id, op.op, span) {
+                return ControlFlow::Break(TypeTable::ERROR);
+            }
             return ControlFlow::Continue(Some(self.effect_operation_callee(op)));
         }
         // A type, resource included, with no such static method. A variant's

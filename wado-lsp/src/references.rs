@@ -199,6 +199,16 @@ mod tests {
     }
 
     #[test]
+    fn interface_operation_references_include_dispatch() {
+        futures::executor::block_on(async {
+            let source = "interface Tick { fn tick() -> i32; }\nfn f() -> i32 {\n    return Tick::tick();\n}\n";
+            // cursor on `tick` in the interface
+            let refs = refs_at(source, 0, 20, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 17, 2, 21)]);
+        });
+    }
+
+    #[test]
     fn member_references_from_its_declaration_include_it() {
         futures::executor::block_on(async {
             let refs = refs_at(MEMBERS, 0, 11, true).await;
