@@ -3889,13 +3889,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &[],
             )
         };
-        // A blanket impl's or a reflection kind's bindings are registered for a
-        // type only once its bound is checked, and inference reads them before
-        // that.
-        answer(self).or_else(|| {
-            self.register_assoc_types_for_concrete_type_and_trait(owner, trait_);
-            answer(self)
-        })
+        // A reflection kind is answered at `owner` as spelled: the registry,
+        // keyed by instance, may hold another spelling of it. A blanket impl's
+        // bindings are registered for a type only once its bound is checked,
+        // and inference reads them before that.
+        self.concrete_reflect_assoc_type(owner, trait_, assoc)
+            .or_else(|| answer(self))
+            .or_else(|| {
+                self.register_assoc_types_for_concrete_type_and_trait(owner, trait_);
+                answer(self)
+            })
     }
 
     /// `owner`'s `assoc` under `trait_`, `owner` a parameter the caller

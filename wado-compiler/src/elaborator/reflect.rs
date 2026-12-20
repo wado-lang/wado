@@ -1659,12 +1659,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         for name in names {
             if let Some(answer) = self.concrete_reflect_assoc_type(subject, trait_, &name) {
-                self.tysys.type_table.borrow_mut().register_assoc_type_resolution(
-                    subject,
-                    tir::TraitRef::bare(trait_),
-                    name,
-                    answer,
-                );
+                self.tysys
+                    .type_table
+                    .borrow_mut()
+                    .register_assoc_type_resolution(
+                        subject,
+                        tir::TraitRef::bare(trait_),
+                        name,
+                        answer,
+                    );
             }
         }
     }

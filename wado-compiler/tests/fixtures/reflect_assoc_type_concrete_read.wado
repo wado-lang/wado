@@ -1,6 +1,8 @@
 // A reflection kind's associated type, read at a concrete type through a
 // generic signature, is the tuple the kind states for that type.
 
+use { println } from "core:cli";
+
 struct Point { x: i32, y: i32 }
 
 struct Pair<A> { a: A, b: i32 }
@@ -29,6 +31,17 @@ test "a generic struct's Members at its arguments" {
     let m = members::<Pair<String>>();
     assert m.0.name() == "a";
     assert m.1.name() == "b";
+}
+
+fn members_of<T: ReflectStruct<FieldTypes = [..F]>, ..F>(_t: &T) -> T::Members {
+    return ReflectStruct::<T>::members();
+}
+
+test "a generic struct's Members at a closure whose row the body infers" {
+    let loud = Pair { a: || { println("loud"); }, b: 1 };
+    let quiet = Pair { a: || { println("quiet"); }, b: 2 };
+    assert members_of(&loud).0.name() == "a";
+    assert members_of(&quiet).1.name() == "b";
 }
 
 test "a struct's FieldSlots" {

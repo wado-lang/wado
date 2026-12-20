@@ -3905,22 +3905,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // agree on, which is nothing when they differ.
         let trait_args = self.bound_args_on(bound, trait_, type_arg, self_binding);
         for constraint in &bound.assoc_types {
-            let registered = self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .resolve_trait_assoc_type_of_instance(
-                    type_arg,
-                    &trait_,
-                    trait_args.as_deref(),
-                    &constraint.name,
-                );
+            // A reflection kind is answered at `type_arg` as spelled: the
+            // registry, keyed by instance, may hold another spelling of it.
+            let instance = self
+                .concrete_reflect_assoc_type(type_arg, trait_, &constraint.name)
+                .or_else(|| {
+                    self.tysys
+                        .type_table
+                        .borrow_mut()
+                        .resolve_trait_assoc_type_of_instance(
+                            type_arg,
+                            &trait_,
+                            trait_args.as_deref(),
+                            &constraint.name,
+                        )
+                });
             let Some(expected) = self.equality_requirement(&constraint.ty, self_binding) else {
                 continue;
             };
             let undecided = self.tysys.type_table.borrow().contains_undecided(expected);
-            let instance = registered
-                .or_else(|| self.concrete_reflect_assoc_type(type_arg, trait_, &constraint.name));
             let actual = match instance {
                 // A variable the requirement spells settles later, and the
                 // requirement is held to the answer then.
