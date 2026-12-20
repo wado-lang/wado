@@ -315,7 +315,7 @@ export fn run() with Stdout {
         .wasm;
     let wat = wasmprinter::print_bytes(wasm).expect("disassemble");
     let start = wat
-        .find("(func $u128.wado/add_sub")
+        .find("(func $./u128.wado/add_sub")
         .expect("add_sub is emitted");
     let body = &wat[start..];
     let body = &body[..body[1..].find("(func ").map_or(body.len(), |end| end + 1)];

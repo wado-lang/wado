@@ -10,14 +10,46 @@ use { eprintln, exit, Stderr, Exit } from "core:cli";
 use { Preopens } from "core:fs";
 use { rust_sources, without_comments, line_of } from "./rust_source.wado";
 
-global SRC: String = "wado-compiler/src";
+global SOURCES: String = "wado-compiler/src/**/*.rs";
 global NAME_RS: String = "wado-compiler/src/name.rs";
-global NAME_DIR: String = "wado-compiler/src/name/";
+global NAME_DIR: String = "wado-compiler/src/name/**";
 
 export fn run() with (Preopens, Stderr, Exit) {
+<<<<<<< HEAD
+||||||| 3954394ce620
+    let mut walk = match fs::walk_dir(&SRC) {
+        Ok(walk) => walk,
+        Err(e) => fail(`${e}`),
+    };
+=======
+    let name_rs = fs::PathPattern::parse(&NAME_RS).unwrap();
+    let name_dir = fs::PathPattern::parse(&NAME_DIR).unwrap();
+    let mut walk = match fs::glob(SOURCES) {
+        Ok(walk) => walk,
+        Err(e) => fail(`${e}`),
+    };
+>>>>>>> origin/main
     let mut found = 0;
+<<<<<<< HEAD
     for let source of rust_sources(&SRC) {
         if source.path.as_str_slice() == NAME_RS.as_str_slice() || source.path.starts_with(&NAME_DIR) {
+||||||| 3954394ce620
+    for let walked of walk {
+        let entry = match walked {
+            Ok(entry) => entry,
+            Err(e) => fail(`${e}`),
+        };
+        if !entry.path.ends_with(".rs")
+            || entry.path.as_str_slice() == NAME_RS.as_str_slice()
+            || entry.path.starts_with(&NAME_DIR) {
+=======
+    for let walked of walk {
+        let entry = match walked {
+            Ok(entry) => entry,
+            Err(e) => fail(`${e}`),
+        };
+        if name_rs.matches(&entry.path) || name_dir.matches(&entry.path) {
+>>>>>>> origin/main
             continue;
         }
         for let line of minted_lines_in(&source.code) {

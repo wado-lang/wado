@@ -1,0 +1,11 @@
+// A relative path whose first name starts as a drive does names no file:
+// a Windows host would read it from the drive's current directory.
+
+use {bar} from "./C:bar.wado";
+
+export fn run() {
+    bar();
+}
+
+__DATA__
+{"compile_error": ":4:16: analysis error: invalid module path './C:bar.wado': a drive must be followed by `/`"}

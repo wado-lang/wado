@@ -89,7 +89,7 @@ use crate::elaborator::types::FunctionContext;
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::logger::{Bail, Logger};
-use crate::module_path::resolve_import_with_invocations;
+use crate::module_path::resolve_loaded_import;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{self as name, Receiver, RefKind};
 use crate::name::{FqTraitName, FqTypeName, global_name, namespace_member_alias};
@@ -1661,7 +1661,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// declarations, so the cursor on one jumps to its definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
         for use_decl in module.use_decls() {
-            let source = resolve_import_with_invocations(
+            let source = resolve_loaded_import(
                 &mut self.interner.borrow_mut(),
                 &self.current_module_source,
                 use_decl,

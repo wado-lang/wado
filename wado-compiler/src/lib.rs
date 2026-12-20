@@ -745,8 +745,8 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`compile_package`]. Each member is a path
-/// relative to `root`, `/`-separated.
+/// One package's source files, for [`compile_package`]. Each member is a
+/// folded path relative to `root`, which is also its `use` specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: String,
@@ -766,7 +766,7 @@ impl PackageSources {
     fn entry_source(&self) -> String {
         self.members
             .iter()
-            .map(|member| use_declaration("_", &format!("./{member}")))
+            .map(|member| use_declaration("_", member))
             .collect()
     }
 
@@ -814,7 +814,8 @@ impl PackageSources {
 
     /// The identity the package's load gives `member`.
     pub fn member_identity(&self, member: &str) -> String {
-        module_path::resolve_local_identity(&self.root, None, &format!("./{member}"))
+        module_path::resolve_local_identity(&self.root, None, member)
+            .expect("the package's load reported a member it cannot name")
     }
 
     /// Fold `index`, what a Kiln pipeline run with `member` as its entry
@@ -835,6 +836,7 @@ impl PackageSources {
                 member_identity.clone()
             } else {
                 module_path::resolve_local_identity(&self.root, Some(&member_identity), decl)
+                    .expect("a pipeline run names modules its load named")
             };
             into.insert(&decl, from, uri);
         }

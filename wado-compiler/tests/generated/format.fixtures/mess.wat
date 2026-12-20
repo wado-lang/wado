@@ -220,8 +220,8 @@
     (import "mem" "realloc" (func (;0;) (type 0) (param i32 i32 i32 i32) (result i32)))
     (import "mem" "memory" (memory (;0;) 1))
     (import "wasi" "task-return" (func (;1;) (type 2) (param i32)))
-    (export "run" (func $mess_dirty.wado/$cm_export__run))
-    (func $mess_dirty.wado/$cm_export__run (;2;) (type 1)
+    (export "run" (func $./mess_dirty.wado/$cm_export__run))
+    (func $./mess_dirty.wado/$cm_export__run (;2;) (type 1)
       (call 1
         (i32.const 0))
     )

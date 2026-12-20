@@ -399,20 +399,20 @@ pub fn remove_dir_all<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preope
     return remove_dir(&path);
 }
 
-/// A path under the preopen, as its spelling defines it: the names it reaches,
-/// one `/` between each, and `.` for the preopen itself. Every call of this
-/// module reads its path as one, so the text a call is given never reaches the
-/// host. See [the spec](../../../../docs/spec-paths.md).
+/// A path under the preopen, as its text defines it: `./` and the names it
+/// reaches, one `/` between each, and `.` for the preopen itself. Every call of
+/// this module reads its path as one, so the text a call is given never reaches
+/// the host. See [the spec](../../../../docs/spec-paths.md).
 ///
 /// A `Path` is text too: it goes wherever text does, and its view
-/// (`as_str_slice()`) compares equal to text spelled as it is.
+/// (`as_str_slice()`) compares equal to text written as it is.
 pub struct Path {
-    /// `.`, or names joined by `/`.
+    /// `.`, or `.` and each name, joined by `/`.
     text: String,
 }
 
 impl Path {
-    /// `path` folded by its spelling: an empty or `.` component is dropped, and
+    /// `path` folded by its text: an empty or `.` component is dropped, and
     /// `..` drops the name before it. Only `/` separates; `\` is part of a
     /// name. A `..` is not read through the filesystem, so a symlink before it
     /// does not change where it leads. A rooted path, one starting with `/` or
@@ -459,10 +459,7 @@ impl Path {
         if self.is_preopen() {
             return null;
         }
-        return match self.text.rfind("/") {
-            Some(at) => Option::Some(Path { text: self.text.substr_bytes(0, at) }),
-            null => Option::Some(preopen_path()),
-        };
+        return Option::Some(Path { text: self.text.substr_bytes(0, self.last_slash()) });
     }
 
     /// The last name, or `None` for the preopen.
@@ -471,10 +468,16 @@ impl Path {
             return null;
         }
         let view = self.text.as_str_slice();
-        return match view.rfind("/") {
-            Some(at) => Option::Some(view.slice(at + 1, view.len())),
-            null => Option::Some(view),
+        return Option::Some(view.slice(self.last_slash() + 1, view.len()));
+    }
+
+    /// Where the `/` before the last name is. Every path but the preopen has
+    /// one, after its leading `.`.
+    fn last_slash(&self) -> i32 {
+        let Some(at) = self.text.rfind("/") else {
+            unreachable();
         };
+        return at;
     }
 
     /// The last name up to its extension. A name that is all extension, such
@@ -508,15 +511,12 @@ impl Path {
     /// This path with the one name `name` below it, which must hold no
     /// separator and be neither `.` nor `..`.
     fn below<S: AsStrSlice>(&self, name: S) -> Path {
-        if self.is_preopen() {
-            return Path { text: name.to_string() };
-        }
         return Path { text: `${self.text}/${name}` };
     }
 
     /// This path with the entry a listing names `name` below it. A listing
     /// holds neither `.` nor `..`, which `read-directory` omits, so the one
-    /// name the spelling cannot keep is one reading as a drive at the preopen,
+    /// name no `Path` holds is one reading as a drive at the preopen,
     /// such as `C:x`: `Io(NotPermitted)`.
     fn entry(&self, name: &String) -> Result<Path, FsError> {
         return Path::parse(&self.below(name));
@@ -654,7 +654,7 @@ impl<effect E, F: fn mut(&WalkEntry) -> bool with E> Iterator for Walk<F> {
                 return Option::Some(Result::Err(e));
             },
         };
-        // A walk yields every entry, so a name it cannot spell is its error.
+        // A walk yields every entry, so a name no `Path` holds is its error.
         let entry = match here.entry() {
             Ok(entry) => entry,
             Err(e) => {
@@ -677,7 +677,7 @@ struct Frontier<S> {
     failed: Option<FsError>,
 }
 
-/// One listed entry. Whether a name no `Path` spells is an error depends on
+/// One listed entry. Whether a name no `Path` holds is an error depends on
 /// whether the walk selects that entry, so `path` keeps the failure for the
 /// walk to decide.
 struct Listed<S> {

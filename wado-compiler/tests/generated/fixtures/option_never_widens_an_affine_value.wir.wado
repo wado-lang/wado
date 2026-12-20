@@ -10,9 +10,9 @@ enum core:prelude/async.wado//enum:FutureWriteResult { Completed = 0, Dropped = 
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
 
-type "functype//option_never_widens_an_affine_value.wado/$cm_export__run" = fn();  // TypeId(4)
+type "functype//./option_never_widens_an_affine_value.wado/$cm_export__run" = fn();  // TypeId(4)
 
-type "functype//option_never_widens_an_affine_value.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
+type "functype//./option_never_widens_an_affine_value.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(6)
 
@@ -36,18 +36,18 @@ import fn wasi/future-drop-writable:s32 from "wasi/future-drop-writable:s32";
 
 global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
 
-fn "option_never_widens_an_affine_value.wado/$cm_export__run"() {
+fn "./option_never_widens_an_affine_value.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let $cm_pair_9: i64;
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_9("wasi/future-new:s32"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_9 >> 32_i64);
     "wasi/future-drop-readable:s32"($sroa_$pattern_temp_0_0_13);
-    drop("option_never_widens_an_affine_value.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_14, 1));
+    drop("./option_never_widens_an_affine_value.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_14, 1));
     "wasi/task-return"(0);
 }
 
-fn "option_never_widens_an_affine_value.wado/$cm_future_write_i32"(handle, value) {
+fn "./option_never_widens_an_affine_value.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
     builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
     if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
@@ -84,4 +84,4 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-export fn "option_never_widens_an_affine_value.wado/$cm_export__run" as "run"
+export fn "./option_never_widens_an_affine_value.wado/$cm_export__run" as "run"

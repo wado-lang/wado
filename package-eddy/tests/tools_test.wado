@@ -6,23 +6,23 @@ use { Value } from "core:value";
 use { Runner, Workspace } from "../src/tools.wado";
 
 test "Write and Run are offered only with a runner" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     assert ws.call(&"Write", &tool_input(`{"file_path": "x.txt", "content": ""}`)).unwrap_err() == "no tool named Write";
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
-    let names = Workspace { root: "src", runner: Some(runner) }.tools().into_iter().map(|t| t.name).collect();
+    let names = Workspace { root: "./src", runner: Some(runner) }.tools().into_iter().map(|t| t.name).collect();
     assert names.contains_str("Write") && names.contains_str("Run");
 }
 
 test "only Run has a limit on its calls, its runner's" {
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "", runs: 5 };
-    let ws = Workspace { root: "src", runner: Some(runner) };
+    let ws = Workspace { root: "./src", runner: Some(runner) };
     assert ws.call_limit(&"Run") matches { Some(5) };
     assert ws.call_limit(&"Read") matches { null };
-    assert Workspace { root: "src" }.call_limit(&"Run") matches { null };
+    assert Workspace { root: "./src" }.call_limit(&"Run") matches { null };
 }
 
 test "the build before a review covers each package a changed path is in, and the wado binary" {
-    let root = "build/prebuild-test";
+    let root = "./build/prebuild-test";
     fs::remove_dir_all(root).unwrap();
     fs::create_dir_all(`${root}/crate-a/src/deep`).unwrap();
     fs::create_dir_all(`${root}/crate-b/src`).unwrap();
@@ -34,11 +34,11 @@ test "the build before a review covers each package a changed path is in, and th
     let manifests = ws.package_manifests(&[
         "crate-a/src/deep/x.rs", "crate-a/src/y.rs", "crate-b/src/gone.rs", "docs/a.md", "mise.toml",
     ]);
-    assert manifests == ["crate-a/Cargo.toml", "crate-b/Cargo.toml"];
+    assert manifests == ["./crate-a/Cargo.toml", "./crate-b/Cargo.toml"];
 }
 
 test "Write creates the file and its directories inside the root" {
-    let root = "build/tools-test";
+    let root = "./build/tools-test";
     fs::remove_dir_all(root).unwrap();
     fs::create_dir_all(root).unwrap();
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
@@ -63,14 +63,14 @@ fn has_rg() -> bool with (Environment, Process) {
 }
 
 test "Read numbers the lines of the range it reads" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     let out = ws.call(&"Read", &tool_input(`{"file_path": "/testdata/shapes.rs", "offset": 2, "limit": 2}`)).unwrap();
     assert out == "     2\t    pub radius: f64,\n     3\t}\n";
     assert ws.call(&"Read", &tool_input(`{"file_path": "."}`)).unwrap_err().contains("is a directory");
 }
 
 test "a path that leaves the root is refused" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     assert ws
         .call(&"Read", &tool_input(`{"file_path": "../wado.toml"}`))
         .unwrap_err()
@@ -81,7 +81,7 @@ test "Grep and Glob answer with paths from the root" {
     if !has_rg() {
         return;
     }
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     assert ws.call(&"Grep", &tool_input(`{"pattern": "^pub fn run_agent", "glob": "*.wado"}`)).unwrap() == "agent.wado\n";
     let hit = ws.call(&"Grep", &tool_input(`{"pattern": "^pub fn run_agent\\\\(", "output_mode": "content"}`)).unwrap();
     assert hit.starts_with("agent.wado:") && hit.contains(":pub fn run_agent(");
@@ -95,7 +95,7 @@ fn tool_input(json: String) -> Value {
 }
 
 test "an input out of range is an error the model can retry" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     assert ws.call(&"Grep", &tool_input(`{"pattern": "Workspace", "offset": -5}`)).is_err();
     assert ws.call(&"Grep", &tool_input(`{"pattern": "Workspace", "head_limit": -1}`)).is_err();
     assert ws.call(&"Read", &tool_input(`{"file_path": "tools.wado", "limit": 0}`)).is_err();
@@ -109,7 +109,7 @@ test "Run runs its runner's programs and no other" {
         mise_data_dir: "",
         programs: ["cargo", "mise", "node"],
     };
-    let ws = Workspace { root: "src", runner: Some(runner) };
+    let ws = Workspace { root: "./src", runner: Some(runner) };
     assert ws
         .call(&"Run", &tool_input(`{"program": "sh", "args": ["-c", "true"]}`))
         .unwrap_err()
@@ -120,7 +120,7 @@ test "Run runs its runner's programs and no other" {
 }
 
 test "Run reads the checkout around the tree, and writes only the tree and the target directory" {
-    let dir = "build/run-grants";
+    let dir = "./build/run-grants";
     fs::remove_dir_all(dir).unwrap();
     for let sub of ["tree", "target"] {
         fs::create_dir_all(`${dir}/${sub}`).unwrap();
@@ -145,7 +145,7 @@ test "Run reads the checkout around the tree, and writes only the tree and the t
 }
 
 test "a limit past the end reads the rest" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     let out = ws.call(&"Read", &tool_input(`{"file_path": "tools.wado", "offset": 2, "limit": 2147483647}`)).unwrap();
     assert out.starts_with("     2\t");
     if !has_rg() {
@@ -160,7 +160,7 @@ test "a limit past the end reads the rest" {
 }
 
 test "a reply names paths from the root, never the host's" {
-    let ws = Workspace { root: "src" };
+    let ws = Workspace { root: "./src" };
     let e = ws.call(&"Read", &tool_input(`{"file_path": "missing.wado"}`)).unwrap_err();
     assert e.contains("missing.wado") && !e.contains("src/");
 }

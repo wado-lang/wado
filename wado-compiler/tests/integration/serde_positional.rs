@@ -75,7 +75,7 @@ fn positional_at_maps_rank_to_declaration_order_index() {
     let tir = monomorphized_tir(SOURCE);
     let body = function_body(
         &tir,
-        r#"fn "entry.wado/Cli^core:serde/FieldSchema::positional_at""#,
+        r#"fn "./entry.wado/Cli^core:serde/FieldSchema::positional_at""#,
     );
 
     // rank 0 -> field 0 (input), rank 1 -> field 1 (out), else None.
@@ -103,7 +103,7 @@ fn lookup_excludes_positional_fields() {
     let tir = monomorphized_tir(SOURCE);
     let body = function_body(
         &tir,
-        r#"fn "entry.wado/Cli^core:serde/FieldSchema::lookup""#,
+        r#"fn "./entry.wado/Cli^core:serde/FieldSchema::lookup""#,
     );
 
     // Nominal fields jobs (index 2) and verbose (index 3) are matched by name.

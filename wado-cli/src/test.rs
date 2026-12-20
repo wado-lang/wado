@@ -437,7 +437,7 @@ fn resolve_paths(
     let mut resolved = IndexSet::default();
     let mut markdown = IndexSet::default();
     for path in paths {
-        let path = discover::resolve_spelling(&path)?;
+        let path = discover::resolve_arg_path(&path)?;
         let p = Path::new(&path);
         if p.is_dir() {
             let (files, docs) =
@@ -652,7 +652,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         for run in &mut package_runs {
             for list in [&mut run.paths, &mut run.markdown] {
                 list.retain(|path| {
-                    discover::spelled_names(Path::new(path))
+                    discover::path_names(Path::new(path))
                         .is_some_and(|names| patterns.iter().any(|pat| pat.matches(&names)))
                 });
             }

@@ -87,7 +87,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//ice_array_iter_into_iterator.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//./ice_array_iter_into_iterator.wado/$cm_export__run" = fn();  // TypeId(19)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
@@ -201,7 +201,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(75)
 
-type "functype//ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(76)
+type "functype//./ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(76)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(77)
 
@@ -219,15 +219,15 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:ice_array_iter_into_iterator.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(72, 101, 108, 108, 111);
+global global:./ice_array_iter_into_iterator.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(72, 101, 108, 108, 111);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$0: ref "core:prelude/string.wado//Utf8Error" = struct.new "core:prelude/string.wado//Utf8Error" {};
 
-fn "ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "ice_array_iter_into_iterator.wado/$cm_export__run"() {
+fn "./ice_array_iter_into_iterator.wado/$cm_export__run"() {
     let $sroa_result_used_17: i32;
     let $sroa_bytes_index_91: i32;
     let item_47: u8;
@@ -244,7 +244,7 @@ fn "ice_array_iter_into_iterator.wado/$cm_export__run"() {
         b0: block {
             l1: loop {
                 break_if b0 $sroa_bytes_index_91 >= 5;
-                item_47 = builtin::array_get_value<u8>(global:ice_array_iter_into_iterator.wado::$const_obj_0, $sroa_bytes_index_91);
+                item_47 = builtin::array_get_value<u8>(global:./ice_array_iter_into_iterator.wado::$const_obj_0, $sroa_bytes_index_91);
                 $sroa_bytes_index_91 = $sroa_bytes_index_91 + 1;
                 if @unlikely($sroa_result_used_17 >= builtin::array_len($sroa_result_repr_16)) {
                     cold_path;
@@ -277,7 +277,7 @@ fn "ice_array_iter_into_iterator.wado/$cm_export__run"() {
         s = ref.as_non_null($sroa_slot_37);
         $sroa_bytes_index_91 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
         $sroa_result_used_17 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-        $sroa_bytes_index_91 = "ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_bytes_index_91);
+        $sroa_bytes_index_91 = "./ice_array_iter_into_iterator.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_bytes_index_91);
         builtin::array_copy<u8>(local.tee $sroa_result_repr_16(builtin::array_new<u8>(local.tee item_47(s.used) + 1)), 0, s.repr, 0, item_47);
         builtin::array_set<u8>($sroa_result_repr_16, item_47, 10);
         item_47 = item_47 + 1;
@@ -1245,4 +1245,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$
     return $mv$bytes$end;
 }
 
-export fn "ice_array_iter_into_iterator.wado/$cm_export__run" as "run"
+export fn "./ice_array_iter_into_iterator.wado/$cm_export__run" as "run"

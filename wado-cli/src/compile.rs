@@ -2217,7 +2217,7 @@ mod kiln_dir_module_tests {
         rewrite_local_dir_modules(&mut inline, &root, &Disk).unwrap();
         match &inline[0].module {
             GeneratorModule::LocalPath(p) => {
-                assert_eq!(p.as_str(), "gen-pkg/src/generator.wado");
+                assert_eq!(p.as_str(), "./gen-pkg/src/generator.wado");
             }
             other => panic!("expected LocalPath, got {other:?}"),
         }
@@ -2271,11 +2271,11 @@ mod kiln_dir_module_tests {
         ];
         rewrite_local_dir_modules(&mut inline, &root, &Disk).unwrap();
         match &inline[0].module {
-            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "plain-pkg"),
+            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "./plain-pkg"),
             other => panic!("expected untouched LocalPath, got {other:?}"),
         }
         match &inline[1].module {
-            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "gen.wado"),
+            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "./gen.wado"),
             other => panic!("expected untouched LocalPath, got {other:?}"),
         }
 
@@ -2327,7 +2327,7 @@ mod kiln_dir_module_tests {
         // The entry is keyed from the package root and maps to the name the
         // loader will present, its `EntryPoint.filename`.
         assert_eq!(
-            identities.get("example/main.wado").map(String::as_str),
+            identities.get("./example/main.wado").map(String::as_str),
             Some(entry.to_string_lossy().as_ref())
         );
 
@@ -2402,7 +2402,7 @@ mod kiln_dir_module_tests {
         let entry = root.join("src/main.wado");
         let (_invs, identities, _d) = harvest(&entry, &root);
         assert_eq!(
-            identities.get("src/main.wado").map(String::as_str),
+            identities.get("./src/main.wado").map(String::as_str),
             Some(entry.to_string_lossy().as_ref()),
             "the entry maps to its loader name only",
         );
