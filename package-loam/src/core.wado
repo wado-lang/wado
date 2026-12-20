@@ -386,6 +386,24 @@ impl Reduction {
 pub enum Reducer {
     Sum,
     Mean,
+    Max,
+    Min,
+    Prod,
+}
+
+impl Reducer {
+    /// The backend's fold, from its identity: what a lane with no element
+    /// reduces to, and what padding past a valid length is read as. An integer
+    /// folds from the identity as its element holds it, so ±∞ is its least or
+    /// greatest value. A mean folds as a sum.
+    pub fn fold(&self) -> [Binary, f32] {
+        return match self {
+            _::Sum | _::Mean => [Binary::Add, 0.0],
+            _::Max => [Binary::Maximum, f32::NEG_INFINITY],
+            _::Min => [Binary::Minimum, f32::INFINITY],
+            _::Prod => [Binary::Multiply, 1.0],
+        };
+    }
 }
 
 /// The axis `ArgMax` ranks along, resolved against the operand's rank, which

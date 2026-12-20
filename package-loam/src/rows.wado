@@ -442,7 +442,7 @@ impl Judge {
                 if let Some(why) = self.first_masked(&x, &r.axes) {
                     return Option::Some(why);
                 }
-                if r.reducer matches { _::Sum } {
+                if !r.reducer matches { _::Mean } {
                     return null;
                 }
                 self.scalar(&r.count(&x), "it averages over a valid length, which takes one for every row");

@@ -1,0 +1,18 @@
+// A read of an element of a tuple a body built refers into what that element
+// did, so another element's owner moving leaves it readable.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+test {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    let t = [&a, &b];
+    builtin::drop(b);
+    assert t.0.id == 1;
+}

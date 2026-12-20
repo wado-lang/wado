@@ -99,8 +99,8 @@ export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Ex
     }
     let jar_tree = String::from_utf8_lossy(&ran.stdout);
     let [gale, terminals] = gale_tree(&input);
-    write_or_exit(fs::join(OUT_DIR, "jar.tree"), &jar_tree);
-    write_or_exit(fs::join(OUT_DIR, "gale.tree"), &gale);
+    write_or_exit(`${OUT_DIR}/jar.tree`, &jar_tree);
+    write_or_exit(`${OUT_DIR}/gale.tree`, &gale);
 
     if !report_divergences(&parse_tree_of(&jar_tree, terminals), &parse_tree_of(&gale, terminals)) {
         exit(1);

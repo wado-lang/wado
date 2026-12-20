@@ -513,9 +513,14 @@ impl Lowering {
                     .owning_trait
                     .and_then(|owning| self.known_trait(owning))
                     .ok_or(Unsaid::Unsayable)?;
+                let trait_args = projected
+                    .trait_args
+                    .map(|at| said(at.iter().map(|arg| self.named_arg(table, arg, param))))
+                    .transpose()?;
                 SolverType::Projection {
                     base: Box::new(self.named_arg(table, projected.base, param)?),
                     trait_,
+                    trait_args,
                     assoc: self
                         .known_assoc(trait_, projected.assoc)
                         .ok_or(Unsaid::Unsayable)?,
@@ -651,9 +656,12 @@ impl Lowering {
                     (written.declaring)(projection.id, &projection.namespace, &projection.name)
                         .and_then(|def| self.known_trait(def))
                         .ok_or(Unsaid::Unsayable)?;
+                // The bound the trait is reached through is the base's, which
+                // the solver reads where it asks.
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
+                    trait_args: None,
                     assoc: self
                         .known_assoc(trait_, &projection.name)
                         .ok_or(Unsaid::Unsayable)?,
@@ -909,14 +917,20 @@ impl Lowering {
                 assoc_name,
                 args,
                 owning_trait,
+                trait_args,
                 ..
             } => {
                 let base = lower(*param_id)?;
                 let args = said(args.iter().map(|&a| lower(a)))?;
                 let trait_ = self.known_trait(*owning_trait).ok_or(Unsaid::Unsayable)?;
+                let trait_args = trait_args
+                    .as_ref()
+                    .map(|at| said(at.iter().map(|&a| lower(a))))
+                    .transpose()?;
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
+                    trait_args,
                     assoc: self
                         .known_assoc(trait_, assoc_name)
                         .ok_or(Unsaid::Unsayable)?,
@@ -1778,16 +1792,54 @@ impl SolverBridge {
             let methods = methods.iter().map(|m| lowering.method(&m.name)).collect();
             let reserved = reserved.iter().map(|m| lowering.method(&m.name)).collect();
             let id = lowering.trait_decl(trait_);
+            // The trait's parameters, then `Self`, then the associated type's
+            // own, as `TraitDef::assoc_bounds` places them.
+            let self_at = u32::try_from(own.len()).expect("fewer than 2^32 params");
+            let self_type = SolverType::Param(self_at);
             let assoc_bounds = header
                 .assoc_types
                 .iter()
                 .map(|assoc| {
-                    let copyable = program.copyable.filter(|_| !assoc.is_affine);
+                    let place = |_, name: &str| {
+                        ParamKind::of(own.iter().copied(), name).or_else(|| {
+                            match ParamKind::of(&assoc.type_params, name)? {
+                                ParamKind::Type(at) => Some(ParamKind::Type(self_at + 1 + at)),
+                                ParamKind::Pack(at) => Some(ParamKind::Pack(self_at + 1 + at)),
+                            }
+                        })
+                    };
+                    let declaring = |_, base: &str, name: &str| {
+                        if base == "Self" {
+                            return tysys
+                                .trait_env
+                                .trait_among_declaring_assoc_type(&[trait_], name);
+                        }
+                        declaring_among(tysys, own.iter().copied(), base, name)
+                            .or_else(|| declaring_among(tysys, &assoc.type_params, base, name))
+                    };
+                    let space = Written {
+                        resolutions: &tysys.resolutions,
+                        param: &place,
+                        declaring: &declaring,
+                        self_type: Some(&self_type),
+                        row_params: RowParams::Binders,
+                    };
+                    let copyable = program
+                        .copyable
+                        .filter(|_| !assoc.is_affine)
+                        .map(ParamBound::bare);
+                    // A bound whose arguments the lowering cannot say states
+                    // nothing: answering it at any arguments would be a guess.
                     let bounds = assoc
                         .bounds
                         .iter()
-                        .filter_map(|b| tysys.resolutions.bound_decl(b))
-                        .map(|def| lowering.trait_decl(def))
+                        .filter_map(|b| {
+                            let trait_ = lowering.trait_decl(tysys.resolutions.bound_decl(b)?);
+                            let args =
+                                said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space)))
+                                    .ok()?;
+                            Some(ParamBound { trait_, args })
+                        })
                         .chain(copyable)
                         .collect();
                     (lowering.assoc(id, &assoc.name), bounds)
@@ -4106,6 +4158,7 @@ impl Lowering {
             SolverType::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => {
@@ -4115,16 +4168,29 @@ impl Lowering {
                 };
                 let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
                 let args = raise_all(args, table)?;
+<<<<<<< HEAD
                 // A trait taking no parameters is reached at its one argument
                 // list; any other at arguments a projection does not carry.
                 let takes_none = program
                     .traits
                     .get(trait_)
                     .is_some_and(|def| def.arg_defaults.is_empty());
+||||||| 20ae747b01b
+=======
+                let trait_args = trait_args
+                    .as_ref()
+                    .map_or(Some(None), |at| raise_all(at, table).map(Some))?;
+>>>>>>> origin/main
                 Some(table.make_assoc_type_projection(
                     base,
                     trait_def,
+<<<<<<< HEAD
                     takes_none.then(Vec::new),
+||||||| 20ae747b01b
+                    None,
+=======
+                    trait_args,
+>>>>>>> origin/main
                     name.clone(),
                     args,
                     Vec::new(),

@@ -42,8 +42,9 @@ use crate::type_table::TypeTable;
 /// Under `-f contract-checks`, point every call `unchecked` marks back at its
 /// checked function, so that it is checked as an unmarked call is, and record
 /// it in `flat.marked_calls`. Runs ahead of monomorphization, which then
-/// instantiates the checked function the call reaches.
-pub fn check_marked_calls(flat: &mut FlatPackage) {
+/// instantiates the checked function the call reaches. `only` narrows it to
+/// the calls a compile `Reverify` runs names.
+pub fn check_marked_calls(flat: &mut FlatPackage, only: Option<&IndexSet<Span>>) {
     if !flat.codegen_flags.contract_checks {
         return;
     }
@@ -53,6 +54,7 @@ pub fn check_marked_calls(flat: &mut FlatPackage) {
         if let Some(body) = func.body.as_mut() {
             MarkedCalls {
                 own,
+                only,
                 marked: &mut flat.marked_calls,
             }
             .visit_block(body);
@@ -64,6 +66,7 @@ struct MarkedCalls<'a> {
     /// The declaration the function holding the calls was reified from: its
     /// own call to its twin is the split, not a mark.
     own: Option<DefId>,
+    only: Option<&'a IndexSet<Span>>,
     marked: &'a mut IndexSet<Span>,
 }
 
@@ -79,7 +82,7 @@ impl TirMutVisitor for MarkedCalls<'_> {
                     .as_ref()
                     .is_some_and(LocalMethodName::is_unchecked),
             };
-            if marked {
+            if marked && self.only.is_none_or(|only| only.contains(&expr.span)) {
                 func.retarget_to_checked();
                 self.marked.insert(expr.span);
             }

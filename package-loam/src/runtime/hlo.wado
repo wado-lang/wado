@@ -346,7 +346,8 @@ pub affine trait Graph: Holds with _ {
     /// StableHLO's `reduce` whose body is `op`, from `init`. The result drops
     /// the axes `dims`. A float accumulates in f32 whatever `E` is, as every
     /// sum below does: a long sum in a half loses its small terms. An integer
-    /// accumulates exactly in i64, from `init` as an integer.
+    /// accumulates exactly in i64, from `init` as `E` holds it
+    /// ([`ElementKind::saturated`]).
     fn reduce<E: Element, In, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
@@ -1753,7 +1754,7 @@ impl Graph for Cpu {
                 data.push(E::from_f32(row.into_iter().fold(init, |acc, v| binary_f32(op, acc, v.cast_to::<f32>()))));
             } else {
                 data.push(E::from_i64(
-                    row.into_iter().fold(init as i64, |acc, v| binary_i64(op, acc, v.cast_to::<i64>())),
+                    row.into_iter().fold(E::kind().saturated(init), |acc, v| binary_i64(op, acc, v.cast_to::<i64>())),
                 ));
             }
         }

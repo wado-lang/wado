@@ -2660,6 +2660,12 @@ fn cases() -> Vec<(String, Spec)> {
     let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
         Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
     };
+    // The same, along the axes its operand X names.
+    let by_operand = |op: &str, opset: i64, a: T, axes: &[f64], attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one(op, &["A", "X"], attrs))
+            .inits(&[("X", int64(&[axes.len() as i64], axes))])
+            .opset(opset)
+    };
     // Every sum ReduceLogSum takes is positive.
     let positive: Vec<f64> = (1..=24).map(|v| f64::from(v) / 4.0).collect();
     add(
@@ -2673,12 +2679,13 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "ReduceSumSquareOperand",
-        Spec::new(
-            &[("A", float(&[2, 3, 4]))],
-            one("ReduceSumSquare", &["A", "X"], &[("keepdims", i(0))]),
-        )
-        .inits(&[("X", int64(&[1], &[-1.0]))])
-        .opset(18),
+        by_operand(
+            "ReduceSumSquare",
+            18,
+            float(&[2, 3, 4]),
+            &[-1.0],
+            &[("keepdims", i(0))],
+        ),
     );
     // Each integer reduction's first column sums past f32's 24 bits of
     // mantissa, so a step taken in f32 rounds it.
@@ -2758,6 +2765,66 @@ fn cases() -> Vec<(String, Spec)> {
             &[("noop_with_empty_axes", i(1))],
         ),
     );
+    // Values past a half's range, and their products and squares further.
+    let over_wide_halves = |op: &str| {
+        over_halves(
+            reduction(
+                op,
+                13,
+                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
+                &[("axes", ints(&[1]))],
+            ),
+            &["A"],
+        )
+    };
+    // A fold by comparison or product, each over its axes as an attribute
+    // before opset 18, as an operand from it, and over none.
+    for op in ["ReduceMax", "ReduceMin", "ReduceProd"] {
+        add(
+            &format!("{op}Kept"),
+            reduction(op, 13, float(&[2, 3, 4]), &[("axes", ints(&[1]))]),
+        );
+        add(
+            &format!("{op}Operand"),
+            by_operand(op, 18, float(&[2, 3, 4]), &[0.0, -1.0], &[("keepdims", i(0))]),
+        );
+        add(&format!("{op}All"), reduction(op, 13, float(&[2, 3, 4]), &[]));
+        add(
+            &format!("{op}Noop"),
+            reduction(
+                op,
+                18,
+                float(&[2, 3]),
+                &[("noop_with_empty_axes", i(1))],
+            ),
+        );
+        // Over an empty axis: the fold's identity, minus infinity for a
+        // maximum, infinity for a minimum and 1 for a product.
+        add(
+            &format!("{op}Empty"),
+            by_operand(op, 18, float(&[2, 0, 3]), &[1.0], &[("keepdims", i(0))]),
+        );
+        // Past f32's mantissa, which a step in f32 rounds.
+        add(
+            &format!("{op}Int64"),
+            integer_reduction(op, &[16_777_217.0, -2.0, 3.0, -16_777_219.0, 5.0, -7.0]),
+        );
+        // Over an empty axis of int32: the element's least or greatest value,
+        // which i64's would wrap to 0 or -1.
+        add(
+            &format!("{op}Int32Empty"),
+            Spec::new(
+                &[("A", int64(&[2, 0], &[]))],
+                vec![
+                    node("Cast", &["A"], &["N"], &[to(INT32)]),
+                    node(op, &["N"], &["R"], &[("axes", ints(&[1]))]),
+                    node("Cast", &["R"], &["Y"], &[to(INT64)]),
+                ],
+            )
+            .out(INT64),
+        );
+        add(&format!("{op}Half"), over_wide_halves(op));
+    }
     add(
         "GlobalAveragePool",
         reduction("GlobalAveragePool", 13, float(&[1, 2, 3, 3]), &[]),
@@ -2795,19 +2862,7 @@ fn cases() -> Vec<(String, Spec)> {
         "MeanVarianceNormalization9Constant",
         reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]),
     );
-    // A square past a half's range.
-    add(
-        "ReduceL2Half",
-        over_halves(
-            reduction(
-                "ReduceL2",
-                13,
-                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
-                &[("axes", ints(&[1]))],
-            ),
-            &["A"],
-        ),
-    );
+    add("ReduceL2Half", over_wide_halves("ReduceL2"));
 
     cases
 }

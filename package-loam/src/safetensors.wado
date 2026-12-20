@@ -4,12 +4,20 @@
 use { from_string, to_string, to_string_pretty } from "core:json";
 use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
-use fs from "core:fs";
 use { Named, kind_of_dtype } from "./element.wado";
 use { Graph, ValueInfo, static_extents } from "./graph.wado";
 use { Checkpoint, Expected, HeaderEntry, LoadError, METADATA_KEY, header_of } from "./runtime/checkpoint.wado";
 use { element_count } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
+
+/// The name after the last `/` of `path`, which an index names a shard by. A
+/// generator's input may be spelled as a URL, which a `core:fs` `Path` refuses.
+internal fn file_name_of(path: &String) -> String {
+    return match path.rsplit_once("/") {
+        Some([_, name]) => name.to_string(),
+        null => *path,
+    };
+}
 
 /// The initializer `vi`, whose axes stage 0 gave as `shape`, as a checkpoint
 /// must hold it.
@@ -74,7 +82,7 @@ pub fn check_shards<N>(
     for let shard of shards {
         // An index names a shard by its file name. A path that was read names
         // a file, so it has one.
-        let name = fs::file_name(&shard.path).unwrap().to_string();
+        let name = file_name_of(&shard.path);
         if !named.contains(name) {
             return Result::Err(ShardRefusal { path: shard.path, reason: "the index names no shard of this file name" });
         }

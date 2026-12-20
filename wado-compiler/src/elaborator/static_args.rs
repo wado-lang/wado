@@ -220,6 +220,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             &fresh
         };
+        // A receiver spelled with its type, as `Self` is, is the declaring
+        // block's target at the call's slots.
+        if let (Some(receiver_type), Some(block)) = (receiver.ty(), sig.declaring_impl) {
+            let target = self.tysys.type_table.borrow().impl_target_whole(block);
+            let target = self.instantiate_type(target, inst);
+            self.equate(target, receiver_type);
+        }
         let param_types = self.instantiate_types(&sig.decl.param_types, inst);
         let ret = decl_return_type.map(|declared| self.instantiate_type(declared, inst));
         let solved = self.solve_call_in_context(CallSolve {
