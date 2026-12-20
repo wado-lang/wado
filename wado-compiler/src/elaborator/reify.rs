@@ -4082,6 +4082,7 @@ impl<'a> Reify<'a> {
 
         let (actual_iterable, is_enumerate) = split_enumerate(&for_of.iterable);
         let iterable = self.reify_expr(actual_iterable, ctx, None);
+        let iterable = self.unwrapped_reference(iterable);
         let tuple_type_id = iterable.type_id;
         // Look through a `&`/`&mut` wrapper: `for v of &tuple` binds each
         // element by reference (`&T_k`), mirroring `resolve_tuple_for_of`.
@@ -8616,27 +8617,33 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         recorded_type: TypeId,
     ) -> TirExpr {
-        // Synthetic-call shortcuts: `tuple.len()` / `tuple.zip()`
-        // bypass method dispatch entirely (the elaborator's
-        // `resolve_method_call_with` short-circuits at the
-        // receiver-type check, leaving no `method_dispatch` entry).
-        // Reify recognises tuple-typed receivers and emits the
-        // direct TIR shape. See WEP §"Synthetic call sites stay
-        // annotation-free by design".
         let raw_receiver = self.reify_expr(&method_call.receiver, ctx, None);
+        if let Some(dispatch) = self.ann_method_dispatch(method_call.id) {
+            return self.reify_dispatched_method_call(
+                method_call,
+                raw_receiver,
+                dispatch,
+                recorded_type,
+                ctx,
+            );
+        }
+        let receiver_type = raw_receiver.type_id;
+        // Synthetic-call shortcuts: `tuple.len()` / `tuple.zip()` bypass
+        // method dispatch entirely, so the elaborator records none for them.
+        // Reify emits the direct TIR shape. See WEP §"Synthetic call sites
+        // stay annotation-free by design".
         if matches!(method_call.method.as_str(), "len" | "zip") {
-            // Auto-deref through `&`/`&mut` so tuple `.len()` / `.zip()` work
-            // on a reference receiver, like any other method (mirrors the
-            // elaborator's `get_base_type`). The `receiver` expr is kept as-is
-            // for field access, which auto-derefs.
+            // The elaborator met the tuple through the reference a newtype
+            // wraps, and through `&`/`&mut`. The receiver keeps its
+            // references for field access, which auto-derefs.
+            let receiver = self.unwrapped_reference(raw_receiver);
             let base_type_id = self
                 .tysys
                 .type_table
                 .borrow()
-                .peel_spelled_refs(raw_receiver.type_id);
+                .peel_spelled_refs(receiver.type_id);
             let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
             if is_tuple_receiver {
-                let receiver = raw_receiver;
                 return match method_call.method.as_str() {
                     "len" => {
                         // A tuple type still carrying a `..T` pack has an arity
@@ -8712,23 +8719,20 @@ impl<'a> Reify<'a> {
             }
         }
 
-        let Some(dispatch) = self.ann_method_dispatch(method_call.id) else {
-            // A receiver whose type was already reported, wherever in it the
-            // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
-            // elaborator says nothing more of it; any other lookup that failed
-            // reported, which kept its body from reify.
-            assert!(
-                self.tysys
-                    .type_table
-                    .borrow()
-                    .mentions_error(raw_receiver.type_id),
-                "reify_method_call: dispatch annotation missing for `{}` — \
-                 annotate should have recorded or short-circuited via desugar",
-                method_call.method
-            );
-            return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span);
-        };
-        self.reify_dispatched_method_call(method_call, raw_receiver, dispatch, recorded_type, ctx)
+        // A receiver whose type was already reported, wherever in it the
+        // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
+        // elaborator says nothing more of it; any other lookup that failed
+        // reported, which kept its body from reify.
+        assert!(
+            self.tysys
+                .type_table
+                .borrow()
+                .mentions_error(receiver_type),
+            "reify_method_call: dispatch annotation missing for `{}` — \
+             annotate should have recorded or short-circuited via desugar",
+            method_call.method
+        );
+        TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span)
     }
 
     /// The call `dispatch` names on `raw_receiver`, its arguments walked and

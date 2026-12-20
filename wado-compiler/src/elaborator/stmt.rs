@@ -2681,6 +2681,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 iterable_type_id
             };
+        // A newtype over a reference walks as that reference, unless a walk
+        // answers at one of its own links.
+        let iterable_type_id = self
+            .wrapped_reference_view(iterable_type_id, |this| {
+                WALK_TRAITS
+                    .into_iter()
+                    .filter_map(|(item, method)| {
+                        let trait_ = this.tysys.compiler_trait_def(item)?;
+                        this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
+                    })
+                    .min()
+            })
+            .unwrap_or(iterable_type_id);
 
         // Check if it's a tuple type — looking through a single `&`/`&mut`
         // wrapper. A reference iterable (`&[..T]`) iterates element-by-ref
@@ -2738,19 +2751,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.cell_mut_ref(iterable_type_id)
                     .unwrap_or(iterable_type_id)
             };
-            // A newtype over a reference walks as that reference, unless a
-            // walk answers at one of its own links.
-            let iterable_type_id = self
-                .wrapped_reference_view(iterable_type_id, |this| {
-                    WALK_TRAITS
-                        .into_iter()
-                        .filter_map(|(item, method)| {
-                            let trait_ = this.tysys.compiler_trait_def(item)?;
-                            this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
-                        })
-                        .min()
-                })
-                .unwrap_or(iterable_type_id);
             let in_place = if is_enumerate {
                 None
             } else {
