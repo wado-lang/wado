@@ -1,0 +1,38 @@
+// A declared bound's `Self::Elem` is this impl's `Elem`, at its own trait
+// arguments: `S` implements `Holder` twice, and the `Holder<String>` impl
+// binds `Elem` to `String`, which `W`'s `Out` is not.
+
+trait Base with () {
+    type Out;
+}
+
+trait Holder<X> with () {
+    type Elem;
+    type It: Base<Out = Self::Elem>;
+}
+
+struct W {
+}
+
+impl Base for W {
+    type Out = i32;
+}
+
+struct S {
+}
+
+impl Holder<i32> for S {
+    type Elem = i32;
+    type It = W;
+}
+
+impl Holder<String> for S {
+    type Elem = String;
+    type It = W;
+}
+
+test "a declared bound's pin reads Self at the impl's arguments" {
+}
+
+__DATA__
+{"compile_error": "type 'W' does not satisfy the associated type 'Base::Out = String': it is 'i32'"}

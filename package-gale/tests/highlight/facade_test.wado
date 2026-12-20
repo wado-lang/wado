@@ -13,7 +13,7 @@ use { Log } from "core:log";
 global SUITE: String = "gale-facade-test";
 
 fn write_input<S: AsStrSlice>(path: S, text: String) with Preopens {
-    fs::create_dir_all(fs::parent(&path).unwrap()).unwrap();
+    fs::create_dir_all(fs::Path::parse(&path).unwrap().parent().unwrap()).unwrap();
     fs::write(&path, &text).unwrap();
 }
 

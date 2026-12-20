@@ -64,6 +64,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tysys::TypeSystem;
 
+pub(crate) use tysys::ExpandingSteps;
+
 pub(crate) use solver_bridge::{
     ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
 };
@@ -2052,10 +2054,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) {
         let target_type_id = self.resolve_type(&impl_block.ty);
         let declaring_trait = trait_name.and_then(|fq| self.tysys.trait_env.trait_def_of_fq(fq));
-        self.set_self_binding(SelfBinding {
-            type_id: target_type_id,
-            declaring_trait,
-        });
+        self.set_self_binding(SelfBinding::of_static(target_type_id, declaring_trait));
         // The header names one instantiation whatever it binds, so the
         // arguments are resolved once rather than per associated type.
         let impl_trait_ref = impl_block
@@ -2063,6 +2062,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .as_ref()
             .zip(trait_name.and_then(FqTraitName::canonical))
             .map(|(written, trait_key)| self.impl_trait_ref(written, &impl_block.ty, trait_key));
+        // The instance `Self` stands on is this impl's: a clause it owes,
+        // read at those arguments, reads its bindings.
+        if let Some(trait_ref) = &impl_trait_ref {
+            self.stand_at_trait_args(trait_ref);
+        }
         // A slot only the trait reference names (`T` in `impl<T> Tr<T> for
         // Host`) leaves the header generic over a concrete target.
         let is_concrete = {

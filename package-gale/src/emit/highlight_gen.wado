@@ -346,8 +346,8 @@ fn resolve_query(
     return resolved;
 }
 
-fn rule_capture_literal<S: AsStrSlice>(rule: &Rule, capture_id: i32, order: i32, capture: S) -> String {
-    return `RuleCapture { rule_id: ${rule_kind_path(&rule_header(rule).name)} as i32, capture_id: ${capture_id}, order: ${order} },  // @${capture}`;
+fn rule_capture_literal<S: AsStrSlice>(rule: &Rule, id: i32, order: i32, capture: S) -> String {
+    return `RuleCapture { rule_id: ${rule_kind_path(&rule_header(rule).name)} as i32, capture_id: ${id}, order: ${order} },  // @${capture}`;
 }
 
 fn gen_list_field(w: &mut CodeWriter, field: &String, rows: &List<String>) {

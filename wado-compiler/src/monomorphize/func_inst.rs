@@ -174,6 +174,10 @@ pub(super) struct InstantiationCollector<'a> {
     pub mono: &'a mut Monomorphizer,
     pub generic_functions: &'a Templates,
     pub type_table: &'a mut TypeTable,
+    /// The template whose body is walked, which queues only the calls its
+    /// type arguments close and records each as one of its
+    /// [`closed_selections`](super::state::FuncInstState::closed_selections).
+    pub template: Option<&'a TemplateId>,
 }
 
 impl TirRefVisitor for InstantiationCollector<'_> {
@@ -181,14 +185,38 @@ impl TirRefVisitor for InstantiationCollector<'_> {
         if let Some(key) = self
             .mono
             .call_instance(expr, self.generic_functions, self.type_table)
+            && (self.template.is_none() || is_closed(&key, self.type_table))
         {
             let mangled = self
                 .mono
                 .instance_name(&key, self.generic_functions, self.type_table);
+            let selection = self.template.map(|template| (template, key.clone()));
             self.mono.try_queue_function(key, mangled, self.type_table);
+            if let Some((template, key)) = selection {
+                // An equal key queued earlier named the instance.
+                let name = (self.mono.lookup_function_instantiation(&key))
+                    .expect("a queued instance is named")
+                    .clone();
+                (self.mono.functions.closed_selections)
+                    .entry(template.clone())
+                    .or_default()
+                    .insert((key.module_source, name));
+            }
         }
         self.walk_expr(expr);
     }
+}
+
+/// Whether `key` names one instance whatever its caller's parameters are: no
+/// type or effect parameter in any of its arguments.
+fn is_closed(key: &InstantiationKey, type_table: &TypeTable) -> bool {
+    let closed = |arg: TypeId| {
+        let mut effects = IndexSet::default();
+        type_table.effect_params_in(arg, &mut effects);
+        type_table.is_concrete(arg) && effects.is_empty()
+    };
+    (key.impl_type_args.iter().chain(&key.method_type_args)).all(|&arg| closed(arg))
+        && (key.effect_args.iter().flatten()).all(|effect| effect.as_param().is_none())
 }
 
 struct LocalIndexRewriter {
@@ -685,25 +713,44 @@ impl Monomorphizer {
         unrewritten: Unrewritten,
     ) {
         let mut type_table = module.type_table.borrow_mut();
+        for func_rc in unrewritten.functions(module) {
+            self.collect_sites_in(&func_rc.borrow(), generic_functions, &mut type_table);
+        }
         let mut collector = InstantiationCollector {
             mono: self,
             generic_functions,
             type_table: &mut type_table,
+            template: None,
         };
-        for func_rc in unrewritten.functions(module) {
-            let func = func_rc.borrow();
-            // A template's body is scanned once instantiated, in Phase 9.
-            if func.is_template() {
-                continue;
-            }
-            if let Some(body) = &func.body {
-                collector.visit_block(body);
-            }
-        }
 
         for global in unrewritten.globals(module) {
             collector.visit_expr(global.init.slot_expr());
         }
+    }
+
+    /// Queue what the reached `func` instantiates. A template's open calls are
+    /// scanned once it is instantiated; its closed ones now, whether or not
+    /// anything does.
+    pub(super) fn collect_sites_in(
+        &mut self,
+        func: &TirFunction,
+        generic_functions: &Templates,
+        type_table: &mut TypeTable,
+    ) {
+        let template = func.as_template();
+        if let Some(id) = &template {
+            self.functions.reached_templates.insert(id.clone());
+        }
+        let Some(body) = &func.body else {
+            return;
+        };
+        InstantiationCollector {
+            mono: self,
+            generic_functions,
+            type_table,
+            template: template.as_ref(),
+        }
+        .visit_block(body);
     }
 
     /// The template a call of `info` on the concrete `receiver` instantiates: a
@@ -1109,77 +1156,12 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<TirFunction> {
         let mangled_name = self.lookup_function_instantiation(key)?.clone();
-
-        let mut substitution = TypeArgMap::default();
-
-        // Read the shape off the declaration, never off `key`:
-        // `InstantiationKey` leaves `method_info` out of its equality and hash,
-        // so two keys differing only there share one entry.
-        let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
-        let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
-        let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
-        // A declared or function target's key is its positions, read
-        // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
-        // no key position. A block whose trait reference sets a slot is keyed
-        // by every slot.
-        if keyed_by_positions
-            && !generic.impl_type_params.is_empty()
-            && let Some(block) = generic.impl_origin
-            && !type_table.impl_trait_sets_params(block)
-        {
-            substitution =
-                type_table
-                    .solver()
-                    .impl_slots(type_table, None, block, &key.impl_type_args);
-        }
-        let non_pack_impl_params_count = generic
-            .impl_type_params
-            .iter()
-            .filter(|p| !p.is_pack)
-            .count();
-        for param in &generic.impl_type_params {
-            let id = param.id;
-            if substitution.contains_key(&id) {
-                continue;
-            }
-            if param.is_pack && !param.projected {
-                let before = id.index as usize;
-                let pack_type = if one_arg_per_param {
-                    key.impl_type_args
-                        .get(before)
-                        .copied()
-                        .unwrap_or_else(|| type_table.make_tuple(vec![]))
-                } else {
-                    let pack_args_count = key
-                        .impl_type_args
-                        .len()
-                        .saturating_sub(non_pack_impl_params_count);
-                    let pack_args: Vec<TypeId> = key
-                        .impl_type_args
-                        .iter()
-                        .skip(before)
-                        .take(pack_args_count)
-                        .copied()
-                        .collect();
-                    type_table.make_tuple(pack_args)
-                };
-                substitution.insert(id, pack_type);
-            } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
-                substitution.insert(id, arg);
-            }
-        }
-        for param in &generic.impl_type_params {
-            assert!(
-                substitution.contains_key(&param.id),
-                "instance `{mangled_name}` leaves impl parameter `{}` ({:?}) unbound: {:?}",
-                param.name,
-                param.id,
-                key.impl_type_args,
-            );
-        }
-
-        let own = generic.type_params.iter().map(|param| param.id);
-        substitution.extend(own.zip(key.method_type_args.iter().copied()));
+        let substitution = instance_substitution(generic, key, type_table).unwrap_or_else(|| {
+            panic!(
+                "instance `{mangled_name}` leaves an impl parameter unbound: {:?}",
+                key.impl_type_args
+            )
+        });
 
         let param_key_by_binder: IndexMap<FqTypeName, TypeParamId> = generic
             .impl_type_params
@@ -4562,6 +4544,80 @@ fn trait_method_to_binary_op(item: Option<CompilerItem>, method_name: &str) -> O
         (CompilerItem::Eq, "eq") => Some(TirBinaryOp::Eq),
         _ => None,
     }
+}
+
+/// What the instance `key` of `generic` binds each of its type parameters to;
+/// `None` where its impl arguments leave one open, as a call in a template
+/// body may.
+pub(super) fn instance_substitution(
+    generic: &TirFunction,
+    key: &InstantiationKey,
+    type_table: &mut TypeTable,
+) -> Option<TypeArgMap> {
+    let mut substitution = TypeArgMap::default();
+
+    // Read the shape off the declaration, never off `key`:
+    // `InstantiationKey` leaves `method_info` out of its equality and hash,
+    // so two keys differing only there share one entry.
+    let receiver = generic.method_info.as_ref().map(|info| &info.receiver);
+    let one_arg_per_param = receiver.is_some_and(Receiver::is_declared_type);
+    let keyed_by_positions = one_arg_per_param || receiver.is_some_and(Receiver::is_function);
+    // A declared or function target's key is its positions, read
+    // structurally: a slot nested in one (`T` in `Pair<List<T>, i32>`) is
+    // no key position. A block whose trait reference sets a slot is keyed
+    // by every slot.
+    if keyed_by_positions
+        && !generic.impl_type_params.is_empty()
+        && let Some(block) = generic.impl_origin
+        && !type_table.impl_trait_sets_params(block)
+    {
+        substitution = type_table
+            .solver()
+            .impl_slots(type_table, None, block, &key.impl_type_args);
+    }
+    let non_pack_impl_params_count = generic
+        .impl_type_params
+        .iter()
+        .filter(|p| !p.is_pack)
+        .count();
+    for param in &generic.impl_type_params {
+        let id = param.id;
+        if substitution.contains_key(&id) {
+            continue;
+        }
+        if param.is_pack && !param.projected {
+            let before = id.index as usize;
+            let pack_type = if one_arg_per_param {
+                key.impl_type_args
+                    .get(before)
+                    .copied()
+                    .unwrap_or_else(|| type_table.make_tuple(vec![]))
+            } else {
+                let pack_args_count = key
+                    .impl_type_args
+                    .len()
+                    .saturating_sub(non_pack_impl_params_count);
+                let pack_args: Vec<TypeId> = key
+                    .impl_type_args
+                    .iter()
+                    .skip(before)
+                    .take(pack_args_count)
+                    .copied()
+                    .collect();
+                type_table.make_tuple(pack_args)
+            };
+            substitution.insert(id, pack_type);
+        } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
+            substitution.insert(id, arg);
+        }
+    }
+    if (generic.impl_type_params.iter()).any(|param| !substitution.contains_key(&param.id)) {
+        return None;
+    }
+
+    let own = generic.type_params.iter().map(|param| param.id);
+    substitution.extend(own.zip(key.method_type_args.iter().copied()));
+    Some(substitution)
 }
 
 /// The kind an instance of a generic function of `kind` takes. A default's

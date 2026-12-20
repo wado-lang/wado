@@ -32,6 +32,7 @@
 - [Module System](./spec-modules.md)
 - [Packages](./spec-packages.md)
 - [The Standard Package Layout](./spec-package-standard.md)
+- [Paths](./spec-paths.md)
 - [Path Patterns](./spec-path-patterns.md)
 - [Kiln Generators](./spec-kiln.md)
 - [Worlds and Entry Points](./spec-worlds.md)
@@ -236,7 +237,12 @@
 - [Variance Inferred from Where a Parameter Appears](./wep-2026-12-17-variance-inference.md)
 - [Associated Type Bounds, and the Indexing Traits on One Element Type](./wep-2026-12-19-associated-type-bounds.md)
 - [Path Names — What a Path Pattern Is Matched Against](./wep-2026-12-19-path-names.md)
+<<<<<<< HEAD
 - [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
+||||||| 1df3b9a9f
+=======
+- [Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
+>>>>>>> origin/main
 
 ## Standard Library
 

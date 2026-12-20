@@ -1,9 +1,9 @@
 // A Kiln generator importing `wasi:clocks`, of which its world imports nothing.
 
 use { Request, Response, Error } from "core:kiln";
-use { now } from "wasi:clocks";
+use { MonotonicClock } from "wasi:clocks";
 
-export fn generate(req: Request) -> Result<Response, Error> {
-    let _ = now();
+export fn generate(req: Request) -> Result<Response, Error> with MonotonicClock {
+    let _ = MonotonicClock::now();
     return Result::Ok(Response { files: [] });
 }
