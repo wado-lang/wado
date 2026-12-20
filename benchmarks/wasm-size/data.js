@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797780986111,
+  "lastUpdate": 1797805619842,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97605,6 +97605,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3954394ce62072957021cc204aadde074ae4b738"
         },
         "date": 1797780985053,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6fb9fd7973c7202e43497628cfae874009d2407",
+          "message": "Merge pull request #3162 from wado-lang/gfx/ecstatic-faraday-431msd\n\nrefactor!: a path is its folded text, ./ included, in core:fs and the toolchain",
+          "timestamp": "2026-12-21T06:58:50+09:00",
+          "tree_id": "4686c6f479f9cfb864f6146928de938a013d20d5",
+          "url": "https://github.com/wado-lang/wado/commit/f6fb9fd7973c7202e43497628cfae874009d2407"
+        },
+        "date": 1797805619257,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
