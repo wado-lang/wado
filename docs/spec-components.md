@@ -242,9 +242,10 @@ host to report nor an event of its own. A member whose event is already known
 enters ready with that event, whether the host reported it to another selector
 or the call or copy settled as it started. A handle joins a set only while
 something waits through it: the selector's while it is a member, or its own
-while it is waited on alone. Every method of a selector that reaches the host declares `WaitableSet`.
-A selector that drops drops its remaining members first. `drain` instead moves
-every member out, the ready ones first, so a race keeps its losers.
+while it is waited on alone. Every method of a selector that reaches the host
+declares `WaitableSet`. A selector that drops drops its remaining members
+first. `drain` instead moves every member out, the ready ones first, so a race
+keeps its losers.
 
 A member is any type implementing `Waitable`, whose `wait_on` answers either the
 handle the host reports the member by or the event it is ready with. The trait

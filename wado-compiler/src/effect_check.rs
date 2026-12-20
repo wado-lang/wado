@@ -3289,10 +3289,6 @@ fn type_arg_at<'a>(args: &'a [FqTypeName], path: &[usize]) -> Option<&'a FqTypeN
 }
 
 impl SemEffectWalker<'_> {
-    fn binding_installed_effects(&self, binding: &EffectHandlerBinding) -> Vec<EffectRef> {
-        binding_installed_effects(self.annotations, self.index, binding)
-    }
-
     fn report_missing(&mut self, effects: &[EffectRef], callee: &str, span: Span) {
         self.report_missing_as(effects, callee, span, EffectFault::Missing);
     }
@@ -3419,7 +3415,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                             EffectFault::MissingForHandler,
                         );
                     }
-                    let answered = self.binding_installed_effects(binding);
+                    let answered = binding_installed_effects(self.annotations, self.index, binding);
                     granted.extend(granted_effects(self.index, &answered));
                     installed.extend(answered);
                 }
