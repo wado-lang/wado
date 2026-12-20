@@ -8,6 +8,31 @@ on. A section name below, such as The Graph Is ONNX, is one of
 The roadmap is ordered, and each item says what finishing it means. A finished
 item leaves this file, and `design.md` states what it built.
 
+## Maintainability
+
+These gaps come before the roadmap. Each is in how Loam is changed, not in what
+it runs.
+
+- An operator Loam lowers is listed three times: in `CORE`, in
+  `required_operands`, and in `schema_test.wado`'s `READ`. Only `READ` is
+  checked, against `LOWERED`, so `required_operands` can miss an operator and
+  no test fails.
+- Adding an operator touches the list of core operators, the decomposition, the
+  element check, the row judgement, the emitter and each backend. Nothing names
+  these parts together, so each change finds them by reading.
+- `Graph::reduce` takes the value it folds from as an f32, which holds no
+  integer's least or greatest value. An integer fold reads ±∞ as its element's
+  bounds instead. A WebGPU row kernel is chosen by recognising that value, so
+  the reducer is decided twice.
+- The operator oracle writes each expected value through an f64. An int64 past
+  2^53 cannot be an expectation, so no case holds an int64 product that large.
+- `operators_test.wado` runs each case on `Cpu` alone. A device is held only to
+  `Cpu`, through the cases `graph_cases.wado` writes by hand, so the generated
+  code is held to onnxruntime on no device.
+- `webgpu.wado` holds every WebGPU kernel's shader and dispatch, the largest
+  hand-written file in the package by far. Finding where a change goes takes longer than
+  writing it.
+
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
