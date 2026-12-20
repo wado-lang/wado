@@ -3,13 +3,11 @@
 use { HashMap } from "core:collections";
 use { LOWERED } from "../src/graph.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
-use { declared_attributes, onnx_op, operator_form } from "../src/schema.wado";
+use { OPERATORS, declared_attributes, onnx_op, operator_form } from "../src/schema.wado";
 
 test "every operator is the one its name reads back as" {
-    let mut i = 0;
-    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
+    for let op of OPERATORS {
         assert onnx_op(op.name()) == Option::Some(op), op;
-        i += 1;
     }
     assert onnx_op("com.microsoft.QMoE") == Option::Some(OnnxOp::ComMicrosoftQMoE);
     assert onnx_op("com.microsoft.Relu") matches { null };

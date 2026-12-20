@@ -4,6 +4,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    Fold,
     GatherDims,
     Graph,
     Quantized,
@@ -118,7 +119,7 @@ test "a sum over halves accumulates in f32" {
         data: halves([2048.0, 1.0, 1.0, 1.0, 1.0]),
         extents: [1, 5],
     });
-    let total = g.reduce::<f16, [A, B], [A]>(&x, Binary::Add, 0.0, [1]);
+    let total = g.reduce::<f16, [A, B], [A]>(&x, Fold::Sum, [1]);
     assert total.value().data[0].to_bits() == f16::from_f32(2052.0).to_bits();
 
     let ones = cpu(Tensor::<f16, [B, C]> {
@@ -470,28 +471,28 @@ test "reduce drops the axes it folds" {
         data: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
         extents: [2, 2, 2],
     });
-    let sum: CpuTensor<f32, [B]> = g.reduce(&x, Binary::Add, 0.0, [0, 2]);
+    let sum: CpuTensor<f32, [B]> = g.reduce(&x, Fold::Sum, [0, 2]);
     assert sum.value().extents == [2] as List<i32>;
     assert sum.value().data == [14.0, 22.0] as List<f32>;
-    let top: CpuTensor<f32, [A, B]> = g.reduce(&x, Binary::Maximum, f32::NEG_INFINITY, [2]);
+    let top: CpuTensor<f32, [A, B]> = g.reduce(&x, Fold::Max, [2]);
     assert top.value().data == [2.0, 4.0, 6.0, 8.0] as List<f32>;
 }
 
-test "an integer reduce from an infinity folds from its element's least or greatest value" {
+test "an integer reduce by the greatest or least folds from its element's least or greatest value" {
     let g = &mut Cpu {};
     let none = cpu(Tensor::<i32, [A, B]> {
         data: [],
         extents: [2, 0],
     });
-    let top: CpuTensor<i32, [A]> = g.reduce(&none, Binary::Maximum, f32::NEG_INFINITY, [1]);
+    let top: CpuTensor<i32, [A]> = g.reduce(&none, Fold::Max, [1]);
     assert top.value().data == [i32::MIN, i32::MIN] as List<i32>;
-    let bottom: CpuTensor<i32, [A]> = g.reduce(&none, Binary::Minimum, f32::INFINITY, [1]);
+    let bottom: CpuTensor<i32, [A]> = g.reduce(&none, Fold::Min, [1]);
     assert bottom.value().data == [i32::MAX, i32::MAX] as List<i32>;
     let bytes = cpu(Tensor::<u8, [A]> {
         data: [],
         extents: [0],
     });
-    let least: CpuTensor<u8, []> = g.reduce(&bytes, Binary::Minimum, f32::INFINITY, [0]);
+    let least: CpuTensor<u8, []> = g.reduce(&bytes, Fold::Min, [0]);
     assert least.value().data == [255] as List<u8>;
 }
 
@@ -916,7 +917,7 @@ test "reduce_window takes each window's greatest, padding counting as none" {
         window_dilations: [1, 1, 1],
         padding: [0, 0, 0, 0, 0, 1],
     };
-    let y: CpuTensor<f32, [A, B, C]> = g.reduce_window(&x, Binary::Maximum, f32::NEG_INFINITY, &window);
+    let y: CpuTensor<f32, [A, B, C]> = g.reduce_window(&x, Fold::Max, &window);
     assert y.value().data == [-1.0, -2.0] as List<f32>;
 }
 
