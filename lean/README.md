@@ -74,10 +74,13 @@ damaged four ways. The oracle checks three things:
 - `core:zlib`'s output decodes to its input.
 - What `core:zlib`'s `decompress` and `decode` make of each damaged stream
   matches the decoder's: the same output and, for `decode`, the same bytes
-  left, or a refusal from both.
+  left and, for gzip, a header whose fields agree with `gzipHeader`'s as the
+  proofs state it (`HeaderAgrees`); or a refusal from both.
 - `core:zlib`'s checksums match the definitions.
 
-Each disagreement is printed, and its stream is kept beside the corpus.
+Each disagreement is printed, and its stream is kept beside the corpus. A
+corpus that ends inside a record, or names a format other than the three, stops
+the run.
 
 ```sh
 mise run lean-translate
@@ -671,7 +674,8 @@ toolchain that the libraries the task builds import, those included.
 - `Utf8.charLen_encode` and `charLen_sound`: the UTF-8 grammar of RFC 3629
   section 4 (`charLen`) accepts exactly the octets section 3's table encodes a
   character number with (`encode`), for each character number up to U+10FFFF
-  but the surrogates (`Scalar`).
+  but the surrogates (`Scalar`). `validFrom_iff`: `validFrom`, which the oracle
+  runs, holds exactly where `Valid` does.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
