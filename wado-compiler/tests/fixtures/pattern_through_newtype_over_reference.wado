@@ -90,6 +90,22 @@ fn describe(h: Holder) -> i32 {
     };
 }
 
+type CharRef = &char;
+
+struct Scalars {
+    n: IntRef,
+    c: CharRef,
+}
+
+fn classify(s: Scalars) -> i32 {
+    return match s {
+        { n: 0..<10, c: 'a'..='z' } => 1,
+        { n: 42, .. } => 2,
+        { c: 'Z', .. } => 3,
+        _ => 0,
+    };
+}
+
 fn total(points: List<PointRef>) -> i32 {
     let mut acc = 0;
     for let { x, y } of points {
@@ -143,6 +159,15 @@ test "refutable sub-patterns reach a field of such a type" {
     assert describe(Holder { point: pr, name: &other as StrRef, color: &green as ColorRef }) == 1;
     assert describe(Holder { point: pr, name: &other as StrRef, color: &red as ColorRef }) == 4;
     assert describe(Holder { point: qr, name: &other as StrRef, color: &red as ColorRef }) == -1;
+}
+
+test "literal and range sub-patterns reach a field of such a type" {
+    let [n, m, k] = [3, 42, 99];
+    let [c, d] = ['q', 'Z'];
+    assert classify(Scalars { n: &n as IntRef, c: &c as CharRef }) == 1;
+    assert classify(Scalars { n: &m as IntRef, c: &d as CharRef }) == 2;
+    assert classify(Scalars { n: &k as IntRef, c: &d as CharRef }) == 3;
+    assert classify(Scalars { n: &k as IntRef, c: &c as CharRef }) == 0;
 }
 
 test "for-of destructures elements of such a type" {

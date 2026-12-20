@@ -9722,6 +9722,7 @@ impl<'a> Reify<'a> {
             scrutinee_type,
             span,
         );
+        let scrutinee = deref_to_matched(scrutinee, &self.tysys.type_table.borrow());
         let test = self.binary_operator_call(dispatch, scrutinee, (**constant).clone(), span);
         TirPattern::Narrow {
             name: None,
