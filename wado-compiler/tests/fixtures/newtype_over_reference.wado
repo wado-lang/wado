@@ -92,6 +92,70 @@ test "a newtype over a reference to a list is indexed and walked as the list" {
     assert xs[0] == 9;
 }
 
+type Offset = &List<i32>;
+type Appender = &mut List<i32>;
+
+impl IndexValue<i32> for Offset {
+    type Output = i32;
+    fn index_value(&self, index: i32) -> i32 {
+        return 100 + index;
+    }
+}
+
+impl IndexAssign<i32> for Appender {
+    type Output = i32;
+    fn index_assign(&mut self, index: i32, value: i32) {
+        self.push(index + value);
+    }
+}
+
+test "a newtype over a reference indexes by its own impl where it has one" {
+    let mut xs: List<i32> = [1, 2];
+    let o = &xs as Offset;
+    assert o[0] == 100;
+    let mut a = &mut xs as Appender;
+    a[1] = 5;
+    assert xs.len() == 3;
+    assert xs[2] == 6;
+}
+
+interface Tally {
+    fn next() -> i32;
+}
+
+impl Tally for P {
+    fn next(&mut self) -> i32 {
+        self.x += 1;
+        resume self.x
+    }
+}
+
+impl Tally for H {
+    fn next(&mut self) -> i32 {
+        resume 100
+    }
+}
+
+test "a newtype over a reference handles an effect by its own impl where it has one" {
+    let mut p = P { x: 0 };
+    with Tally => &mut p do {
+        assert Tally::next() == 1;
+    }
+    let mut h = &mut p as H;
+    with Tally => &mut h do {
+        assert Tally::next() == 100;
+    }
+    with &mut h do {
+        assert Tally::next() == 100;
+    }
+    with Tally => h do {
+        assert Tally::next() == 100;
+    }
+    with &mut p do {
+        assert Tally::next() == 2;
+    }
+}
+
 test "== on a newtype over a reference compares the pointees" {
     let mut a = P { x: 1 };
     let mut b = P { x: 1 };

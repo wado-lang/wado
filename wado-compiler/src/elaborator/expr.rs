@@ -2411,7 +2411,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.resolve_expr(&index.index, ctx, None);
             return expr_type;
         }
-        let base_type_id = self.tysys.through_ref(expr_type);
+        let base_type_id = self.tysys.index_subject(expr_type);
         let base_type = self.tysys.type_table.borrow().get(base_type_id).clone();
 
         // Handle tuple indexing: t[0] is equivalent to t.0
@@ -2576,7 +2576,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        let base_type_id = self.tysys.through_ref(receiver);
+        let base_type_id = self.tysys.index_subject(receiver);
         let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
         let find = |this: &mut Self, item: CompilerItem| {
             let method = this.tysys.operator_method_name(item);
@@ -2648,7 +2648,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
-        let base_type_id = self.tysys.through_ref(recv_type);
+        let base_type_id = self.tysys.index_subject(recv_type);
         if !self.tysys.has_struct_head(base_type_id) {
             return None;
         }

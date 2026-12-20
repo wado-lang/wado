@@ -117,7 +117,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Resolve the handler value expression in the outer scope.
         let handler = self.resolve_expr(&binding.handler, ctx, None);
         // A handler's `impl Effect for T` is indexed by `T`, not `&T`.
-        let handler_type = self.tysys.through_ref(handler);
+        let handler_type = self.tysys.impl_subject(handler, effect_decl.as_slice());
 
         // Trait/resource type args at this `with E => h do` site (e.g.
         // `[u8]` for `with Stream<u8> => &mut s do`). Resolved from the
@@ -213,7 +213,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         next_bundle_group: &mut u32,
     ) {
         let handler = self.resolve_expr(&binding.handler, ctx, None);
-        let handler_type = self.tysys.through_ref(handler);
+        let handler_type = self
+            .tysys
+            .impl_subject(handler, &self.effects_written_for(handler));
 
         let resolved = self.tysys.type_table.borrow().get(handler_type).clone();
         match resolved {
@@ -284,6 +286,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 handler_type,
             },
         );
+    }
+
+    /// The effects an impl written for `handler`'s own type implements.
+    fn effects_written_for(&self, handler: TypeId) -> Vec<DefId> {
+        let own = self.tysys.pointee_of(handler).unwrap_or(handler);
+        let defs = self.tysys.resolutions.defs();
+        let trait_env = &self.tysys.trait_env;
+        trait_env
+            .impl_index
+            .get(&self.impl_target_of(own))
+            .into_iter()
+            .flatten()
+            .filter_map(|impl_def| trait_env.impl_headers[impl_def].trait_def())
+            .filter(|&trait_| defs.kind(trait_).is_effect())
+            .collect()
     }
 
     /// One entry per effect or resource the handler type implements — both

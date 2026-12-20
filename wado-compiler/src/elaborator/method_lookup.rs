@@ -392,6 +392,37 @@ impl TypeSystem {
         tt.ref_pointee(tt.representation_head(id)).unwrap_or(id)
     }
 
+    /// The type whose impl of one of `traits` answers `id`: `id` read through
+    /// a spelled reference, where it or a newtype on its chain above the
+    /// reference it wraps writes one; else `id` read through one reference.
+    pub(crate) fn impl_subject(&self, id: TypeId, traits: &[DefId]) -> TypeId {
+        let own = self.pointee_of(id).unwrap_or(id);
+        let writes_one = traits.iter().any(|&trait_| {
+            self.impl_link(own, trait_)
+                .is_some_and(|link| !self.link_behind_reference(own, link))
+        });
+        if writes_one {
+            own
+        } else {
+            self.through_ref(id)
+        }
+    }
+
+    /// [`Self::impl_subject`] for a subscript, which any indexing trait serves.
+    pub(crate) fn index_subject(&self, id: TypeId) -> TypeId {
+        let traits: Vec<DefId> = [
+            CompilerItem::IndexValue,
+            CompilerItem::IndexRef,
+            CompilerItem::IndexRefMut,
+            CompilerItem::IndexAssign,
+            CompilerItem::IndexSwap,
+        ]
+        .into_iter()
+        .filter_map(|item| self.compiler_trait_def(item))
+        .collect();
+        self.impl_subject(id, &traits)
+    }
+
     /// What a receiver fills the positions [`impl_target_args`] reads, a
     /// reference read through to its pointee's (WEP 2026-08-12). A cell is
     /// not read through: a method of what it holds is called on the `&mut`

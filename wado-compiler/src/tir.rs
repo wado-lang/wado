@@ -635,8 +635,30 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
     expr
 }
 
+/// `expr` dereferenced through every reference and cell that holds what it
+/// reaches, a newtype over one cast to it first: the struct or tuple a field
+/// is read out of.
+pub fn deref_to_held(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    loop {
+        let holder = type_table.representation_head(expr.type_id);
+        let Some(pointee) = type_table.ref_pointee(holder) else {
+            return expr;
+        };
+        let span = expr.span;
+        let held = reinterpret(expr, holder, span);
+        expr = TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(held),
+            },
+            pointee,
+            span,
+        );
+    }
+}
+
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
-/// reference `base` holds it through is dereferenced.
+/// reference and cell `base` holds it through is dereferenced.
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
@@ -647,7 +669,7 @@ pub fn field_access(
 ) -> TirExpr {
     TirExpr::new(
         TirExprKind::FieldAccess {
-            expr: Box::new(deref_to_layers(base, 0, type_table)),
+            expr: Box::new(deref_to_held(base, type_table)),
             field_index,
             field_name: field_name.into(),
         },

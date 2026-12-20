@@ -63,7 +63,7 @@ use crate::elaborator::sem::types::{
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralFromCall, MethodDispatch,
     MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_cell,
-    impl_self_layers, site_params, with_body_facts,
+    dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -104,7 +104,7 @@ use crate::tir::{
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    bool_block, bool_op, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
+    bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
     wrapped_reference,
 };
 use crate::tir_place::{
@@ -3089,9 +3089,7 @@ impl<'a> Reify<'a> {
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
-                // A field is read out of the value every reference reaches,
-                // a newtype over one included.
-                let inner = deref_to_matched(inner, &self.tysys.type_table.borrow());
+                let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
                 let (field_index, field_name, field_type) =
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);
                 tir::field_access(
@@ -5735,7 +5733,6 @@ impl<'a> Reify<'a> {
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
             let receiver = self.reify_expr(&index_expr.expr, ctx, None);
-            let receiver = self.unwrapped_reference(receiver);
             let receiver = self.adjust_operator_receiver(receiver, &dispatch, ctx);
             let index = self.reify_expr(&index_expr.index, ctx, None);
             return WritePlace::IndexAssign {
@@ -5867,13 +5864,25 @@ impl<'a> Reify<'a> {
         self.adjust_receiver(receiver, self_kind, self_layers, ctx)
     }
 
-    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl.
+    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl. A
+    /// newtype over a reference is the reference it wraps, unless the impl is
+    /// its own.
     fn adjust_operator_receiver(
         &self,
         receiver: TirExpr,
         dispatch: &OperatorDispatch,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
+        let own = dispatched_on_newtype(
+            &dispatch.function_ref,
+            receiver.type_id,
+            &self.tysys.type_table.borrow(),
+        );
+        let receiver = if own {
+            receiver
+        } else {
+            self.unwrapped_reference(receiver)
+        };
         self.adjust_receiver_for(receiver, dispatch.self_kind, &dispatch.function_ref, ctx)
     }
 
@@ -6385,7 +6394,6 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
     ) -> TirExpr {
         let receiver = self.reify_expr(&index.expr, ctx, None);
-        let receiver = self.unwrapped_reference(receiver);
         if self.tysys.type_table.borrow().is_never(receiver.type_id) {
             // The key never runs, yet resolve walked it, so its probes and
             // slots are reified here, after the receiver that diverges.

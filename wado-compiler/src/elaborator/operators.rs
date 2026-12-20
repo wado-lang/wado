@@ -1423,7 +1423,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return Err(None);
         }
-        let base_type_id = self.tysys.through_ref(container_type);
+        let base_type_id = self.tysys.index_subject(container_type);
         let no_index_swap = |this: &Self, key: Option<TypeId>| {
             let tt = this.tysys.type_table.borrow();
             Err(Some(DestructuringFallback::NoIndexSwap {
@@ -1772,7 +1772,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Option<Result<WritePlace, ()>> {
-        let base = self.tysys.through_ref(indexed);
+        let base = self.tysys.index_subject(indexed);
         if self.bounded_operand(base).is_some() {
             return self.index_assign_through_bounds(index, base, ctx);
         }
