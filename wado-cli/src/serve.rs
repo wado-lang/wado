@@ -215,7 +215,7 @@ fn format_usage() -> String {
     writeln!(
         buf,
         "The service builds at -O1 by default, for development: it checks the\n\
-         contract of every call marked `unchecked`. Pass -O2 to serve what ships."
+         contract of every call marked `vouched`. Pass -O2 to serve what ships."
     )
     .unwrap();
     writeln!(buf).unwrap();

@@ -264,7 +264,7 @@ impl ArgvDeserializer {
                 j += 1;
                 continue;
             }
-            let lo = unchecked ArgvDeserializer::split_long(&t);
+            let lo = vouched ArgvDeserializer::split_long(&t);
             if lo.folded != self.cur_name {
                 j += 1;
                 continue;
@@ -342,7 +342,7 @@ impl DeserializeStruct for ArgvStructAccess {
                     continue;
                 }
                 self.de.pos += 1;
-                let lo = unchecked ArgvDeserializer::split_long(&tok);
+                let lo = vouched ArgvDeserializer::split_long(&tok);
                 if lo.raw == "" {
                     return Result::Err(self.de.record(
                         ArgsErrorKind::UnknownOption,

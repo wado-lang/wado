@@ -41,8 +41,8 @@ pub struct CodegenFlags {
     /// V8, which lacks the proposal.
     pub wide_arithmetic: bool,
 
-    /// Check the contract of a call marked `unchecked`: `lower::contract_checks`
-    /// keeps or deletes the checks of each `unchecked` twin. An unmarked call
+    /// Check the contract of a call marked `vouched`: `lower::contract_checks`
+    /// keeps or deletes the checks of each unchecked twin. An unmarked call
     /// checks in every build. On in the test world and at `-O0` and `-O1`, off
     /// otherwise (see [`CodegenFlags::for_build`]).
     pub contract_checks: bool,

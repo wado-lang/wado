@@ -25,11 +25,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_inline_cycle_bridge.wado/scalar" = fn(i32) -> i32;  // TypeId(10)
+type "functype//./opt_inline_cycle_bridge.wado/scalar" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//opt_inline_cycle_bridge.wado/run" = fn();  // TypeId(11)
+type "functype//./opt_inline_cycle_bridge.wado/run" = fn();  // TypeId(11)
 
-type "functype//opt_inline_cycle_bridge.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./opt_inline_cycle_bridge.wado/$cm_export__run" = fn();  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,17 +66,17 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_inline_cycle_bridge.wado/scalar"(x) {
+fn "./opt_inline_cycle_bridge.wado/scalar"(x) {
     if x < 0 {
-        return "opt_inline_cycle_bridge.wado/scalar"(0 - x) + 1;
+        return "./opt_inline_cycle_bridge.wado/scalar"(0 - x) + 1;
     }
     if x > 1000 {
-        return "opt_inline_cycle_bridge.wado/scalar"(x / 1000) + 2;
+        return "./opt_inline_cycle_bridge.wado/scalar"(x / 1000) + 2;
     }
     return x * 2;
 }
 
-fn "opt_inline_cycle_bridge.wado/run"() with Stdout {
+fn "./opt_inline_cycle_bridge.wado/run"() with Stdout {
     let total: i32;
     let $sroa_$iter_0_next_123: i32;
     let $sroa_self_end_122: i32;
@@ -92,11 +92,11 @@ fn "opt_inline_cycle_bridge.wado/run"() with Stdout {
         l3: loop {
             break_if b2 $sroa_$iter_0_next_123 >= $sroa_self_end_122;
             $sroa_$iter_0_next_123 = local.tee current($sroa_$iter_0_next_123) + 1;
-            total = total + "opt_inline_cycle_bridge.wado/scalar"(current);
+            total = total + "./opt_inline_cycle_bridge.wado/scalar"(current);
             continue l3;
         };
     };
-    total = total + "opt_inline_cycle_bridge.wado/scalar"(black_box(5000));
+    total = total + "./opt_inline_cycle_bridge.wado/scalar"(black_box(5000));
     out_24 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_28: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_28;
@@ -202,7 +202,7 @@ fn "opt_inline_cycle_bridge.wado/run"() with Stdout {
     };
     total = builtin::i32_wrap_i64(local.tee x_90("wasi/stream-new"()));
     $sroa_self_end_122 = builtin::i32_wrap_i64(x_90 >> 32_i64);
-    total = "opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "./opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $sroa_$iter_0_next_123(out_24.used) + 1)), 0, out_24.repr, 0, $sroa_$iter_0_next_123);
     builtin::array_set<u8>(arr, $sroa_$iter_0_next_123, 10);
     $sroa_$iter_0_next_123 = $sroa_$iter_0_next_123 + 1;
@@ -211,12 +211,12 @@ fn "opt_inline_cycle_bridge.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(total);
 }
 
-fn "opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_inline_cycle_bridge.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_inline_cycle_bridge.wado/$cm_export__run"() {
-    "opt_inline_cycle_bridge.wado/run"();
+fn "./opt_inline_cycle_bridge.wado/$cm_export__run"() {
+    "./opt_inline_cycle_bridge.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -341,4 +341,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "opt_inline_cycle_bridge.wado/$cm_export__run" as "run"
+export fn "./opt_inline_cycle_bridge.wado/$cm_export__run" as "run"

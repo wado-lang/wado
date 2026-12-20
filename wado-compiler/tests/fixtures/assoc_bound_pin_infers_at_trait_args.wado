@@ -133,5 +133,40 @@ test "a turbofish naming every parameter agrees" {
     assert r.1.s == "s";
 }
 
+// One parameter bounded by a trait at two argument lists, each pinned: each
+// pin is met at its own bound's arguments, not at the other's.
+
+trait Conv<K> with () {
+    type Out;
+}
+
+struct Twofold {}
+
+impl Conv<i32> for Twofold {
+    type Out = bool;
+}
+
+impl Conv<String> for Twofold {
+    type Out = char;
+}
+
+trait Shown with () {
+    fn shown(&self) -> i32;
+}
+
+struct Over<T> {
+    t: T,
+}
+
+impl<T: Conv<i32, Out = bool> + Conv<String, Out = char>> Shown for Over<T> {
+    fn shown(&self) -> i32 {
+        return 7;
+    }
+}
+
+test "each pin is met at its own bound's arguments" {
+    assert Over { t: Twofold {} }.shown() == 7;
+}
+
 __DATA__
 {"test": {}}

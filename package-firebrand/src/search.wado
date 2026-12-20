@@ -152,14 +152,14 @@ fn within_one_edit(a: &String, b: &String) -> bool {
         return false;
     }
     let mut i = 0;
-    while i < s.len() && unchecked s.byte_at(i) == unchecked l.byte_at(i) {
+    while i < s.len() && vouched s.byte_at(i) == vouched l.byte_at(i) {
         i += 1;
     }
     let skip = if s.len() == l.len() { 1 } else { 0 };
     let mut j = i + skip;
     let mut k = i + 1;
     while j < s.len() && k < l.len() {
-        if unchecked s.byte_at(j) != unchecked l.byte_at(k) {
+        if vouched s.byte_at(j) != vouched l.byte_at(k) {
             return false;
         }
         j += 1;
@@ -230,12 +230,12 @@ fn identifiers(text: &String) -> List<String> {
     let mut out: List<String> = [];
     let mut i = 0;
     while i < text.len() {
-        if !is_ident_byte(unchecked text.byte_at(i)) {
+        if !is_ident_byte(vouched text.byte_at(i)) {
             i += 1;
             continue;
         }
         let start = i;
-        while i < text.len() && is_ident_byte(unchecked text.byte_at(i)) {
+        while i < text.len() && is_ident_byte(vouched text.byte_at(i)) {
             i += 1;
         }
         out.push(text.substr_bytes(start, i));
@@ -292,20 +292,20 @@ pub fn code_tokens(text: &String) -> List<String> {
     let mut out: List<String> = [];
     let mut i = 0;
     while i < text.len() {
-        let b = unchecked text.byte_at(i);
+        let b = vouched text.byte_at(i);
         if b.is_ascii_whitespace() {
             i += 1;
             continue;
         }
         if is_ident_byte(b) {
             let start = i;
-            while i < text.len() && is_ident_byte(unchecked text.byte_at(i)) {
+            while i < text.len() && is_ident_byte(vouched text.byte_at(i)) {
                 i += 1;
             }
             out.push(text.substr_bytes(start, i));
             continue;
         }
-        if i + 1 < text.len() && b < 0x80 && unchecked text.byte_at(i + 1) < 0x80 {
+        if i + 1 < text.len() && b < 0x80 && vouched text.byte_at(i + 1) < 0x80 {
             let pair = text.substr_bytes(i, i + 2);
             if pair == "->" || pair == "::" || pair == ".." {
                 out.push(pair);
@@ -314,7 +314,7 @@ pub fn code_tokens(text: &String) -> List<String> {
             }
         }
         let mut end = i + 1;
-        while end < text.len() && unchecked text.byte_at(end) & 0xC0 == 0x80 {
+        while end < text.len() && vouched text.byte_at(end) & 0xC0 == 0x80 {
             end += 1;
         }
         out.push(text.substr_bytes(i, end));

@@ -56,8 +56,8 @@ mod type_resolution;
 mod typecheck;
 pub(crate) mod types;
 mod tysys;
-mod unchecked;
 pub(crate) mod util;
+mod vouched;
 mod written;
 
 use std::cell::RefCell;
@@ -89,7 +89,7 @@ use crate::elaborator::types::FunctionContext;
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::logger::{Bail, Logger};
-use crate::module_path::resolve_import_with_invocations;
+use crate::module_path::resolve_loaded_import;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{self as name, Receiver, RefKind};
 use crate::name::{FqTraitName, FqTypeName, global_name, namespace_member_alias};
@@ -1399,27 +1399,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(key, sem::types::CoercionChoice { kind, target_type });
     }
 
-    /// Record the assignment-target place classification for the identifier
-    /// at `ast_id`. Called from [`Self::resolve_ident`] at each
-    /// site that resolves to a place (local / `&mut`-deref-capture / global)
-    /// so [`Self::assign_to_target`] can validate l-values and global
-    /// mutability from the AST + this fact instead of the now-placeholder
-    /// resolved `target.kind`. See [`sem::types::AssignPlace`].
-    pub(super) fn record_assign_place(&mut self, ast_id: AstId, place: sem::types::AssignPlace) {
-        let key = ast_id;
-        self.sem.types.assign_places.insert(key, place);
-    }
-
     /// Record that the case construction at `site` is a case of `owner`.
     pub(super) fn record_case_owner(&mut self, site: AstId, owner: DefId) {
         self.sem.types.case_owners.insert(site, owner);
     }
 
-    /// Look up the recorded assignment-target place classification for the
-    /// identifier at `ast_id`. Returns `None` for idents that did not resolve
-    /// to a place (functions, variants, enums, flags, constants).
-    pub(super) fn assign_place_of(&self, ast_id: AstId) -> Option<&sem::types::AssignPlace> {
-        self.sem.types.assign_places.get(&ast_id)
+    /// Whether the identifier at `ast_id` reads a `global mut`.
+    pub(super) fn reads_mutable_global(&self, ast_id: AstId) -> bool {
+        self.sem.types.mutable_global_reads.contains(&ast_id)
     }
 
     /// Record a TIR-direct desugar tag for the AST node at `ast_id`.
@@ -1674,7 +1661,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// declarations, so the cursor on one jumps to its definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
         for use_decl in module.use_decls() {
-            let source = resolve_import_with_invocations(
+            let source = resolve_loaded_import(
                 &mut self.interner.borrow_mut(),
                 &self.current_module_source,
                 use_decl,
@@ -2034,20 +2021,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         ))
     }
 
-    /// Register every impl block's associated types before anything in the
-    /// module asks for one, so what a type binds a name to does not depend on
-    /// where the answering impl sits in the file.
-    pub(super) fn register_module_assoc_types(&mut self, module: &ast::Module) {
-        for item in &module.items {
-            if let ast::Item::Impl(impl_block) = item {
-                drop(self.enter_impl_scope(impl_block));
-            }
-        }
-    }
-
-    /// Bind this impl's associated types against the target and `Self` to it,
-    /// so `T::Assoc` is answered by the type rather than by the block in scope.
-    pub(super) fn register_impl_assoc_types(
+    /// Bind `Self` to the impl's target and the impl's associated types in
+    /// this frame, so `Self::Assoc` reads what the block binds.
+    pub(super) fn bind_impl_self(
         &mut self,
         impl_block: &ast::ImplBlock,
         trait_name: Option<&FqTraitName>,
@@ -2055,70 +2031,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let target_type_id = self.resolve_type(&impl_block.ty);
         let declaring_trait = trait_name.and_then(|fq| self.tysys.trait_env.trait_def_of_fq(fq));
         self.set_self_binding(SelfBinding::of_static(target_type_id, declaring_trait));
-        // The header names one instantiation whatever it binds, so the
-        // arguments are resolved once rather than per associated type.
-        let impl_trait_ref = impl_block
+        // The instance `Self` stands on is this impl's: a clause it owes,
+        // read at those arguments, reads its bindings.
+        if let Some(trait_ref) = impl_block
             .trait_type
             .as_ref()
             .zip(trait_name.and_then(FqTraitName::canonical))
-            .map(|(written, trait_key)| self.impl_trait_ref(written, &impl_block.ty, trait_key));
-        // The instance `Self` stands on is this impl's: a clause it owes,
-        // read at those arguments, reads its bindings.
-        if let Some(trait_ref) = &impl_trait_ref {
-            self.stand_at_trait_args(trait_ref);
+            .map(|(written, trait_key)| self.impl_trait_ref(written, &impl_block.ty, trait_key))
+        {
+            self.stand_at_trait_args(&trait_ref);
         }
-        // A slot only the trait reference names (`T` in `impl<T> Tr<T> for
-        // Host`) leaves the header generic over a concrete target.
-        let is_concrete = {
-            let tt = self.tysys.type_table.borrow();
-            std::iter::once(target_type_id)
-                .chain(impl_trait_ref.iter().flat_map(|r| r.args.iter().copied()))
-                .all(|ty| !tt.contains_type_param(ty))
-        };
-        for (name, type_id) in self.bind_impl_assoc_types(impl_block) {
-            let Some(trait_ref) = impl_trait_ref.clone() else {
-                continue;
-            };
-            if is_concrete {
-                self.tysys
-                    .type_table
-                    .borrow_mut()
-                    .register_assoc_type_resolution(target_type_id, trait_ref, name, type_id);
-            } else {
-                // A generic impl registers the definition instead, which the
-                // monomorphizer reads to answer an instance.
-                let (base_decl, target_ref) = {
-                    let tt = self.tysys.type_table.borrow();
-                    (tt.decl_of_type(target_type_id), tt.ref_kind(target_type_id))
-                };
-                let ref_blanket = {
-                    let tt = self.tysys.type_table.borrow();
-                    tt.ref_pointee(target_type_id)
-                        .is_some_and(|referent| tt.type_param_id(referent).is_some())
-                };
-                let impl_def = self.tysys.def_at(impl_block.id);
-                if ref_blanket && let Some(kind) = target_ref {
-                    self.tysys
-                        .type_table
-                        .borrow_mut()
-                        .register_ref_blanket_assoc_type_def(
-                            trait_ref, kind, name, type_id, impl_def,
-                        );
-                } else if let Some(base_decl) = base_decl {
-                    self.tysys
-                        .type_table
-                        .borrow_mut()
-                        .register_generic_assoc_type_def(
-                            base_decl,
-                            target_ref,
-                            trait_ref,
-                            name,
-                            type_id,
-                            Some(impl_def),
-                        );
-                }
-            }
-        }
+        self.bind_impl_assoc_types(impl_block);
     }
 
     /// Resolve an `impl` block item: register its type-param scope, record

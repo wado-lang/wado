@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_string_push_one_byte_literal.wado/bracket" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(10)
+type "functype//./opt_string_push_one_byte_literal.wado/bracket" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(10)
 
-type "functype//opt_string_push_one_byte_literal.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./opt_string_push_one_byte_literal.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -49,7 +49,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
-type "functype//opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,7 +64,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_string_push_one_byte_literal.wado/bracket"(buf, n) {
+fn "./opt_string_push_one_byte_literal.wado/bracket"(buf, n) {
     let x: i64;
     let q: u64;
     let new_used_8: i32;
@@ -185,21 +185,21 @@ fn "opt_string_push_one_byte_literal.wado/bracket"(buf, n) {
     builtin::array_set<u8>($load_4, new_used_8 + 1, 93);
 }
 
-fn "opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_string_push_one_byte_literal.wado/$cm_export__run"() {
+fn "./opt_string_push_one_byte_literal.wado/$cm_export__run"() {
     let self_23: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let buf: ref "core:prelude/string.wado//String";
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    "opt_string_push_one_byte_literal.wado/bracket"(local.tee buf(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(8), used: 0 }), black_box(7));
+    "./opt_string_push_one_byte_literal.wado/bracket"(local.tee buf(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(8), used: 0 }), black_box(7));
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./opt_string_push_one_byte_literal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee self_23(buf.used) + 1)), 0, buf.repr, 0, self_23);
     builtin::array_set<u8>(new_repr, self_23, 10);
     self_23 = self_23 + 1;
@@ -330,4 +330,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "opt_string_push_one_byte_literal.wado/$cm_export__run" as "run"
+export fn "./opt_string_push_one_byte_literal.wado/$cm_export__run" as "run"

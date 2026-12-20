@@ -30,13 +30,13 @@ fn pick_through<P: Pick>(p: &P, i: i32) -> i32 {
 }
 
 fn pick_through_unchecked<P: Pick>(p: &P, i: i32) -> i32 {
-    return unchecked p.pick(i);
+    return vouched p.pick(i);
 }
 
 test "a call within the clauses" {
     let d = Digits { base: 10, count: 3 };
     assert d.pick(2) == 12;
-    assert unchecked d.pick(1) == 11;
+    assert vouched d.pick(1) == 11;
     assert pick_through(&d, 0) == 10;
     assert pick_through_unchecked(&d, 2) == 12;
     assert d.first() == 10;
@@ -55,7 +55,7 @@ test "a call through a bound outside the clauses" {
 }
 
 #[expect_trap]
-test "the test world checks an unchecked call" {
+test "the test world checks a vouched call" {
     let d = Digits { base: 10, count: 3 };
     let _ = pick_through_unchecked(&d, builtin::black_box(3));
 }

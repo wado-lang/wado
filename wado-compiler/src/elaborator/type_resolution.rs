@@ -461,16 +461,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && let Some(owner) = declared
                 && trait_ctx.self_trait == Some(owner)
                 && !trait_ctx.self_trait_args.is_empty()
-                && let Some(family) = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .resolve_trait_assoc_type_of_instance(
-                        self_type,
-                        &owner,
-                        Some(&trait_ctx.self_trait_args),
-                        &namespaced.name,
-                    )
+                && let Some(family) = self.tysys.type_table.borrow_mut().answer_projection(
+                    self_type,
+                    &owner,
+                    Some(&trait_ctx.self_trait_args),
+                    &namespaced.name,
+                    &[],
+                )
             {
                 return Some(AssocTarget::Family {
                     owner: Some(owner),
@@ -498,17 +495,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let mut table = self.tysys.type_table.borrow_mut();
                     declared
                         .and_then(|trait_key| {
-                            let family = table.resolve_trait_assoc_type_of_instance(
+                            let family = table.answer_projection(
                                 self_type,
                                 &trait_key,
                                 None,
                                 &namespaced.name,
+                                &[],
                             )?;
                             Some((trait_key, family))
                         })
-                        .or_else(|| {
-                            table.resolve_generic_assoc_type_of_owner(self_type, &namespaced.name)
-                        })
+                        .or_else(|| table.member_by_name(self_type, &namespaced.name))
                 };
                 if let Some((owner, family)) = found {
                     return Some(AssocTarget::Family {
@@ -608,7 +604,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.tysys
             .type_table
             .borrow_mut()
-            .resolve_assoc_type_of_owner(base, assoc)
+            .member_by_name(base, assoc)
     }
 
     /// The associated type `namespaced` names, projected off the type its
@@ -1370,17 +1366,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// unanswered is dropped, so the projection stays abstract rather than
     /// standing at a type nothing named.
     fn frame_assoc_bindings_of(&mut self, of: BoundsOf, assoc: &str) -> Vec<TypeId> {
-        let mut out = Vec::new();
-        for (bound, space) in self.bound_closure_of(of).unwrap_or_default() {
-            for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
-                let ty = binding.ty.clone();
-                let resolved = self.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
-                if resolved != TypeTable::UNKNOWN {
-                    out.push(resolved);
+        // Two bounds pinning it to each other's (`I: Src<Item = J::Item>, J:
+        // Src<Item = I::Item>`) lead back here: the re-entrant ask states
+        // nothing, and the projection stays abstract.
+        let key = (of.base(), assoc.to_string());
+        self.unless_on_walk(
+            |scope| &mut scope.assoc_binding_stack,
+            key,
+            |e| {
+                let mut out = Vec::new();
+                for (bound, space) in e.bound_closure_of(of).unwrap_or_default() {
+                    for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
+                        let ty = binding.ty.clone();
+                        let resolved = e.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
+                        if resolved != TypeTable::UNKNOWN {
+                            out.push(resolved);
+                        }
+                    }
                 }
-            }
-        }
-        out
+                Some(out)
+            },
+        )
+        .unwrap_or_default()
     }
 
     /// Report `base::member` as a name that denotes no type.

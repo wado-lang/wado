@@ -21,12 +21,12 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(4)
 
-variant core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device> {  // TypeId(5)
+variant core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device> {  // TypeId(5)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-struct core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>::Some {  // TypeId(6)
+struct core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>::Some {  // TypeId(6)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -49,11 +49,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#pick" = fn(i32, i32, i32, i32, i32, i32, i32, i32) -> i32;  // TypeId(15)
 
-type "functype//cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>", ref null "core:prelude/string.wado//String", ref null "core:prelude/list.wado//List<u8>") -> u32;  // TypeId(16)
+type "functype//./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>", ref null "core:prelude/string.wado//String", ref null "core:prelude/list.wado//List<u8>") -> u32;  // TypeId(16)
 
-type "functype//cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(17)
+type "functype//./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(17)
 
-type "functype//cm_option_of_own_param.wado/$cm_export__run" = fn();  // TypeId(18)
+type "functype//./cm_option_of_own_param.wado/$cm_export__run" = fn();  // TypeId(18)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
@@ -104,10 +104,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:cm_option_of_own_param.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>$0: ref "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>" = struct.new "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>" { 0 };
+global global:./cm_option_of_own_param.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>$0: ref "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>" = struct.new "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>" { 0 };
 
-fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label, bytes) with Gfx {
+fn "./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label, bytes) with Gfx {
     let $local_21: i32;
     let $local_22: i32;
     let $local_23: u8;
@@ -124,10 +124,10 @@ fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label,
     let $local_11: ref "core:prelude/string.wado//String";
     let $local_12: i64;
     let $local_17: ref "core:prelude/list.wado//List<u8>";
-    $d_disc = ref.test "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>::Some"(d);
+    $d_disc = ref.test "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>::Some"(d);
     $d_inner_0 = 0;
-    if ref.test "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>::Some"(d) {
-        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>::Some"(d).payload_0).backing) == 0) {
+    if ref.test "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>::Some"(d) {
+        if @unlikely(ref.is_null(local.tee $local_6(ref.cast "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>::Some"(d).payload_0).backing) == 0) {
             unreachable;
         }
         $d_inner_0 = $local_6.value;
@@ -204,13 +204,13 @@ fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label,
     return $d_disc;
 }
 
-fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+fn "./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-device"(), backing: ref.null eq };
 }
 
-fn "cm_option_of_own_param.wado/$cm_export__run"() {
-    drop("cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>::Some" { discriminant: 1, payload_0: "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() }, global:cm_option_of_own_param.wado::$const_obj_0, ref.null none));
-    drop("cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(global:core:builtin::$shared$core:prelude/option.wado//Option<cm_option_of_own_param.wado/Device>$0, ref.null none, ref.null none));
+fn "./cm_option_of_own_param.wado/$cm_export__run"() {
+    drop("./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>::Some" { discriminant: 1, payload_0: "./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() }, global:./cm_option_of_own_param.wado::$const_obj_0, ref.null none));
+    drop("./cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(global:core:builtin::$shared$core:prelude/option.wado//Option<./cm_option_of_own_param.wado/Device>$0, ref.null none, ref.null none));
     "wasi/task-return"(0);
 }
 
@@ -411,4 +411,4 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-export fn "cm_option_of_own_param.wado/$cm_export__run" as "run"
+export fn "./cm_option_of_own_param.wado/$cm_export__run" as "run"

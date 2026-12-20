@@ -1,0 +1,19 @@
+// A subscript whose type offers only `IndexValue` hands out a copy, so it is
+// no place to assign, `let mut` or not.
+
+struct W {}
+
+impl IndexValue<i32> for W {
+    type Output = i32;
+    fn index_value(&self, i: i32) -> i32 { return i; }
+}
+
+export fn run() {
+    let mut w = W {};
+    w[0] = 5;
+}
+
+__DATA__
+{
+    "compile_error": ":13:5: analysis error: cannot assign to an expression that is not a place"
+}

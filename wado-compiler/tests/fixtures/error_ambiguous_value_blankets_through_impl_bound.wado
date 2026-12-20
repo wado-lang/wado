@@ -1,0 +1,46 @@
+// Two value blankets holding of one type answer no bound an impl's head puts
+// on it either: neither binds the member a pin there reads by declaration
+// order, so `Holder<S>` is not `Show` through the first one written.
+
+trait A with () {}
+
+trait B with () {}
+
+trait Tr with () {
+    type Out;
+}
+
+impl<T: A> Tr for T {
+    type Out = i32;
+}
+
+impl<T: B> Tr for T {
+    type Out = String;
+}
+
+struct S {}
+
+impl A for S {}
+
+impl B for S {}
+
+trait Show with () {
+    fn show(&self) -> i32;
+}
+
+struct Holder<U> {
+    u: U,
+}
+
+impl<U: Tr<Out = i32>> Show for Holder<U> {
+    fn show(&self) -> i32 {
+        return 7;
+    }
+}
+
+export fn run() {
+    assert Holder { u: S {} }.show() == 7;
+}
+
+__DATA__
+{"compile_error": "ambiguous blanket impls of 'Tr' for 'S': 'T: A' and 'T: B' apply, and nothing ranks them; write 'impl Tr for S'"}

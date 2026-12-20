@@ -27,7 +27,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//diverging_operand.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./diverging_operand.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(12)
 
@@ -53,7 +53,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
-type "functype//diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(25)
 
@@ -71,16 +71,16 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:diverging_operand.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(117, 110, 115, 101, 116), used: 5 };
-global global:diverging_operand.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(109, 97, 107, 101);
-global global:diverging_operand.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
-global global:diverging_operand.wado::$const_obj_18: ref Array<u8> = array.new_fixed<u8>(110, 111, 116, 101);
+global global:./diverging_operand.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(117, 110, 115, 101, 116), used: 5 };
+global global:./diverging_operand.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(109, 97, 107, 101);
+global global:./diverging_operand.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
+global global:./diverging_operand.wado::$const_obj_18: ref Array<u8> = array.new_fixed<u8>(110, 111, 116, 101);
 
-fn "diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "diverging_operand.wado/$cm_export__run"() {
+fn "./diverging_operand.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_31: i32;
     let $sroa_$pattern_temp_0_1_14_32: i32;
     let new_repr_37: ref Array<u8>;
@@ -88,16 +88,16 @@ fn "diverging_operand.wado/$cm_export__run"() {
     let $mv_arg_13: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_13_31 = builtin::i32_wrap_i64(local.tee $cm_pair_7_25("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_32 = builtin::i32_wrap_i64($cm_pair_7_25 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_31 = "diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
-    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:diverging_operand.wado::$const_obj_18, 0, 4);
+    $sroa_$pattern_temp_0_0_13_31 = "./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
+    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:./diverging_operand.wado::$const_obj_18, 0, 4);
     builtin::array_set<u8>(new_repr_37, 4, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_32, new_repr_37));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_32);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_31);
     $sroa_$pattern_temp_0_0_13_31 = builtin::i32_wrap_i64(local.tee $cm_pair_7_25("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_32 = builtin::i32_wrap_i64($cm_pair_7_25 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_31 = "diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
-    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:diverging_operand.wado::$const_obj_1, 0, 4);
+    $sroa_$pattern_temp_0_0_13_31 = "./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
+    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:./diverging_operand.wado::$const_obj_1, 0, 4);
     builtin::array_set<u8>(new_repr_37, 4, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_32, new_repr_37));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_32);
@@ -105,24 +105,24 @@ fn "diverging_operand.wado/$cm_export__run"() {
     if @unlikely(black_box(0)) {
         $sroa_$pattern_temp_0_0_13_31 = builtin::i32_wrap_i64(local.tee $cm_pair_7_25("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_32 = builtin::i32_wrap_i64($cm_pair_7_25 >> 32_i64);
-        $sroa_$pattern_temp_0_0_13_31 = "diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
-        builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:diverging_operand.wado::$const_obj_1, 0, 4);
+        $sroa_$pattern_temp_0_0_13_31 = "./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
+        builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:./diverging_operand.wado::$const_obj_1, 0, 4);
         builtin::array_set<u8>(new_repr_37, 4, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_32, new_repr_37));
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_32);
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_31);
-        "core:rt/panic"(local.tee $mv_arg_13(global:diverging_operand.wado::$const_obj_15).repr, $mv_arg_13.used);
+        "core:rt/panic"(local.tee $mv_arg_13(global:./diverging_operand.wado::$const_obj_15).repr, $mv_arg_13.used);
         unreachable;
     }
     $sroa_$pattern_temp_0_0_13_31 = builtin::i32_wrap_i64(local.tee $cm_pair_7_25("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_32 = builtin::i32_wrap_i64($cm_pair_7_25 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_31 = "diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
-    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:diverging_operand.wado::$const_obj_1, 0, 4);
+    $sroa_$pattern_temp_0_0_13_31 = "./diverging_operand.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_31);
+    builtin::array_copy<u8>(local.tee new_repr_37(builtin::array_new<u8>(5)), 0, global:./diverging_operand.wado::$const_obj_1, 0, 4);
     builtin::array_set<u8>(new_repr_37, 4, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_32, new_repr_37));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_32);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_31);
-    "core:rt/panic"(local.tee $mv_arg_13(global:diverging_operand.wado::$const_obj_0).repr, $mv_arg_13.used);
+    "core:rt/panic"(local.tee $mv_arg_13(global:./diverging_operand.wado::$const_obj_0).repr, $mv_arg_13.used);
     unreachable;
 }
 
@@ -344,4 +344,4 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     };
 }
 
-export fn "diverging_operand.wado/$cm_export__run" as "run"
+export fn "./diverging_operand.wado/$cm_export__run" as "run"

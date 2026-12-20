@@ -57,7 +57,7 @@ impl<'a> Reading<'a> {
             vouched: value
                 .elements
                 .iter()
-                .all(|read| matches!(read, Expr::Index(read) if read.unchecked.is_some())),
+                .all(|read| matches!(read, Expr::Index(read) if read.vouched.is_some())),
         };
         // An index read out of the container could change with the first write.
         let root = transposition.container_root();
@@ -101,7 +101,7 @@ pub(super) struct Transposition<'a> {
     pub(super) container: &'a Expr,
     pub(super) i: &'a Expr,
     pub(super) j: &'a Expr,
-    /// Whether both reads are `unchecked`: `index_swap`'s contract is the
+    /// Whether both reads are `vouched`: `index_swap`'s contract is the
     /// conjunction of theirs.
     pub(super) vouched: bool,
 }
@@ -276,7 +276,7 @@ fn same(a: &Expr, b: &Expr) -> bool {
         (Expr::FieldAccess(a), Expr::FieldAccess(b)) => {
             a.field == b.field && same(&a.expr, &b.expr)
         }
-        // `unchecked` vouches for a read; the place it reads is the same.
+        // `vouched` vouches for a read; the place it reads is the same.
         (Expr::Index(a), Expr::Index(b)) => same(&a.expr, &b.expr) && same(&a.index, &b.index),
         _ => false,
     }

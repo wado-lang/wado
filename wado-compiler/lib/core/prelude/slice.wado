@@ -42,7 +42,7 @@ pub trait Sequence with () {
     fn at(&self, index: i32) -> Self::Elem
         contract 0 <= index < self.len();
 
-    #[unavailable("write `unchecked xs.at(i)`")]
+    #[unavailable("write `vouched xs.at(i)`")]
     fn get_unchecked(&self);
 
     fn is_empty(&self) -> bool {
@@ -53,7 +53,7 @@ pub trait Sequence with () {
         if index < 0 || index >= self.len() {
             return null;
         }
-        return Option::Some(unchecked self.at(index));
+        return Option::Some(vouched self.at(index));
     }
 
     fn first(&self) -> Option<Self::Elem> {
@@ -66,7 +66,7 @@ pub trait Sequence with () {
 
     fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _ {
         for let mut i = 0; i < self.len(); i += 1 {
-            if pred(unchecked self.at(i)) {
+            if pred(vouched self.at(i)) {
                 return Option::Some(i);
             }
         }
@@ -169,7 +169,7 @@ impl<T> Sequence for Slice<T> {
     }
 
     fn at(&self, index: i32) -> T {
-        return unchecked self[index];
+        return vouched self[index];
     }
 }
 
@@ -452,7 +452,7 @@ pub trait AsSlice: Sequence with () {
     fn windows(&self, size: i32) -> SliceWindows<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().windows(size);
+        return vouched self.as_slice().windows(size);
     }
 
     /// Non-overlapping chunks of up to `size` elements; the last may be
@@ -460,6 +460,6 @@ pub trait AsSlice: Sequence with () {
     fn chunks(&self, size: i32) -> SliceChunks<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().chunks(size);
+        return vouched self.as_slice().chunks(size);
     }
 }

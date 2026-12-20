@@ -3131,13 +3131,13 @@ fn test_test_tap_format_produces_a_tap14_document() {
         .stdout(predicate::str::contains("TAP version 14"))
         .stdout(predicate::str::contains("1..3"))
         .stdout(predicate::str::contains(
-            "ok - wado-cli/tests/fixtures/test_no_test_blocks.wado # SKIP no test blocks",
+            "ok - ./wado-cli/tests/fixtures/test_no_test_blocks.wado # SKIP no test blocks",
         ))
         .stdout(predicate::str::contains(
-            "# Subtest: wado-compiler/tests/fixtures/test_decl.wado",
+            "# Subtest: ./wado-compiler/tests/fixtures/test_decl.wado",
         ))
         .stdout(predicate::str::contains(
-            "not ok - wado-cli/tests/fixtures/test_fail.wado",
+            "not ok - ./wado-cli/tests/fixtures/test_fail.wado",
         ))
         .stdout(predicate::str::contains("      ---"))
         .stdout(predicate::str::contains("      message: |"))
@@ -3247,7 +3247,7 @@ fn test_test_heartbeat_recaps_failed_tests_at_end() {
         .failure()
         .stdout(
             predicate::str::is_match(
-                r"(?s)test:    1 passed, 1 failed.*\ntest failures:\n    wado-cli/tests/fixtures/test_fail\.wado :: failing\n\nunexpectedly passed TODO tests:\n    wado-cli/tests/fixtures/test_todo_unexpected_pass\.wado :: passes although marked\n",
+                r"(?s)test:    1 passed, 1 failed.*\ntest failures:\n    \./wado-cli/tests/fixtures/test_fail\.wado :: failing\n\nunexpectedly passed TODO tests:\n    \./wado-cli/tests/fixtures/test_todo_unexpected_pass\.wado :: passes although marked\n",
             )
             .unwrap(),
         );
@@ -3266,7 +3266,7 @@ fn test_test_tap_recaps_failed_tests_at_end() {
         .failure()
         .stdout(
             predicate::str::is_match(
-                r"(?s)# \S+ test:    1 passed, 1 failed.*\n# \S+ test failures:\n# \S+     wado-cli/tests/fixtures/test_fail\.wado :: failing\n# \S+ unexpectedly passed TODO tests:\n# \S+     wado-cli/tests/fixtures/test_todo_unexpected_pass\.wado :: passes although marked\n",
+                r"(?s)# \S+ test:    1 passed, 1 failed.*\n# \S+ test failures:\n# \S+     \./wado-cli/tests/fixtures/test_fail\.wado :: failing\n# \S+ unexpectedly passed TODO tests:\n# \S+     \./wado-cli/tests/fixtures/test_todo_unexpected_pass\.wado :: passes although marked\n",
             )
             .unwrap(),
         );

@@ -4594,21 +4594,28 @@ impl Parser {
             TokenKind::Minus => Some(UnaryOp::Neg),
             TokenKind::Tilde => Some(UnaryOp::BitNot),
             TokenKind::Star => Some(UnaryOp::Deref),
-            TokenKind::Unchecked => Some(UnaryOp::Unchecked),
+            TokenKind::Unchecked | TokenKind::Vouched => Some(UnaryOp::Vouched),
             _ => None,
         };
 
         if let Some(op) = op {
             let start_span = self.peek().span;
+            if self.check(&TokenKind::Unchecked) {
+                self.errors.push(self.error_at_span(
+                    start_span,
+                    "`unchecked` is reserved: write `vouched`, which says that the caller \
+                     keeps the contract",
+                ));
+            }
             self.advance();
             let mut expr = self.parse_unary_expr()?;
             // Span covers from operator to end of inner expression
             let span = start_span.merge(&expr.span());
-            if op == UnaryOp::Unchecked
+            if op == UnaryOp::Vouched
                 && let Expr::Index(index) = &mut expr
-                && index.unchecked.is_none()
+                && index.vouched.is_none()
             {
-                index.unchecked = Some(span);
+                index.vouched = Some(span);
                 return Ok(expr);
             }
             let id = self.alloc_ast_id();
@@ -4857,7 +4864,7 @@ impl Parser {
                         expr,
                         index,
                         span: merged_span,
-                        unchecked: None,
+                        vouched: None,
                     }));
                 }
                 TokenKind::Question => {

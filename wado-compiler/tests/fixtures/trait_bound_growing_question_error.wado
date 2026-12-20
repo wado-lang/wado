@@ -1,0 +1,35 @@
+// A bound whose question grows at each step never repeats one, so the solver
+// stops at a fixed depth and reports the bound unmet rather than hang.
+
+struct Wrap<X> { x: X }
+
+trait Grow with () {
+    type Up;
+}
+
+impl Grow for i32 {
+    type Up = Wrap<Wrap<i32>>;
+}
+
+impl<X> Grow for Wrap<X> {
+    type Up = Wrap<Wrap<Wrap<X>>>;
+}
+
+trait Tr with () {
+    type O;
+}
+
+impl<X: Grow<Up = Y>, Y: Tr> Tr for Wrap<X> {
+    type O = Y::O;
+}
+
+fn f<T: Tr>(t: T) -> i32 {
+    return 0;
+}
+
+export fn run() {
+    f(Wrap { x: 1 });
+}
+
+__DATA__
+{"compile_error": "type 'Wrap<i32>' does not implement trait 'Tr' required by bound on 'T'"}

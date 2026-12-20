@@ -28,7 +28,7 @@ use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
     TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype, TirPattern, TirStmt,
     TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt, hoist_block,
-    transpose_tuple_expr,
+    reinterpreted_value, transpose_tuple_expr,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
@@ -70,12 +70,12 @@ use crate::elaborator::stmt::{
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
 use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
-use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
     settles_literal_patterns,
 };
+use crate::elaborator::vouched::Contracts;
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };
@@ -202,6 +202,14 @@ impl WritePlace {
         match self {
             Self::IndexAssign { .. } => None,
             Self::Place(target) => Some(target.type_id),
+        }
+    }
+
+    /// Where the target starts: its container's, for an element.
+    fn span(&self) -> Span {
+        match self {
+            Self::IndexAssign { receiver, .. } => receiver.span,
+            Self::Place(target) => target.span,
         }
     }
 
@@ -2338,11 +2346,9 @@ impl<'a> Reify<'a> {
         let else_span = else_block.span;
 
         let first = ctx.local_count();
-        let mut tir_pattern = self.reify_pattern(&l.else_pattern(), scrutinee_type, span, ctx);
+        let mut tir_pattern =
+            self.reify_binder_pattern(&l.else_pattern(), scrutinee_type, l.is_mut, span, ctx);
         let binders = collect_pattern_bindings_with_index(&tir_pattern);
-        if l.is_mut {
-            ctx.make_mutable(&binders);
-        }
 
         // The matched arm binds a twin of each local and hands it on to the
         // `let`'s pattern, which binds the local itself where the `let` stands.
@@ -2879,7 +2885,7 @@ impl<'a> Reify<'a> {
                 let inner = self.reify_expr(&cast.expr, ctx, None);
                 lower_cast(&self.tysys.type_table, inner, target_type, span)
             }
-            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Unchecked => {
+            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Vouched => {
                 let mut call = self.reify_expr(&unary.expr, ctx, expected_type);
                 retarget_to_unchecked_twin(&mut call, unary.expr.span());
                 call
@@ -3046,7 +3052,7 @@ impl<'a> Reify<'a> {
                 if !matches!(read.kind, TirExprKind::FieldAccess { .. }) {
                     read.mark(|marks| marks.element = true);
                 }
-                read
+                self.read_as_part(read, recorded_type)
             }
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
@@ -3105,14 +3111,15 @@ impl<'a> Reify<'a> {
                 let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
                 let (field_index, field_name, field_type) =
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);
-                tir::field_access(
+                let read = tir::field_access(
                     inner,
                     field_index,
                     field_name,
                     field_type,
                     span,
                     &self.tysys.type_table.borrow(),
-                )
+                );
+                self.read_as_part(read, recorded_type)
             }
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
@@ -3121,6 +3128,18 @@ impl<'a> Reify<'a> {
                 unreachable!("reify skips a body with a syntax error")
             }
         }
+    }
+
+    /// `read`, a part of a value, as the walk read it: through a `&`, a part
+    /// that is a `&mut T` reads as its shared view `&T`. Only that view is
+    /// taken from `recorded_type`, which collides across template
+    /// sub-parsers.
+    fn read_as_part(&self, mut read: TirExpr, recorded_type: TypeId) -> TirExpr {
+        let shared_view = self.tysys.shared_view(read.type_id);
+        if recorded_type == shared_view {
+            read.type_id = shared_view;
+        }
+        read
     }
 
     /// Reify an expression in condition position, the walk
@@ -3844,8 +3863,13 @@ impl<'a> Reify<'a> {
         };
 
         let mut scope = ctx.enter_scope();
-        let binding_pattern =
-            self.reify_pattern(&for_of.binding, info.item_type, for_of.span, &mut scope);
+        let binding_pattern = self.reify_binder_pattern(
+            &for_of.binding,
+            info.item_type,
+            for_of.is_mut,
+            for_of.span,
+            &mut scope,
+        );
         let body_block = self.reify_block(&for_of.body, &mut scope, None);
 
         let some_pattern = TirPattern::Variant {
@@ -3965,7 +3989,13 @@ impl<'a> Reify<'a> {
             let mut retarget = ctx.pushing(|ctx| &mut ctx.for_continue_labels, turn_label.clone());
             let mut labeled = retarget.enter_label(turn_label.clone());
             let mut scope = labeled.enter_scope();
-            let pattern = self.reify_pattern(&for_of.binding, walk.item_type, span, &mut scope);
+            let pattern = self.reify_binder_pattern(
+                &for_of.binding,
+                walk.item_type,
+                for_of.is_mut,
+                span,
+                &mut scope,
+            );
             (pattern, self.reify_block(&for_of.body, &mut scope, None))
         };
         let lent = mut_ref_expr(held, walk.item_type, span);
@@ -5056,10 +5086,7 @@ impl<'a> Reify<'a> {
                 .template_shape_of_type(template_ty)
                 .expect("a template type has a shape")
                 .hole_types();
-            (
-                func,
-                vec![template_ty, tt.template_holes_tuple(&hole_types)],
-            )
+            (func, vec![template_ty, tt.make_tuple_of_steps(&hole_types)])
         };
         let call = TirExpr::new(
             TirExprKind::Call {
@@ -5819,7 +5846,10 @@ impl<'a> Reify<'a> {
                 type_id,
                 span,
             ));
-            let write = Self::wrap_write(Vec::new(), elements, place.write(element, span), span);
+            // Each target's write spans the target, which a diagnostic of it
+            // points at.
+            let at = place.span();
+            let write = Self::wrap_write(Vec::new(), elements, place.write(element, at), span);
             stmts.push(TirStmt::new(TirStmtKind::Expr(write), span));
         }
         TirExpr::new(
@@ -7746,7 +7776,8 @@ impl<'a> Reify<'a> {
     }
 
     /// `Type::from(x)` with no impl behind it, as annotate recorded it at
-    /// `call`: a reflexive or newtype conversion.
+    /// `call`: a reflexive or newtype conversion. A call's result is a value,
+    /// so the conversion stays a node even where it changes no type.
     fn reify_conversion_without_impl(
         &mut self,
         call: AstId,
@@ -7755,17 +7786,14 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
         span: Span,
     ) -> Option<TirExpr> {
-        let cast = match self.ann_desugars(call)? {
-            DesugarKind::NewtypeFromCollapse => false,
-            DesugarKind::NewtypeFromUnwrap | DesugarKind::NewtypeFromWrap => true,
+        match self.ann_desugars(call)? {
+            DesugarKind::NewtypeFromCollapse
+            | DesugarKind::NewtypeFromUnwrap
+            | DesugarKind::NewtypeFromWrap => {}
             _ => return None,
-        };
+        }
         let arg = self.reify_expr(&args[0], ctx, None);
-        Some(if cast {
-            bare_cast(&self.tysys.type_table.borrow(), arg, recorded_type, span)
-        } else {
-            arg
-        })
+        Some(reinterpreted_value(arg, recorded_type, span))
     }
 
     /// Reify a `StaticMethodCallExpr` — a fully-qualified static call like
@@ -9729,8 +9757,7 @@ impl<'a> Reify<'a> {
         }
     }
 
-    /// `let [a, b] = value;`. Under `let mut`, every binding is mutable: each
-    /// local carries its own mutability, which is all a later phase reads.
+    /// `let [a, b] = value;`.
     fn reify_let_destructure(
         &mut self,
         pattern: &ast::Pattern,
@@ -9740,10 +9767,7 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirStmt {
-        let pattern = self.reify_pattern(pattern, value_type, span, ctx);
-        if is_mut {
-            ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
-        }
+        let pattern = self.reify_binder_pattern(pattern, value_type, is_mut, span, ctx);
         TirStmt::new(
             TirStmtKind::LetDestructure {
                 pattern: Box::new(pattern),
@@ -9751,6 +9775,24 @@ impl<'a> Reify<'a> {
             },
             span,
         )
+    }
+
+    /// The pattern of a statement that binds, `let mut` or `for let mut`
+    /// making every binding in it mutable: each local carries its own
+    /// mutability, which is all a later phase reads.
+    fn reify_binder_pattern(
+        &mut self,
+        pattern: &ast::Pattern,
+        value_type: TypeId,
+        is_mut: bool,
+        site: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirPattern {
+        let pattern = self.reify_pattern(pattern, value_type, site, ctx);
+        if is_mut {
+            ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
+        }
+        pattern
     }
 
     /// `site` is where a diagnostic about the pattern points: the arm or
@@ -11292,8 +11334,8 @@ fn contract_check(check: TirStmt, span: Span) -> TirStmt {
     )
 }
 
-/// Retarget the call `unchecked` marks, spanning `call_span`, to its callee's
-/// twin, which the check of `unchecked`'s operand established it has. A
+/// Retarget the call `vouched` marks, spanning `call_span`, to its callee's
+/// twin, which the check of `vouched`'s operand established it has. A
 /// marked subscript goes through [`unchecked_subscript`] instead.
 /// Reify may wrap that call (a default argument naming another parameter
 /// hoists the arguments into a block around it), so the call is found by the
@@ -11322,19 +11364,19 @@ fn retarget_to_unchecked_twin(expr: &mut TirExpr, call_span: Span) {
         found: false,
     };
     marked.visit_expr(expr);
-    assert!(marked.found, "`unchecked` marks a call: {:?}", expr.kind);
+    assert!(marked.found, "`vouched` marks a call: {:?}", expr.kind);
 }
 
-/// `dispatch`, aimed at its callee's `unchecked` twin where `index` is marked,
+/// `dispatch`, aimed at its callee's unchecked twin where `index` is marked,
 /// which the check of the mark established it has.
 fn unchecked_subscript(index: &ast::IndexExpr, mut dispatch: OperatorDispatch) -> OperatorDispatch {
-    if index.unchecked.is_some() {
+    if index.vouched.is_some() {
         dispatch.function_ref.retarget_to_unchecked_twin();
     }
     dispatch
 }
 
-/// The `unchecked` twin of `func`, reified from `decl`, where `decl` writes a
+/// The unchecked twin of `func`, reified from `decl`, where `decl` writes a
 /// `contract` clause. See [`split_unchecked_twin`].
 fn unchecked_twin(
     decl: &ast::Function,
@@ -11347,7 +11389,7 @@ fn unchecked_twin(
 }
 
 /// Split `func`, whose body opens with its `clauses` `contract` clauses as
-/// [`contract_check`]s, into its `unchecked` twin, holding the rest of the
+/// [`contract_check`]s, into its unchecked twin, holding the rest of the
 /// body, and `func` itself, left as the clauses and a call to the twin.
 fn split_unchecked_twin(
     func: &mut TirFunction,
@@ -11536,7 +11578,7 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::Ref => TirUnaryOp::Ref,
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
         ast::UnaryOp::Deref => TirUnaryOp::Deref,
-        ast::UnaryOp::Unchecked => panic!("`unchecked` is reified as its operand"),
+        ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
     }
 }
 

@@ -569,7 +569,7 @@ impl LocalMethodName {
     }
 
     /// Whether this names the method's `unchecked` twin, which a call marked
-    /// `unchecked` reaches. The suffix is the only record: no Wado identifier
+    /// `vouched` reaches. The suffix is the only record: no Wado identifier
     /// can spell its `$`, so a copied [`Self::method_name`] carries it along.
     #[must_use]
     pub fn is_unchecked(&self) -> bool {
@@ -893,14 +893,14 @@ mod tests {
             &interner.entry_point("/abs/pkg/src/main.wado"),
             "main",
         );
-        assert_eq!(entry.to_string(), "main.wado/main");
+        assert_eq!(entry.to_string(), "./main.wado/main");
     }
 
     #[test]
     fn test_struct_name_to_string() {
         let mut interner = ModuleSourceInterner::new();
         let struct_name = StructName::new(interner.local("./geometry.wado"), "Point".to_string());
-        assert_eq!(struct_name.to_string(), "geometry.wado/Point");
+        assert_eq!(struct_name.to_string(), "./geometry.wado/Point");
     }
 
     #[test]

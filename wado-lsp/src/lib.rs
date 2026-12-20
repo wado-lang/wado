@@ -156,6 +156,11 @@ impl Snapshot {
                 .into_iter()
                 .map(Into::into),
         );
+        out.extend(
+            wado_compiler::check_writes(&self.sem)
+                .into_iter()
+                .map(Into::into),
+        );
         let computed = Rc::new(out);
         *self.semantic.borrow_mut() = Some(Rc::clone(&computed));
         computed
@@ -439,7 +444,8 @@ impl Engine {
             Ok(def) => Ok((snapshot, def)),
             Err(SymbolResolveError::ModuleNotLoaded) => Err(SymbolQueryError::ModuleNotFound),
             Err(SymbolResolveError::SymbolNotFound) => {
-                let module = snapshot.sem.resolve_notation_module(&notation.module);
+                let module = (snapshot.sem.resolve_notation_module(&notation.module))
+                    .expect("the notation's module resolved, or it would not be loaded");
                 let available = match &notation.receiver {
                     Some(receiver) => {
                         snapshot

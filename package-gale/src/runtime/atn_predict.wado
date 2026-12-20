@@ -242,7 +242,7 @@ impl<T: AtnKey + Eq> AtnKeyLists<T> {
 
     fn intern(&mut self, from: i32) -> i32 {
         let id = self.start.len();
-        let known = unchecked self.index.find_or_insert(self.hash_from(from), |row| self.equals_pending(row, from), id);
+        let known = vouched self.index.find_or_insert(self.hash_from(from), |row| self.equals_pending(row, from), id);
         if known != id {
             self.keys.truncate(from);
             return known;
@@ -293,7 +293,7 @@ impl<T: AtnKey + Eq> AtnKeyLists<T> {
 
     fn add(&mut self, from: i32) -> i32 {
         let id = self.start.len();
-        unchecked self.index.insert(self.hash_from(from), id);
+        vouched self.index.insert(self.hash_from(from), id);
         self.start.push(from);
         self.len.push(self.keys.len() - from);
         return id;
