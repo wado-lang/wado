@@ -229,9 +229,7 @@ fn collect(
                     Verdict::Unknown => (def.trait_args.clone(), false),
                     Verdict::Fails => continue,
                 };
-            // Candidates compare on what the call gets, however each impl
-            // spelled its defaults.
-            let trait_args = program.effective_args(trait_, &trait_args, ty);
+            let rank_args = program.effective_args(trait_, &trait_args, ty);
             let Precedence {
                 is_variadic,
                 generality,
@@ -241,6 +239,7 @@ fn collect(
                 impl_,
                 trait_,
                 trait_args,
+                rank_args,
                 depth,
                 generality,
                 opens_trait_args,
@@ -621,6 +620,23 @@ mod tests {
         assert_eq!(found.in_scope[1].depth, 1);
     }
 
+    /// `type Wrapper = Point` and `impl Tr for Point`, where `Tr<R = Self>`: a
+    /// bound writing `Tr<Wrapper>` takes the impl the newtype inherits, as a
+    /// bare `Tr` does, since the impl's `Self` default reads as `Wrapper`.
+    #[test]
+    fn a_bound_writing_the_newtype_keeps_the_impl_it_inherits() {
+        let mut p = program(Builder::default().concrete(TR, decl(POINT)));
+        p.traits.entry(TR).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
+        p.types.insert(
+            WRAPPER,
+            TypeDef {
+                newtype_base: Some(decl(POINT)),
+            },
+        );
+        let found = bound_candidates(&p, &Env::default(), &decl(WRAPPER), TR, &[decl(WRAPPER)]);
+        assert_eq!(found.len(), 1);
+    }
+
     /// `type Wrapper = &Point`: a call through the newtype is the reference's,
     /// so `Point`'s impl answers it, as it answers a call on `&Point`.
     #[test]
@@ -841,7 +857,7 @@ mod tests {
             ..concrete(TR, decl(BOX))
         });
         let found = instance_candidates(&p, &decl(BOX), TR, &[decl(BOX)]);
-        assert_eq!(found[1].trait_args, vec![decl(BOX)]);
+        assert_eq!(found[1].rank_args, vec![decl(BOX)]);
         assert_eq!(rank(&found), Selection::One(1));
     }
 

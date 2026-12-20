@@ -2849,7 +2849,7 @@ impl SolverBridge {
             // The order's loser still answers the bound at its own arguments.
             Selection::One(index) => found
                 .iter()
-                .all(|other| other.trait_args == found[index].trait_args)
+                .all(|other| other.rank_args == found[index].rank_args)
                 .then(|| self.impl_def_of(found[index].impl_))
                 .flatten()
                 .map_or(BoundImpls::Several, BoundImpls::One),

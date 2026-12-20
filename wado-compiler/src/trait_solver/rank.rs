@@ -25,9 +25,13 @@ pub enum Generality {
 pub struct Candidate {
     pub impl_: ImplId,
     pub trait_: TraitDeclId,
-    /// The trait's arguments at the receiver, which is what the overload set
-    /// groups on.
+    /// The trait's arguments as the impl answers them at the receiver, the
+    /// defaults it leaves unwritten.
     pub trait_args: Vec<SolverType>,
+    /// [`Self::trait_args`] with those defaults filled at the receiver: what
+    /// the call gets, which the overload set groups on, however the impl
+    /// spelled it.
+    pub rank_args: Vec<SolverType>,
     /// The level of the receiver's chain this candidate was selected at: 0 for
     /// the receiver itself, 1 for what it dereferences or newtype-unwraps to,
     /// and so on.
@@ -222,14 +226,14 @@ fn yield_at_one_argument_list(
         .iter()
         .map(|&i| &candidates[i])
         .filter(|c| !yields(c))
-        .map(|c| (c.trait_, c.trait_args.as_slice()))
+        .map(|c| (c.trait_, c.rank_args.as_slice()))
         .collect();
     live.retain(|&i| {
         let c = &candidates[i];
         !yields(c)
             || !covered
                 .iter()
-                .any(|(trait_, args)| *trait_ == c.trait_ && *args == c.trait_args.as_slice())
+                .any(|(trait_, args)| *trait_ == c.trait_ && *args == c.rank_args.as_slice())
     });
 }
 
@@ -269,7 +273,7 @@ fn classify(candidates: &[Candidate], live: Vec<usize>) -> Selection {
     let first = &candidates[live[0]];
     if live
         .iter()
-        .any(|&i| candidates[i].trait_args != first.trait_args)
+        .any(|&i| candidates[i].rank_args != first.rank_args)
     {
         return Selection::Overloaded(live);
     }
@@ -311,6 +315,7 @@ mod tests {
                 impl_,
                 trait_,
                 trait_args: vec![],
+                rank_args: vec![],
                 depth,
                 generality,
                 opens_trait_args: false,
@@ -338,7 +343,9 @@ mod tests {
         }
 
         fn with_args(mut self, args: Vec<SolverType>) -> Self {
-            self.0.last_mut().expect("a candidate to arm").trait_args = args;
+            let candidate = self.0.last_mut().expect("a candidate to arm");
+            candidate.rank_args.clone_from(&args);
+            candidate.trait_args = args;
             self
         }
 
