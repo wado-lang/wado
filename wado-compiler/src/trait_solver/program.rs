@@ -970,7 +970,9 @@ impl Program {
 
     /// `written`, an impl's arguments as it answers `subject`, with each
     /// default the impl left filled at `subject`: the argument list a call
-    /// gets, whether the impl wrote its defaults or left them.
+    /// gets, whether the impl wrote its defaults or left them. Filling stops
+    /// at a default the program cannot state (`ArgDefault::Opaque`), which
+    /// every impl leaving it leaves alike; what an impl writes comes before.
     #[must_use]
     pub fn effective_args(
         &self,
@@ -981,8 +983,8 @@ impl Program {
         let per_param: Vec<SolverType> = self
             .args_at(trait_, written, subject)
             .into_iter()
-            .collect::<Option<_>>()
-            .expect("an impl writes every parameter its trait gives no default");
+            .map_while(|arg| arg)
+            .collect();
         self.written_args(trait_, &per_param)
             .expect("a filled pack position is a tuple")
     }

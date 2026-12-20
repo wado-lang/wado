@@ -84,6 +84,30 @@ fn item_at_self<T: Picks<T, Item = i32>>(t: T) -> i32 {
     return t.item();
 }
 
+// A default the solver cannot state, `&Self`, is left as the impl leaves it.
+
+trait Viewed<R = &Self> with () {
+    type Item;
+
+    fn viewed(&self) -> Self::Item;
+}
+
+impl Viewed for Tag {
+    type Item = i32;
+
+    fn viewed(&self) -> i32 {
+        return 9;
+    }
+}
+
+fn viewed_of<T: Viewed<Item = i32>>(t: T) -> i32 {
+    return t.viewed();
+}
+
+test "a default the solver cannot state stays unfilled" {
+    assert viewed_of(Tag {}) == 9;
+}
+
 test "the impl writing the default outranks the one opening it" {
     assert item_at_self(Tag {}) == 7;
     assert item_at_self(Left {}) == 8;
