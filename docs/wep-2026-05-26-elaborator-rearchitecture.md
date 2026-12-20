@@ -1331,10 +1331,15 @@ still decide some before reify or beside it, over the AST through
 The checks and the captures are steps of "The checks read sugar rather than
 TIR", and this waits on them. Each step below lands on its own pull request.
 Every step but the last changes no rule, and the `compile_error` fixtures pass
-unchanged, positions included.
+unchanged, positions included. One report moves: the checks over TIR run only
+once the walk logged no error, as the move check does, so a refused write is
+reported once the walk's errors are fixed.
 
-- [ ] Judge the write checks over TIR, and delete `check_write`'s
-  classification of the target and `writes_into_temporary`.
+- [x] Judge an assignment's target over TIR (`write_check`), and delete
+  `check_write`'s classification of the target and `writes_into_temporary`.
+- [ ] Judge a `&mut` borrow and a `&mut self` receiver over TIR, and delete
+  their refusals in the walk and `place_roots_at_immutable_ref`.
+- [ ] Judge a `for` over `&mut` over TIR, and delete its refusal in the walk.
 - [ ] Decide how a subscript is reached over TIR, and delete
   `mut_place_subscripts`, `receiver_subscripts` and the landing walks over the
   AST.

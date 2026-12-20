@@ -4747,6 +4747,12 @@ pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     if expr.type_id == to {
         return expr;
     }
+    reinterpreted_value(expr, to, span)
+}
+
+/// `expr` read as `to` as a value of its own, even where the type does not
+/// change: the node stays, so a place does not show through it.
+pub fn reinterpreted_value(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     TirExpr::new(
         TirExprKind::Reinterpret {
             expr: Box::new(expr),
