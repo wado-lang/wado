@@ -1258,7 +1258,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // erroring program still reports one bound rather than one per mention.
         // Only bounds that both write nothing are one bound. A written argument
         // names an instantiation, and a bare bound names the declared default,
-        // so `Pick + Pick<String>` and `Eq<String> + Eq<StrSlice>` each ask for
+        // so `Pick + Pick<String>` and `Add<String> + Add<StrSlice>` each ask for
         // two impls. A repeat costs a second diagnostic and nothing else.
         let mergeable = |b: &ast::TraitBound| b.type_args.is_empty() && bound.type_args.is_empty();
         let duplicate = match decl {

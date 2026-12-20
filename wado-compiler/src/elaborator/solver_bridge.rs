@@ -1245,22 +1245,6 @@ impl SolverBridge {
         CompilerItem::Deserialize,
     ];
 
-    /// The operator items a primitive carries, by [`primitive_has_operator`].
-    const OPERATORS: [CompilerItem; 12] = [
-        CompilerItem::Add,
-        CompilerItem::Sub,
-        CompilerItem::Mul,
-        CompilerItem::Div,
-        CompilerItem::Rem,
-        CompilerItem::Neg,
-        CompilerItem::BitAnd,
-        CompilerItem::BitOr,
-        CompilerItem::BitXor,
-        CompilerItem::BitNot,
-        CompilerItem::Shl,
-        CompilerItem::Shr,
-    ];
-
     /// The declarations a numeric literal may be: the numeric primitives,
     /// the halves, and the wide integers.
     fn literal_types(table: &TypeTable, lowering: &mut Lowering) -> IndexSet<TypeDeclId> {
@@ -1655,7 +1639,7 @@ impl SolverBridge {
             .into_iter()
             .filter_map(|item| tysys.compiler_trait_def(item))
             .collect();
-        let operators: Vec<(CompilerItem, DefId)> = Self::OPERATORS
+        let operators: Vec<(CompilerItem, DefId)> = CompilerItem::OPERATORS
             .into_iter()
             .filter_map(|op| Some((op, tysys.compiler_trait_def(op)?)))
             .collect();

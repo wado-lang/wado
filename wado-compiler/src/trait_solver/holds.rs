@@ -896,8 +896,8 @@ impl<'a> Query<'a> {
             for bound in &param.bounds {
                 for element in &elements {
                     // The bound writes its arguments in the impl's own
-                    // parameter space, so `T: Eq<U>` under `U = String` asks
-                    // about `Eq<String>` and not about `Eq<U>`.
+                    // parameter space, so `T: Add<U>` under `U = String` asks
+                    // about `Add<String>` and not about `Add<U>`.
                     // One naming a parameter left to the call is asked at a
                     // variable there: the call's inference settles it, and no
                     // impl at any argument refutes the block now.
@@ -2175,8 +2175,8 @@ fn all_fit(asked: &[SolverType], offered: &[SolverType]) -> bool {
 }
 
 /// Whether the impl answers its trait at the declared defaults, as a derived
-/// impl does: `impl Eq for D` and `impl<R> Eq<R> for D`, whose `R` the default
-/// binds, but not `impl Eq<String> for D`.
+/// impl does: `impl Add for D` and `impl<R> Add<R> for D`, whose `R` the
+/// default binds, but not `impl Add<String> for D`.
 pub(super) fn at_defaults(program: &Program, def: &ImplDef) -> bool {
     // The target's own parameters stand for themselves; only one the trait
     // arguments alone name is free to take the default.
@@ -3012,7 +3012,7 @@ mod tests {
     }
 
     /// An impl leaving the argument open answers a bare bound at the default
-    /// it binds: `impl<R: Alpha> Eq<R> for Point` answers `Point: Eq` where
+    /// it binds: `impl<R: Alpha> Add<R> for Point` answers `Point: Add` where
     /// `Point: Alpha`.
     #[test]
     fn an_open_impl_answers_a_bare_bound_at_the_default() {
@@ -3122,7 +3122,7 @@ mod tests {
     }
 
     /// A supertrait clause writing an argument answers the supertrait at that
-    /// argument, and only there — `trait AsStrSlice: Eq<String>`.
+    /// argument, and only there — `trait Gauge: Measure<String>`.
     #[test]
     fn a_supertrait_clause_answers_at_the_arguments_it_writes() {
         let p = Builder::default()
@@ -3281,7 +3281,7 @@ mod tests {
     }
 
     /// A clause writing no argument says the supertrait's declared defaults, so
-    /// `T: Ord` does not answer `Eq<i32>`.
+    /// `T: Gauge` over `trait Gauge: Add` does not answer `Add<i32>`.
     #[test]
     fn a_bare_supertrait_clause_does_not_answer_a_written_argument() {
         let mut p = Builder::default().supertrait(SUB, BASE).build();

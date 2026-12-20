@@ -25,7 +25,7 @@ use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, 
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, settled_impl_args};
+use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
 use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
@@ -1739,7 +1739,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .flatten()
             .min_by_key(|(order, _, _)| *order)
         else {
-            return QualifiedAnswer::Static;
+            // A derived `eq` / `cmp` has no block, and takes a receiver.
+            return kind(self.tysys.auto_derive_by_method(method_name).is_some());
         };
         let kinds: IndexSet<bool> = blocks
             .iter()
@@ -1973,7 +1974,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference.
+    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
+    /// reference receiver only, so a spelled type reaches the impls written
+    /// for a reference to it and none of those.
     fn ordered_impls(
         &self,
         ty: TypeId,
@@ -1986,7 +1989,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             [None, Some(false), Some(true)]
                 .into_iter()
                 .filter_map(|through_ref| {
-                    bridge.nearest_impls(
+                    let (link, mut blocks) = bridge.nearest_impls(
                         &self.tysys,
                         &self.annotate_ctx,
                         module,
@@ -1994,7 +1997,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         through_ref,
                         method_name,
                         reach,
-                    )
+                    )?;
+                    blocks.retain(|block| {
+                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
+                    });
+                    (!blocks.is_empty()).then_some((link, blocks))
                 })
                 .collect(),
         )

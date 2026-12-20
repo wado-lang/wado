@@ -4,7 +4,7 @@
 //! [`TypeMismatchPayload`], then [`Elaborator::typecheck`] emitting the
 //! diagnostic. The last two each have a `_return` flavour where `UNIT` passes.
 
-use crate::ast::{AstId, Expr};
+use crate::ast::{AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::tir::{
@@ -898,19 +898,38 @@ impl TypeMismatchPayload {
     }
 }
 
-/// Whether a mismatch says to write `*r`. Only [`TypeSystem::dereference`]
-/// answers yes, from the two types, so a site holding only their names can
-/// never claim it.
+/// What a mismatch says about a reference one level too deep. Only
+/// [`TypeSystem::dereference`] admits it, from the two types, so a site holding
+/// only their names can never claim it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Dereference(bool);
+pub enum Dereference {
+    /// No hint: `*r` would not fit, or the site does not hold the types.
+    None,
+    /// `*r` fits: write it.
+    Star,
+    /// The value is written `&e`, and `e` fits: remove the `&`.
+    RemoveBorrow,
+}
 
 impl Dereference {
     /// No hint: the site does not hold the types the answer needs.
-    pub(crate) const UNKNOWN: Self = Self(false);
+    pub(crate) const UNKNOWN: Self = Self::None;
+}
 
-    pub(crate) fn admitted(self) -> bool {
-        self.0
+impl TypeMismatchPayload {
+    /// The mismatch of a value that `borrows` (is written `&e`): what `*` would
+    /// read is `e` itself, so the hint is to remove the `&`.
+    pub(crate) fn of_value(mut self, borrows: bool) -> Self {
+        if borrows && self.dereference == Dereference::Star {
+            self.dereference = Dereference::RemoveBorrow;
+        }
+        self
     }
+}
+
+/// Whether `value` is written `&e` or `&mut e`.
+pub(super) fn borrows(value: &Expr) -> bool {
+    matches!(value, Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef))
 }
 
 impl TypeSystem {
@@ -963,10 +982,15 @@ impl TypeSystem {
     /// Whether `*r`, for an `r` of type `found`, is admitted where `expected`
     /// is due.
     fn dereference(&self, found: TypeId, expected: TypeId) -> Dereference {
-        Dereference(self.dereferenced(found).is_some_and(|value| {
+        let fits = self.dereferenced(found).is_some_and(|value| {
             check_assignable(value, expected, &self.type_table.borrow())
                 == TypeCheckResult::Compatible
-        }))
+        });
+        if fits {
+            Dereference::Star
+        } else {
+            Dereference::None
+        }
     }
 
     /// The type `*r` has for an `r` of type `reference`: what a `&mut` or a
@@ -1000,7 +1024,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// an `Option<!>` it holds needs there.
     pub(super) fn typecheck_value(&mut self, value: &Expr, actual: TypeId, expected: TypeId) {
         let settles = Settles::of(value);
-        self.typecheck_in(actual, expected, value.span(), SlotFrame::Own, settles);
+        let (span, borrows) = (value.span(), borrows(value));
+        self.typecheck_worded(
+            actual,
+            expected,
+            span,
+            SlotFrame::Own,
+            settles,
+            move |payload| payload.of_value(borrows).at(span),
+        );
         self.record_widening(value.id(), actual, expected);
     }
 

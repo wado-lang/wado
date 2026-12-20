@@ -860,8 +860,8 @@ pub enum RefRule {
 pub struct TraitDef {
     /// The traits its clause names, which an implementor must also implement,
     /// so a bound naming this one answers for them too. Each carries what the
-    /// clause writes for that trait's own parameters (`trait AsStrSlice:
-    /// Eq<String>`), in this trait's space: [`SolverType::Param`] is this
+    /// clause writes for that trait's own parameters (`trait Gauge:
+    /// Measure<String>`), in this trait's space: [`SolverType::Param`] is this
     /// trait's parameter at that position (`trait Gauge<X>: Measure<X>`).
     pub supertraits: Vec<ParamBound>,
     /// Holds of every type before any body exists — `Inspect`. The unbounded
@@ -1498,7 +1498,7 @@ impl Program {
     }
 
     /// What a bound on `subject` writing `written` says for each of `trait_`'s
-    /// parameters, defaults included: `T: Eq` says `Eq<T>`. `None` where
+    /// parameters, defaults included: `T: Add` says `Add<T>`. `None` where
     /// neither spells one.
     pub(super) fn args_at(
         &self,

@@ -5,7 +5,7 @@ struct Foo {
     x: i32,
 }
 
-impl Ord for &Foo {
+impl Ord for Foo {
     fn cmp(&self, other: &Self) -> Ordering {
         return i32::cmp(&self.x, &other.x);
     }
@@ -22,7 +22,7 @@ impl Eq for Color {
     }
 }
 
-test "an impl written for a reference" {
+test "references, through the referent's impl" {
     let a = Foo { x: 1 };
     let b = Foo { x: 2 };
     let c = Foo { x: 3 };

@@ -109,13 +109,13 @@ struct Callback {
     f: fn(),
 }
 
-impl Eq for &Callback {
+impl Eq for Callback {
     fn eq(&self, other: &Self) -> bool {
         return self.id == other.id;
     }
 }
 
-test "an impl written for the reference answers where the pointee has no Eq" {
+test "a pair of references compares through the pointee's written Eq" {
     let a = Callback { id: 1, f: || {} };
     let b = Callback { id: 1, f: || {} };
     let c = Callback { id: 2, f: || {} };

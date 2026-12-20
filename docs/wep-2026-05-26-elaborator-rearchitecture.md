@@ -1181,8 +1181,8 @@ The steps, in order:
       that element refers into, as it has since the binding.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
-- [ ] Decide closure captures from the walk's record, and delete
-  `CaptureWritesCollector`.
+- [ ] Decide closure captures over TIR, and delete `CaptureWritesCollector`
+  and the walk's `record_mut_ref`.
 - [ ] Delete what read a loop as sugar: the `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
@@ -1264,11 +1264,13 @@ query now answers both:
 
 A cast is two operations, and TIR holds them as two nodes, the kind decided
 once by `TypeTable::reinterprets`: a `Reinterpret` keeps the representation,
-and a `Convert` makes a value. Either is a root, since a cast is a value as in
-Rust, so a borrow or a write taken through one lands on a temporary
-(`match_mut_ref_of_numeric_cast`). A cast of a reference whose referents share
-a base is a `Reinterpret` of the reference, which the walks following a
-reference to its place read past.
+and a `Convert` makes a value. A `Convert` is a root, so a borrow or a write
+taken through one lands on a temporary (`match_mut_ref_of_numeric_cast`). A
+`Reinterpret` names its operand's place (`spec-types.md` § Casts), which "A cast
+that keeps the representation is a place" below makes a step. Until then it is
+a root too. A cast of a reference whose referents share a base is a
+`Reinterpret` of the reference, which the walks following a reference to its
+place read past.
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
 Whether a `Move` is a step is not settled.
@@ -1297,6 +1299,53 @@ Each step below lands on its own pull request.
   lists. It reads the layers.
 
 Finishing it: reify erases no layer, and one function takes a place apart.
+
+### A cast that keeps the representation is a place
+
+A cast between types that share a base names the place its operand names
+(`spec-types.md` § Casts). Whether a cast keeps the representation depends on
+the operand's type, which the AST does not carry. So the rule is decided once,
+in TIR, where a `Reinterpret` is a node of its own, and `tir_place::step` takes
+it as a step.
+
+Every judgment of a place moves to TIR first. The walker and the AST checks
+still decide some before reify or beside it, over the AST through
+`source_place`, and through a few matches of their own:
+
+- The write checks: whether an assignment's target is a place, whether a write
+  lands in a temporary, and whether a `&` or an immutable binding stands
+  between the target and its storage.
+- The scoped-place check, and the effect and purity checks.
+- A closure's `&mut` captures.
+- How a subscript is reached: `IndexRefMut` where the place is written, or a
+  read and an `IndexAssign` store back. Rust decides the same after type
+  checking: it reads every subscript and dereference as a read, then turns
+  the ones a mutable use reaches into their mutable form (`IndexMut`,
+  `DerefMut`). Reify reads each subscript the same way, and a pass over
+  TIR turns the written ones.
+- The rest: what a variable only assigned to is (`unused_variables`), whether
+  a `fn mut` callee's root binding is mutable, whether a destructuring
+  assignment swaps two elements in place, which operands an `assert` binds
+  ahead, and whether a `for` walks its iterable in place.
+
+The checks and the captures are steps of "The checks read sugar rather than
+TIR", and this waits on them. Each step below lands on its own pull request.
+Every step but the last changes no rule, and the `compile_error` fixtures pass
+unchanged, positions included.
+
+- [ ] Judge the write checks over TIR, and delete `check_write`'s
+  classification of the target and `writes_into_temporary`.
+- [ ] Decide how a subscript is reached over TIR, and delete
+  `mut_place_subscripts`, `receiver_subscripts` and the landing walks over the
+  AST.
+- [ ] Decide the rest over TIR, and delete `source_place` with the matches over
+  AST place nodes.
+- [ ] Make `Reinterpret` a step of `tir_place::step`. The fixtures that state a
+  cast is a value change to the rule, and the `Not yet implemented` notes in
+  `spec-types.md` and `spec-affine.md` go.
+
+Finishing it: `source_place` and every match over AST place nodes are gone, and
+one function decides what a cast is.
 
 ### A data declaration admits an effect parameter it then ignores
 

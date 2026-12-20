@@ -716,7 +716,8 @@ impl TypeSystem {
             | ResolvedType::Resource { .. }
             | ResolvedType::Tuple(_)
             | ResolvedType::Newtype { .. }
-            | ResolvedType::Flags { .. } => true,
+            | ResolvedType::Flags { .. }
+            | ResolvedType::Shared(_) => true,
             _ => false,
         };
         receives.then(|| table.base_type_name(ty))
