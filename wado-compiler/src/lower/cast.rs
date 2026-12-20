@@ -13,7 +13,8 @@ use crate::lower::wide_int_literal::{create_conversion, method_ref};
 use crate::primitive::PrimitiveType;
 use crate::synthesis::common::{bare_cast, rt_call, unary_call};
 use crate::tir::{
-    ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, reinterpret, to_layers_of,
+    ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, reinterpret, reinterpreted_value,
+    to_layers_of,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -28,14 +29,8 @@ pub(crate) fn lower_cast(
     let read = read_through(&type_table.borrow(), operand, target);
     if read.type_id == target {
         // A cast is a value even where it changes no type: `&mut (n as i32)`
-        // lends a temporary, so the node stays for a place not to read past.
-        return TirExpr::new(
-            TirExprKind::Reinterpret {
-                expr: Box::new(read),
-            },
-            target,
-            span,
-        );
+        // lends a temporary.
+        return reinterpreted_value(read, target, span);
     }
     cast_read(type_table, read, target, span)
 }

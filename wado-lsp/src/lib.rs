@@ -156,6 +156,11 @@ impl Snapshot {
                 .into_iter()
                 .map(Into::into),
         );
+        out.extend(
+            wado_compiler::check_writes(&self.sem)
+                .into_iter()
+                .map(Into::into),
+        );
         let computed = Rc::new(out);
         *self.semantic.borrow_mut() = Some(Rc::clone(&computed));
         computed

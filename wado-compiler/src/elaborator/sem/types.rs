@@ -439,14 +439,11 @@ pub(crate) struct TypeAnnotations {
     /// Resolved field types per struct decl, in declaration order. Unlike
     /// `tysys.data.struct_fields`, these follow `pub use` re-export chains.
     pub(crate) struct_field_types: IndexMap<AstId, Vec<tir::TypeId>>,
-    /// Place classification for each identifier that resolves to one — local,
-    /// `&mut`-deref-capture, or global — so `assign_to_target` can validate
-    /// l-values and global mutability without reading the now-placeholder
-    /// resolved `target.kind`. An ident resolving to a function, variant, enum,
-    /// flags or constant leaves no entry and is not an l-value. Outside
-    /// [`BodyFacts`] because an identifier's place does not depend on the
-    /// element a tuple `for-of` binds, so the effect check reads one copy.
-    pub(crate) assign_places: IndexMap<AstId, AssignPlace>,
+    /// The identifiers that read a `global mut`, which a transposition's
+    /// desugaring could change between its two reads. Outside [`BodyFacts`]
+    /// because what an identifier names does not depend on the element a
+    /// tuple `for-of` binds.
+    pub(crate) mutable_global_reads: IndexSet<AstId>,
     /// The patterns naming one float a rounding step can miss, as written,
     /// keyed by the span of the arm or statement holding them: what the
     /// `float_literal_pattern` lint reports, where no `allow` waives it.
@@ -545,25 +542,6 @@ impl std::ops::DerefMut for TypeAnnotations {
     fn deref_mut(&mut self) -> &mut BodyFacts {
         &mut self.body
     }
-}
-
-/// Assignment-target place classification recorded for an identifier by
-/// [`super::super::Elaborator::resolve_ident`]. See
-/// [`TypeAnnotations::assign_places`].
-#[derive(Clone)]
-pub(crate) enum AssignPlace {
-    /// A function-frame local — always a valid l-value.
-    Local,
-    /// A `&mut`-captured outer binding accessed through `*$ref` inside a
-    /// closure body. Assignable iff the captured reference is `&mut T`
-    /// (`through_mut_ref`); a shared-`&` capture is not assignable.
-    DerefCapture { through_mut_ref: bool },
-    /// A module global. Carries the resolved name (for the immutable-global
-    /// diagnostic) and mutability so the assign path validates the write and
-    /// projects the `GlobalVarSet`. The module source / original name needed
-    /// to rebuild the `GlobalVarSet` are re-derived by reify from the AST, so
-    /// they are not stored here.
-    Global { name: String, mutable: bool },
 }
 
 impl BodyFacts {
@@ -700,7 +678,7 @@ impl TypeAnnotations {
             + self.pack_spread_subjects.len()
             + self.method_names.len()
             + self.struct_field_types.len()
-            + self.assign_places.len()
+            + self.mutable_global_reads.len()
     }
 }
 

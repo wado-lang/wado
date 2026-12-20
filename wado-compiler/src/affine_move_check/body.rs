@@ -27,6 +27,24 @@ use super::{AffineMoveError, Drops, Gone, MoveError};
 /// The errors of every body reify made outside the snapshot modules, emitted
 /// or not.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
+    let mut out = Vec::new();
+    judged_bodies(sem, |module, function, twin, judged| {
+        check_function(sem, drops, module, function, twin, judged, &mut out);
+    });
+    refuse_self_copied_out(sem, &mut out);
+    note_fallbacks(sem, &mut out);
+    let mut seen = IndexSet::default();
+    out.retain(|error| seen.insert(format!("{error:?}")));
+    out
+}
+
+/// Hand `judge` each body a check over TIR judges, of every module outside the
+/// snapshots, with the `unchecked` twin holding the rest of its body where it
+/// states a `contract`.
+pub(crate) fn judged_bodies(
+    sem: &Semantics,
+    mut judge: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>, Judged),
+) {
     let trait_defaults: IndexSet<DefId> = sem
         .tir_modules
         .iter()
@@ -36,7 +54,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
             _ => None,
         })
         .collect();
-    let mut out = Vec::new();
     for (source, module) in &sem.tir_modules {
         if sem.snapshot_modules.contains(source) {
             continue;
@@ -55,23 +72,10 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
                     .def_id
                     .and_then(|def| twins.get(&def))
                     .map(|twin| twin.borrow());
-                check_function(
-                    sem,
-                    drops,
-                    module,
-                    &function,
-                    twin.as_deref(),
-                    judged,
-                    &mut out,
-                );
+                judge(module, &function, twin.as_deref(), judged);
             }
         }
     }
-    refuse_self_copied_out(sem, &mut out);
-    note_fallbacks(sem, &mut out);
-    let mut seen = IndexSet::default();
-    out.retain(|error| seen.insert(format!("{error:?}")));
-    out
 }
 
 /// Refuse each by-value `self` a call reads out of a `&mut` to a copyable
@@ -133,7 +137,7 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
 /// trait's default, a default's holder, or a test's or a global initializer's
 /// (`None`).
 #[derive(Clone, Copy)]
-struct Judged(Option<DefId>);
+pub(crate) struct Judged(Option<DefId>);
 
 /// How the check judges `function`, if it does: an impl's replay of a
 /// trait's default body, an `unchecked` twin and what the compiler made are

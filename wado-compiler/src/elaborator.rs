@@ -1399,27 +1399,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(key, sem::types::CoercionChoice { kind, target_type });
     }
 
-    /// Record the assignment-target place classification for the identifier
-    /// at `ast_id`. Called from [`Self::resolve_ident`] at each
-    /// site that resolves to a place (local / `&mut`-deref-capture / global)
-    /// so [`Self::assign_to_target`] can validate l-values and global
-    /// mutability from the AST + this fact instead of the now-placeholder
-    /// resolved `target.kind`. See [`sem::types::AssignPlace`].
-    pub(super) fn record_assign_place(&mut self, ast_id: AstId, place: sem::types::AssignPlace) {
-        let key = ast_id;
-        self.sem.types.assign_places.insert(key, place);
-    }
-
     /// Record that the case construction at `site` is a case of `owner`.
     pub(super) fn record_case_owner(&mut self, site: AstId, owner: DefId) {
         self.sem.types.case_owners.insert(site, owner);
     }
 
-    /// Look up the recorded assignment-target place classification for the
-    /// identifier at `ast_id`. Returns `None` for idents that did not resolve
-    /// to a place (functions, variants, enums, flags, constants).
-    pub(super) fn assign_place_of(&self, ast_id: AstId) -> Option<&sem::types::AssignPlace> {
-        self.sem.types.assign_places.get(&ast_id)
+    /// Whether the identifier at `ast_id` reads a `global mut`.
+    pub(super) fn reads_mutable_global(&self, ast_id: AstId) -> bool {
+        self.sem.types.mutable_global_reads.contains(&ast_id)
     }
 
     /// Record a TIR-direct desugar tag for the AST node at `ast_id`.
