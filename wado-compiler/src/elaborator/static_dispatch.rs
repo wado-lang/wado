@@ -4,7 +4,6 @@
 use std::ops::ControlFlow;
 
 use super::Elaborator;
-use super::scope::BoundsOf;
 use super::call::ArgSite;
 use super::call::ArgsSite;
 use super::call::CaseSite;
@@ -36,6 +35,7 @@ use super::method_call::primitive_receiver_type;
 use super::method_call::static_call_symbol_name;
 use super::method_lookup::settled_impl_args;
 use super::pending_selection::PendingStatic;
+use super::scope::BoundsOf;
 use super::sem::types::CalleeParams;
 use super::sem::types::StaticMethodDispatch;
 use super::sig::MethodSig;

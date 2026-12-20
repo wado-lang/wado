@@ -29,7 +29,7 @@ use super::method_lookup::{MethodInferenceInput, settled_impl_args};
 use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
-use super::scope::{BoundsOf, ParamRef, ScopedBound};
+use super::scope::BoundsOf;
 use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
@@ -287,76 +287,6 @@ impl MethodCallOutcome {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// The bounds the trait's `type A: Bound` puts on the projection `ty`,
-    /// empty for any other type.
-    ///
-    /// They are the declaration's own, read in its trait's frame at the
-    /// projection: `Self` its base, the trait's parameters the arguments it
-    /// was reached at, the family's parameters its arguments. Which of them it
-    /// carries is the signature's to say ([`TypeTable::says_at`]); the
-    /// declaration only spells them. A binding reading a trait parameter the
-    /// projection does not know is left out.
-    pub(super) fn declared_projection_bounds(&self, ty: TypeId) -> Vec<ScopedBound> {
-        let tt = self.tysys.type_table.borrow();
-        let ResolvedType::AssocTypeProjection {
-            param_id,
-            assoc_name,
-            args,
-            owning_trait,
-            trait_args,
-            ..
-        } = tt.get(ty).clone()
-        else {
-            return Vec::new();
-        };
-        // Grouping a pack's run mints its tuple in the table.
-        drop(tt);
-        let declaring = self.declaring_space(owning_trait, &assoc_name, trait_args.as_deref());
-        let tt = self.tysys.type_table.borrow();
-        let decl = self
-            .tysys
-            .trait_env
-            .assoc_type_decl(&owning_trait, &assoc_name)
-            .expect("a projection's trait declares its associated type");
-        let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
-        let mut space = declaring.space.clone();
-        let resolutions = &self.tysys.resolutions;
-        space.extend(
-            decl.type_params
-                .iter()
-                .map(|param| ParamRef::declared(param, resolutions))
-                .zip(args.iter().copied()),
-        );
-        let sig = tt
-            .assoc_type_sig(owning_trait, &assoc_name)
-            .expect("a projection's signature is built before a method is looked up on it");
-        // `sig.bounds` was read off these, one per bound naming a trait.
-        let written: Vec<&ast::TraitBound> = decl
-            .bounds
-            .iter()
-            .filter(|bound| {
-                bound.names_a_trait() && self.tysys.resolutions.bound_decl(bound).is_some()
-            })
-            .collect();
-        assert_eq!(
-            written.len(),
-            sig.bounds.len(),
-            "a signature's bounds are its declaration's naming a trait"
-        );
-        written
-            .into_iter()
-            .zip(&sig.bounds)
-            .filter(|(_, typed)| tt.says_at(sig, typed, trait_args.is_some()))
-            .map(|(bound, _)| {
-                let mut bound = bound.clone();
-                bound
-                    .assoc_types
-                    .retain(|binding| !declaring.reads_unknown(&binding.ty));
-                ScopedBound::new(bound, written_self).in_space(space.clone())
-            })
-            .collect()
-    }
-
     /// What the call `call` selected through a declared bound, where the walk
     /// is a trait's default body standing on one impl: as its author's reading
     /// selected it ([`Elaborator::abstract_selections`]).
