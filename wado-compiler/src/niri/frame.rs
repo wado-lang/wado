@@ -15,7 +15,7 @@ use crate::nir_visitor::NirRefVisitor;
 use crate::tir::ResolvedType;
 use crate::type_table::TypeTable;
 
-use super::callee::{CallSite, CalleeKey};
+use super::callee::{CallSite, Callee, CalleeKey};
 use super::place::{
     is_array_place, named_local, place_aliased_by_another, place_of, places_overlap,
     referenced_place_operand, write_root_local,
@@ -666,7 +666,7 @@ impl Interpreter<'_> {
     fn writes_through_mut_param(&self, body: &Body, e: ExprId) -> bool {
         self.call_target(body, e)
             .and_then(|(key, _)| self.facts.callees?.get(&key))
-            .is_some_and(|c| c.func.borrow().params.iter().any(|p| p.is_mut_ref))
+            .is_some_and(Callee::writes_any_param)
     }
 
     /// Run the block-shaped arguments, the shape inlining leaves in an argument
@@ -1333,8 +1333,10 @@ impl Interpreter<'_> {
     }
 
     /// Fold a call to the value it computes. One writing through a `&mut`
-    /// parameter is never folded here — this projection is re-entrant, and a
-    /// write applied twice is worse than none; those run at statement position.
+    /// parameter is never run here: this projection is re-entrant, and a write
+    /// applied twice is worse than none. Such a call runs at statement position,
+    /// or ahead of the statement that reads its value
+    /// ([`Self::run_leading_writing_call`]), which leaves the value in the memo.
     /// `Unevaluated` on any miss, so the original call and any trap inside it
     /// survive. A repeat run answers from the fold memo.
     pub(super) fn try_call_fold(&mut self, body: &Body, e: ExprId) -> Lattice {
@@ -1434,7 +1436,7 @@ impl Interpreter<'_> {
         if args.len() != callee.params.len() {
             return None;
         }
-        if !may_write && callee.params.iter().any(|p| p.is_mut_ref) {
+        if !may_write && callee_rc.writes_any_param() {
             return self.decline(&key, "writes a &mut parameter at value position");
         }
         let callee_body = callee.body.as_ref()?;
