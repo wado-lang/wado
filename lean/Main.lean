@@ -37,6 +37,13 @@ def Cursor.u32 (c : Cursor) : IO (Nat × Cursor) := do
   let (b, c) ← c.take 4
   return ((List.range 4).foldl (fun v k => v + b[k]!.toNat * 256 ^ k) 0, c)
 
+/-- A byte that is 0 or 1. -/
+def Cursor.flag (c : Cursor) : IO (Bool × Cursor) := do
+  match ← c.u8 with
+  | (0, c) => return (false, c)
+  | (1, c) => return (true, c)
+  | (n, _) => throw (IO.userError s!"{n} at {c.pos} is neither 0 nor 1")
+
 def Cursor.bytes (c : Cursor) : IO (ByteArray × Cursor) := do
   let (len, c) ← c.u32
   c.take len
@@ -60,16 +67,16 @@ structure WadoHeader where
   comment : ByteArray
 
 def Cursor.header (c : Cursor) : IO (Option WadoHeader × Cursor) := do
-  let (present, c) ← c.u8
-  if present == 0 then return (none, c)
-  let (text, c) ← c.u8
-  let (hcrc, c) ← c.u8
+  let (present, c) ← c.flag
+  if !present then return (none, c)
+  let (text, c) ← c.flag
+  let (hcrc, c) ← c.flag
   let (mtime, c) ← c.u32
   let (os, c) ← c.u32
   let (extra, c) ← c.bytes
   let (name, c) ← c.bytes
   let (comment, c) ← c.bytes
-  return (some { text := text != 0, hcrc := hcrc != 0, mtime, os, extra, name, comment }, c)
+  return (some { text, hcrc, mtime, os, extra, name, comment }, c)
 
 /-- What core:zlib answered: its output and, for `decode`, how many bytes it
 left and the header it read; or the error it gave, as text. -/
@@ -78,9 +85,9 @@ inductive Answer where
   | err (why : String)
 
 def Cursor.answer (c : Cursor) (fromDecode : Bool) : IO (Answer × Cursor) := do
-  let (status, c) ← c.u8
+  let (failed, c) ← c.flag
   let (payload, c) ← c.bytes
-  if status != 0 then return (.err (String.fromUTF8! payload), c)
+  if failed then return (.err (String.fromUTF8! payload), c)
   if !fromDecode then return (.ok payload 0 none, c)
   let (rest, c) ← c.u32
   let (header, c) ← c.header

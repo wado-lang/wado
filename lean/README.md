@@ -79,8 +79,8 @@ damaged four ways. The oracle checks three things:
 - `core:zlib`'s checksums match the definitions.
 
 Each disagreement is printed, and its stream is kept beside the corpus. A
-corpus that ends inside a record, or names a format other than the three, stops
-the run.
+corpus that ends inside a record, or holds a tag, format or flag its layout
+does not define, stops the run.
 
 ```sh
 mise run lean-translate
