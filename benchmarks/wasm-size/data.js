@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797775781168,
+  "lastUpdate": 1797780986111,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97561,6 +97561,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f33b4b9af7d45522e1b76717caf4446685744b9b"
         },
         "date": 1797775780387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3954394ce62072957021cc204aadde074ae4b738",
+          "message": "Merge pull request #3165 from wado-lang/claude/write-checks-over-tir-1797745742\n\nrefactor(compiler): judge an assignment's target over TIR",
+          "timestamp": "2026-12-21T00:17:57+09:00",
+          "tree_id": "e303fa7fe3c3066b46f59f97722139e1210e927b",
+          "url": "https://github.com/wado-lang/wado/commit/3954394ce62072957021cc204aadde074ae4b738"
+        },
+        "date": 1797780985053,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
