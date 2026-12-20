@@ -614,9 +614,9 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     pub fn resolve(&self, path: &String) -> Result<String, String> {
         let root = fs::Path::parse(&self.root).unwrap();
         // Or no path would compare as inside it.
-        assert root == self.root, "a workspace's root must be spelled as a Path spells it";
+        assert root.as_str_slice() == self.root.as_str_slice(), "a workspace's root must be spelled as a Path spells it";
         let full = root.join(unrooted(path)).map_err(|e| `${e}`)?;
-        if full != self.root && !full.starts_with(`${self.root}/`) {
+        if full.as_str_slice() != self.root.as_str_slice() && !full.starts_with(`${self.root}/`) {
             return Err(`${*path} is outside the repository`);
         }
         return Ok(full.to_string());
