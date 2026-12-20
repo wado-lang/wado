@@ -34,7 +34,7 @@ pub struct Candidate {
     pub depth: u32,
     pub generality: Generality,
     /// Whether the impl writes a parameter among the trait's arguments
-    /// (`impl<R> Eq<R> for Tag`), covering every argument list it admits.
+    /// (`impl<R> Add<R> for Tag`), covering every argument list it admits.
     pub opens_trait_args: bool,
     /// Whether the impl's target is a bare pack (`impl<..T> Tr for [..T]`).
     pub is_variadic: bool,
@@ -246,8 +246,8 @@ fn keep_least_general(candidates: &[Candidate], live: &mut Vec<usize>) {
 }
 
 /// Rank 2 over the trait's arguments. At one argument list, an impl writing
-/// them (`impl Eq<String> for Tag`) defines the exact function and one writing
-/// a parameter there (`impl<R> Eq<R> for Tag`) only covers it.
+/// them (`impl Add<String> for Tag`) defines the exact function and one writing
+/// a parameter there (`impl<R> Add<R> for Tag`) only covers it.
 fn keep_written_trait_args(candidates: &[Candidate], live: &mut Vec<usize>) {
     yield_at_one_argument_list(candidates, live, |c| c.opens_trait_args);
 }
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(rank(&candidates), Selection::Overloaded(vec![0, 1]));
     }
 
-    /// `impl Eq<String> for Tag` beside `impl<R> Eq<R> for Tag`, asked at
+    /// `impl Add<String> for Tag` beside `impl<R> Add<R> for Tag`, asked at
     /// `String`: the one writing the argument answers.
     #[test]
     fn rank2_prefers_written_trait_args_at_one_argument_list() {

@@ -1,0 +1,16 @@
+// A primitive's operator gives the primitive back, so a pin on its `Output`
+// holds only at that primitive: `i32 + i32` is an `i32`, not an `i64`, and
+// `impl<T: Add<Output = i64>> Mark for T` does not reach `i32`.
+
+trait Mark with () {}
+
+impl<T: Add<Output = i64>> Mark for T {}
+
+fn need<U: Mark>(u: U) -> i32 { return 1; }
+
+export fn run() {
+    need(1 as i32);
+}
+
+__DATA__
+{"compile_error": ":12:5: analysis error: type 'i32' does not implement trait 'Mark' required by bound on 'U'"}

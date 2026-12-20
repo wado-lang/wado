@@ -4,7 +4,19 @@
 //! softmax.
 
 use { ElementKind, Float, element_count, optional } from "./tensor.wado";
-use { Binary, Comparison, Graph, One, Quantized, Unary, full, rows_at, scalar, softmax } from "./hlo.wado";
+use {
+    Binary,
+    Comparison,
+    Graph,
+    One,
+    Quantized,
+    QuantizedWeight,
+    Unary,
+    full,
+    rows_at,
+    scalar,
+    softmax,
+} from "./hlo.wado";
 use { Any, Untyped, typed } from "./recorded.wado";
 
 /// What a `QMoE` computes beyond its operands, off its attributes.
@@ -59,6 +71,13 @@ struct Pair {
 pub struct ExpertPicks {
 }
 
+/// One of the experts' two products as the pools hold it, each pool's first
+/// axis its slots: the weight, and each expert's bias.
+pub struct ProjectionPools<affine G: Graph, E: Float, S, N, P, Blocks, Z> {
+    pub weight: QuantizedWeight<G, E, [S, N, P], [S, N, Blocks], [S, N, Z]>,
+    pub bias: Option<&G::Tensor<E, [S, N]>>,
+}
+
 /// One of an expert's two products, each expert's tensors a row of the flat
 /// ones. The scales and the bias stay in `E`, so a run widens to f32 only the
 /// expert it reads.
@@ -100,14 +119,8 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
     g: &mut G,
     x: &G::Tensor<E, In>,
     router: &G::Tensor<E, [T, X]>,
-    up: &G::Tensor<u8, [S, N, P]>,
-    up_scales: &G::Tensor<E, [S, N, Blocks]>,
-    up_bias: Option<&G::Tensor<E, [S, N]>>,
-    up_zero_points: Option<&G::Tensor<u8, [S, N, Z]>>,
-    down: &G::Tensor<u8, [S, H, P2]>,
-    down_scales: &G::Tensor<E, [S, H, Blocks2]>,
-    down_bias: Option<&G::Tensor<E, [S, H]>>,
-    down_zero_points: Option<&G::Tensor<u8, [S, H, Z2]>>,
+    up: &ProjectionPools<G, E, S, N, P, Blocks, Z>,
+    down: &ProjectionPools<G, E, S, H, P2, Blocks2, Z2>,
     experts: &Experts,
 ) -> G::Tensor<E, In> with _
     contract 0 < experts.k
@@ -120,11 +133,11 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
     assert tokens * hidden == element_count(&extents), "the router holds a row for each token";
     let rows: G::Tensor<f32, [Picked, Hidden]> = g.convert(&g.reshape::<E, In, [Picked, Hidden]>(x, [tokens, hidden]));
     let ffn = [
-        projection_of::<G, E, S, N, P, Blocks, Z>(g, up, up_scales, up_bias, up_zero_points),
-        projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down, down_scales, down_bias, down_zero_points),
+        projection_of::<G, E, S, N, P, Blocks, Z>(g, up),
+        projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down),
     ];
     let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing.picks, g.extents_of(up)[0], pool, experts);
+    let held = held_experts(g, &routing, &rows, g.extents_of(up.weight.packed)[0], pool, experts);
     let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
@@ -155,8 +168,13 @@ pub fn runs_by_picks<affine G: Graph>(
     routing: &Routing<G>,
     experts: &Experts,
 ) -> bool with _ {
-    let picks = g.extents_of(rows)[0] * experts.k;
-    return 0 < picks < g.extents_of(&routing.gates)[1];
+    return runs_picks(g.extents_of(rows)[0] * experts.k, g.extents_of(&routing.gates)[1]);
+}
+
+/// Whether a mixture runs its `picks` one by one, rather than each of the
+/// `pool`'s experts: [`runs_by_picks`] by the counts.
+internal fn runs_picks(picks: i32, pool: i32) -> bool {
+    return 0 < picks < pool;
 }
 
 /// A layer's routing: each token's weight for each expert, zero where it does
@@ -168,12 +186,13 @@ pub struct Routing<affine G: Graph> {
     pub weights: G::Tensor<f32, [Tokens, ExpertPicks]>,
 }
 
-/// Where the pools hold the experts of one layer: each expert's slot, the
-/// experts the tokens pick in the order they run, and how many of them run.
+/// Where the pools hold the experts of one layer: each expert's slot, and,
+/// where a mixture runs each expert rather than each pick, the experts the
+/// tokens pick in the order they run and how many of them run.
 pub struct Held<affine G: Graph> {
     pub slots: G::Tensor<i64, [Pool, One]>,
-    pub order: G::Tensor<i64, [Pool, One]>,
-    pub count: G::Tensor<i64, []>,
+    pub order: Option<G::Tensor<i64, [Pool, One]>>,
+    pub count: Option<G::Tensor<i64, []>>,
 }
 
 impl<affine G: Graph> Held<G> {
@@ -183,12 +202,15 @@ impl<affine G: Graph> Held<G> {
     }
 }
 
-/// The experts `picks` reach and their slots: each in its own where the pools
-/// are the layer's own, else what the host step `experts.step` answers once it
-/// has put them in.
+/// The experts `routing` picks and their slots: each in its own where the
+/// pools are the layer's own, else what the host step `experts.step` answers
+/// once it has put them in. The step reads the picks, then the `rows` and the
+/// picks' weights that a backend computing an expert on the host reads after
+/// it.
 fn held_experts<affine G: Graph>(
     g: &mut G,
-    picks: &G::Tensor<i64, [Tokens, ExpertPicks]>,
+    routing: &Routing<G>,
+    rows: &G::Tensor<f32, [Picked, Hidden]>,
     slots: i32,
     pool: i32,
     experts: &Experts,
@@ -196,22 +218,38 @@ fn held_experts<affine G: Graph>(
     let column: List<i32> = [pool, 1];
     if slots == pool {
         let order: G::Tensor<i64, [Pool, One]> = g.iota(column, 0);
-        return Held { slots: order, order, count: scalar(g, pool as i64) };
+        return Held {
+            slots: order,
+            order: Option::Some(order),
+            count: Option::Some(scalar(g, pool as i64)),
+        };
     }
     assert pool < slots, "shared pools hold one layer's experts and more";
+    let picked = runs_by_picks(g, rows, routing, experts);
+    let mut answers: List<[ElementKind, List<i32>]> = [
+        [ElementKind::I64, column],
+    ];
+    if !picked {
+        answers.push([ElementKind::I64, column]);
+        answers.push([ElementKind::I64, []]);
+    }
     let fetched = g.fetched(
         experts.step,
-        &[Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(picks))],
         &[
-            [ElementKind::I64, column],
-            [ElementKind::I64, column],
-            [ElementKind::I64, []],
+            Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
+            Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(rows)),
+            Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
         ],
+        &answers,
     );
+    let held = typed::<G, i64, [Pool, One]>(g, &fetched[0]);
+    if picked {
+        return Held { slots: held, order: null, count: null };
+    }
     return Held {
-        slots: typed::<G, i64, [Pool, One]>(g, &fetched[0]),
-        order: typed::<G, i64, [Pool, One]>(g, &fetched[1]),
-        count: typed::<G, i64, []>(g, &fetched[2]),
+        slots: held,
+        order: Option::Some(typed::<G, i64, [Pool, One]>(g, &fetched[1])),
+        count: Option::Some(typed::<G, i64, []>(g, &fetched[2])),
     };
 }
 
@@ -277,8 +315,11 @@ fn by_experts<affine G: Graph, E: Float>(
     let plane = g.extents_of(rows);
     let columns: G::Tensor<f32, [Pool, Picked]> = g.transpose(gates, [1, 0]);
     let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
-    return summed(g, &held.count, &zero, |run| {
-        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &held.order, run), [1]);
+    let [Some(count), Some(order)] = [held.count, held.order] else {
+        panic("a mixture run by experts holds their order");
+    };
+    return summed(g, &count, &zero, |run| {
+        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &order, run), [1]);
         let out = expert_output(g, ffn, &held.slot_of(g, &expert), rows, experts);
         let column = rows_at::<G, f32, Pool, Picked, One>(g, &columns, &expert);
         let weight: G::Tensor<f32, [Picked, Hidden]> = g.broadcast_in_dim(
@@ -330,10 +371,20 @@ fn routed<affine G: Graph, E: Float, T, X>(
     experts: &Experts,
 ) -> Routing<G> with _ {
     let logits: G::Tensor<f32, [Picked, Pool]> = g.convert(&g.relabeled::<E, [T, X], [Picked, Pool]>(router));
-    let extents = g.extents_of(&logits);
+    return g.routing(&logits, experts.k, experts.normalized);
+}
+
+/// `Graph::routing`'s decomposition.
+pub fn decomposed_routing<affine G: Graph>(
+    g: &mut G,
+    logits: &G::Tensor<f32, [Picked, Pool]>,
+    k: i32,
+    normalized: bool,
+) -> Routing<G> with _ {
+    let extents = g.extents_of(logits);
     let positions: G::Tensor<i64, [Picked, Pool]> = g.iota(extents, 1);
     let none = full::<G, f32, [Picked, Pool]>(g, 0.0, extents);
-    let mut left = logits;
+    let mut left = *logits;
     let mut chosen = full::<G, bool, [Picked, Pool]>(g, false, extents);
     let mut hits: List<G::Tensor<bool, [Picked, Pool]>> = [];
     let mut picks: Option<G::Tensor<i64, [Tokens, ExpertPicks]>> = null;
@@ -341,7 +392,7 @@ fn routed<affine G: Graph, E: Float, T, X>(
     let unblocked = full::<G, f32, [Picked, Pool]>(g, 1.0, extents);
     let all_chosen = full::<G, bool, [Picked, Pool]>(g, true, extents);
     let row_blocked = full::<G, f32, [Picked, Pool]>(g, f32::NEG_INFINITY, [extents[0], 1]);
-    for let _ of 0..<experts.k {
+    for let _ of 0..<k {
         // Where every expert left has a logit of -inf, the first of them, so
         // that no expert is picked twice.
         let best: G::Tensor<i64, [Picked, Pool]> = g.arg_max(&left, 1);
@@ -363,8 +414,8 @@ fn routed<affine G: Graph, E: Float, T, X>(
         });
         hits.push(hit);
     }
-    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, &logits, 1), &none);
-    if experts.normalized {
+    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, logits, 1), &none);
+    if normalized {
         let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Binary::Add, 0.0, [1]);
         gates = g.binary(Binary::Divide, &gates, &g.broadcast_in_dim(&total, extents, [0]));
     }
@@ -386,28 +437,25 @@ fn routed<affine G: Graph, E: Float, T, X>(
     };
 }
 
-/// The product `packed`, `scales`, `bias` and `zero_points` hold one expert's
-/// weight of, each expert's tensors laid flat as a row.
+/// The product `pools` hold, each expert's tensors laid flat as a row.
 fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
     g: &mut G,
-    packed: &G::Tensor<u8, [S, N, P]>,
-    scales: &G::Tensor<E, [S, N, Blocks]>,
-    bias: Option<&G::Tensor<E, [S, N]>>,
-    zero_points: Option<&G::Tensor<u8, [S, N, Z]>>,
+    pools: &ProjectionPools<G, E, S, N, P, Blocks, Z>,
 ) -> Projection<G, E> with _ {
-    let weight = g.extents_of(packed);
+    let w = &pools.weight;
+    let weight = g.extents_of(w.packed);
     let [slots, rows, bytes] = [weight[0], weight[1], weight[2]];
-    let blocks = g.extents_of(scales)[2];
+    let blocks = g.extents_of(w.scales)[2];
     assert bytes % blocks == 0, "a row's bytes are whole blocks";
     let flat = |extents: List<i32>| [slots, element_count(&extents) / slots] as List<i32>;
     return Projection {
-        packed: g.reshape(packed, [slots, rows * bytes]),
-        scales: g.reshape(scales, flat(g.extents_of(scales))),
-        bias: match bias {
+        packed: g.reshape(w.packed, [slots, rows * bytes]),
+        scales: g.reshape(w.scales, flat(g.extents_of(w.scales))),
+        bias: match pools.bias {
             Some(b) => Option::Some(g.reshape(b, flat(g.extents_of(b)))),
             null => null,
         },
-        zero_points: match zero_points {
+        zero_points: match w.zero_points {
             Some(z) => Option::Some(g.reshape(z, flat(g.extents_of(z)))),
             null => null,
         },
@@ -415,7 +463,7 @@ fn projection_of<affine G: Graph, E: Float, S, N, P, Blocks, Z>(
             rows,
             blocks,
             blob: bytes / blocks,
-            zero_bytes: match zero_points {
+            zero_bytes: match w.zero_points {
                 Some(z) => g.extents_of(z)[2],
                 null => 0,
             },
@@ -462,9 +510,7 @@ fn projected<affine G: Graph, E: Float, C>(
     };
     let product = g.quantized_product::<f32, [Picked, C], Width, Flat, Pair, Pair, [Picked, Width]>(
         rows,
-        &packed,
-        &scales,
-        optional(&zero_points),
+        &QuantizedWeight { packed: &packed, scales: &scales, zero_points: optional(&zero_points) },
         quantized,
     );
     let Some(b) = &p.bias else {

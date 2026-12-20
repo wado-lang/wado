@@ -170,7 +170,7 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     drop_fragment_actions(&mut grammar.lexer_rules);
     // Before `collect_literal_tokens`, which must not see an aliased text.
     alias_parser_literals(grammar);
-    // Fill in `snake_name` / `field_name` caches on every name-bearing IR
+    // Fill in `field_name` / `type_name` caches on every name-bearing IR
     // node before any codegen pass touches the grammar. Production IR built
     // through `RuleRefElement::with_options` etc. already has these set —
     // `normalize_caches` is a one-time `is_empty()` sweep and a fallback
@@ -195,8 +195,8 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     translate_attr_types(grammar);
     normalize_caches(grammar);
     // Stamp each terminal element with its canonical token kind id
-    // (`token_slot_order` position, == the emitted `TK_*` value) so FIRST-set
-    // analysis can carry the integer instead of the `TK_*` name. Inert until
+    // (`token_slot_order` position, == the emitted `TokenKind::*` value) so FIRST-set
+    // analysis can carry the integer instead of the `TokenKind::*` name. Inert until
     // the analysis reads `kind_id`; names are recovered from the table at emit.
     let token_kinds = TokenKinds::build(grammar);
     resolve_kind_ids(grammar, &token_kinds);
@@ -657,7 +657,7 @@ fn unhandled_lexer_action_reason(grammar_executes: bool, rule: &LexerRule) -> St
     if !grammar_executes {
         return "this grammar's lexer actions do not run at all: a superClass grammar runs one only when the base is wired and the body is nothing but base calls";
     }
-    if rule.is_fragment || rule.is_virtual {
+    if rule.is_fragment || rule.is_virtual() {
         return "its rule has no match of its own to replay; only a caller inlining it runs the action";
     }
     return "nested below an element the replay does not walk into (a `~`, or a recursive fragment the emit calls rather than inlines)";
@@ -697,6 +697,7 @@ fn explore_used(
     fn_name: fn(i32) -> String,
     used: &HashSet<String>,
     groups: &AtnGroups,
+    anchoring: bool,
     forest: &mut SllForest,
 ) -> List<[i32, i32]> {
     let decisions: List<i32> = (0..<atn.decision_state.len())
@@ -706,7 +707,7 @@ fn explore_used(
     if decisions.is_empty() {
         return [];
     }
-    let mut explorer = SllExplorer::new(atn, eof, guarded, groups);
+    let mut explorer = SllExplorer::new(atn, eof, guarded, groups, anchoring);
     return decisions.iter_ref().map(|d| [*d, forest.add(&explorer.explore(*d))]).collect();
 }
 
@@ -716,10 +717,11 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     let eof = ctx.vocabulary.eof_kind_id();
     let groups = &ctx.plan.atn_groups;
     let mut forest = SllForest::new(atn.num_tokens, !groups.is_empty());
-    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, &mut forest);
-    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, &mut forest);
+    let anchoring = ctx.plan.anchors_entries();
+    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, groups, anchoring, &mut forest);
+    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, groups, anchoring, &mut forest);
     for let [d, start] of starts {
-        gen_sll_decide_fn(w, d, start, &forest, &ctx.vocabulary);
+        gen_sll_decide_fn(w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
     }
     for let [d, start] of gated_starts {
         gen_sll_gated_fn(w, d, start, &forest, &ctx.vocabulary);
@@ -779,7 +781,7 @@ fn gen_scan_gate_type(w: &mut CodeWriter, settings: &GenSettings, members: &Memb
 /// the members block declares, so the miss below cannot be reached from here.
 fn member_field<S: AsStrSlice>(members: &MemberDecls, name: S) -> [String, String] {
     for let mf of &members.fields {
-        if mf.name == name.as_str_slice() {
+        if name.eq_str(&mf.name) {
             return [mf.ty, mf.init];
         }
     }
@@ -935,7 +937,7 @@ fn hoist_std_use(imports: &mut List<HoistedUse>, block: &String) {
         panic(`a runtime fragment's use ends with its module: ${block}`);
     };
     let mut index = 0;
-    while index < imports.len() && imports[index].module != module {
+    while index < imports.len() && imports[index].module.as_str_slice() != module {
         index += 1;
     }
     if index == imports.len() {

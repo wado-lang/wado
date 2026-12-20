@@ -7,8 +7,10 @@
 Whole-file I/O against the preopened directory tree.
 
 Every path resolves against the first directory the host preopened, which
-`wado run` grants as the current one. The empty path and `"."` name that
-directory itself, so a walk has a root case.
+`wado run` grants as the current one. A path means what its spelling says:
+each call folds it into a [`Path`] before the host sees it, so `a/../b` is
+`b` whatever `a` is, and a path that leaves the preopen by its spelling is
+refused. The empty path and `"."` name the preopen itself.
 
 ```wado
 use fs from "core:fs";
@@ -29,8 +31,8 @@ for let entry of fs::read_dir("src")? {
 }
 ```
 
-[`join`], [`parent`] and the rest read a path as text. They declare no
-effect, so a caller that only builds paths imports no filesystem.
+A [`Path`] is built and taken apart by its methods, which declare no effect,
+so a caller that only builds paths imports no filesystem.
 
 A file is read into memory and written in one call, and a write replaces
 the file rather than truncating it. Streaming a file without holding it
@@ -54,17 +56,16 @@ swapped for a symlink fails rather than resolving through it.
 ## Synopsis
 
 ```wado
-let dir = "target/core-fs-synopsis";
-create_dir_all(&join(&dir, "reports")).unwrap();
-
-let path = join(&dir, "reports/summary.txt");
+let dir = Path::parse("target/core-fs-synopsis").unwrap();
+let path = dir.join("reports/summary.txt").unwrap();
+create_dir_all(&path.parent().unwrap()).unwrap();
 write(&path, &"3 passed, 0 failed\n").unwrap();
 
 assert read_to_string(&path).unwrap().len() == 19;
 assert metadata(&path).unwrap().size == 19;
-assert file_name(&path).unwrap() == "summary.txt";
+assert path.file_name().unwrap() == "summary.txt";
 
-let missing = read_to_string(&join(&dir, "missing.txt")).unwrap_err();
+let missing = read_to_string(&dir.join("missing.txt").unwrap()).unwrap_err();
 assert `${missing}`.contains("no such file or directory");
 ```
 
@@ -152,39 +153,6 @@ and a symlink fails without being followed or unlinked.
 Acts on a listing, so an entry arriving mid-walk leaves the root
 `Io(NotEmpty)`. A symlink under the root is unlinked, never walked through.
 
-### `pub fn join<A: AsStrSlice, B: AsStrSlice>(base: A, name: B) -> String`
-
-`base` and `name` with one `/` between them. An empty side answers the
-other, and a `name` that starts with `/` replaces `base`, as it does in
-Rust.
-
-### `pub fn parent<S: AsStrSlice>(path: S) -> Option<StrSlice>`
-
-`path` without its last component, or `None` where `path` names the
-preopen. One component answers `""`, which is the preopen itself.
-
-### `pub fn file_name<S: AsStrSlice>(path: S) -> Option<StrSlice>`
-
-The last component of `path`, or `None` where `path` names the preopen or
-ends in `.` or `..`, which move through the tree rather than name an entry.
-
-### `pub fn file_stem<S: AsStrSlice>(path: S) -> Option<StrSlice>`
-
-The last component of `path` up to its extension. A name that is all
-extension, such as `.gitignore`, is all stem.
-
-### `pub fn extension<S: AsStrSlice>(path: S) -> Option<StrSlice>`
-
-The last component of `path` after its final `.`, or `None` where the name
-carries no extension.
-
-### `pub fn normalize<S: AsStrSlice>(path: S) -> Result<String, FsError>`
-
-`path` with its `.` dropped and its `..` applied, as text: nothing is
-opened, so a component that names nothing is not an error. An absolute path
-and one that climbs past the preopen are both `Io(NotPermitted)`, and the
-preopen itself normalizes to `""`.
-
 ### `pub fn metadata<S: AsStrSlice>(path: S) -> Result<Metadata, FsError> with Preopens`
 
 What the host knows about what `path` names, without opening it. The answer
@@ -211,7 +179,9 @@ them. `""` and `"."` name the preopened directory itself.
 
 Every entry under the directory `path` names, and every entry under those,
 with a directory yielded before what it holds. Each `WalkEntry` carries the
-path that reaches it.
+path that reaches it. A symbolic link is yielded as `Other` and never
+followed, so a link to a directory is not entered and a cycle of links
+cannot trap the walk.
 
 The call lists `path` itself, so a path that names no directory fails here.
 Each directory under it is listed as it is yielded, before the loop body
@@ -223,7 +193,17 @@ entry.
 `descend` is asked about each directory, with that whole path, before the
 walk enters it; the directory is yielded either way. It may perform effects,
 which advancing the walk then performs. A predicate that means a name takes
-[`file_name`] of the path it is handed.
+[`Path::file_name`] of the path it is handed.
+
+### `pub fn glob<P: IntoPathPattern>(pattern: P) -> Result<Glob, FsError> with Preopens`
+
+Every entry under the preopen that `pattern` matches, directories included,
+in the order [`walk_dir`] reaches them. The walk enters only a directory
+below which a match may lie, so `src/**` lists nothing outside `src`. A
+directory that cannot be listed is yielded as its error, as the walk does.
+
+`pattern` is a `PathPattern`, a reference to one, or its text, which a
+malformed one fails as `InvalidPattern`.
 
 ### `pub fn create_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens`
 
@@ -236,11 +216,19 @@ Create the directory `path` names, and every parent it needs. A directory
 that already exists is not a failure, and finding that out is a second look
 at the path, so this is one of the two calls with a window.
 
+## Traits
+
+### `pub trait IntoPathPattern with ()`
+
+What [`glob`] takes for its pattern.
+
+#### `fn into_path_pattern(self) -> Result<PathPattern, FsError>`
+
 ## Structs
 
 ### `pub struct FsError`
 
-Why a filesystem operation failed, and the path it failed on. `Display`
+An error this module raises, and the path or pattern it concerns. `Display`
 renders the pair: `"build/out.json: no such file or directory"`.
 
 #### `path: String`
@@ -266,7 +254,7 @@ platform keeps no modification time.
 
 One entry a walk found, and the path that reaches it from the preopen.
 
-#### `path: String`
+#### `path: Path`
 
 #### `type: FileType`
 
@@ -288,6 +276,65 @@ One entry of a directory.
 
 #### `len: i32`
 
+### `pub struct Path`
+
+A path under the preopen, as its spelling defines it: the names it reaches,
+one `/` between each, and `.` for the preopen itself. Every call of this
+module reads its path as one, so the text a call is given never reaches the
+host. See [the spec](../../../../docs/spec-paths.md).
+
+A `Path` is text too: it goes wherever text does, and its view
+(`as_str_slice()`) compares equal to text spelled as it is.
+
+_Fields are private._
+
+#### `pub fn parse<S: AsStrSlice>(path: S) -> Result<Path, FsError>`
+
+`path` folded by its spelling: an empty or `.` component is dropped, and
+`..` drops the name before it. Only `/` separates; `\` is part of a
+name. A `..` is not read through the filesystem, so a symlink before it
+does not change where it leads. A rooted path, one starting with `/` or
+a drive such as `C:`, and one whose `..` climbs past the preopen are
+`Io(NotPermitted)`.
+
+#### `pub fn join<S: AsStrSlice>(&self, rest: S) -> Result<Path, FsError>`
+
+`rest` folded below this path, as [`parse`] folds a path. A rooted
+`rest` is `Io(NotPermitted)` rather than a path of its own.
+
+#### `pub fn parent(&self) -> Option<Path>`
+
+This path without its last name, or `None` for the preopen. One name
+answers `.`.
+
+#### `pub fn file_name(&self) -> Option<StrSlice>`
+
+The last name, or `None` for the preopen.
+
+#### `pub fn file_stem(&self) -> Option<StrSlice>`
+
+The last name up to its extension. A name that is all extension, such
+as `.gitignore`, is all stem.
+
+#### `pub fn extension(&self) -> Option<StrSlice>`
+
+The last name after its final `.`, or `None` where it carries no
+extension.
+
+#### `pub fn is_preopen(&self) -> bool`
+
+Whether this path is the preopen itself.
+
+#### `impl Display for Path`
+
+##### `fn fmt(&self, f: &mut Formatter)`
+
+#### `impl AsStrSlice for Path`
+
+##### `fn as_str_slice(&self) -> StrSlice`
+
+##### `fn to_string(&self) -> String`
+
 ### `pub struct Walk<F>`
 
 A walk [`walk_dir`] started, depth first.
@@ -297,6 +344,38 @@ _Fields are private._
 #### `impl Iterator for Walk<F>`
 
 ##### `fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with (Preopens, E)`
+
+### `pub struct PathPattern`
+
+A set of paths, written as Wado's path patterns are: `*` matches within one
+component, a `**` component matches any number of them, and `\` makes the
+next `*`, `?`, `[` or `\` stand for itself. `?` and `[` are reserved. The
+`wado` toolchain reads its patterns by the same rules.
+
+_Fields are private._
+
+#### `pub fn parse<S: AsStrSlice>(pattern: S) -> Result<PathPattern, PathPatternError>`
+
+`pattern` read as a path pattern. A `.` component is skipped, as it is
+in a path.
+
+#### `pub fn matches(&self, path: &Path) -> bool`
+
+Whether `path` matches the whole pattern.
+
+#### `impl IntoPathPattern for PathPattern`
+
+##### `fn into_path_pattern(self) -> Result<PathPattern, FsError>`
+
+### `pub struct Glob`
+
+The matches [`glob`] finds.
+
+_Fields are private._
+
+#### `impl Iterator for Glob`
+
+##### `fn next(&mut self) -> Option<Result<WalkEntry, FsError>> with Preopens`
 
 ## Variants
 
@@ -321,6 +400,10 @@ The bytes read are not UTF-8 (`read_to_string` only).
 
 The file ends before the bytes asked for (`read_linear_range` only).
 
+#### `InvalidPattern(PathPatternError)`
+
+The pattern text is malformed (`glob` only).
+
 #### `Io(ErrorCode)`
 
 ### `pub variant FileType`
@@ -334,3 +417,35 @@ to tell those apart wants `wasi:filesystem`.
 #### `Directory`
 
 #### `Other`
+
+### `pub variant PathPatternError`
+
+Why a path pattern is malformed.
+
+#### `Empty`
+
+#### `EmptyComponent`
+
+`a//b`, or a leading or trailing `/`.
+
+#### `DoubleStarInComponent(String)`
+
+`**` with other text in its component, such as `a**`.
+
+#### `ParentComponent`
+
+`..`, which steps out of what a pattern names rather than naming
+anything in it.
+
+#### `Reserved(char)`
+
+An unescaped `?` or `[`.
+
+#### `InvalidEscape(String)`
+
+A `\` that is last in its component, or precedes another character than
+`*`, `?`, `[` and `\`.
+
+#### `impl Display for PathPatternError`
+
+##### `fn fmt(&self, f: &mut Formatter)`

@@ -269,14 +269,19 @@ pub enum Code {
     GeneratorOptionsInvalid,
     /// Generator cache is stale and host cannot re-run generators (consume-only mode).
     KilnStaleCache,
-    /// A Kiln generator package imports an interface the sandbox forbids.
-    KilnGeneratorForbiddenImport,
     /// A generator's `probe` takes a parameter no host supplies, or answers
     /// something other than an extent.
     KilnProbeSignature,
-    /// A program for a world other than the test world reaches a package only
-    /// `wado test` supplies (`core:fuel`).
-    TestWorldOnlyImport,
+    /// A function an entry reaches brings in a CM interface that a world the
+    /// entry targets cannot import.
+    WorldImport,
+    /// A package member that exports a function and that nothing gives a
+    /// world, or whose `export(World::name)` names a world it was not given.
+    MemberWorld,
+    /// An entry does not provide what a world it targets exports: an export
+    /// with no function or with two, an `export(World::name)` naming a world
+    /// or export there is none of, or a signature the world does not accept.
+    WorldConformance,
     /// A `use ... from "<path>"` names a generator, but no invocation produced a
     /// module for it, so there is nothing to import.
     KilnNoGeneratedModule,
@@ -296,6 +301,9 @@ pub enum Code {
     /// redirect index cannot represent both, so the conflict is reported
     /// instead of silently dropping one.
     KilnRedirectConflict,
+    /// A generated module writes an import that would add to the dependency
+    /// graph the build resolved before running its generator.
+    KilnGeneratedImport,
     /// An attribute no schema in `crate::attribute` describes.
     UnknownAttr,
     /// An attribute written where it does not belong, or with arguments its
@@ -343,6 +351,12 @@ impl Code {
                 | Code::UnusedVariable
                 | Code::UnusedParameter
         )
+    }
+
+    /// Whether only a compile of the whole package decides it: what one module
+    /// leaves unused, and what gives a member its world.
+    pub fn is_package_judgement(&self) -> bool {
+        self.is_unused_lint() || *self == Code::MemberWorld
     }
 }
 
@@ -424,14 +438,16 @@ impl std::fmt::Display for Code {
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",
-            Code::KilnGeneratorForbiddenImport => "KILN_GENERATOR_FORBIDDEN_IMPORT",
             Code::KilnProbeSignature => "KILN_PROBE_SIGNATURE",
-            Code::TestWorldOnlyImport => "TEST_WORLD_ONLY_IMPORT",
+            Code::WorldImport => "WORLD_IMPORT",
+            Code::MemberWorld => "MEMBER_WORLD",
+            Code::WorldConformance => "WORLD_CONFORMANCE",
             Code::KilnNoGeneratedModule => "KILN_NO_GENERATED_MODULE",
             Code::KilnGeneratedModified => "KILN_GENERATED_MODIFIED",
             Code::KilnHeaderMismatch => "KILN_HEADER_MISMATCH",
             Code::KilnGeneratedRegenerated => "KILN_GENERATED_REGENERATED",
             Code::KilnRedirectConflict => "KILN_REDIRECT_CONFLICT",
+            Code::KilnGeneratedImport => "KILN_GENERATED_IMPORT",
             Code::UnknownAttr => "UNKNOWN_ATTR",
             Code::AttrMisuse => "ATTR_MISUSE",
             Code::CompilerItemAttr => "COMPILER_ITEM_ATTR",
@@ -724,7 +740,7 @@ pub trait CompilerHost: Send + Sync {
         async move { Ok(Vec::new()) }
     }
 
-    /// Resolve `[dependencies]` for bare-name `use { … } from "<name>"`.
+    /// Resolve the dependencies the build imports, for `use { … } from "<key>"`.
     /// Consulted once when the module loader is created; empty by default
     /// (single-file and in-memory hosts have no manifest).
     fn dependency_index(&self) -> DependencyIndex {
@@ -753,6 +769,11 @@ pub trait CompilerHost: Send + Sync {
     /// for a package a module lies in that no manifest declares, once per
     /// package.
     fn package_index(&self, root: &str) -> DependencyIndex;
+
+    /// The index the modules in no package resolve against where the entry is
+    /// in one: what their inline sources give. Required for the reason
+    /// [`Self::package_index`] is.
+    fn unpackaged_index(&self) -> DependencyIndex;
 
     /// Read an environment variable at compile time, for `#[param(from_env =
     /// "...")]` resolution (see `wep-2026-04-26-compile-time-params.md`).
@@ -839,6 +860,7 @@ mod erased {
         fn serves_core(&self) -> bool;
         fn module_dir(&self, path: &str) -> ModuleDir;
         fn package_index(&self, root: &str) -> DependencyIndex;
+        fn unpackaged_index(&self) -> DependencyIndex;
         fn env_var(&self, name: &str) -> Option<String>;
         fn stdlib_module_read(&self, import_path: &str);
     }
@@ -911,6 +933,9 @@ mod erased {
         }
         fn package_index(&self, root: &str) -> DependencyIndex {
             CompilerHost::package_index(self, root)
+        }
+        fn unpackaged_index(&self) -> DependencyIndex {
+            CompilerHost::unpackaged_index(self)
         }
         fn env_var(&self, name: &str) -> Option<String> {
             CompilerHost::env_var(self, name)
@@ -1003,6 +1028,9 @@ mod erased {
         fn package_index(&self, root: &str) -> DependencyIndex {
             self.0.package_index(root)
         }
+        fn unpackaged_index(&self) -> DependencyIndex {
+            self.0.unpackaged_index()
+        }
         fn env_var(&self, name: &str) -> Option<String> {
             self.0.env_var(name)
         }
@@ -1048,7 +1076,7 @@ pub struct PackageDir {
     pub dir: String,
 }
 
-/// The project's `[dependencies]`, resolved for bare-name imports.
+/// The dependencies the build imports, resolved for imports of their keys.
 #[derive(Debug, Clone, Default)]
 pub struct DependencyIndex {
     /// name → entry-module path (the dependency's `[package].lib`), relative
@@ -1069,12 +1097,15 @@ pub struct DependencyIndex {
     pub manifest: Option<DependencyManifest>,
     /// Each source dependency reachable at any depth, by its entry module as
     /// `resolved` names it → the index its own `wado.toml` declares, against
-    /// which its modules' bare-name imports resolve. Flat: an inner index's
+    /// which its modules' imports of dependency keys resolve. Flat: an inner index's
     /// own `packages` is empty.
     pub packages: hashmap::IndexMap<String, DependencyIndex>,
     /// The files the package's own `[package].exports` offers, each
     /// NFC-normalized entry → its path relative to the host base.
     pub exports: hashmap::IndexMap<String, String>,
+    /// The package's dev-dependencies this build does not import, named so
+    /// an import of one says why it finds nothing.
+    pub excluded_dev: hashmap::IndexSet<String>,
 }
 
 /// The `wado.toml` a [`DependencyIndex`] was read from.
@@ -1325,6 +1356,10 @@ impl CompilerHost for InMemoryCompilerHost {
 
     fn package_index(&self, root: &str) -> DependencyIndex {
         unreachable!("no module lies in a package, so none is asked for: {root}")
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        unreachable!("the entry is in no package, so its modules share its scope")
     }
 }
 

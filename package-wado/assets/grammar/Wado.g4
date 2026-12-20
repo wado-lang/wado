@@ -65,18 +65,16 @@ sourceFile
     : innerAttribute* item* EOF
     ;
 
-// `export(…)` names the world export a function provides, and a re-export
-// names its members, so neither form reaches every item.
+// A re-export names its members, so it takes no modifier. Only an exported
+// function runs asynchronously, and `export(…)` names the world export one
+// provides. An `impl` and a `test` take no visibility: each member of an
+// `impl` states its own.
 item
-    : attribute* itemModifiers itemKind
-    | attribute* 'pub'? 'export' exportTargets 'async'? 'fn' funcSig
+    : attribute* ('pub' | internalReach)? scopedItem
+    | attribute* 'pub'? 'export' exportableItem
+    | attribute* 'pub'? 'export' exportTargets? 'async'? 'fn' funcSig
+    | attribute* (implBlock | testDecl)
     | attribute* wholeModuleUse
-    ;
-
-// Only an export runs asynchronously.
-itemModifiers
-    : internalReach
-    | 'pub'? ('export' 'async'?)?
     ;
 
 // The paths name the modules of the package it reaches.
@@ -92,20 +90,23 @@ exportTarget
     : identifier '::' identifier ('::' identifier)?
     ;
 
-itemKind
+// What the Component Model carries across a boundary.
+exportableItem
     : useDecl
-    | globalDecl
     | typeAliasDecl
     | structDecl
     | enumDecl
     | variantDecl
     | flagsDecl
+    ;
+
+scopedItem
+    : exportableItem
+    | globalDecl
     | traitDecl
     | interfaceDecl
     | worldDecl
     | resourceDecl
-    | implBlock
-    | testDecl
     | 'fn' funcSig
     ;
 
@@ -212,7 +213,7 @@ methodSig
 
 // Only a function in an `impl`, a trait, an interface or a resource takes `self`.
 methodHead
-    : bindingName genericParams? '(' (selfParam (',' paramList?)? | paramList)? ')'
+    : memberDeclName genericParams? '(' (selfParam (',' paramList?)? | paramList)? ')'
     ;
 
 // Elsewhere a contract is checked in the body, so a bodyless declaration takes none.
@@ -302,7 +303,7 @@ enumCaseList
     ;
 
 enumCase
-    : attribute* name ('=' expression)?
+    : attribute* memberDeclName ('=' expression)?
     ;
 
 flagsDecl
@@ -314,7 +315,7 @@ flagsCaseList
     ;
 
 flagsCase
-    : attribute* name
+    : attribute* memberDeclName
     ;
 
 variantDecl
@@ -326,7 +327,7 @@ variantCaseList
     ;
 
 variantCase
-    : attribute* name ('(' typeRef (',' typeRef)* ')')?
+    : attribute* memberDeclName ('(' typeRef (',' typeRef)* ')')?
     ;
 
 traitDecl
@@ -384,19 +385,21 @@ implMemberBody
     ;
 
 implPubMember
-    : 'const' name ':' typeRef '=' expression ';'
+    : 'const' memberDeclName ':' typeRef '=' expression ';'
     | 'fn' methodSig
     ;
 
 // The attributes sit here rather than in `genericParam`, whose subtree the
 // highlighter paints as types outright. An attribute holds plain names.
 genericParams
-    : '<' attribute* genericParam (',' attribute* genericParam)* '>'
+    : '<' attribute* genericParam (',' attribute* genericParam)* ','? '>'
     ;
 
-// `affine` admits an affine type argument, so an effect parameter takes none.
+// `affine` admits an affine type argument, and an effect parameter stands for a
+// row of effects, so it takes neither `affine` nor a bound.
 genericParam
-    : ('affine'? '..'? | 'effect') name (':' traitBounds)? ('=' typeRef)?
+    : 'affine'? '..'? name (':' traitBounds)? ('=' typeRef)?
+    | 'effect' name ('=' typeRef)?
     ;
 
 traitBounds
@@ -444,6 +447,11 @@ path
 // the name is there, and the query captures those wrappers rather than
 // `memberName`, which would fire under every use site at once.
 
+// The name a case, an associated constant or a method declares.
+memberDeclName
+    : memberName
+    ;
+
 // The name in `.name(...)`.
 methodName
     : memberName
@@ -457,7 +465,13 @@ fieldName
 
 memberName
     : IDENTIFIER
-    | 'use' | 'from' | 'as' | 'fn' | 'with' | 'let' | 'mut' | 'return'
+    | memberKeyword
+    ;
+
+// Every keyword, each a name here. A rule of its own so the highlight query
+// can paint them a name in one capture and leave IDENTIFIER alone.
+memberKeyword
+    : 'use' | 'from' | 'as' | 'fn' | 'with' | 'let' | 'mut' | 'return'
     | 'if' | 'else' | 'match' | 'for' | 'while' | 'loop' | 'break'
     | 'continue' | 'in' | 'of' | 'pub' | 'effect' | 'interface'
     | 'struct' | 'enum' | 'variant' | 'flags'
@@ -766,7 +780,7 @@ atom
     | compileTimeExpr
     | taggedTemplate
     | selfBoundCall
-    | '_' '::' identifier
+    | '_' '::' pathSegment
     | exprPath
     | tupleOrArrayLiteral
     | closure
@@ -803,7 +817,8 @@ selfBoundCall
 // A template literal directly after a path tags it (WEP 2026-01-10). A gap
 // leaves two expressions side by side, which nothing accepts.
 taggedTemplate
-    : (tagOwner '::')* tagName taggedTemplateString
+    : tagOwner ('::' pathSegment)* '::' tagMember taggedTemplateString
+    | tagName taggedTemplateString
     ;
 
 taggedTemplateString
@@ -811,19 +826,25 @@ taggedTemplateString
     | TAG_RAW_OPEN templatePart* RAW_CLOSE
     ;
 
-// The type or module a qualified tag hangs off, uncoloured like a `::`
+// The head of the path a qualified tag hangs off, uncoloured like a `::`
 // segment's head; the tag itself is the function the template calls.
 tagOwner
     : identifier
+    | 'Self'
     ;
 
 tagName
     : identifier
     ;
 
+// A qualified tag ends in a member, which a keyword may name.
+tagMember
+    : memberName
+    ;
+
 // A `::` segment: a variant case, a static method, or the middle of a module
 // path. It has its own rule so no capture on `fieldName` or `methodName`
-// reaches it; nothing captures this one, matching `patternPath` and `path`.
+// reaches it, and the query leaves it uncoloured, keyword or not.
 pathSegment
     : memberName
     ;
@@ -1012,7 +1033,7 @@ patternRange
     ;
 
 patternPrimary
-    : '_' '::' identifier ('(' (pattern (',' pattern)*)? ')')?
+    : '_' '::' pathSegment ('(' (pattern (',' pattern)*)? ')')?
     | '==' patternPath
     | '_'
     | 'mut'? bindingName
@@ -1025,7 +1046,7 @@ patternPrimary
     ;
 
 patternPath
-    : (identifier | 'Self') typeArgs? ('::' (typeArgs | identifier))*
+    : (identifier | 'Self') typeArgs? ('::' (typeArgs | pathSegment))*
     ;
 
 patternElements
@@ -1151,7 +1172,7 @@ RBRACKET
 
 // The specifier replaces the hole's mode, so its `}` returns to the template.
 COLON
-    : ':' { if lx.at_hole_top() { lx.set_mode(MODE_FORMAT); } }
+    : ':' { if lx.at_hole_top() { lx.set_mode(LexerMode::FORMAT); } }
     ;
 
 // A template touching the name before it is tagged. Whitespace never reaches
@@ -1323,8 +1344,10 @@ FORMAT_SPEC
     : (FORMAT_FILL? [<^>])? '+'? '#'? '0'? [0-9]* ('.' [0-9]+)? [boxXeEf?]?
     ;
 
+// A set, not a literal: a parser `'}'` names the one rule that spells exactly
+// it, and RBRACE does.
 FORMAT_CLOSE
-    : '}' { lx.close_hole() } -> type(RBRACE), popMode
+    : [}] { lx.close_hole() } -> type(RBRACE), popMode
     ;
 
 FORMAT_WS

@@ -6,11 +6,12 @@
 use { HashMap, HashSet } from "core:collections";
 use { PlacedExperts } from "./emit_experts.wado";
 use { Extent, Solved, solved } from "./extent.wado";
-use { Graph, Node, is_float } from "./graph.wado";
+use { Graph } from "./graph.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 use { Lowers, Op, Poly } from "./poly.wado";
-use { RowRefusal, SLOTS } from "./rows.wado";
+use { RowRefusal, RowScope, SLOTS } from "./rows.wado";
 use { Shape } from "./shape.wado";
 
 /// A boundary tensor of an element type no kernel holds.
@@ -40,6 +41,8 @@ pub variant EmitError {
     HiddenCondition(String),
     /// Why a graph takes no `decode`.
     Undecodable(String),
+    /// Why a pair the `cache` option names is no past and present.
+    Unpaired(String),
     /// Why each row of a batch cannot hold lengths of its own: the node, by its
     /// first output, and its operator, where one refuses them.
     Shared(RowRefusal),
@@ -71,6 +74,7 @@ impl Display for EmitError {
                 `${node} = If: its branches owe the lengths conditions, and its condition is no input the host holds to check them by`,
             ),
             Undecodable(why) => f.write_str(`decode: ${why}`),
+            Unpaired(why) => f.write_str(`cache: ${why}`),
             Shared(refusal) => f.write_str(`rows: ${refusal}`),
         }
     }
@@ -162,7 +166,11 @@ internal struct Carrier {
 
 /// Each symbol an input's axis carries, read off an input outside the cache
 /// where one carries it: a cache `compute` holds is at a capacity.
-internal fn symbol_carriers(graph: &Graph, shapes: &HashMap<String, Shape>, cached: &HashSet<String>) -> List<Carrier> {
+internal fn symbol_carriers<N>(
+    graph: &Graph<N>,
+    shapes: &HashMap<String, Shape>,
+    cached: &HashSet<String>,
+) -> List<Carrier> {
     let mut found: List<Carrier> = [];
     let mut read = HashSet::<String>::new();
     for let from_cache of [false, true] {
@@ -195,17 +203,21 @@ internal struct Grown {
     internal present: Poly,
 }
 
+/// An axis a pass grows, and the length the graph owes its past to be, or none
+/// where an input outside the cache carries it.
+internal struct GrownLength {
+    internal grown: Grown,
+    internal owed: Option<Poly>,
+}
+
 /// What each tensor is called inside `build`, each a value the backend holds.
 internal struct Operands {
     internal values: HashMap<String, String> = HashMap::new(),
-    /// The weight each `Transposed` lowering's output is the transpose of,
-    /// which the product reading it reads as stored.
-    internal transposed: HashMap<String, String> = HashMap::new(),
     /// The tensors whose value is a reference already: `build`'s inputs.
     internal borrowed: HashSet<String> = HashSet::new(),
-    /// The tensors each row's lengths computed, held with the rows of
-    /// `[Slots]` ahead of their axes.
-    internal lifted: HashSet<String> = HashSet::new(),
+    /// How the scope's nodes reading or computing what each row's lengths
+    /// computed are written.
+    internal rows: RowScope = RowScope {},
     /// Where each pooled `QMoE` reads its experts, by its first output.
     internal experts: HashMap<String, PlacedExperts> = HashMap::new(),
 }
@@ -216,19 +228,9 @@ impl Operands {
         return if self.borrowed.contains(*tensor) { named } else { `&${named}` };
     }
 
-    /// `node`'s operand `index` as an `Option` argument: `null` where it is
-    /// absent.
-    internal fn optional(&self, node: &Node, index: i32) -> String {
-        return if node.has_operand(index) { `Option::Some(${self.reference(&node.inputs[index])})` } else { "null" };
-    }
-
     internal fn value(&self, tensor: &String) -> String {
         let named = self.values.get(*tensor).unwrap();
         return if self.borrowed.contains(*tensor) { `*${named}` } else { named };
-    }
-
-    internal fn unlifted(&self, tensor: &String) {
-        assert !self.lifted.contains(*tensor), "only a node keeping them apart reads what each row's lengths computed";
     }
 }
 
@@ -241,6 +243,14 @@ internal struct Symbols {
     order: List<String>,
     requires: HashMap<String, List<String>>,
     used: HashSet<String>,
+    params: BuildParams = BuildParams {},
+    /// Where each row holds lengths of its own, the rows: a valid length is
+    /// then a value of `[Slots]`, one per row.
+    rows: Option<OwnRows> = null,
+}
+
+/// What `build` reads from its parameters rather than from an input's extent.
+struct BuildParams {
     /// Each padded symbol's valid length, as `build` reads it from `lengths`.
     /// Its extent in the inputs is the capacity.
     lengths: HashMap<String, String> = HashMap::new(),
@@ -252,11 +262,14 @@ internal struct Symbols {
     /// Each `If` condition the host holds, and the field of `chosen` naming the
     /// branch `build` takes on it.
     chosen: HashMap<String, String> = HashMap::new(),
-    /// The axis the rows of a batch run along, where each row holds lengths of
-    /// its own: a valid length is then a value of `[Slots]`, one per row.
-    rows: Option<String> = null,
+}
+
+/// The rows of a batch, each holding lengths of its own.
+struct OwnRows {
+    /// The axis the rows run along.
+    axis: String,
     /// The symbols that count the rows, whose valid length no row holds apart.
-    counting: List<String> = [],
+    counting: List<String>,
 }
 
 impl Symbols {
@@ -286,36 +299,35 @@ impl Symbols {
 
     /// The padded symbols something read the value of, in the order they are bound.
     internal fn read_lengths(&self) -> List<String> {
-        return self.order.into_iter().filter(|s| self.read.contains(s)).collect();
+        return self.order.into_iter().filter(|s| self.params.read.contains(s)).collect();
     }
 
     /// Whether `build` takes a branch on some condition the host holds.
     internal fn chooses(&self) -> bool {
-        return !self.chosen.is_empty();
+        return !self.params.chosen.is_empty();
     }
 
     /// The field of `chosen` naming the branch `build` takes on `condition`,
     /// where the host holds it.
     internal fn chosen_branch(&self, condition: &String) -> Option<String> {
-        return self.chosen.get(*condition);
+        return self.params.chosen.get(*condition);
     }
 
     /// Whether `p` is a padded symbol a past grows along.
     internal fn grows(&self, p: &Poly) -> bool {
-        return self.grown.into_iter().any(|g| *p == Poly::symbol(&g));
+        return self.params.grown.into_iter().any(|g| *p == Poly::symbol(&g));
     }
 
     /// The axis the rows of a batch run along, where each row holds lengths of
     /// its own.
     internal fn rows(&self) -> Option<String> {
-        return self.rows;
+        return self.rows.map(|r| r.axis);
     }
 
-    /// These with each row holding lengths of its own along `rows`, whose
+    /// These with each row holding lengths of its own along `axis`, whose
     /// extent the symbols `counting` give, the rows bound as `slots`.
-    internal fn along_rows(&mut self, rows: String, counting: List<String>) {
-        self.rows = Option::Some(rows);
-        self.counting = counting;
+    internal fn along_rows(&mut self, axis: String, counting: List<String>) {
+        self.rows = Option::Some(OwnRows { axis, counting });
         self.idents[SLOTS] = "slots";
     }
 
@@ -376,12 +388,12 @@ impl Symbols {
         self.order.push(*symbol);
     }
 
-    /// Each grown symbol bound to the length the graph owes it, where `owed`
+    /// Each grown symbol bound to the length the graph owes it, where `grown`
     /// gives one.
-    internal fn derive_owed(&mut self, owed: &List<[Grown, Option<Poly>]>) {
-        for let [g, length] of *owed {
-            if let Some(l) = length {
-                self.derive(&g.symbol, &l);
+    internal fn derive_owed(&mut self, grown: &List<GrownLength>) {
+        for let g of *grown {
+            if let Some(l) = g.owed {
+                self.derive(&g.grown.symbol, &l);
             }
         }
     }
@@ -395,19 +407,19 @@ impl Symbols {
     internal fn padded(
         &self,
         padded: &List<String>,
-        grown: &List<[Grown, Option<Poly>]>,
+        grown: &List<GrownLength>,
         conditions: &List<String>,
         names: &Names,
     ) -> Symbols {
         let mut symbols = *self;
         for let c of *conditions {
-            symbols.chosen[c] = `chosen.${names.get(&c)}`;
+            symbols.params.chosen[c] = `chosen.${names.get(&c)}`;
         }
         for let symbol of *padded {
-            symbols.lengths[symbol] = `lengths.${self.idents[symbol]}`;
+            symbols.params.lengths[symbol] = `lengths.${self.idents[symbol]}`;
         }
-        for let [g, _] of *grown {
-            symbols.grown.insert(g.symbol);
+        for let g of *grown {
+            symbols.params.grown.insert(g.grown.symbol);
         }
         symbols.derive_owed(grown);
         return symbols;
@@ -420,8 +432,10 @@ impl Symbols {
             return Result::Ok(value_of(self.spell(p)?));
         }
         self.computable(p)?;
-        assert !self.per_row()
-            || !p.symbols().into_iter().any(|s| self.counting.contains(&s) && self.lengths.contains_key(s)), "each row's own value does not count the rows";
+        assert !self.rows matches { Some(r) && p
+            .symbols()
+            .into_iter()
+            .any(|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
         return Result::Ok(p.lowered(self));
     }
 
@@ -443,7 +457,7 @@ impl Symbols {
 
     /// Whether `p` reads a padded symbol, whose value is not its extent.
     internal fn reads_lengths(&self, p: &Poly) -> bool {
-        return p.symbols().into_iter().any(|s| self.lengths.contains_key(s));
+        return p.symbols().into_iter().any(|s| self.params.lengths.contains_key(s));
     }
 
     /// Whether each row holds lengths of its own.
@@ -486,7 +500,7 @@ impl Symbols {
         if !self.reads_lengths(p) {
             return null;
         }
-        let at = shape.axes.position(|a| a.name == rows);
+        let at = shape.axes.position(|a| a.name == rows.axis);
         assert at matches { Some(_) }, "each row's own length is read along the rows";
         return at;
     }
@@ -563,8 +577,8 @@ impl Lowers for Symbols {
     }
 
     fn symbol(&mut self, name: &String) -> String {
-        if let Some(length) = self.lengths.get(*name) {
-            self.read.insert(*name);
+        if let Some(length) = self.params.lengths.get(*name) {
+            self.params.read.insert(*name);
             return length;
         }
         // `value` checked the polynomial binds every symbol it reads.
@@ -638,14 +652,15 @@ internal fn axis_list(shape: &Shape) -> String {
 }
 
 /// `value` as an expression of `element`. A half is rounded from the f32
-/// spelling, which holds every half exactly.
-internal fn number_literal(element: &String, value: f32) -> String {
-    if !is_float(element) {
-        assert f32::trunc(value) == value, "an integer element takes a whole number";
-        return `${value as i64} as ${*element}`;
+/// spelling, which holds every half exactly. An integer element holds it as
+/// [`ElementKind::saturated`] says.
+internal fn number_literal(element: &ElementKind, value: f32) -> String {
+    if !element.is_float() {
+        assert f32::trunc(value) == value, "an integer element takes a whole number or an infinity";
+        return `${element.saturated(value)} as ${*element}`;
     }
     let spelled = f32_literal(value);
-    return if *element == "f32" { spelled } else { `${*element}::from_f32(${spelled})` };
+    return if *element == ElementKind::F32 { spelled } else { `${*element}::from_f32(${spelled})` };
 }
 
 /// A constant as an expression the generated source spells. Wado has no

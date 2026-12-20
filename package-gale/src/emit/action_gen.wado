@@ -365,7 +365,7 @@ internal fn unbound_label_value(is_token: bool) -> String {
 /// Whether a rule's result type is a `<Rule>Vals` struct rather than the
 /// value-less `()` — i.e. the rule exposes a value channel.
 internal fn result_type_carries_vals<S: AsStrSlice>(result_type: S) -> bool {
-    return result_type != rule_result_type();
+    return !result_type.eq_str(rule_result_type());
 }
 
 /// State a rule function's result type, which a unit result leaves unwritten.

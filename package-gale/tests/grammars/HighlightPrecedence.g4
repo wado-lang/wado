@@ -1,7 +1,8 @@
 grammar HighlightPrecedence;
 
 s : item* EOF ;
-item : 'tag' tagName | 'id' identifier | 'fld' fieldName ;
+item : 'tag' tagName | 'id' identifier | 'fld' fieldName | 'raw' rawName ;
+rawName : identifier ;
 tagName : identifier ;
 fieldName : identifier ;
 identifier : ID | 'from' ;

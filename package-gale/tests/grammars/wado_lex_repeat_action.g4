@@ -23,5 +23,5 @@ A : ( 'a' { lx.count += 1 } )+ ;
 // runs: the jar runs only the matching rule's own actions.
 D : F+ ;
 fragment F : 'd' { lx.count += 1 } ;
-B : 'b' { if lx.count == 3 { lx.set_type(TK_C) } } ;
+B : 'b' { if lx.count == 3 { lx.set_type(TokenKind::C) } } ;
 C : 'c' ;

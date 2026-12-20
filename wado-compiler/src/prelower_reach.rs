@@ -56,13 +56,22 @@ pub(crate) struct Roots {
     drop: Option<DefId>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
     named: IndexSet<FreeFunctionName>,
+    /// The modules besides the entry module whose every body reaches the
+    /// checks that follow monomorphization: a package compile's members that
+    /// name their own world.
+    judged_whole: IndexSet<ModuleSource>,
 }
 
 impl Roots {
-    pub(crate) fn new(flat: &FlatPackage, named: &[String]) -> Self {
+    pub(crate) fn new(
+        flat: &FlatPackage,
+        named: &[String],
+        judged_whole: IndexSet<ModuleSource>,
+    ) -> Self {
         let type_table = flat.type_table.borrow();
         let items = type_table.compiler_items();
         Self {
+            judged_whole,
             named: named
                 .iter()
                 .map(|name| FreeFunctionName::from_module_source(&flat.entry_module_source, name))
@@ -114,16 +123,22 @@ impl Roots {
     /// erased types, which no instance spells before erasure. A bridge and an
     /// impl belong to one type, so they wait for a scanned body to hold it.
     pub(crate) fn before_monomorphize(&self, func: &TirFunction, type_table: &TypeTable) -> Entry {
-        // The entry module is judged whole, so its every body reaches the
-        // checks that follow monomorphization, called or not.
+        // The entry module and `judged_whole` are judged whole, so their every
+        // body reaches the checks that follow monomorphization, called or not.
         let root = self.entry_point(func)
             || func.module_source.is_entry_point()
+            || self.judged_whole.contains(&func.module_source)
             || (func.compiler_item.is_some() && func.method_info.is_none())
             || is_effect_default(&func.name)
             || func.is_dispatch_wrapper
             || func.module_source.is_core_builtin();
         if root {
             return Entry::Root;
+        }
+        // A template is reached by a body naming it or by an instance of it,
+        // whatever type a value is held at.
+        if func.is_template() {
+            return Entry::Called;
         }
         if is_type_bridge(&func.name) {
             let head = func
@@ -240,7 +255,7 @@ pub(crate) struct Reached {
 fn reach(flat: &FlatPackage) -> IndexSet<FreeFunctionName> {
     // A function rooted by name is translated before this prune, and nothing
     // after it calls one that only its name rooted.
-    let roots = Roots::new(flat, &[]);
+    let roots = Roots::new(flat, &[], IndexSet::default());
     let type_table = flat.type_table.borrow();
     let mut bodies: IndexMap<FreeFunctionName, &Rc<RefCell<TirFunction>>> = IndexMap::default();
     let mut work: Vec<FreeFunctionName> = Vec::new();

@@ -3,7 +3,8 @@
 A pattern tests a value's shape and binds names to its parts. The same pattern
 syntax appears wherever a value is taken apart: `match` arms, `if let`,
 `while let`, `let … else`, `matches`, `let` and `for-of` bindings, and
-parameters. The statements themselves are in [Control Flow](./spec-control-flow.md).
+parameters. The statements themselves are in
+[Control Flow](./spec-control-flow.md).
 
 ## Pattern Syntax
 
@@ -40,10 +41,13 @@ keyword, or a string literal (`P { true: t, "x": a }`). A shorthand field binds
 a variable of the field's name, so that name must be one a variable can take:
 `P { true }` is an error.
 
-A string-literal pattern tests the scrutinee with `==` against a `String`, so
-any type implementing `Eq<String>` matches one: a `String`, a `StrSlice`, or a
-newtype over either. A type parameter bounded by
-[`AsStrSlice`](./spec-standard-traits.md#asstrslice) matches as well.
+A string-literal pattern is a literal at the scrutinee's type, as in an
+expression: it is converted by the
+[literal rule](./spec-literals.md#implicit-conversion) and tested with the
+scrutinee type's `Eq`. A `String`, a `StrSlice`, a newtype over either, and any
+type with a `From<String>` and an `Eq` match one. A type parameter bounded only
+by [`AsStrSlice`](./spec-standard-traits.md#asstrslice) does not; match
+`s.as_str_slice()` instead.
 
 A literal with an exponent and no decimal point is the integer of its value, as
 it is where an integer is expected, so `1e3` matches `1000`.
@@ -113,7 +117,7 @@ test "a negative literal matches each signed width" {
 
 ```wado
 fn kind<S: AsStrSlice>(s: S) -> i32 {
-    return match s { "cntrl" => 1, "digit" => 2, _ => 0 };
+    return match s.as_str_slice() { "cntrl" => 1, "digit" => 2, _ => 0 };
 }
 
 test {
@@ -125,8 +129,8 @@ test {
 
 A `let` or `for` binding takes a pattern that matches every value of its type.
 A case pattern does so when no other case of the type holds a value
-([Exhaustiveness](#exhaustiveness)). A literal, a range, a constant, an or-pattern, and a
-narrowing type pattern never do.
+([Exhaustiveness](#exhaustiveness)). A literal, a range, a constant, an
+or-pattern, and a narrowing type pattern never do.
 
 <!-- {"fixture":"spec_control_flow_match.wado"} -->
 
@@ -413,7 +417,8 @@ The range operators themselves are in [Ranges](./spec-expressions.md#ranges).
 
 ## Or Patterns
 
-Or patterns match if any alternative matches. All alternatives must bind the same names with the same types:
+An or-pattern matches if any alternative matches. All alternatives must bind
+the same names with the same types:
 
 <!-- {"fixture":"spec_control_flow_match.wado"} -->
 
@@ -534,7 +539,11 @@ own, so a replacement through the binding lands at once.
 > through the binding is an error. So is replacing an affine `variant` bound as
 > the scrutinee whole.
 
-A destructuring `let` or `for` binding takes references the same way, and so does a reference met below the top of a pattern. For a `for`, one turn of the loop is the arm, and a `let` has none, so it binds no scoped `&mut`: `for let [a, b] of &pairs` gives `a: &A`, and `[n, { x, .. }]` against `[i32, &Point]` gives `x: &i32`.
+A destructuring `let` or `for` binding takes references the same way, and so
+does a reference met below the top of a pattern. For a `for`, one turn of the
+loop is the arm, and a `let` has none, so it binds no scoped `&mut`:
+`for let [a, b] of &pairs` gives `a: &A`, and `[n, { x, .. }]` against
+`[i32, &Point]` gives `x: &i32`.
 
 <!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
 
@@ -548,9 +557,12 @@ if let Some(x) = ro {       // ro: &Option<i32>, x: &i32
 
 ## Type Patterns
 
-A pattern may ascribe a type: `p: T` matches when the subject is a `T`, and `p` binds it. The ascription on a `let` is this pattern, so one rule covers both spellings.
+A pattern may ascribe a type: `p: T` matches when the subject is a `T`, and `p`
+binds it. The ascription on a `let` is this pattern, so one rule covers both
+spellings.
 
-Whether the pattern can fail is decided statically, from the subject's type `S`:
+Whether the pattern can fail is decided statically, from the subject's type
+`S`:
 
 | Relation          | Meaning                                                             |
 | ----------------- | ------------------------------------------------------------------- |
@@ -558,7 +570,10 @@ Whether the pattern can fail is decided statically, from the subject's type `S`:
 | `T <: S`, `T ≠ S` | refutable: a runtime test, and only where `extends` relates the two |
 | otherwise         | a type error, as a mismatched annotation is                         |
 
-An irrefutable ascription still drives type context, so `let x: i64 = 42` coerces the literal. A refutable one needs a pattern position that admits failure, so `let` and a `for` binding reject it exactly as they reject `Some(x)`:
+An irrefutable ascription still drives type context, so `let x: i64 = 42`
+coerces the literal. A refutable one needs a pattern position that admits
+failure, so `let` and a `for` binding reject it exactly as they reject
+`Some(x)`:
 
 <!-- {"fixture":"spec_components_type_patterns.wado"} -->
 
@@ -588,6 +603,11 @@ A refutable ascription in a plain `let` is rejected:
 let input: HtmlInputElement = el;                   // ERROR: refutable pattern in `let`
 ```
 
-A type match over resources always needs a final `_` arm, because the host may hand back a type the program does not name. An unguarded arm whose type is a supertype of a later arm's makes that later arm unreachable, which is an error, as [any unreachable arm](#exhaustiveness) is.
+A type match over resources always needs a final `_` arm, because the host may
+hand back a type the program does not name. An unguarded arm whose type is a
+supertype of a later arm's makes that later arm unreachable, which is an error,
+as [any unreachable arm](#exhaustiveness) is.
 
-A refutable ascription tests a handle, so it binds a name or `_` and nothing deeper, and its subject is the value rather than a reference to it. `T` must be a concrete type: a type parameter says nothing about whether it narrows.
+A refutable ascription tests a handle, so it binds a name or `_` and nothing
+deeper, and its subject is the value rather than a reference to it. `T` must be
+a concrete type: a type parameter says nothing about whether it narrows.

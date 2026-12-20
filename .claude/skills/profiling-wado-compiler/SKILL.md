@@ -1,6 +1,6 @@
 ---
 name: profiling-wado-compiler
-description: Profile the native Rust `wado` binary (compile/serve/run) for host-side bottlenecks — wall time per phase with the span trace, CPU with a sampling profiler (samply, or perf where samply cannot run), memory with the span trace's RSS and valgrind DHAT. Use for native CPU or memory profiling, not guest wasm (see wado-performance for that).
+description: Applies to profiling the native `wado` binary's time, CPU or memory, but not the guest Wasm, which is wado-performance's. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Profiling the native `wado` binary
@@ -18,9 +18,7 @@ Choose based on **what you're optimising for**:
 | `profiling` | `cargo build --profile profiling --bin wado` | Improving **benchmark scores** — release-equivalent codegen with debug info kept. Inherits `release` (thin LTO, `codegen-units=1`) and adds `debug = 2`, `strip = false`.                                                                                                             | Slow build (LTO), but the CPU profile reflects what users actually run.                                            |
 | `dev`       | `cargo build --bin wado`                     | Improving **developer-iteration time** — making `cargo run -- compile/test/...` faster for compiler-hackers. `Cargo.toml` builds `wado-compiler`, `wado-host`, `wado-cli` and every dependency at `opt-level = 2`, without LTO, and the workspace crates keep their debug assertions. | Fast build, but the absolute numbers are larger than a release run; ratios between hot paths are still actionable. |
 
-If unsure: pick `profiling` for "users complain it's slow", pick `dev`
-for "rebuild → run → tweak feels slow during development." The
-analyzer script and recording flow below are identical for both.
+The analyzer script and recording flow below are identical for both.
 
 ## Wall time per phase: the span trace
 
@@ -58,7 +56,9 @@ SAMPLY_PID=$!
 
 # 3. Stop: SIGTERM the CHILD, not samply. samply finalizes on child exit;
 #    signalling samply leaves the child running and the recording hangs.
-kill -TERM "$(pgrep -P "$SAMPLY_PID" | head -1)"; wait "$SAMPLY_PID"
+#    BSD ps has no --ppid, so the child is picked from every process's ppid.
+CHILD=$(ps -A -o pid=,ppid= | grep -E "[[:space:]]$SAMPLY_PID\$" | { read -r pid _; echo "$pid"; })
+kill -TERM "$CHILD"; wait "$SAMPLY_PID"
 
 # 4. Analyze
 node .claude/skills/profiling-wado-compiler/scripts/analyze_native_profile.ts scratchpad/prof.json
@@ -122,8 +122,7 @@ inclusive figures for deep recursion read low.
 
 Analyze through `samply import`, not `perf report`. `perf report` names a
 sample by the symbol its address falls in, so a function inlined into a large
-caller is credited to the caller: it showed `Engine::new` where the code that
-ran was the inlined `Engine::build_indices`. `analyze_native_profile.ts`
+caller is credited to the caller. `analyze_native_profile.ts`
 resolves each address through the line table with `addr2line` instead.
 `perf report --children` is also slow enough on a DWARF profile to look hung.
 
@@ -237,18 +236,14 @@ compile itself. `--stacks N` prints the largest stacks whole.
 
 ## Non-obvious points
 
-- **Read CPU, not wall-clock.** The script weights by `threadCPUDelta`;
-  otherwise parked tokio/rayon worker threads bury everything.
 - **Kernel syscall names from `atos` are wrong** (shared-cache base
   offset). Read syscall cost via the script's "nearest Rust caller"
   attribution, not the syscall name.
 - **A generic hot spot may be dozens of call sites wearing one name.**
   Identical monomorphizations are folded to a single address, and the
   symbolicator reports whichever name sorts first. One pass then appears
-  to own cost that belongs to the whole compiler. A dev build folds 125
-  `Body::for_each_child::<closure>` instantiations onto one address, and
-  it reads as `optimize::drve` at ~10 % self CPU while the `nir/drve`
-  span measures 0.8 %. A span that contradicts the profile is the tell.
+  to own cost that belongs to the whole compiler. A span that contradicts
+  the profile is the tell.
   Before crediting a pass, run `nm target/debug/wado | grep <symbol>`
   and count how many names share the address.
 - **`addr2line` outermost-frame only.** `-i` (inlined frames) is
@@ -256,15 +251,10 @@ compile itself. `--stacks N` prints the largest stacks whole.
   separator with `-i`, so the output cannot be reliably split back to
   addresses. The outermost frame matches the self-CPU bucket — which
   is what you want. If you need inlined frames, use `samply load`.
-- **Symbolication needs the matching binary.** A saved profile holds only
-  addresses; the script resolves them against the binary at the recorded
-  path, so rebuilding `target/profiling/wado` (or `target/debug/wado`)
-  makes earlier profiles re-symbolicate to garbage. Analyze before
-  rebuilding, or keep the matching binary.
 - **Validate with the profile, not req/s or wall time.** The CPU
   breakdown is reproducible run to run; throughput on a busy dev
   machine swings by tens of percent. Use the profile to confirm a
-  change landed (e.g. a hot function shrank); measure absolute
+  change landed; measure absolute
   throughput on a quiet/target host.
 - **Choose a target from a fresh profile**, never from a WEP's percentages,
   which predate what has landed since, and profile again after fixing the top

@@ -1,4 +1,4 @@
-use { TokenStream } from "./lex.wado";
+use { TokenKind, TokenStream } from "./lex.wado";
 
 pub struct RuleCapture {
     pub rule_id: i32,
@@ -57,7 +57,8 @@ impl HighlightVisitor {
         return -1;
     }
 
-    fn classify(&self, kind: i32, rule_capture: i32) -> i32 {
+    fn classify(&self, token_kind: TokenKind, rule_capture: i32) -> i32 {
+        let kind = token_kind as i32;
         let before = if rule_capture >= 0 { self.mapping.rule_captures[rule_capture].order } else { i32::MAX };
         if kind < self.mapping.overrides_by_kind.len() {
             for let candidate of &self.mapping.overrides_by_kind[kind] {

@@ -423,7 +423,7 @@ pub fn review(
 fn sources(w: &Workspace, diff: &String) -> HashMap<String, String> with Preopens {
     let mut out = HashMap::<String, String>::new();
     for let path of diff_files(diff) {
-        if let Ok(text) = fs::read_to_string(fs::join(&w.root, &path)) {
+        if let Ok(text) = fs::read_to_string(`${w.root}/${path}`) {
             out[path] = text;
         }
     }

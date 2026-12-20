@@ -1,9 +1,10 @@
 # Traits
 
-A trait names methods that types implement. This chapter covers declaring,
-implementing and bounding traits, how a call finds the impl that answers it,
-where an impl may be written, and which impls the compiler derives. The traits
-the prelude declares are in [Standard Traits](./spec-standard-traits.md).
+A trait names methods that types implement. A type parameter bounded by a
+trait offers those methods, a call reaches the one impl that answers it, and
+coherence decides where an impl may be written. Some impls the compiler
+derives. The traits the prelude declares are in
+[Standard Traits](./spec-standard-traits.md).
 
 ## Declaring and Implementing Traits
 
@@ -40,6 +41,13 @@ test {
 An impl, with a trait or without one, is written for a type or for one
 reference to it (`impl Greet for &Person`, `impl &mut Person`). A reference to
 a reference (`&&Person`, `&mut &Person`) is a compile error there.
+
+An impl method takes and returns what its trait method declares, read at the
+impl. Its own type parameters require no more than the trait method's do: each
+bound the impl writes must follow from the trait's bounds on that parameter,
+directly or through a supertrait. A caller through the trait passes what the
+trait's bounds admit, so `fn call<T: Ord>` cannot implement `fn call<T: Eq>`,
+while `fn call<T: Eq>` implements `fn call<T: Ord>`, and so does `fn call<T>`.
 
 ### Supertraits
 
@@ -147,10 +155,10 @@ test {
 }
 ```
 
-A call in a generic body is selected again at each instance. The body is checked
-against the impl selected in the generic body itself, and an instance with an
-impl written for it takes that impl instead. This holds for a method call and a static call
-alike.
+A call in a generic body is selected again at each instance. The body is
+checked against the impl selected in the generic body itself, and an instance
+with an impl written for it takes that impl instead. This holds for a method
+call and a static call alike.
 
 The two impls must agree on the signature the body was checked at. Where the
 written impl binds an associated type differently, its method takes or returns
@@ -226,13 +234,13 @@ blanket impls. They are ranked:
    receiver's newtype chain that answers.
 3. Within one level, the impl that names more of the receiver, among the impls
    of one trait. Impls of two traits at one level are the ambiguity below,
-   however much of the receiver each names. One written for
-   the receiver (`impl Tag for Box<i32>`) comes first, then one written for its
-   head (`impl<T> Tag for Box<T>`), then a value blanket
-   (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a condition
-   the receiver meets. At one argument list, an impl writing the trait's
-   arguments (`impl Eq<String> for Tag`) comes before one writing a parameter
-   there (`impl<R> Eq<R> for Tag`). See
+   however much of the receiver each names. One written for the receiver
+   (`impl Tag for Box<i32>`) comes first, then one written for its head
+   (`impl<T> Tag for Box<T>`), then a value blanket
+   (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a
+   condition the receiver meets. At one argument list, an impl writing the
+   trait's arguments (`impl Pick<String> for Tag`) comes before one writing a
+   parameter there (`impl<K> Pick<K> for Tag`). See
    [Specific Impls Win](#specific-impls-win).
 
 A candidate's level is the level it is selected at. An impl whose target is the
@@ -399,10 +407,10 @@ is, in the order above: the nearest link of the type's chain, and there the
 type's own declaration before a trait's. Two traits answering at one link are
 ambiguous, whether each declares a static or a method. As for a method call, a
 trait the call site has not imported answers only where nothing else does.
-Where a method answers,
-`Type::method(recv, args…)` selects what `recv.method(args…)` selects, and
-`recv` must be of that type or a resource extending it. A trait's method that
-the spelling does not reach is reached as `Trait::method(recv, …)`.
+Where a method answers, `Type::method(recv, args…)` selects what
+`recv.method(args…)` selects, and `recv` must be of that type or a resource
+extending it. A trait's method that the spelling does not reach is reached as
+`Trait::method(recv, …)`.
 
 A type argument the spelling omits is an inference variable, so
 `Pair::method(…)` means `Pair::<_, _>::method(…)`. A call holding an inference
@@ -864,6 +872,10 @@ test {
 }
 ```
 
+A type parameter has no fields. A field read on one is an error where it is
+written, and so is one on `Self` in a trait or on an associated type, whatever
+type a use supplies.
+
 ### A Reference as a Type Argument
 
 A reference satisfies a bound in one of two ways. A trait implemented for the
@@ -879,6 +891,9 @@ through its referent:
   out of the reference;
 - a trait with a method that has no receiver and names `Self`, which has
   nothing to read through;
+- a trait with a method that names `Self` past its receiver, other than to
+  project an associated type off it: the referent's method takes and gives the
+  referent where the bound says the reference;
 - `Ord`.
 
 Such a trait is satisfied by the value, or by a reference it is implemented
@@ -912,11 +927,12 @@ A bound that writes no argument names the declared default. `T: Add` is
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
 parameter with no default is left open by a bound that writes nothing there:
 `T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
+So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
-A bound that writes an argument asks for that argument. `T: Eq<String>` reaches
-`impl Eq<String> for StrSlice`. On a `String` receiver it reaches
-`impl Eq for String`, whose `Rhs` is the restated `Self`.
+A bound that writes an argument asks for that argument. `T: Add<Inch>` reaches
+`impl Add<Inch> for Cm`. On an `Inch` receiver it reaches `impl Add for Inch`,
+whose `Rhs` is the restated `Self`.
 
 Two bounds on one trait are two obligations, each asking for what it writes.
 Under `trait Pick<K = i32>`, `T: Pick + Pick<String>` asks for `impl Pick<i32>`
@@ -934,15 +950,15 @@ only in a function type's row leaves it ambiguous.
 
 An impl and a bound already in scope read a written argument differently.
 
-An impl answers a bound only where every position agrees, each side counting the
-trait's declared default where it wrote nothing. `impl Conv<i32> for Holder` does
-not answer `U: Conv` when `Conv` declares `X = String`.
+An impl answers a bound only where every position agrees, each side counting
+the trait's declared default where it wrote nothing. `impl Conv<i32> for Holder`
+does not answer `U: Conv` when `Conv` declares `X = String`.
 
 A bound already in scope supplies a bare request whatever it writes, and a
 supertrait does the same. `T: Conv<i32>` supplies `Conv`, and
-`AsStrSlice: Eq<String>` supplies `Eq`. Nothing is chosen at such a request. The
-bound is already fixed, and the question is only whether the trait is among what
-the parameter carries.
+`trait Gauge: Measure<i32>` supplies `Measure`. Nothing is chosen at such a
+request. The bound is already fixed, and the question is only whether the trait
+is among what the parameter carries.
 
 An impl writing `Self` as a trait argument says its own target, so
 `impl Add<Self> for Feet` and `impl Add<Feet> for Feet` are one impl.
@@ -958,8 +974,8 @@ associated-type constraint nested under one
 spelling.
 
 These rules hold wherever a bound is written: on a type parameter, on a
-supertrait (`trait AsStrSlice: Eq<String>`), or on an associated type
-(`type Item: Eq<String>`). A bound's arguments are spelled where it is written.
+supertrait (`trait Gauge: Measure<i32>`), or on an associated type
+(`type Item: Measure<i32>`). A bound's arguments are spelled where it is written.
 So the supertrait clause of `trait Gauge<X>: Measure<X>` names the trait's own
 parameter, and supplies `Measure<i32>` under `T: Gauge<i32>`. A position the
 clause leaves out takes the declared default there too, so `trait A<T>: B<T>`
@@ -1002,7 +1018,12 @@ test {
 ```
 
 A bound may pin an associated type (`T: Mul<Output = T>`). The impl that answers
-it must bind that type as the pin says.
+it must bind that type as the pin says, wherever the bound is written: a
+supertrait clause's pin is owed by every impl of the subtrait, and an associated
+type's declared bound by every impl's binding of it. Each impl reads `Self` in
+the clause as itself: its target as written, `&A` on `impl … for &A`, and
+`Self::X` as its own binding, whatever other arguments the target implements the
+trait at.
 
 ### Naming an Associated Type Under Several Bounds
 
@@ -1096,9 +1117,8 @@ The sequence rule, in the style of RFC 2451, allows `impl From<LocalError> for S
 
 ### Inherent Impls
 
-An inherent impl (`impl Type { … }`, with no trait) is subject to a simpler
-coherence rule: it may only be written in the package that owns the type.
-The self type's head constructor must be local.
+An inherent impl (`impl Type { … }`, with no trait) may only be written in the
+package that owns the type: the self type's head constructor must be local.
 
 | Implementation           | Verdict   | Reason                                             |
 | ------------------------ | --------- | -------------------------------------------------- |
@@ -1148,19 +1168,19 @@ the trait through an operator, a method or a bound:
 <!-- {"fixture":"impl_trait_arg_specific_wins.wado"} -->
 
 ```wado
-impl Eq<String> for Tag { fn eq(&self, other: &String) -> bool { return self.name == *other; } }      // specific — wins for String
-impl<R: Text> Eq<R> for Tag { fn eq(&self, other: &R) -> bool { return self.name == other.text(); } } // general
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
-fn same<A: Eq<U>, U>(a: A, u: U) -> bool {
-    return a == u;
+fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
+    return a + u;
 }
 
 test {
     let t = Tag { name: "x" };
-    let s: String = "x";
-    assert t == "x" && t == Name { s: "x" } && t != Name { s: "y" };
-    assert t.eq(&s) && !t.eq(&Name { s: "y" });
-    assert same(t, "x") && same(t, Name { s: "x" });
+    let s: String = "y";
+    assert t + "y" == "x:y" && t + Name { s: "y" } == "x~y";
+    assert t.add(&s) == "x:y" && t.add(&Name { s: "y" }) == "x~y";
+    assert joined(t, "y") == "x:y" && joined(t, Name { s: "y" }) == "x~y";
 }
 ```
 
@@ -1259,10 +1279,10 @@ performs. A function admits every parameter it could be passed to, so a
 closure admits only function types, and a row admits every row that holds it.
 The candidates taking every function argument's row exactly win, where there
 are any, and among those the ones taking every type exactly, `fn` over
-`fn mut`. Each tier judges all the arguments together, so two candidates
-exact at different arguments are ambiguous. A call whose
-candidates differ only in the rows a closure argument could meet is selected
-once the closure's body is walked.
+`fn mut`. Each tier judges all the arguments together, so two candidates exact
+at different arguments are ambiguous. A call whose candidates differ only in
+the rows a closure argument could meet is selected once the closure's body is
+walked.
 
 <!-- {"fixture":"trait_overload_selects_by_function_effects.wado"} -->
 
@@ -1274,6 +1294,10 @@ export fn run() with Stdout {
     assert s.take(|| {}) == 1;
     assert s.take(|| { println("closure"); }) == 2;
     assert through_bound(&s) == 12;
+    // A subscript's element as the receiver waits for the closure too.
+    let xs: List<S> = [S {}];
+    assert xs[0].take(|| {}) == 1;
+    assert xs[0].take(|| { println("element"); }) == 2;
     // The candidates agree on the parameter types, which type `x`.
     assert s.apply(|x| x + 1) == 2;
     assert s.apply(|x| { println("printed"); return x; }) == 20;
@@ -1338,12 +1362,14 @@ adding an `impl Take<i32>` silently retarget every existing call that meant
 `Take<i64>`. The error names each argument that came up empty and why, so it
 says whether an annotation would fix the call.
 
-An impl that leaves a trait argument to the call (`impl<T: Show> Take<T> for bool`) joins the set too. It names the list the argument's type fixes, so an
-`i64` argument reaches `Take<i64>` through it and through `impl Take<i64> for bool` alike. An argument whose type the call does not pin fixes no list, and the
-impl names every list the argument could take: a bare literal reaches several
-through it, and stays ambiguous beside the written impl as it does beside
-another width. An operator's right operand and a subscript's key select as an
-argument does.
+An impl that leaves a trait argument to the call
+(`impl<T: Show> Take<T> for bool`) joins the set too. It names the list the
+argument's type fixes, so an `i64` argument reaches `Take<i64>` through it and
+through `impl Take<i64> for bool` alike. An argument whose type the call does
+not pin fixes no list, and the impl names every list the argument could take: a
+bare literal reaches several through it, and stays ambiguous beside the written
+impl as it does beside another width. An operator's right operand and a
+subscript's key select as an argument does.
 
 Survivors naming one trait instantiation are ranked as any candidates are, which
 is where [Specific Impls Win](#specific-impls-win) applies. Survivors naming
@@ -1452,8 +1478,8 @@ Rationale: [WEP: Overload Resolution](./wep-2026-07-31-overload-resolution.md).
 
 ## Trait Derivation
 
-The compiler writes some trait impls itself. This section says which, and when.
-[Serialization](./spec-serialization.md) covers what the derived `Serialize` and
+The compiler writes some trait impls itself, each where its trait's policy
+below says. [Serialization](./spec-serialization.md) covers what the derived `Serialize` and
 `Deserialize` impls write.
 
 ### Derivation Policy
@@ -1476,11 +1502,8 @@ and no written `Eq` gets its `Eq` from `cmp`, not from its members:
 `a == b` is `a.cmp(&b) == Ordering::Equal`. A type with a written `Eq` derives
 no `Ord`, so a use that needs one is a compile error until `cmp` is written
 too. A newtype writing `eq` alone inherits no `Ord` from its base either, and a
-newtype over it none from it. Only an impl naming `Eq<Self>` counts here, and
-one leaving the argument open (`impl<R: Show> Eq<R> for Tag`) names it, as
-[One Trait at Two Argument Lists](#one-trait-at-two-argument-lists) says. An
-`Eq<Rhs>` for another type has no `Ord` to agree with, and leaves `Eq<Self>` to
-derive as if it were not written.
+newtype over it none from it.
+
 [Ord - Ordering](./spec-standard-traits.md#ord---ordering) says what holds when
 both are written.
 
@@ -1496,8 +1519,8 @@ it. An `Eq` taken from `cmp` holds wherever the written `Ord` does, so
 `impl Ord for Ranked<i32>` takes `Eq` from `cmp` at `Ranked<i32>` alone, leaving
 every other `Ranked` to derive both from its members. Likewise
 `impl Eq for Named<i32>` withholds `Ord` from `Named<i32>` only. A reference
-reads no row: `==` on one compares what it points to, so `impl Ord for &Item`
-gives `&Item` no `Eq` of its own.
+reads no row: its `Eq` and `Ord` are the prelude's, which compare what it
+points to.
 
 A [marker](#compiler-synthesized-impl) asks for the impl this rule gives. So
 `impl Eq for T;` beside a written `cmp` takes `Eq` from `cmp`, and
@@ -1511,8 +1534,8 @@ and serde, a bound. A [marker](#compiler-synthesized-impl) needs one too.
 
 A `fn`-typed member blocks `Eq`, `Ord`, `Hash`, and serde. A plain `enum` and a
 `flags` type have no members, so they satisfy `Eq`, `Ord`, `Hash`, and serde
-outright. [Auto-derived Traits](./spec-types.md#auto-derived-traits) says what each
-derived `Eq` and `Ord` compares.
+outright. [Auto-derived Traits](./spec-types.md#auto-derived-traits) says what
+each derived `Eq` and `Ord` compares.
 
 A generic declaration derives once, for every instantiation whose type
 arguments satisfy the trait: `Pair<T>` is `Eq` where `T: Eq`.

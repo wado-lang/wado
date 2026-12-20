@@ -35,8 +35,8 @@ test "workload" {
         ["SQLite.g4", #include_str("../../package-gale/tests/grammars/SQLite.g4")],
     ]) > 0;
     assert gen(&[
-        ["TypeScriptLexer.g4", #include_str("../../package-gale/tests/grammars/TypeScriptLexer.g4")],
-        ["TypeScriptParser.g4", #include_str("../../package-gale/tests/grammars/TypeScriptParser.g4")],
+        ["TypeScriptLexer.g4", #include_str("../../package-gale-typescript/assets/grammar/TypeScriptLexer.g4")],
+        ["TypeScriptParser.g4", #include_str("../../package-gale-typescript/assets/grammar/TypeScriptParser.g4")],
     ]) > 0;
     assert gen(&[
         ["css3Lexer.g4", #include_str("../../package-gale/tests/grammars/css3Lexer.g4")],
@@ -50,7 +50,7 @@ test "fuel" {
 
 export fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark {
-        name: "gale-gen (Rust)",
+        name: "gale-gen",
         input_size: Option::Some(RUST_LEXER.len() + RUST_PARSER.len()),
     };
 

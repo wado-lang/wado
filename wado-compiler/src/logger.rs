@@ -60,14 +60,21 @@ pub struct Logger<'a, H: CompilerHost> {
     /// its bindings is reported. The bindings are synthesized, so a location in
     /// them indexes no text.
     asset_origins: std::cell::RefCell<hashmap::IndexMap<String, PathSite>>,
+    /// The files another compile of the same run reports on. See
+    /// [`Logger::defer_to_other_compiles`].
+    judged_elsewhere: std::cell::RefCell<hashmap::IndexSet<String>>,
+    /// Nesting depth of [`Logger::judged_here`] scopes. While non-zero, no
+    /// diagnostic is left to another compile.
+    judged_here_depth: Cell<usize>,
 }
 
-/// Drops error diagnostics for as long as it lives. See [`Logger::quiet`].
-pub struct QuietScope<'l> {
+/// Holds a [`Logger::quiet`] or [`Logger::judged_here`] open for as long as it
+/// lives.
+pub struct DepthScope<'l> {
     depth: &'l Cell<usize>,
 }
 
-impl Drop for QuietScope<'_> {
+impl Drop for DepthScope<'_> {
     fn drop(&mut self) {
         self.depth.set(self.depth.get() - 1);
     }
@@ -85,7 +92,26 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
             reported: std::cell::RefCell::default(),
             parses: std::cell::RefCell::default(),
             asset_origins: std::cell::RefCell::default(),
+            judged_elsewhere: std::cell::RefCell::default(),
+            judged_here_depth: Cell::new(0),
         }
+    }
+
+    /// Report every diagnostic until the returned scope is dropped, wherever it
+    /// lies: what is judged inside it, no other compile judges.
+    pub fn judged_here(&self) -> DepthScope<'_> {
+        self.judged_here_depth.set(self.judged_here_depth.get() + 1);
+        DepthScope {
+            depth: &self.judged_here_depth,
+        }
+    }
+
+    /// Leave the diagnostics located in `files` to the compiles that judge
+    /// them, all but what only this compile decides
+    /// ([`Code::is_package_judgement`]). A diagnostic judges the source as written, so the other
+    /// compile reports the same one. An error still counts here.
+    pub fn defer_to_other_compiles(&self, files: impl IntoIterator<Item = String>) {
+        self.judged_elsewhere.borrow_mut().extend(files);
     }
 
     /// Record where each asset's bindings report ([`crate::loader::LoadResult::asset_origins`]).
@@ -126,9 +152,9 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     /// afterwards and reports there, so emitting from the query would duplicate
     /// the diagnostic. Never use it to silence a decision the compiler commits
     /// to.
-    pub fn quiet(&self) -> QuietScope<'_> {
+    pub fn quiet(&self) -> DepthScope<'_> {
         self.quiet_depth.set(self.quiet_depth.get() + 1);
-        QuietScope {
+        DepthScope {
             depth: &self.quiet_depth,
         }
     }
@@ -143,7 +169,14 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
     /// file its span indexes. Severity decides nothing here: a warning from a
     /// foreign body is as misfiled as an error would be.
     fn emit(&self, diag: Diagnostic) {
-        self.host.emit_diagnostic(self.attributed(diag));
+        let diag = self.attributed(diag);
+        let judged_elsewhere = self.judged_here_depth.get() == 0
+            && (diag.span.as_ref())
+                .is_some_and(|span| self.judged_elsewhere.borrow().contains(&span.file));
+        if judged_elsewhere && !diag.code.is_package_judgement() {
+            return;
+        }
+        self.host.emit_diagnostic(diag);
     }
 
     /// Count the diagnostic, emit it, and signal `Bail` at `MAX_ERRORS`.

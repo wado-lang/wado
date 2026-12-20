@@ -60,7 +60,7 @@ gated_passes! {
     LetBlockFlatten,
     /// Whole-program only: the column says whether any function changed since
     /// the pass last ran, never which ones to skip.
-    ParamSpec,
+    ParamSpecialize,
     /// The post-loop cleanup fixpoints ([`super::run_bounded_fixpoint`]). Each
     /// owns a fresh gate, so `BranchPrune` serves both of its passes.
     StoreLoadForward,
@@ -356,11 +356,11 @@ mod tests {
     #[test]
     fn catch_up_drains_the_column_until_a_change() {
         let mut gate = gate(2);
-        gate.catch_up(GatedPass::ParamSpec, 2);
-        assert!(!gate.any_pending(GatedPass::ParamSpec, 2));
+        gate.catch_up(GatedPass::ParamSpecialize, 2);
+        assert!(!gate.any_pending(GatedPass::ParamSpecialize, 2));
         assert!(gate.any_pending(GatedPass::CopyProp, 2));
         gate.mark_changed(FuncId::new(1));
-        assert!(gate.any_pending(GatedPass::ParamSpec, 2));
+        assert!(gate.any_pending(GatedPass::ParamSpecialize, 2));
     }
 
     #[test]

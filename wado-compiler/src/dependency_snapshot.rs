@@ -279,6 +279,10 @@ impl CompilerHost for BuildHost<'_> {
         self.host.package_index(root)
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        self.host.unpackaged_index()
+    }
+
     fn env_var(&self, name: &str) -> Option<String> {
         self.host.env_var(name)
     }

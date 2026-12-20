@@ -1,6 +1,6 @@
 //! A `pub` struct does not lift its members' visibility: a file-private
 //! method stays out of reach from another package.
-use { make_gadget } from "xpkg";
+use { make_gadget } from "lib:xpkg";
 
 export fn run() {
     assert make_gadget().file_private() == 12;
@@ -8,6 +8,6 @@ export fn run() {
 
 __DATA__
 {
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" },
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" },
   "compile_error": "is private to"
 }

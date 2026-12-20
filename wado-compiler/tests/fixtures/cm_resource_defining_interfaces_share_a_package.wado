@@ -1,0 +1,59 @@
+// Two interfaces of one package each define a resource and return one as an
+// option, so each is imported as an instance of its own, and neither may stand
+// in for the other.
+
+#[cm("wasi:demo/gfx@0.1.0#adapter")]
+resource Adapter {
+    #[cm("wasi:demo/gfx@0.1.0#[method]adapter.id")]
+    #[cm_params("self")]
+    fn id(&self) -> u32;
+}
+
+#[cm("wasi:demo/gfx@0.1.0#device")]
+resource Device {
+    #[cm("wasi:demo/gfx@0.1.0#[method]device.adapter")]
+    #[cm_params("self")]
+    fn adapter(&self) -> Option<Adapter>;
+}
+
+interface Gfx {
+    #[cm("wasi:demo/gfx@0.1.0#get-device")]
+    fn get_device() -> Device;
+}
+
+#[cm("wasi:demo/net@0.1.0#socket")]
+resource Socket {
+    #[cm("wasi:demo/net@0.1.0#[method]socket.peer")]
+    #[cm_params("self")]
+    fn peer(&self) -> Option<Peer>;
+}
+
+#[cm("wasi:demo/net@0.1.0#peer")]
+resource Peer {
+    #[cm("wasi:demo/net@0.1.0#[method]peer.port")]
+    #[cm_params("self")]
+    fn port(&self) -> u32;
+}
+
+interface Net {
+    #[cm("wasi:demo/net@0.1.0#get-socket")]
+    fn get_socket() -> Socket;
+}
+
+export fn run() with (Gfx, Device, Adapter, Net, Socket, Peer) {
+    if let Some(adapter) = Gfx::get_device().adapter() {
+        let _ = adapter.id();
+    }
+    if let Some(peer) = Net::get_socket().peer() {
+        let _ = peer.port();
+    }
+}
+
+__DATA__
+{
+  "compile_only": true,
+  "wat_lines": [
+    { "contains": ["(import \"wasi:demo/gfx@0.1.0\""], "count": 1 },
+    { "contains": ["(import \"wasi:demo/net@0.1.0\""], "count": 1 }
+  ]
+}

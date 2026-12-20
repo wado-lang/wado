@@ -11,40 +11,7 @@
 // Or manually:
 //   node benchmark/mandelbrot/mandelbrot.js
 
-const TARGET_NS = 1_000_000_000; // ~1s budget
-
-function nowNs() {
-  return Math.round(performance.now() * 1e6);
-}
-
-function nextIters(n, elapsed, target) {
-  const e = elapsed > 0 ? elapsed : 1;
-  let est = Math.floor((n * target) / e);
-  const hi = n * 100;
-  if (est > hi) est = hi;
-  if (est > 1_000_000_000) est = 1_000_000_000;
-  if (est < 1) est = 1;
-  return est;
-}
-
-function printThroughput(workPerIter, n, elapsedNs, unit) {
-  const secs = elapsedNs / 1e9;
-  const rate = secs > 0 ? (workPerIter * n) / secs : 0;
-  const perMs = elapsedNs / n / 1e6;
-  let rbuf;
-  if (unit === "B") {
-    if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} GB/s`;
-    else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} MB/s`;
-    else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} KB/s`;
-    else rbuf = `${rate.toFixed(2)} B/s`;
-  } else {
-    if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} G ${unit}/s`;
-    else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} M ${unit}/s`;
-    else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} k ${unit}/s`;
-    else rbuf = `${rate.toFixed(2)} ${unit}/s`;
-  }
-  console.log(`Throughput: ${rbuf}   (${perMs.toFixed(3)} ms/iter, ${n} iter)`);
-}
+const { bench } = require("../harness.cjs");
 
 function mandelbrotIterations(cx, cy, maxIter) {
   let x = 0.0;
@@ -97,26 +64,11 @@ function main() {
   const height = 768;
   const maxIter = 256;
 
-  // Warmup.
-  let total = mandelbrotTotal(width, height, maxIter);
-
-  let n = 1;
-  let elapsed = 0;
-  for (;;) {
-    const start = nowNs();
-    for (let i = 0; i < n; i++) {
-      total = mandelbrotTotal(width, height, maxIter);
-    }
-    elapsed = nowNs() - start;
-    if (elapsed >= TARGET_NS) break;
-    const nx = nextIters(n, elapsed, TARGET_NS);
-    if (nx <= n) break;
-    n = nx;
-  }
-
   console.log(`Mandelbrot ${width}x${height}, max_iter=${maxIter}`);
+  const total = bench("mandelbrot", "", width * height, "px", () =>
+    mandelbrotTotal(width, height, maxIter),
+  );
   console.log(`Total iterations: ${total}`);
-  printThroughput(width * height, n, elapsed, "px");
 }
 
 main();

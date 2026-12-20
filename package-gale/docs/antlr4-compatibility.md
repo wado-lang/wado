@@ -147,6 +147,25 @@ Four more are decided as the text is read, so each carries a span:
   reads it. Pinned by "a prequel reading a label of labelled alternatives is
   rejected" in `tests/g4/parser_test.wado`.
 
+One more is decided over the whole grammar, in `check_references`:
+
+- **A parser literal that two lexer rules spell** — ANTLR4 error 126. A
+  literal names the token of the one lexer rule whose whole body is that
+  literal. Where two rules are, in any modes and even when one `type()`s to the
+  other, the literal names no token. A rule that opens with a predicate or an
+  action is not such a rule. Pinned by the `check_references` tests in
+  `tests/ir_test.wado`.
+
+### Lexer commands run in the order written
+
+ANTLR4 runs a rule's commands left to right. `popMode, pushMode(X)` replaces
+the mode on top of the stack, `pushMode(X), popMode` changes nothing, and
+`mode(Y), pushMode(X)` saves `Y`. A rule's action runs before the commands
+written after it, so a `popMode()` in the action comes before the rule's
+`-> pushMode(X)`. Gale runs them in the same order. Pinned by "lexer mode
+commands run in the order the rule writes them" and "a lexer action's mode
+command runs before the rule's commands" in `tests/codegen_test.wado`.
+
 ### ICU is the source of truth for `\p{...}`
 
 `\p{...}` resolves through [`core:icu`](../../docs/stdlib-core-icu.md), so its
@@ -212,6 +231,35 @@ written, so the other case of the letters it spans does not match. Gale warns
 on every such range the grammar writes out (`case-mixed-range`), though not on
 the runs a `\p{…}` expands to. The jar's warning 185 covers only
 ranges reaching across the ASCII gap between `Z` and `a`.
+
+### Token kinds are the jar's token types
+
+A `TokenKind` holds the number the jar writes for the same token in its
+`.tokens` file, so `-> type(N)`, a `$type` an action reads and a kind a caller
+stores mean one token in both. The jar numbers from 1:
+
+| Grammar  | Order                                                                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| combined | the parser's literals no lexer rule spells, by first use; the lexer rules in declaration order, every mode included; the rules that end in `more` or `type(...)`; the `tokens {}` entries; the tokens a parser rule names undeclared |
+| lexer    | the `tokens {}` entries, a rule's name among them; the lexer rules; the rules that end in `more` or `type(...)`                                                                                                                      |
+| parser   | the `tokenVocab` grammar's numbering; the parser's own `tokens {}` entries; the tokens it names undeclared                                                                                                                           |
+
+A grammar that imports another numbers the composite's rules, then the
+delegate's rules it does not override. Kind 0 is a kind too, which
+`-> type(0)` gives. `EOF` and `ERROR` take the lowest numbers after the
+grammar's that no `-> type(N)` takes, and a larger `N` is a kind past the
+table, which `.` matches. The jar's `EOF` is −1, which `to_lexer_string`
+prints. Pinned by the "numbers" tests in
+`tests/codegen_test.wado`.
+
+### Rule names are kept as written
+
+The jar keeps a rule's name as written in what it generates: `RULE_valueInfo`
+and the method `valueInfo()`, and `Value_infoContext` for a rule `value_info`,
+with only the first letter of a type name upper-cased. Gale names its kind
+constant, its `parse_` and `scan_` functions, and its `<Rule>Alt` and
+`<Rule>Vals` types the same way, so any two rules the jar tells apart stay apart.
+A rule named after a Wado keyword is no exception: `NodeKind::match`.
 
 ### EOF in parse trees
 
@@ -308,13 +356,13 @@ that should be fixed before Stage C lands.
 >   `[input]` triggers an error, Gale's generated parser/lexer also
 >   detects it: `g::parse(&input)` returns `Err` for Parser-type
 >   grammars, or `g::tokenize(&input)` produces at least one
->   `TK_ERROR` token for Lexer-type grammars. Gale's recovery follows
+>   `TokenKind::ERROR` token for Lexer-type grammars. Gale's recovery follows
 >   ANTLR4's decision sync and rule resync but not yet all of its edits
 >   (`TODO.md`), so this claim is the well-defined "Gale noticed the
 >   error" check against the descriptor's canonical bad input.
 > - **(d)** For every Lexer-type descriptor whose `[output]` is a
 >   clean `Token.toString()` dump, `g::tokenize(&input)` rendered
->   through `to_lexer_string(&tokens, &input, TK_EOF)` equals the
+>   through `to_lexer_string(&tokens, &input, TokenKind::EOF)` equals the
 >   descriptor's `[output]` verbatim.
 
 Stage A is the hard contract. Any breakage here is a Gale bug, not a
@@ -341,7 +389,7 @@ Test sources covering Stage A:
      `Ok`. Eligibility: `[type]` is `Parser`, non-empty `[input]`,
      empty `[errors]`.
    - claim (c): assert `t_<N>::parse(&input)` returns
-     `Err` (or `t_<N>::tokenize(&input)` produces a `TK_ERROR`).
+     `Err` (or `t_<N>::tokenize(&input)` produces a `TokenKind::ERROR`).
      Eligibility: category is `ParserErrors` or `LexerErrors`,
      non-empty `[input]` and `[errors]`.
    - claim (d): assert `t_<N>::to_lexer_string(...)`
@@ -541,8 +589,9 @@ observable answer and the oracle refuses to guess one.
 
 `--super <Base.java>` compiles a base class alongside the generated
 recognizer, and is the only way to oracle such a grammar.
-`tests/grammars/java/` holds bases written as the Java twin of a Wado
-`impl` in the matching driver test, so ANTLR4 and Gale run one
+A grammar package's `tools/java/` (`package-gale-rust`,
+`package-gale-typescript`) holds bases written as the Java twin of the Wado
+`impl` its library installs, so ANTLR4 and Gale run one
 specification and a divergence is a Gale bug rather than two different
 grammars disagreeing. Keep each pair in sync.
 
@@ -565,9 +614,9 @@ pins both paths.
 
 #### Comparing a whole TypeScript file
 
-TypeScript has both twins in `tests/grammars/java/`, so the jar parses a
-whole file under the specification Gale runs. `tools/typescript_tree.wado`
-prints Gale's tree for the same file, and `tools/tree_diff.wado` lists where
+`package-gale-typescript` has both twins, so the jar parses a whole file
+under the specification Gale runs. That package's `tools/tree.wado` prints
+Gale's tree for the same file, and `tools/tree_diff.wado` lists where
 the two disagree. A line diff of the printed trees counts one misplaced
 subtree as many hunks, so the tool compares rule spans over the tokens and
 reports each divergence once, with the outermost rule each side built there.
@@ -919,6 +968,14 @@ is always the lower alternative (a non-greedy loop orders its exit edge first, s
 the same rule makes it prefer exiting). So a greedy decision yields to the
 continuation, and a non-greedy one takes another iteration, only when the
 preferred reading could not have survived.
+
+A left-recursive rule's loop numbers its alternatives in its own way. Every
+binary alternative (`e op e`) comes before every suffix alternative (`e ...`,
+ending in something other than `e`), whatever their written order, and each
+kind keeps its written order. The jar reads `a < b > (c)` as `(a < b) > (c)` under
+`e : e targs? args | e '<' e | e '>' e | …`, and reads `f < a > ()` as a call
+only because no binary reading survives `()`. Precedence still follows the
+written order.
 
 A static approximation that yields whenever the sets overlap therefore gets the
 tree wrong in exactly the cases where entering was viable, and one that always
@@ -1390,18 +1447,17 @@ the vendor extract.
 All compat-related artefacts (extracted grammars, generated tests,
 triage state) live under `package-gale/tests/antlr4-compat/`:
 
-| Path                                       | Role                                                                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/extract_antlr4_descriptors.wado`    | Extractor (single-file Wado script)                                                                                                           |
-| `tests/antlr4-compat/grammars/`            | Generated `.g4` files (committed)                                                                                                             |
-| `tests/antlr4-compat/<category>_test.wado` | Stage A claim-(a) per-category tests (committed; `#![generated(by=…)]`)                                                                       |
-| `tests/antlr4-compat/drivers/`             | Every stage's drivers (committed), in the [driver files](#driver-files)                                                                       |
-| `tests/generated/antlr4_compat/`           | Kiln-generated parsers/lexers, one per distinct grammar (committed)                                                                           |
-| `tests/antlr4-compat/status.toml`          | Manually maintained triage state                                                                                                              |
-| `tools/antlr4_oracle.wado`                 | Black-box wrapper around the published ANTLR4 jar. Caches the jar under `build/antlr4/`. Run at extract time only — CI does not need it.      |
-| `tools/antlr4_oracle_selftest.wado`        | Behaviour checks for that wrapper: the `--super` and `--lexer` answers, and that `--probe-super` never yields pinnable output. Needs java.    |
-| `tools/tree_diff.wado`                     | Lists where the jar's parse tree and Gale's disagree, once per divergence rather than per line.                                               |
-| `tests/grammars/java/`                     | Base classes for `superClass` grammars, each the Java twin of a Wado `impl` in the matching driver test. Fed to `antlr4_oracle.wado --super`. |
+| Path                                       | Role                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tools/extract_antlr4_descriptors.wado`    | Extractor (single-file Wado script)                                                                                                        |
+| `tests/antlr4-compat/grammars/`            | Generated `.g4` files (committed)                                                                                                          |
+| `tests/antlr4-compat/<category>_test.wado` | Stage A claim-(a) per-category tests (committed; `#![generated(by=…)]`)                                                                    |
+| `tests/antlr4-compat/drivers/`             | Every stage's drivers (committed), in the [driver files](#driver-files)                                                                    |
+| `tests/generated/antlr4_compat/`           | Kiln-generated parsers/lexers, one per distinct grammar (committed)                                                                        |
+| `tests/antlr4-compat/status.toml`          | Manually maintained triage state                                                                                                           |
+| `tools/antlr4_oracle.wado`                 | Black-box wrapper around the published ANTLR4 jar. Caches the jar under `build/antlr4/`. Run at extract time only — CI does not need it.   |
+| `tools/antlr4_oracle_selftest.wado`        | Behaviour checks for that wrapper: the `--super` and `--lexer` answers, and that `--probe-super` never yields pinnable output. Needs java. |
+| `tools/tree_diff.wado`                     | Lists where the jar's parse tree and Gale's disagree, once per divergence rather than per line.                                            |
 
 ### Triage states (`status.toml`)
 

@@ -12,9 +12,7 @@ use crate::wir::{WirInstr, WirPackage};
 
 pub fn infer_branch_hints(module: &mut WirPackage) {
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            infer_in_body(body);
-        }
+        infer_in_body(&mut func.body);
     }
 }
 
@@ -166,12 +164,8 @@ fn hint_brif_trap_tail(instrs: &mut [WirInstr], flows: &[Flow], mut reaches_trap
 }
 
 pub fn select_br_ifs(module: &mut WirPackage) {
-    for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            for instr in body.iter_mut() {
-                select_in_instr(instr);
-            }
-        }
+    for instr in module.functions.iter_mut().flat_map(|func| &mut func.body) {
+        select_in_instr(instr);
     }
 }
 
@@ -250,12 +244,16 @@ fn else_is_empty(else_body: &Option<Vec<WirInstr>>) -> bool {
 mod tests {
     use super::*;
     use crate::rarity::Mark;
-    use crate::wir::WirType;
+    use crate::wir::{WirLocalId, WirType};
     use std::assert_matches;
 
+    /// The locals the tests read, by their index.
+    const NAMES: &[&str] = &["a", "b", "c", "d"];
+
     fn local_get(name: &str) -> WirInstr {
+        let index = NAMES.iter().position(|n| *n == name).unwrap();
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: WirLocalId::for_test(index),
             result_ty: WirType::I32,
         }
     }

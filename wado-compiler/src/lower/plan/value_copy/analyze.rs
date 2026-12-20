@@ -11,9 +11,11 @@ use crate::lower::plan::value_copy::last_use::RefTargets;
 use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
 use crate::optimize::pass_dump;
 use crate::tir::{
-    BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirMatchArm,
-    TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    BuiltinDeclarations, FunctionRef, LetStorage, PatternPart, TirBlock, TirExpr, TirExprKind,
+    TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
+    for_each_binding_in,
 };
+use crate::tir_place::past_deref;
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -258,7 +260,8 @@ pub(crate) fn is_owned_value(
         | TirExprKind::VariantPayload { expr: inner, .. }
         // A cast reinterprets a value without creating an alias, so it is owned
         // exactly when its operand is (`[] as List<i32>`, a fresh literal cast).
-        | TirExprKind::Cast { expr: inner, .. } => {
+        | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner } => {
             is_owned_value(inner, fresh_locals, oracle, type_table)
         }
         _ => false,
@@ -299,19 +302,8 @@ fn match_result_is_fresh(
 /// Collect every local a pattern binds, so a fresh scrutinee's destructured
 /// parts can be treated as fresh in the arm body.
 pub(crate) fn collect_pattern_bindings(pattern: &TirPattern, out: &mut IndexSet<u32>) {
-    for_each_pattern_binding(pattern, &mut |local_index, _| {
+    for_each_binding(pattern, &mut |local_index, _| {
         out.insert(local_index);
-    });
-}
-
-/// Visit every local a pattern binds, with the type it is bound at.
-pub(crate) fn for_each_pattern_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
-    let scrutinee = Slot {
-        ty: None,
-        kind: PlaceKind::Storage,
-    };
-    for_each_pattern_binding_in(pattern, scrutinee, &UnknownSlots, &mut |local, ty, _| {
-        visit(local, ty);
     });
 }
 
@@ -331,20 +323,8 @@ pub(crate) trait SlotTypes {
     fn tuple_elements(&self, tuple: TypeId) -> Option<Vec<TypeId>>;
 }
 
-struct UnknownSlots;
-
-impl SlotTypes for UnknownSlots {
-    fn struct_fields(&self, _: TypeId) -> Option<Vec<TypeId>> {
-        None
-    }
-
-    fn tuple_elements(&self, _: TypeId) -> Option<Vec<TypeId>> {
-        None
-    }
-}
-
-/// [`for_each_pattern_binding`] over a pattern destructuring `slot`, visiting
-/// each binding with the slot it binds.
+/// [`for_each_binding`] over a pattern destructuring `slot`, visiting each
+/// binding with the slot it binds.
 pub(crate) fn for_each_pattern_binding_in(
     pattern: &TirPattern,
     slot: Slot,
@@ -355,60 +335,27 @@ pub(crate) fn for_each_pattern_binding_in(
         ty,
         kind: PlaceKind::Field,
     };
-    match pattern {
-        TirPattern::Binding {
-            local_index,
-            type_id,
-            ..
-        }
-        | TirPattern::Narrow {
-            local_index,
-            type_id,
-            ..
-        } => visit(*local_index, *type_id, slot),
-        TirPattern::Tuple(elements, _) => {
-            let element_types = slot.ty.and_then(|ty| types.tuple_elements(ty));
-            for (index, element) in elements.iter().enumerate() {
-                let ty = element_types.as_ref().map(|t| t[index]);
-                for_each_pattern_binding_in(element, field(ty), types, visit);
-            }
-        }
-        TirPattern::Variant {
-            bindings,
-            payload_type,
-            ..
-        } => {
-            let payload = Slot {
-                ty: Some(*payload_type),
-                kind: PlaceKind::Value,
-            };
-            for binding in bindings {
-                for_each_pattern_binding_in(binding, payload, types, visit);
-            }
-        }
-        TirPattern::Struct {
+    let part = |holder: Slot, part: PatternPart| match part {
+        PatternPart::Element(index) => field(
+            holder
+                .ty
+                .and_then(|ty| types.tuple_elements(ty))
+                .map(|elements| elements[index]),
+        ),
+        PatternPart::Payload(payload_type) => Slot {
+            ty: Some(payload_type),
+            kind: PlaceKind::Value,
+        },
+        PatternPart::Field {
             struct_type,
-            fields,
-            ..
-        } => {
-            let field_types = types.struct_fields(*struct_type);
-            for f in fields {
-                let ty = field_types.as_ref().map(|t| t[f.field_index as usize]);
-                for_each_pattern_binding_in(&f.pattern, field(ty), types, visit);
-            }
-        }
-        TirPattern::Or(alternatives) => {
-            for alternative in alternatives {
-                for_each_pattern_binding_in(alternative, slot, types, visit);
-            }
-        }
-        TirPattern::Wildcard
-        | TirPattern::Literal(_)
-        | TirPattern::Enum { .. }
-        | TirPattern::ConstantValue { .. }
-        | TirPattern::Range { .. }
-        | TirPattern::PerInstance { .. } => {}
-    }
+            field_index,
+        } => field(
+            types
+                .struct_fields(struct_type)
+                .map(|fields| fields[field_index as usize]),
+        ),
+    };
+    for_each_binding_in(pattern, slot, &part, visit);
 }
 
 /// Whether the value a block delivers by falling off its end is owned.
@@ -608,6 +555,7 @@ pub fn source_root(
         | TirExprKind::TypePackExpansion {
             call_expr: inner, ..
         } => {
+            let inner = past_deref(inner);
             if type_table.is_reference(inner.type_id) {
                 return ref_targets.referent_root(inner);
             }

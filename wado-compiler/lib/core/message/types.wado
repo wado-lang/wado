@@ -42,6 +42,11 @@ pub resource SharedBytes {
     #[cm("core:message/types@0.1.0#[method]shared-bytes.read")]
     #[cm_params("self", "offset", "len")]
     fn read(&self, offset: u64, len: u64) -> ByteList;
+    /// The `len` bytes from `offset`, written to a stream, so a reader
+    /// places them where it reads them to. Traps where they pass the end.
+    #[cm("core:message/types@0.1.0#[method]shared-bytes.read-via-stream")]
+    #[cm_params("self", "offset", "len")]
+    fn read_via_stream(&self, offset: u64, len: u64) -> Stream<u8>;
     /// Drop the resource. Scope exit drops one that nothing moved.
     #[cm("resource-drop")]
     fn drop(self);
@@ -51,12 +56,15 @@ pub resource SharedBytes {
 /// them.
 #[cm("core:message/types@0.1.0#responder")]
 pub resource Responder {
-    /// Sends `message`, and answers what the receiver returns. The
-    /// receiver answers one request at a time, in the order they were
-    /// sent.
+    /// Sends `message`, and answers what the receiver returns. Requests
+    /// sent before an answer arrives may be answered in any order.
     #[cm("core:message/types@0.1.0#[method]responder.request")]
     #[cm_params("self", "message")]
     async fn request(&self, message: Message) -> AsyncCall<Result<Message, RequestError>>;
+    /// Drops `this`, and returns once what answers it has ended.
+    #[cm("core:message/types@0.1.0#[static]responder.close")]
+    #[cm_params("this")]
+    async fn close(this: Responder) -> AsyncCall<()>;
     /// Drop the resource. Scope exit drops one that nothing moved.
     #[cm("resource-drop")]
     fn drop(self);

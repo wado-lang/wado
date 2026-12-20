@@ -7,25 +7,24 @@ use sa from "./grammars/wado_lex_super_action.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/action_lex_super_action" },
     };
-use { SaBase, LexerView, Lexer } from "./grammars/wado_lex_super_action.g4";
 
 struct SaBaseImpl {
     on: bool,
     log: List<String>,
 }
 
-impl SaBase for SaBaseImpl {
-    fn mark(&mut self, view: LexerView, lx: &mut Lexer) {
+impl sa::SaBase for SaBaseImpl {
+    fn mark(&mut self, view: sa::LexerView, lx: &mut sa::Lexer) {
         self.log.push(`mark@${view.pos()}`);
         resume ();
     }
 
-    fn done(&mut self, view: LexerView, lx: &mut Lexer) {
+    fn done(&mut self, view: sa::LexerView, lx: &mut sa::Lexer) {
         self.log.push(`done@${view.pos()}:${view.text()}`);
         resume ();
     }
 
-    fn enabled(&self, view: LexerView) -> bool {
+    fn enabled(&self, view: sa::LexerView) -> bool {
         resume self.on;
     }
 }
@@ -36,7 +35,7 @@ fn joined(log: &List<String>) -> String {
 
 test "the winner's actions replay, the losing candidate's stay silent" {
     let mut base = SaBaseImpl { on: true, log: [] };
-    with SaBase => &mut base do {
+    with sa::SaBase => &mut base do {
         // AB + EOF.
         let toks = sa::tokenize("ab");
         assert toks.len() == 2;
@@ -50,7 +49,7 @@ test "the winner's actions replay, the losing candidate's stay silent" {
 
 test "the shorter rule's action runs when it is the winner" {
     let mut base = SaBaseImpl { on: true, log: [] };
-    with SaBase => &mut base do {
+    with sa::SaBase => &mut base do {
         // A + EOF.
         let toks = sa::tokenize("a");
         assert toks.len() == 2;
@@ -62,7 +61,7 @@ test "the shorter rule's action runs when it is the winner" {
 
 test "actions replay once per token, in match order" {
     let mut base = SaBaseImpl { on: true, log: [] };
-    with SaBase => &mut base do {
+    with sa::SaBase => &mut base do {
         // AB + A + EOF.
         let toks = sa::tokenize("ab a");
         assert toks.len() == 3;
@@ -72,13 +71,13 @@ test "actions replay once per token, in match order" {
 
 test "a predicate op shares the interface with the action ops" {
     let mut base = SaBaseImpl { on: true, log: [] };
-    with SaBase => &mut base do {
+    with sa::SaBase => &mut base do {
         let toks = sa::tokenize("xyz");
         let name = sa::token_kind_name(toks.kinds[0]);
         assert name == "KW";
     };
     let mut off = SaBaseImpl { on: false, log: [] };
-    with SaBase => &mut off do {
+    with sa::SaBase => &mut off do {
         let toks = sa::tokenize("xyz");
         let name = sa::token_kind_name(toks.kinds[0]);
         assert name == "ID";

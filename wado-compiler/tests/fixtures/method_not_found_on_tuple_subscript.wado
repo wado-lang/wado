@@ -1,0 +1,12 @@
+// A tuple's constant subscript reads its element as `.N` does, so a method the
+// element lacks is reported on the element's type.
+
+export fn run() {
+    let t = [1];
+    t[0].missing();
+}
+
+__DATA__
+{
+    "compile_error": ":6:5: analysis error: no method 'missing' found on type 'i32'"
+}

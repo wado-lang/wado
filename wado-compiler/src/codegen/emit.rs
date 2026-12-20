@@ -6,9 +6,9 @@
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::wir::{
-    WirAbstractHeapType, WirArrayType, WirExportDesc, WirFuncType, WirFunction, WirImportDesc,
-    WirInstr, WirMemoryRef, WirPackage, WirScalarKind, WirStructType, WirType, WirTypeDef,
-    WirTypeId, WirVariantType,
+    WirAbstractHeapType, WirArrayType, WirExportDesc, WirFieldIdx, WirFuncType, WirFunction,
+    WirImportDesc, WirInstr, WirLocalId, WirMemoryRef, WirPackage, WirScalarKind, WirStructType,
+    WirType, WirTypeDef, WirTypeId, WirVariantType,
 };
 
 use crate::codegen_flags::CodegenFlags;
@@ -30,6 +30,25 @@ fn packed_signedness(ty: &WirType) -> Option<bool> {
         WirType::I8 | WirType::I16 => Some(true),
         WirType::U8 | WirType::U16 | WirType::Bool => Some(false),
         _ => None,
+    }
+}
+
+/// The Wasm index of `local`, in a function whose locals are laid out.
+fn local_index(local: WirLocalId) -> u32 {
+    u32::try_from(local.index()).unwrap()
+}
+
+/// A GC type of the rec group. Wado emits no shared type and no descriptor.
+fn gc_subtype(is_final: bool, supertype_idxs: Vec<u32>, inner: CompositeInnerType) -> SubType {
+    SubType {
+        is_final,
+        supertype_idxs,
+        composite_type: CompositeType {
+            inner,
+            shared: false,
+            descriptor: None,
+            describes: None,
+        },
     }
 }
 
@@ -60,10 +79,6 @@ struct WirEmitter<'a> {
     /// For arrays: maps to the array type index.
     /// For funcs: maps to the func type index.
     type_index_map: IndexMap<u32, u32>,
-    /// Variant case type indices: `wir_type_idx` → vec of (`case_index`, `wasm_type_idx`).
-    variant_case_types: IndexMap<u32, Vec<(u32, u32)>>,
-    /// Struct field indices: `wir_type_idx` → map of `field_name` → `field_index`.
-    struct_field_map: IndexMap<u32, IndexMap<String, u32>>,
     /// Function index offset (import count).
     func_index_offset: u32,
     /// Map from `WirFuncId` index → Wasm function index.
@@ -72,14 +87,6 @@ struct WirEmitter<'a> {
     global_name_map: IndexMap<String, u32>,
     /// The function being emitted, so an ICE names where the bad node stands.
     current_function: String,
-    /// Local name map for current function.
-    current_locals: IndexMap<String, u32>,
-    /// Next local index for current function.
-    next_local: u32,
-    /// Wasm type section counter.
-    next_type_idx: u32,
-    /// Pre-assigned variant type info: `wir_type_idx` → (`base_wasm_idx`, vec of (`case_idx`, `wasm_idx`)).
-    variant_pre_assigned: IndexMap<u32, (u32, Vec<(u32, u32)>)>,
     /// Branch hints for the current function being emitted.
     current_branch_hints: Vec<(u32, bool)>,
     /// All collected branch hints: (`func_index`, vec of (`instr_offset`, likely)).
@@ -93,6 +100,15 @@ struct WirEmitter<'a> {
     memory64_index: Option<u32>,
 }
 
+/// The WIR types the type section lists, by index and in its order.
+#[derive(Default)]
+struct TypeOrder {
+    /// The one `rec` group's types, each variant before its case structs.
+    rec: Vec<u32>,
+    /// The func types after it.
+    standalone: Vec<u32>,
+}
+
 impl<'a> WirEmitter<'a> {
     fn new(wir: &'a WirPackage, strip_names: bool, codegen_flags: CodegenFlags) -> Self {
         let memory64_index = wir
@@ -104,16 +120,10 @@ impl<'a> WirEmitter<'a> {
             memory64_index,
             wir,
             type_index_map: IndexMap::default(),
-            variant_case_types: IndexMap::default(),
-            struct_field_map: IndexMap::default(),
             func_index_offset: 0,
             func_index_map: IndexMap::default(),
             global_name_map: IndexMap::default(),
             current_function: String::new(),
-            current_locals: IndexMap::default(),
-            next_local: 0,
-            next_type_idx: 0,
-            variant_pre_assigned: IndexMap::default(),
             current_branch_hints: Vec::new(),
             all_branch_hints: Vec::new(),
             strip_names,
@@ -219,23 +229,11 @@ impl<'a> WirEmitter<'a> {
     fn emit_type_section(&mut self) -> TypeSection {
         let mut types = TypeSection::new();
 
-        // Pre-assign Wasm type indices for ALL WIR types before emission.
-        // This ensures `resolve_type_index` returns correct indices even for
-        // forward references (e.g., array<Pair> referencing a Pair struct
-        // that hasn't been emitted yet).
-        // Func types referenced from struct fields must join the rec group.
-        // The assigning and emitting walks below must classify identically, so
-        // they share one set.
-        let gc_func_types = self.find_gc_referenced_func_types();
-        self.pre_assign_type_indices(&gc_func_types);
+        // Every index is assigned before any type is emitted, so a type may
+        // name one emitted after it (an array of a struct defined later).
+        let order = self.type_order();
+        self.pre_assign_type_indices(&order);
 
-        // Emit GC types (structs, arrays, variants) in a single `rec` group
-        // so that forward references between them are allowed by the Wasm GC type system.
-        // Function types are normally standalone (outside rec group) for component model
-        // compatibility — types in a rec group are not structurally equivalent to
-        // standalone types, which breaks import/export matching.
-        // Exception: func types referenced from struct fields (e.g., canonical closure
-        // func types) must be in the rec group to avoid forward reference errors.
         let mut gc_subtypes: Vec<SubType> = Vec::new();
         let extended: IndexSet<u32> = self
             .wir
@@ -249,12 +247,8 @@ impl<'a> WirEmitter<'a> {
             })
             .collect();
 
-        for (wir_idx, typedef) in self.wir.types.iter().enumerate() {
-            let wir_idx = u32::try_from(wir_idx).unwrap();
-            match typedef {
-                WirTypeDef::Struct(_) if self.wir.variant_case_info.contains_key(&wir_idx) => {
-                    // Variant case struct — emitted inline as part of its parent variant
-                }
+        for &wir_idx in &order.rec {
+            match &self.wir.types[wir_idx as usize] {
                 WirTypeDef::Struct(s) => {
                     self.build_struct_subtype(s, wir_idx, &extended, &mut gc_subtypes);
                 }
@@ -262,13 +256,14 @@ impl<'a> WirEmitter<'a> {
                     self.build_variant_subtypes(v, wir_idx, &mut gc_subtypes);
                 }
                 WirTypeDef::Array(a) => {
-                    self.build_array_subtype(a, wir_idx, &mut gc_subtypes);
+                    self.build_array_subtype(a, &mut gc_subtypes);
                 }
-                WirTypeDef::Func(f) if gc_func_types.contains(&wir_idx) => {
-                    // Func type referenced from a GC struct — include in rec group
-                    self.build_func_subtype(f, wir_idx, &mut gc_subtypes);
+                WirTypeDef::Func(f) => {
+                    self.build_func_subtype(f, &mut gc_subtypes);
                 }
-                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) | WirTypeDef::Func(_) => {}
+                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) => {
+                    unreachable!("an enum or flags type has no type section entry")
+                }
             }
         }
 
@@ -276,312 +271,204 @@ impl<'a> WirEmitter<'a> {
             types.ty().rec(gc_subtypes);
         }
 
-        // Emit function types standalone (outside rec group), excluding gc-referenced ones
-        for (wir_idx, typedef) in self.wir.types.iter().enumerate() {
-            let wir_idx = u32::try_from(wir_idx).unwrap();
-            if let WirTypeDef::Func(f) = typedef
-                && !gc_func_types.contains(&wir_idx)
-            {
-                self.emit_standalone_func_type(&mut types, f);
-            }
+        for &wir_idx in &order.standalone {
+            let f = self.wir.types[wir_idx as usize].expect_func();
+            self.emit_standalone_func_type(&mut types, f);
         }
 
         types
     }
 
-    /// Pre-assign Wasm type indices for all WIR types.
+    /// Where each WIR type goes in the type section, decided once for both the
+    /// walk that assigns indices and the one that emits.
     ///
-    /// GC types (structs, arrays, variants) are assigned first (they go in a rec group),
-    /// then function types (standalone). This matches the emission order in `emit_type_section`.
-    ///
-    /// Exception: func types referenced by struct fields (e.g., canonical closure func types)
-    /// must also go in the rec group to avoid invalid forward references.
-    fn pre_assign_type_indices(&mut self, gc_func_types: &IndexSet<u32>) {
-        let mut next_idx = 0u32;
-
-        // Pass 1: GC types (structs, arrays, variants) + func types referenced from GC types
+    /// The structs, arrays and variants share one `rec` group, so they may
+    /// refer to each other in any order. A variant's case structs follow it
+    /// there rather than being listed. A func type stays outside it: a type in
+    /// a rec group is not structurally equivalent to a standalone one, which
+    /// breaks Component Model import and export matching. The exception is a
+    /// func type a struct field names, which must be in the group to be named.
+    fn type_order(&self) -> TypeOrder {
+        let gc_func_types = self.find_gc_referenced_func_types();
+        let mut order = TypeOrder::default();
         for (wir_idx, typedef) in self.wir.types.iter().enumerate() {
             let wir_idx = u32::try_from(wir_idx).unwrap();
             match typedef {
-                WirTypeDef::Struct(_) if self.wir.variant_case_info.contains_key(&wir_idx) => {
-                    // Variant case struct — index assigned by the parent variant below
-                }
-                WirTypeDef::Struct(_) | WirTypeDef::Array(_) => {
-                    self.type_index_map.insert(wir_idx, next_idx);
-                    next_idx += 1;
-                }
-                WirTypeDef::Variant(v) => {
-                    {
-                        // Base type
-                        self.type_index_map.insert(wir_idx, next_idx);
-                        let base_idx = next_idx;
-                        next_idx += 1;
-
-                        // Case subtypes
-                        let mut case_types = Vec::new();
-                        for case in &v.cases {
-                            case_types.push((case.index, next_idx));
-                            next_idx += 1;
-                        }
-
-                        // Map variant case WIR type indices to their Wasm type indices
-                        for (&case_wir_idx, &(variant_wir_idx, case_idx)) in
-                            &self.wir.variant_case_info
-                        {
-                            if variant_wir_idx == wir_idx
-                                && let Some(&(_, wasm_idx)) =
-                                    case_types.iter().find(|(idx, _)| *idx == case_idx)
-                            {
-                                self.type_index_map.insert(case_wir_idx, wasm_idx);
-                            }
-                        }
-
-                        self.variant_pre_assigned
-                            .insert(wir_idx, (base_idx, case_types));
-                    }
+                WirTypeDef::Struct(s) if s.case_of.is_some() => {}
+                WirTypeDef::Struct(_) | WirTypeDef::Array(_) | WirTypeDef::Variant(_) => {
+                    order.rec.push(wir_idx);
                 }
                 WirTypeDef::Func(_) if gc_func_types.contains(&wir_idx) => {
-                    // Func type referenced from a GC struct field — must be in rec group
-                    self.type_index_map.insert(wir_idx, next_idx);
-                    next_idx += 1;
+                    order.rec.push(wir_idx);
                 }
-                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) | WirTypeDef::Func(_) => {
-                    // Enums/Flags: no type section entry
-                    // Funcs: assigned in pass 2 (unless in gc_func_types)
-                }
+                WirTypeDef::Func(_) => order.standalone.push(wir_idx),
+                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) => {}
             }
         }
-
-        // Pass 2: Function types — standalone, after the rec group
-        for (wir_idx, typedef) in self.wir.types.iter().enumerate() {
-            let wir_idx = u32::try_from(wir_idx).unwrap();
-            if let WirTypeDef::Func(_) = typedef
-                && !gc_func_types.contains(&wir_idx)
-            {
-                self.type_index_map.insert(wir_idx, next_idx);
-                next_idx += 1;
-            }
-        }
-
-        self.next_type_idx = next_idx;
+        order
     }
 
-    /// Find func type indices that are referenced from struct fields.
-    /// These must go in the rec group to avoid forward reference errors.
-    fn find_gc_referenced_func_types(&self) -> IndexSet<u32> {
-        let mut gc_func_types = IndexSet::default();
-        for typedef in &self.wir.types {
-            if let WirTypeDef::Struct(s) = typedef {
-                for field in &s.fields {
-                    if let WirType::Ref { type_id, .. } = &field.ty {
-                        let ref_idx = type_id.index();
-                        if (ref_idx as usize) < self.wir.types.len()
-                            && matches!(self.wir.types[ref_idx as usize], WirTypeDef::Func(_))
-                        {
-                            gc_func_types.insert(ref_idx);
-                        }
+    /// Assign every type in `order` its Wasm type index. A variant takes its
+    /// base, then one subtype per case in declaration order.
+    fn pre_assign_type_indices(&mut self, order: &TypeOrder) {
+        let mut next_idx = 0u32;
+        for &wir_idx in &order.rec {
+            self.type_index_map.insert(wir_idx, next_idx);
+            next_idx += 1;
+            if let WirTypeDef::Variant(v) = &self.wir.types[wir_idx as usize] {
+                for (position, case) in v.cases.iter().enumerate() {
+                    if let Some(case_type) = &case.case_type {
+                        self.type_index_map.insert(
+                            case_type.index(),
+                            next_idx + u32::try_from(position).unwrap(),
+                        );
                     }
                 }
+                next_idx += u32::try_from(v.cases.len()).unwrap();
             }
+        }
+        for &wir_idx in &order.standalone {
+            self.type_index_map.insert(wir_idx, next_idx);
+            next_idx += 1;
+        }
+    }
+
+    /// The func types that struct fields name. They go in the rec group, because
+    /// a type may refer only to types defined before it or in its own group.
+    ///
+    /// A closure value is a struct, so no other kind of type definition names a
+    /// func type.
+    fn find_gc_referenced_func_types(&self) -> IndexSet<u32> {
+        let func_type_of = |ty: &WirType| match ty {
+            WirType::Ref { type_id, .. }
+                if matches!(
+                    self.wir.types[type_id.index() as usize],
+                    WirTypeDef::Func(_)
+                ) =>
+            {
+                Some(type_id.index())
+            }
+            _ => None,
+        };
+        let mut gc_func_types = IndexSet::default();
+        for typedef in &self.wir.types {
+            let elsewhere: Vec<&WirType> = match typedef {
+                WirTypeDef::Struct(s) => {
+                    gc_func_types.extend(s.fields.iter().filter_map(|f| func_type_of(&f.ty)));
+                    continue;
+                }
+                WirTypeDef::Array(a) => vec![&a.element_type],
+                WirTypeDef::Variant(v) => v.cases.iter().flat_map(|c| &c.payload).collect(),
+                WirTypeDef::Func(f) => f.params.iter().chain(&f.results).collect(),
+                WirTypeDef::Enum(_) | WirTypeDef::Flags(_) => Vec::new(),
+            };
+            assert!(
+                elsewhere.into_iter().all(|ty| func_type_of(ty).is_none()),
+                "a func type is named by a type definition only through a struct field"
+            );
         }
         gc_func_types
     }
 
-    fn emit_standalone_func_type(&mut self, types: &mut TypeSection, f: &WirFuncType) {
-        let params: Vec<ValType> = f
-            .params
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        let results: Vec<ValType> = f
-            .results
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        types.ty().function(params, results);
+    fn wasm_func_type(&self, f: &WirFuncType) -> wasm_encoder::FuncType {
+        let params = f.params.iter().map(|t| self.wir_type_to_val_type(t));
+        let results = f.results.iter().map(|t| self.wir_type_to_val_type(t));
+        wasm_encoder::FuncType::new(params, results)
+    }
+
+    fn emit_standalone_func_type(&self, types: &mut TypeSection, f: &WirFuncType) {
+        types.ty().func_type(&self.wasm_func_type(f));
     }
 
     fn build_struct_subtype(
-        &mut self,
+        &self,
         s: &WirStructType,
         wir_idx: u32,
         extended: &IndexSet<u32>,
         subtypes: &mut Vec<SubType>,
     ) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
-        let mut field_map = IndexMap::default();
         let fields: Vec<FieldType> = s
             .fields
             .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                field_map.insert(f.name.clone(), u32::try_from(i).unwrap());
-                FieldType {
-                    element_type: self.wir_type_to_storage_type(&f.ty),
-                    mutable: f.mutable,
-                }
+            .map(|f| FieldType {
+                element_type: self.wir_type_to_storage_type(&f.ty),
+                mutable: f.mutable,
             })
             .collect();
-        self.struct_field_map.insert(wir_idx, field_map);
 
-        // Resolve the optional supertype to its already-emitted Wasm type
-        // index. Pre-pass `pre_assign_type_indices` ensures every WirTypeId
-        // is mapped before any struct uses it as a supertype.
+        // `pre_assign_type_indices` maps every type before any is emitted.
         let supertype_idxs = s
             .supertype
             .iter()
-            .map(|st_id| {
-                *self.type_index_map.get(&st_id.index()).unwrap_or_else(|| {
-                    panic!(
-                        "supertype WIR type id {} ({}) not pre-assigned in type_index_map",
-                        st_id.index(),
-                        st_id.fq()
-                    )
-                })
-            })
+            .map(|st_id| self.resolve_type_index(st_id.index()))
             .collect();
 
         // A cast to a final type is one compare in wasmtime, where a cast to
         // any other calls out on a mismatch.
-        subtypes.push(SubType {
-            is_final: !extended.contains(&wir_idx),
+        subtypes.push(gc_subtype(
+            !extended.contains(&wir_idx),
             supertype_idxs,
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Struct(StructType {
-                    fields: fields.into_boxed_slice(),
-                }),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+            CompositeInnerType::Struct(StructType {
+                fields: fields.into_boxed_slice(),
+            }),
+        ));
     }
 
     fn build_variant_subtypes(
-        &mut self,
+        &self,
         v: &WirVariantType,
         wir_idx: u32,
         subtypes: &mut Vec<SubType>,
     ) {
-        // Type indices already pre-assigned by pre_assign_type_indices
-        let base_type_idx = self.type_index_map[&wir_idx];
-        let case_types = self
-            .variant_pre_assigned
-            .get(&wir_idx)
-            .map(|(_, ct)| ct.clone())
-            .unwrap_or_default();
+        let base_type_idx = self.resolve_type_index(wir_idx);
+        let tag = FieldType {
+            element_type: StorageType::Val(ValType::I32),
+            mutable: false,
+        };
 
-        // Build field map for the base type
-        let mut field_map = IndexMap::default();
-        field_map.insert("discriminant".to_string(), 0);
-        self.struct_field_map.insert(wir_idx, field_map);
-
-        // Base struct type (non-final, no supertype)
-        subtypes.push(SubType {
-            is_final: false,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Struct(StructType {
-                    fields: Box::new([FieldType {
-                        element_type: StorageType::Val(ValType::I32),
-                        mutable: false,
-                    }]),
-                }),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
-
-        // Case subtypes
+        // The base holds the tag alone, and each case extends it.
+        subtypes.push(gc_subtype(
+            false,
+            Vec::new(),
+            CompositeInnerType::Struct(StructType {
+                fields: Box::new([tag]),
+            }),
+        ));
         for case in &v.cases {
-            let mut fields = vec![FieldType {
-                element_type: StorageType::Val(ValType::I32),
+            let payload = case.payload.iter().map(|ty| FieldType {
+                element_type: self.wir_type_to_storage_type(ty),
                 mutable: false,
-            }];
-            for payload_ty in &case.payload {
-                fields.push(FieldType {
-                    element_type: self.wir_type_to_storage_type(payload_ty),
-                    mutable: false,
-                });
-            }
-
-            subtypes.push(SubType {
-                is_final: true,
-                supertype_idxs: vec![base_type_idx],
-                composite_type: CompositeType {
-                    inner: CompositeInnerType::Struct(StructType {
-                        fields: fields.into_boxed_slice(),
-                    }),
-                    shared: false,
-                    descriptor: None,
-                    describes: None,
-                },
             });
-        }
-        self.variant_case_types.insert(wir_idx, case_types);
-
-        // Register field maps for variant case structs
-        for (&case_wir_idx, &(variant_wir_idx, case_idx)) in &self.wir.variant_case_info {
-            if variant_wir_idx == wir_idx {
-                let mut case_field_map = IndexMap::default();
-                case_field_map.insert("discriminant".to_string(), 0);
-                if let Some(case_def) = v.cases.get(case_idx as usize) {
-                    for (j, _) in case_def.payload.iter().enumerate() {
-                        case_field_map
-                            .insert(format!("payload_{j}"), u32::try_from(j + 1).unwrap());
-                    }
-                }
-                self.struct_field_map.insert(case_wir_idx, case_field_map);
-            }
+            subtypes.push(gc_subtype(
+                true,
+                vec![base_type_idx],
+                CompositeInnerType::Struct(StructType {
+                    fields: std::iter::once(tag).chain(payload).collect(),
+                }),
+            ));
         }
     }
 
-    fn build_array_subtype(&mut self, a: &WirArrayType, wir_idx: u32, subtypes: &mut Vec<SubType>) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
+    fn build_array_subtype(&self, a: &WirArrayType, subtypes: &mut Vec<SubType>) {
         // List element types must be nullable for `array.new_default` (defaultability).
         // We add `ref.as_non_null` after `array.get` for ref-type elements.
         let storage_type = self.wir_type_to_storage_type(&a.element_type.clone().as_nullable());
-        subtypes.push(SubType {
-            is_final: true,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Array(wasm_encoder::ArrayType(FieldType {
-                    element_type: storage_type,
-                    mutable: a.mutable,
-                })),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+        subtypes.push(gc_subtype(
+            true,
+            Vec::new(),
+            CompositeInnerType::Array(wasm_encoder::ArrayType(FieldType {
+                element_type: storage_type,
+                mutable: a.mutable,
+            })),
+        ));
     }
 
-    fn build_func_subtype(&mut self, f: &WirFuncType, wir_idx: u32, subtypes: &mut Vec<SubType>) {
-        debug_assert!(self.type_index_map.contains_key(&wir_idx));
-
-        let params: Vec<ValType> = f
-            .params
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        let results: Vec<ValType> = f
-            .results
-            .iter()
-            .map(|t| self.wir_type_to_val_type(t))
-            .collect();
-        subtypes.push(SubType {
-            is_final: true,
-            supertype_idxs: Vec::new(),
-            composite_type: CompositeType {
-                inner: CompositeInnerType::Func(wasm_encoder::FuncType::new(params, results)),
-                shared: false,
-                descriptor: None,
-                describes: None,
-            },
-        });
+    fn build_func_subtype(&self, f: &WirFuncType, subtypes: &mut Vec<SubType>) {
+        subtypes.push(gc_subtype(
+            true,
+            Vec::new(),
+            CompositeInnerType::Func(self.wasm_func_type(f)),
+        ));
     }
 
     // === Import Section ===
@@ -614,14 +501,6 @@ impl<'a> WirEmitter<'a> {
                         },
                     );
                 }
-                WirImportDesc::Global { .. } => panic!(
-                    "[WIR emit] global import '{}::{}' is not implemented",
-                    import.module, import.field
-                ),
-                WirImportDesc::Table { .. } => panic!(
-                    "[WIR emit] table import '{}::{}' is not implemented",
-                    import.module, import.field
-                ),
             }
         }
 
@@ -679,7 +558,7 @@ impl<'a> WirEmitter<'a> {
     }
 
     fn build_func_index_map(&mut self) {
-        debug_assert!(self.wir.defined_func_base >= self.func_index_offset);
+        assert!(self.wir.defined_func_base >= self.func_index_offset);
         // Import functions already have indices 0..import_func_count-1
         for i in 0..self.func_index_offset {
             self.func_index_map.insert(i, i);
@@ -703,7 +582,7 @@ impl<'a> WirEmitter<'a> {
     /// read returns a value the program never wrote.
     fn resolve_global(&self, name: &str) -> u32 {
         self.global_name_map.get(name).copied().unwrap_or_else(|| {
-            panic!(
+            unreachable!(
                 "[WIR emit] global '{name}' has no slot — an access to it outlived the \
                  declaration, so a pass dropped the global while leaving the access behind"
             )
@@ -746,9 +625,6 @@ impl<'a> WirEmitter<'a> {
                     let wasm_idx = self.resolve_func_index(func_id.index());
                     exports.export(&export.name, ExportKind::Func, wasm_idx);
                 }
-                WirExportDesc::Global { .. } => {
-                    // TODO: global exports
-                }
                 WirExportDesc::Memory => {
                     assert_eq!(
                         self.memory_count(),
@@ -757,9 +633,6 @@ impl<'a> WirEmitter<'a> {
                          exactly one memory"
                     );
                     exports.export(&export.name, ExportKind::Memory, 0);
-                }
-                WirExportDesc::Table { index } => {
-                    exports.export(&export.name, ExportKind::Table, *index);
                 }
             }
         }
@@ -787,43 +660,32 @@ impl<'a> WirEmitter<'a> {
     }
 
     fn emit_function(&mut self, func: &WirFunction) -> Function {
-        // Reset local tracking
         self.current_function.clone_from(&func.name.fq);
-        self.current_locals.clear();
-        self.next_local = 0;
 
         let has_results = !self.wir.types[func.type_id.index() as usize]
             .expect_func()
             .results
             .is_empty();
 
-        for name in &func.param_names {
-            self.current_locals.insert(name.clone(), self.next_local);
-            self.next_local += 1;
-        }
-
-        let mut local_types: Vec<ValType> = Vec::new();
-        for (name, ty) in func.locals.iter() {
-            self.current_locals
-                .insert(name.to_string(), self.next_local);
-            self.next_local += 1;
-            local_types.push(self.wir_type_to_val_type(ty));
-        }
+        // `finalize_locals` laid the table out, so a local's id is its index.
+        let local_types: Vec<ValType> = func
+            .locals
+            .declared()
+            .map(|(_, local)| self.wir_type_to_val_type(&local.ty))
+            .collect();
 
         // Runs of one type share a declaration entry.
         let mut f = Function::new_with_locals_types(local_types);
 
-        // Emit body
-        if let Some(ref body) = func.body {
-            for instr in body {
-                self.emit_instr(&mut f, instr);
-            }
+        for instr in &func.body {
+            self.emit_instr(&mut f, instr);
         }
 
-        // For functions with return values, add `unreachable` as a safety net.
-        // When all paths use explicit `return`, control never reaches here, but
-        // the Wasm validator still requires the stack to match the return type.
-        if has_results {
+        // A function returns its value by `return`, so an end the validator
+        // deems reachable holds no result: `unreachable` types it. The
+        // validator deems reachable every end not right after a terminator,
+        // even that of an `if` whose arms both return.
+        if has_results && !func.body.last().is_some_and(WirInstr::ends_with_terminator) {
             f.instruction(&Instruction::Unreachable);
         }
 
@@ -837,6 +699,11 @@ impl<'a> WirEmitter<'a> {
             self.codegen_flags.wide_arithmetic,
             "[WIR emit] `lower::wide_arith` leaves no wide op under -f no-wide-arithmetic"
         );
+        self.emit_op(f, operands, op);
+    }
+
+    /// Emit `operands` in order, then `op`, which takes them off the stack.
+    fn emit_op(&mut self, f: &mut Function, operands: &[&WirInstr], op: Instruction<'_>) {
         for operand in operands {
             self.emit_instr(f, operand);
         }
@@ -846,22 +713,14 @@ impl<'a> WirEmitter<'a> {
     /// Emit a single WIR instruction to the Wasm function.
     fn emit_instr(&mut self, f: &mut Function, instr: &WirInstr) {
         match instr {
-            WirInstr::DeclareLocal { .. } => {
-                // Already handled in pre-allocation
+            WirInstr::LocalGet { local, .. } => {
+                f.instruction(&Instruction::LocalGet(local_index(*local)));
             }
-            WirInstr::LocalGet { name, .. } => {
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalGet(idx));
+            WirInstr::LocalSet { local, value } => {
+                self.emit_unary(f, value, Instruction::LocalSet(local_index(*local)));
             }
-            WirInstr::LocalSet { name, value } => {
-                self.emit_instr(f, value);
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalSet(idx));
-            }
-            WirInstr::LocalTee { name, value } => {
-                self.emit_instr(f, value);
-                let idx = self.resolve_local(name);
-                f.instruction(&Instruction::LocalTee(idx));
+            WirInstr::LocalTee { local, value } => {
+                self.emit_unary(f, value, Instruction::LocalTee(local_index(*local)));
             }
             WirInstr::GlobalGet { name, result_ty } => {
                 let idx = self.resolve_global(&name.fq);
@@ -1038,24 +897,17 @@ impl<'a> WirEmitter<'a> {
             WirInstr::V128Or(l, r) => self.emit_binary(f, l, r, Instruction::V128Or),
             WirInstr::V128Xor(l, r) => self.emit_binary(f, l, r, Instruction::V128Xor),
             WirInstr::V128Bitselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::V128Bitselect);
+                self.emit_op(f, &[a, b, c], Instruction::V128Bitselect);
             }
             WirInstr::I8x16Splat(a) => self.emit_unary(f, a, Instruction::I8x16Splat),
             WirInstr::I8x16ExtractLaneS(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I8x16ExtractLaneS(*lane));
+                self.emit_unary(f, a, Instruction::I8x16ExtractLaneS(*lane));
             }
             WirInstr::I8x16ExtractLaneU(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I8x16ExtractLaneU(*lane));
+                self.emit_unary(f, a, Instruction::I8x16ExtractLaneU(*lane));
             }
             WirInstr::I8x16ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I8x16ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I8x16ReplaceLane(*lane));
             }
             WirInstr::I8x16Add(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Add),
             WirInstr::I8x16Sub(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Sub),
@@ -1075,23 +927,17 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I8x16ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I8x16ShrU),
             WirInstr::I8x16Swizzle(l, r) => self.emit_binary(f, l, r, Instruction::I8x16Swizzle),
             WirInstr::I8x16Shuffle(lanes, a, b) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                f.instruction(&Instruction::I8x16Shuffle(*lanes));
+                self.emit_binary(f, a, b, Instruction::I8x16Shuffle(*lanes));
             }
             WirInstr::I16x8Splat(a) => self.emit_unary(f, a, Instruction::I16x8Splat),
             WirInstr::I16x8ExtractLaneS(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I16x8ExtractLaneS(*lane));
+                self.emit_unary(f, a, Instruction::I16x8ExtractLaneS(*lane));
             }
             WirInstr::I16x8ExtractLaneU(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I16x8ExtractLaneU(*lane));
+                self.emit_unary(f, a, Instruction::I16x8ExtractLaneU(*lane));
             }
             WirInstr::I16x8ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I16x8ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I16x8ReplaceLane(*lane));
             }
             WirInstr::I16x8Add(l, r) => self.emit_binary(f, l, r, Instruction::I16x8Add),
             WirInstr::I16x8Sub(l, r) => self.emit_binary(f, l, r, Instruction::I16x8Sub),
@@ -1112,13 +958,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I16x8ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I16x8ShrU),
             WirInstr::I32x4Splat(a) => self.emit_unary(f, a, Instruction::I32x4Splat),
             WirInstr::I32x4ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I32x4ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::I32x4ExtractLane(*lane));
             }
             WirInstr::I32x4ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I32x4ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I32x4ReplaceLane(*lane));
             }
             WirInstr::I32x4Add(l, r) => self.emit_binary(f, l, r, Instruction::I32x4Add),
             WirInstr::I32x4Sub(l, r) => self.emit_binary(f, l, r, Instruction::I32x4Sub),
@@ -1139,13 +982,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I32x4ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I32x4ShrU),
             WirInstr::I64x2Splat(a) => self.emit_unary(f, a, Instruction::I64x2Splat),
             WirInstr::I64x2ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::I64x2ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::I64x2ExtractLane(*lane));
             }
             WirInstr::I64x2ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::I64x2ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::I64x2ReplaceLane(*lane));
             }
             WirInstr::I64x2Add(l, r) => self.emit_binary(f, l, r, Instruction::I64x2Add),
             WirInstr::I64x2Sub(l, r) => self.emit_binary(f, l, r, Instruction::I64x2Sub),
@@ -1162,13 +1002,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::I64x2ShrU(l, r) => self.emit_binary(f, l, r, Instruction::I64x2ShrU),
             WirInstr::F32x4Splat(a) => self.emit_unary(f, a, Instruction::F32x4Splat),
             WirInstr::F32x4ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::F32x4ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::F32x4ExtractLane(*lane));
             }
             WirInstr::F32x4ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::F32x4ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::F32x4ReplaceLane(*lane));
             }
             WirInstr::F32x4Add(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Add),
             WirInstr::F32x4Sub(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Sub),
@@ -1187,13 +1024,10 @@ impl<'a> WirEmitter<'a> {
             WirInstr::F32x4Max(l, r) => self.emit_binary(f, l, r, Instruction::F32x4Max),
             WirInstr::F64x2Splat(a) => self.emit_unary(f, a, Instruction::F64x2Splat),
             WirInstr::F64x2ExtractLane(lane, a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::F64x2ExtractLane(*lane));
+                self.emit_unary(f, a, Instruction::F64x2ExtractLane(*lane));
             }
             WirInstr::F64x2ReplaceLane(lane, v, val) => {
-                self.emit_instr(f, v);
-                self.emit_instr(f, val);
-                f.instruction(&Instruction::F64x2ReplaceLane(*lane));
+                self.emit_binary(f, v, val, Instruction::F64x2ReplaceLane(*lane));
             }
             WirInstr::F64x2Add(l, r) => self.emit_binary(f, l, r, Instruction::F64x2Add),
             WirInstr::F64x2Sub(l, r) => self.emit_binary(f, l, r, Instruction::F64x2Sub),
@@ -1395,52 +1229,28 @@ impl<'a> WirEmitter<'a> {
                 self.emit_binary(f, l, r, Instruction::I8x16RelaxedSwizzle);
             }
             WirInstr::I8x16RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I8x16RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I8x16RelaxedLaneselect);
             }
             WirInstr::I16x8RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I16x8RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I16x8RelaxedLaneselect);
             }
             WirInstr::I32x4RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I32x4RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I32x4RelaxedLaneselect);
             }
             WirInstr::I64x2RelaxedLaneselect(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I64x2RelaxedLaneselect);
+                self.emit_op(f, &[a, b, c], Instruction::I64x2RelaxedLaneselect);
             }
             WirInstr::F32x4RelaxedMadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F32x4RelaxedMadd);
+                self.emit_op(f, &[a, b, c], Instruction::F32x4RelaxedMadd);
             }
             WirInstr::F32x4RelaxedNmadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F32x4RelaxedNmadd);
+                self.emit_op(f, &[a, b, c], Instruction::F32x4RelaxedNmadd);
             }
             WirInstr::F64x2RelaxedMadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F64x2RelaxedMadd);
+                self.emit_op(f, &[a, b, c], Instruction::F64x2RelaxedMadd);
             }
             WirInstr::F64x2RelaxedNmadd(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::F64x2RelaxedNmadd);
+                self.emit_op(f, &[a, b, c], Instruction::F64x2RelaxedNmadd);
             }
             WirInstr::F32x4RelaxedMin(l, r) => {
                 self.emit_binary(f, l, r, Instruction::F32x4RelaxedMin);
@@ -1473,10 +1283,7 @@ impl<'a> WirEmitter<'a> {
                 self.emit_binary(f, l, r, Instruction::I16x8RelaxedDotI8x16I7x16S);
             }
             WirInstr::I32x4RelaxedDotI8x16I7x16AddS(a, b, c) => {
-                self.emit_instr(f, a);
-                self.emit_instr(f, b);
-                self.emit_instr(f, c);
-                f.instruction(&Instruction::I32x4RelaxedDotI8x16I7x16AddS);
+                self.emit_op(f, &[a, b, c], Instruction::I32x4RelaxedDotI8x16I7x16AddS);
             }
 
             // GC: Struct
@@ -1489,14 +1296,14 @@ impl<'a> WirEmitter<'a> {
             }
             WirInstr::StructGet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } => {
                 self.emit_instr(f, expr);
                 let wasm_idx = self.resolve_type_index(type_id.index());
-                let field_idx = self.resolve_field_index(type_id.index(), field_name);
-                match self.is_field_packed(type_id.index(), field_name) {
+                let field_idx = field.index();
+                match self.is_field_packed(type_id.index(), *field) {
                     Some(true) => {
                         // Signed packed (I8/I16) → struct.get_s
                         f.instruction(&Instruction::StructGetS {
@@ -1522,17 +1329,16 @@ impl<'a> WirEmitter<'a> {
             }
             WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 value,
             } => {
                 self.emit_instr(f, expr);
                 self.emit_instr(f, value);
                 let wasm_idx = self.resolve_type_index(type_id.index());
-                let field_idx = self.resolve_field_index(type_id.index(), field_name);
                 f.instruction(&Instruction::StructSet {
                     struct_type_index: wasm_idx,
-                    field_index: field_idx,
+                    field_index: field.index(),
                 });
             }
 
@@ -1611,10 +1417,7 @@ impl<'a> WirEmitter<'a> {
                 let wasm_idx = self.resolve_type_index(type_id.index());
                 f.instruction(&Instruction::ArraySet(wasm_idx));
             }
-            WirInstr::ArrayLen(a) => {
-                self.emit_instr(f, a);
-                f.instruction(&Instruction::ArrayLen);
-            }
+            WirInstr::ArrayLen(a) => self.emit_unary(f, a, Instruction::ArrayLen),
 
             // GC: Reference
             WirInstr::RefNull { heap_type } => {
@@ -1651,18 +1454,7 @@ impl<'a> WirEmitter<'a> {
                 then_body,
                 else_body,
             } => {
-                // Check for branch hint wrapper on the condition
-                let (actual_condition, hint) =
-                    if let WirInstr::BranchHint { likely, expr } = condition.as_ref() {
-                        (expr.as_ref(), Some(*likely))
-                    } else {
-                        (condition.as_ref(), None)
-                    };
-                self.emit_instr(f, actual_condition);
-                if let Some(likely) = hint {
-                    self.current_branch_hints
-                        .push((f.byte_len() as u32, likely));
-                }
+                self.emit_branch_condition(f, condition);
                 let bt = self.wir_type_to_block_type(result);
                 f.instruction(&Instruction::If(bt));
                 for instr in then_body {
@@ -1684,18 +1476,7 @@ impl<'a> WirEmitter<'a> {
                 f.instruction(&Instruction::Br(*depth));
             }
             WirInstr::BrIf { depth, condition } => {
-                // Check for branch hint wrapper on the condition, as for `If`.
-                let (actual_condition, hint) =
-                    if let WirInstr::BranchHint { likely, expr } = condition.as_ref() {
-                        (expr.as_ref(), Some(*likely))
-                    } else {
-                        (condition.as_ref(), None)
-                    };
-                self.emit_instr(f, actual_condition);
-                if let Some(likely) = hint {
-                    self.current_branch_hints
-                        .push((f.byte_len() as u32, likely));
-                }
+                self.emit_branch_condition(f, condition);
                 f.instruction(&Instruction::BrIf(*depth));
             }
             WirInstr::BrTable {
@@ -1703,8 +1484,7 @@ impl<'a> WirEmitter<'a> {
                 targets,
                 default,
             } => {
-                self.emit_instr(f, index);
-                f.instruction(&Instruction::BrTable(targets.clone().into(), *default));
+                self.emit_unary(f, index, Instruction::BrTable(targets.into(), *default));
             }
             WirInstr::Return { value } => {
                 if let Some(value) = value {
@@ -1741,22 +1521,6 @@ impl<'a> WirEmitter<'a> {
                 let wasm_idx = self.resolve_func_index(func_id.index());
                 f.instruction(&Instruction::RefFunc(wasm_idx));
             }
-            WirInstr::CallIndirect {
-                type_id,
-                table,
-                index,
-                args,
-            } => {
-                for arg in args {
-                    self.emit_instr(f, arg);
-                }
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::CallIndirect {
-                    type_index: wasm_idx,
-                    table_index: *table,
-                });
-            }
             WirInstr::CallRef {
                 type_id,
                 func_ref,
@@ -1776,149 +1540,140 @@ impl<'a> WirEmitter<'a> {
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load8U {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load8U(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load8U(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load8S {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load8S(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load8S(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load16U {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load16U(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load16U(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Load16S {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I32Load16S(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I32Load16S(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store8 {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store8(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store8(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I32Store16 {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I32Store16(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I32Store16(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I64Load {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::I64Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::I64Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::I64Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::I64Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::I64Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::V128Load {
                 memory,
                 offset,
                 align,
                 addr,
-            } => {
-                self.emit_instr(f, addr);
-                f.instruction(&Instruction::V128Load(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_unary(
+                f,
+                addr,
+                Instruction::V128Load(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::V128Store {
                 memory,
                 offset,
                 align,
                 addr,
                 value,
-            } => {
-                self.emit_instr(f, addr);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::V128Store(
-                    self.mem_arg(*memory, *offset, *align),
-                ));
-            }
+            } => self.emit_binary(
+                f,
+                addr,
+                value,
+                Instruction::V128Store(self.mem_arg(*memory, *offset, *align)),
+            ),
             WirInstr::MemorySize { memory } => {
                 f.instruction(&Instruction::MemorySize(self.memory_index(*memory)));
             }
             WirInstr::MemoryGrow { memory, delta } => {
-                self.emit_instr(f, delta);
-                f.instruction(&Instruction::MemoryGrow(self.memory_index(*memory)));
+                self.emit_unary(
+                    f,
+                    delta,
+                    Instruction::MemoryGrow(self.memory_index(*memory)),
+                );
             }
             WirInstr::MemoryFill {
                 memory,
@@ -1926,10 +1681,8 @@ impl<'a> WirEmitter<'a> {
                 value,
                 len,
             } => {
-                self.emit_instr(f, dst);
-                self.emit_instr(f, value);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::MemoryFill(self.memory_index(*memory)));
+                let op = Instruction::MemoryFill(self.memory_index(*memory));
+                self.emit_op(f, &[dst, value, len], op);
             }
             WirInstr::MemoryCopy {
                 dst_memory,
@@ -1938,38 +1691,13 @@ impl<'a> WirEmitter<'a> {
                 src,
                 len,
             } => {
-                self.emit_instr(f, dst);
-                self.emit_instr(f, src);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::MemoryCopy {
+                let op = Instruction::MemoryCopy {
                     src_mem: self.memory_index(*src_memory),
                     dst_mem: self.memory_index(*dst_memory),
-                });
+                };
+                self.emit_op(f, &[dst, src, len], op);
             }
 
-            // GC: Array (packed access)
-            WirInstr::ArrayGetS {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                self.emit_instr(f, array);
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::ArrayGetS(wasm_idx));
-            }
-            WirInstr::ArrayGetU {
-                type_id,
-                array,
-                index,
-                ..
-            } => {
-                self.emit_instr(f, array);
-                self.emit_instr(f, index);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                f.instruction(&Instruction::ArrayGetU(wasm_idx));
-            }
             WirInstr::ArrayCopy {
                 dest_type_id,
                 src_type_id,
@@ -1979,17 +1707,11 @@ impl<'a> WirEmitter<'a> {
                 src_offset,
                 len,
             } => {
-                let dst_wasm_idx = self.resolve_type_index(dest_type_id.index());
-                let src_wasm_idx = self.resolve_type_index(src_type_id.index());
-                self.emit_instr(f, dest);
-                self.emit_instr(f, dest_offset);
-                self.emit_instr(f, src);
-                self.emit_instr(f, src_offset);
-                self.emit_instr(f, len);
-                f.instruction(&Instruction::ArrayCopy {
-                    array_type_index_dst: dst_wasm_idx,
-                    array_type_index_src: src_wasm_idx,
-                });
+                let op = Instruction::ArrayCopy {
+                    array_type_index_dst: self.resolve_type_index(dest_type_id.index()),
+                    array_type_index_src: self.resolve_type_index(src_type_id.index()),
+                };
+                self.emit_op(f, &[dest, dest_offset, src, src_offset, len], op);
             }
             WirInstr::ArrayFill {
                 type_id,
@@ -2012,26 +1734,26 @@ impl<'a> WirEmitter<'a> {
                 nullable,
                 expr,
             } => {
-                self.emit_instr(f, expr);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                if *nullable {
-                    f.instruction(&Instruction::RefCastNullable(HeapType::Concrete(wasm_idx)));
+                let ht = HeapType::Concrete(self.resolve_type_index(type_id.index()));
+                let op = if *nullable {
+                    Instruction::RefCastNullable(ht)
                 } else {
-                    f.instruction(&Instruction::RefCastNonNull(HeapType::Concrete(wasm_idx)));
-                }
+                    Instruction::RefCastNonNull(ht)
+                };
+                self.emit_unary(f, expr, op);
             }
             WirInstr::RefTest {
                 type_id,
                 nullable,
                 expr,
             } => {
-                self.emit_instr(f, expr);
-                let wasm_idx = self.resolve_type_index(type_id.index());
-                if *nullable {
-                    f.instruction(&Instruction::RefTestNullable(HeapType::Concrete(wasm_idx)));
+                let ht = HeapType::Concrete(self.resolve_type_index(type_id.index()));
+                let op = if *nullable {
+                    Instruction::RefTestNullable(ht)
                 } else {
-                    f.instruction(&Instruction::RefTestNonNull(HeapType::Concrete(wasm_idx)));
-                }
+                    Instruction::RefTestNonNull(ht)
+                };
+                self.emit_unary(f, expr, op);
             }
             WirInstr::RefI31(o) => self.emit_unary(f, o, Instruction::RefI31),
             WirInstr::I31GetS(o) => self.emit_unary(f, o, Instruction::I31GetS),
@@ -2046,15 +1768,11 @@ impl<'a> WirEmitter<'a> {
                 if_false,
                 ty,
             } => {
-                self.emit_instr(f, if_true);
-                self.emit_instr(f, if_false);
-                self.emit_instr(f, condition);
-                if let Some(wir_ty) = ty {
-                    let vt = self.wir_type_to_val_type(wir_ty);
-                    f.instruction(&Instruction::TypedSelect(vt));
-                } else {
-                    f.instruction(&Instruction::Select);
-                }
+                let op = match ty {
+                    Some(ty) => Instruction::TypedSelect(self.wir_type_to_val_type(ty)),
+                    None => Instruction::Select,
+                };
+                self.emit_op(f, &[if_true, if_false, condition], op);
             }
 
             WirInstr::I64Add128(a_lo, a_hi, b_lo, b_hi) => {
@@ -2074,9 +1792,8 @@ impl<'a> WirEmitter<'a> {
             WirInstr::MultiValueLocalBind { instr, locals } => {
                 self.emit_instr(f, instr);
                 for local_opt in locals.iter().rev() {
-                    if let Some(name) = local_opt {
-                        let idx = self.resolve_local(name);
-                        f.instruction(&Instruction::LocalSet(idx));
+                    if let Some(local) = local_opt {
+                        f.instruction(&Instruction::LocalSet(local_index(*local)));
                     } else {
                         f.instruction(&Instruction::Drop);
                     }
@@ -2088,21 +1805,6 @@ impl<'a> WirEmitter<'a> {
                 for instr in body {
                     self.emit_instr(f, instr);
                 }
-            }
-
-            // Table
-            WirInstr::TableGet { table, index } => {
-                self.emit_instr(f, index);
-                f.instruction(&Instruction::TableGet(*table));
-            }
-            WirInstr::TableSet {
-                table,
-                index,
-                value,
-            } => {
-                self.emit_instr(f, index);
-                self.emit_instr(f, value);
-                f.instruction(&Instruction::TableSet(*table));
             }
         }
     }
@@ -2151,14 +1853,11 @@ impl<'a> WirEmitter<'a> {
         right: &WirInstr,
         op: Instruction<'_>,
     ) {
-        self.emit_instr(f, left);
-        self.emit_instr(f, right);
-        f.instruction(&op);
+        self.emit_op(f, &[left, right], op);
     }
 
     fn emit_unary(&mut self, f: &mut Function, operand: &WirInstr, op: Instruction<'_>) {
-        self.emit_instr(f, operand);
-        f.instruction(&op);
+        self.emit_op(f, &[operand], op);
     }
 
     fn emit_const_expr(&self, instr: &WirInstr) -> ConstExpr {
@@ -2222,18 +1921,11 @@ impl<'a> WirEmitter<'a> {
                     self.resolve_type_index(type_id.index()),
                 ));
             }
-            other => panic!(
+            other => unreachable!(
                 "non-const instruction in global initializer: {other:?}; \
                  a non-const init is an optimizer bug"
             ),
         }
-    }
-
-    fn resolve_local(&self, name: &str) -> u32 {
-        self.current_locals
-            .get(name)
-            .copied()
-            .unwrap_or_else(|| panic!("unresolved local: {name}"))
     }
 
     /// The Wasm type index of a WIR type. Panics rather than substituting a
@@ -2243,26 +1935,12 @@ impl<'a> WirEmitter<'a> {
             .get(&wir_idx)
             .copied()
             .unwrap_or_else(|| {
-                panic!(
+                unreachable!(
                     "[WIR emit] in `{}`: WIR type {wir_idx} ({}) has no Wasm type index — either \
                      a pass dropped the type while leaving a use behind, or the use names a type \
                      kind that emits none (enum / flags)",
                     self.current_function,
                     self.describe_wir_type(wir_idx)
-                )
-            })
-    }
-
-    fn resolve_field_index(&self, wir_type_idx: u32, field_name: &str) -> u32 {
-        self.struct_field_map
-            .get(&wir_type_idx)
-            .and_then(|m| m.get(field_name))
-            .copied()
-            .unwrap_or_else(|| {
-                panic!(
-                    "[WIR emit] in `{}`: WIR type {wir_type_idx} ({}) has no field '{field_name}'",
-                    self.current_function,
-                    self.describe_wir_type(wir_type_idx)
                 )
             })
     }
@@ -2285,12 +1963,10 @@ impl<'a> WirEmitter<'a> {
     /// only these narrow their `array.get` results back to non-null — a
     /// niche-optimized `Option<ref>` element is legitimately nullable.
     fn is_array_element_non_nullable_ref(&self, wir_type_idx: u32) -> bool {
-        let idx = wir_type_idx as usize;
-        idx < self.wir.types.len()
-            && matches!(
-                &self.wir.types[idx],
-                WirTypeDef::Array(arr) if arr.element_type.is_nonnull_ref()
-            )
+        matches!(
+            self.wir.types.get(wir_type_idx as usize),
+            Some(WirTypeDef::Array(arr)) if arr.element_type.is_nonnull_ref()
+        )
     }
 
     /// True when the array holds units. A unit has no Wasm value, yet each
@@ -2301,6 +1977,18 @@ impl<'a> WirEmitter<'a> {
             self.wir.types.get(wir_type_idx as usize),
             Some(WirTypeDef::Array(arr)) if matches!(arr.element_type, WirType::Unit)
         )
+    }
+
+    /// Emit the condition of an `if` or `br_if`. A hint around it is recorded
+    /// at the offset of the branch that follows.
+    fn emit_branch_condition(&mut self, f: &mut Function, condition: &WirInstr) {
+        let WirInstr::BranchHint { likely, expr } = condition else {
+            self.emit_instr(f, condition);
+            return;
+        };
+        self.emit_instr(f, expr);
+        self.current_branch_hints
+            .push((u32::try_from(f.byte_len()).unwrap(), *likely));
     }
 
     /// Emit `value` as an element of array type `wir_type_idx`.
@@ -2318,11 +2006,11 @@ impl<'a> WirEmitter<'a> {
         }
     }
 
-    fn is_field_packed(&self, wir_type_idx: u32, field_name: &str) -> Option<bool> {
+    fn is_field_packed(&self, wir_type_idx: u32, field: WirFieldIdx) -> Option<bool> {
         let Some(WirTypeDef::Struct(st)) = self.wir.types.get(wir_type_idx as usize) else {
             return None;
         };
-        packed_signedness(&st.field(field_name).ty)
+        packed_signedness(&st.field(field).ty)
     }
 
     /// Emit the `array.get` flavour the element storage type calls for.
@@ -2342,7 +2030,7 @@ impl<'a> WirEmitter<'a> {
             .get(&wir_func_idx)
             .copied()
             .unwrap_or_else(|| {
-                panic!(
+                unreachable!(
                     "[WIR emit] WIR function id {wir_func_idx} has no Wasm index — a pass dropped \
                      the function while leaving a reference to it behind"
                 )
@@ -2421,9 +2109,7 @@ impl<'a> WirEmitter<'a> {
     fn collect_ref_func_indices(&self) -> Vec<u32> {
         let mut indices = IndexSet::default();
         for func in &self.wir.functions {
-            if let Some(ref body) = func.body {
-                self.scan_ref_func_instrs(body, &mut indices);
-            }
+            self.scan_ref_func_instrs(&func.body, &mut indices);
         }
         indices.into_iter().collect()
     }
@@ -2450,39 +2136,12 @@ impl<'a> WirEmitter<'a> {
 mod tests {
     use super::emit_core_module;
     use crate::codegen_flags::CodegenFlags;
-    use crate::hashmap::{IndexMap, IndexSet};
     use crate::wir::{
-        WirComponent, WirExport, WirExportDesc, WirField, WirFuncId, WirGlobal, WirInstr, WirMeta,
-        WirName, WirNames, WirPackage, WirStructType, WirType, WirTypeDef, WirTypeId,
+        WirExport, WirExportDesc, WirField, WirFuncId, WirFuncType, WirFunction, WirGlobal,
+        WirInstr, WirLocals, WirMeta, WirName, WirPackage, WirStructType, WirType, WirTypeDef,
+        WirTypeId,
     };
-    use crate::world_registry::WorldSurface;
     use std::sync::Arc;
-
-    fn empty_package() -> WirPackage {
-        WirPackage {
-            types: Vec::new(),
-            imports: Vec::new(),
-            functions: Vec::new(),
-            globals: Vec::new(),
-            exports: Vec::new(),
-            elements: Vec::new(),
-            memories: Vec::new(),
-            data: Vec::new(),
-            names: WirNames::default(),
-            component: WirComponent::default(),
-            variant_case_info: IndexMap::default(),
-            wasm_modules: IndexMap::default(),
-            dead_type_indices: IndexSet::default(),
-            dead_func_indices: IndexSet::default(),
-            dead_global_indices: IndexSet::default(),
-            needed_canonicals: IndexSet::default(),
-            world_surface: WorldSurface::default(),
-            import_plan: Vec::new(),
-            defined_func_base: 0,
-            trait_bound_violations: Vec::new(),
-            cm_import_violations: Vec::new(),
-        }
-    }
 
     fn validate(bytes: &[u8]) -> Result<(), String> {
         let mut v = wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all());
@@ -2490,11 +2149,9 @@ mod tests {
     }
 
     fn point_struct() -> WirStructType {
-        WirStructType {
-            name: WirName {
-                fq: "test//P".to_string(),
-            },
-            fields: vec![
+        WirStructType::new(
+            "test//P".to_string(),
+            vec![
                 WirField {
                     name: "x".to_string(),
                     ty: WirType::I32,
@@ -2506,11 +2163,8 @@ mod tests {
                     mutable: false,
                 },
             ],
-            meta: WirMeta::default(),
-            generic_origin: None,
-            newtype_origin: None,
-            supertype: None,
-        }
+            WirMeta::default(),
+        )
     }
 
     /// A global whose initializer is a constant `struct.new` must be emitted as
@@ -2536,7 +2190,7 @@ mod tests {
             },
             meta: WirMeta::default(),
         };
-        let mut pkg = empty_package();
+        let mut pkg = WirPackage::empty();
         pkg.types.push(WirTypeDef::Struct(struct_ty));
         pkg.globals.push(global);
 
@@ -2552,7 +2206,7 @@ mod tests {
     fn unmapped_type_index_is_an_ice() {
         let known = WirTypeId::new(0, Arc::from("test//P"));
         let missing = WirTypeId::new(1, Arc::from("test//Missing"));
-        let mut pkg = empty_package();
+        let mut pkg = WirPackage::empty();
         pkg.types.push(WirTypeDef::Struct(point_struct()));
         pkg.globals.push(WirGlobal {
             name: WirName {
@@ -2579,7 +2233,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "has no Wasm index")]
     fn unmapped_func_index_is_an_ice() {
-        let mut pkg = empty_package();
+        let mut pkg = WirPackage::empty();
         pkg.exports.push(WirExport {
             name: "gone".to_string(),
             desc: WirExportDesc::Func {
@@ -2588,5 +2242,74 @@ mod tests {
         });
 
         emit_core_module(&pkg, false, CodegenFlags::default());
+    }
+
+    /// How many `unreachable`s each defined function's code holds.
+    fn unreachables_per_function(bytes: &[u8]) -> Vec<usize> {
+        let mut counts = Vec::new();
+        for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+            if let wasmparser::Payload::CodeSectionEntry(body) = payload.unwrap() {
+                let mut ops = body.get_operators_reader().unwrap();
+                let mut n = 0;
+                while !ops.eof() {
+                    if matches!(ops.read().unwrap(), wasmparser::Operator::Unreachable) {
+                        n += 1;
+                    }
+                }
+                counts.push(n);
+            }
+        }
+        counts
+    }
+
+    /// A body that ends in a terminator needs no `unreachable` to type its
+    /// result; any other body does, even where no path reaches its end.
+    #[test]
+    fn a_trailing_unreachable_follows_no_terminator() {
+        let mut pkg = WirPackage::empty();
+        pkg.types.push(WirTypeDef::Func(WirFuncType {
+            name: WirName {
+                fq: "t".to_string(),
+            },
+            params: Vec::new(),
+            results: vec![WirType::I32],
+        }));
+        pkg.functions.push(WirFunction::for_test(
+            "returns",
+            WirLocals::default(),
+            vec![WirInstr::Return {
+                value: Some(Box::new(WirInstr::I32Const(1))),
+            }],
+        ));
+        pkg.functions.push(WirFunction::for_test(
+            "loops",
+            WirLocals::default(),
+            vec![WirInstr::Loop {
+                label: None,
+                body: vec![WirInstr::Br { depth: 0 }],
+            }],
+        ));
+
+        let returns_one = || {
+            vec![WirInstr::Return {
+                value: Some(Box::new(WirInstr::I32Const(1))),
+            }]
+        };
+        pkg.functions.push(WirFunction::for_test(
+            "returns_from_both_arms",
+            WirLocals::default(),
+            vec![WirInstr::If {
+                condition: Box::new(WirInstr::I32Const(0)),
+                result: None,
+                then_body: returns_one(),
+                else_body: Some(returns_one()),
+            }],
+        ));
+
+        let bytes = emit_core_module(&pkg, false, CodegenFlags::default());
+        validate(&bytes).expect("every body validates");
+        // The `if` does not end in a terminator, so the validator reaches its
+        // `end` with nothing on the stack.
+        assert_eq!(unreachables_per_function(&bytes), [0, 1, 1]);
     }
 }

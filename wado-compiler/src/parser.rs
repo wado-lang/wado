@@ -111,10 +111,6 @@ pub struct Parser {
     /// Inside a trait whose head is not `with ()`, where a method's own
     /// `with ()` says it is pure rather than nothing.
     pure_override_allowed: bool,
-    bodies: Bodies,
-    /// Each skipped body's block, the position of its `{`, and its
-    /// [`Self::body_packs`].
-    skipped: Vec<(AstId, usize, Option<Vec<String>>)>,
     /// The packs the `impl` or `trait` whose members are being read declares.
     /// A member's `..X` naming none of them, nor one of its own, repeats `X`.
     enclosing_packs: Vec<String>,
@@ -124,16 +120,6 @@ pub struct Parser {
     /// How many expressions, types and patterns enclose the one being read,
     /// a template hole's parser counting from its template's.
     depth: u32,
-}
-
-/// Whether the parser reads function bodies.
-#[derive(Clone, Copy, PartialEq)]
-enum Bodies {
-    Read,
-    /// Skipped once the module turns out `#![generated]`.
-    SkipIfGenerated,
-    /// Each one an empty block, its tokens skipped to the matching `}`.
-    Skipped,
 }
 
 /// Why a read of a condition's operands rolled back.
@@ -255,6 +241,17 @@ struct TurbofishHead {
     span: Span,
 }
 
+/// The modifiers written before an item's keyword, each at the span it was
+/// written: what [`Parser::reject_ignored_modifiers`] holds to the item.
+struct ItemModifiers {
+    visibility: Option<Span>,
+    export: Option<Span>,
+    /// `export(World::name)`, which names a function.
+    export_mapping: bool,
+    async_: Option<Span>,
+    affine: Option<Span>,
+}
+
 /// Groups of comparison operators for chain validation
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ComparisonChainGroup {
@@ -364,8 +361,6 @@ impl Parser {
             recovering: false,
             effect_hole: EffectHole::Outside,
             pure_override_allowed: false,
-            bodies: Bodies::Read,
-            skipped: Vec::new(),
             enclosing_packs: Vec::new(),
             body_packs: None,
             depth: 0,
@@ -386,15 +381,6 @@ impl Parser {
         result
     }
 
-    /// Skip the function bodies of a `#![generated]` module: each parses as an
-    /// empty block, for a caller that reads only declarations. A generated
-    /// module is megabytes of bodies.
-    #[must_use]
-    pub fn skipping_generated_bodies(mut self) -> Self {
-        self.bodies = Bodies::SkipIfGenerated;
-        self
-    }
-
     /// Whether the module is `#![generated]`, read from its inner attributes
     /// alone.
     pub fn declares_generated(mut self) -> bool {
@@ -402,52 +388,6 @@ impl Parser {
         self.parsed_inner_attributes
             .iter()
             .any(|a| a.name == GENERATED)
-    }
-
-    /// Read into `module`, the parse's own, the bodies
-    /// [`Self::skipping_generated_bodies`] skipped. The tokens are this parse's
-    /// still, so nothing is lexed or parsed twice.
-    pub fn read_skipped_bodies(&mut self, module: &mut Module) {
-        assert!(
-            self.skipped_bodies(),
-            "only a parse that skipped reads back"
-        );
-        self.bodies = Bodies::Read;
-        let mut read = hashmap::IndexMap::<AstId, Vec<Stmt>>::default();
-        for (block, pos, packs) in std::mem::take(&mut self.skipped) {
-            self.pos = pos;
-            self.body_packs = packs;
-            match self.parse_block() {
-                Ok(body) => {
-                    read.insert(block, body.stmts);
-                }
-                Err(e) => self.errors.push(e),
-            }
-        }
-        self.body_packs = None;
-        module.add_path_scopes(std::mem::take(&mut self.path_scopes));
-        let functions = module.items.iter_mut().flat_map(|item| match item {
-            Item::Function(func) => std::slice::from_mut(func),
-            Item::Impl(decl) => &mut decl.methods[..],
-            Item::Trait(decl) => &mut decl.methods[..],
-            Item::Interface(decl) => &mut decl.methods[..],
-            Item::Resource(decl) => &mut decl.methods[..],
-            _ => &mut [],
-        });
-        for func in functions {
-            if let Some(body) = &mut func.body
-                && let Some(stmts) = read.swap_remove(&body.id)
-            {
-                // A body opens with its `contract` clauses, read with the head.
-                body.stmts.extend(stmts);
-            }
-        }
-        assert!(read.is_empty(), "every skipped body is a function's");
-    }
-
-    /// Whether [`Self::skipping_generated_bodies`] took effect.
-    pub fn skipped_bodies(&self) -> bool {
-        self.bodies == Bodies::Skipped
     }
 
     /// Drain the syntax errors collected during error recovery.
@@ -592,7 +532,6 @@ impl Parser {
         self.contextual_keywords
             .truncate(cp.contextual_keywords_len);
         let rolled_back = AstId::new(self.ast_id_space, cp.next_ast_id);
-        self.skipped.retain(|(block, ..)| *block < rolled_back);
         self.path_scopes.retain(|id, _| *id < rolled_back);
     }
 
@@ -675,13 +614,6 @@ impl Parser {
             self.errors.push(e);
         }
         let inner_attributes = self.parsed_inner_attributes.clone();
-        if self.bodies == Bodies::SkipIfGenerated {
-            self.bodies = if inner_attributes.iter().any(|a| a.name == GENERATED) {
-                Bodies::Skipped
-            } else {
-                Bodies::Read
-            };
-        }
 
         let mut items = Vec::new();
 
@@ -1378,8 +1310,7 @@ impl Parser {
         };
 
         self.expect(&TokenKind::ColonColon)?;
-        let second_span = self.peek().span;
-        let second_name = self.consume_ident()?;
+        let (second_name, second_span) = self.consume_member_name_with_span("identifier")?;
         let second_args = if self.check(&TokenKind::Lt) {
             self.advance();
             self.parse_type_args()?
@@ -1392,8 +1323,7 @@ impl Parser {
         let mut rest = Vec::new();
         while self.check(&TokenKind::ColonColon) {
             self.advance();
-            let span = self.peek().span;
-            rest.push((self.consume_ident()?, span));
+            rest.push(self.consume_member_name_with_span("identifier")?);
         }
         let (qualifier, case_name, case_span) = match (rest.pop(), first_type) {
             (None, first_type) => (first_type, second_name, second_span),
@@ -1538,23 +1468,38 @@ impl Parser {
         self.error_at_span(self.peek().span, "`_` is the wildcard, not a name")
     }
 
-    /// Consume an identifier or a keyword for use as a field name.
-    /// Keywords are allowed as field names since they're unambiguous (receiver.field).
     fn consume_field_name(&mut self) -> ParseResult<String> {
-        // First try identifier
-        if let TokenKind::Ident(name) = self.peek_kind().clone() {
-            self.advance();
-            return Ok(name);
-        }
+        self.consume_member_name_with_span("field name")
+            .map(|(name, _)| name)
+    }
 
-        // Try keyword
-        if let Some(keyword) = self.peek_kind().as_keyword_str() {
-            self.mark_keyword_name();
-            self.advance();
-            return Ok(keyword.to_string());
-        }
+    /// Whether the token `n` ahead can name a member, as
+    /// [`Self::consume_member_name_with_span`] reads one.
+    fn member_name_at(&self, n: usize) -> bool {
+        let kind = &self.peek_nth(n).kind;
+        kind.as_ident_name().is_some() || kind.as_keyword_str().is_some()
+    }
 
-        Err(self.expected_name_error("field name"))
+    /// A member's name: an identifier or a keyword. A member is always written
+    /// after `::` or `.` (`E::else`, `x.match`), or in its declaration, so a
+    /// keyword there is never read as one.
+    fn consume_member_name_with_span(&mut self, what: &str) -> ParseResult<(String, Span)> {
+        let span = self.peek().span;
+        let name = if let Some(name) = self.peek_kind().as_ident_name() {
+            name.to_string()
+        } else if let Some(keyword) = self.peek_kind().as_keyword_str() {
+            keyword.to_string()
+        } else {
+            return Err(self.expected_name_error(what));
+        };
+        self.mark_keyword_name();
+        // `self` and `Self` lex as identifiers yet read as keywords wherever no
+        // parse marks them, so a member they name is marked here.
+        if matches!(name.as_str(), "self" | "Self") {
+            self.mark_contextual_keyword(span);
+        }
+        self.advance();
+        Ok((name, span))
     }
 
     // Parsing
@@ -1593,6 +1538,7 @@ impl Parser {
         // See docs/wep-2026-06-25-visibility-internal-pub-export.md.
         let vis_span = self.peek().span;
         let mut visibility = self.parse_visibility()?;
+        let wrote_visibility = !matches!(visibility, Visibility::Private);
         let has_internal = visibility.is_internal();
         let has_pub = has_internal && self.check(&TokenKind::Pub);
         if has_pub {
@@ -1600,12 +1546,8 @@ impl Parser {
         }
 
         // `export` implies `pub` (a CM export is part of the public API).
-        let has_export = if self.check(&TokenKind::Export) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        let export_span = self.check(&TokenKind::Export).then(|| self.advance().span);
+        let has_export = export_span.is_some();
         let (export_fn_id, export_targets) = if has_export && self.check(&TokenKind::LParen) {
             let fn_id = self.alloc_ast_id();
             (Some(fn_id), self.parse_export_targets()?)
@@ -1624,38 +1566,21 @@ impl Parser {
             visibility = Visibility::Public;
         }
 
-        // Parse optional `async` modifier after `export` (only valid on exported fns)
-        let is_async = if has_export && self.check(&TokenKind::Async) {
-            self.advance();
-            true
-        } else {
-            false
-        };
+        let async_span = (has_export && self.check(&TokenKind::Async)).then(|| self.advance().span);
+        let is_async = async_span.is_some();
 
-        let is_affine = self.check(&TokenKind::Affine);
-        if is_affine {
-            let span = self.advance().span;
-            if !matches!(
-                self.peek_kind(),
-                TokenKind::Struct | TokenKind::Variant | TokenKind::Trait
-            ) {
-                return Err(self.error_at_span(
-                    span,
-                    "`affine` declares a `struct`, a `variant` or a `trait`",
-                ));
-            }
-        }
+        let affine_span = self.check(&TokenKind::Affine).then(|| self.advance().span);
+        let is_affine = affine_span.is_some();
+        self.reject_ignored_modifiers(&ItemModifiers {
+            visibility: wrote_visibility.then_some(vis_span),
+            export: export_span,
+            export_mapping: !export_targets.is_empty(),
+            async_: async_span,
+            affine: affine_span,
+        })?;
 
         if !self.check(&TokenKind::Resource) {
             self.reject_resource_linearity(&attrs)?;
-        }
-
-        if !export_targets.is_empty() && !self.check(&TokenKind::Fn) {
-            return Err(self.error_at_span(
-                self.peek().span,
-                "`export(…)` names the world export a function provides, \
-                    so a `fn` must follow it",
-            ));
         }
 
         // Check for contextual keyword "test" (identifier followed by string or block)
@@ -1716,6 +1641,84 @@ impl Parser {
         self.enclosing_packs = outer_packs;
         self.body_packs = outer_body_packs;
         item
+    }
+
+    /// Refuses a modifier the item that follows would ignore: a modifier an
+    /// item does not read must not read as one that took effect.
+    fn reject_ignored_modifiers(&self, modifiers: &ItemModifiers) -> ParseResult<()> {
+        const REFUSED_EXPORTS: [(TokenKind, &str); 6] = [
+            (
+                TokenKind::Global,
+                "`export` cannot mark a `global`: the Component Model has no global to carry it",
+            ),
+            (
+                TokenKind::Trait,
+                "`export` cannot mark a `trait`: the Component Model has no traits, \
+                 and `pub` publishes one to Wado packages",
+            ),
+            (
+                TokenKind::Impl,
+                "`export` cannot mark an `impl`: a method has no Component Model boundary",
+            ),
+            (
+                TokenKind::World,
+                "`export` cannot mark a `world`: a world declares what a component exports",
+            ),
+            (
+                TokenKind::Resource,
+                "`export` on a `resource` is not supported: a guest-backed resource does \
+                 not cross a component boundary",
+            ),
+            (
+                TokenKind::Interface,
+                "`export` on an `interface` is not supported: a world exports an interface \
+                 by naming it in its declaration",
+            ),
+        ];
+        let is_test = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "test");
+        if let Some(span) = modifiers.affine
+            && !matches!(
+                self.peek_kind(),
+                TokenKind::Struct | TokenKind::Variant | TokenKind::Trait
+            )
+        {
+            return Err(self.error_at_span(
+                span,
+                "`affine` declares a `struct`, a `variant` or a `trait`",
+            ));
+        }
+        if modifiers.export_mapping && !self.check(&TokenKind::Fn) {
+            return Err(self.error_at_span(
+                self.peek().span,
+                "`export(…)` names the world export a function provides, \
+                    so a `fn` must follow it",
+            ));
+        }
+        if let Some(span) = modifiers.async_
+            && !self.check(&TokenKind::Fn)
+        {
+            return Err(self.error_at_span(span, "`async` marks an `export fn` only"));
+        }
+        if let Some(span) = modifiers.export {
+            if is_test {
+                return Err(self.error_at_span(span, "`export` cannot mark a `test`"));
+            }
+            if let Some((_, reason)) = REFUSED_EXPORTS.iter().find(|(kind, _)| self.check(kind)) {
+                return Err(self.error_at_span(span, reason));
+            }
+        }
+        if let Some(span) = modifiers.visibility {
+            if is_test {
+                return Err(self.error_at_span(span, "a `test` takes no visibility"));
+            }
+            if self.check(&TokenKind::Impl) {
+                return Err(self.error_at_span(
+                    span,
+                    "an `impl` takes no visibility: each member states its own",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Parse test declaration: `[#[attr]] test "name" { ... }` or `[#[attr]] test { ... }`
@@ -2510,7 +2513,11 @@ impl Parser {
         let start_span = self.peek().span;
         self.expect(&TokenKind::Fn)?;
 
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = if is_method {
+            self.consume_member_name_with_span("identifier")?
+        } else {
+            self.consume_ident_with_span()?
+        };
 
         // Parse generic parameters like <T, U> or <T: Ord>
         let mut type_params = self.parse_generic_params()?;
@@ -2629,8 +2636,6 @@ impl Parser {
             // via the block span below.
             decl_end_span = Some(self.tokens[self.pos.saturating_sub(1)].span);
             None
-        } else if self.bodies == Bodies::Skipped {
-            Some(self.skip_block()?)
         } else {
             Some(self.parse_block()?)
         };
@@ -2650,7 +2655,7 @@ impl Parser {
         let end = self.checkpoint();
         self.pos = fn_pos;
         self.expect(&TokenKind::Fn)?;
-        self.consume_ident()?;
+        self.consume_member_name_with_span("identifier")?;
         let mut type_params = self.parse_generic_params()?;
         let held_hole = std::mem::replace(&mut self.effect_hole, EffectHole::Unwritten);
         let lparen_span = self.expect(&TokenKind::LParen)?.span;
@@ -3144,32 +3149,6 @@ impl Parser {
             id,
             stmts,
             span: start_span.merge(&end_span),
-        })
-    }
-
-    /// A block read as empty: `{`, then every token through its matching `}`.
-    /// An interpolation's braces live inside its template token, so the
-    /// braces in `tokens` balance in any well-formed body.
-    fn skip_block(&mut self) -> ParseResult<Block> {
-        let id = self.alloc_ast_id();
-        self.skipped.push((id, self.pos, self.body_packs.clone()));
-        let start_span = self.peek().span;
-        self.expect(&TokenKind::LBrace)?;
-        let mut depth = 1;
-        while depth > 0 {
-            if self.is_at_end() {
-                return Err(self.error_at_span(self.peek().span, "expected `}`"));
-            }
-            match self.advance().kind {
-                TokenKind::LBrace => depth += 1,
-                TokenKind::RBrace => depth -= 1,
-                _ => {}
-            }
-        }
-        Ok(Block {
-            id,
-            stmts: Vec::new(),
-            span: start_span.merge(&self.previous().span),
         })
     }
 
@@ -3919,6 +3898,16 @@ impl Parser {
         Ok(first)
     }
 
+    /// The literal pattern whose last token is the current one, from `start`.
+    fn literal_pattern(&mut self, start: Span, value: Literal) -> Pattern {
+        self.advance();
+        Pattern::Literal {
+            id: self.alloc_ast_id(),
+            value,
+            span: start.merge(&self.previous().span),
+        }
+    }
+
     fn parse_pattern_atom(&mut self) -> ParseResult<Pattern> {
         self.nested(Self::parse_pattern_atom_at_depth)
     }
@@ -3986,8 +3975,7 @@ impl Parser {
                 return Ok(Pattern::Wildcard);
             }
             self.advance();
-            let name_span = self.peek().span;
-            let name = self.consume_ident()?;
+            let (name, name_span) = self.consume_member_name_with_span("identifier")?;
             let name_id = self.alloc_ast_id();
             if !self.check(&TokenKind::LParen) {
                 return Ok(Pattern::Variant {
@@ -4043,38 +4031,31 @@ impl Parser {
             }
         } else if let TokenKind::NumberLit(repr) = self.peek_kind().clone() {
             // Literal pattern: 42 or 3.14
-            self.advance();
-            Ok(Pattern::Literal(Literal::Number(repr)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Number(repr)))
         } else if let TokenKind::StringLit { raw, quote } = self.peek_kind().clone() {
             // Literal pattern: "hello"
-            self.advance();
-            Ok(Pattern::Literal(Literal::String(raw, quote)))
+            Ok(self.literal_pattern(self.peek().span, Literal::String(raw, quote)))
         } else if let TokenKind::CharLit(raw) = self.peek_kind().clone() {
             // Literal pattern: 'a'
-            self.advance();
-            Ok(Pattern::Literal(Literal::Char(raw)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Char(raw)))
         } else if let TokenKind::ByteCharLit(raw) = self.peek_kind().clone() {
             // Literal pattern: b'a'
-            self.advance();
-            Ok(Pattern::Literal(Literal::Byte(raw)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Byte(raw)))
         } else if self.check(&TokenKind::True) {
             // Literal pattern: true
-            self.advance();
-            Ok(Pattern::Literal(Literal::Bool(true)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Bool(true)))
         } else if self.check(&TokenKind::False) {
             // Literal pattern: false
-            self.advance();
-            Ok(Pattern::Literal(Literal::Bool(false)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Bool(false)))
         } else if self.check(&TokenKind::Null) {
             // Literal pattern: null
-            self.advance();
-            Ok(Pattern::Literal(Literal::Null))
+            Ok(self.literal_pattern(self.peek().span, Literal::Null))
         } else if self.check(&TokenKind::Minus) {
             // Negative literal pattern: -42 or -3.14
+            let minus = self.peek().span;
             self.advance();
             if let TokenKind::NumberLit(repr) = self.peek_kind().clone() {
-                self.advance();
-                Ok(Pattern::Literal(Literal::Number(format!("-{repr}"))))
+                Ok(self.literal_pattern(minus, Literal::Number(format!("-{repr}"))))
             } else {
                 Err(self.error_at_span(
                     self.peek().span,
@@ -4992,9 +4973,7 @@ impl Parser {
         // The binding says the list is a turbofish, so nothing else it could
         // be is left to backtrack into.
         if let Some((_, span)) = &self_type
-            && !(spec_ok
-                && self.check(&TokenKind::ColonColon)
-                && self.peek_nth(1).kind.as_ident_name().is_some())
+            && !(spec_ok && self.check(&TokenKind::ColonColon) && self.member_name_at(1))
         {
             return Err(self.error_at_span(
                 *span,
@@ -5005,20 +4984,13 @@ impl Parser {
         // A value, a struct literal's brace and a second turbofish all follow a
         // bare `Head::<…>`, and the postfix loop tells them apart — so each
         // backtracks from here rather than being named again.
-        //
-        // The segment may be a contextual keyword — `Type::<T>::from(x)` is the
-        // one every `From` impl is called through — so admit whatever
-        // `consume_ident` below will accept, not `Ident` alone.
-        if !(spec_ok
-            && self.check(&TokenKind::ColonColon)
-            && self.peek_nth(1).kind.as_ident_name().is_some())
-        {
+        if !(spec_ok && self.check(&TokenKind::ColonColon) && self.member_name_at(1)) {
             self.restore(cp);
             return Ok(None);
         }
 
         self.advance(); // consume ::
-        let (method, method_span) = self.consume_ident_with_span()?;
+        let (method, method_span) = self.consume_member_name_with_span("identifier")?;
 
         // Method-level turbofish: method::<U>(...)
         let method_type_args =
@@ -5128,6 +5100,20 @@ impl Parser {
         }
     }
 
+    /// Read a member name as the next segment of `segments`.
+    fn consume_path_segment(
+        &mut self,
+        segments: &mut Vec<PathSegment>,
+    ) -> ParseResult<(String, Span)> {
+        let (name, span) = self.consume_member_name_with_span("identifier")?;
+        segments.push(PathSegment {
+            id: self.alloc_ast_id(),
+            name: name.clone(),
+            span,
+        });
+        Ok((name, span))
+    }
+
     /// Parse a `name::seg::seg...` qualified path identifier. The leading `name`
     /// has already been consumed and `::` has just been consumed by the caller,
     /// so the parser is positioned at the first segment after that `::`.
@@ -5137,13 +5123,7 @@ impl Parser {
             name: name.clone(),
             span: start_span,
         }];
-        let first_seg_span = self.peek().span;
-        let first_seg_name = self.consume_ident()?;
-        segments.push(PathSegment {
-            id: self.alloc_ast_id(),
-            name: first_seg_name.clone(),
-            span: first_seg_span,
-        });
+        let (first_seg_name, first_seg_span) = self.consume_path_segment(&mut segments)?;
         let mut qualified_name = format!("{name}::{first_seg_name}");
         let mut end_span = first_seg_span;
         // `geo::Wrapper::<i64>::make(…)`: the turbofish pins `geo::Wrapper`,
@@ -5161,16 +5141,9 @@ impl Parser {
                 return Ok(expr);
             }
         }
-        while self.check(&TokenKind::ColonColon) && self.peek_nth(1).kind.as_ident_name().is_some()
-        {
+        while self.check(&TokenKind::ColonColon) && self.member_name_at(1) {
             self.advance(); // consume ::
-            let seg_span = self.peek().span;
-            let seg_name = self.consume_ident()?;
-            segments.push(PathSegment {
-                id: self.alloc_ast_id(),
-                name: seg_name.clone(),
-                span: seg_span,
-            });
+            let (seg_name, seg_span) = self.consume_path_segment(&mut segments)?;
             qualified_name = format!("{qualified_name}::{seg_name}");
             end_span = seg_span;
         }
@@ -5202,8 +5175,7 @@ impl Parser {
     fn parse_inferred_case_path(&mut self, underscore: Span) -> ParseResult<Expr> {
         self.advance(); // consume _
         self.advance(); // consume ::
-        let case_span = self.peek().span;
-        let case = self.consume_ident()?;
+        let (case, case_span) = self.consume_member_name_with_span("identifier")?;
         Ok(Expr::Ident(IdentExpr {
             id: self.alloc_ast_id(),
             name: format!("{}::{case}", ast::INFERRED_QUALIFIER),
@@ -5325,8 +5297,7 @@ impl Parser {
                 "'matches' is an infix operator — write 'expr matches { pattern }' instead",
             )),
             TokenKind::Underscore
-                if self.peek_nth(1).kind == TokenKind::ColonColon
-                    && self.peek_nth(2).kind.as_ident_name().is_some() =>
+                if self.peek_nth(1).kind == TokenKind::ColonColon && self.member_name_at(2) =>
             {
                 self.parse_inferred_case_path(start_span)
             }
@@ -6272,6 +6243,13 @@ impl Parser {
                 ));
             }
 
+            if is_effect && self.check(&TokenKind::Colon) {
+                return Err(self.error_at_span(
+                    self.peek().span,
+                    "an effect parameter stands for a row of effects, so it takes no bound",
+                ));
+            }
+
             // Parse optional trait bounds: `T: Ord`, `T: Ord + Clone`, `T: Builder<Output = T>`
             let bounds = if self.check(&TokenKind::Colon) {
                 self.advance();
@@ -6579,7 +6557,7 @@ impl Parser {
         self.reject_resource_linearity(&attrs)?;
         let id = self.alloc_ast_id();
         let start_span = self.peek().span;
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = self.consume_member_name_with_span("identifier")?;
 
         // Enum cases have no payload (unlike variant cases)
         Ok(EnumCase {
@@ -6619,7 +6597,7 @@ impl Parser {
             self.reject_resource_linearity(&flag_attrs)?;
             let flag_id = self.alloc_ast_id();
             let flag_span = self.peek().span;
-            let (flag_name, flag_name_span) = self.consume_ident_with_span()?;
+            let (flag_name, flag_name_span) = self.consume_member_name_with_span("identifier")?;
             flags.push(FlagsVariant {
                 id: flag_id,
                 name: flag_name,
@@ -6704,7 +6682,7 @@ impl Parser {
         self.reject_resource_linearity(&attrs)?;
         let id = self.alloc_ast_id();
         let start_span = self.peek().span;
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = self.consume_member_name_with_span("identifier")?;
 
         // Each variant case has exactly one payload type.
         // - Unit: `None` (no parentheses)
@@ -6965,8 +6943,8 @@ impl Parser {
                     let const_id = self.alloc_ast_id();
                     let const_span = self.peek().span;
                     self.advance();
-                    let const_name_span = self.peek().span;
-                    let const_name = self.consume_ident()?;
+                    let (const_name, const_name_span) =
+                        self.consume_member_name_with_span("identifier")?;
                     self.expect(&TokenKind::Colon)?;
                     let const_ty = self.parse_type()?;
                     self.expect(&TokenKind::Eq)?;
@@ -8117,7 +8095,6 @@ mod tests {
     use crate::lexer::lex;
     use crate::name::minted_name;
     use crate::token::widen;
-    use crate::unparse::Unparser;
     use crate::{ast, format};
     use std::assert_matches;
 
@@ -8148,27 +8125,6 @@ mod tests {
             && let x = true { return x; }\n\
             return false;\n}\n";
         assert_eq!(parse(source).unwrap().path_scopes().len(), 1);
-    }
-
-    #[test]
-    fn skipped_bodies_read_back_as_a_full_parse_reads_them() {
-        let source = "#![generated(by = \"g\")]\n\
-            fn half(n: i32) -> i32\n    contract n % 2 == 0\n{\n    return n / 2;\n}\n\
-            struct P { x: i32 }\n\
-            impl P {\n    fn get(&self) -> i32 { let y = { x: self.x } as P; return y.x; }\n}\n\
-            trait T {\n    fn one(&self) -> i32 { return 1; }\n}\n\
-            test { assert half(4) == 2; }\n";
-        let unparse = |module: &Module| Unparser::new().unparse(module);
-        let full = parse(source).unwrap();
-
-        let mut parser = Parser::from_lex_no_trivia(lex(source)).skipping_generated_bodies();
-        let mut skipped = parser.parse();
-        assert!(parser.skipped_bodies());
-        assert_ne!(unparse(&skipped), unparse(&full));
-        parser.read_skipped_bodies(&mut skipped);
-
-        assert!(parser.take_errors().is_empty());
-        assert_eq!(unparse(&skipped), unparse(&full));
     }
 
     /// Parse helper that exposes the full recovery result: the (always

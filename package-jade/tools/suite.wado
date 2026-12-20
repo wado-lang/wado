@@ -12,6 +12,7 @@
 //! out: `mise run suite-jade`.
 
 use { println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashSet } from "core:collections";
@@ -49,7 +50,7 @@ global NEEDS_IDNA: String = "the format needs IDNA, which Wado does not offer";
 /// Where the files whose tests compile with `format` asserting lie.
 global FORMAT_DIR: String = "optional/format";
 
-export fn run() with (Stdout, Preopens) {
+export(Command::run) fn run() with (Stdout, Preopens) {
     // Read before removing, so a missing suite leaves the generated tests.
     let mut files = json_files("");
     files.extend(&json_files("optional"));
@@ -62,19 +63,20 @@ export fn run() with (Stdout, Preopens) {
             println(`left out ${file}: ${why}`);
             continue;
         }
-        let text = fs::read_to_string(fs::join(&SUITE, &file)).unwrap();
+        let text = fs::read_to_string(`${SUITE}/${file}`).unwrap();
         let doc = Document::parse(text).unwrap();
         suite.add(&file, &doc.root());
     }
-    fs::write(fs::join(&OUT, "suite_test.wado"), &suite.to_string()).unwrap();
+    fs::write(`${OUT}/suite_test.wado`, &suite.to_string()).unwrap();
 }
 
 /// The suite's JSON files directly under `dir`, as paths from the suite, sorted.
 fn json_files(dir: String) -> List<String> with Preopens {
     let mut files: List<String> = [];
-    for let entry of fs::read_dir(fs::join(&SUITE, &dir)).unwrap() {
-        if fs::extension(&entry.name) matches { Some("json") } {
-            files.push(fs::join(&dir, &entry.name));
+    let dir = fs::Path::parse(&dir).unwrap();
+    for let entry of fs::read_dir(`${SUITE}/${dir}`).unwrap() {
+        if entry.name.ends_with(".json") {
+            files.push(dir.join(&entry.name).unwrap().to_string());
         }
     }
     files.sort();
@@ -121,8 +123,8 @@ impl Suite {
             };
             for let [path, text] of remotes {
                 if !self.embedded.contains_str(&path) {
-                    let to = fs::join(&OUT_REMOTES, &path);
-                    fs::create_dir_all(fs::parent(&to).unwrap()).unwrap();
+                    let to = fs::Path::parse(`${OUT_REMOTES}/${path}`).unwrap();
+                    fs::create_dir_all(to.parent().unwrap()).unwrap();
                     fs::write(&to, &text).unwrap();
                     self.embedded.push(path);
                 }
@@ -221,7 +223,7 @@ fn remotes_of(text: &String) -> Result<List<[String, String]>, String> with Preo
             return Result::<Schema, String>::Err(unserved);
         };
         let path = under.to_string();
-        let Ok(served) = fs::read_to_string(fs::join(&REMOTES, &path)) else {
+        let Ok(served) = fs::read_to_string(`${REMOTES}/${path}`) else {
             return Result::Err(unserved);
         };
         let Ok(schema) = Schema::parse(served) else {

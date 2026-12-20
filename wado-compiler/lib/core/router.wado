@@ -107,7 +107,7 @@ impl PathParams {
     /// parameter.
     pub fn get<S: AsStrSlice>(&self, name: S) -> Option<String> {
         for let [i, n] of self.names.iter_ref().enumerate() {
-            if name == *n {
+            if name.as_str_slice() == n.as_str_slice() {
                 return Option::Some(self.value(i).to_string());
             }
         }

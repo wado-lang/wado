@@ -1,0 +1,52 @@
+// `&mut a[0]` and `&a[0]` reach an element by every trait a settled receiver
+// would: an `IndexValue` copy stored back through `IndexAssign` among them. The
+// subscript waits for the line settling `T` to `f64`.
+
+struct Bx<T> { v: T }
+
+impl IndexValue<i32> for Bx<f64> {
+    type Output = f64;
+    fn index_value(&self, _i: i32) -> f64 {
+        return self.v;
+    }
+}
+
+impl IndexAssign<i32> for Bx<f64> {
+    type Output = f64;
+    fn index_assign(&mut self, _i: i32, value: f64) {
+        self.v = value;
+    }
+}
+
+impl IndexValue<i32> for Bx<f32> {
+    type Output = f32;
+    fn index_value(&self, _i: i32) -> f32 {
+        return self.v;
+    }
+}
+
+fn mk<T: Default>() -> Bx<T> {
+    return Bx { v: T::default() };
+}
+
+fn bump(m: &mut f64) {
+    *m = *m + 1.0;
+}
+
+fn read(m: &f64) -> f64 {
+    return *m;
+}
+
+test "an element lent mutably" {
+    let mut a = mk();
+    bump(&mut a[0]);
+    let _d: Bx<f64> = a;
+    assert a.v == 1.0;
+}
+
+test "an element lent shared" {
+    let a = mk();
+    let r = read(&a[0]);
+    let _d: Bx<f64> = a;
+    assert r == 0.0;
+}

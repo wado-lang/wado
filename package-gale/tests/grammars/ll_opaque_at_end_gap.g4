@@ -6,8 +6,8 @@
 // Alt 2 is complete after `X`, so it claims no token of its own at that depth
 // and a dispatch on `Y` / `Z` would leave it unreachable:
 //
-//   Dispatch[d=0] [TK_X] -> Dispatch[d=1] [TK_Y] -> alt 0
-//                                         [TK_Z] -> alt 1
+//   Dispatch[d=0] [TokenKind::X] -> Dispatch[d=1] [TokenKind::Y] -> alt 0
+//                                         [TokenKind::Z] -> alt 1
 //
 // Nothing there claims a bare `X`, and the fallback tournament is seeded from
 // the branches. `r : e EOF` is the half where no caller continues on `Y` / `Z`,

@@ -1,6 +1,19 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use { AttrError, Dim, Elements, Graph, Known, Rank, ReadError, Stored } from "../src/graph.wado";
+use {
+    Attr,
+    AttrError,
+    Decomposed,
+    Dim,
+    Elements,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    ReadError,
+    Stored,
+} from "../src/graph.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
 
 fn is_error<E: Error>() {
@@ -13,7 +26,7 @@ test "a reader's failure and an attribute's are Errors" {
 
 test "an attribute read names the attribute it failed on" {
     let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Softmax <axis = [1, 2]> (X) }`).unwrap();
-    let e = g.nodes[0].int_attr("axis", -1).unwrap_err();
+    let e = g.nodes[0].int_attr("axis").unwrap_err();
     assert e.attr == "axis";
     assert `${e}` == "attribute axis is a list and the operator reads one value";
 }
@@ -29,7 +42,7 @@ mlp (float[N, 128] X) => (float[N, 10] Y)
     Y = Add(T, B2)
 }`;
 
-fn mlp() -> Graph {
+fn mlp() -> Graph<Node> {
     return read(&MLP).unwrap();
 }
 
@@ -55,6 +68,19 @@ test "a Concat before opset 4 without an axis reads as the axis 1 it defaulted t
     assert g.nodes[0].attr("axis").unwrap().values == ["1"] as List<String>;
 }
 
+test "an absent attribute takes its opset's default where a later one changes it" {
+    let softmax_axis = |opset: i32| -> Option<Attr> {
+        let g = read(
+            `<ir_version: 7, opset_import: ["" : ${opset}]> g (float[2, 3] X) => (float[2, 3] Y) { Y = Softmax(X) }`,
+        ).unwrap();
+        return g.nodes[0].attr("axis");
+    };
+    assert softmax_axis(11).unwrap().values == ["1"] as List<String>;
+    assert softmax_axis(13) matches { null };
+    let read_now = read("g (float[2, 3] X) => (float[2, 3] Y) { Y = Softmax(X) }").unwrap();
+    assert read_now.nodes[0].int_attr("axis").unwrap() == -1;
+}
+
 test "arithmetic keeps its axis only where the opset aligns the operands at it" {
     let axis_kept = |opset: i32, attrs: String| -> bool {
         let g = read(
@@ -67,7 +93,8 @@ test "arithmetic keeps its axis only where the opset aligns the operands at it" 
     assert axis_kept(6, "broadcast = 1, axis = 0");
     assert !axis_kept(6, "broadcast = 0, axis = 0");
     assert !axis_kept(6, "axis = 0");
-    assert !axis_kept(13, "axis = 0");
+    let past = read_at(13, `(float[2, 3] X, float[2] B) => (float[2, 3] Y) { Y = Add <axis = 0> (X, B) }`);
+    assert past.unwrap_err() == "Y = Add: attribute axis is not one Add-13 takes";
 }
 
 test "an input's dtype and dimensions come off its type" {
@@ -93,10 +120,10 @@ test "initializers are read in order, separately from the inputs" {
 test "a node carries its operator and both name lists" {
     let g = mlp();
     assert g.nodes.len() == 5;
-    assert g.nodes[0].op == "MatMul";
+    assert g.nodes[0].op == OnnxOp::MatMul;
     assert g.nodes[0].outputs == ["H"];
     assert g.nodes[0].inputs == ["X", "W1"];
-    assert g.nodes[2].op == "Relu";
+    assert g.nodes[2].op == OnnxOp::Relu;
     assert g.nodes[2].inputs == ["HB"];
 }
 
@@ -145,13 +172,40 @@ test "an operator keeps its domain" {
             Y = com.microsoft.Gelu(X)
         }`,
     ).unwrap();
-    assert g.nodes[0].op == "com.microsoft.Gelu";
+    assert g.nodes[0].op == OnnxOp::ComMicrosoftGelu;
+}
+
+test "an operator qualified by ai.onnx is the default domain's" {
+    let g = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = ai.onnx.Relu(X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].op == OnnxOp::Relu;
+}
+
+test "an operator of a domain with dots of its own is named by its last part" {
+    let g = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = ai.onnx.ml.Scaler(X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].op == OnnxOp::AiOnnxMlScaler;
+}
+
+test "an operator no specification defines stops the read" {
+    let e = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = custom.Gelu(X)
+        }`,
+    ).unwrap_err().reason;
+    assert e == "Y = custom.Gelu: no specification defines the operator";
 }
 
 test "an attribute is read as the text the operator's schema types" {
     let g = read(
         `agraph (float[1, 3, 8, 8] X, float[4, 3, 3, 3] W) => (float[1, 4, 8, 8] Y) {
-            Y = Conv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
+            Y = com.microsoft.FusedConv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
         }`,
     ).unwrap();
     let a = &g.nodes[0].attrs;
@@ -166,7 +220,7 @@ test "an attribute is read as the text the operator's schema types" {
 test "a float attribute may end its fraction at the point" {
     let g = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = LeakyRelu <alpha = 1.> (X)
+            Y = ThresholdedRelu <alpha = 1.> (X)
         }`,
     ).unwrap();
     assert g.nodes[0].attrs[0].values == ["1.0"];
@@ -226,7 +280,7 @@ test "a tensor attribute of an element type not read carries no value" {
 test "a list of tensor attributes is refused as one" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = Foo <values = [float {1}, float {2}]> (X)
+            Y = com.microsoft.SampleOp <values = [float {1}, float {2}]> (X)
         }`,
     ).unwrap_err().reason;
     assert e.ends_with("values: a list of tensors is not read");
@@ -316,20 +370,96 @@ test "an initializer without inline values carries no data" {
     assert mlp().initializers[0].data matches { null };
 }
 
-test "a function short of the operands its body reads stops the read" {
-    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu() }`).unwrap_err().reason;
-    assert gelu == "Y = Gelu: reads 1 operand and was given 0";
-    let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X) }`).unwrap_err().reason;
-    assert norm == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
+test "a decomposition that leaves an attribute of its node unread is refused" {
+    let node = Node {
+        op: _::Gelu,
+        outputs: ["Y"],
+        inputs: ["X"],
+        attrs: [
+            Attr {
+                name: "approximate",
+                values: ["tanh"],
+                is_list: false,
+                is_string: true,
+            },
+            Attr {
+                name: "consumed_inputs",
+                values: ["0"],
+                is_list: true,
+            },
+        ],
+    };
+    let mut read_none = Decomposed::of(node, 20);
+    assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
+    let mut read_all = Decomposed::of(node, 20);
+    assert read_all.string_attr("approximate").unwrap() == "tanh";
+    read_all.unread_checked().unwrap();
 }
 
-test "a SkipSimplifiedLayerNormalization naming a training's output stops the read" {
-    let e = read(
-        `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Y, float[2] M) {
-            Y, M = com.microsoft.SkipSimplifiedLayerNormalization(X, S, G)
+/// `body`, a graph's nodes, read at the default domain's `opset`.
+fn read_at(opset: i32, body: String) -> Result<Graph<Node>, String> {
+    return read(`<ir_version: 7, opset_import: ["" : ${opset}]> g ${body}`).map_err(|e| e.reason);
+}
+
+test "an attribute its operator's form at the model's opset does not declare stops the read" {
+    let relu = read_at(14, `(float[2] X) => (float[2] Y) { Y = Relu <alpha = 0.1> (X) }`).unwrap_err();
+    assert relu == "Y = Relu: attribute alpha is not one Relu-14 takes";
+    let gelu = read_at(20, `(float[2] X) => (float[2] Y) { Y = Gelu <approximate = "tanh", mode = 1> (X) }`).unwrap_err();
+    assert gelu == "Y = Gelu: attribute mode is not one Gelu-20 takes";
+    let experts = read(
+        `agraph (float[2] X) => (float[2] Y) { Y = com.microsoft.QMoE <k = 1, situ_beta = 1.0> (X) }`,
+    ).unwrap_err().reason;
+    assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not one com.microsoft.QMoE-1 takes";
+    let branch = read_at(
+        14,
+        `(bool[1] C, float[2] X) => (float[2] Y) {
+            Y = If <then_branch = t () => (float[2] A) { A = Relu <alpha = 0.1> (X) }, else_branch = e () => (float[2] B) { B = Relu(X) }> (C)
+        }`,
+    ).unwrap_err();
+    assert branch == "A = Relu: attribute alpha is not one Relu-14 takes";
+}
+
+test "an operator Loam lowers stops the read at an opset that defines no form of it" {
+    let gelu = read_at(17, `(float[2] X) => (float[2] Y) { Y = Gelu (X) }`).unwrap_err();
+    assert gelu == "Y = Gelu: no form of the operator is defined at opset 17";
+}
+
+test "an attribute that changes nothing Loam computes does not stop the read" {
+    read_at(5, `(float[2] X) => (float[2] Y) { Y = Relu <consumed_inputs = [0]> (X) }`).unwrap();
+    read(`agraph (float[2] X) => (int32[2] Y) { Y = Cast <to = 6, saturate = 1, round_mode = "up"> (X) }`).unwrap();
+    read(
+        `agraph (float[1, 1, 4] X) => (float[1, 1, 2] Y) { Y = MaxPool <kernel_shape = [2], strides = [2], storage_order = 0> (X) }`,
+    ).unwrap();
+}
+
+test "an attribute an operand replaced is read where its form takes it, and refused beside that operand" {
+    read_at(1, `(float[2, 3] X) => (float[6] Y) { Y = Reshape <shape = [6]> (X) }`).unwrap();
+    let reshape = read_at(
+        13,
+        `(float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+    ).unwrap_err();
+    assert reshape == "Y = Reshape: attribute shape is not one Reshape-13 takes";
+    let operand = read_at(
+        1,
+        `(float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+    ).unwrap_err();
+    assert operand == "Y = Reshape: Reshape-1 takes at most 1 operand and was given 2";
+    let clip = read_at(11, `(float[2] X, float[] M) => (float[2] Y) { Y = Clip <min = 0.0> (X, M) }`).unwrap_err();
+    assert clip == "Y = Clip: attribute min is not one Clip-11 takes";
+}
+
+test "a node given fewer operands than its form takes stops the read" {
+    let packed = read(
+        `agraph (float[1, 1, 16] QKV) => (float[1, 1, 8] Y) {
+            Y = com.microsoft.GroupQueryAttention <num_heads = 2, kv_num_heads = 1> (QKV)
         }`,
     ).unwrap_err().reason;
-    assert e == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
+    assert packed == "Y = com.microsoft.GroupQueryAttention: com.microsoft.GroupQueryAttention-1 takes at least 7 operands and was given 1";
+}
+
+test "an operator Loam does not lower is read with whatever attributes it carries" {
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Hardmax <axis = 0, gamma = 3> (X) }`).unwrap();
+    assert g.nodes[0].op == OnnxOp::Hardmax;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {
@@ -426,7 +556,7 @@ test "a float may be a word, in any case, as ONNX's parser reads it" {
 test "a float attribute may be a word" {
     let g = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = HardSigmoid <alpha = -inf, beta = inf> (X)
+            Y = Shrink <bias = -inf, lambd = inf> (X)
         }`,
     ).unwrap();
     assert g.nodes[0].attrs[0].values == ["-inf"];
@@ -462,7 +592,7 @@ test "a subgraph attribute is read as the graph it spells" {
 test "a list of subgraphs is refused as one" {
     let e = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = Foo <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
+            Y = com.microsoft.SampleOp <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
         }`,
     ).unwrap_err().reason;
     assert e == "bodies: a list of subgraphs is not read";
@@ -471,10 +601,10 @@ test "a list of subgraphs is refused as one" {
 test "an attribute holding a graph is refused where a value is read" {
     let g = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = Foo <n = t () => (float[2] A) { A = Relu(X) }> (C)
+            Y = com.microsoft.SampleOp <n = t () => (float[2] A) { A = Relu(X) }> (C)
         }`,
     ).unwrap();
-    assert `${g.nodes[0].int_attr("n", 0).unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";
+    assert `${g.nodes[0].int_attr("n").unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";
 }
 
 test "a signed word that is no float names itself" {

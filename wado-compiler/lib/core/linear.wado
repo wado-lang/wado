@@ -31,6 +31,7 @@ test {
 use { CopyResult } from "core:prelude/async.wado";
 use { copy_result, cm_packed_upper, STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 use { cm_lower_list_u8, gc_array_to_memory, memory_to_byte_list } from "core:rt";
+use { grown_capacity } from "core:prelude/array.wado";
 
 /// What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
 /// copying their elements into a block of the view's own, `&LinearArray<T>` by
@@ -108,7 +109,7 @@ impl<T: AnyBits> IndexValue<i32> for ListView<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len
     {
-        return self.at(index);
+        return unchecked self.at(index);
     }
 }
 
@@ -475,7 +476,7 @@ fn grown(block: &Block, len: i32, more: i32) -> Block {
         builtin::cold_path();
         panic("a stream runs past what linear memory can address");
     }
-    let bytes = if block.bytes > i32::MAX / 2 { i32::MAX } else { i32::max(block.bytes * 2, len + more) };
+    let bytes = grown_capacity(block.bytes, len + more);
     let moved = Block { ptr: builtin::realloc(0, 0, ALIGN, bytes), bytes };
     builtin::memory_copy(moved.ptr, block.ptr, len);
     return moved;
@@ -775,7 +776,7 @@ impl<T: AnyBits> IndexValue<i32> for LinearArray<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len()
     {
-        return self.at(index);
+        return unchecked self.at(index);
     }
 }
 
@@ -785,6 +786,6 @@ impl<T: AnyBits> IndexAssign<i32> for LinearArray<T> {
     fn index_assign(&mut self, index: i32, value: Self::Output)
         contract 0 <= index < self.len()
     {
-        self.set(index, value);
+        unchecked self.set(index, value);
     }
 }

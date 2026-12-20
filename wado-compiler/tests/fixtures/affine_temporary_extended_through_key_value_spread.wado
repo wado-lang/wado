@@ -1,0 +1,32 @@
+// A key-value literal with a spread is folded member by member, and a `let`
+// still keeps each temporary its members borrow until its scope ends, ahead of
+// the spread or after it.
+
+use { HashMap } from "core:collections";
+
+global mut DROPPED: List<i32> = [];
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        DROPPED.push(self.n);
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+test {
+    let kept = make(2);
+    blk: {
+        let base = { b: &kept } as HashMap<String, &Tok>;
+        let m = { a: &make(1), ..base, c: &make(3) } as HashMap<String, &Tok>;
+        assert DROPPED.is_empty();
+        assert [m["a"].n, m["b"].n, m["c"].n] == [1, 2, 3];
+    }
+    assert DROPPED == [3, 1] as List<i32>;
+}

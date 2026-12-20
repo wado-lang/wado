@@ -112,8 +112,6 @@ pub struct Resolutions {
     /// The binders declared `effect`, the only ones that stand for an effect,
     /// each with its name.
     effect_binders: IndexMap<AstId, String>,
-    /// The binders written `<F: fn(...)>`, each the signature it names.
-    fn_bound_binders: IndexMap<AstId, ast::FunctionType>,
     /// Each item-level binder's declaring item: a method's `U` and its impl's
     /// `U` are two parameters, told apart by who declares them.
     binder_owners: IndexMap<AstId, DefId>,
@@ -349,7 +347,6 @@ impl Resolutions {
         let mut shadowings = Vec::new();
         let mut redeclarations = Vec::new();
         let mut effect_binders = IndexMap::default();
-        let mut fn_bound_binders = IndexMap::default();
         let mut binder_owners = IndexMap::default();
         let mut packs = hashmap::IndexSet::default();
         let mut family_binders = IndexMap::default();
@@ -371,7 +368,6 @@ impl Resolutions {
                 shadowings: &mut shadowings,
                 redeclarations: &mut redeclarations,
                 effect_binders: &mut effect_binders,
-                fn_bound_binders: &mut fn_bound_binders,
                 binder_owners: &mut binder_owners,
                 packs: &mut packs,
                 family_binders: &mut family_binders,
@@ -400,7 +396,6 @@ impl Resolutions {
             shadowings,
             redeclarations,
             effect_binders,
-            fn_bound_binders,
             binder_owners,
             packs,
             family_binders,
@@ -471,13 +466,6 @@ impl Resolutions {
             Resolution::Def(def) => Some(def),
             Resolution::Binder(_) | Resolution::Projection(_) | Resolution::Unresolved => None,
         }
-    }
-
-    /// The signature the binder `binder` is, where it is written
-    /// `<F: fn(...)>`: such a parameter is that function type.
-    #[must_use]
-    pub fn fn_bound_signature(&self, binder: AstId) -> Option<&ast::FunctionType> {
-        self.fn_bound_binders.get(&binder)
     }
 
     /// The item declaring the binder `binder`; `None` for a generic associated
@@ -733,6 +721,14 @@ impl Resolutions {
         head_site(ty).and_then(|site| self.declared(site))
     }
 
+    /// The trait an `impl` header's trait position names: `None` where it names
+    /// nothing, or a declaration that is no trait, `interface` or resource.
+    #[must_use]
+    pub fn impl_trait_decl(&self, trait_type: &ast::Type) -> Option<DefId> {
+        self.head_decl(trait_type)
+            .filter(|def| self.defs().kind(*def).is_trait_like())
+    }
+
     /// [`Self::head_decl`] for a type that may have been synthesised.
     #[must_use]
     pub fn head_decl_if_walked(&self, ty: &ast::Type) -> Option<DefId> {
@@ -873,7 +869,6 @@ struct Resolver<'a> {
     /// item's parameter and no module scope is consulted for it.
     binders: Vec<IndexMap<String, AstId>>,
     effect_binders: &'a mut IndexMap<AstId, String>,
-    fn_bound_binders: &'a mut IndexMap<AstId, ast::FunctionType>,
     binder_owners: &'a mut IndexMap<AstId, DefId>,
     packs: &'a mut hashmap::IndexSet<(DefId, String)>,
     family_binders: &'a mut IndexMap<AstId, FamilyBinder>,
@@ -1085,11 +1080,6 @@ impl Resolver<'_> {
             scope.insert(p.name.clone(), p.id);
             if p.is_effect {
                 self.effect_binders.insert(p.id, p.name.clone());
-            }
-            if let Some(sig) = p.bounds.iter().find_map(|b| b.fn_signature.as_ref())
-                && !p.is_pack
-            {
-                self.fn_bound_binders.insert(p.id, (**sig).clone());
             }
         }
         self.binders.push(scope);
@@ -2042,8 +2032,7 @@ mod tests {
             .unwrap();
 
         let mut sites = Vec::new();
-        for item in &modules[&entry].items {
-            let Item::Function(f) = item else { continue };
+        for f in modules[&entry].functions() {
             let named = |ty: &Type| head_site(ty).map(|s| (f.name.clone(), r.get(s)));
             sites.extend(f.params.iter().filter_map(|p| named(&p.ty)));
             if let Some(body) = &f.body {

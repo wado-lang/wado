@@ -16,6 +16,7 @@ use std::process;
 
 use lexopt::Arg::{Long, Value as Positional};
 use serde_json::{Value, json};
+use wado_lsp::host::discovery::absolute_existing;
 
 use crate::rust_rename::edit::{self, Position};
 use crate::rust_rename::lsp::{Client, file_uri, uri_path};
@@ -83,12 +84,8 @@ pub fn move_items(
     to: &Path,
     mode: Mode,
 ) -> Result<Vec<String>, String> {
-    let root = workspace
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", workspace.display()))?;
-    let to = to
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", to.display()))?;
+    let root = absolute_existing(workspace).map_err(|e| format!("{}: {e}", workspace.display()))?;
+    let to = absolute_existing(to).map_err(|e| format!("{}: {e}", to.display()))?;
     let mut client = start_server(&root);
     let result = await_workspace(&mut client).and_then(|()| plan(&mut client, locators, &to));
     client.shutdown();

@@ -201,7 +201,7 @@ internal fn gen_sync_set_globals(w: &mut CodeWriter, ctx: &EmitContext, used: &H
     // Also the empty wanted-set `fail` takes, so a lexer-only grammar — whose
     // `Parser` runtime is still emitted — needs it too.
     GlobalSpec::new("EMPTY_SYNC", "KindSet", "[]").emit(w);
-    GlobalSpec::new("NO_EXPECTED", "List<i32>", "[]").emit(w);
+    GlobalSpec::new("NO_EXPECTED", "List<TokenKind>", "[]").emit(w);
     for let entry of ctx.tables.sync_sets() {
         let bits = sync_bits_name(entry.id);
         if used.contains(bits) {
@@ -209,7 +209,9 @@ internal fn gen_sync_set_globals(w: &mut CodeWriter, ctx: &EmitContext, used: &H
         }
         let list = sync_list_name(entry.id);
         if used.contains(list) {
-            GlobalSpec::new(list, "List<i32>", `[${ctx.vocabulary.token_names_of(&entry.tokens).join(", ")}]`).emit(w);
+            GlobalSpec::new(list, "List<TokenKind>", `[${ctx.vocabulary.token_names_of(&entry.tokens).join(", ")}]`).emit(
+                w,
+            );
         }
     }
     w.blank();

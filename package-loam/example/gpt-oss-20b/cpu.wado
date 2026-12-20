@@ -5,11 +5,11 @@
 use { args, println, Environment, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
-use { Cpu } from "wado-lang:loam";
+use { Budget, Cpu } from "wado-lang:loam";
 use { Model, Tokenizer, checked } from "./model.wado";
 
 /// The bytes of experts the pools hold, of 12 GB in all.
-global BUDGET: i64 = 2_000_000_000;
+global BUDGET: Budget = Budget::Bytes(2_000_000_000);
 
 /// The tokens each prompt continues with: those a check compares, which Cpu,
 /// the slowest backend, holds to the first few onnxruntime picks.

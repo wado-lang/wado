@@ -1,7 +1,10 @@
 //! The knobs shared across subcommands, in `wado`'s own terms: [`CompileKnobs`]
-//! for what the compiler is told and [`HostKnobs`] for how the `wado` process
-//! itself runs. `wado_host::options` declares each option, and the runtime
+//! for what the compiler is told, [`HostKnobs`] for how the `wado` process
+//! itself runs, and [`GraphKnobs`] for what reading the dependency graph may
+//! change and reach. `wado_host::options` declares each option, and the runtime
 //! knobs along with them.
+
+use std::path::PathBuf;
 
 use lexopt::Parser;
 use wado_compiler::LogLevel;
@@ -9,10 +12,13 @@ use wado_compiler::param_resolution::ParamInputs;
 use wado_compiler::pgo::{Cutoff, Percent};
 
 use crate::args::{self, CliExit, OptSpec};
+use crate::compiler_host::FilesystemCompilerHost;
+use crate::graph_access::set_graph_access;
 use crate::host_memory::{FreedMemory, set_freed_memory};
 
 pub use wado_host::options::{
-    CompileKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt, RuntimeKnobs, parse_opt_level_arg,
+    CompileKnobOpt, GraphKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt, RuntimeKnobs,
+    parse_opt_level_arg,
 };
 
 /// The cores this process may run on, one where the platform cannot say.
@@ -37,6 +43,9 @@ pub struct CompileKnobs {
     /// `build/test/` holds as passed. Cache *writes* still happen, so a
     /// follow-up run without `--no-cache` benefits from a warm cache again.
     pub no_cache: bool,
+    /// `--max-generator-rounds`: how many rounds of Kiln generation a build
+    /// may run before it reports the chain as unsettled.
+    pub generator_rounds: u32,
     pub opt: wado_compiler::OptOverrides,
     /// `--optimize-threads`, where given; see [`Self::optimize_threads`].
     pub opt_threads: Option<usize>,
@@ -59,6 +68,7 @@ impl Default for CompileKnobs {
             log_level: args::DEFAULT_LOG_LEVEL,
             skip_validation: false,
             no_cache: false,
+            generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
             opt: wado_compiler::OptOverrides::default(),
             opt_threads: None,
             allocator: None,
@@ -118,6 +128,13 @@ impl CompileKnobs {
             params: self.params.clone(),
             ..wado_compiler::CompilerOptions::default()
         }
+    }
+
+    /// The host a build under these knobs loads through, based at `base_path`.
+    #[must_use]
+    pub fn host(&self, base_path: PathBuf) -> FilesystemCompilerHost {
+        FilesystemCompilerHost::with_log_level(base_path, self.log_level)
+            .with_generator_rounds(self.generator_rounds)
     }
 
     /// Apply a matched [`CompileKnobOpt`], consuming its value from the parser.
@@ -184,6 +201,15 @@ impl CompileKnobs {
             CompileKnobOpt::Allocator => self.allocator = Some(args::require_string(parser)?),
             CompileKnobOpt::Feature => self.codegen_flags.push(args::require_string(parser)?),
             CompileKnobOpt::NoCache => self.no_cache = true,
+            CompileKnobOpt::MaxGeneratorRounds => {
+                let rounds = args::parse_u32_arg("--max-generator-rounds", parser)?;
+                if rounds == 0 {
+                    return Err(CliExit::error(
+                        "--max-generator-rounds requires a positive integer",
+                    ));
+                }
+                self.generator_rounds = rounds;
+            }
             CompileKnobOpt::NoValidate => self.skip_validation = true,
             CompileKnobOpt::NoLint => self.lints = wado_compiler::Lints::Off,
             CompileKnobOpt::Lint => self.lints = wado_compiler::Lints::Own,
@@ -241,6 +267,58 @@ impl HostKnobs {
     /// Set the process up as the knobs say, before the subcommand runs.
     pub fn install(self) {
         set_freed_memory(self.freed_memory);
+    }
+}
+
+/// Every knob a subcommand that reads the dependency graph parses: whether the
+/// run may change `wado.lock`, and whether it may reach the network.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GraphKnobs {
+    pub locked: bool,
+    pub offline: bool,
+}
+
+impl GraphKnobs {
+    pub fn apply(&mut self, opt: GraphKnobOpt) {
+        match opt {
+            GraphKnobOpt::Locked => self.locked = true,
+            GraphKnobOpt::Offline => self.offline = true,
+            GraphKnobOpt::Frozen => {
+                self.locked = true;
+                self.offline = true;
+            }
+        }
+    }
+
+    /// Set the process up as the knobs say, before the subcommand runs.
+    pub fn install(self) {
+        set_graph_access(self.locked, self.offline);
+    }
+
+    /// Parse the command line of `wado <command>`, a subcommand that takes
+    /// these knobs alone and does what `summary` says.
+    ///
+    /// # Errors
+    ///
+    /// `--help`, or anything else the knobs are not.
+    pub fn parse_only(parser: &mut Parser, command: &str, summary: &str) -> Result<Self, CliExit> {
+        let options = args::OptsHelp::default()
+            .add(&[args::HELP_SPEC], |spec| *spec)
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render();
+        let usage = format!("Usage: wado {command} [options]\n\n{summary}\n\nOptions:\n{options}");
+        let usage = usage.as_str();
+        let mut graph = Self::default();
+        while let Some(arg) = args::next_arg(parser)? {
+            if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+                graph.apply(g);
+            } else if args::match_opt(&arg, &[args::HELP_SPEC], |spec| *spec).is_some() {
+                return Err(CliExit::help(usage.to_string()));
+            } else {
+                return Err(args::unexpected_arg(arg, usage));
+            }
+        }
+        Ok(graph)
     }
 }
 

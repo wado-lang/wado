@@ -26,7 +26,7 @@ use crate::component_model::{future_payload_rejection, stream_payload_rejection}
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::synthesis::common::{
-    binary, builtin_call, cast, f64_const, i32_const, i64_const, synth_span,
+    binary, builtin_call, convert, f64_const, i32_const, i64_const, synth_span,
 };
 use crate::tir::StructDef;
 
@@ -702,7 +702,7 @@ pub(super) fn coerce_flat_lift(
     }
     let (as_int, _) = flat_to_int_bits(value, have);
     let sized = if cmval_size(have) > cmval_size(want) {
-        cast(as_int, TypeTable::I32)
+        convert(as_int, TypeTable::I32)
     } else {
         as_int
     };
@@ -723,7 +723,7 @@ pub(super) fn coerce_flat_lower(
     }
     let (as_int, _) = flat_to_int_bits(value, want);
     let sized = if cmval_size(have) > cmval_size(want) {
-        cast(as_int, TypeTable::I64)
+        convert(as_int, TypeTable::I64)
     } else {
         as_int
     };
@@ -884,7 +884,7 @@ fn flatten_struct_type(
 }
 
 /// Compute flat CM ABI types from a `TypeId`, resolving through the type table.
-pub(super) fn flat_types_from_type_id(
+pub(crate) fn flat_types_from_type_id(
     type_id: TypeId,
     tir_modules: &IndexMap<ModuleSource, TirModule>,
     type_table: &TypeTable,
@@ -1110,24 +1110,6 @@ pub(super) fn variant_payload(expr: TirExpr, case_index: u32, payload_type: Type
             payload_type,
         },
         payload_type,
-        synth_span(),
-    )
-}
-
-/// Create a `FieldAccess` TIR expression (accesses a struct field).
-pub(super) fn field_access(
-    expr: TirExpr,
-    field_name: &str,
-    field_index: u32,
-    field_type: TypeId,
-) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(expr),
-            field_name: field_name.to_string(),
-            field_index,
-        },
-        field_type,
         synth_span(),
     )
 }

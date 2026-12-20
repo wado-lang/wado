@@ -17,8 +17,9 @@
 
 #include <stdio.h>
 #include <stdint.h>
-#include <string.h>
 #include <time.h>
+
+#include "../record.h"
 
 #define TARGET_NS 1000000000LL  // ~1s budget
 
@@ -36,25 +37,6 @@ static long long next_iters(long long n, long long elapsed, long long target) {
     if (est > 1000000000LL) est = 1000000000LL;
     if (est < 1) est = 1;
     return est;
-}
-
-static void print_throughput(double work_per_iter, long long n, long long elapsed_ns, const char *unit) {
-    double secs = (double)elapsed_ns / 1e9;
-    double rate = secs > 0.0 ? (work_per_iter * (double)n) / secs : 0.0;
-    double per_ms = (double)elapsed_ns / (double)n / 1e6;
-    char rbuf[64];
-    if (strcmp(unit, "B") == 0) {
-        if (rate >= 1e9) snprintf(rbuf, sizeof rbuf, "%.2f GB/s", rate / 1e9);
-        else if (rate >= 1e6) snprintf(rbuf, sizeof rbuf, "%.2f MB/s", rate / 1e6);
-        else if (rate >= 1e3) snprintf(rbuf, sizeof rbuf, "%.2f KB/s", rate / 1e3);
-        else snprintf(rbuf, sizeof rbuf, "%.2f B/s", rate);
-    } else {
-        if (rate >= 1e9) snprintf(rbuf, sizeof rbuf, "%.2f G %s/s", rate / 1e9, unit);
-        else if (rate >= 1e6) snprintf(rbuf, sizeof rbuf, "%.2f M %s/s", rate / 1e6, unit);
-        else if (rate >= 1e3) snprintf(rbuf, sizeof rbuf, "%.2f k %s/s", rate / 1e3, unit);
-        else snprintf(rbuf, sizeof rbuf, "%.2f %s/s", rate, unit);
-    }
-    printf("Throughput: %s   (%.3f ms/iter, %lld iter)\n", rbuf, per_ms, n);
 }
 
 int mandelbrot_iterations(double cx, double cy, int max_iter) {
@@ -126,7 +108,7 @@ int main() {
 
     printf("Mandelbrot %dx%d, max_iter=%d\n", width, height, max_iter);
     printf("Total iterations: %lld\n", (long long)total);
-    print_throughput((double)width * (double)height, n, elapsed, "px");
+    report("mandelbrot", "", (double)width * (double)height, n, elapsed, "px");
 
     return 0;
 }

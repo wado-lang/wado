@@ -421,8 +421,9 @@ part.len();                      // 3, in bytes
 part.to_string();                // copies out, here and only here
 for let c of part.chars() { ... }
 
-part == "ana";                   // `==` and a match pattern both reach a literal
-match part { "ana" => 1, _ => 0 };
+part == "ana";                   // a literal converts to a StrSlice, so `==` and
+match part { "ana" => 1, _ => 0 };  // a match pattern compare two of one type
+// `==` compares one type: `*r == s` for r: &String, `s.as_str_slice() == "x"` for S: AsStrSlice
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();
@@ -543,6 +544,10 @@ let name = match c {
     _::Blue => "blue",
 };
 // match c { Red => … }   // Error: `Red` would bind, and match every value
+
+// A keyword may name a member: a case, field, associated constant or method
+enum Branch { if, else }
+let b = Branch::else;           // `_::else` where a bare case would do
 
 // A case may also be written under a qualifier: the scrutinee's type
 // (`Color::Red`), `Self` inside an `impl`, any name on the scrutinee's newtype
@@ -710,8 +715,9 @@ ref_eq(hits, same);            // true: the two are one cell
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A cell has no `Ord`, `Hash` or `Serialize`, holds no affine value, and does not
-cross a component boundary.
+A pair of cells has the operators of what they hold; `hits == 1` is an error,
+`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
+value, and does not cross a component boundary.
 
 ## Operators
 
@@ -1274,6 +1280,10 @@ no `pub` item. See [the spec](./spec-modules.md#path-scoped-reach).
 import site (file-private, or `internal` from another package) is a compile
 error. Struct fields take the same modifiers.
 
+`export` goes on a `fn`, a `use` or a type declaration only: a `global`, a
+`trait` or an `impl` has no Component Model counterpart, so `export` on one is
+an error. See [the spec](./spec-modules.md#visibility).
+
 A `use` with a visibility modifier re-exports at that reach. It may narrow what
 it names but never widen it, so `pub use { x }` requires a `pub` `x`. The facade
 pattern is the narrowing one: the entry module publishes the API under its own
@@ -1342,8 +1352,9 @@ Traits use static dispatch. Use `Self::TypeName` to refer to associated types.
 // folding back into its own parameter writes `T: Add<Output = T>`
 trait Add<Rhs = Self> with () { type Output; fn add(&self, rhs: &Rhs) -> Self::Output; }
 
-// For == and != operators
-affine trait Eq<Rhs = Self> with () { fn eq(&self, other: &Rhs) -> bool; }
+// For == and != operators. A relation compares one type, so Eq, like Ord,
+// takes no `Rhs`; an operation such as Add keeps one.
+affine trait Eq with () { fn eq(&self, other: &Self) -> bool; }
 
 // A total order: what `<` `<=` `>` `>=`, `sort()`, `TreeMap` and a `T: Ord`
 // bound read, on every type. `a == b` exactly when `cmp` answers `Equal`.
@@ -1741,6 +1752,9 @@ export(Command::run) fn main() with Stdout {
 }
 ```
 
+In a package, a module that `wado.toml` does not map to a world, such as a tool
+or a script, names its world this way. See [the spec](./spec-worlds.md#a-members-world).
+
 `handle(request)` is the entry point for `wasi:http/service`. It must be `async` because HTTP handlers use the Component Model async calling convention:
 
 ```wado
@@ -1784,11 +1798,16 @@ boundaries (each sub-package is run in its own context). Add
 `[test].exclude = ["..."]` to `wado.toml` to skip extra paths. Files without
 `test` blocks are still parsed and compiled.
 
-`--filter <pattern>` is a [path pattern](./spec-packages.md#path-patterns),
+`--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
 match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
 passed.
+
+A run also reads each package's `*.md` files. A `wado` block preceded by
+`<!-- {"source": "./tests/readme_test.wado"} -->` must appear verbatim in that
+file, and the run must compile it; every `wado` block of a package's
+`README.md` names one. See [the spec](./spec-testing.md#markdown-examples).
 
 `--test-name <pattern>` selects individual `test "name"` blocks the way
 `cargo test <name>` does: a case-sensitive substring match against the test's
@@ -1926,11 +1945,12 @@ if let Some(home) = env("HOME") { println(`HOME=${home}`); }
 ### core:fs
 
 Whole-file I/O against the first preopened directory (`wado run` grants the
-current one), and the path text that reaches it. `""` and `"."` name that
-directory. Every call that reaches the filesystem resolves its path when it
-runs, so ask-then-act (`exists` and then `read`) races; act and read the
-error. The path functions resolve nothing. See
-[`core:fs`](./stdlib-core-fs.md).
+current one), and the `Path` that names a file there. A path means what its
+spelling says: only `/` separates, `name/..` cancels by text, and `""` and
+`"."` name the preopen. A rooted spelling (`/a`, `C:/a`) or one climbing past
+the preopen is refused. Every call that reaches the filesystem resolves its
+path when it runs, so ask-then-act (`exists` and then `read`) races; act and
+read the error. See [`core:fs`](./stdlib-core-fs.md).
 
 ```wado
 use fs from "core:fs";
@@ -1960,16 +1980,23 @@ for let entry of fs::read_dir("src")? {          // DirEntry { name, type }
 for let found of fs::walk_dir("src")? {          // lists each directory as it reaches it
     println(`${found?.path}`);                   // Result<WalkEntry, FsError>, deep
 }
-// `e.path` reaches the entry from the walk's root, so a name is compared as one
-for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git")? { ... }
+// `e.path` is a Path from the preopen, so a name is compared as one
+for let found of fs::walk_dir(".", |e| e.path.file_name().unwrap() != ".git")? { ... }
 
-// Path text, no I/O: `/`-separated and preopen-relative, never URL rules
-fs::join("build", "out.json");                   // "build/out.json"
-fs::parent("a/b/c");                             // Some("a/b")
-fs::file_name("a/b.txt");                        // Some("b.txt"); None on `.` or `..`
-fs::file_stem("a/b.txt");                        // Some("b")
-fs::extension("a/b.txt");                        // Some("txt")
-fs::normalize("a/./b/../c")?;                    // "a/c"; ".." past the preopen fails
+// A path pattern, as `wado.toml` and `--filter` read one; `glob` enters only
+// the directories a match may lie under
+let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
+tests.matches(&fs::Path::parse("src/a/b_test.wado")?);       // true, no I/O
+for let found of fs::glob(&tests)? { println(`${found?.path}`); }
+for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
+
+// A Path folds its spelling, with no I/O; every call above takes one, or text
+let path = fs::Path::parse("a/./b/../c.txt")?;   // "a/c.txt"; NotPermitted past the preopen
+path.join("d")?;                                 // "a/c.txt/d"; a rooted `d` is refused
+path.parent();                                   // Some("a"); None on the preopen
+path.file_name();                                // Some("c.txt"); None on the preopen
+path.file_stem();                                // Some("c")
+path.extension();                                // Some("txt")
 
 if let Err(e) = fs::read_to_string("missing.txt") {
     eprintln(`error: ${e}`);            // "missing.txt: no such file or directory"

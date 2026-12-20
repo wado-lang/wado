@@ -1,0 +1,32 @@
+// A call left out of line says which constant of any scalar type its result
+// holds, not only an integer: `cfg()` returns `debug: false`, so the branch on
+// it folds away in `run`.
+use { println, Stdout } from "core:cli";
+
+struct Config {
+    debug: bool,
+    level: i32,
+}
+
+#[inline(never)]
+fn cfg() -> Config {
+    return Config { debug: false, level: builtin::black_box(1) };
+}
+
+export fn run() with Stdout {
+    let c = cfg();
+    if c.debug {
+        println("debug on");
+    }
+    println(`level ${c.level}`);
+}
+
+__DATA__
+{
+  "stdout": "level 1\n",
+  "wir_scope": "field_facts_returned_constant_bool.wado/run",
+  "wir_not_expect:O2": ["if $mv$c$debug {"],
+  "wir_contrast": {"O2": [
+    {"debug: false,": "debug: builtin::black_box(false),"}
+  ]}
+}

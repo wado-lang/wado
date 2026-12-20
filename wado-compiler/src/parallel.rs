@@ -23,7 +23,7 @@ use crate::optimize::pass_dump::SkipScope;
 fn carrying_skips<A, R>(f: impl Fn(A) -> R + Sync + Send) -> impl Fn(A) -> R + Sync + Send {
     let skips = SkipScope::current();
     move |a| {
-        let _scope = SkipScope::enter(&skips);
+        let _scope = SkipScope::resume(&skips);
         f(a)
     }
 }
@@ -111,7 +111,7 @@ impl Executor {
                 items
                     .par_iter()
                     .map_init(init, |state, item| {
-                        let _scope = SkipScope::enter(&skips);
+                        let _scope = SkipScope::resume(&skips);
                         f(state, item)
                     })
                     .collect()

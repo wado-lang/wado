@@ -73,8 +73,9 @@ candidates fail to generate and cost far less.
 
 The engine takes a text, a function that gives the `ReduceTree` of a text, and
 the test. A generated parser inlines its own `CstStore`, so the caller builds
-the neutral `ReduceTree` from the parse's `walk`, which hands over each node's
-rule and span and each token's. Each round visits the rule nodes largest first,
+a `ReduceTree` from the parse's `walk`, which hands over each node's rule and
+span and each token's. The tree takes the grammar's `NodeKind` as its kind
+type, so one engine serves every grammar. Each round visits the rule nodes largest first,
 as Perses orders them:
 
 1. Hoist: replace a node with a descendant of the same rule.
@@ -138,9 +139,5 @@ what the in-process test saves.
 
 ## Plan
 
-- [x] `verify` returns the mismatch as a `Result` error naming its rule.
-- [x] The engine, `src/reduce.wado`, with the input phase's transformations.
-- [x] The input phase on the Rust divergence: `package-gale-rust/tools/reduce.wado`.
-- [ ] The input phase on the TypeScript divergence.
-- [x] The grammar phase on the Rust divergence: `package-gale-rust/tools/reduce_grammar.wado`.
-- [ ] Alternate the input and grammar phases until neither shrinks.
+- The input phase on the TypeScript divergence.
+- Alternate the input and grammar phases until neither shrinks.

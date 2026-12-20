@@ -1,0 +1,21 @@
+[package]
+name = "gale-typescript"
+description = "TypeScript as a package: the grammars-v4 TypeScript grammar, and the parser Gale builds from it"
+repository-directory = "package-gale-typescript"
+lib = "src/lib.wado"
+exports = ["assets/grammar/TypeScriptLexer.g4", "assets/grammar/TypeScriptParser.g4"]
+# version / repository / namespace / license / authors inherited from [workspace.package]
+
+[build-dependencies]
+"wado-lang:gale" = { path = "../package-gale" }
+
+[dependencies]
+"wado-lang:gale" = { path = "../package-gale" }
+
+[dev-dependencies]
+# The README's example imports the package by its name, as a user does.
+"wado-lang:gale-typescript" = { path = "." }
+
+[test]
+# `build/` holds Kiln intermediates; not source.
+exclude = ["build/**"]

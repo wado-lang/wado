@@ -26,21 +26,21 @@ pub affine trait Generator with _ {
 }
 
 /// Continues `PROMPT` on `model` a token a step.
-pub fn timed<affine G: Generator>(name: String, model: &mut G) with (Stdout, MonotonicClock, _) {
-    timed_by(name, model, |m, ids| continued(m, ids));
+pub fn timed<affine G: Generator>(benchmark: String, model: &mut G) with (Stdout, MonotonicClock, _) {
+    timed_by(benchmark, model, |m, ids| continued(m, ids));
 }
 
 /// Continues `PROMPT` on `model` by `generate`, which picks `STEPS` tokens after
-/// the ids it is given, and reports the throughput, then what was generated, so
-/// a divergence between arms shows.
+/// the ids it is given, and reports the throughput as a row of `benchmark`,
+/// then what was generated, so a divergence between arms shows.
 pub fn timed_by<affine G: Generator>(
-    name: String,
+    benchmark: String,
     model: &mut G,
     generate: fn(&mut G, &List<i32>) -> List<i32> with _,
 ) with (Stdout, MonotonicClock, _) {
     let ids = G::encode(&PROMPT);
     let mut b = Benchmark {
-        name,
+        name: benchmark,
         // Fixed rather than calibrated, so every arm times equal work.
         iterations: 3,
         work_per_iter: Option::Some(STEPS as f64),

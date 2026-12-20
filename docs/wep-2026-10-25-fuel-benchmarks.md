@@ -66,9 +66,9 @@ metered test to `build/fuel.json`. Without `--report-fuel`, `measure` just runs
 The host interface is `core:fuel/fuel-host`: `spent` answers the fuel the
 running test has spent, and `report` records a region. wasmtime writes its fuel
 counter back to the store before every call, so `spent` is exact at the call.
-Only `wado test` links the interface. A program for any other world that
-reaches `core:fuel` does not compile, as with `core:eval`
-(`TEST_WORLD_ONLY_IMPORT`).
+Only `wado test` links the interface. In a program for any other world, a
+function that reaches it does not compile (`WORLD_IMPORT`), so `measure` is
+called from `test` blocks.
 
 ### A test's insecure randomness is fixed
 

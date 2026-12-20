@@ -18,6 +18,7 @@ use {
     assign_action_ids,
     alias_parser_literals,
     normalize_caches,
+    TokenSource,
 } from "../src/ir.wado";
 use {
     GrammarKind,
@@ -25,6 +26,7 @@ use {
     CharClass,
     CharRange,
     Visibility,
+    ModeOp,
     is_lexer_members,
     is_parser_members,
 } from "../src/ir_vocab.wado";
@@ -126,9 +128,8 @@ test "merge_grammars carries a mode command onto the merged mode table" {
     let parser = parse("parser grammar FooParser;\nr : A B ;").unwrap();
     let merged = merge_grammars([parser, lexer]);
     for let r of &merged.lexer_rules {
-        let target = merged.mode_names[r.set_mode];
         let want = if r.name == "A" { "M" } else { "DEFAULT_MODE" };
-        assert target == want;
+        assert r.mode_ops == [ModeOp::Set(merged.mode_names.iter_ref().position(|m| *m == want).unwrap())] as List<ModeOp>;
     }
 }
 
@@ -239,14 +240,14 @@ test "compose_grammars composes one token space out of tokens blocks" {
     ]);
     assert token_names(&g) == ["B", "A", "C"];
     for let r of &g.lexer_rules {
-        assert !r.is_virtual;
+        assert !r.is_virtual();
     }
 }
 
 test "compose_grammars lets a delegate's real rule take a master placeholder's slot" {
     let g = compose(["grammar M;\nimport S;\ntokens { INT }\ns : INT ;", "lexer grammar S;\nINT : '0'..'9'+ ;"]);
     assert token_names(&g) == ["INT"];
-    assert !g.lexer_rules[0].is_virtual, "the real rule must win the slot";
+    assert !g.lexer_rules[0].is_virtual(), "the real rule must win the slot";
     assert !g.lexer_rules[0].body.is_empty(), "the real rule's body must survive";
 }
 
@@ -319,22 +320,17 @@ test "compose_grammars rejects an input the composite never reaches" {
     assert rule_names(&g) == ["p", "m", "s"];
 }
 
-test "an embedded delegate names its tokens rather than spelling them" {
-    // A parser literal aliases only to a DEFAULT_MODE rule. In a delegate whose
-    // rules live in a mode, `':'` therefore mints an anonymous DEFAULT_MODE
-    // token the lexer never reaches, and the parser waits for one that cannot
-    // arrive. The gate is deliberate: a parser rule is reached in whatever mode
-    // its caller pushed, and nothing records that.
+// A literal names the token whose rule spells it, in whichever mode the rule
+// lives: the jar numbers a split parser's `':'` as the moded `COLON`.
+
+test "an embedded delegate's literal is the moded rule's token" {
     let host = "grammar H;\nimport C;\nd : OPEN s CLOSE ;\nOPEN : '<' -> pushMode(M) ;";
     let tail = "mode M;\nCLOSE : '>' -> popMode ;\nCOLON : ':' ;\nID : [a-z]+ ;";
-
-    let mut spelled = compose([host, `grammar C;\ns : ID ':' ID ;\n${tail}`]);
-    alias_parser_literals(&mut spelled);
-    assert has_literal(&spelled, "s"), "a spelled literal stays one, and mints a token nothing emits";
-
-    let mut named = compose([host, `grammar C;\ns : ID COLON ID ;\n${tail}`]);
-    alias_parser_literals(&mut named);
-    assert !has_literal(&named, "s"), "a named token is what the lexer produces";
+    for let s of ["s : ID ':' ID ;", "s : ID COLON ID ;"] {
+        let mut g = compose([host, `grammar C;\n${s}\n${tail}`]);
+        alias_parser_literals(&mut g);
+        assert !has_literal(&g, "s");
+    }
 }
 
 /// Whether the named parser rule's first alternative still holds a `Literal`.
@@ -384,10 +380,10 @@ test "compose_grammars renumbers a mode command past a discarded mode" {
     assert g.mode_names == ["DEFAULT_MODE", "B"];
     for let r of &g.lexer_rules {
         if r.name == "GO" {
-            assert r.set_mode == 1;
+            assert r.mode_ops == [ModeOp::Set(1)] as List<ModeOp>;
         }
         if r.name == "PUSH" {
-            assert r.push_mode == 1;
+            assert r.mode_ops == [ModeOp::Push(1)] as List<ModeOp>;
         }
         if r.name == "IN_B" {
             assert r.mode == 1;
@@ -549,12 +545,12 @@ test "normalize_caches fills the name caches a struct literal leaves empty" {
     normalize_caches(&mut g);
 
     let rule = &g.parser_rules[1];
-    assert [rule.snake_name, rule.field_name, rule.type_name] == ["expr_list", "expr_list", "ExprListNode"];
+    assert [rule.field_name, rule.type_name] == ["expr_list", "ExprListNode"];
     let es = &rule.alternatives[0].elements;
     let RuleRef(r) = es[0] else {
         panic("RuleRef");
     };
-    assert [r.snake_name, r.field_name] == ["type_ref", "type_ref"];
+    assert r.field_name == "type_ref";
     let TokenRef(t) = es[1] else {
         panic("TokenRef");
     };
@@ -562,7 +558,7 @@ test "normalize_caches fills the name caches a struct literal leaves empty" {
     let Label(lab) = es[2] else {
         panic("Label");
     };
-    assert [lab.snake_name, lab.field_name] == ["loop_body", "loop_body"];
+    assert lab.field_name == "loop_body";
     let RuleRef(inner) = lab.element else {
         panic("labeled RuleRef");
     };
@@ -585,10 +581,7 @@ test "LexerRule construction" {
         type_override: null,
         channel: 0,
         mode: 0,
-        set_mode: -1,
-        push_mode: -1,
-        pop_mode: false,
-        is_virtual: false,
+        source: TokenSource::Rule,
         options: [],
         body: [
             LexerAlternative {
@@ -628,7 +621,7 @@ test "synthesize_implicit_tokens: undefined parser-rule TokenRef becomes a virtu
     for let lr of &g.lexer_rules {
         if lr.name == "K_IN" {
             found_k_in = true;
-            assert lr.is_virtual;
+            assert lr.is_virtual();
             assert lr.body.len() == 0;
         }
     }
@@ -665,7 +658,7 @@ test "synthesize_implicit_tokens: defined tokens are left alone" {
     assert g.lexer_rules.len() == before;
     for let lr of &g.lexer_rules {
         if lr.name == "K_IN" {
-            assert !lr.is_virtual;
+            assert !lr.is_virtual();
         }
     }
 }
@@ -765,22 +758,36 @@ test "alias_parser_literals: a trailing predicate does not block the alias" {
     }
 }
 
-test "alias_parser_literals: a fragment or a non-default-mode rule does not alias" {
+test "alias_parser_literals: a fragment does not alias" {
     let mut frag = parsed("grammar T; s : 'kw'; fragment K : 'kw'; WS : ' ' -> skip;");
     alias_parser_literals(&mut frag);
-    assert sole_element(&frag) matches { Literal(_) }, "a fragment must not alias";
-
-    let mut moded = parsed("grammar T; s : 'kw'; BT : '`' -> pushMode(M); mode M; K : 'kw';");
-    alias_parser_literals(&mut moded);
-    assert sole_element(&moded) matches { Literal(_) }, "a moded rule must not alias";
+    assert sole_element(&frag) matches { Literal(_) };
 }
 
-test "alias_parser_literals: the first rule with the text wins" {
-    let mut g = parsed("grammar T; s : 'kw'; J : 'kw'; K : 'kw'; WS : ' ' -> skip;");
-    alias_parser_literals(&mut g);
-    if let TokenRef(t) = sole_element(&g) {
-        assert t.name == "J";
-    } else {
-        panic("expected a TokenRef");
-    }
+// The jar aliases a split parser's literal to a rule of any mode, and a mode in
+// a combined grammar means that split.
+
+test "alias_parser_literals: a rule of another mode aliases" {
+    let mut moded = parsed("grammar T; s : 'kw'; BT : '`' -> pushMode(M); mode M; K : 'kw';");
+    alias_parser_literals(&mut moded);
+    assert sole_element(&moded) matches { TokenRef(_) };
+}
+
+// The jar refuses a parser literal two lexer rules spell exactly (error 126),
+// in a combined grammar as in a split one, and whether or not the second
+// `type()`s itself to the first: the literal names no single token.
+
+test "check_references: a literal two lexer rules spell names no token" {
+    let err = check_references(&parsed("grammar T; s : 'kw'; J : 'kw'; K : 'kw'; WS : ' ' -> skip;")).unwrap_err();
+    assert err.message.contains("'kw'");
+    let typed = parsed("grammar T; s : 'kw'; J : 'kw' -> pushMode(M); mode M; K : 'kw' -> type(J), popMode;");
+    assert check_references(&typed).is_err();
+}
+
+test "check_references: a literal no parser rule uses may be spelled twice" {
+    assert check_references(&parsed("grammar T; s : J; J : 'kw'; K : 'kw'; WS : ' ' -> skip;")).is_ok();
+}
+
+test "check_references: a rule a predicate leads does not spell its literal" {
+    assert check_references(&parsed("grammar T; s : 'kw'; P : {true}? 'kw'; K : 'kw';")).is_ok();
 }

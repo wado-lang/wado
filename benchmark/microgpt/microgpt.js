@@ -14,20 +14,10 @@
 // How to run:
 //   mise run benchmark-microgpt
 
+const { report } = require("../harness.cjs");
+
 const ITERATIONS = 3;
 const WARMUP = 1;
-
-function printThroughput(label, workPerIter, n, elapsedNs, unit) {
-  const secs = elapsedNs / 1e9;
-  const rate = secs > 0 ? (workPerIter * n) / secs : 0;
-  const perMs = elapsedNs / n / 1e6;
-  let rbuf;
-  if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} G ${unit}/s`;
-  else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} M ${unit}/s`;
-  else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} k ${unit}/s`;
-  else rbuf = `${rate.toFixed(2)} ${unit}/s`;
-  console.log(`${label}: ${rbuf}   (${perMs.toFixed(3)} ms/iter, ${n} iter)`);
-}
 
 // One step per document, so a measured iteration is one pass over the corpus.
 const STEPS = 32;
@@ -506,24 +496,17 @@ function trainTokens(tok, steps) {
   return total;
 }
 
-function measure(label, workPerIter, f) {
+function measure(phase, workPerIter, f) {
   for (let w = 0; w < WARMUP; w++) f();
   let result;
   const start = process.hrtime.bigint();
   for (let i = 0; i < ITERATIONS; i++) result = f();
-  printThroughput(
-    label,
-    workPerIter,
-    ITERATIONS,
-    Number(process.hrtime.bigint() - start),
-    "tokens",
-  );
+  const elapsedNs = Number(process.hrtime.bigint() - start);
+  report("microgpt", phase, workPerIter, ITERATIONS, elapsedNs, "tokens");
   return result;
 }
 
-console.log(
-  `microgpt ${STEPS} training steps, ${SAMPLES} samples: ${ITERATIONS} iter (warmup ${WARMUP})`,
-);
+console.log(`${STEPS} training steps, ${SAMPLES} samples`);
 
 const loss = measure("train", trainTokens(new Tokenizer(DOCS), STEPS), () =>
   train(STEPS),

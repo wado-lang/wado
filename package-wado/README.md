@@ -2,16 +2,19 @@
 
 The Wado language as a package: `assets/grammar/Wado.g4`, the grammar of
 Wado's whole syntax, and a parser [Gale](../package-gale) generates from it at
-build time. The Gale runtime is inlined into the generated parser, so none of it
-leaks to consumers.
+build time. A consumer depends on no Gale runtime.
 
 ## Library
+
+<!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
 use { parse } from "wado-lang:wado";
 
-let result = parse(&src);
-assert result.ok();
+test {
+    let result = parse(&"fn main() { let x = 1; }");
+    assert result.ok();
+}
 ```
 
 - `parse(src) -> ParseResult` — Gale's resilient parse result (`.ok()`,
@@ -24,7 +27,7 @@ assert result.ok();
 The package exports `assets/grammar/Wado.g4`, so a Kiln clause in another
 package can generate its own parser from it, with its own options and inputs:
 
-```wado
+```text
 use { highlight } from "wado-lang:wado/assets/grammar/Wado.g4"
     with {
         generator: {

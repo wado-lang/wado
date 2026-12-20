@@ -6,6 +6,7 @@ use crate::name::{FqTypeName, LocalMethodName};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
     TemplateId, TirExpr, TirExprKind, TirFunction, TypeArgMap, TypeId, canonicalize_row,
+    impl_args_in_slot_order, impl_slot_end,
 };
 use crate::type_table::TypeTable;
 
@@ -209,6 +210,22 @@ impl Monomorphizer {
                 )
                 .map(|(_, args)| args),
         };
+        // A block whose trait reference sets a slot is keyed by every slot
+        // (`instantiate_function`), each as the solver binds it from the
+        // receiver: a closure bound places one (`U` in `impl<F: fn(U), U>
+        // Tr<U> for W<F>`) that no position holds.
+        if let Some(block) = template.impl_origin
+            && type_table.impl_trait_sets_params(block)
+            && let Some(positions) = &args
+        {
+            let filled = type_table
+                .solver()
+                .impl_slots(type_table, None, block, positions);
+            let end = impl_slot_end(&template.impl_type_params);
+            if let Some(every) = impl_args_in_slot_order(block, end, &filled, &[]) {
+                return Some(every);
+            }
+        }
         // A slot only the trait reference binds shows in no receiver argument,
         // so the call recorded every slot.
         match recorded {
@@ -237,6 +254,20 @@ impl Monomorphizer {
             BlanketReceiver::Ref { .. } => {
                 let pointee = match recorded {
                     Some(&[pointee]) => pointee,
+                    // A slot only the trait arguments set (`R` in
+                    // `impl<T: Add<R>, R> Add<&R> for &T`) shows in no
+                    // receiver, so the call recorded every slot.
+                    Some(recorded)
+                        if type_table.impl_trait_sets_params(blanket.def)
+                            && recorded.len()
+                                == self
+                                    .functions
+                                    .trait_env
+                                    .blanket_param_sources(blanket)
+                                    .len() =>
+                    {
+                        return Some(recorded.to_vec());
+                    }
                     Some(recorded) => {
                         unreachable!("a `&T` blanket call records its pointee, not {recorded:?}")
                     }
@@ -245,13 +276,8 @@ impl Monomorphizer {
                         _ => return None,
                     },
                 };
-                blanket_impl_args(
-                    &self.functions.trait_env,
-                    blanket,
-                    pointee,
-                    site.trait_args,
-                    type_table,
-                )
+                let trait_env = &self.functions.trait_env;
+                blanket_impl_args(trait_env, blanket, pointee, site.trait_args, type_table)
             }
             BlanketReceiver::Value => {
                 let sources = self.functions.trait_env.blanket_param_sources(blanket);
@@ -277,7 +303,8 @@ impl Monomorphizer {
                     (None, Some(receiver)) => type_table.peel_refs(receiver),
                     (None, None) => return None,
                 };
-                blanket_impl_args(&self.functions.trait_env, blanket, subject, &[], type_table)
+                let trait_env = &self.functions.trait_env;
+                blanket_impl_args(trait_env, blanket, subject, &[], type_table)
                     .or_else(|| recorded.map(<[TypeId]>::to_vec))
             }
         }
@@ -321,7 +348,11 @@ pub(super) fn open_slots(
     receiver_args: &[TypeId],
     type_table: &mut TypeTable,
 ) -> Option<TypeArgMap> {
-    let filled = type_table.impl_slots(template.impl_origin?, receiver_args);
+    // An instance's arguments are concrete: no frame's bounds are asked.
+    let filled =
+        type_table
+            .solver()
+            .impl_slots(type_table, None, template.impl_origin?, receiver_args);
     template
         .impl_type_params
         .iter()

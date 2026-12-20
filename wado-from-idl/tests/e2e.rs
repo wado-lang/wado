@@ -1,5 +1,8 @@
 //! E2E tests for wado-from-idl
 
+mod support;
+
+use support::assert_parses;
 use wado_from_idl::{Transformer, WadoCodeGenerator, WadoModule};
 use wit_parser::Resolve;
 
@@ -20,6 +23,17 @@ fn parse_wit_and_generate(wit: &str) -> String {
         output.push_str(&generator.generate(&module));
     }
     output
+}
+
+fn generate_worlds(wit: &str) -> String {
+    let mut resolve = Resolve::default();
+    let package = resolve
+        .push_str("<test>", wit)
+        .expect("Failed to parse WIT");
+    let module = Transformer::new(&resolve)
+        .transform_worlds(package)
+        .expect("Failed to transform worlds");
+    WadoCodeGenerator::new().generate(&module)
 }
 
 #[test]
@@ -174,16 +188,34 @@ world handler {
     export handle: func(m: message) -> message;
 }
 ";
-    let mut resolve = Resolve::default();
-    let package = resolve
-        .push_str("<test>", wit)
-        .expect("Failed to parse WIT");
-    let module = Transformer::new(&resolve)
-        .transform_worlds(package)
-        .expect("Failed to transform worlds");
-    let output = WadoCodeGenerator::new().generate(&module);
-
+    let output = generate_worlds(wit);
     assert!(output.contains("use { Message } from "), "{output}");
+}
+
+/// An operation is a member, which a keyword may name; a world function and a
+/// parameter are not.
+#[test]
+fn a_keyword_names_an_operation_and_is_escaped_elsewhere() {
+    let wit = r"
+package test:example@0.1.0;
+
+interface ops {
+    match: func(resume: u32) -> u32;
+}
+
+world w {
+    export loop: func();
+}
+";
+    let interfaces = parse_wit_and_generate(wit);
+    assert_parses(&interfaces);
+    assert!(
+        interfaces.contains("fn match(resume_: u32) -> u32;"),
+        "{interfaces}"
+    );
+    let output = generate_worlds(wit);
+    assert_parses(&output);
+    assert!(output.contains("export fn loop_();"), "{output}");
 }
 
 #[test]

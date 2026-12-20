@@ -290,6 +290,38 @@ fn match_with_guard(opt: Option<i32>) -> String {
     };
 }
 
+/// Keywords naming cases, flags, a constant and a method
+enum Branch {
+    if,
+    else,
+}
+
+variant Step {
+    match(i32),
+    loop,
+}
+
+flags Bits {
+    if,
+    else,
+}
+
+impl Branch {
+    const match: i32 = 1;
+
+    fn loop(&self) -> i32 {
+        return Branch::match;
+    }
+}
+
+/// A keyword naming a case, under its type or `_::`
+fn keyword_cases(b: Branch) -> i32 {
+    return match b {
+        Branch::if => 1,
+        _::else => Branch::else.loop(),
+    };
+}
+
 /// Match with wildcard and block body
 fn match_wildcard(color: Color) -> String {
     return match color {

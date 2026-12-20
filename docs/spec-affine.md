@@ -20,11 +20,11 @@ Rationale: [WEP: Affine Types](./wep-2026-10-17-affine-types.md).
 
 A named `struct` or `variant` that holds an affine value in a field or a case
 is declared `affine`. One that holds none may not be, unless it implements
-`Drop`. Either mismatch is an
-error naming the declaration (`AFFINE_DECLARATION`). A field typed by a type
-parameter holds nothing for this rule, since the parameter is copyable unless
-an instantiation says otherwise. A tuple, an anonymous struct and a newtype have
-no declaration to mark, so each is affine when something it holds is.
+`Drop`. Either mismatch is an error naming the declaration
+(`AFFINE_DECLARATION`). A field typed by a type parameter holds nothing for
+this rule, since the parameter is copyable unless an instantiation says
+otherwise. A tuple, an anonymous struct and a newtype have no declaration to
+mark, so each is affine when something it holds is.
 
 <!-- {"fixture":"affine_declarations.wado"} -->
 
@@ -421,7 +421,7 @@ A borrow of an affine temporary refers into it as into a local whose scope is
 the temporary's statement, its iteration where a loop's head holds it, or the
 `let`'s scope where a `let` keeps the borrow, and the same rules hold. A
 temporary is any value no place holds: a call's result, a literal, what `?`
-unwraps. A cast converts for free, so borrowing one borrows its operand.
+unwraps, a cast. A cast makes a value of its own, so it takes its operand.
 
 <!-- {"fixture":"affine_temporary_reference_read_after_statement.wado"} -->
 

@@ -1,6 +1,6 @@
 ---
 name: ci-timing
-description: Measure how long GitHub Actions jobs and steps took across past runs, and find the pull request that made CI slower. Use for any question about CI duration, a slow job, or when CI got slow.
+description: Applies to any question about how long GitHub Actions jobs and steps took, and which pull request made CI slower. Read this skill every time, rather than relying on memory of it.
 ---
 
 # CI Timing
@@ -42,8 +42,7 @@ mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <before> --job 'Te
 mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <after>  --job 'Test \(O3\)|stdlib O3'
 ```
 
-`--run <run id>` does the same for a run that is not on `main`, such as a pull
-request's run.
+`--run <run id>` does the same for a run that is not on `main`.
 
 ## Read the Numbers
 

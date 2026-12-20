@@ -24,6 +24,8 @@ use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
 use crate::name::{MethodName, minted_name};
 use crate::synthesis::common::builtin_call;
+use crate::tir::reinterpret;
+use crate::tir_place::strip_casts;
 use cranelift_entity::EntityRef;
 
 use crate::compiler_item::{CompilerItem, SeqField};
@@ -128,6 +130,7 @@ pub fn translate(
         coverage_section,
         demanded_imports_section,
         codegen_flags,
+        marked_calls: _,
         heat_map,
         skip_validation,
         target_world,
@@ -257,7 +260,7 @@ pub fn translate(
             })
         }),
         sroa_param_clones: IndexSet::default(),
-        param_spec_clones: IndexSet::default(),
+        param_specialized_clones: IndexSet::default(),
         shallow_copy_clones: IndexSet::default(),
         lending_clones: IndexMap::default(),
         reshapes: IndexMap::default(),
@@ -1061,14 +1064,7 @@ impl FunctionTranslator<'_, '_> {
                 if mints_mut {
                     // A cast names its operand's storage, and outlives the
                     // inlining of the call that produced the `&`.
-                    let cast = TirExpr::new(
-                        TirExprKind::Cast {
-                            expr: reference.clone(),
-                            target_type: ref_type,
-                        },
-                        ref_type,
-                        span,
-                    );
+                    let cast = reinterpret((**reference).clone(), ref_type, span);
                     Some(self.convert_expr(&cast))
                 } else {
                     Some(self.convert_expr(reference))
@@ -2092,7 +2088,10 @@ impl FunctionTranslator<'_, '_> {
         // Only a compound: a bare literal took the caller's path above.
         if !matches!(
             expr.kind,
-            TirExprKind::Binary { .. } | TirExprKind::Unary { .. } | TirExprKind::Cast { .. }
+            TirExprKind::Binary { .. }
+                | TirExprKind::Unary { .. }
+                | TirExprKind::Convert { .. }
+                | TirExprKind::Reinterpret { .. }
         ) || !self.is_constant_arith(expr)
         {
             return None;
@@ -2128,7 +2127,9 @@ impl FunctionTranslator<'_, '_> {
                 matches!(op, TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot)
                     && self.is_constant_arith(expr)
             }
-            TirExprKind::Cast { expr, .. } => self.is_constant_arith(expr),
+            TirExprKind::Convert { expr, .. } | TirExprKind::Reinterpret { expr } => {
+                self.is_constant_arith(expr)
+            }
             _ => false,
         }
     }
@@ -2160,12 +2161,16 @@ impl FunctionTranslator<'_, '_> {
                 let operand = self.constant_arith_in(inner, pool, type_table)?;
                 pool.unary_folded(convert_unary_op(*op), operand, expr.type_id, type_table)
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
                 let operand = self.constant_arith_in(inner, pool, type_table)?;
                 pool.cast_folded(operand, *target_type, type_table)
+            }
+            TirExprKind::Reinterpret { expr: inner } => {
+                let operand = self.constant_arith_in(inner, pool, type_table)?;
+                pool.cast_folded(operand, expr.type_id, type_table)
             }
             _ => return None,
         };
@@ -2319,23 +2324,23 @@ impl FunctionTranslator<'_, '_> {
             );
         }
         if let TirExprKind::Local { index, name } = &expr.kind
-            && let Some(spec) = self.specialized_for_local(*index)
+            && let Some(specialized) = self.specialized_for_local(*index)
         {
-            return self.read_specialized_local(*index, name, spec, expr.type_id, expr.span);
+            return self.read_specialized_local(*index, name, specialized, expr.type_id, expr.span);
         }
         // `IndirectCall` whose callee resolves to a specialized
         // fn-param `Local` is dispatched directly to the functor's
         // `$call` method.
         if let TirExprKind::IndirectCall { callee, args } = &expr.kind
             && let TirExprKind::Local { index, name } = &callee.kind
-            && let Some(spec) = self.specialized_for_local(*index)
+            && let Some(specialized) = self.specialized_for_local(*index)
             && let Some(functor) = self
                 .base
                 .closure
                 .functor_infos
-                .get(spec.functor_id as usize)
+                .get(specialized.functor_id as usize)
         {
-            let nir_receiver = self.specialized_local(*index, name, spec, callee.span);
+            let nir_receiver = self.specialized_local(*index, name, specialized, callee.span);
             let call_method_borrow = functor.call_method.borrow();
             // `ArenaCallArg::is_mut` means "the callee may write the caller's
             // storage through this slot", which is a `&mut` parameter — the
@@ -2390,7 +2395,7 @@ impl FunctionTranslator<'_, '_> {
         &self,
         index: u32,
         name: &str,
-        spec: &closure::SpecializedLocal,
+        specialized: &closure::SpecializedLocal,
         span: Span,
     ) -> ExprId {
         self.alloc_expr(
@@ -2398,7 +2403,7 @@ impl FunctionTranslator<'_, '_> {
                 index,
                 name: name.to_string(),
             },
-            spec.functor_ref_type,
+            specialized.functor_ref_type,
             span,
         )
     }
@@ -2409,23 +2414,23 @@ impl FunctionTranslator<'_, '_> {
         &self,
         index: u32,
         name: &str,
-        spec: &closure::SpecializedLocal,
+        specialized: &closure::SpecializedLocal,
         site_type: tir::TypeId,
         span: Span,
     ) -> ExprId {
-        let functor = self.specialized_local(index, name, spec, span);
+        let functor = self.specialized_local(index, name, specialized, span);
         if !matches!(
             self.base.type_table.borrow().get(site_type),
             tir::ResolvedType::Function { .. }
         ) {
             return functor;
         }
-        let info = &self.base.closure.functor_infos[spec.functor_id as usize];
+        let info = &self.base.closure.functor_infos[specialized.functor_id as usize];
         assert_canonical_target(&self.base.type_table.borrow(), info, site_type);
         self.alloc_expr(
             ExprKind::ClosureToCanonical {
                 functor: functor.into(),
-                functor_id: spec.functor_id,
+                functor_id: specialized.functor_id,
                 target_fn_type: site_type,
                 closure_module: info.module_source.clone(),
             },
@@ -2513,9 +2518,13 @@ impl FunctionTranslator<'_, '_> {
                     value,
                 }
             }
-            TirExprKind::Cast { expr, target_type } => ExprKind::Cast {
+            TirExprKind::Convert { expr, target_type } => ExprKind::Cast {
                 expr: self.convert_operand(expr),
                 target_type: *target_type,
+            },
+            TirExprKind::Reinterpret { expr } => ExprKind::Cast {
+                expr: self.convert_operand(expr),
+                target_type: result_type,
             },
             TirExprKind::Call {
                 func,
@@ -2851,6 +2860,7 @@ impl FunctionTranslator<'_, '_> {
                 case_index,
                 bindings,
                 payload_type,
+                span: _,
             } => PatKind::Variant {
                 enum_type: *enum_type,
                 variant_name: variant_name.clone(),
@@ -2871,6 +2881,7 @@ impl FunctionTranslator<'_, '_> {
                 struct_type,
                 fields,
                 has_rest,
+                span: _,
             } => PatKind::Struct {
                 struct_type: *struct_type,
                 fields: fields
@@ -3079,9 +3090,13 @@ impl FunctionTranslator<'_, '_> {
             .map(|(i, cap)| {
                 let value = match cap.source {
                     CaptureSource::Local(index) => match self.specialized_for_local(index) {
-                        Some(spec) => {
-                            self.read_specialized_local(index, &cap.name, spec, cap.type_id, span)
-                        }
+                        Some(specialized) => self.read_specialized_local(
+                            index,
+                            &cap.name,
+                            specialized,
+                            cap.type_id,
+                            span,
+                        ),
                         None => self.read_local(index, &cap.name, cap.type_id, span),
                     },
                     CaptureSource::Capture(slot) => self.read_enclosing_capture(cap, slot, span),
@@ -3210,7 +3225,7 @@ impl FunctionTranslator<'_, '_> {
                 .confined_params
                 .is_confined(c, param_index)
         }) && self.args_checked
-            && !value_copy::last_use::strip_casts(arg).marks().written
+            && !strip_casts(arg).marks().written
             && pass_dump::decides("lower/value_copy/confined")
     }
 
@@ -3225,20 +3240,19 @@ impl FunctionTranslator<'_, '_> {
         // Either source saying the callee writes the caller's storage through
         // this slot settles it. The syntax alone misses a receiver, whose
         // `is_mut` TIR leaves unset, and a `&mut` boxing rehomed into a cell the
-        // callee still writes through. The declared modes alone miss a
-        // builtin, which has no row in this table.
-        let mut_ref_params = self
-            .base
-            .value_copy
-            .mut_ref_params
-            .get(&callee.module_source, &callee.name);
+        // callee still writes through. A builtin called at its template has no
+        // row among the functions, so its declaration answers.
+        let plan = &self.base.value_copy;
+        let mut_ref_params = plan.mut_ref_params.get(&callee.module_source, &callee.name);
+        let builtin = plan.builtins.get(callee);
         args.iter()
             .enumerate()
             .map(|(i, a)| {
-                let declared = mut_ref_params
-                    .and_then(|v| v.get(i))
-                    .copied()
-                    .unwrap_or(false);
+                let declared = match (mut_ref_params, builtin) {
+                    (Some(row), _) => row.get(i).copied().unwrap_or(false),
+                    (None, Some(declaration)) => declaration.mut_params.contains(&i),
+                    (None, None) => false,
+                };
                 (&a.expr, a.is_mut || declared)
             })
             .collect()
@@ -3438,9 +3452,7 @@ fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
             nir::FunctionKind::ValueCopy { type_id: *type_id }
         }
         tir::FunctionKind::ContractReport => nir::FunctionKind::ContractReport,
-        tir::FunctionKind::DefaultsHolder { of } => {
-            unreachable!("the prune after the checks drops the defaults holder of {of:?}")
-        }
+        tir::FunctionKind::DefaultHolder { .. } => nir::FunctionKind::Regular,
         tir::FunctionKind::TraitDefault { of } => {
             unreachable!("the prune after the checks drops the trait's copy of {of:?}")
         }

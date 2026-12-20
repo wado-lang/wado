@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use unicode_normalization::UnicodeNormalization;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, absolute};
 use wado_manifest::{
     Manifest, Package, PublishError, WORKSPACE_FILENAME, WorkspaceManifest, validate_for_publish,
 };
@@ -34,7 +34,7 @@ use wado_manifest::{
 use crate::args::{self, CliExit};
 use crate::build::{BuildTarget, build_world_components, declared_worlds};
 use crate::compile::world_path_segment;
-use crate::knobs::{CompileKnobs, EmbedOptions, OptLevel};
+use crate::knobs::{CompileKnobs, EmbedOptions, GraphKnobOpt, GraphKnobs, OptLevel};
 use crate::manifest::{
     ProjectManifest, discover, emit_manifest_warnings, governing_workspace_root_dir, workspace_in,
     workspace_member_dirs,
@@ -44,6 +44,7 @@ use crate::metadata_embed::working_tree_dirty;
 #[derive(Debug)]
 pub struct PublishOptions {
     dry_run: bool,
+    pub graph: GraphKnobs,
 }
 
 fn format_usage() -> String {
@@ -57,12 +58,15 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    writeln!(
+    write!(
         buf,
-        "      --dry-run  Build every world and run readiness checks without uploading"
+        "{}",
+        args::OptsHelp::default()
+            .add(&[DRY_RUN_SPEC, args::HELP_SPEC], |spec| *spec)
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
     )
     .unwrap();
-    writeln!(buf, "  -h, --help     Show this help message").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Authentication:").unwrap();
     writeln!(
@@ -96,25 +100,40 @@ fn format_usage() -> String {
     buf
 }
 
+const DRY_RUN_SPEC: args::OptSpec = args::OptSpec {
+    long: Some("dry-run"),
+    short: None,
+    value: None,
+    desc: "Build every world and run readiness checks without uploading",
+};
+
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<PublishOptions, CliExit> {
     let usage = format_usage();
     let mut dry_run = false;
+    let mut graph = GraphKnobs::default();
     while let Some(arg) = args::next_arg(&mut parser)? {
-        match arg {
-            lexopt::Arg::Long("help") | lexopt::Arg::Short('h') => {
-                return Err(CliExit::help(usage));
-            }
-            lexopt::Arg::Long("dry-run") => dry_run = true,
-            other => return Err(args::unexpected_arg(other, &usage)),
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if args::match_opt(&arg, &[DRY_RUN_SPEC], |spec| *spec).is_some() {
+            dry_run = true;
+        } else if args::match_opt(&arg, &[args::HELP_SPEC], |spec| *spec).is_some() {
+            return Err(CliExit::help(usage));
+        } else {
+            return Err(args::unexpected_arg(arg, &usage));
         }
     }
-    Ok(PublishOptions { dry_run })
+    if graph.offline && !dry_run {
+        return Err(CliExit::error(
+            "publishing uploads to a registry, which --offline forbids; add --dry-run",
+        ));
+    }
+    Ok(PublishOptions { dry_run, graph })
 }
 
 pub async fn run(opts: PublishOptions) -> Result<(), CliExit> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    if let Some(workspace) = workspace_in(&cwd).map_err(CliExit::error)? {
+    if let Some(workspace) = workspace_in(&cwd, &Disk).map_err(CliExit::error)? {
         return publish_workspace(&cwd, &workspace, opts.dry_run).await;
     }
     let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? else {
@@ -157,7 +176,7 @@ enum Verdict {
 
 /// The verdict on the package whose `wado.toml` in `root` parsed to `manifest`.
 /// `published_members` holds the directories of the workspace members this run
-/// publishes, canonicalized; a path dependency on one needs no other source.
+/// publishes, absolute; a path dependency on one needs no other source.
 fn classify(manifest: &Manifest, root: &Path, published_members: &[PathBuf]) -> Verdict {
     let Some(pkg) = manifest.package.as_ref() else {
         return Verdict::NotAPackage;
@@ -166,9 +185,7 @@ fn classify(manifest: &Manifest, root: &Path, published_members: &[PathBuf]) -> 
         return Verdict::Skipped("publish = false".to_string());
     }
     let mut problems = validate_for_publish(manifest, |path| {
-        root.join(path)
-            .canonicalize()
-            .is_ok_and(|dir| published_members.contains(&dir))
+        published_members.contains(&absolute(&root.join(path)))
     });
     problems.extend(
         pkg.exports
@@ -233,7 +250,7 @@ async fn publish_workspace(
     for w in workspace.warnings() {
         eprintln!("warning: {}: {w}", root.join(WORKSPACE_FILENAME).display());
     }
-    let member_dirs = workspace_member_dirs(root, &workspace.workspace.members);
+    let member_dirs = workspace_member_dirs(root, &workspace.workspace.members, &Disk);
 
     // Keep each candidate's `ProjectManifest` so a non-dry-run publish can build it.
     let mut candidates: Vec<(String, ProjectManifest)> = Vec::new();
@@ -255,12 +272,7 @@ async fn publish_workspace(
                 .as_ref()
                 .is_some_and(|pkg| pkg.publish)
         })
-        .map(|(_, project)| {
-            project
-                .root
-                .canonicalize()
-                .expect("a loaded member's root must exist")
-        })
+        .map(|(_, project)| absolute(&project.root))
         .collect();
 
     let mut ready: Vec<(String, &ProjectManifest)> = Vec::new();
@@ -624,7 +636,7 @@ mod tests {
         for dir in ["app", "shared", "local"] {
             std::fs::create_dir(tmp.path().join(dir)).unwrap();
         }
-        let published = [tmp.path().join("shared").canonicalize().unwrap()];
+        let published = [absolute(&tmp.path().join("shared"))];
         let app = tmp.path().join("app");
         let on = |dep: &str| {
             manifest(&format!(

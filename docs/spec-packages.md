@@ -1,9 +1,8 @@
 # Packages
 
 A package is a set of modules that is built, versioned and depended on as one
-unit. This chapter covers which modules make up a package, the manifest that
-describes it, the dependencies it declares, and what it offers the packages that
-depend on it.
+unit. Its manifest describes it and declares its dependencies, and its library
+world is what it offers the packages that depend on it.
 
 ## The Modules of a Package
 
@@ -161,7 +160,8 @@ license-file = "LICENSE.txt"   # error: `license` and `license-file` are mutuall
 
 `lib` names the library world's entry module. That module is what the package
 offers other packages ([The Library World](#the-library-world)). A package
-declares at least one world ([Selecting a World](./spec-worlds.md#selecting-a-world)).
+declares at least one world
+([Selecting a World](./spec-worlds.md#selecting-a-world)).
 
 ## Dependencies
 
@@ -171,29 +171,38 @@ all with the same form:
 - `[dependencies]` holds the packages the package's code imports with `use`.
 - `[dev-dependencies]` holds the packages only its development needs. They are
   resolved and locked like the others, and the lock file marks them `dev`.
+  `wado test`, `wado tool`, `check`, `query`, `dump`, `lean` and the language
+  server import them; the commands that build or describe what the package
+  ships do not, and there a `use` of one is an error naming it as a
+  dev-dependency. Only a build's root package imports its own.
 - `[build-dependencies]` holds the Kiln generators its imports run
   ([Kiln Generators](./spec-kiln.md#manifest)).
 
-A key is a coordinate or a `lib:` alias, and
-[Package Specifiers](#package-specifiers) says how a `use` names it. Each part
-of a key between colons is 1 to 64 characters from `[a-zA-Z0-9_-]`.
+A key is a coordinate `<ns>:<pkg>` in an open namespace
+([Module Source Types](./spec-modules.md#module-source-types)) or an alias
+`lib:<nick>`, each half 1 to 64 characters from `[a-zA-Z0-9_-]`. Anything else
+is an error.
+[Package Specifiers](#package-specifiers) says how a `use` names a key.
 
 ```toml
 [dependencies]
 "acme:geo" = { path = "../geo" }             # a coordinate
 "lib:geo" = { path = "../geo" }              # an alias
-"lib:geo.v2" = { path = "../geo-next" }      # error: invalid dependency key "geo.v2"
+"lib:geo.v2" = { path = "../geo-next" }      # error: invalid dependency key "lib:geo.v2"
+"geo" = { path = "../geo" }                  # error: not a coordinate or an alias
+"core:geo" = { path = "../geo" }             # error: `core` is not an open namespace
 ```
 
 Each value is an inline table that gives the dependency's source: where its code
-comes from. A source is a local path, a git repository, or a registry.
+comes from. A source is a local path, a git repository, or a registry. A field
+the entry's source does not take is an error.
 
 Git is the primary source: any repository on any host serves a package, with no
-registry to publish to. A path source serves a
-package beside this one, such as another member of a workspace. A registry
-serves a package published under its coordinate. Everything a dependency offers
-reaches a git or path dependency. A registry dependency offers only what its
-component exports ([Source Dependencies](#source-dependencies)).
+registry to publish to. A path source serves a package beside this one, such as
+another member of a workspace. A registry serves a package published under its
+coordinate. A git or path dependency offers everything a dependency offers; a
+registry dependency offers only what its component exports
+([Source Dependencies](#source-dependencies)).
 
 ### Path Sources
 
@@ -207,11 +216,11 @@ file.
 "acme:shared" = { path = "../shared.wado" }  # error: a single file has no coordinate
 ```
 
-A directory must hold a `wado.toml` whose `[package].lib` names the entry module
-([The Library World](#the-library-world)). A single `.wado` file is its own
-entry module. It has no manifest, so it has no coordinate, and only a `lib:` key
-names it. A path dependency is read from disk on every build and is never
-locked.
+A directory must hold a `wado.toml`. A single `.wado` file is a package with no
+manifest, so it has no coordinate, and only a `lib:` key names it. A path
+dependency is read from disk on every build and is never locked. Packages that
+take each other by path, directly or through others, are an error naming the
+chain.
 
 A path source may also carry a git or registry source. The build uses the path,
 and ignores the other source. Publishing replaces the path with the other
@@ -222,6 +231,8 @@ publisher's machine ([Publishing](#publishing)).
 [dependencies]
 # Built from ../shared; published as a dependency on wado-lang:shared ^1.2.0.
 "lib:shared" = { path = "../shared", package = "wado-lang:shared", version = "^1.2.0" }
+# Built from ../geo; published as a dependency on acme:geo ^1.0.0, its key.
+"acme:geo" = { path = "../geo", version = "^1.0.0" }
 # Built from ../vendored; published as a dependency on the git repository.
 "lib:vendored" = { path = "../vendored", git = "https://github.com/acme/vendored.git", version = "^0.1.0" }
 ```
@@ -265,14 +276,14 @@ dropped from a tag before it is read, so `v1.2.0` and `release1.2.0` both name
 
 `directory` is accepted only beside `git`. A path source names its directory
 directly. A `directory` is relative and stays inside the repository: an absolute
-path, or one with a `..` segment, is an error.
+path, or one with a `..` segment, is an error. It separates with `/`, so one
+directory has one spelling on every OS; a `\` is an error.
 
 Of the repository's git submodules, a git source checks out those inside the
 package's directory and inside every package it reaches by `path`, from its
 `[dependencies]` or `[build-dependencies]`, and every submodule such a directory
-lies inside. The rest are left out: in a
-monorepo, they belong to other packages or to no package at all, such as a
-vendored test suite.
+lies inside. The rest are left out: in a monorepo, they belong to other
+packages or to no package at all, such as a vendored test suite.
 
 ### Registry Sources
 
@@ -308,21 +319,27 @@ without one it is an error.
 ### Version Requirements
 
 A `version` in the manifest is a requirement: the range of versions the
-dependency may resolve to. It starts with one of three operators, and a version
-with no operator is an error.
+dependency may resolve to. It is `latest`, or starts with one of three
+operators. A version with no operator is an error.
 
-| Requirement | Meaning                | Accepts           |
-| ----------- | ---------------------- | ----------------- |
-| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0` |
-| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0` |
-| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4` |
-| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0` |
-| `=1.2.3`    | exactly this version   | `1.2.3`           |
+| Requirement | Meaning                | Accepts                       |
+| ----------- | ---------------------- | ----------------------------- |
+| `latest`    | the newest release     | every version but pre-release |
+| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0`             |
+| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0`             |
+| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4`             |
+| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0`             |
+| `=1.2.3`    | exactly this version   | `1.2.3`                       |
+
+`latest` crosses major versions. The lock file holds the version it resolved
+to, and `wado update` moves it to the newest release.
 
 ```toml
 [dependencies]
 "acme:geo" = { version = "^0.2.0" }   # OK
+"acme:map" = { version = "latest" }   # OK
 "acme:ui" = { version = "0.2.0" }     # error: bare version "0.2.0" requires explicit prefix (^, ~, or =)
+"acme:io" = { version = "*" }         # error: "*" is not a version requirement; write "latest"
 ```
 
 A compatibility range is the set of versions `^` accepts from one version: one
@@ -333,6 +350,21 @@ requirement, and when none does, resolution fails and says which requirements
 conflict. Two groups resolve to two versions, which are two packages
 ([One Package, One Set of Types](#one-package-one-set-of-types)). This is how
 two `lib:` aliases depend on two major versions of one coordinate.
+
+A release is passed over for the others, the one a lock pins included, when its
+source no longer holds it or its own dependencies cannot resolve, such as a
+path that leaves its repository or a `ref` its repository no longer holds.
+Where no other release meets the requirements, resolution fails and says why
+each was passed over. A source that cannot be reached fails resolution: it says
+nothing of the release.
+
+The packages one build compiles must agree on the commit of a git package:
+two `version` requirements must both hold, and a `ref` names the one commit it
+resolves to, which a `version` never selects. Two different `ref`s never agree,
+even where they name one commit or the lock pins one. So two packages of one
+build that declare one git package by two different `ref`s, or by a `ref` and a
+`version`, are an error naming both. Releases of a package that take different
+commits are alternatives, and the resolver selects the one that agrees.
 
 > Not yet implemented: the resolver gives each package one version, so
 > requirements in two compatibility ranges conflict.
@@ -366,11 +398,7 @@ it stands for with its `package` field ([Registry Sources](#registry-sources)).
 "docs:regex" = { version = "^0.1.0" }                            # use { … } from "docs:regex"
 "lib:rx" = { package = "docs:regex", version = "^0.1.0" }        # use { … } from "lib:rx"
 "lib:shared" = { path = "../shared" }                            # use { … } from "lib:shared"
-"router" = { path = "../router" }                                # warning: bare name (deprecated)
 ```
-
-A bare key (`"router"`) is deprecated and draws a warning. It is the one bare
-name a `use` may name.
 
 ### Inline Sources
 
@@ -380,14 +408,47 @@ An inline dependency source lets a single-file script name a dependency with no
 <!-- {"source": "wado-cli/tests/fixtures/inline_dependencies.wado"} -->
 
 ```wado
-use { Regexp } from "docs:regex@1.0.0" with { registry: "oci://ghcr.io/acme" };  // exact pin via the specifier
+use { Regexp } from "docs:regex@1.0.0"
+    with {
+        registry: "oci://ghcr.io/acme",
+        integrity: "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2",
+    };
 use { Router } from "lib:router" with { git: "https://github.com/user/router.git", ref: "v1.0" };
-use { Parse } from "lib:rx" with { registry: "oci://ghcr.io/acme", package: "docs:regex", version: "1.0.0" };
+use { greet } from "lib:greet" with { path: "../greet" };
+use { Parse } from "lib:rx"
+    with {
+        registry: "oci://ghcr.io/acme",
+        package: "docs:regex",
+        version: "1.0.0",
+        integrity: "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2",
+    };
 ```
 
-An inline source takes the same keys as a `[dependencies]` value: `git`, `ref`,
+The specifier is a dependency key, as a `[dependencies]` key is. An inline
+source takes the same fields as a `[dependencies]` value: `git`, `ref`,
 `directory`, `registry`, `package`, `path`, and an exact `version`. An inline
 source and a `wado.toml` entry for the same specifier are mutually exclusive.
+Any module may write one, a module in no package included.
+
+A `path` is relative to the directory of the module that writes it, so two
+modules name one package by different paths. A `path` source takes no other
+source key and no version: it is taken as it is. A remote module cannot write
+one.
+
+A registry source is pinned to the digest of its component, as a
+[remote file](./spec-modules.md#remote-modules) is. The pin comes from one of
+two places:
+
+1. The `use` writes it as `integrity: "sha256:<64 lowercase hex digits>"`.
+2. The `wado.lock` of the package that builds the program records it as a
+   `[[package]]` entry, or a `[[build-dependency]]` entry for a module of a
+   git generator ([Kiln](./spec-kiln.md#manifest)). Where the lock has none at
+   the version the source names, the build takes the digest the tag names and
+   adds the entry.
+
+A build in no package has no `wado.lock`, so its `use` must write the pin. The
+error for a missing pin names the digest to write. `wado update` takes each
+entry afresh, as it takes remote pins.
 
 ## Registries
 
@@ -401,11 +462,12 @@ acme = "oci://registry.acme.example/wado"
 ```
 
 A registry is an OCI registry, written `oci://<host>[/<prefix>]`. The package
-`namespace:name` at version `x.y.z` is the image `<host>/<prefix>/<namespace>/<name>`
-tagged `x.y.z`. With the `default` above, `wado-lang:cm-catalog` version `0.1.0`
-is `ghcr.io/wado-lang/cm-catalog:0.1.0`. That image holds the library world. Each
-other world a package publishes is its own image, one path segment further down,
-named after the world with `:` and `/` written as `-`:
+`namespace:name` at version `x.y.z` is the image
+`<host>/<prefix>/<namespace>/<name>` tagged `x.y.z`. With the `default` above,
+`wado-lang:cm-catalog` version `0.1.0` is `ghcr.io/wado-lang/cm-catalog:0.1.0`.
+That image holds the library world. Each other world a package publishes is its
+own image, one path segment further down, named after the world with `:` and
+`/` written as `-`:
 `ghcr.io/wado-lang/gale/core-kiln-generator:0.0.9`.
 
 A registry package is a prebuilt component. Its specifier imports the
@@ -413,8 +475,8 @@ interfaces the component exports, as a `use` of a component file does
 ([Components](./spec-modules.md#components)). The package's `export` items sit
 in its default interface, so they import by bare name, as from a source
 dependency. A `pub` item the component does not export does not reach the
-consumer. Whether a registry package will also
-carry its `pub` items to a Wado consumer is undecided
+consumer. Whether a registry package will also carry its `pub` items to a Wado
+consumer is undecided
 ([WEP: Provider Metadata](./wep-2026-07-26-provider-metadata.md)):
 
 <!-- {"source": "example/hello-packages/src/main.wado"} -->
@@ -596,8 +658,13 @@ A package is one coordinate in one compatibility range
 ([Version Requirements](#version-requirements)), so two directories that
 declare it are one package claimed twice. The first one the build reaches holds
 the package, the entry's own package first, and a `use` that reaches the second
-one is an error, wherever in the dependency graph it sits. Versions in two
-compatibility ranges are two packages.
+one is an error, wherever in the dependency graph it sits. Resolving the path
+dependencies of one package that reach both is an error naming the two
+directories. A path is text: it is joined onto the directory of what declares
+it, and `.` and `name/..` are folded out by text. Two spellings that fold to one
+text are one place. A symbolic link is not resolved, so one directory reached
+under two names is two places. Versions in two compatibility ranges are two
+packages.
 
 A `use` resolves against the manifest of the package its module belongs to. A
 `use` inside a dependency resolves against that dependency's own
@@ -614,9 +681,9 @@ Built on its own, the library world is a component. It exports one interface,
 the package's default interface, which carries every `export` item of the entry
 module and no `pub`-only item. Its functions never become world-level exports,
 whatever their signatures name. The interface is named after the package,
-`<namespace>:<name>/<name>@<version>`. The world itself is named `root`, so no package may take
-that name, in any letter case. An entry module that exports nothing gives the
-component no interface, and building it is an error.
+`<namespace>:<name>/<name>@<version>`. The world itself is named `root`, so no
+package may take that name, in any letter case. An entry module that exports
+nothing gives the component no interface, and building it is an error.
 
 ## The Lock File
 
@@ -627,47 +694,68 @@ is the lock file of `example/hello-packages`:
 
 ```toml
 # This file is auto-generated by wado. Do not edit manually.
-version = 1
-deps-hash = "sha256:370208cbcf9701ecfad219813fade7ae411ef3661b7696a2a276d38c8912304f"
 
 [[package]]
 id = "registry+oci://ghcr.io/wado-lang:cm-catalog"
-version = "0.1.0"
-integrity = "sha256:e477653fa5dd32e208697f5e07464bab0bfb466a32bf5f0ed84e20ce9aa77d45"
+version = "0.0.46"
+integrity = "sha256:3dd18a7f532b8fef96256325b8ba51c4d480fadf4142c68fc0ffe440a3d8a24b"
 deps = []
 
 [[build-dependency]]
 id = "registry+oci://ghcr.io/wado-lang:gale"
-version = "0.0.9"
-integrity = "sha256:1a49e9adc93a919e40c40fc155d2162061ece67bcc85b371fb1336995dd84ba0"
-world = { "core:kiln/generator" = "" }
+version = "0.0.46"
+integrity = "sha256:5490a83294a0f16a0103c627dadeca066f0b26051ad168e20cf1a40dd420bd81"
+component = "core:kiln/generator"
 deps = []
 ```
 
-The header holds two fields:
-
-| Field       | Meaning                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------- |
-| `version`   | The lock file format. It is `1`, and any other value is an error.                       |
-| `deps-hash` | A hash of `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, `sha256:…` |
+The lock file has no header and no format version. A build that reads one an
+older `wado` wrote migrates it, keeping every pin, writes it back, and warns
+that it refreshed the lock.
 
 Each `[[package]]` entry is one resolved package, direct or transitive. Each
-`[[build-dependency]]` entry is one resolved generator, in the same form:
+`[[build-dependency]]` entry is one resolved generator, or a package a git
+generator depends on, in the same form:
 
-| Field          | Present for           | Meaning                                                      |
-| -------------- | --------------------- | ------------------------------------------------------------ |
-| `id`           | every entry           | The package's source and identity                            |
-| `version`      | every entry           | The exact version                                            |
-| `resolved-ref` | a git package         | The commit SHA the version resolved to                       |
-| `directory`    | a git package         | The source's `directory`; absent for the repository's root   |
-| `integrity`    | a registry package    | The digest of the downloaded package, as `sha256:<hex>`      |
-| `dev`          | a development package | `true` when only `[dev-dependencies]` reach the package      |
-| `world`        | when it has any       | The package's `[world]` table, as an inline table            |
-| `deps`         | every entry           | The entries the package depends on, each as `<id>@<version>` |
+| Field          | Present for                                 | Meaning                                                                     |
+| -------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| `id`           | every entry                                 | The package's source and identity                                           |
+| `version`      | every entry                                 | The exact version                                                           |
+| `url`          | a git package                               | The repository URL, as a manifest writes it                                 |
+| `resolved-ref` | a git package                               | The commit SHA the version resolved to                                      |
+| `ref`          | a git package a `ref` selects               | The `ref` the manifest declared, which `resolved-ref` is the commit of      |
+| `directory`    | a git package                               | The source's `directory`; absent for the repository's root                  |
+| `integrity`    | a registry package                          | The digest of the downloaded package, as `sha256:<hex>`                     |
+| `component`    | a component a package publishes for a world | The world, when the entry pins that component rather than the package's own |
+| `dev`          | a development package                       | `true` when only `[dev-dependencies]` reach the package                     |
+| `undeclared`   | a package no manifest reaches               | `true` when only what is out of the lock's reach reaches the package        |
+| `world`        | when it has any                             | The package's `[world]` table, as an inline table                           |
+| `deps`         | every entry                                 | The entries the package depends on, each as `<id>@<version>`                |
 
-An `id` is `registry+<registry URL>/<coordinate>` for a registry package and
-`git+<repository URL>/<key>` for a git one. The same coordinate in two
-registries is two packages. Entries are sorted by `id`, then by `version`.
+An `id` is `registry+<registry URL>/<coordinate>` for a registry package. The
+same coordinate in two registries is two packages. An entry whose `id` begins
+with neither `registry+` nor `git+`, or that lacks a field its source is listed
+for above, makes the lock [unreadable](#an-unreadable-lock).
+
+A git package's `id` is `git+<repository>#<directory>`, or `git+<repository>`
+for the package at the repository's root. `<repository>` names the repository
+however its URL is spelled: the host, lowercased, then the path, with no
+scheme, no `user@`, no trailing `/` and no trailing `.git`. The path keeps its
+letter case. A local repository is `file` followed by its absolute path,
+`.git` included, as `r` and `r.git` are two directories. So
+`https://GitHub.com/acme/mono.git` and `git@github.com:acme/mono` are one
+repository, `github.com/acme/mono`, and two dependencies naming one package
+there resolve to one entry. The package is fetched from the URL a manifest
+writes, which the entry records as `url`.
+
+A registry package publishes a component for each world it declares
+([Registries](#registries)), each with its own digest. So an entry with a
+`component` pins another artifact than the entry of the same `id` without one,
+and the two are two pins: a build that runs a package's generator and links
+its library takes one of each.
+
+Entries are sorted by `id`, then by `component`, an entry without one first,
+then by `version`.
 
 A path dependency has no entry.
 
@@ -693,21 +781,135 @@ integrity = "sha256:10159baf262b43a92d95db59dae1f72c645127301661e0a3ce4e38b295a9
 One URL may have several entries, one per extent read. A read of a new extent
 is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
-`url`, then by `extent`. `wado update` drops them, so the next build records
-what it reads. That is how a package accepts new content at a URL.
+`url`, then by `extent`. `wado update` online drops them and walks every entry
+of every member as a build would before it compiles, each declared world's and
+each file `wado test` runs, so it records what those builds would read, and
+fails where it cannot read one. It compiles no entry, so an error in an entry
+is the next build's to report; a generator it runs compiles as in a build. That
+is how a package accepts new content at a URL. Offline it keeps them, as
+[Locked and Offline Runs](#locked-and-offline-runs) says.
+
+### What a Build Pins
+
+A build reads one lock, its root package's, and the lock pins every package the
+build reaches. A dependency's own lock is never read.
+
+Where the lock does not pin a package's git or registry dependency, the build
+resolves every package the lock pins for, as `wado update` would, and with them
+that package, its dev-dependencies aside. So the version it locks meets every
+member of a workspace, not only the member the build starts from. A package the
+build already took keeps its version, and every other pin stays. The build adds
+each new pin to the lock and warns that it refreshed the lock. What the cache
+holds never selects a version.
+
+One build takes one version of each package, a lock pin it used included. So do
+the builds of one command between them, such as the entries `wado update` walks
+and `wado test` builds, since they write one lock. The build fails, naming both,
+where:
+
+- a later resolution selects another version or commit of a package it took;
+- another build replaced or added a pin since this one read the lock, with a
+  version, commit or digest this one did not take: writing over that pin would
+  leave the lock naming what the other build did not build;
+- the tag of a registry version the lock pins now names another digest than the
+  lock records: the tag was republished, and only `wado update` takes what it
+  names now.
+
+A build in no package has no lock to add pins to, and warns that it resolved
+them afresh.
+
+### Stale Pins
+
+A pin a manifest's `version` requirement has moved past pins nothing: the build
+resolves that package afresh, replaces the pin, and warns. A `ref` keeps the
+commit the lock pins until `wado update`, while the manifest declares the `ref`
+the lock records. A different `ref`, a commit spelled out included, pins
+nothing in the same way. An inline git source's `ref` keeps the commit the lock
+pins as a manifest's does.
+
+A resolution of every package the lock pins for, which a build runs as above
+and `wado fetch` runs always, drops each other pin it does not reach, and warns.
+It keeps a pin marked `undeclared` ([Undeclared Pins](#undeclared-pins)) and a
+pin another build added since this one read the lock.
+
+### Undeclared Pins
+
+Some packages are out of the lock's reach: a package a `use` reaches by a
+relative path that no manifest declares, or one an inline source names. A pin
+taken for such a package, or for a generator only such a package declares, is
+marked `undeclared`, unless a manifest of the lock's scope reaches that package
+too. A resolution keeps it, since another build may reach that package where
+this one does not. `wado update` online drops the pins marked `undeclared`, as
+it drops remote pins, and records those its builds of the members take again;
+offline it keeps them. A build of a package outside the members records its own
+again.
+
+### Concurrent Runs
+
+A build or a `wado fetch` that would read the lock while `wado update` of
+another process runs on it fails, and so does a `wado update` while one reads
+it. Each needs to write the package's `build/`, and fails where it cannot.
+
+### `wado query` and the Lock
+
+`wado query` keeps the lock as a build does, everything in this section
+included. Where that fails, it reports the reason against the dependency rather
+than failing, and a lock it cannot write it warns about. Under `--locked`, a
+lock it would change fails it, as it fails a build.
+
+### An Unreadable Lock
+
+A build that finds a lock whose content is not a lock, such as one a merge
+conflict left, writes it afresh, as `wado update` would, and warns that it
+refreshed the lock. Its remote pins are lost with it, so the build records each
+remote file it reads again. Where the dependencies cannot be resolved, the
+build removes the lock instead, since it pinned nothing the build could read. A
+lock the build cannot open is an error.
+
+### A Member's Lock
+
+A workspace has one lock, beside its `wado-workspace.toml`, which pins every
+member as one graph. A member holding a `wado.lock` of its own would pin it
+apart from the others, so a build of any member, `wado update` and `wado fetch`
+merge that lock into the workspace's and remove it, warning that they did. The
+workspace's pin wins where both pin a package. A workspace lock that is not a
+lock is first written afresh, as [An Unreadable Lock](#an-unreadable-lock)
+says, and a member's lock is merged into that; until then it is left in place.
+A member's lock whose content is not a lock pins nothing to merge, and is
+removed all the same.
+
+### Locked and Offline Runs
+
+Every command that reads the dependency graph takes three flags: `wado update`,
+`wado fetch`, `wado publish`, and each command that compiles or analyzes a
+program.
+
+- `--locked` fails where the run would change the lock: a pin to add or move, a
+  lock to migrate, merge or write afresh, or, under `wado update`, a resolution
+  that differs from the lock. The lock is left as it was.
+- `--offline` fails where the run would reach the network: a registry, a git
+  remote, or a remote file. What the lock pins and the cache holds is read as
+  usual. A resolution takes each package the lock pins at its pin, listing no
+  other version, and an abbreviated commit is the one the clone holds. So
+  `wado update` keeps each pin a manifest still declares, each pin marked
+  `undeclared`, and each remote pin, which only the network could take afresh.
+- `--frozen` is `--locked` and `--offline` together.
+
+A run that needs neither succeeds under both, so `--frozen` in CI says that
+the committed lock and a warm cache build the package. `wado publish` uploads,
+so it takes `--offline` only with `--dry-run`.
 
 ## Workspaces
 
 A workspace is a set of packages developed together. It is not a package itself:
 it is declared by a `wado-workspace.toml`, which has no `[package]`, and no
 `wado.toml` shares its directory. Its `[workspace]` table's `members` lists the
-member directories as [path patterns](#path-patterns) relative to the
-workspace's directory, so a package under the workspace that
-`members` leaves out is in no workspace:
+member directories, each a path relative to the workspace's directory. A
+package under the workspace that `members` leaves out is in no workspace:
 
 ```toml
 [workspace]
-members = ["packages/*"]
+members = ["packages/cli", "packages/core"]
 
 [workspace.package]
 version = "1.2.0"
@@ -716,6 +918,11 @@ namespace = "example"
 license = "MIT"
 authors = ["Alice <alice@example.com>"]
 ```
+
+A member is named, never matched. An entry is `/`-separated on every host, and
+one that is empty, absolute, or holds a `..`, a `*`, a `\` or a `:` is an
+error. So the members are what the file says, whatever other directories sit
+beside them. A named directory without a `wado.toml` is not a member yet.
 
 `[workspace.package]` holds metadata every member inherits, with no marker in
 the member. A member inherits the fields in one of two ways:
@@ -743,43 +950,27 @@ lib = "src/lib.wado"
 ```
 
 Any other `[package]` field belongs to the member. A key in `[workspace.package]`
-that is not one of the seven draws the unknown-key warning. Besides
-`[workspace]`, the file holds only `[registries]`, which publishing the
+that is not one of the seven draws the unknown-key warning.
+
+`[workspace.dependencies]` and `[workspace.dev-dependencies]` declare a
+dependency once for every member. Their keys and values are those of
+`[dependencies]`. A member takes one with `{ workspace = true }` under the same
+key, in the matching table, and takes no other field there.
+
+```toml
+# wado-workspace.toml
+[workspace.dependencies]
+"acme:geo" = { git = "https://github.com/acme/geo.git", version = "^0.2.0" }
+
+# packages/app/wado.toml
+[dependencies]
+"acme:geo" = { workspace = true }
+```
+
+> Not yet implemented: a `{ workspace = true }` entry is an error.
+
+Besides `[workspace]`, the file holds only `[registries]`, which publishing the
 workspace resolves every member against.
-
-## Path Patterns
-
-A path pattern names a set of paths. Workspace `members`, `[test]` and
-`[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
-take one. Whoever takes a pattern says what it is relative to. What git ignores
-is git's to answer, so a `.gitignore` is not a path pattern.
-
-A pattern is a sequence of components separated by `/`:
-
-| Component        | Matches                                                        |
-| ---------------- | -------------------------------------------------------------- |
-| `**`             | Zero or more whole components                                  |
-| Text with no `*` | One component spelled exactly so                               |
-| Text with `*`    | One component; each `*` matches any run of characters, or none |
-
-A pattern matches a path when its components match the path's components in
-order, each consumed whole. So `*` never matches a `/`, and `dir/**` matches
-`dir` itself as well as everything below it. `**/x.wado` matches `x.wado` at
-any depth.
-
-Every other character stands for itself: `?`, `[` and `\` included. A match is
-case-sensitive, and a name starting with `.` is not special.
-
-A pattern is malformed, and an error where it is read, when it:
-
-- is empty, or only `.` components,
-- has an empty component (`a//b`, a leading or a trailing `/`),
-- has `**` inside a longer component (`a**`), or
-- has a `..` component, which no path it is matched against holds.
-
-A `.` component is skipped, in a pattern and in a path alike, so
-`./packages/*` is `packages/*`. The root of an absolute path is an empty first
-component, which only a leading `**` matches.
 
 ## Publishing
 
@@ -810,14 +1001,110 @@ back:
 say. A package with no publishable world has nothing to publish, which is an
 error.
 
+### Package Metadata
+
+`wado build` and `wado publish` embed the `[package]` metadata in the component,
+in the `wasm-metadata` custom-section format. `wado compile`, which reads no
+manifest, embeds none. `--no-embed-metadata` leaves it out, and so does `-Os`,
+unless `--embed-metadata` asks for it. A registry reads each field as an OCI
+annotation:
+
+| `[package]` field | OCI annotation                           |
+| ----------------- | ---------------------------------------- |
+| `description`     | `org.opencontainers.image.description`   |
+| `homepage`        | `org.opencontainers.image.url`           |
+| `repository`      | `org.opencontainers.image.source`        |
+| `documentation`   | `org.opencontainers.image.documentation` |
+| `license`         | `org.opencontainers.image.licenses`      |
+| `license-file`    | `org.opencontainers.image.licenses`      |
+| `authors`         | `org.opencontainers.image.authors`       |
+| `version`         | `org.opencontainers.image.version`       |
+| (the git commit)  | `org.opencontainers.image.revision`      |
+
+`repository-directory` has no OCI annotation. It is embedded in the custom
+section `org.wado-lang.package.repository-directory` alone. `authors` is
+written comma-separated. A `license-file` is written as
+`LicenseRef-<name>`, and the file's text is embedded in the custom section
+`org.wado-lang.license`. The revision is the commit the package's tree is at,
+and a tree with uncommitted changes to tracked files gets none, which
+`wado publish` warns about. An untracked file does not count.
+
 ## Tools
 
-The `wado` command edits and reads the manifest and the lock file. `wado update`
-resolves the dependencies and writes `wado.lock`. `wado fetch` downloads what
-the lock file records. `wado publish` checks the rules in
-[Publishing](#publishing) and uploads each publishable world.
+The `wado` command reads the manifest and the lock file.
 
-These commands create what this chapter describes:
+### Resolving, Fetching and Publishing
+
+`wado update` resolves the dependencies afresh and writes `wado.lock`. It then
+builds each entry of each member, every world and every file `wado test` runs, and records
+what those builds reach as any build does. A build of a member after it changes
+nothing in the lock. An update that fails leaves the lock as it was.
+
+`wado fetch` downloads what the lock file records, the pins marked `undeclared`
+included, resolving what it does not pin as a build does, and records that in
+the lock as a build does. A dependency or generator it cannot download fails it.
+
+`wado publish` checks the rules in [Publishing](#publishing) and uploads each
+publishable world.
+
+### Running a Tool
+
+`wado tool <key>` runs a dependency's `[world]."wasi:cli/command"` entry,
+whichever of `[dependencies]` and `[dev-dependencies]` declares it. The
+dependency needs no `lib`. The entry is built under the dependency's own
+manifest, with the dependency and what it reaches resolved as the consumer's
+build resolves them: a path source read from disk, and the rest at what the
+consumer's lock pins. A single-file dependency runs that file.
+
+`wado tool <file>` runs a file of the package as `wado run` does, with the
+imports [Dependencies](#dependencies) gives `wado tool`. An argument naming an
+existing file is a file, and anything else is a key.
+
+> Not yet implemented: `wado tool` runs a registry dependency.
+
+### Building a Package
+
+`wado build` builds every world the package declares, each to
+`build/<world>.wasm` under the package root. `<world>` is the world's fully
+qualified name without its `@version`, with `:` and `/` written as `-`:
+`build/wasi-cli-command.wasm`. The library world builds to `build/lib.wasm`.
+A file argument builds that file alone, as `wado compile` does, and `-o` names
+the output.
+
+`wado check` with no file checks each member that is given a world
+([A Member's World](./spec-worlds.md#a-members-world)), each for its own
+worlds. Given a file, it checks that file alone, for its worlds, or else for
+the library world, which asks for no entry point. `--world` selects another
+world either way.
+
+### The Dependency Cache
+
+Git and registry dependencies are kept under the Wado root, a directory a
+person may browse. It is `WADO_ROOT` where that is set, else the `root` of
+`$XDG_CONFIG_HOME/wado/config.toml`, else `~/wado/`. A config file another user
+could have written is ignored whole, with a warning.
+
+| Source   | Directory under the root                                      |
+| -------- | ------------------------------------------------------------- |
+| Registry | `<host>/<namespace>/<name>/<version>/<algorithm>-<hex>/`      |
+| Git      | `<host>/<owner>/<repo>/`, a clone of the repository           |
+| Git      | `<host>/<owner>/<repo>/.worktrees/<version>-<commit prefix>/` |
+
+A git repository is cloned once, at the layout `ghq` uses, so a root shared
+with `ghq` shares the clones. Each commit a lock pins is a worktree of that
+clone, named by its version and the first 8 hex digits of the commit.
+
+`wado clean` removes the worktrees, which `wado fetch` makes again from the
+lock. `--all` removes the whole Wado root, and with it anything else kept there,
+such as the clones of a root shared with `ghq`. `--global` instead removes the
+user cache, `$XDG_CACHE_HOME/wado` (else `~/.cache/wado`),
+where `run`, `serve`, `test` and `core:eval` keep what they built for files in
+no package. A package keeps its own in its `build/`. Neither form needs a
+package.
+
+### Creating Packages
+
+These commands create a package or a workspace:
 
 | Command                    | Creates                                                          |
 | -------------------------- | ---------------------------------------------------------------- |
@@ -834,11 +1121,11 @@ there is kept, except that an existing `wado.toml` is refused unless `--force`
 replaces it. A `new` that fails removes the directories it created.
 
 A package created under a workspace is a member of it. Where `members` does not
-already cover the package's directory, `init` adds the directory to `members`.
+already name the package's directory, `init` adds the directory to `members`.
 The exception is a directory git ignores, such as scratch space: a package
 there stays out of the workspace. A workspace that itself sits in ignored space
 takes every new package, since git reads no ignore rule inside it, and a
-directory `members` already covers stays a member, ignored or not.
+directory `members` already names stays a member, ignored or not.
 `wado workspace add <dir>` adds a package that is already there, ignored or not.
 
 Rationale: [WEP: Package Manifest](./wep-2026-02-14-package-manifest.md) and

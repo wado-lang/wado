@@ -1,6 +1,7 @@
 use {
     Span,
     TokenFlags,
+    TokenKind,
     TokenStream,
     span_text,
     push_escaped,
@@ -33,11 +34,11 @@ test "to_lexer_string interleaves non-default-channel trivia in source order" {
     // index. Mirrors `LexerExec/ReservedWordsEscaping`.
     let mut ts = TokenStream::new("ab".as_str_slice());
     let lo_a = ts.trivia_mark();
-    ts.push_token(0, 0, 1, lo_a, ts.trivia_mark());  // 'a', channel 0
+    ts.push_token(1, 0, 1, lo_a, ts.trivia_mark());  // 'a', channel 0
     let lo_eof = ts.trivia_mark();
-    ts.push_trivia(1, 1, 2, 2);  // 'b', channel 2 (hidden)
-    ts.push_token(2, 2, 2, lo_eof, ts.trivia_mark());  // EOF carrying 'b' as trivia
-    let actual = to_lexer_string(&ts, 2);
+    ts.push_trivia(2, 1, 2, 2);  // 'b', channel 2 (hidden)
+    ts.push_token(3, 2, 2, lo_eof, ts.trivia_mark());  // EOF carrying 'b' as trivia
+    let actual = to_lexer_string(&ts, 3);
     let expected = "[@0,0:0='a',<1>,1:0]
 [@1,1:1='b',<2>,channel=2,1:1]
 [@2,2:1='<EOF>',<-1>,1:2]
@@ -51,11 +52,11 @@ test "to_lexer_string skips default-channel (skip) trivia without consuming an i
     // advance the `@index` counter.
     let mut ts = TokenStream::new("a c".as_str_slice());
     let lo_a = ts.trivia_mark();
-    ts.push_token(0, 0, 1, lo_a, ts.trivia_mark());  // 'a'
+    ts.push_token(1, 0, 1, lo_a, ts.trivia_mark());  // 'a'
     let lo_c = ts.trivia_mark();
-    ts.push_trivia(1, 1, 2, 0);  // ' ' skip (channel 0)
-    ts.push_token(0, 2, 3, lo_c, ts.trivia_mark());  // 'c' with skip trivia
-    let actual = to_lexer_string(&ts, 2);
+    ts.push_trivia(2, 1, 2, 0);  // ' ' skip (channel 0)
+    ts.push_token(1, 2, 3, lo_c, ts.trivia_mark());  // 'c' with skip trivia
+    let actual = to_lexer_string(&ts, 3);
     let expected = "[@0,0:0='a',<1>,1:0]
 [@1,2:2='c',<1>,1:2]
 ";
@@ -104,16 +105,18 @@ test "TokenStream keeps every field across growth past its initial capacity" {
     let mut ts = TokenStream::new("".as_str_slice());
     for let i of 0..<40 {
         let lo = ts.trivia_mark();
-        ts.push_trivia(100 + i, i * 3, i * 3 + 1, i & 3);
-        ts.push_trivia(200 + i, i * 3 + 1, i * 3 + 2, 1);
-        let _ = ts.push_token_flagged(i, i * 3 + 2, i * 3 + 3, lo, ts.trivia_mark(), TokenFlags::Synthetic);
+        let kind = i as TokenKind;
+        ts.push_trivia(100 + kind, i * 3, i * 3 + 1, i & 3);
+        ts.push_trivia(200 + kind, i * 3 + 1, i * 3 + 2, 1);
+        let _ = ts.push_token_flagged(kind, i * 3 + 2, i * 3 + 3, lo, ts.trivia_mark(), TokenFlags::Synthetic);
     }
     ts.mark_skipped(7);
     for let i of 0..<40 {
-        assert ts.kind_at(i) == i;
+        let kind = i as TokenKind;
+        assert ts.kind_at(i) == kind;
         assert ts.start_at(i) == i * 3 + 2 && ts.end_at(i) == i * 3 + 3;
         assert ts.trivia_lo_at(i) == i * 2 && ts.trivia_hi_at(i) == i * 2 + 2;
-        assert ts.trivia_kind_at(i * 2) == 100 + i && ts.trivia_kind_at(i * 2 + 1) == 200 + i;
+        assert ts.trivia_kind_at(i * 2) == 100 + kind && ts.trivia_kind_at(i * 2 + 1) == 200 + kind;
         assert ts.trivia_start_at(i * 2) == i * 3 && ts.trivia_end_at(i * 2 + 1) == i * 3 + 2;
         assert ts.trivia_channel_at(i * 2) == i & 3;
         assert ts.is_synthetic(i);
@@ -184,34 +187,34 @@ test "a column counts chars, not bytes" {
 test "to_lexer_string reports char indices over a byte-offset stream" {
     let mut ts = TokenStream::new("日本 x\né y".as_str_slice());
     let lo = ts.trivia_mark();
-    ts.push_token(0, 0, 6, lo, ts.trivia_mark());
+    ts.push_token(1, 0, 6, lo, ts.trivia_mark());
     let lo_x = ts.trivia_mark();
-    ts.push_trivia(1, 6, 7, 0);
-    ts.push_token(0, 7, 8, lo_x, ts.trivia_mark());
+    ts.push_trivia(2, 6, 7, 0);
+    ts.push_token(1, 7, 8, lo_x, ts.trivia_mark());
     let lo_e = ts.trivia_mark();
-    ts.push_trivia(1, 8, 9, 0);
-    ts.push_token(0, 9, 11, lo_e, ts.trivia_mark());
+    ts.push_trivia(2, 8, 9, 0);
+    ts.push_token(1, 9, 11, lo_e, ts.trivia_mark());
     let lo_y = ts.trivia_mark();
-    ts.push_trivia(1, 11, 12, 0);
-    ts.push_token(0, 12, 13, lo_y, ts.trivia_mark());
-    ts.push_token(2, 13, 13, ts.trivia_mark(), ts.trivia_mark());
+    ts.push_trivia(2, 11, 12, 0);
+    ts.push_token(1, 12, 13, lo_y, ts.trivia_mark());
+    ts.push_token(3, 13, 13, ts.trivia_mark(), ts.trivia_mark());
     let expected = "[@0,0:1='日本',<1>,1:0]
 [@1,3:3='x',<1>,1:3]
 [@2,5:5='é',<1>,2:0]
 [@3,7:7='y',<1>,2:2]
 [@4,8:7='<EOF>',<-1>,2:3]
 ";
-    assert to_lexer_string(&ts, 2) == expected;
+    assert to_lexer_string(&ts, 3) == expected;
 }
 
 test "KindSet reads the bitset words the generator emits" {
     assert kind_bitset_words(&[0, 5, 31, 32, 70]) == ["-2147483615", "1", "64"];
     assert kind_bitset_words(&[31]) == ["i32::MIN"];
     let set: KindSet = [-2147483615, 1, 64];
-    for let k of [0, 5, 31, 32, 70] {
+    for let k of [0, 5, 31, 32, 70] as List<TokenKind> {
         assert set.has(k);
     }
-    for let k of [1, 30, 33, 69, 71, 200] {
+    for let k of [1, 30, 33, 69, 71, 200] as List<TokenKind> {
         assert !set.has(k);
     }
 }
@@ -227,7 +230,7 @@ test "Interner numbers each distinct item once, in first-seen order" {
 test "KindSet::union_with widens to the longer set" {
     let mut set: KindSet = [1];
     set.union_with(&([4, 0, 64] as KindSet));
-    for let k of [0, 2, 70] {
+    for let k of [0, 2, 70] as List<TokenKind> {
         assert set.has(k);
     }
     assert !set.has(1);

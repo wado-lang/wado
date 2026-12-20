@@ -122,13 +122,8 @@ HTML; only the bindings are missing.
 
 ## Roadmap
 
-- [x] Make `View` describe the tree, and build it in one pass in document
-  order.
-- [x] Add claim mode to that pass.
-- [x] Apply the mismatch policy.
-- [x] Render the to-do example's initial page at build time, and hydrate it
-  in the browser: [`example/todo/site.wado`](../example/todo/site.wado).
-- [ ] Host it on wado-lang.org.
+- Host the to-do example, rendered at build time and hydrated in the browser
+  ([`example/todo/site.wado`](../example/todo/site.wado)), on wado-lang.org.
 
 ## Known gaps
 

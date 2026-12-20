@@ -27,6 +27,7 @@ use {
     compose_grammars,
     superclass_bases,
     resolve_case_insensitivity,
+    TokenSource,
 } from "../ir.wado";
 use {
     GrammarKind,
@@ -44,7 +45,7 @@ use {
     CharRange,
     Visibility,
     DEFAULT_MODE,
-    NO_MODE,
+    ModeOp,
     DEFAULT_CHANNEL,
     HIDDEN_CHANNEL,
 } from "../ir_vocab.wado";
@@ -110,9 +111,7 @@ struct LexerCommands {
     more: bool,
     type_override: Option<String>,
     channel: i32,
-    set_mode: i32,
-    push_mode: i32,
-    pop_mode: bool,
+    mode_ops: List<ModeOp>,
 }
 
 impl LexerCommands {
@@ -122,9 +121,7 @@ impl LexerCommands {
             more: false,
             type_override: null,
             channel: 0,
-            set_mode: NO_MODE,
-            push_mode: NO_MODE,
-            pop_mode: false,
+            mode_ops: [],
         };
     }
 }
@@ -297,6 +294,21 @@ impl G4Parser {
         return tok;
     }
 
+    /// Skip a token an angle block does not read, or the whole of an action. A
+    /// token the lexer could not form is a syntax error outside an action.
+    fn skip_formed(&mut self) -> Result<(), ParseError> {
+        if self.is_kind(G4Token::LBrace) {
+            self.extract_action(b'{', b'}');
+            return Result::<(), ParseError>::Ok(());
+        }
+        let tok = self.peek();
+        if tok.kind >= G4Token::UnterminatedString.code() {
+            return Result::<(), ParseError>::Err(ParseError::new(found_desc(tok), tok.span, [">"]));
+        }
+        self.pos += 1;
+        return Result::<(), ParseError>::Ok(());
+    }
+
     fn expect(&mut self, kind: G4Token) -> Result<&Token, ParseError> {
         let tok = self.peek();
         if tok.kind == kind.code() {
@@ -457,15 +469,21 @@ impl G4Parser {
             }
         }
 
-        for let vt of virtual_tokens {
+        let numbered_first = self.kind matches { _::Lexer };
+        for let mut at = 0; at < virtual_tokens.len(); at += 1 {
+            let vt = &virtual_tokens[at];
+            let tokens_at: Option<i32> = if numbered_first { Some(at) } else { null };
             let mut found = false;
-            for let rule of &lexer_rules {
-                if rule.name == vt {
+            for let rule of &mut lexer_rules {
+                if rule.name == *vt {
                     found = true;
+                    rule.tokens_at = tokens_at;
                 }
             }
             if !found {
-                lexer_rules.push(LexerRule::virtual_token(vt));
+                let mut rule = LexerRule::virtual_token(vt, TokenSource::Tokens);
+                rule.tokens_at = tokens_at;
+                lexer_rules.push(rule);
             }
         }
 
@@ -733,7 +751,7 @@ impl G4Parser {
         };
     }
 
-    fn skip_angle_block(&mut self) {
+    fn skip_angle_block(&mut self) -> Result<(), ParseError> {
         self.expect(G4Token::LAngle).unwrap();
         let mut depth = 1;
         while !self.at_eof() && depth > 0 {
@@ -742,8 +760,9 @@ impl G4Parser {
             } else if self.is_kind(G4Token::RAngle) {
                 depth -= 1;
             }
-            self.advance();
+            self.skip_formed()?;
         }
+        return Result::<(), ParseError>::Ok(());
     }
 
     fn parse_angle_options(&mut self) -> Result<List<GrammarOption>, ParseError> {
@@ -762,7 +781,7 @@ impl G4Parser {
                 continue;
             }
             if !self.is_kind(G4Token::Identifier) {
-                self.advance();
+                self.skip_formed()?;
                 continue;
             }
             let name_tok = self.peek();
@@ -770,7 +789,7 @@ impl G4Parser {
             self.advance();
             if !self.is_kind(G4Token::Assign) {
                 while !self.at_eof() && !self.is_kind(G4Token::Comma) && !self.is_kind(G4Token::RAngle) {
-                    self.advance();
+                    self.skip_formed()?;
                 }
                 if self.is_kind(G4Token::Comma) {
                     self.advance();
@@ -1291,10 +1310,8 @@ impl G4Parser {
                 type_override: actions.type_override,
                 channel: actions.channel,
                 mode,
-                set_mode: actions.set_mode,
-                push_mode: actions.push_mode,
-                pop_mode: actions.pop_mode,
-                is_virtual: false,
+                mode_ops: actions.mode_ops,
+                source: TokenSource::Rule,
                 options,
                 body,
                 written_ranges,
@@ -1372,14 +1389,14 @@ impl G4Parser {
                 },
                 "pushMode" => {
                     let mode_name = self.parse_lexer_command_arg("pushMode", false)?;
-                    actions.push_mode = intern_str(mode_names, &mode_name);
+                    actions.mode_ops.push(ModeOp::Push(intern_str(mode_names, &mode_name)));
                 },
                 "popMode" => {
-                    actions.pop_mode = true;
+                    actions.mode_ops.push(ModeOp::Pop);
                 },
                 "mode" => {
                     let mode_name = self.parse_lexer_command_arg("mode", false)?;
-                    actions.set_mode = intern_str(mode_names, &mode_name);
+                    actions.mode_ops.push(ModeOp::Set(intern_str(mode_names, &mode_name)));
                 },
                 "channel" => {
                     self.expect(G4Token::LParen)?;
@@ -1441,7 +1458,7 @@ impl G4Parser {
                 continue;
             }
             if self.is_kind(G4Token::LAngle) {
-                self.skip_angle_block();
+                self.skip_angle_block()?;
                 continue;
             }
             let elem = self.parse_lexer_element()?;

@@ -436,7 +436,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             pending.call,
             pending.span,
             pending.expected,
-            None,
         );
         if answered != TypeTable::ERROR {
             self.hold_to_selected(answered, pending.return_type, pending.span);
@@ -797,11 +796,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let actual = self.apply_infer_holes(actual);
         let expected = self.apply_infer_holes(expected);
         if let Err(payload) = self.tysys.typecheck(actual, expected) {
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            });
+            let _ = self.emit(payload.at(span));
         }
     }
 }

@@ -21,16 +21,17 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use wado_compiler::WadoHost;
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::MetadataSection;
+use wado_manifest::{DevDependencies, MetadataSection};
 
 use crate::args::{self, CliExit};
-use crate::compile::{self, Artifact, CompileFlags, CompileOptions};
+use crate::cache::BuildOwner;
+use crate::compile::{self, Artifact, CompileFlags, CompileOptions, EntryPackage};
 use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
 use crate::kiln_provider::hex32;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, HostKnobOpt, HostKnobs,
-    cores,
+    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, GraphKnobOpt, GraphKnobs,
+    HostKnobOpt, HostKnobs, cores,
 };
 use crate::manifest::{self, EntryPointKind, openable_dir};
 use crate::metadata_embed::embed_metadata_sections;
@@ -57,6 +58,7 @@ pub struct BuildOptions {
     embed_entry: bool,
     knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     embed: EmbedOptions,
 }
 
@@ -85,6 +87,7 @@ pub(crate) const KNOBS: &[CompileKnobOpt] = &[
     CompileKnobOpt::LogLevel,
     CompileKnobOpt::NoValidate,
     CompileKnobOpt::NoCache,
+    CompileKnobOpt::MaxGeneratorRounds,
     CompileKnobOpt::Allocator,
     CompileKnobOpt::Feature,
     CompileKnobOpt::NoLint,
@@ -155,6 +158,7 @@ fn format_usage() -> String {
             .add(Opt::ALL, |o| o.spec())
             .add(KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(EmbedOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
@@ -172,6 +176,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     let mut embed_entry = false;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
     let mut embed = EmbedOptions::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
@@ -179,6 +184,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(e) = args::match_opt(&arg, EmbedOpt::ALL, |e| e.spec()) {
@@ -227,6 +234,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
         embed_entry,
         knobs,
         host,
+        graph,
         embed,
     })
 }
@@ -271,6 +279,15 @@ pub struct BuildTarget {
     pub output: PathBuf,
     pub lib_world: Option<String>,
     pub target_world: Option<String>,
+}
+
+impl BuildTarget {
+    /// The world it builds for, the library world or a hosted one.
+    pub fn world(&self) -> &str {
+        (self.lib_world.as_deref())
+            .or(self.target_world.as_deref())
+            .expect("a build target names exactly one world")
+    }
 }
 
 /// Every world the package declares: the library world (`[package].lib`) plus
@@ -498,8 +515,7 @@ pub async fn build_for_driver(
 ) -> Result<Vec<u8>, CliExit> {
     let target_world = kind.world_fq().expect("a driver runs a hosted world");
     let flags = CompileFlags {
-        // The compiler picks the cli/command world by default.
-        target_world: (kind != EntryPointKind::Command).then(|| target_world.to_owned()),
+        target_world: Some(target_world.to_owned()),
         knobs,
         wado_host: Some(wado_host),
         ..CompileFlags::default()
@@ -508,19 +524,12 @@ pub async fn build_for_driver(
     let project = compile::load_nearest_manifest(entry_path, &Disk)
         .map_err(CliExit::error)?
         .filter(|project| manifest::declares_entry(project, target_world, entry_path));
-    let metadata = project.as_ref().map_or_else(String::new, |project| {
-        let sections = compile::package_metadata(project, EmbedOptions::default(), &flags.knobs);
-        sha256_hex(format!("{sections:?}").as_bytes())
-    });
-    let cache = InputCache::new("run", &flags, target_world);
-    let slot = cache.slot(entry_path);
-    if let Some(wasm) = slot
-        .as_ref()
-        .and_then(|slot| cached_component(slot, &metadata))
-    {
-        return Ok(wasm);
-    }
-    let (wasm, reads) = if let Some(project) = project {
+    let Some(project) = project else {
+        return Box::pin(build_in_memory(entry, &flags, target_world)).await;
+    };
+    let sections = compile::package_metadata(&project, EmbedOptions::default(), &flags.knobs);
+    let metadata = sha256_hex(format!("{sections:?}").as_bytes());
+    cached_build(entry, &flags, target_world, metadata, async {
         let segment = compile::world_path_segment(target_world);
         let target = BuildTarget {
             entry: PathBuf::from(entry),
@@ -535,11 +544,69 @@ pub async fn build_for_driver(
             flags.wado_host,
         )
         .await?;
-        (artifact.bytes, artifact.reads)
-    } else {
-        let (result, reads) = compile::compile_recording_reads(entry, &flags).await?;
-        (result.wasm, reads)
+        Ok((artifact.bytes, artifact.reads))
+    })
+    .await
+}
+
+/// The `wasi:cli/command` component `wado tool` runs from `entry`, importing
+/// what `dev` says from the manifest `package` names, for `owner`. Never the
+/// package's artifact, even where its manifest declares `entry`: one built
+/// with its dev-dependencies is not what it ships.
+pub async fn build_tool(
+    entry: &str,
+    knobs: CompileKnobs,
+    dev: DevDependencies,
+    owner: BuildOwner,
+    package: EntryPackage,
+) -> Result<Vec<u8>, CliExit> {
+    let target_world = EntryPointKind::Command
+        .world_fq()
+        .expect("a command is a hosted world");
+    let flags = CompileFlags {
+        knobs,
+        target_world: Some(target_world.to_owned()),
+        wado_host: Some(WadoHost::Toolchain),
+        dev_dependencies: dev,
+        owner: Some(owner),
+        package,
+        ..CompileFlags::default()
     };
+    Box::pin(build_in_memory(entry, &flags, target_world)).await
+}
+
+/// `entry` compiled under `flags` with nothing embedded and no artifact on
+/// disk, as a driver runs a file no manifest declares.
+async fn build_in_memory(
+    entry: &str,
+    flags: &CompileFlags,
+    target_world: &str,
+) -> Result<Vec<u8>, CliExit> {
+    cached_build(entry, flags, target_world, String::new(), async {
+        let (result, reads) = Box::pin(compile::compile_recording_reads(entry, flags)).await?;
+        Ok((result.wasm, reads))
+    })
+    .await
+}
+
+/// What `build` makes of `entry`, taken from the cache where nothing it read
+/// has changed and it embedded `metadata`.
+async fn cached_build(
+    entry: &str,
+    flags: &CompileFlags,
+    target_world: &str,
+    metadata: String,
+    build: impl Future<Output = Result<(Vec<u8>, Option<Vec<Input>>), CliExit>>,
+) -> Result<Vec<u8>, CliExit> {
+    let cache = InputCache::new("run", flags, target_world);
+    let slot = cache.slot(Path::new(entry));
+    if let Some(wasm) = slot
+        .as_ref()
+        .and_then(|slot| cached_component(slot, &metadata))
+    {
+        return Ok(wasm);
+    }
+    let (wasm, reads) = build.await?;
     if let (Some(reads), Some(slot)) = (reads, &slot) {
         cache_component(slot, reads, &wasm, metadata);
     }

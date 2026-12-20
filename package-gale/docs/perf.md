@@ -213,7 +213,8 @@ A comparison or merge that reaches a slot on either side is a question answered
 on the real stacks, and so is a cover test between open stacks. Comparing
 frames instead re-read every frame below the top with no memo, so
 `Performance/DropLoopEntryBranchInLRRule_4` grew exponentially with its nested
-`between … and` lines.
+`between … and` lines. A question's answer is kept for the rest of the walk's
+epoch.
 
 The trees are those of the full-stack cache: `package-gale-rust/tools/corpus_check.wado --tree-hash` prints the same hash for every `.rs` file in the repository before
 and after. Dev host, `-O2`, one `wado run` of that tool:
@@ -270,7 +271,7 @@ read of 60 Rust files (2.1 MB) by `wado run -O2 package-windrow/src/main.wado --
 
 - `AtnClosureCache` keeps, per (ATN state, precedence), the closure of one
   configuration on a closed bottom (`CTX_SUMMARY`). `state_of` rebases each
-  cached result onto the configuration's real stack, and turns a result that
+  cached result onto the configuration's stack, and turns a result that
   pops the bottom into an exit the closure continues from. A closure that read
   below the bottom, or was cut short, is not cached.
 - A seed keeps an open stack as the node it is, so a step enters the next state
@@ -291,6 +292,132 @@ A state's slots are numbered by where the walk bound them, so one shape of seed
 under two numberings is two states. Renumbering a seed's slots in order on a
 miss made 2.4% fewer states (10,804 to 10,541) and slowed the walk overall, so
 the numbering is not what multiplies the states.
+
+### A walk binds its caller stack once per prefix (landed, 2026-12)
+
+Dart's expressions sit about 50 rules deep, and three decisions
+(`postfixExpression`'s two, `expression`'s) took 70% of the walks on Flutter's
+`packages/flutter/lib`. Four changes cut what each walk pays:
+
+- `RealStacks::caller_chain` keeps the stack it built for the last walk, and
+  builds a new walk's from the frames the two share.
+- A state's configurations sit in one flat column (`config_fields`), not a
+  `List` of structs per state, so a collection traces one array.
+- An open node whose stack reaches a single slot keeps its real stack per (node,
+  that slot's stack) in `slot_real`, which outlives the walk's epoch.
+- An edge whose moved configurations hold one alternative and no guard answers
+  that alternative without the closure (`edge_alt`). A closure adds no
+  alternative, so the walk would stop at the next state anyway.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Each figure is after's
+time over before's for
+`wado run -O2 package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`,
+where `lib.txt` lists the 695 paths one per line, on the dev host, the arms alternating, two rounds each:
+
+| Round | After / before |
+| ----- | -------------: |
+| 1     |           0.86 |
+| 2     |           0.84 |
+
+These did not pay on the same input:
+
+- A per-walk memo of `state_of` by (seed, environment): it barely hit.
+- `ATN_DFA_NODE_CAP` at 1M: 1.3 times as slow, the cache refilling.
+- `SLL_MAX_DEPTH` at 6: walks fell 3%, time did not move.
+- The open-addressing `AtnKeyMap` again, a key and its value in adjacent
+  words: 0.98 of `HashMap`'s time, inside one arm's spread.
+- `--gc-heap-initial 4g`: collections paused a quarter as long, and the run
+  took 1.07 times as long.
+
+### Stacks are built only where read (landed, 2026-12)
+
+Most configurations of a new state die at the next token, so a stack built for
+one is usually never read.
+
+- A cached closure's configurations need rebasing onto the stack of the
+  configuration that reached it (`AtnClosureCache`). `CtxArena::defer_rebase`
+  records the pair, and `resolve` rebases it where something reads the stack:
+  a move, a finished alternative, a cover test, a jump. Two deferred stacks on
+  one base merge without resolving.
+- Two unresolved deferred stacks on different bases merge in one walk
+  (`merge_rebased`): an edge on both sides merges its parents the same way,
+  and an edge on one side only rebases its parent. Neither rebased copy is
+  built whole.
+- A same or cover question about a slot (`answer`) walks the arena node beside
+  the real stack it is matched against, and interns nothing. Interning the
+  node's real stack instead builds every open node down to its slot afresh in
+  each env. Past `ATN_UNFOLD_BUDGET` nodes, a node is compared by its memoized
+  real stack, so a graph whose merges share frames does not unfold
+  exponentially.
+
+The trees are unchanged on 150 files of Flutter's `packages/flutter/lib`. Each
+figure is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --paths-from <list>`:
+
+| Arm                      |   Fuel |
+| ------------------------ | -----: |
+| Before                   | 19.85G |
+| Rebase where read        | 19.20G |
+| Questions walk the arena | 18.36G |
+| Merge before rebasing    | 17.73G |
+
+The last arm's wall time depends on the GC heap more than on the code: at the
+default 256 MiB initial heap the copying collector grows too late and collects
+46 times where the arm before it collects 9 (#3128).
+
+### A parse that reads end of input lets the DFA past a group (landed, 2026-12)
+
+A lookahead DFA steps over a bracket group as one token. Past one, an
+alternative may have ended the parse, since the explorer assumes any rule may
+be the one a parse starts at. Only what the group holds tells whether that
+alternative stands, so the DFA asked the simulator there. On Dart that stopped
+`expression` and `postfixExpression` after `IDENT ( … )`, the bulk of their
+walks.
+
+A parse started at a rule that reads `EOF` on every path (`eof_anchored_rules`)
+never ends short of input. Dart's `startSymbol` is one. The entry sets
+`ATN_ANCHORED`, and at such a node an `SllNode::Anchored` drops the completed
+configurations and goes on where it is set. A parse started at any other rule
+asks as before. A grammar with no group, or no rule that reads `EOF`, emits
+none of it.
+
+The trees are unchanged on all 695 files. Fuel, measured as the next section
+says:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 82.6 G |
+| After  | 75.2 G |
+
+### The caller's continuation settles a decision before the simulator (landed, 2026-12)
+
+A lookahead DFA has no caller stack, so where a rule ends it reads on at the
+rule's global FOLLOW. Dart's `postfixExpression` loops over selectors, and some
+caller follows the rule with `(` or `.`. The DFA therefore could not tell a
+selector from the loop's exit on either token, and asked the simulator. Those
+walks were 29% of all walks on Flutter's `packages/flutter/lib`. The simulator,
+with the real stack, settled 98% of them on the first token.
+
+The parser already threads the caller's continuation (`follow`) through every
+rule that reads it. `SllExplorer::follow_gates` finds the first tokens one
+alternative alone reads inside the rule while another reads them only past
+the rule's end. Where the DFA leaves the decision open, `atn_decide_<n>` asks
+`follow_admits` before the simulator. A continuation that refuses the token
+leaves that one alternative. An unknown continuation admits every token, and
+the simulator decides as before.
+
+A decision gets a gate only in a rule that carries the continuation already,
+so no rule takes a new parameter.
+
+The trees are unchanged on all 695 files, by
+`package-gale-dart/tools/corpus_check.wado --tree-hash`. Fuel of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --paths-from lib.txt`:
+
+| Arm    |   Fuel |
+| ------ | -----: |
+| Before | 94.4 G |
+| After  | 82.6 G |
 
 ### Nesting no longer doubles the scan (landed, 2026-09)
 
@@ -441,15 +568,15 @@ nearly every statement. Two changes let the explorer settle them statically:
 `.dart` files of `flutter/samples` three times, the trees
 hashed and compared with the generator before the change:
 
-| Dart parser       | before |  after |
-| ----------------- | -----: | -----: |
-| first pass        | 10.8 s |  6.0 s |
-| later passes      |  9.7 s |  1.4 s |
-| source            | 3.2 MB | 4.9 MB |
-| Wasm at `-O2`     | 1.6 MB | 2.1 MB |
-| trees that differ |        |      0 |
+| Dart parser                 | before |  after |
+| --------------------------- | -----: | -----: |
+| first pass, time × before   |      1 |   0.56 |
+| later passes, time × before |      1 |   0.14 |
+| source                      | 3.2 MB | 4.9 MB |
+| Wasm at `-O2`               | 1.6 MB | 2.1 MB |
+| trees that differ           |        |      0 |
 
-Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 1.67 s from 1.90 s
+Raising `SLL_MAX_DEPTH` from 4 to 6 took the later passes to 0.88 of their time
 at the time, for 8.1 MB of source and 2.9 MB of Wasm, so it stays at 4.
 
 ### A tournament scans its fallback only once another candidate won (landed, 2026-11)
@@ -467,7 +594,9 @@ tournament apart from the fallback. SQLite's parse fuel: +5.4%.
 rest of a token (start, end, its trivia range and flags) side by side in one
 `List<i32>`, five slots per token. A trivia takes four slots in a second one.
 Past the `chars/4` pre-size, a token then grows two arrays where it grew six,
-and a trivia one where it grew four.
+and a trivia one where it grew four. Since a kind became a `TokenKind`, which
+no `List<i32>` holds, a trivia's kind has a column of its own and its other
+three fields stay together, so a trivia grows two arrays.
 
 | input                                    | ms/iter, ten arrays | ms/iter, two |   change |
 | ---------------------------------------- | ------------------: | -----------: | -------: |
@@ -540,7 +669,7 @@ ranks, and all three were fixed in the compiler rather than here.
 - **`drop_value` kept a dead `Option`.** A discarded `pop()` closing an `if`
   body built one anyway, at 26 sites in the SQLite parser.
 - **Every `_kind_set_*` branched on its key.** They are all
-  `k matches { TK_… | … }`, which became a `br_table` from twelve members up —
+  `k matches { TokenKind::… | … }`, which became a `br_table` from twelve members up —
   an indirect branch on a data-dependent key, 4.5% self-time in `_kind_set_4`
   alone. `nir/match_to_bitset` makes it a branch-free mask test, and the
   functions then inline at every site. `_kind_set_37`'s members are
@@ -651,12 +780,13 @@ re-measure before committing. Candidates read off the profile above:
   covers a field and then a call.
 
 - **The Dart parser's first pass is mostly the collector (2026-12).** Across
-  the passes above, 57 collections pause 4.2 s, nearly all in the first. The
-  simulator's caches and a 2.6 MB file hold about 250 MiB live in a 512 MiB
-  copying heap, and wasmtime grows the heap only when an allocation does not fit
-  in what the last collection left. That leaves a few MiB per cycle, so 35
-  collections of about 70 ms follow each other. `--gc-heap-initial 2g` takes
-  the first pass to 3.9 s. The levers are a smaller live set for the simulator,
+  the passes above, 57 collections pause for over half the run, nearly all in
+  the first pass. The simulator's caches and a 2.6 MB file hold about 250 MiB
+  live in a 512 MiB copying heap, and wasmtime grows the heap only when an
+  allocation does not fit in what the last collection left. That leaves a few
+  MiB per cycle, so 35 collections follow each other, each pausing about 1% of
+  the first pass. `--gc-heap-initial 2g` takes the first pass to 0.65 of its
+  time. The levers are a smaller live set for the simulator,
   or a host that grows the heap ahead of the live set.
 - **Four Dart decisions still ask the simulator 70k times over the samples.**
   These are `expression` (`a.b(…)` then `,` is five tokens), `type` and its
@@ -666,24 +796,24 @@ re-measure before committing. Candidates read off the profile above:
 
 Found by reading generated code (2026-09), not yet measured on a benchmark:
 
-- [ ] **Left-recursive wraps shift the event columns.** `start_node_at` inserts
+- **Left-recursive wraps shift the event columns.** `start_node_at` inserts
   into four columns at the loop's checkpoint on every LR iteration, so a
   chain of N operators moves O(N²) rows. A forward-parent record resolved in
   `finish()` would make each wrap O(1).
-- [ ] **`atn_predict` allocates per prediction.** Each call builds a fresh
+- **`atn_predict` allocates per prediction.** Each call builds a fresh
   `CtxArena` and `ClosureScratch`, and each step a new `AtnKeyMap`, move list
   and one `AtnConfig` per work item. Keeping the scratch in `AtnPredictor` and
   clearing it would remove most of that.
-- [ ] **The LR scan gate runs before every suffix.** `scan_<rule>_lr_N` re-scans
+- **The LR scan gate runs before every suffix.** `scan_<rule>_lr_N` re-scans
   the right operand even where the suffix's first token already decides.
   Emitting it only when FIRST(suffix) meets the atom's FIRST or the non-LR
   FOLLOW would skip it on plain arithmetic.
-- [ ] **A loop's reserve walk can scan to EOF.** After Rust's last `#![..]`, the
+- **A loop's reserve walk can scan to EOF.** After Rust's last `#![..]`, the
   `innerAttribute*` reserve check scans `item* EOF`, the whole file. Two
   tokens (`# !` against `# [`) already decide it.
-- [ ] **`exact` parses Rust and TypeScript about twice as slowly as
+- **`exact` parses Rust and TypeScript about twice as slowly as
   `longest` (2026-10).** One run each of
-  `package-gale-rust/benchmark` and `package-gale/benchmark/typescript` in
+  `package-gale-rust/benchmark` and `package-gale-typescript/benchmark` in
   ms/iter, under the modes then named `never` and `always`:
 
   | Grammar    | longest | exact |
@@ -694,7 +824,7 @@ Found by reading generated code (2026-09), not yet measured on a benchmark:
   A third mode, since removed, let the lookahead DFA, the LR table and the
   tournament settle what they could, and ran 5.50 and 9.32: slower than
   giving the simulator everything.
-- [ ] **The lexer ATN re-walks its closure per character.** Rules without
+- **The lexer ATN re-walks its closure per character.** Rules without
   recursion are regular, so a DFA built lazily per (state set, char class)
   would make an ATN-routed string rule as cheap as a static one.
 
@@ -758,7 +888,7 @@ Measured findings, `wado run … gen` (`cargo run` host):
 
 - **The lever (landing): the token's identity _is_ a dense integer, carried on
   the IR, not a name we cache.** `token_slot_order` already numbers every token
-  (slot index == the emitted `TK_*` value); `token_kinds.wado`'s `TokenKinds`
+  (slot index == the emitted `TokenKind::*` value); `token_kinds.wado`'s `TokenKinds`
   table (id ↔ name) is built once and `resolve_kind_ids` stamps each
   `Element::kind_id`. FIRST/kind/FOLLOW sets are then `List<i32>`; names are
   recovered only at emit (`token_names_of` / `kind_check_str`).
@@ -766,7 +896,7 @@ Measured findings, `wado run … gen` (`cargo run` host):
   **Do NOT re-cache via a lazy `String→i32` intern in the hot path** — measured a
   net loss (SQLite 1.31 times as long under copying, 1.25 under null): the per-call intern is a
   String tree-lookup costing more than the compare it replaced, and it still
-  rebuilds `TK_{name}`. The fast path is `elem.kind_id` (resolved once); the only
+  rebuilds `TokenKind::{name}`. The fast path is `elem.kind_id` (resolved once); the only
   fallback intern is for unresolved IR in unit tests.
 
   Byte-identity rules: FIRST-set order = insertion order of ids (== today's name
@@ -911,24 +1041,26 @@ misses, the `atn_predict_once` calls the verdict cache cannot answer. Fuel is
 not a good guide here, because a miss costs mostly GC. A 150k arm ran 1.3%
 more fuel than the old parser and took 10.5% longer.
 
-| `SLL_DECISION_BUDGET`        | TypeScript misses | Rust misses | Rust gen (dev host) |
-| ---------------------------- | ----------------: | ----------: | ------------------: |
-| 2M, before the changes       |              1135 |         319 |              13.8 s |
-| 800k, closures on creation   |              1125 |         316 |              1.53 s |
-| 120k, closures when branched |              1273 |         321 |              0.31 s |
-| 200k, closures when branched |              1101 |         316 |              0.43 s |
-| 300k, closures when branched |              1098 |         316 |              0.57 s |
+| `SLL_DECISION_BUDGET`        | TypeScript misses | Rust misses | Rust gen, × the 200k row |
+| ---------------------------- | ----------------: | ----------: | -----------------------: |
+| 2M, before the changes       |              1135 |         319 |                       32 |
+| 800k, closures on creation   |              1125 |         316 |                      3.6 |
+| 120k, closures when branched |              1273 |         321 |                     0.72 |
+| 200k, closures when branched |              1101 |         316 |                        1 |
+| 300k, closures when branched |              1098 |         316 |                     1.33 |
 
-At 200k the four parse benchmarks match the old parser in an alternating A/B.
+"Rust gen" times `wado run -O2 benchmark/gale_gen/gale_gen.wado`, which
+generates the Rust grammar's parser. At 200k the four parse benchmarks match
+the old parser in an alternating A/B.
 The budget must stay below `SLL_MAX_STACKS / SLL_BOTTOMS` chains, which
 `stacks_full` asserts.
 
 These did not pay, measured on the same harness:
 
-- A closure relative to its stack, rooted per use: 6.9–7.1 s against 5.1 s. The
+- A closure relative to its stack, rooted per use: 1.35–1.39 times as long. The
   kept places mostly sit on distinct relative stacks, so rooting cost more than
   sharing saved.
-- The stamped set in place of `push_stack`'s `HashMap`: 4.31 s against 4.06 s.
+- The stamped set in place of `push_stack`'s `HashMap`: 1.06 times as long.
 - Grouping a closure's seeds by place, so that one merge run covers every
   alternative, and sorting each moved set first: both slower.
 - A node keyed by its moved set rather than its closure: the TypeScript DFAs
@@ -940,14 +1072,14 @@ These did not pay, measured on the same harness:
 
 Open levers on `benchmark/gale_gen`:
 
-- [ ] **Kind sets still arrive as names.** `kind_check_str` gets `TK_*` names
+- **Kind sets still arrive as names.** `kind_check_str` gets `TokenKind::*` names
   from the lowered IR, so `names_to_ids` interns each name again through a
   string-keyed map. Fixing this means threading ids through `lower` and
   prediction.
-- [ ] **The rule-name maps behind the SCC-memoised analyses** (`first_of_rule_at`,
+- **The rule-name maps behind the SCC-memoised analyses** (`first_of_rule_at`,
   `rule_is_nullable_at` and the rest) hash the rule name on every visit. A
   stamped rule index measured flat at 512m only; sweep it before deciding.
-- [ ] **`second_char_arms` tests every member's ranges at every cut point**,
+- **`second_char_arms` tests every member's ranges at every cut point**,
   and formats each span's pattern before knowing whether its arm survives.
 
 ## Tried and didn't pan out
@@ -1116,6 +1248,61 @@ TypeScript benchmark runs about thirty times slower.
 `AtnKeyMap` stays a `HashMap<i64, i32>`: it maps a key to a value and keeps no
 rows, so there is nothing for the index to leave out.
 
+### Seeds keyed by the frames their closure read — NO-GO (2026-12)
+
+A DFA state is keyed by its seed, whose configurations carry the caller stack
+they were reached on. Two predictions that differ only in frames the closure
+never popped build two states. Re-slotting each seed so that only the frames
+the closure read stay in its key, and the rest become slots bound per lookup,
+halves the misses but loses overall:
+
+| arm                                       | misses |  fuel |
+| ----------------------------------------- | -----: | ----: |
+| main, with the deferred rebase            |    20k | 19.5G |
+| re-slotted, an env of real stacks         |   ~12k | 25.9G |
+| re-slotted, stacks interned when revealed |   ~12k | 27.1G |
+
+Each figure is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --tree-hash --paths-from <list>`
+over 150 Flutter SDK files, every tree identical to main's.
+
+The closure's share of the run fell from 46% to 14%, and `known_state` rose
+from 13% to 53%. A lookup now reveals, interns and binds each frame the key
+reads, about twenty per lookup, where main reads none. A frame's identity is new
+in every env, so the per-step memo hits only about 65% of the time and cannot
+absorb those reads. Breaking even takes a frame read about a fifth of its
+current cost.
+
+Truncating the key at a fixed depth does not rescue it. Of 20,000 misses, a key
+cut at 16 frames leaves 11,907 distinct, and one cut at 32 leaves 16,300: many
+closures pop 16 to 24 frames.
+
+### Merges kept unevaluated until read — NO-GO (2026-12)
+
+When two deferred contexts on different bases meet, `merge_deferred` rebases
+both and merges the results, although the merge is often never read. Keeping
+the merge as an unevaluated expression, interned by its operands and resolved
+in `state_of`, cuts the work but loses overall:
+
+| arm                          |  fuel | wall time | GC pauses |
+| ---------------------------- | ----: | --------: | --------: |
+| main                         | 18.6G |     4.1 s |     0.3 s |
+| merges and rebases interned  | 20.1G |     6.3 s |     2.2 s |
+| merges interned, rebases not | 20.6G |         — |         — |
+
+Fuel is one run of
+`wado run -O2 --report-fuel package-gale-dart/tools/corpus_check.wado -- --tree-hash --paths-from <list>`
+over 150 Flutter SDK files, every tree identical to main's. Wall time is the
+best of three cached runs without `--tree-hash`, and the GC pauses come from
+`--gc-log`.
+
+`CfgSet::add` fell from 32% to 18% of the run and `merge_deferred` from 26% to
+8%. The intern map took their place: `defer` and its `HashMap` inserts cost
+about 15%. A seed now holds a symbolic context, so every deferred entry stays
+live as long as the DFA does. The live set grows enough that collections rise
+from 9 to 72, a cost neither fuel nor the guest profile sees. Without interning
+the rebases, equal merges get distinct ids, and seeds stop matching.
+
 ### Measured non-levers
 
 General findings — forcing inlining, raising the inline threshold, `br_table`
@@ -1132,7 +1319,7 @@ own shapes:
   zero-fills ~3342/array vs ~8191 for grow-from-`[]` doubling (~2.4× better), so
   `[]` would be worse. Exact-sizing every array gained only ~2%, two-thirds
   within jitter. Leave the `chars/4` pre-size.
-- **Kind-set membership** (`_kind_set_*`, ~3%). A `k matches { TK_… | … }` test
+- **Kind-set membership** (`_kind_set_*`, ~3%). A `k matches { TokenKind::… | … }` test
   over the large SQLite keyword set, called from scan dispatch and lookahead
   gates. Lowering it to a `br_table` left self-time unchanged, so kind-set is
   **call-frequency-bound, not dispatch-bound** — cut the calls, not the branch.

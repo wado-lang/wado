@@ -31,21 +31,26 @@ resolved against the declaring file, like a local module import, the URL of a
 ([Exported Files](./spec-packages.md#exported-files)). The `generator` object
 holds the rest of the invocation.
 
-| Field        | Required | Meaning                                                                                                                                                                                                                                                            |
-| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `module`     | yes      | The generator: a `./` / `../` path to its source, or a `<namespace>:<name>[@<version>]` coordinate or `lib:<nick>` alias resolved against `[build-dependencies]`. A bare name is an error.                                                                         |
-| `version`    | no       | Exact version of a coordinate `module`, for a file with no `wado.toml`. An error beside a path `module`, or when the manifest declares the generator.                                                                                                              |
-| `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                             |
-| `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                               |
-| `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here. |
-| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the package root.                                                                                                   |
+| Field        | Required | Meaning                                                                                                                                                                                                                                                                         |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module`     | yes      | The generator: a `./` / `../` path to its source, or a `<namespace>:<name>[@<version>]` coordinate or `lib:<nick>` alias resolved against `[build-dependencies]`. A bare name is an error.                                                                                      |
+| `version`    | no       | Version of a coordinate `module` the manifest does not declare: an exact version, as any inline source's ([Version Requirements](./spec-packages.md#version-requirements)). An error beside a path `module`, beside an `@version`, or when the manifest declares the generator. |
+| `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                                          |
+| `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                                            |
+| `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here.              |
+| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the build's root ([Generators That Use Generators](#generators-that-use-generators)).                                            |
 
 Each field has one type, and any other key or type is an error at the use site.
 
-The package root is the directory of the `wado.toml` that governs the
-declaring file. A file outside any package has none, and the directory of the
-file being compiled stands in for it. Every path a generator receives is
-relative to the package root, and so is the default output directory.
+The build's root is the root of the package the build starts from
+([The Modules of a Package](./spec-packages.md#the-modules-of-a-package)). A
+build in no package has none, and the directory of its entry stands in for it.
+The default output directory is relative to the build's root.
+
+A clause's package is the package of the module that writes it. Every path a
+generator receives is relative to the root of the clause's package, so what a
+clause generates does not depend on which package's build runs it. A clause in
+no package names its paths from the build's root.
 
 A file's `type` says how the generator reads it, since no generator looks at
 an extension. The primary input's is the `type` beside `generator`; a
@@ -60,7 +65,7 @@ Beside `generator`, the `with` clause holds only `type` and `integrity`. The
 A `[build-dependencies]` coordinate names a published generator. Here Gale, a
 generator that builds a parser from an ANTLR4 grammar
 ([WEP: Gale](./wep-2026-03-02-gale.md)), comes from a registry. The use site
-supplies every option, for the reason [Options](#options) gives:
+passes it [options](#options):
 
 <!-- {"source": "example/hello-packages/src/main.wado"} -->
 
@@ -69,7 +74,7 @@ use calc from "./Calc.g4"
     with {
         generator: {
             module: "wado-lang:gale",
-            options: { highlight: false, trace: false },
+            options: { trace: false, prediction: "exact" },
         },
     };
 ```
@@ -137,10 +142,11 @@ never a path. It writes into the build's default output directory, and an
 
 A generator emits exactly one entry module and zero or more supplementary
 modules. The `use` binds against the entry module, under the ordinary
-visibility rules. Supplementary modules are ordinary Wado files that the entry
-reaches with ordinary `use` statements. The entry module does not need to exist
-before the first compile, because the generator runs before the import is
-resolved.
+visibility rules. Only a `use` naming the generator does: another `use` of the
+same file without one reads it as Wado source. Supplementary modules are
+ordinary Wado files that the entry reaches with ordinary `use` statements. The
+entry module does not need to exist before the first compile, because the
+generator runs before the import is resolved.
 
 Clauses are collected from every module the program reaches, so a module deep
 in the graph can import a generated module of its own.
@@ -156,10 +162,15 @@ A `use` whose generator produced no module for that schema is
 `KILN_NO_GENERATED_MODULE`. The compiler never falls back to parsing the schema
 as Wado.
 
-Two clauses that agree on `module`, `version`, `registry`, the primary input,
-`inputs`, `options`, and `output_dir` are one invocation, wherever in the
-program they appear. The generator runs once for them. Two clauses that share a
-primary input but disagree on any of those are an error naming both.
+Two clauses of one package that agree on `module`, `version`, `registry`, the
+primary input, `inputs`, `options`, and `output_dir` are one invocation,
+wherever in the package they appear. The generator runs once for them. Two
+clauses of one package that share a primary input but disagree on any of those
+are an error naming both. A file a package names by a path and by a package
+reference is one primary input under two names, and the generator sees the name
+a clause writes, so the two clauses are an error even where they agree on the
+rest. Clauses of two packages are never one invocation: each names its files
+from its own root, so each generates its own output.
 
 ## Options
 
@@ -230,8 +241,8 @@ has none:
 So a use site that must work with both writes every field that is not an
 `Option`, a `List`, or a `HashMap`.
 
-Loam's options hold three maps, a list of strings, an optional struct, and a
-flag. They are declared in `compile.wado`, which the `loam` command reads too,
+Loam's options hold three maps, a list of strings, an optional struct, an
+optional map, and a flag. They are declared in `compile.wado`, which the `loam` command reads too,
 and the entry module re-exports them:
 
 <!-- {"source": "package-loam/src/compile.wado"} -->
@@ -254,6 +265,9 @@ export struct Options {
     /// The tensors a `decode` entry loops over, beside `compute`, which then
     /// takes how many positions its cache keeps room for.
     pub decode: Option<Decode> = null,
+    /// Each past input the cache holds, mapped to the present output it pairs
+    /// with. Without it, the cache is the pairs Hugging Face's exporters name.
+    pub cache: Option<HashMap<String, String>> = null,
     /// Whether the weights a `type: "onnx"` file carries are compiled into the
     /// module. Off, the build reads past them, and `Params::load` reads them
     /// out of that file where the build found them, so a model too large to
@@ -263,8 +277,8 @@ export struct Options {
 ```
 
 Only the flag's default changes what a use site of the source generator may
-leave out; the other fields may be left out without one. The rest are
-for the `loam` command, which reads the struct from JSON through `core:serde`,
+leave out; the other fields may be left out without one. The rest are for the
+`loam` command, which reads the struct from JSON through `core:serde`,
 where a field without a default is required. From a prebuilt Loam, `embed` is
 required.
 
@@ -326,11 +340,37 @@ used only at build time and apart from the program's `[dependencies]`:
 
 ```toml
 [build-dependencies]
-"wado-lang:gale" = { version = "^0.0.9" }
+"wado-lang:gale" = { version = "^0.0.46" }
 ```
 
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
+
+An entry takes a registry, git or path source, as a `[dependencies]` entry
+does. A registry generator is a prebuilt component. A git or path generator
+compiles from its source, at the commit the lock pins for a git one.
+
+The members of a workspace run one version of a generator, which the
+workspace's lock pins. A pin that meets every member's requirement of it is
+kept, a newer release notwithstanding, until `wado update`. Where the lock pins
+none, or its pin no longer meets a requirement, the newest version that meets
+them all is taken. A clause naming `@<version>` requires exactly that version,
+of a git generator too. Requirements no one version meets are an error. A build
+that runs a generator records the version it takes, and the digest that version
+names, in the lock's `[[build-dependency]]` entries, and warns that it refreshed
+the lock, as it does for a [package pin](./spec-packages.md#what-a-build-pins).
+A generator the build does not run is left to `wado update`, so its registry is
+not asked. The generator is pulled by the digest the lock records, so a tag
+moved to other content does not reach the build.
+
+The git generators and every package they depend on form one graph, which the
+solver resolves as it resolves `[dependencies]`. The lock pins all of it in its
+`[[build-dependency]]` entries. A lock the generator's repository holds pins
+nothing, as a dependency's own lock never does. A path generator is part of
+the program's graph, as a package a path reaches is: what its package depends
+on is pinned in the `[[package]]` entries. Either way, what the generator's
+source reaches, an undeclared package or an inline source among it, is
+acquired and pinned as the entry's is.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).
@@ -344,6 +384,11 @@ written into the consumer's `build/kiln`, whatever `output_dir` the clause
 gives, and the dependency's tree is never written to. A clause in another
 package's file reached by a path is that package's, declared as a dependency or
 not.
+
+The consumer's lock pins these generators as it pins its own, one version
+meeting every requirement of each, whichever package states it. A build in no
+package has no lock, so it resolves them afresh, as it does the dependency's
+`[dependencies]`.
 
 A dependency that commits its output ships it with the `<primary>.kiln.json`
 beside it, and a consuming build uses that output without running the generator
@@ -463,7 +508,8 @@ pub affine struct Request<T = NoOptions> {
     pub primary: InputFile,
     pub inputs: List<InputFile>,
     /// How the use site named this generator: its `module:` specifier as
-    /// written, or for a path, that path from the package root.
+    /// written, or for a path, that path from the root of the use site's
+    /// package.
     pub module: String,
     pub options: T,
 }
@@ -472,12 +518,13 @@ pub affine struct Request<T = NoOptions> {
 - `primary` is the input after `from`. `inputs` are the `inputs` of the clause,
   in the order written.
 - `module` is how the use site named the generator: the `module:` specifier as
-  written, or for a relative path, that path from the package root.
+  written, or for a relative path, that path from the root of the clause's
+  package.
 - `options` is the use site's options, with defaults filled in.
 
-An input file carries its path from the package root, normalized, the content
-as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
-written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
+An input file carries its path from the root of the clause's package,
+normalized, the content as a byte stream, and the `type` the use site gave it.
+So `./sub/../sub/v.txt` written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
 exports arrives as the dependency's coordinate and the exported path,
 `acme:schemas@0.2.0/assets/a.idl`, never where the dependency lies on this
 machine, and the cache records it the same way:
@@ -574,7 +621,7 @@ Outputs are written to the invocation's output directory. Each opens with a
 and Kiln checks: a run that returns a file without one fails, and writes
 nothing. `req.origin().header()` is that line, newline included. It names the
 generator as the use site named it (`Request.module`), and its inputs from the
-package root, the primary first:
+root of the clause's package, the primary first:
 
 <!-- {"source": "package-gale/tests/generated/cst_calc/calc_ll.wado"} -->
 
@@ -733,8 +780,8 @@ invocation hands it: the input files, the name it was invoked under, and the
 options.
 
 - The host provides `wasi:random/insecure`, `wasi:random/insecure-seed`,
-  `wasi:cli/stdout` and `wasi:cli/stderr`, and nothing else. Stdout and stderr reach the build as
-  [diagnostics](#diagnostics).
+  `wasi:cli/stdout` and `wasi:cli/stderr`, and nothing else. Stdout and stderr
+  reach the build as [diagnostics](#diagnostics).
 - A generator that logs through `core:log`'s `TextSink<WallClock>` imports a
   clock, so it is refused as below.
 - Both random interfaces answer the same on every run, which both permit.
@@ -745,9 +792,9 @@ options.
 - A generator opens no file. Each input arrives as a stream, and the host
   decides what is on it.
 - A generator writes no file. Every output is returned in the response.
-- A generator that imports a `wasi:*` interface its world does not import,
-  directly or through a `core:*` module, is a compile error
-  (`KILN_GENERATOR_FORBIDDEN_IMPORT`).
+- A function or global initializer of the generator's that reaches a `wasi:*`
+  interface its world does not import is a compile error (`WORLD_IMPORT`),
+  whether it calls the interface itself or through a `core:*` module.
 - A generator's source may import a
   [remote module](./spec-modules.md#remote-modules). Its pin fixes what the
   build compiles in, and the generator itself still reaches no network.
@@ -803,9 +850,15 @@ use { answer } from "./value.txt"
   output.
 - An inner clause names a generator the way an outer one does. Its name is
   resolved against the `[build-dependencies]` of the generator's own package.
-- An invocation is placed relative to its package root, however it is reached.
-  One schema has one output directory, whether a program or a generator imports
-  it.
+  The lock of the build's root package pins it, as it pins a dependency's
+  generator, and the generator's package gets no lock of its own.
+- An invocation is placed relative to the build's root. A clause in another
+  package's generator writes into that build's `build/kiln`, whatever
+  `output_dir` it gives, as a dependency's clause does,
+  so a generator's package is never written to. Two builds whose locks pin the
+  inner generator's dependencies apart each get their own output. Within one
+  package, one schema has one output directory, whether a program or a
+  generator imports it.
 
 Loam is built this way. It reads a binary ONNX model through the types Grog
 generates from `onnx.proto`:
@@ -898,6 +951,27 @@ fn runtime_of(module: &String) -> Result<String, Error> {
 
 The name is among what a generator depends on, so renaming the dependency runs
 the generator again.
+
+## What Generated Code May Import
+
+Running a generator never adds to the dependency graph: the manifests and the
+`use` and `#include` literals of the modules a build reaches decide it. A
+generated module may import:
+
+- another file of the same generator's output;
+- a `core:` or `wasi:` module;
+- a package the consumer declares under `[dependencies]`.
+
+It may write a `with { generator }` clause whose generator is a specifier the
+consumer declares under `[build-dependencies]` and whose inputs are local files
+or files of the same output. A module that clause generates is held to these
+same rules. A generated module may not import a URL or give an inline source.
+
+What generated code imports is built as hand-written code's is: a module only
+generated code reaches has its own clauses run. A build generates in rounds.
+Each round runs the clauses reached through what the earlier rounds wrote. After
+8 rounds the build fails, naming the clauses still unrun.
+`--max-generator-rounds` sets another bound.
 
 ## Dialects
 

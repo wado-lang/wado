@@ -1,0 +1,12 @@
+// A method has no Component Model boundary, so neither does its `impl`.
+struct Point { x: i32 }
+
+export impl Point {
+    fn x(&self) -> i32 { return self.x; }
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": ":4:1: parse error: `export` cannot mark an `impl`: a method has no Component Model boundary"}

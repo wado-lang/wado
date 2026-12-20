@@ -5,9 +5,9 @@ global ATOM: i32 = 1;
 
 /// The tree of `text` under `list : '(' item* ')' ; item : ATOM | list ;`,
 /// with an atom a node over its one token, or `null` where it does not parse.
-fn sexpr(text: &String) -> Option<ReduceTree> {
+fn sexpr(text: &String) -> Option<ReduceTree<i32>> {
     let bytes = text.bytes().collect() as List<u8>;
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<i32>::new();
     let mut pos = skip_spaces(&bytes, 0);
     if !list(&bytes, &mut pos, &mut tree) || skip_spaces(&bytes, pos) != bytes.len() {
         return null;
@@ -23,7 +23,7 @@ fn skip_spaces(bytes: &List<u8>, from: i32) -> i32 {
     return pos;
 }
 
-fn list(bytes: &List<u8>, pos: &mut i32, tree: &mut ReduceTree) -> bool {
+fn list(bytes: &List<u8>, pos: &mut i32, tree: &mut ReduceTree<i32>) -> bool {
     if *pos >= bytes.len() || bytes[*pos] != b'(' {
         return false;
     }
@@ -75,7 +75,7 @@ fn close_of(bytes: &List<u8>, start: i32) -> i32 {
     return bytes.len();
 }
 
-fn tree_of(text: &String) -> ReduceTree {
+fn tree_of(text: &String) -> ReduceTree<i32> {
     return sexpr(text).unwrap();
 }
 

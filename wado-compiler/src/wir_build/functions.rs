@@ -4,7 +4,7 @@
 use crate::canonical::CanonicalIntrinsic;
 use crate::const_eval::{Value, eval_binary, eval_cast, eval_unary, is_f32_type, prim_of};
 use crate::module_source::ModuleSource;
-use crate::name::{MangledName, global_name, multi_value_split_local};
+use crate::name::{MangledName, global_name};
 use crate::nir::{FuncRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{Body, ExprKind, Operand};
 use crate::nir_value_graph::ValueKind;
@@ -17,7 +17,7 @@ use crate::wir::{
 use crate::wir_build::packed_array_is_eager;
 
 use super::context::{PendingFunctionBody, WirContext};
-use super::translate::resolve_param_names;
+use super::translate::param_slots;
 use crate::ast::Type;
 use crate::component_model::{
     CmFunctionInfo, CmInterfaceRegistry, ExternRef, cm_return_needs_outptr, flat_params_in_buffer,
@@ -27,7 +27,7 @@ use crate::name::{EXTERN_IMPORT_MODULE, wir_func_type_key};
 use crate::nir::FuncId;
 use crate::nir_package::NirPackage;
 use crate::nir_visitor::reachable_exprs;
-use crate::wir::{WirAbstractHeapType, WirExport, WirExportDesc, WirLocals};
+use crate::wir::{WirAbstractHeapType, WirExport, WirExportDesc, WirLocalId, WirLocals};
 use crate::{nir, nir_arena, tir};
 
 /// Collect all functions from the `NirPackage`, register imports, and create function stubs.
@@ -279,7 +279,7 @@ fn register_wasi_imports(ctx: &mut WirContext<'_>) {
 
     // World-level function imports: register the raw core import under the same
     // lowered type as an interface method, so the adapter's `CmRawCall` resolves.
-    for func in cm_interface_registry.world_import_functions() {
+    for (_, func) in cm_interface_registry.world_import_functions() {
         let local_name = func.local_alias_name();
 
         let (params, results) = cm_import_core_func_type(func, cm_interface_registry);
@@ -454,40 +454,20 @@ fn register_single_function(
         return;
     }
 
-    // A unit parameter has no Wasm representation, so it takes no slot. The
-    // names are the body's own, since codegen keys locals by name.
-    let mut params: Vec<WirType> = Vec::new();
-    let mut param_names: Vec<String> = Vec::new();
-    let resolved_names = resolve_param_names(&tir_func.params);
-    for p in &tir_func.params {
-        let unique_name = &resolved_names[&p.local_index];
-        if let nir::ParamAbi::MultiValue {
-            field_types,
-            field_names,
-            ..
-        } = &p.param_abi
-        {
-            for (field_name, &field_type) in field_names.iter().zip(field_types) {
-                let wir_type = ctx.type_id_to_wir_type(type_table, field_type);
-                assert!(
-                    !matches!(wir_type, WirType::Unit),
-                    "[WIR] a unit field took a multi-value parameter slot in \
-                     `{}`: `optimize::multi_value_param` declines one, and a \
-                     slot the call site never fills is an arity mismatch",
-                    tir_func.name
-                );
-                params.push(wir_type);
-                param_names.push(multi_value_split_local(unique_name, field_name));
-            }
-            continue;
-        }
-        let wir_type = ctx.type_id_to_wir_type(type_table, p.type_id);
-        if matches!(wir_type, WirType::Unit) {
-            continue;
-        }
-        params.push(wir_type);
-        param_names.push(unique_name.clone());
-    }
+    // A retained parameter split across slots retains each of them.
+    let slots = param_slots(ctx, tir_func, type_table);
+    let retains: Vec<WirLocalId> = slots
+        .iter()
+        .enumerate()
+        .filter(|(_, slot)| {
+            tir_func
+                .retains
+                .contains(&tir_func.params[slot.tir_param].name)
+        })
+        .map(|(i, _)| WirLocals::param_id(i))
+        .collect();
+    let params: Vec<WirType> = slots.iter().map(|slot| slot.ty.clone()).collect();
+    let locals = WirLocals::with_params(slots.into_iter().map(|slot| (slot.name, slot.ty)));
 
     // Build result types. Honour the function's `return_abi`:
     //
@@ -521,9 +501,9 @@ fn register_single_function(
     let wir_func = WirFunction {
         name: WirName { fq },
         type_id,
-        param_names,
-        body: None, // Filled later by translate phase
-        locals: WirLocals::default(),
+        // `translate_function_bodies` fills it in before WIR build returns.
+        body: Vec::new(),
+        locals,
         meta: WirMeta {
             module_source: Some(module_source.clone()),
             ..WirMeta::default()
@@ -545,7 +525,7 @@ fn register_single_function(
             }
         }),
         effects,
-        retains: tir_func.retains.clone(),
+        retains,
         compiler_item: tir_func.compiler_item,
         export_name: tir_func.export_name.clone(),
     };

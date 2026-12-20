@@ -101,6 +101,10 @@ impl CompilerHost for StubHost {
         unreachable!("no module lies in a package: {root}")
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        unreachable!("the entry lies in no package")
+    }
+
     async fn run_generator(
         &self,
         _wasm: &[u8],
@@ -141,6 +145,7 @@ fn invocation(
             synthetic_id: synthetic_id.to_string(),
         }],
         invoked_as: module.as_written(),
+        package: String::new(),
         use_type: None,
         module,
         from: InvocationPath::normalize(from),
@@ -456,6 +461,7 @@ fn pipeline_invocations_feed_compiler_options_for_use_redirect() {
         }],
         module: GeneratorModule::LocalPath(InvocationPath::normalize("../gen")),
         invoked_as: "../gen".to_string(),
+        package: String::new(),
         use_type: None,
         from: InvocationPath::normalize("./schema.proto"),
         integrity: None,
@@ -522,6 +528,7 @@ fn inline_invocation_populates_invocation_index_for_redirect() {
         }],
         module: GeneratorModule::LocalPath(InvocationPath::normalize("../gen")),
         invoked_as: "../gen".to_string(),
+        package: String::new(),
         use_type: None,
         from: InvocationPath::normalize("./sample.proto"),
         integrity: None,

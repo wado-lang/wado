@@ -12,8 +12,8 @@ every one, a lazy DFA finds a match's bounds for the programs it can run, and a
 backtracker reads the groups of a short span the DFAs found. `Regex` picks the
 engine for each search. A lookaround's body is a program of its own: an oracle
 runs it over the whole text once, by a DFA where one can, and a search reads
-the answer from a table. A DFA reads that table beside each byte.
-The `re` and `rex` tags build a pattern from a template.
+the answer from a table. A DFA reads that table beside each byte. The `re` and
+`rex` tags build a pattern from a template.
 
 ## Sources
 
@@ -31,8 +31,8 @@ from ECMA-262's tables or from an engine, `core:icu` is right.
 ## Tests
 
 A test writes a pattern as a raw string, `#"\d+"#`, so that it reads as the
-pattern it is. A cooked one needs a reason, such as a newline ending a `rex`
-comment. A program uses `re` and `rex`, whose templates are raw already.
+pattern it is. A cooked one needs a reason. A program uses `re` and `rex`, whose
+templates are raw already.
 
 ```sh
 wado test package-re

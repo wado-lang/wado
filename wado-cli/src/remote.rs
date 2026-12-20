@@ -26,11 +26,12 @@ use wado_host::atomic_write::write_atomic;
 use wado_host::sync::{joined, lock};
 use wado_host::tls_trust::reqwest_client;
 use wado_lsp::host::FileReader;
-use wado_lsp::host::discovery::{Disk, PackageFiles};
+use wado_lsp::host::discovery::{Disk, PackageFiles, lock_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockFileError, LockedRemote};
 
 use crate::cache;
-use crate::manifest::{LockFileHeld, discover, hold_lock_file};
+use crate::graph_access::{lock_may_change, network_may_be_reached};
+use crate::manifest::{LockFileHeld, hold_lock_file};
 use crate::run_cache::RunCache;
 
 /// How much a [`RemoteReader`] fetches at once: a probe reads a header a few
@@ -168,6 +169,7 @@ async fn get(url: String, range: Option<Range<u64>>) -> Result<Fetched, SourceEr
         url: url.clone(),
         message,
     };
+    network_may_be_reached(&url).map_err(network)?;
     let task = {
         let url = url.clone();
         let range = range.clone();
@@ -261,23 +263,36 @@ fn reason(error: &reqwest::Error) -> String {
         .join(": ")
 }
 
+/// Whether a read may record a pin the lock does not hold yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recording {
+    /// A read finding no pin records the one it computes.
+    Open,
+    /// The build pinned all it reads before compiling, so a read finding no pin
+    /// names a file its walk missed.
+    Settled,
+}
+
 /// The first `extent` bytes of `url`, or all of it, held to `use_pin` or to
-/// what the `wado.lock` of the package at `lock_root` pins, the lock read
-/// through `run` and a pin it writes recorded there.
+/// what the `wado.lock` in `lock_dir` pins, the lock read through `run` and a
+/// pin it writes recorded there where `recording` allows.
 ///
 /// # Errors
 ///
 /// The fetch's failure, [`SourceError::IntegrityMismatch`] where the bytes
 /// hash to something other than their pin, and [`SourceError::Unpinned`] where
-/// nothing pins them and there is no lock to record in.
+/// nothing pins them and there is no lock to record in. Under
+/// [`Recording::Settled`], a file the lock does not pin is refused once read,
+/// so a fetch's own failure is the one reported.
 pub async fn load(
     url: &str,
     extent: Option<u64>,
     use_pin: Option<Integrity>,
-    lock_root: Option<&Path>,
+    lock_dir: Option<&Path>,
+    recording: Recording,
     run: &RunCache,
 ) -> Result<Vec<u8>, SourceError> {
-    let pin = Pins::of(url, use_pin, lock_root, run)?.at(extent);
+    let pin = Pins::of(url, use_pin, lock_dir, run)?.at(extent);
     if let Some((pin, pinned_by)) = pin
         && let Some(bytes) = cached(pin)
         && is_extent(url, pin, pinned_by, &bytes, extent)
@@ -286,9 +301,17 @@ pub async fn load(
     }
     let (bytes, len) = fetch_prefix(url, extent).await?;
     let actual = Integrity::of(&bytes);
-    match (pin, lock_root) {
+    match (pin, lock_dir) {
         (Some((pin, pinned_by)), _) => check_digest(url, actual, pin, pinned_by)?,
-        (None, Some(root)) => hold_and_record(root, url, extent, &bytes, actual, run).await?,
+        (None, Some(_)) if recording == Recording::Settled => {
+            return Err(SourceError::IoError {
+                path: url.to_string(),
+                message: "the build compiled before pinning it: its dependency walk missed \
+                          this file, which is a bug in wado"
+                    .to_string(),
+            });
+        }
+        (None, Some(dir)) => hold_and_record(dir, url, extent, &bytes, actual, run).await?,
         (None, None) => {
             return Err(SourceError::Unpinned {
                 url: url.to_string(),
@@ -319,13 +342,13 @@ fn is_extent(
     }
 }
 
-/// Hold `bytes`, the first `extent` bytes of `url`, to every pin the lock of
-/// the package at `root` records for `url`, and record `actual`, their pin,
-/// where none covers `extent`. What may need the network is checked outside
-/// the hold, which only asks whether another compile recorded a pin
-/// meanwhile, and goes round again to check it if one did.
+/// Hold `bytes`, the first `extent` bytes of `url`, to every pin the lock in
+/// `dir` records for `url`, and record `actual`, their pin, where none covers
+/// `extent`. What may need the network is checked outside the hold, which only
+/// asks whether another compile recorded a pin meanwhile, and goes round again
+/// to check it if one did.
 async fn hold_and_record(
-    root: &Path,
+    dir: &Path,
     url: &str,
     extent: Option<u64>,
     bytes: &[u8],
@@ -334,16 +357,16 @@ async fn hold_and_record(
 ) -> Result<(), SourceError> {
     let mut held = Vec::new();
     loop {
-        let (_, pins) = lock_pins(root, url, &Disk)?;
+        let (_, pins) = lock_pins(dir, url, &Disk)?;
         let fresh: Vec<_> = pins.into_iter().filter(|pin| !held.contains(pin)).collect();
         hold_to_locked_extents(url, extent, bytes, &fresh).await?;
         held.extend(fresh);
 
-        let hold = hold_lock_file(root).map_err(|message| lock_error(root, message))?;
-        let (lock_file, pins) = lock_pins(root, url, &Disk)?;
+        let hold = hold_lock_file(dir).map_err(|message| lock_error(dir, message))?;
+        let (lock_file, pins) = lock_pins(dir, url, &Disk)?;
         if pins.iter().all(|pin| held.contains(pin)) {
             if pin_at(&pins, extent).is_none() {
-                record_pin(&hold, root, lock_file, url, extent, actual, run)?;
+                record_pin(&hold, dir, lock_file, url, extent, actual, run)?;
             }
             return Ok(());
         }
@@ -351,7 +374,7 @@ async fn hold_and_record(
 }
 
 /// `url` opened to be read a range at a time: from the bytes kept for the
-/// longest part of it `use_pin` or the lock at `lock_root` pins, and past them
+/// longest part of it `use_pin` or the lock in `lock_dir` pins, and past them
 /// from the server, which a probe reading only what a pin covers never asks.
 /// The kept bytes are read as they are on disk: what a probe reads is no
 /// dependency, and [`load`] holds what the build depends on to its pin.
@@ -362,9 +385,9 @@ async fn hold_and_record(
 pub async fn open(
     url: &str,
     use_pin: Option<Integrity>,
-    lock_root: Option<&Path>,
+    lock_dir: Option<&Path>,
 ) -> Result<Arc<dyn SourceReader>, SourceError> {
-    let pins = Pins::of(url, use_pin, lock_root, &Disk)?;
+    let pins = Pins::of(url, use_pin, lock_dir, &Disk)?;
     let longest = pins
         .all()
         .into_iter()
@@ -430,19 +453,19 @@ enum Pins {
 }
 
 impl Pins {
-    /// What pins `url` for a `use` writing `use_pin`, in the package at
-    /// `lock_root`.
+    /// What pins `url` for a `use` writing `use_pin`, under the lock in
+    /// `lock_dir`.
     fn of(
         url: &str,
         use_pin: Option<Integrity>,
-        lock_root: Option<&Path>,
+        lock_dir: Option<&Path>,
         files: &dyn PackageFiles,
     ) -> Result<Self, SourceError> {
         if let Some(pin) = use_pin {
             return Ok(Self::Use(pin));
         }
-        Ok(Self::Lock(match lock_root {
-            Some(root) => lock_pins(root, url, files)?.1,
+        Ok(Self::Lock(match lock_dir {
+            Some(dir) => lock_pins(dir, url, files)?.1,
             None => Vec::new(),
         }))
     }
@@ -535,8 +558,8 @@ fn lock_error(root: &Path, message: String) -> SourceError {
     }
 }
 
-/// The lock of the package at `root`, `None` only where there is none: a lock
-/// that cannot be read is an error, never one to write afresh.
+/// The lock in `root`, `None` only where there is none: a lock that cannot be
+/// read is an error, never one to write afresh.
 fn read_lock(root: &Path, files: &dyn PackageFiles) -> Result<Option<LockFile>, SourceError> {
     let Some(text) = files.find(&root.join(LOCK_FILENAME)) else {
         return Ok(None);
@@ -547,8 +570,12 @@ fn read_lock(root: &Path, files: &dyn PackageFiles) -> Result<Option<LockFile>, 
         .map_err(|e: LockFileError| lock_error(root, e.to_string()))
 }
 
-/// The lock of the package at `root`, and every extent of `url` it pins, with
-/// its pin.
+/// The directory of the lock pinning the package at `root`.
+pub(crate) fn lock_dir_of(root: &Path, files: &dyn PackageFiles) -> Result<PathBuf, SourceError> {
+    lock_dir(root, files).map_err(|message| lock_error(root, message))
+}
+
+/// The lock in `root`, and every extent of `url` it pins, with its pin.
 fn lock_pins(
     root: &Path,
     url: &str,
@@ -572,26 +599,24 @@ fn lock_pins(
     Ok((lock, pins))
 }
 
-/// What the `wado.lock` of the package at `root` pins `url`'s first `extent`
-/// bytes to.
+/// What the `wado.lock` in `lock_dir` pins `url`'s first `extent` bytes to.
 ///
 /// # Errors
 ///
 /// A lock that cannot be read, or that writes a malformed pin for `url`.
 pub fn locked_pin(
-    root: &Path,
+    lock_dir: &Path,
     url: &str,
     extent: Option<u64>,
 ) -> Result<Option<Integrity>, SourceError> {
-    Ok(Pins::of(url, None, Some(root), &Disk)?
+    Ok(Pins::of(url, None, Some(lock_dir), &Disk)?
         .at(extent)
         .map(|(pin, _)| pin))
 }
 
 /// Record `actual` as the pin of `url`'s first `extent` bytes in `lock_file`,
-/// the lock of the package at `root` as it is while held, or a new one where
-/// there is none. `run` records the lock written, which is what a later run
-/// reads.
+/// the lock in `root` as it is while held, or a new one where there is none.
+/// `run` records the lock written, which is what a later run reads.
 fn record_pin(
     _: &LockFileHeld,
     root: &Path,
@@ -601,26 +626,15 @@ fn record_pin(
     actual: Integrity,
     run: &RunCache,
 ) -> Result<(), SourceError> {
-    let mut lock_file = match lock_file {
-        Some(lock_file) => lock_file,
-        None => LockFile {
-            version: 1,
-            deps_hash: discover(root, &Disk)
-                .map_err(|e| lock_error(root, e.to_string()))?
-                .expect("a lock root holds a `wado.toml`")
-                .manifest
-                .deps_hash(),
-            packages: Vec::new(),
-            build_dependencies: Vec::new(),
-            remotes: Vec::new(),
-        },
-    };
+    let path = root.join(LOCK_FILENAME);
+    lock_may_change(&format!("pinning {url}, which it does not pin yet"))
+        .map_err(|message| lock_error(root, message))?;
+    let mut lock_file = lock_file.unwrap_or_default();
     lock_file.remotes.push(LockedRemote {
         url: url.to_string(),
         extent,
         integrity: actual.to_string(),
     });
-    let path = root.join(LOCK_FILENAME);
     let text = lock_file.to_toml();
     write_atomic(&path, text.as_bytes()).map_err(|e| lock_error(root, e.to_string()))?;
     run.observe_written(&path, text.as_bytes());

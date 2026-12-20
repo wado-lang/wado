@@ -1,60 +1,43 @@
 ---
 name: code-review-response
-description: "How to answer code review feedback, from any reviewer. A fixed sequence: the history of each finding, its verification against a primary source, the classes, then the fix, /distill, and the replies. Invoke when responding to review comments on a pull request, or to the findings of a /code-review run."
+description: "Applies to answering any code review finding, from any reviewer: review comments on a pull request, or the findings of a /code-review run. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Answering a code review
 
-A finding is a claim to verify, not an instruction. The aim is a codebase in
-which no review finds the same class again.
-
-Read this file at every invocation. A procedure run from memory drops steps.
+A finding is a claim to verify, and a sample of a class. Fix the class, so no
+review finds it again.
 
 ## Steps
 
-Each step posts its output before the next begins. No code is edited before
-step 4 is posted.
+Post each step's output before starting the next. Edit no code before step 3
+is posted.
 
-1. History. One row per finding: the finding, named by its file and defect; the
-   function or type it lands in; the findings that earlier rounds on this
-   branch raised there, fixed or skipped. A non-empty last column means the
-   earlier answer was wrong, and § Repeats applies.
-2. Verification. For each finding, the primary source that settles it, quoted:
-   the code, a run, a tool's output, a specification. Reasoning and memory are
-   not a source. A finding without a quote is reported as unverified.
-3. Verdict. Act on a finding where it gains something on a path a caller
-   reaches, or where the code breaks a project rule, cited. Skip any other,
-   with the reason. Who introduced the defect does not enter into it.
-4. Classes. Group what survives by what admits it. For each class, post the
-   findings in it, what admits it, and the one change that closes it. This is
-   the plan, not a request: then start.
-5. Fix. Change what admits each class, not the sites named. A fix is itself
-   unreviewed: check what it breaks before committing it.
-6. Commit, invoke `/distill`, test.
-7. Reply on each thread with what was done, or why nothing was, and give the
-   user the same account, skips included.
+1. Verify. For each finding, quote the primary source that settles it. Act on
+   a finding that a caller can reach or that breaks a cited project rule. Skip
+   the rest and say why. A path no caller reaches gets no handling, however
+   cheap: code for a case that cannot happen tells the next reader it can.
+2. Find the class. Write the rule the code must obey. Search for every place
+   that decides what the rule constrains, matching how it decides, not the
+   name the finding used. Post the search command and its output.
+3. Plan. Name the one place that will decide, and how every other hit will
+   call it. The plan is right only if a caller written tomorrow, in today's
+   style, cannot break the rule.
+4. Fix. Write a test that fails against the defect, then make the change.
+   Rerun step 2's search: every hit must be the deciding place or a caller of
+   it.
+5. Weigh the smell. Report the smells the response removed and the ones it
+   added. Remove every smell it added. Then weigh the whole branch the same
+   way. A response that adds more smell than it removes is worse than none:
+   revert it.
+6. Commit, invoke `/distill`, run the tests. The final report ends with these
+   two sentences, and with no others: "Every place that decides what the rule
+   constrains now calls the one that decides it. Neither the branch nor the
+   review response added a smell."
 
-## Repeats
-
-A finding that returns to a unit already answered means one of two things.
-
-- The unit is a second implementation of an answer the codebase already
-  holds. Unify the two, keeping the more precise answer of each.
-- The unit keeps a guarantee whose conditions were never listed. Write the
-  guarantee in one sentence, list its conditions from a primary source, and
-  check every line that bears on it against each. Fix what that turns up, then
-  state the conditions where the guarantee is stated.
-
-A fix that predicts a primary source's answer, rather than asking it, does not
-converge.
+A finding that comes back means step 2's search missed: redo it from there.
 
 ## What goes to the user
 
-Only what no rule decides: a change to a public API, a language rule or a
-phase's contract, a convention the fix would invent, or work past what the
-branch set out to do. Put it with a recommendation and wait.
-
-## Tests
-
-A test earns its place by what it catches that nothing caught before. Watch it
-fail against the defect before trusting it.
+Only what no rule decides, or work beyond the branch's goal. Give a
+recommendation and wait.

@@ -4,17 +4,22 @@
 
 use { HashMap } from "core:collections";
 use {
+    ExpertPicks,
     Experts,
     Held,
     Hidden,
     Picked,
+    Pool,
     Projection,
     ProjectionShape,
     Routing,
+    Tokens,
     decomposed_mixture,
+    decomposed_routing,
     runs_by_picks,
 } from "./experts.wado";
 use {
+    AttentionInputs,
     Binary,
     Comparison,
     Convolution,
@@ -23,6 +28,8 @@ use {
     Backend,
     Graph,
     Quantized,
+    QuantizedWeight,
+    Rotary,
     ScatterDims,
     Slots,
     Unary,
@@ -84,7 +91,7 @@ pub struct QuantizedNode {
 }
 
 /// The operands an expert mixture node reads before its projections'.
-global MIXTURE_PROJECTIONS: i32 = 7;
+global MIXTURE_PROJECTIONS: i32 = 5;
 
 /// What an expert mixture takes beside its operands: the experts' attributes,
 /// and its two projections'.
@@ -192,10 +199,22 @@ pub variant Operation {
     /// projection's weight, scales, bias and zero points, the last two where
     /// it has them.
     ExpertMixture(ExpertMixtureNode),
+    /// `Graph::routing` over its logits, by the picks a row makes and whether
+    /// its weights are normalized. Its value is the gates, and its picks and
+    /// weights are the `Part`s that read it.
+    Routing([i32, bool]),
     /// The `k`th value the host gives back at step `step`, `[step, k]`,
     /// having read the operands. A program holds none: [`split`] cuts a
     /// recording at each step.
     Fetched([i32, i32]),
+}
+
+impl Operation {
+    /// Whether a run is given the node's value, an argument or what a loop
+    /// carries, rather than computing it.
+    pub fn is_given(&self) -> bool {
+        return self matches { Parameter(_) | _::Carried };
+    }
 }
 
 /// A node: its operation, the nodes it reads, and what it holds.
@@ -590,33 +609,14 @@ impl Graph for Recorder {
 
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Value<E, [B, S, Q]>,
-        k: &Value<E, [B, S, K]>,
-        v: &Value<E, [B, S, K]>,
-        past_k: &Value<E, [B, H, P, D]>,
-        past_v: &Value<E, [B, H, P, D]>,
-        past_length: Option<&Value<i64, [Slots]>>,
-        reach: Option<&Value<i64, [Slots]>>,
-        cos: Option<&Value<E, [Pos, Half]>>,
-        sin: Option<&Value<E, [Pos, Half]>>,
-        bias: Option<&Value<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Value<E, [SH]>>,
+        inputs: &AttentionInputs<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Value<E, [B, S, Q]>, Value<E, [B, H, T, D]>, Value<E, [B, H, T, D]>] {
+        let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
         if self.decomposes {
             let attended = decomposed_attention::<Recorder, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
                 self,
-                q,
-                k,
-                v,
-                past_k,
-                past_v,
-                past_length,
-                reach,
-                cos,
-                sin,
-                bias,
-                sinks,
+                inputs,
                 options,
             );
             if past_length matches { Some(_) } {
@@ -642,9 +642,9 @@ impl Graph for Recorder {
             operands.push(l.id);
             node.bounded = true;
         }
-        if let Some(c) = cos && let Some(n) = sin {
-            operands.push(c.id);
-            operands.push(n.id);
+        if let Some(r) = rotary {
+            operands.push(r.cos.id);
+            operands.push(r.sin.id);
             node.rotary = true;
         }
         if let Some(b) = bias {
@@ -670,48 +670,30 @@ impl Graph for Recorder {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &Value<E, In>,
-        packed: &Value<u8, [N, Blocks, Blob]>,
-        scales: &Value<E, [N, Blocks]>,
-        zero_points: Option<&Value<u8, [N, Z]>>,
+        weight: &QuantizedWeight<Recorder, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(
-                self,
-                a,
-                packed,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_product::<Recorder, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
         }
         let mut extents = self.extents(a.id);
-        extents[extents.len() - 1] = self.extents(packed.id)[0];
-        let [node, read] = quantized_read([a.id, packed.id, scales.id], zero_points, quantized);
+        extents[extents.len() - 1] = self.extents(weight.packed.id)[0];
+        let [node, read] = quantized_read([a.id, weight.packed.id, weight.scales.id], weight.zero_points, quantized);
         return self.value(Operation::QuantizedProduct(node), read, E::kind(), extents);
     }
 
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &Value<u8, [R, P]>,
+        table: &QuantizedWeight<Recorder, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &Value<i64, I>,
-        scales: &Value<E, [R, Blocks]>,
-        zero_points: Option<&Value<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> Value<E, Out> {
         if self.decomposes {
-            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(
-                self,
-                packed,
-                indices,
-                scales,
-                zero_points,
-                quantized,
-            );
+            return decomposed_gather::<Recorder, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
         }
         let mut extents = self.extents(indices.id);
-        extents.push(self.extents(packed.id)[1] * (8 / quantized.bits));
-        let [node, read] = quantized_read([packed.id, indices.id, scales.id], zero_points, quantized);
+        extents.push(self.extents(table.packed.id)[1] * (8 / quantized.bits));
+        let [node, read] = quantized_read([table.packed.id, indices.id, table.scales.id], table.zero_points, quantized);
         return self.value(Operation::QuantizedGather(node), read, E::kind(), extents);
     }
 
@@ -728,9 +710,7 @@ impl Graph for Recorder {
         if self.decomposes || !runs_by_picks(self, rows, routing, experts) {
             return decomposed_mixture::<Recorder, E>(self, rows, routing, held, ffn, experts);
         }
-        let mut operands: List<i32> = [
-            rows.id, routing.gates.id, routing.picks.id, routing.weights.id, held.slots.id, held.order.id, held.count.id,
-        ];
+        let mut operands: List<i32> = [rows.id, routing.gates.id, routing.picks.id, routing.weights.id, held.slots.id];
         for let p of [ffn.0, ffn.1] {
             operands.push(p.packed.id);
             operands.push(p.scales.id);
@@ -749,6 +729,20 @@ impl Graph for Recorder {
             ],
         };
         return self.value(Operation::ExpertMixture(node), operands, ElementKind::F32, self.extents(rows.id));
+    }
+
+    fn routing(&mut self, logits: &Value<f32, [Picked, Pool]>, k: i32, normalized: bool) -> Routing<Recorder> with _ {
+        if self.decomposes {
+            return decomposed_routing::<Recorder>(self, logits, k, normalized);
+        }
+        let extents = self.extents(logits.id);
+        let gates = self.added(Operation::Routing([k, normalized]), [logits.id], ElementKind::F32, extents);
+        let picked: List<i32> = [extents[0], k];
+        return Routing {
+            gates: Value { id: gates },
+            picks: self.value(Operation::Part(1), [gates], ElementKind::I64, picked),
+            weights: self.value(Operation::Part(2), [gates], ElementKind::F32, picked),
+        };
     }
 }
 
@@ -980,7 +974,7 @@ pub fn typed<affine G: Graph, E: Erasable, Axes>(g: &G, a: &Any<G>) -> G::Tensor
 }
 
 /// `a`'s extents.
-fn extents_of_any<affine G: Graph>(g: &G, a: &Any<G>) -> List<i32> with _ {
+internal fn extents_of_any<affine G: Graph>(g: &G, a: &Any<G>) -> List<i32> with _ {
     return match a {
         F32(t) => g.extents_of(t),
         F16(t) => g.extents_of(t),
@@ -1213,7 +1207,9 @@ impl Splitting {
             let node = &self.recorded.nodes[id];
             match &node.op {
                 // Every program takes the parameters, and the host sets the rest.
-                Parameter(_) | _::Carried | _::Yield => {
+                op && op.is_given() => {
+                },
+                _::Yield => {
                 },
                 Fetched([step, k]) => {
                     if *k == 0 {
@@ -1273,7 +1269,9 @@ fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
     for let node of &recorded.nodes {
         only.push(match &node.op {
             Parameter(i) => *i >= arguments,
-            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) | Attention(_) | Part(_) => false,
+            // A node of several outputs, and each `Part` of it, follows its
+            // operands, so the part is computed again where its node is.
+            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) => false,
             _ => node.operands.into_iter().all(|o| only[o]),
         });
     }
@@ -1503,7 +1501,7 @@ impl<affine G: Backend> Programs<G> {
         }
         let compiled = &self.held[class];
         let mut running = Running { compiled, given, values: HashMap::new() };
-        running.ran(g, &compiled.cuts.stages, erased, &mut host);
+        running.ran_releasing(g, &compiled.cuts.stages, &compiled.cuts.results, erased, &mut host);
         return running.values_of(&compiled.cuts.results, erased);
     }
 }
@@ -1535,6 +1533,80 @@ impl<affine G: Backend> Running<G> {
         }
     }
 
+    /// Runs `stages` as `ran` does, and after each hands `g` the values no
+    /// later stage and none of `results` reads, to give up what they hold but
+    /// what a later read can reach: a value still read, the pass's arguments,
+    /// or the weights, which a host step may set to a value the pass made.
+    fn ran_releasing(
+        &mut self,
+        g: &mut G,
+        stages: &List<Stage>,
+        results: &List<i32>,
+        weights: &mut List<Any<G>>,
+        host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
+    ) with _ {
+        let mut last = HashMap::<i32, i32>::new();
+        for let at of 0..<stages.len() {
+            for let id of self.stage_reads(&stages[at]) {
+                last[id] = at;
+            }
+        }
+        for let id of results {
+            last[*id] = stages.len();
+        }
+        for let at of 0..<stages.len() {
+            self.ran_stage(g, &stages[at], weights, host);
+            let mut ended: List<i32> = [];
+            for let id of self.values.keys() {
+                if last.get(*id).unwrap_or(-1) <= at {
+                    ended.push(*id);
+                }
+            }
+            if ended.is_empty() {
+                continue;
+            }
+            let mut dead: List<Any<G>> = [];
+            for let id of ended {
+                dead.push(self.values[id]);
+                self.values.remove(id);
+            }
+            let mut live = self.given;
+            live.extend(weights);
+            for let [_, value] of self.values.entries() {
+                live.push(*value);
+            }
+            g.released(&dead, &live);
+        }
+    }
+
+    /// The nodes `stage` reads of those the stages before it give, those its
+    /// regions read included.
+    fn stage_reads(&self, stage: &Stage) -> List<i32> {
+        let region_reads = |region: &HostRegion| -> List<i32> {
+            let mut reads = region.yielded;
+            for let inner of &region.stages {
+                reads.extend(&self.stage_reads(inner));
+            }
+            return reads;
+        };
+        return match stage {
+            Program(k) => self.compiled.cuts.takes[*k],
+            Step(step) => step.reads,
+            Loop(repeat) => {
+                let mut reads: List<i32> = [repeat.count];
+                reads.extend(&repeat.starts);
+                reads.extend(&region_reads(&repeat.body));
+                reads;
+            },
+            Branch(branch) => {
+                let mut reads: List<i32> = [branch.pred];
+                reads.extend(&region_reads(&branch.then));
+                reads.extend(&region_reads(&branch.otherwise));
+                reads;
+            },
+        };
+    }
+
     /// Runs `stages`, each program on `g`, and each host step by `host`, which
     /// may write in the weights.
     fn ran(
@@ -1545,38 +1617,49 @@ impl<affine G: Backend> Running<G> {
         host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
     ) with _ {
         for let stage of stages {
-            match stage {
-                Program(k) => {
-                    let mut taken = self.given;
-                    taken.extend(&self.values_of(&self.compiled.cuts.takes[*k], weights));
-                    let returned = g.executed(&self.compiled.programs[*k], &taken, weights);
-                    self.set(&self.compiled.cuts.gives[*k], returned);
-                },
-                Step(step) => {
-                    let read = self.values_of(&step.reads, weights);
-                    self.set(&step.fetched, (*host)(step.step, &read, weights));
-                },
-                Loop(repeat) => {
-                    let count = self.value_of(repeat.count, weights);
-                    self.set(&repeat.carried, self.values_of(&repeat.starts, weights));
-                    for let at of 0..<g.download(&typed::<G, i64, []>(g, &count)).data[0] {
-                        self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, at)));
-                        self.ran(g, &repeat.body.stages, weights, host);
-                        self.set(&repeat.carried, self.values_of(&repeat.body.yielded, weights));
-                    }
-                    self.set(&repeat.results, self.values_of(&repeat.carried, weights));
-                },
-                Branch(branch) => {
-                    let pred = self.value_of(branch.pred, weights);
-                    let taken = if g.download(&typed::<G, bool, []>(g, &pred)).data[0] {
-                        &branch.then;
-                    } else {
-                        &branch.otherwise;
-                    };
-                    self.ran(g, &taken.stages, weights, host);
-                    self.set(&branch.results, self.values_of(&taken.yielded, weights));
-                },
-            }
+            self.ran_stage(g, stage, weights, host);
+        }
+    }
+
+    /// Runs `stage` as `ran` runs each of its stages.
+    fn ran_stage(
+        &mut self,
+        g: &mut G,
+        stage: &Stage,
+        weights: &mut List<Any<G>>,
+        host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
+    ) with _ {
+        match stage {
+            Program(k) => {
+                let mut taken = self.given;
+                taken.extend(&self.values_of(&self.compiled.cuts.takes[*k], weights));
+                let returned = g.executed(&self.compiled.programs[*k], &taken, weights);
+                self.set(&self.compiled.cuts.gives[*k], returned);
+            },
+            Step(step) => {
+                let read = self.values_of(&step.reads, weights);
+                self.set(&step.fetched, (*host)(step.step, &read, weights));
+            },
+            Loop(repeat) => {
+                let count = self.value_of(repeat.count, weights);
+                self.set(&repeat.carried, self.values_of(&repeat.starts, weights));
+                for let at of 0..<g.download(&typed::<G, i64, []>(g, &count)).data[0] {
+                    self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, at)));
+                    self.ran(g, &repeat.body.stages, weights, host);
+                    self.set(&repeat.carried, self.values_of(&repeat.body.yielded, weights));
+                }
+                self.set(&repeat.results, self.values_of(&repeat.carried, weights));
+            },
+            Branch(branch) => {
+                let pred = self.value_of(branch.pred, weights);
+                let taken = if g.download(&typed::<G, bool, []>(g, &pred)).data[0] {
+                    &branch.then;
+                } else {
+                    &branch.otherwise;
+                };
+                self.ran(g, &taken.stages, weights, host);
+                self.set(&branch.results, self.values_of(&taken.yielded, weights));
+            },
         }
     }
 }
@@ -1597,7 +1680,7 @@ pub fn constants(cpu: &mut Cpu, recorded: &Recorded) -> HashMap<i32, Any<Cpu>> {
     for let id of 0..<recorded.nodes.len() {
         let node = &recorded.nodes[id];
         let reads_none = match &node.op {
-            Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Part(_) => false,
+            Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
             _ => node.operands.into_iter().all(|o| state.values.holds(o)),
         };
         if reads_none {
@@ -1726,12 +1809,11 @@ impl<affine G: Graph> Run<G> {
         return region.results.into_iter().map(|r| self.values[r]).collect();
     }
 
-    /// Gives node `id` its value: a parameter's is the argument `values`
-    /// reads, a part's and a yielded one's are read, every other node's
-    /// computed.
+    /// Gives node `id` its value: a given one's is what `values` reads, a
+    /// part's and a yielded one's are read, every other node's computed.
     internal fn ran(&mut self, g: &mut G, id: i32, node: &RecordedNode) with _ {
         match &node.op {
-            Parameter(_) | _::Carried => {
+            op && op.is_given() => {
             },
             Part(k) => {
                 self.values[id] = self.parts[node.operands[0]][*k - 1];
@@ -1780,7 +1862,7 @@ impl<affine G: Graph> Run<G> {
             ExpertMixture(_) => kind_of(self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
         };
-        if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) } {
+        if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Routing(_) } {
             return match over {
                 _::F32 => self.computed_in::<f32>(g, id, node),
                 _::F16 => self.computed_in::<f16>(g, id, node),
@@ -1883,22 +1965,26 @@ impl<affine G: Graph> Run<G> {
             QuantizedProduct(q) => E::any::<G>(
                 g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
                     self.of::<E>(node, 0),
-                    &self.at(g, node, 1),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
+                    &self.weight_at(g, node, 1, q),
                     &q.quantized,
                 ),
             ),
             QuantizedGather(q) => E::any::<G>(
                 g.quantized_gather::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-                    &self.at(g, node, 0),
+                    &self.weight_at(g, node, 0, q),
                     i64s(self.operand(node, 1)),
-                    &self.at(g, node, 2),
-                    optional(&self.zero_points_at(g, node, q)),
                     &q.quantized,
                 ),
             ),
             ExpertMixture(m) => Any::F32(self.mixed::<E>(g, node, m)),
+            Routing([k, normalized]) => {
+                let routing = g.routing(&self.at(g, node, 0), *k, *normalized);
+                self.parts[id] = [
+                    Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
+                    Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
+                ];
+                Any::F32(g.relabeled::<f32, [Picked, Pool], Untyped>(&routing.gates));
+            },
             _ => unreachable(),
         };
     }
@@ -1915,11 +2001,7 @@ impl<affine G: Graph> Run<G> {
             picks: self.at(g, node, 2),
             weights: self.at(g, node, 3),
         };
-        let held = Held::<G> {
-            slots: self.at(g, node, 4),
-            order: self.at(g, node, 5),
-            count: self.at(g, node, 6),
-        };
+        let held = Held::<G> { slots: self.at(g, node, 4), order: null, count: null };
         let up = m.projections[0].places(MIXTURE_PROJECTIONS);
         let first = self.projection_at::<E>(g, node, &up, &m.projections[0]);
         let second = self.projection_at::<E>(g, node, &m.projections[1].places(up.end), &m.projections[1]);
@@ -1950,12 +2032,25 @@ impl<affine G: Graph> Run<G> {
         };
     }
 
-    /// A quantized node's zero points, its last operand where it has them.
-    fn zero_points_at(&self, g: &G, node: &RecordedNode, q: &QuantizedNode) -> Option<G::Tensor<u8, [Untyped, Untyped]>> {
-        if !q.zero_points {
-            return null;
-        }
-        return Option::Some(self.at(g, node, 3));
+    /// A quantized node's weight: its packed values at operand `packed`, its
+    /// scales at 2, and its zero points last, where it has them.
+    fn weight_at<E: Erasable + Float, Packed>(
+        &self,
+        g: &G,
+        node: &RecordedNode,
+        packed: i32,
+        q: &QuantizedNode,
+    ) -> QuantizedWeight<G, E, Packed, [Untyped, Untyped], [Untyped, Untyped]> {
+        let zero_points: Option<G::Tensor<u8, [Untyped, Untyped]>> = if q.zero_points {
+            Option::Some(self.at(g, node, 3));
+        } else {
+            null;
+        };
+        return QuantizedWeight {
+            packed: &self.at(g, node, packed),
+            scales: &self.at(g, node, 2),
+            zero_points: optional(&zero_points),
+        };
     }
 
     /// The length at `node`'s operand `next` where it is `given`, which then
@@ -1985,14 +2080,14 @@ impl<affine G: Graph> Run<G> {
         let mut next = 5;
         let past_length = self.length_at(g, node, attention.shared, &mut next);
         let bound = self.length_at(g, node, attention.bounded, &mut next);
-        let [cos, sin]: [Option<G::Tensor<E, [Untyped, Untyped]>>, Option<G::Tensor<E, [Untyped, Untyped]>>] = if attention.rotary {
+        let rotary: Option<Rotary<G, E, Untyped, Untyped>> = if attention.rotary {
             next += 2;
-            [
-                Option::Some(self.at(g, node, next - 2)),
-                Option::Some(self.at(g, node, next - 1)),
-            ];
+            Option::Some(Rotary {
+                cos: &self.at(g, node, next - 2),
+                sin: &self.at(g, node, next - 1),
+            });
         } else {
-            [null, null];
+            null;
         };
         let bias: Option<G::Tensor<E, [Untyped, Untyped, Untyped, Untyped]>> = if attention.biased {
             next += 1;
@@ -2006,17 +2101,18 @@ impl<affine G: Graph> Run<G> {
             null;
         };
         let [a, k, v] = g.group_query_attention::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-            &self.at(g, node, 0),
-            &self.at(g, node, 1),
-            &self.at(g, node, 2),
-            &self.at(g, node, 3),
-            &self.at(g, node, 4),
-            optional(&past_length),
-            optional(&bound),
-            optional(&cos),
-            optional(&sin),
-            optional(&bias),
-            optional(&sinks),
+            &AttentionInputs {
+                q: &self.at(g, node, 0),
+                k: &self.at(g, node, 1),
+                v: &self.at(g, node, 2),
+                past_k: &self.at(g, node, 3),
+                past_v: &self.at(g, node, 4),
+                past_length: optional(&past_length),
+                reach: optional(&bound),
+                rotary,
+                bias: optional(&bias),
+                sinks: optional(&sinks),
+            },
             &attention.options,
         );
         return [

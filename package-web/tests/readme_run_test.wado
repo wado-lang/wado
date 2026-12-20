@@ -1,0 +1,17 @@
+use { Dom, SurfaceDom } from "wado-lang:web";
+use { Command } from "wasi:cli";
+
+export(Command::run) fn run() with Dom {
+    let doc = Dom::document();
+    let el = doc.create_element("div");
+    el.set_id("app");
+    doc.body().unwrap().append_child(el);
+}
+
+test {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        run();
+        assert Dom::document().get_element_by_id("app") matches { Some(_) };
+    };
+}

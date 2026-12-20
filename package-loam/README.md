@@ -25,6 +25,8 @@ A `use` names the model and what to import from it. `type` is `onnx` for a
 binary model and `onnxtext` for ONNX's text form, and `generator.options`
 fixes what the graph leaves open, such as a batch size:
 
+<!-- {"source": "./example/readme.wado"} -->
+
 ```wado
 use { Cpu, Tensor } from "wado-lang:loam";
 use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onnxtext"
@@ -57,6 +59,45 @@ directory says how to fetch its weights.
 wado run package-loam/example/mlp.wado
 wado run package-loam/example/gpt2.wado -- "Hello, my name is"
 ```
+
+## Where onnxruntime and ONNX Differ
+
+Loam's tests take their expectations from onnxruntime, the runtime models are
+deployed on. ONNX's backend node tests carry ONNX's own expectations, and
+`mise run loam-onnx-node` runs every one of ONNX 1.23.2's on onnxruntime
+1.32.0's CPU provider ([`docs/tools.md`](./docs/tools.md#oracles)). Where the
+two disagree, Loam follows onnxruntime, except where onnxruntime's answer
+contradicts the specification: there Loam follows the specification. Each
+disagreement and its reason follows.
+
+### Different answers
+
+| Cases                                                                   | Reason                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cast_*_to_{INT4,UINT4,INT2,UINT2}`, `castlike_*` of the same           | The inputs include values outside the target's range, where the specification leaves a float-to-integer cast undefined. onnxruntime keeps the low bits; ONNX's expectation does not.                                                                                                                                                             |
+| `dft*`, `stft*`                                                         | onnxruntime computes in `f32`, so an imaginary part that is exactly 0 comes out between 5e-6 and 2e-4, outside the test's absolute tolerance of 1e-7.                                                                                                                                                                                            |
+| `attention_4d_causal_fp16`                                              | One element rounds to the neighbouring `f16`.                                                                                                                                                                                                                                                                                                    |
+| `attention_4d_with_past_and_present_qk_matmul_bias_{3d,4d}_mask_causal` | The fourth output, `qk_matmul_output` at `qk_matmul_output_mode = 2` ("QK + softcap + bias"), holds no `-inf` where `is_causal` masks: onnxruntime adds `attn_mask` there but not the causal mask. The specification says "Attention bias to be added is calculated based on `attn_mask` input and `is_causal` attribute", so Loam follows ONNX. |
+| `maxunpool_export_with_output_shape`                                    | Each value lands short of the flat index into `output_shape` that the specification says it goes to. This contradicts the specification, so Loam follows ONNX.                                                                                                                                                                                   |
+| `resize_downsample_scales_{linear,cubic}_align_corners`                 | `align_corners` maps `x_resized * (length_original - 1) / (length_resized - 1)`. onnxruntime takes `length_resized` as the output's whole length, as the specification defines it; ONNX's expectation takes the fractional length the scale gives.                                                                                               |
+| `training_dropout*`                                                     | The mask is random, and the two draw from different generators.                                                                                                                                                                                                                                                                                  |
+
+### Cases onnxruntime refuses
+
+| Cases                                                                                           | Reason                                                                                                              |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `adagrad*`, `adam*`, `momentum*`, `nesterov_momentum`, `flexattention*`                         | The operators of the `ai.onnx.preview` and `ai.onnx.preview.training` domains are not registered.                   |
+| `bitcast_*`, `image_decoder_*`, `roialign_*` (opset 22), `bernoulli*` (`RandomUniformLike` 22)  | No kernel at the opset the case uses.                                                                               |
+| `optional_get_element_*`, `optional_has_element_*`                                              | No kernel at opset 28.                                                                                              |
+| `quantizelinear*`, `dequantizelinear*`, `onehot_with_bfloat16_values`                           | No kernel at opset 28.                                                                                              |
+| `swiglu*`                                                                                       | No kernel for `Swish` at opset 24.                                                                                  |
+| `cast*_FLOAT4E2M1*`                                                                             | No `Cast` kernel for `FLOAT4E2M1`.                                                                                  |
+| `*_bf16`, `*_bfloat16_expanded`                                                                 | No `bfloat16` kernel for an arithmetic operator the graph uses (`Add`, `Mul`, `Div`, `Expand`).                     |
+| `max_{int16,uint16}`, `min_{int16,uint16}`, `pow_types_float32_{uint32,uint64}`, `top_k_uint64` | No kernel for the element type.                                                                                     |
+| `gru_batchwise`, `lstm_batchwise`, `simple_rnn_batchwise`                                       | `layout = 1` is not supported.                                                                                      |
+| `convinteger_with_padding`                                                                      | A per-channel weight zero point is not supported.                                                                   |
+| `attention_4d_diff_heads_mask4d_padded_kv`                                                      | onnxruntime requires the mask's last axis to span the past and the new keys together, and the case's mask does not. |
+| `reduce_max_empty_set_bool`                                                                     | `ReduceMax` of an empty `bool` set is refused.                                                                      |
 
 ## Tools
 

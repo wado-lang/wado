@@ -4,17 +4,9 @@
 //! devices.md § "An extent that varies is a capacity".
 
 use { HashMap } from "core:collections";
-use { GROUP_QUERY_ATTENTION, Graph, MATMUL_NBITS, Node, QMOE } from "./graph.wado";
-use {
-    Checked,
-    attention_options,
-    gemm_options,
-    is_elementwise,
-    is_unary_elementwise,
-    owed_presumed,
-    split_axis,
-    transpose_perm,
-} from "./infer.wado";
+use { CoreNode } from "./core.wado";
+use { Graph } from "./graph.wado";
+use { Checked, owed_presumed } from "./infer.wado";
 use { branches } from "./lowering.wado";
 use { Poly, equalities } from "./poly.wado";
 use { Shape, short_of } from "./shape.wado";
@@ -83,8 +75,7 @@ impl Display for Judged {
 }
 
 /// Each symbol an input's axes read, in the order they first read it.
-pub fn padding(graph: &Graph, checked: &Checked) -> List<Judged> {
-    assert !graph.nodes.into_iter().any(|n| n.op == "CastLike"), "a judged graph must have its CastLikes resolved";
+pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
     judge_scope(graph, checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
@@ -138,25 +129,26 @@ struct Merged {
 /// it, so a node may only compute each of its elements apart until a
 /// regrouping splits it back.
 fn judge_scope(
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     refusals: &mut HashMap<String, PadRefusal>,
     ties: &mut List<Poly>,
     merged: &mut HashMap<String, Merged>,
 ) {
     ties.extend(&equalities(&checked.owed));
-    for let node of &graph.nodes {
+    for let operation of &graph.nodes {
+        let op = operation.origin.op.name();
         let mut refuse = |read: List<String>, why: Why| {
-            first_refusals(refusals, read, PadRefusal { node: node.outputs[0], op: node.op, why });
+            first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
-        let folded = node.outputs.into_iter().all(|t| checked.known.contains_key(t));
-        if !folded && let Some([read, why]) = refused_by(node, checked) {
+        let folded = operation.results.into_iter().all(|t| checked.known.contains_key(t));
+        if !folded && let Some([read, why]) = refused_by(operation, checked) {
             refuse(read, why);
         }
         if !folded {
-            match carried(node, checked, merged) {
+            match carried(operation, checked, merged) {
                 Ok(Some(merges)) && merges.into_iter().any(|m| m matches { Some(_) }) => {
-                    merged[node.outputs[0]] = Merged { merges, op: node.op };
+                    merged[operation.results[0]] = Merged { merges, op };
                 },
                 Ok(_) => {
                 },
@@ -164,11 +156,11 @@ fn judge_scope(
             }
         }
         // A folded output is spelled at the capacity too.
-        refuse(shrinking(node, checked), Why::Shrinks);
-        if !folded && checked.branches.contains_key(node.outputs[0]) {
+        refuse(shrinking(&operation.results, checked), Why::Shrinks);
+        if !folded && let Some(pair) = branches(operation, checked) {
             // Sibling branches may reuse a name, so each reads only what
             // merged around it.
-            for let b of branches(node, checked) {
+            for let b of pair {
                 let mut around = *merged;
                 judge_scope(&b.graph, &b.checked, refusals, ties, &mut around);
             }
@@ -206,25 +198,24 @@ fn behind(merges: &Merges) -> List<String> {
     return read;
 }
 
-/// What `node`'s output merged, where it carries a merged axis, or why it
+/// What `operation`'s output merged, where it carries a merged axis, or why it
 /// refuses the lengths an operand merged: an output axis carries one only from
-/// an operand axis of the same elements, which `node` computes apart.
+/// an operand axis of the same elements, which `operation` computes apart.
 fn carried(
-    node: &Node,
+    operation: &CoreNode,
     checked: &Checked,
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
-    let op = node.op;
     let shapes = &checked.shapes;
-    if op == "Reshape" || op == "Flatten" || op == "Squeeze" || op == "Unsqueeze" {
+    if operation.op matches { Computed(Reshape(_) | Carry(_)) } {
         return regrouped(
-            &shapes[node.inputs[0]],
-            merged.get(node.inputs[0]).map(|m| m.merges),
-            &shapes[node.outputs[0]],
+            &shapes[operation.operands[0]],
+            merged.get(operation.operands[0]).map(|m| m.merges),
+            &shapes[operation.results[0]],
         );
     }
     let mut operands: List<[i32, Merges]> = [];
-    for let [at, t] of node.inputs.into_iter().enumerate() {
+    for let [at, t] of operation.operands.into_iter().enumerate() {
         if let Some(m) = merged.get(t) {
             operands.push([at, m.merges]);
         }
@@ -239,51 +230,56 @@ fn carried(
         }
         return Result::<Option<Merges>, [List<String>, Why]>::Err([read, Why::ReadsMerged]);
     };
-    let out = shapes[node.outputs[0]];
+    let out = shapes[operation.results[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if is_unary_elementwise(&op) {
-        return Result::Ok(Option::Some(operands[0].1));
-    }
-    if op == "Transpose" {
-        let perm = transpose_perm(node, out.rank()).unwrap();
-        for let [k, from] of perm.into_iter().enumerate() {
-            merges[k] = operands[0].1[from];
+    if operation.op matches { Computed(MatMul(_) | Gemm(_) | PackedMatMul(_)) } {
+        // A product keeps the rows of its left operand apart, the axes before
+        // the one it contracts.
+        let [a, a_rank] = [operands[0], shapes[operation.operands[0]].rank()];
+        if operands.len() != 1 || a.0 != 0 || a_rank < 2 || a.1[a_rank - 1] matches { Some(_) } {
+            return reads();
         }
-        return Result::Ok(Option::Some(merges));
-    }
-    if is_elementwise(node) {
-        // Numpy's broadcast aligns the operands at their ends.
-        for let k of 0..<out.rank() {
-            let mut agreed: Option<Option<List<Poly>>> = null;
-            for let t of &node.inputs {
-                let shape = shapes[*t];
-                let at = k - (out.rank() - shape.rank());
-                if at < 0 || shape.axes[at].extent.is_one() {
-                    continue;
-                }
-                let own = match merged.get(*t) {
-                    Some(m) => m.merges[at],
-                    null => null,
-                };
-                if agreed matches { Some(a) && a != own } {
+        return match &operation.op {
+            Computed(Gemm(g)) => {
+                if g.trans_a {
                     return reads();
                 }
-                agreed = Option::Some(own);
-            }
-            if let Some(a) = agreed {
-                merges[k] = a;
-            }
-        }
-        return Result::Ok(Option::Some(merges));
+                merges[0] = a.1[0];
+                if operation.operands.len() == 3
+                    && rows_under(&merges, &shapes[operation.operands[2]], shapes[operation.operands[2]].rank(), 2) {
+                    return reads();
+                }
+                Result::Ok(Option::Some(merges));
+            },
+            Computed(MatMul(_)) => {
+                let b = shapes[operation.operands[1]];
+                // A vector on the right leaves no axis of its own in the product.
+                let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
+                for let i of 0..<a_rank - 1 {
+                    merges[lead + i] = a.1[i];
+                }
+                if rows_under(&merges, &b, i32::max(b.rank() - 2, 0), out.rank() - 2) {
+                    return reads();
+                }
+                Result::Ok(Option::Some(merges));
+            },
+            // A quantized product's weight is a matrix, which holds no rows.
+            _ => {
+                for let i of 0..<a_rank - 1 {
+                    merges[i] = a.1[i];
+                }
+                Result::Ok(Option::Some(merges));
+            },
+        };
     }
-    if op == QMOE {
+    if operation.op matches { Computed(Experts(_)) } {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
-        let [x, router] = [shapes[node.inputs[0]], shapes[node.inputs[1]]];
+        let [x, router] = [shapes[operation.operands[0]], shapes[operation.operands[1]]];
         if operands.into_iter().any(|o| o.0 > 1) || x.rank() != router.rank() {
             return reads();
         }
-        let own = |at: i32, k: i32| match merged.get(node.inputs[at]) {
+        let own = |at: i32, k: i32| match merged.get(operation.operands[at]) {
             Some(m) => m.merges[k],
             null => null,
         };
@@ -295,43 +291,41 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    // A product keeps the rows of its left operand apart, the axes before the
-    // one it contracts.
-    let [a, a_rank] = [operands[0], shapes[node.inputs[0]].rank()];
-    if operands.len() != 1 || a.0 != 0 || a_rank < 2 || a.1[a_rank - 1] matches { Some(_) } {
+    if operation.op matches { Computed(Unary(_) | Convert(_)) } {
+        return Result::Ok(Option::Some(operands[0].1));
+    }
+    if let Computed(Transpose(perm)) = &operation.op {
+        for let [k, from] of perm.into_iter().enumerate() {
+            merges[k] = operands[0].1[*from];
+        }
+        return Result::Ok(Option::Some(merges));
+    }
+    if !operation.op.facts().elementwise {
         return reads();
     }
-    if op == "Gemm" {
-        let [_, _, trans_a, _] = gemm_options(node).unwrap();
-        if trans_a {
-            return reads();
+    // Numpy's broadcast aligns the operands at their ends.
+    for let k of 0..<out.rank() {
+        let mut agreed: Option<Option<List<Poly>>> = null;
+        for let t of &operation.operands {
+            let shape = shapes[*t];
+            let at = k - (out.rank() - shape.rank());
+            if at < 0 || shape.axes[at].extent.is_one() {
+                continue;
+            }
+            let own = match merged.get(*t) {
+                Some(m) => m.merges[at],
+                null => null,
+            };
+            if agreed matches { Some(a) && a != own } {
+                return reads();
+            }
+            agreed = Option::Some(own);
         }
-        merges[0] = a.1[0];
-        if node.has_operand(2) && shapes[node.inputs[2]] matches { c && rows_under(&merges, &c, c.rank(), 2) } {
-            return reads();
+        if let Some(a) = agreed {
+            merges[k] = a;
         }
-        return Result::Ok(Option::Some(merges));
     }
-    if op == MATMUL_NBITS {
-        // Its weight is a matrix, which holds no rows.
-        for let i of 0..<a_rank - 1 {
-            merges[i] = a.1[i];
-        }
-        return Result::Ok(Option::Some(merges));
-    }
-    if op == "MatMul" {
-        let b = shapes[node.inputs[1]];
-        // A vector on the right leaves no axis of its own in the product.
-        let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
-        for let i of 0..<a_rank - 1 {
-            merges[lead + i] = a.1[i];
-        }
-        if rows_under(&merges, &b, i32::max(b.rank() - 2, 0), out.rank() - 2) {
-            return reads();
-        }
-        return Result::Ok(Option::Some(merges));
-    }
-    return reads();
+    return Result::Ok(Option::Some(merges));
 }
 
 /// Whether the first `n` axes of `shape`, an operand broadcast into a product
@@ -342,12 +336,12 @@ fn rows_under(merges: &Merges, shape: &Shape, n: i32, end: i32) -> bool {
     return (0..<n).into_iter().any(|i| merges[end - n + i] matches { Some(_) } && !shape.axes[i].extent.is_one());
 }
 
-/// The symbols some extent of `node`'s outputs may fall as they rise. An
-/// extent is read as presumed where the scope owes every condition that
-/// presumes, so a bound a length is owed to stay within caps no extent.
-fn shrinking(node: &Node, checked: &Checked) -> List<String> {
+/// The symbols some extent of `outputs` may fall as they rise. An extent is
+/// read as presumed where the scope owes every condition that presumes, so a
+/// bound a length is owed to stay within caps no extent.
+fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
     let mut read: List<String> = [];
-    for let output of node.outputs {
+    for let output of *outputs {
         let Some(shape) = checked.shapes.get(output) else {
             continue;
         };
@@ -363,14 +357,24 @@ fn shrinking(node: &Node, checked: &Checked) -> List<String> {
     return read;
 }
 
-/// The symbols `node` keeps from being padded, and why, where it keeps any.
-fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
+/// The symbols `operation` keeps from being padded, and why, where it keeps any.
+fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
     let shapes = &checked.shapes;
-    let op = node.op;
-    // Stage 0 read the options already.
-    if op == GROUP_QUERY_ATTENTION && !attention_options(node).unwrap().causal {
+    if let Computed(Part(run)) = &operation.op {
+        let x = shapes[operation.operands[0]];
+        return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
+    }
+    if operation.op matches { Computed(Conv(_) | MaxPool(_)) } {
+        // A window runs over each row of the batch, axis 0, on its own.
         let mut read: List<String> = [];
-        for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
+        for let axis of shapes[operation.operands[0]].axes.into_iter().skip(1) {
+            read.extend(&axis.extent.poly().symbols());
+        }
+        return refusing(read, Why::Window);
+    }
+    if operation.op matches { Attention(options) && !options.causal } {
+        let mut read: List<String> = [];
+        for let tensor of operation.operands.into_iter().chain(operation.results.into_iter()) {
             // The lengths it is given, the mask's total among them, are values.
             if let Some(known) = checked.known.get(tensor) && let Symbolic(values) = known.elements {
                 for let v of values {
@@ -387,22 +391,7 @@ fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
         }
         return refusing(read, Why::Acausal);
     }
-    let windowed = op == "Conv" || op == "MaxPool";
-    if !(windowed || op == "Split") {
-        return null;
-    }
-    let x = shapes[node.inputs[0]];
-    if op == "Split" {
-        // Stage 0 resolved the axis already.
-        let axis = split_axis(node, x.rank()).unwrap();
-        return refusing(x.axes[axis].extent.poly().symbols(), Why::SplitAlong);
-    }
-    // A window runs over each row of the batch, axis 0, on its own.
-    let mut read: List<String> = [];
-    for let axis of x.axes.into_iter().skip(1) {
-        read.extend(&axis.extent.poly().symbols());
-    }
-    return refusing(read, Why::Window);
+    return null;
 }
 
 fn refusing(read: List<String>, why: Why) -> Option<[List<String>, Why]> {

@@ -11,7 +11,7 @@ use { AltBinding } from "./gir/gir.wado";
 use { find_attr_refs, AttrRef } from "./attr_scan.wado";
 use { splice_attrs } from "./attr_substitute.wado";
 use {
-    to_pascal_case,
+    capitalized,
     to_snake_case,
     escape_ident,
     PARSER_HANDLE,
@@ -25,7 +25,7 @@ use { is_ident_char } from "./text.wado";
 
 /// Name of a rule's value-channel struct (`e` -> `EVals`).
 internal fn vals_struct_name(rule: &RuleAttrs) -> String {
-    return `${to_pascal_case(&rule.name)}Vals`;
+    return `${capitalized(&rule.name)}Vals`;
 }
 
 /// Translate `body` against `rule`'s environment, resolving `$`-refs over the
@@ -73,7 +73,7 @@ internal fn resolve_attr_ref<S: AsStrSlice>(
 /// The single source of truth for the `$ctx.toStringTree` special: a `ctx`
 /// reference with the `toStringTree` member.
 fn is_ctx_to_string_tree_ref<S: AsStrSlice>(name: S, member: &Option<String>) -> bool {
-    return name == "ctx" && *member matches { Some("toStringTree") };
+    return name.as_str_slice() == "ctx" && *member matches { Some("toStringTree") };
 }
 
 fn is_ctx_to_string_tree(r: &ResolvedAttr) -> bool {
@@ -202,8 +202,7 @@ internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSli
     member: S2,
 ) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some(m) && m == member.as_str_slice() }
-            && binding_name(&r.name) == dedup_base.as_str_slice() {
+        if r.member matches { Some(m) && member.eq_str(m) } && dedup_base.eq_str(binding_name(&r.name)) {
             return true;
         }
     }
@@ -774,14 +773,14 @@ fn field_type<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> String {
 }
 
 fn find_field<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<&AttrDecl> {
-    if let Some(d) = rule.returns_decls.iter_ref().find(|d| d.name == name.as_str_slice()) {
+    if let Some(d) = rule.returns_decls.iter_ref().find(|d| name.eq_str(&d.name)) {
         return Option::Some(d);
     }
-    return rule.locals_decls.iter_ref().find(|d| d.name == name.as_str_slice());
+    return rule.locals_decls.iter_ref().find(|d| name.eq_str(&d.name));
 }
 
 fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
-    return rule.args.iter_ref().any(|d| d.name == name.as_str_slice());
+    return rule.args.iter_ref().any(|d| name.eq_str(&d.name));
 }
 
 /// Whether a rule exposes a value channel to callers (a defaultable
@@ -836,5 +835,5 @@ internal fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
 }
 
 fn is_numeric_type<S: AsStrSlice>(t: S) -> bool {
-    return t matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
+    return t.as_str_slice() matches { "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" };
 }

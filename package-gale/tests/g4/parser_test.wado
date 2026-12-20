@@ -1,5 +1,6 @@
 use { LexerRule, merge_grammars } from "../../src/ir.wado";
-use { GrammarOption, RepeatKind, CharClass, CharRange } from "../../src/ir_vocab.wado";
+use { index_of_str } from "../../src/list_util.wado";
+use { GrammarOption, RepeatKind, CharClass, CharRange, ModeOp } from "../../src/ir_vocab.wado";
 use { parse, parse_checked } from "../../src/g4/parser.wado";
 
 test "minimal grammar" {
@@ -697,12 +698,12 @@ rule : ID ;";
     for let r of &g.lexer_rules {
         if r.name == "VIRTUAL_A" {
             found_a = true;
-            assert r.is_virtual, "VIRTUAL_A must be tagged as virtual";
+            assert r.is_virtual(), "VIRTUAL_A must be tagged as virtual";
             assert r.body.is_empty();
         }
         if r.name == "VIRTUAL_B" {
             found_b = true;
-            assert r.is_virtual, "VIRTUAL_B must be tagged as virtual";
+            assert r.is_virtual(), "VIRTUAL_B must be tagged as virtual";
         }
     }
     assert found_a, "VIRTUAL_A must be declared";
@@ -716,7 +717,7 @@ ID : [a-z]+ ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 1;
     assert g.lexer_rules[0].name == "ID";
-    assert !g.lexer_rules[0].is_virtual;
+    assert !g.lexer_rules[0].is_virtual();
 }
 
 test "grammar with prequel any order" {
@@ -1266,13 +1267,12 @@ STRING : '\"' -> mode(DEFAULT_MODE) ;";
     assert g.lexer_rules.len() == 2;
     assert g.lexer_rules[0].name == "LQUOTE";
     assert g.lexer_rules[0].mode == 0;
-    assert g.lexer_rules[0].set_mode != -1;
-    assert g.mode_names[g.lexer_rules[0].set_mode as i32] == "STR";
+    assert g.lexer_rules[0].mode_ops == [ModeOp::Set(index_of_str(&g.mode_names, "STR"))] as List<ModeOp>;
     assert g.lexer_rules[0].more == true;
     assert g.lexer_rules[1].name == "STRING";
     assert g.lexer_rules[1].mode == 1;
     assert g.mode_names[g.lexer_rules[1].mode as i32] == "STR";
-    assert g.lexer_rules[1].set_mode == 0;
+    assert g.lexer_rules[1].mode_ops == [ModeOp::Set(0)] as List<ModeOp>;
 }
 
 test "lexer command channel with integer literal" {
@@ -1343,8 +1343,7 @@ INSIDE : 'x' -> more ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 2;
     assert g.lexer_rules[0].more == true;
-    assert g.lexer_rules[0].push_mode != -1;
-    assert g.mode_names[g.lexer_rules[0].push_mode as i32] == "PROC";
+    assert g.lexer_rules[0].mode_ops == [ModeOp::Push(index_of_str(&g.mode_names, "PROC"))] as List<ModeOp>;
     assert g.lexer_rules[1].more == true;
     assert g.lexer_rules[1].mode == 1;
 }
@@ -1446,6 +1445,24 @@ GT   : '>' -> popMode ;";
     assert g.mode_names.contains(&"INTAG"), "INTAG mode should be registered";
     let name_rule = g.lexer_rules.iter_ref().find(|r: &LexerRule| r.name == "NAME").unwrap();
     assert g.mode_names[name_rule.mode as i32] == "INTAG", "NAME should live in INTAG mode";
+}
+
+test "a lexer rule keeps its mode commands in the order written" {
+    let input = "lexer grammar T;
+X : 'x' -> mode(A), popMode, pushMode(B), pushMode(A) ;
+mode A;
+Y : 'y' ;
+mode B;
+Z : 'z' ;";
+    let g = parse(input).unwrap();
+    let a = index_of_str(&g.mode_names, "A");
+    let b = index_of_str(&g.mode_names, "B");
+    assert g.lexer_rules[0].mode_ops == [
+        ModeOp::Set(a),
+        ModeOp::Pop,
+        ModeOp::Push(b),
+        ModeOp::Push(a),
+    ] as List<ModeOp>;
 }
 
 test "tilde applied to rule reference is rejected" {
@@ -1647,6 +1664,8 @@ test "a token the lexer could not form is reported by its problem" {
         ["grammar T;\nA : [a-z ;", "unterminated character set in a lexer rule"],
         ["grammar T;\nA : '\\a' ;", "invalid escape sequence \\a in a lexer rule"],
         ["grammar T;\nr : % ;", "unexpected character \"%\""],
+        ["grammar T;\ne : <_assoc=right> e '^' e | 'x' ;", "unexpected character \"_\""],
+        ["grammar T;\nA : <%> 'a' ;", "unexpected character \"%\""],
     ];
     for let [src, message] of cases {
         let res = parse(src);
@@ -1934,7 +1953,7 @@ ID : [a-z]+ ;";
     let mut found = false;
     for let lr of &grammar.lexer_rules {
         if lr.name == "UNDEFINED_TOK" {
-            assert lr.is_virtual, "synthesized rule must be virtual";
+            assert lr.is_virtual(), "synthesized rule must be virtual";
             found = true;
         }
     }
@@ -1946,6 +1965,26 @@ test "parse_checked rejects undefined lexer rule reference in lexer grammar" {
 FOO : BAR ;";
     let result = parse_checked(input);
     assert result matches { Err(_) }, "expected undefined lexer rule reference to be rejected";
+}
+
+// The jar's error 175 for each rejected target; `EOF` and a number it accepts.
+
+test "parse_checked holds type() targets to the jar's token names" {
+    for let [target, ok] of [
+        ["B", true],
+        ["EOF", true],
+        ["0", true],
+        ["05", true],
+        ["UNDEF", false],
+        ["F", false],
+        ["99999999999", false],
+    ] {
+        let input = `lexer grammar Test;
+A : 'a' -> type(${target}) ;
+B : 'b' ;
+fragment F : 'f' ;`;
+        assert parse_checked(input) matches { Ok(_) } == ok, target;
+    }
 }
 
 test "parse_checked rejects undefined fragment reference" {
@@ -2077,7 +2116,7 @@ CMT : '//' .*? '\\n' CMT?? ;";
 
 fn assert_option_ident<S: AsStrSlice>(opt: &GrammarOption, expected: S) {
     if let Ident(v) = &opt.value {
-        assert expected == *v;
+        assert expected.as_str_slice() == v.as_str_slice();
     } else {
         panic(`option '${opt.name}': expected Ident, got other`);
     }
@@ -2085,7 +2124,7 @@ fn assert_option_ident<S: AsStrSlice>(opt: &GrammarOption, expected: S) {
 
 fn assert_option_str<S: AsStrSlice>(opt: &GrammarOption, expected: S) {
     if let Str(v) = &opt.value {
-        assert expected == *v;
+        assert expected.as_str_slice() == v.as_str_slice();
     } else {
         panic(`option '${opt.name}': expected Str, got other`);
     }

@@ -6,7 +6,7 @@
 //! Layout (CLI-subcommands WEP "Dependency Cache Layout"):
 //!
 //! ```text
-//! {root}/{registry-host}/{namespace}/{name}/{version}/component.wasm
+//! {root}/{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/component.wasm
 //! ```
 //!
 //! A Kiln generator caches under its package's `core-kiln-generator` world
@@ -20,9 +20,12 @@
 
 use crate::build_dep::GENERATOR_WORLD_SEGMENT;
 use crate::compile::build_dir;
+use crate::manifest::package_root;
+use crate::run_cache::RunCache;
 use std::fs;
 use std::path::{Path, PathBuf};
 use wado_host::user_config::{user_config, xdg_base_dir};
+use wado_lsp::host::discovery::{PackageFiles, RootLock, absolute};
 
 /// The dependency cache root: `$WADO_ROOT`, else `~/wado`. Shares the resolver
 /// with the language server so both agree on where the cache lives.
@@ -69,36 +72,83 @@ pub fn user_cache_dir() -> Option<PathBuf> {
     xdg_base_dir("XDG_CACHE_HOME", ".cache").map(|dir| dir.join("wado"))
 }
 
-/// The directory for the `kind` cache of a file in the package at
-/// `package_root`: `build/<kind>/` there, or `<user cache>/<kind>/` for a file
-/// in no package, so a script run from a shebang leaves nothing beside itself.
-pub fn derived_dir(package_root: Option<&Path>, kind: &str) -> Option<PathBuf> {
-    match package_root {
-        Some(root) => Some(build_dir(root).join(kind)),
-        None => user_cache_dir().map(|dir| dir.join(kind)),
+/// The package a build belongs to: its lock pins the build, and its `build/`
+/// holds what the build derives. The package the command builds for: the one
+/// whose manifest declares the entry, the one `wado tool` runs a dependency
+/// of, else the entry's own. `None` inside for a build in no package.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BuildOwner(Option<PathBuf>);
+
+impl BuildOwner {
+    /// The package holding `entry`, read through `files`.
+    #[must_use]
+    pub fn of_entry(entry: &Path, files: &dyn PackageFiles) -> Self {
+        let entry = absolute(entry);
+        Self::of_dir(entry.parent().expect("an entry is a file"), files)
+    }
+
+    /// The package holding `dir`, read through `files`.
+    #[must_use]
+    pub fn of_dir(dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self(package_root(dir, files))
+    }
+
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.0.as_deref()
+    }
+
+    /// The directory for the `kind` cache: `build/<kind>/` in the package, or
+    /// `<user cache>/<kind>/` for a build in no package, so a script run from a
+    /// shebang leaves nothing beside itself.
+    #[must_use]
+    pub fn derived_dir(&self, kind: &str) -> Option<PathBuf> {
+        match self.root() {
+            Some(root) => Some(build_dir(root).join(kind)),
+            None => user_cache_dir().map(|dir| dir.join(kind)),
+        }
+    }
+
+    /// The lock pinning the build, for a build of `run`: the package's, or for
+    /// a build in no package, the one enclosing `base`, its entry's directory.
+    #[must_use]
+    pub fn lock(&self, base: &Path, run: &RunCache) -> RootLock {
+        match self.root() {
+            Some(root) => run.root_lock(root),
+            None => run.enclosing_lock(base),
+        }
+    }
+
+    /// [`Self::lock`], read through `files` outside a run.
+    #[must_use]
+    pub fn lock_in(&self, base: &Path, files: &dyn PackageFiles) -> RootLock {
+        match self.root() {
+            Some(root) => RootLock::of(root, files),
+            None => RootLock::enclosing(base, files),
+        }
     }
 }
 
-/// The cached component path for a registry coordinate at a version, under the
-/// shared [`root`].
-pub fn component_path(
+/// The directory holding each cached digest of a registry coordinate at a
+/// version, under the shared [`root`].
+pub fn component_dir(
     registry_url: &str,
     coordinate: &str,
     version: &str,
 ) -> Result<PathBuf, String> {
-    relative_under_root(registry_url, coordinate, None, version)
+    version_dir_under_root(registry_url, coordinate, None, version)
 }
 
-/// The cached path for a Kiln generator component. A generator publishes to its
-/// package's `core-kiln-generator` world sub-path, so it caches under that same
-/// sub-path — sharing the tree with the package's library component but never
-/// colliding with it.
-pub fn generator_path(
+/// The directory holding each cached digest of a Kiln generator component. A
+/// generator publishes to its package's `core-kiln-generator` world sub-path,
+/// so it caches under that same sub-path — sharing the tree with the package's
+/// library component but never colliding with it.
+pub fn generator_dir(
     registry_url: &str,
     coordinate: &str,
     version: &str,
 ) -> Result<PathBuf, String> {
-    relative_under_root(
+    version_dir_under_root(
         registry_url,
         coordinate,
         Some(GENERATOR_WORLD_SEGMENT),
@@ -106,13 +156,13 @@ pub fn generator_path(
     )
 }
 
-fn relative_under_root(
+fn version_dir_under_root(
     registry_url: &str,
     coordinate: &str,
     world_segment: Option<&str>,
     version: &str,
 ) -> Result<PathBuf, String> {
-    let relative = wado_manifest::cache::registry_cache_relative(
+    let relative = wado_manifest::cache::registry_cache_version_relative(
         registry_url,
         coordinate,
         world_segment,
@@ -124,7 +174,7 @@ fn relative_under_root(
 
 #[cfg(test)]
 mod tests {
-    use crate::cache::{component_path, generator_path};
+    use crate::cache::{component_dir, generator_dir};
     use std::path::Path;
 
     // SAFETY: single-threaded test, env restored before returning.
@@ -137,14 +187,12 @@ mod tests {
         unsafe { std::env::set_var("WADO_ROOT", "/custom/cache") };
 
         assert_eq!(
-            component_path("oci://ghcr.io", "docs:regex", "0.1.2").unwrap(),
-            Path::new("/custom/cache/ghcr.io/docs/regex/0.1.2/component.wasm")
+            component_dir("oci://ghcr.io", "docs:regex", "0.1.2").unwrap(),
+            Path::new("/custom/cache/ghcr.io/docs/regex/0.1.2")
         );
         assert_eq!(
-            generator_path("oci://ghcr.io", "wado-lang:gale", "0.0.9").unwrap(),
-            Path::new(
-                "/custom/cache/ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9/component.wasm"
-            )
+            generator_dir("oci://ghcr.io", "wado-lang:gale", "0.0.9").unwrap(),
+            Path::new("/custom/cache/ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9")
         );
 
         match prev {

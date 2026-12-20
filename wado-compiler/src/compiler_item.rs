@@ -729,6 +729,13 @@ pub enum CompilerItem {
     FormatterWriteStr,
     /// `core:rt::assert_failed`.
     AssertFailed,
+    /// `core:worker::entry_index`, whose body `synthesis::worker_entries`
+    /// writes.
+    WorkerEntryIndex,
+    /// `core:worker::respond`, whose body `synthesis::worker_entries` writes.
+    WorkerRespond,
+    /// `core:message::respond_typed`, which the written `respond` calls.
+    MessageRespondTyped,
     /// `core:rt::i64_add128_soft`.
     I64Add128Soft,
     /// `core:rt::i64_sub128_soft`.
@@ -1058,6 +1065,9 @@ impl CompilerItem {
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
         Self::AssertFailed,
+        Self::WorkerEntryIndex,
+        Self::WorkerRespond,
+        Self::MessageRespondTyped,
         Self::I64Add128Soft,
         Self::I64Sub128Soft,
         Self::I64MulWideUSoft,
@@ -1103,6 +1113,23 @@ impl CompilerItem {
 
     /// Total number of variants. `ALL.len()` at compile time.
     pub const COUNT: usize = Self::ALL.len();
+
+    /// The arithmetic, bitwise and shift operator traits, unary ones included:
+    /// every operator but a comparison.
+    pub const OPERATORS: [Self; 12] = [
+        Self::Add,
+        Self::Sub,
+        Self::Mul,
+        Self::Div,
+        Self::Rem,
+        Self::Neg,
+        Self::BitAnd,
+        Self::BitOr,
+        Self::BitXor,
+        Self::BitNot,
+        Self::Shl,
+        Self::Shr,
+    ];
 
     /// The reflection traits: the root, which holds of every kind ungated by
     /// field visibility, and one per reflected kind. A blanket bounded on one
@@ -1295,6 +1322,9 @@ impl CompilerItem {
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
             Self::AssertFailed => "assert_failed",
+            Self::WorkerEntryIndex => "worker_entry_index",
+            Self::WorkerRespond => "worker_respond",
+            Self::MessageRespondTyped => "message_respond_typed",
             Self::I64Add128Soft => "i64_add128_soft",
             Self::I64Sub128Soft => "i64_sub128_soft",
             Self::I64MulWideUSoft => "i64_mul_wide_u_soft",
@@ -1633,6 +1663,10 @@ impl CompilerItem {
             // Loaded only when a module imports `core:linear`, which every one
             // declaring a `&ListView<T>` parameter does.
             Self::ListArg | Self::ListView | Self::LinearArray => false,
+            // Loaded only when a module imports `core:worker`.
+            Self::WorkerEntryIndex
+            | Self::WorkerRespond
+            | Self::MessageRespondTyped => false,
             // Loaded only when the user imports `core:collections`.
             Self::HashMap
             | Self::MapEntriesIter
@@ -1763,6 +1797,9 @@ impl CompilerItem {
                 CompilerItemKind::Method
             }
             Self::AssertFailed
+            | Self::WorkerEntryIndex
+            | Self::WorkerRespond
+            | Self::MessageRespondTyped
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
             | Self::I64MulWideUSoft
@@ -2481,7 +2518,7 @@ impl CompilerItems {
     }
 
     /// The trait's declaration identity, which is what an impl of it is matched
-    /// by: an impl writes the trait with its own type arguments (`Eq<String>`),
+    /// by: an impl writes the trait with its own type arguments (`Add<String>`),
     /// so the spelling does not settle which trait it is.
     #[must_use]
     pub fn trait_def(&self, item: CompilerItem) -> Option<DefId> {

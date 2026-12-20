@@ -271,7 +271,7 @@ fn sole_value_use(engine: &mut Engine, local: u32) -> Option<ExprId> {
         return None;
     }
     let mut use_id = None;
-    for &mention in engine.local_reads(local) {
+    for mention in engine.local_reads(local) {
         if engine.is_assign_target(mention) || is_addressed(engine, mention) || use_id.is_some() {
             return None;
         }

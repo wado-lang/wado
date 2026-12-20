@@ -4,9 +4,9 @@
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CallSolve;
-use super::call::DefaultTypeBinding;
 use super::call::GivenSlots;
 use super::call::InheritedStatic;
+use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
@@ -38,7 +38,6 @@ use crate::ast::Expr;
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
-use crate::elaborator::call::slot_type_bindings;
 use crate::tir::EffectRows;
 use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
@@ -63,8 +62,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         given: Option<GivenSlots<'_>>,
     ) -> Option<StaticTypeArgs> {
         // The method's own parameters, in the dense space its type arguments
-        // are indexed by — an effect or `fn`-bound parameter holds no slot in
-        // one.
+        // are indexed by — an effect parameter holds no slot in one.
         let params: Vec<ast::GenericParam> = self
             .lookup_static_method_type_params(callee.receiver, callee.method_name)
             .into_iter()
@@ -222,6 +220,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             );
             &fresh
         };
+        // A receiver spelled with its type, as `Self` is, is the declaring
+        // block's target at the call's slots.
+        if let (Some(receiver_type), Some(block)) = (receiver.ty(), sig.declaring_impl) {
+            let target = self.tysys.type_table.borrow().impl_target_whole(block);
+            let target = self.instantiate_type(target, inst);
+            self.equate(target, receiver_type);
+        }
         let param_types = self.instantiate_types(&sig.decl.param_types, inst);
         let ret = decl_return_type.map(|declared| self.instantiate_type(declared, inst));
         let solved = self.solve_call_in_context(CallSolve {
@@ -513,12 +518,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `TreeMap::<String, i32>` spells the *target's* arguments;
             // `impl … for TreeMap<String, V>` numbers only `V`. The declaring
             // block is what aligns the two.
-            let declaring = sig
-                .declaring_impl
-                .map(|id| self.tysys.signatures.impl_sig(id));
-            let instantiated = sig.instantiate_call_with(
-                &self.tysys.type_table,
-                declaring,
+            let instantiated = self.tysys.instantiate_declared_call(
+                &self.annotate_ctx,
+                sig,
                 declaring_args,
                 method_type_args,
             );
@@ -554,23 +556,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The type parameters of the block `declaring_impl` as the static's
-    /// receiver `target` settles them: the arguments, then the bindings.
+    /// receiver `target` settles them, or `receiver_args` where the call
+    /// settled the receiver's own: the arguments, then what the block settles.
     pub(super) fn static_impl_bindings(
         &self,
         target: TypeId,
+        receiver_args: &[TypeId],
         declaring_impl: Option<DefId>,
-    ) -> (Vec<TypeId>, Vec<DefaultTypeBinding>) {
+    ) -> (Vec<TypeId>, SettledFrame) {
         let declaring_args = self
             .tysys
-            .receiver_args_at_impl(Some(target), &[], declaring_impl)
+            .receiver_args_at_impl(Some(target), receiver_args, declaring_impl)
             .unwrap_or_default();
-        let impl_bindings = declaring_impl
-            .map(|id| {
-                let table = &self.tysys.type_table;
-                slot_type_bindings(table, table.borrow().impl_target_args(id), &declaring_args)
-            })
-            .unwrap_or_default();
-        (declaring_args, impl_bindings)
+        let Some(id) = declaring_impl else {
+            return (declaring_args, SettledFrame::default());
+        };
+        let slots = self
+            .tysys
+            .impl_slots(&self.annotate_ctx, id, &declaring_args);
+        let frame = SettledFrame::of_block(&mut self.tysys.type_table.borrow_mut(), id, &slots);
+        (declaring_args, frame)
     }
 
     /// Report an argument list a static method's signature cannot accept,
@@ -871,9 +876,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 continue;
             }
             if !recv.required_args.is_empty()
-                && !self
-                    .tysys
-                    .impl_answers_trait_args(impl_def, receiver.ty(), recv.required_args)
+                && !self.tysys.impl_answers_trait_args(
+                    &self.annotate_ctx,
+                    impl_def,
+                    receiver.ty(),
+                    recv.required_args,
+                )
             {
                 continue;
             }
@@ -912,7 +920,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // At the receiver, so a literal argument is shaped by what the
             // receiver places in the impl's slots rather than by the slots.
             let at_receiver = |ty: TypeId| match receiver.ty() {
-                Some(receiver) => self.tysys.at_receiver(impl_def, receiver, ty),
+                Some(receiver) => {
+                    self.tysys
+                        .at_receiver(Some(&self.annotate_ctx), impl_def, receiver, ty)
+                }
                 None => ty,
             };
             let params: Vec<TypeId> = params.into_iter().map(at_receiver).collect();
@@ -963,12 +974,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or_else(|| {
                 // A list past the receiver's positions spells the slots only
                 // the trait arguments name, whose bounds no position reaches.
-                let mut table = self.tysys.type_table.borrow_mut();
-                if !table.impl_trait_sets_params(block) {
+                if !self.tysys.type_table.borrow().impl_trait_sets_params(block) {
                     return None;
                 }
-                let slots = table.impl_spelled_slots(block, receiver_args);
-                drop(table);
+                let slots = self
+                    .tysys
+                    .impl_spelled_slots(&self.annotate_ctx, block, receiver_args);
                 self.tysys
                     .unmet_slot_bound(&self.annotate_ctx, block, &slots, Unsettled::MayHold)
             });
@@ -996,9 +1007,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .and_then(|block| {
                 let given = self
                     .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_spelled_slots(block, positions);
+                    .impl_spelled_slots(&self.annotate_ctx, block, positions);
                 self.slot_instance_args(block, given, params, args, return_type, span)
             })
             .unwrap_or_else(|| positions.to_vec());

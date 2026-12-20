@@ -54,8 +54,6 @@ type "functype//stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[c
 
 type "functype//stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(16)
 
-type "functype//stream_cm_future_drop.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(17)
-
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
 import fn wasi/$wasi:http/types@0.3.0#[static]response.new from "wasi/$wasi:http/types@0.3.0#[static]response.new";
@@ -66,17 +64,17 @@ import fn wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#F
 import fn wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode";
 import fn wasi/resource-drop:wasi:http/types.wado#Request from "wasi/resource-drop:wasi:http/types.wado#Request";
 
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
 
 fn "stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() with Fields {
     return "wasi/$wasi:http/types@0.3.0#[constructor]fields"();
 }
 
 fn "stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, contents, trailers) with Response {
-    let $contents_disc: i32;
-    let $contents_inner_0: i32;
-    let $local_6: ref null "core:prelude//$Resource";
     let $outptr: i32;
+    let $contents_inner_0: i32;
+    let $contents_disc: i32;
+    let $local_6: ref null "core:prelude//$Resource";
     let $lifted_result_9: ref null "core:prelude//$Resource";
     $contents_disc = ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(contents);
     $contents_inner_0 = 0;
@@ -88,12 +86,6 @@ fn "stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]respon
     } else {
     }
     $outptr = "mem/realloc"(0, 0, 4, 8);
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
-    if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }
     "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, $outptr);
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
@@ -102,29 +94,22 @@ fn "stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]respon
 }
 
 fn "stream_cm_future_drop.wado/$cm_export__handle"($p_0) {
-    "stream_cm_future_drop.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "stream_cm_future_drop.wado/$cm_task_entry__handle"(request) with Response {
-    let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
-    let $cm_pair_180: i64;
-    let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
+    let response: ref null "core:prelude//$Resource";
     let $sroa_$pattern_temp_0_0_183: i32;
     let $sroa_$pattern_temp_0_1_184: i32;
+    let $cm_pair_180: i64;
+    let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     $sroa_$pattern_temp_0_0_183 = builtin::i32_wrap_i64(local.tee $cm_pair_180("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_184 = builtin::i32_wrap_i64($cm_pair_180 >> 32_i64);
-    response = local.tee $pattern_temp_1("stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_183)).0;
+    response = local.tee $pattern_temp_1("stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_183)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
     }
     $sroa_$pattern_temp_0_0_183 = response.value;
     "wasi/task-return:handle"(0, $sroa_$pattern_temp_0_0_183, 0, 0_i64, 0, 0, 0, 0);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"($sroa_$pattern_temp_0_1_184);
-    }
+    "wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"($sroa_$pattern_temp_0_1_184);
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
         } else {
@@ -134,11 +119,8 @@ fn "stream_cm_future_drop.wado/$cm_task_entry__handle"(request) with Response {
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_183);
         }
     }
-    if (request == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
-        }
+    if ($p_0 == 0) == 0 {
+        "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
     }
 }
 

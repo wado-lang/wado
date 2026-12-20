@@ -14,9 +14,9 @@ nothing. Correctness and speed come first.
 
 The Kiln generator reads an ONNX graph, checks its shapes and names its axes,
 folds what it can at build time, and writes a Wado module whose `compute` calls
-a backend. The backends are in `src/runtime/`. `tests/conformance/` is a package of
-its own that consumes Loam the way a user does, to run the onnxruntime
-oracles.
+a backend. The backends are in `src/runtime/`. `tests/conformance/` is a
+package of its own that consumes Loam the way a user does, to run the
+onnxruntime oracles.
 
 ## Sources
 
@@ -34,18 +34,23 @@ oracles.
 - An interface may be read, as a specification: any `.proto` file, and
   `xla/pjrt/c/pjrt_c_api.h`, the PJRT plugin's. The rest of XLA may not.
 - onnxruntime's operator documentation may be read, for the operators it
-  defines beyond ONNX, such as `com.microsoft::GroupQueryAttention`
-  (`docs/ContribOperators.md`). Its code may not. Where the documentation
-  leaves a behavior open, onnxruntime is run as an oracle for it.
+  defines beyond ONNX (`docs/ContribOperators.md`). Its code may not. Where the
+  documentation leaves a behavior open, onnxruntime is run as an oracle for it.
 - Test data and models may be copied in and read, each directory carrying its
   source and license, as `tests/onnx/` and `tests/models/` do.
 
 ## Backends
 
 Each semantics is written once per backend: `Cpu`, `WebGpuBackend`, and
-`PjrtBackend`. `Cpu` is the reference the others are held to, not a backend
-anyone runs a model on, so a simpler design across the three outranks its
-speed.
+`PjrtBackend`. `Cpu` is the reference the others are held to.
+
+## NaN
+
+As a rule, write no code to make a NaN compute the same on every backend or as
+onnxruntime computes it. Such code slows every run for a path a model in
+production does not take. No NaN behaviour satisfies everyone either: Wado's
+own operators depart from IEEE 754 on purpose. Where a specification does not
+say what a NaN computes, no case feeds one.
 
 ## Testing a change
 
@@ -55,8 +60,8 @@ touched. Test outward from the change, as
 once, last.
 
 CI tests the logic on every device with very small programs, which should
-reach as many operations and paths as they can. A real model such as Gemma 3
-runs by hand, and its figures go in a measurement table.
+reach as many operations and paths as they can. A real model runs by hand, and
+its figures go in a measurement table.
 
 ## Measuring speed
 
@@ -69,10 +74,10 @@ its README's table.
 
 The procedures are in [docs/tools.md](./docs/tools.md#oracles).
 
-A case in `tests/conformance/operators_test.wado` or `semantics_test.wado` where Loam
-does not match onnxruntime yet is a `#[TODO]` test, so the run lists where the
-two part.
+A case in `tests/conformance/operators_test.wado` or `semantics_test.wado`
+where Loam does not match onnxruntime yet is a `#[TODO]` test, so the run lists
+where the two part.
 
 Loam does not reproduce a bug of onnxruntime's. It may part from onnxruntime
-for a plain and sound reason, such as computing closer to the exact value. The
-case then states that reason beside the bound it holds Loam to.
+for a plain and sound reason. The case then states that reason beside the bound
+it holds Loam to.

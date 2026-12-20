@@ -17,9 +17,11 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
-use crate::module_path::validate_module_path;
+use crate::module_path::{names_package, validate_module_path};
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
-use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
+use crate::name::{
+    interface_basename, mangle_local_method, namespace_member_alias, wado_identifier,
+};
 use crate::path::is_cwd_relative;
 use crate::reach::{Reach, Reaches};
 use crate::remote::is_remote;
@@ -41,9 +43,16 @@ fn is_wasm_asset_use_decl(use_decl: &UseDecl) -> bool {
     wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()).is_some()
 }
 
-/// Every item, type or effect parameter, and enum, variant or flags member `module`
-/// declares under a name no declaration may take: an expression keyword's, or
-/// the `builtin` prefix's. A member reached by `.` may.
+/// `true` when `source`, imported by `from` with `attrs`, may be pinned by an
+/// `integrity`: a remote file, or a package with no `git` source, which a
+/// registry may serve.
+fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) -> bool {
+    let remote = is_remote(source) || (from.is_remote() && is_cwd_relative(source));
+    remote || (names_package(source) && attrs.git().is_none())
+}
+
+/// Every item and type or effect parameter `module` declares under a name only
+/// a member may take: an expression keyword's, or the `builtin` prefix's.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {
@@ -66,24 +75,9 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
                 Item::World(d) => self.check(&d.name, at),
                 Item::Global(d) => self.check(&d.name, at),
                 Item::BuiltinTypeDecl(d) => self.check(&d.name, at),
-                Item::Enum(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Variant(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Flags(d) => {
-                    self.check(&d.name, at);
-                    for member in &d.flags {
-                        self.check(&member.name, member.name_span);
-                    }
-                }
+                Item::Enum(d) => self.check(&d.name, at),
+                Item::Variant(d) => self.check(&d.name, at),
+                Item::Flags(d) => self.check(&d.name, at),
                 Item::Use(_)
                 | Item::Impl(_)
                 | Item::Test(_)
@@ -1140,11 +1134,11 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                      another type is a generator's to read"
                         .to_string()
                 } else if key == ImportAttributes::INTEGRITY
-                    && !is_remote(source)
-                    && !(module_source.is_remote() && is_cwd_relative(source))
+                    && !takes_integrity(source, module_source, attrs)
                 {
                     format!(
-                        "import attribute `integrity` pins a remote file, and `{source}` is not one"
+                        "import attribute `integrity` pins a remote file or a registry package, \
+                         and `{source}` is neither"
                     )
                 } else {
                     continue;
@@ -1195,85 +1189,80 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             self.reexport_default_interface(module, module_source);
             self.record_shared_basenames(module, module_source);
         }
-        for item in &module.items {
-            if let Item::Use(use_decl) = item {
-                // A plain `use` is a file-private import that re-exports nothing.
-                if !use_decl.visibility.reaches_beyond_file() {
-                    continue;
-                }
+        for use_decl in module.use_decls() {
+            // A plain `use` is a file-private import that re-exports nothing.
+            if !use_decl.visibility.reaches_beyond_file() {
+                continue;
+            }
 
-                // Validate the import source. Wasm-asset imports skip
-                // `validate_module_path` because their `./*.wat` /
-                // `./*.wasm` paths are not normal Wado module paths.
-                if !is_wasm_asset_use_decl(use_decl)
-                    && validate_module_path(&use_decl.source).is_err()
-                {
-                    continue; // Error already collected in validate_imports
-                }
+            // Validate the import source. Wasm-asset imports skip
+            // `validate_module_path` because their `./*.wat` /
+            // `./*.wasm` paths are not normal Wado module paths.
+            if !is_wasm_asset_use_decl(use_decl) && validate_module_path(&use_decl.source).is_err()
+            {
+                continue; // Error already collected in validate_imports
+            }
 
-                // Resolve the source path to ModuleSource, honoring
-                // wasm-asset attributes and Kiln invocation redirects.
-                let Some(source_module) = resolve_use_decl_source(
-                    &mut self.interner.borrow_mut(),
-                    module_source,
-                    use_decl,
-                    Some(&self.entry_module_source),
-                    &self.invocations,
-                ) else {
-                    continue; // Bad wasm asset path; analyze emits the diagnostic.
-                };
+            // Resolve the source path to ModuleSource, honoring
+            // wasm-asset attributes and Kiln invocation redirects.
+            let Some(source_module) = resolve_use_decl_source(
+                &mut self.interner.borrow_mut(),
+                module_source,
+                use_decl,
+                Some(&self.entry_module_source),
+                &self.invocations,
+            ) else {
+                continue; // Bad wasm asset path; analyze emits the diagnostic.
+            };
 
-                // Check the module exists
-                if !all_modules.contains_key(&source_module) {
-                    continue; // Error already collected in validate_imports
-                }
+            // Check the module exists
+            if !all_modules.contains_key(&source_module) {
+                continue; // Error already collected in validate_imports
+            }
 
-                // Register re-exports (without creating new symbols)
-                for use_item in &use_decl.items {
-                    match use_item {
-                        UseItem::Simple {
+            // Register re-exports (without creating new symbols)
+            for use_item in &use_decl.items {
+                match use_item {
+                    UseItem::Simple {
+                        name,
+                        spelling,
+                        alias,
+                        ..
+                    } => {
+                        // `validate_imports` reports a full name that names no one interface.
+                        let Some(name) =
+                            &self.symbols.use_item_member(&source_module, name, spelling)
+                        else {
+                            continue;
+                        };
+                        let export_name = alias.as_ref().unwrap_or(name);
+                        self.symbols.register_reexport(
+                            module_source,
+                            export_name,
+                            &source_module,
                             name,
-                            spelling,
-                            alias,
-                            ..
-                        } => {
-                            // `validate_imports` reports a full name that names no one interface.
-                            let Some(name) =
-                                &self.symbols.use_item_member(&source_module, name, spelling)
-                            else {
-                                continue;
-                            };
-                            let export_name = alias.as_ref().unwrap_or(name);
+                            use_decl.visibility,
+                        );
+                    }
+                    UseItem::InterfaceFunctions {
+                        interface_name,
+                        functions,
+                        ..
+                    } => {
+                        for func_item in functions {
+                            let source_name = mangle_local_method(interface_name, &func_item.name);
+                            let export_name = func_item.alias.as_ref().unwrap_or(&func_item.name);
                             self.symbols.register_reexport(
                                 module_source,
                                 export_name,
                                 &source_module,
-                                name,
+                                &source_name,
                                 use_decl.visibility,
                             );
                         }
-                        UseItem::InterfaceFunctions {
-                            interface_name,
-                            functions,
-                            ..
-                        } => {
-                            for func_item in functions {
-                                let source_name =
-                                    mangle_local_method(interface_name, &func_item.name);
-                                let export_name =
-                                    func_item.alias.as_ref().unwrap_or(&func_item.name);
-                                self.symbols.register_reexport(
-                                    module_source,
-                                    export_name,
-                                    &source_module,
-                                    &source_name,
-                                    use_decl.visibility,
-                                );
-                            }
-                        }
-                        UseItem::Wildcard | UseItem::Namespace { .. } => {
-                            // Wildcard/namespace import: no individual names to re-export
-                        }
+                    }
+                    UseItem::Wildcard | UseItem::Namespace { .. } => {
+                        // Wildcard/namespace import: no individual names to re-export
                     }
                 }
             }
@@ -1301,11 +1290,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             }
         }
         for (op, ifaces) in owners {
+            // A keyword names the operation as a member, but not as the
+            // module-level name it is also offered under.
+            let bare = wado_identifier(op);
             match ifaces.as_slice() {
-                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, op) => {
+                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, &bare) => {
                     self.symbols.register_reexport(
                         module_source,
-                        op,
+                        &bare,
                         module_source,
                         &mangle_local_method(&iface.name, op),
                         iface.visibility,
@@ -1326,7 +1318,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         })
                         .collect();
                     self.ambiguous_names
-                        .insert((module_source.clone(), op.to_string()), candidates);
+                        .insert((module_source.clone(), bare), candidates);
                 }
             }
         }
@@ -1555,152 +1547,148 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         from_module_source: &ModuleSource,
         all_modules: &hashmap::IndexMap<ModuleSource, Module>,
     ) -> Result<(), Bail> {
-        for item in &module.items {
-            if let Item::Use(use_decl) = item {
-                // Wasm-asset imports skip the regular module-path
-                // validator because their `./*.wat` / `./*.wasm`
-                // paths are not normal Wado module paths.
-                if !is_wasm_asset_use_decl(use_decl)
-                    && let Err(message) = validate_module_path(&use_decl.source)
-                {
-                    self.logger.error_in(
-                        from_module_source,
-                        AnalyzeError::InvalidModulePath {
-                            path: use_decl.source.value.clone(),
-                            message,
-                            span: use_decl.span,
-                        },
-                    )?;
-                    continue;
-                }
-
-                // Resolve the import path to ModuleSource, honoring
-                // wasm-asset attributes and Kiln invocation redirects.
-                let Some(module_source) = resolve_use_decl_source(
-                    &mut self.interner.borrow_mut(),
+        for use_decl in module.use_decls() {
+            // Wasm-asset imports skip the regular module-path
+            // validator because their `./*.wat` / `./*.wasm`
+            // paths are not normal Wado module paths.
+            if !is_wasm_asset_use_decl(use_decl)
+                && let Err(message) = validate_module_path(&use_decl.source)
+            {
+                self.logger.error_in(
                     from_module_source,
-                    use_decl,
-                    Some(&self.entry_module_source),
-                    &self.invocations,
-                ) else {
-                    self.logger.error_in(
-                        from_module_source,
-                        AnalyzeError::InvalidModulePath {
-                            path: use_decl.source.value.clone(),
-                            message: "wasm asset paths must be relative (`./` or `../`); \
+                    AnalyzeError::InvalidModulePath {
+                        path: use_decl.source.value.clone(),
+                        message,
+                        span: use_decl.span,
+                    },
+                )?;
+                continue;
+            }
+
+            // Resolve the import path to ModuleSource, honoring
+            // wasm-asset attributes and Kiln invocation redirects.
+            let Some(module_source) = resolve_use_decl_source(
+                &mut self.interner.borrow_mut(),
+                from_module_source,
+                use_decl,
+                Some(&self.entry_module_source),
+                &self.invocations,
+            ) else {
+                self.logger.error_in(
+                    from_module_source,
+                    AnalyzeError::InvalidModulePath {
+                        path: use_decl.source.value.clone(),
+                        message: "wasm asset paths must be relative (`./` or `../`); \
                              absolute namespace-qualified paths are not supported here"
-                                .to_string(),
-                            span: use_decl.span,
-                        },
-                    )?;
-                    continue;
-                };
+                            .to_string(),
+                        span: use_decl.span,
+                    },
+                )?;
+                continue;
+            };
 
-                // Check the module exists in pre-loaded modules
-                if !all_modules.contains_key(&module_source) {
-                    self.logger.error_in(
-                        from_module_source,
-                        AnalyzeError::ModuleNotFound {
-                            module_source: module_source.clone(),
-                            span: use_decl.span,
-                        },
-                    )?;
-                    continue;
-                }
+            // Check the module exists in pre-loaded modules
+            if !all_modules.contains_key(&module_source) {
+                self.logger.error_in(
+                    from_module_source,
+                    AnalyzeError::ModuleNotFound {
+                        module_source: module_source.clone(),
+                        span: use_decl.span,
+                    },
+                )?;
+                continue;
+            }
 
-                // Register imported symbols
-                for use_item in &use_decl.items {
-                    match use_item {
-                        UseItem::Simple {
+            // Register imported symbols
+            for use_item in &use_decl.items {
+                match use_item {
+                    UseItem::Simple {
+                        name,
+                        spelling,
+                        name_span,
+                        alias,
+                        local_span,
+                        ..
+                    } => {
+                        let Some(lookup) = self.lookup_name(
+                            from_module_source,
+                            &module_source,
                             name,
                             spelling,
-                            name_span,
-                            alias,
-                            local_span,
-                            ..
-                        } => {
-                            let Some(lookup) = self.lookup_name(
+                            *name_span,
+                        )?
+                        else {
+                            continue;
+                        };
+                        let name = &lookup;
+                        self.import_symbol(
+                            from_module_source,
+                            &module_source,
+                            name,
+                            alias.as_ref().unwrap_or(name),
+                            *name_span,
+                            *local_span,
+                            use_decl.visibility,
+                        )?;
+                        if use_decl.is_export {
+                            self.check_adoption(
                                 from_module_source,
                                 &module_source,
                                 name,
-                                spelling,
                                 *name_span,
-                            )?
-                            else {
-                                continue;
-                            };
-                            let name = &lookup;
+                                alias.as_ref().map(|alias| (alias.as_str(), *local_span)),
+                                all_modules,
+                            );
+                        }
+                    }
+                    UseItem::InterfaceFunctions {
+                        interface_name,
+                        functions,
+                        ..
+                    } => {
+                        for func_item in functions {
                             self.import_symbol(
                                 from_module_source,
                                 &module_source,
-                                name,
-                                alias.as_ref().unwrap_or(name),
-                                *name_span,
-                                *local_span,
+                                &mangle_local_method(interface_name, &func_item.name),
+                                func_item.alias.as_ref().unwrap_or(&func_item.name),
+                                func_item.name_span,
+                                func_item.local_span,
                                 use_decl.visibility,
                             )?;
                             if use_decl.is_export {
-                                self.check_adoption(
+                                let _ = self.logger.error_in(
                                     from_module_source,
-                                    &module_source,
-                                    name,
-                                    *name_span,
-                                    alias.as_ref().map(|alias| (alias.as_str(), *local_span)),
-                                    all_modules,
+                                    AnalyzeError::ExportUseUnpublishable {
+                                        name: func_item.name.clone(),
+                                        why: Unpublishable::NotType,
+                                        span: func_item.name_span,
+                                    },
                                 );
                             }
                         }
-                        UseItem::InterfaceFunctions {
-                            interface_name,
-                            functions,
-                            ..
-                        } => {
-                            for func_item in functions {
-                                self.import_symbol(
-                                    from_module_source,
-                                    &module_source,
-                                    &mangle_local_method(interface_name, &func_item.name),
-                                    func_item.alias.as_ref().unwrap_or(&func_item.name),
-                                    func_item.name_span,
-                                    func_item.local_span,
-                                    use_decl.visibility,
-                                )?;
-                                if use_decl.is_export {
-                                    let _ = self.logger.error_in(
-                                        from_module_source,
-                                        AnalyzeError::ExportUseUnpublishable {
-                                            name: func_item.name.clone(),
-                                            why: Unpublishable::NotType,
-                                            span: func_item.name_span,
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                        UseItem::Wildcard => {
-                            // Wildcard import: module is loaded for side effects only,
-                            // no symbols to register
-                        }
-                        UseItem::Namespace {
-                            name: ns,
-                            name_span,
-                        } => {
-                            self.reject_undeclarable_name(from_module_source, ns, *name_span)?;
-                            // Register each reachable member under its `ns$member`
-                            // alias, matching how the elaborator canonicalizes
-                            // `ns::member` at lookup time
-                            // (`ModuleImports::canonical_ns_ref`).
-                            let symbols: Vec<(String, AstId)> = self
-                                .symbols
-                                .reachable_members(from_module_source, &module_source)
-                                .map(|(name, sym)| {
-                                    (namespace_member_alias(ns, &name), sym.defined_at)
-                                })
-                                .collect();
-                            for (alias, sym_key) in symbols {
-                                self.symbols
-                                    .register_import(from_module_source, &alias, sym_key);
-                            }
+                    }
+                    UseItem::Wildcard => {
+                        // Wildcard import: module is loaded for side effects only,
+                        // no symbols to register
+                    }
+                    UseItem::Namespace {
+                        name: ns,
+                        name_span,
+                    } => {
+                        self.reject_undeclarable_name(from_module_source, ns, *name_span)?;
+                        // Register each reachable member under its `ns$member`
+                        // alias, matching how the elaborator canonicalizes
+                        // `ns::member` at lookup time
+                        // (`ModuleImports::canonical_ns_ref`).
+                        let symbols: Vec<(String, AstId)> = self
+                            .symbols
+                            .reachable_members(from_module_source, &module_source)
+                            .map(|(name, sym)| (namespace_member_alias(ns, &name), sym.defined_at))
+                            .collect();
+                        for (alias, sym_key) in symbols {
+                            self.symbols
+                                .register_import(from_module_source, &alias, sym_key);
                         }
                     }
                 }

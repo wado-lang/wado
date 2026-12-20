@@ -1,0 +1,43 @@
+#[allow(unportable_import)]
+use { available_parallelism, spawn_typed, SpawnError, Worker } from "core:worker";
+use { TypedResponder } from "core:message";
+use { Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
+
+fn doubled(n: i32) -> Result<i32, String> {
+    return Ok(n * 2);
+}
+
+/// Starts as many workers as run in parallel, then one more, which the limit
+/// refuses; closing one frees its slot for the next at once.
+fn limited() -> String with Worker {
+    let mut workers: List<TypedResponder<i32, i32, String>> = [];
+    for let _ of 0..<available_parallelism() {
+        workers.push(spawn_typed(doubled).unwrap());
+    }
+    let past = match spawn_typed(doubled) {
+        Err(_::ResourceExhausted) => "exhausted",
+        _ => "not exhausted",
+    };
+    workers.pop().unwrap().close();
+    let again = match spawn_typed(doubled) {
+        Ok(worker) => match worker.request(&21).wait() {
+            Ok(n) => `${n}`,
+            Err(e) => `${e}`,
+        },
+        Err(e) => `${e}`,
+    };
+    return `${past} ${again}`;
+}
+
+export async fn handle(_request: Request) -> Result<Response, ErrorCode> with (Response, Worker) {
+    let answer = limited();
+    let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [body_rx, body_tx] = Stream::<u8>::new();
+    let headers = Headers::new();
+    let [response, _tx_future] = Response::new(headers, Option::<Stream<u8>>::Some(body_rx), trailers_future);
+    response.set_status_code(200);
+    task return Result::<Response, ErrorCode>::Ok(response);
+    body_tx.write_all(answer.bytes().collect());
+    body_tx.drop();
+    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}

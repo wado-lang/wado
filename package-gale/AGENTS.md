@@ -15,6 +15,7 @@ below hold for every change; the rest lives in companion docs:
 - [`docs/perf.md`](./docs/perf.md) — performance notes: budget, levers, and measured perf dead-ends.
 - [`docs/dead-ends.md`](./docs/dead-ends.md) — prediction, predicate and lexer approaches that failed. Read the area's section before retrying anything in it.
 - [`package-gale-rust`](../package-gale-rust/AGENTS.md) — the Rust grammar, Gale's largest real-world test.
+- [`package-gale-typescript`](../package-gale-typescript/AGENTS.md) — the TypeScript grammar, with both Java twins for the oracle.
 - [`TODO.md`](./TODO.md) — open work.
 
 ## Compatibility
@@ -27,7 +28,7 @@ exception is a bug in ANTLR4 itself, which Gale does not reproduce: the test
 pins the corrected answer and says why, by an upstream report or the jar
 contradicting itself.
 
-- Parse trees, tokens, and semantics must match; a rendering difference that carries no structure may diverge (e.g. the `<EOF>` marker in `toStringTree()`).
+- Parse trees, tokens, and semantics must match; a rendering difference that carries no structure may diverge.
 - Gale may accept a grammar ANTLR4 rejects only when Gale's language model fixes its meaning, and rejects loudly where accepting would mean guessing. Each such grammar is listed, with its meaning confirmed against the jar, under "Grammars Gale accepts and ANTLR4 rejects" in [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md).
 
 ## License Hygiene
@@ -46,8 +47,8 @@ contradicting itself.
 
 ## Tests
 
-`wado test package-gale` and `wado test package-gale-rust` are the whole check
-for Gale work. `mise run test-wado` leaves out `package-gale`, which CI runs as
+`wado test package-gale`, `wado test package-gale-rust` and
+`wado test package-gale-typescript` are the whole check for Gale work. `mise run test-wado` leaves out `package-gale`, which CI runs as
 `test-gale-o2`; that run also catches what a compiler change miscompiles.
 
 - Pass the package directory, never a glob: the descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), and a glob that misses it passes while the drivers it skips drift behind the generator.

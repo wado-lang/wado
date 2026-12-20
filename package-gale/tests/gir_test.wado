@@ -73,7 +73,6 @@ fn empty_scan_body() -> ScanBody {
 fn empty_header<S: AsStrSlice>(name: S) -> RuleHeader {
     return RuleHeader {
         name: name.to_string(),
-        snake_name: name.to_string(),
         field_name: name.to_string(),
         type_name: `${name}Node`,
         visibility: Visibility::Default,
@@ -192,14 +191,13 @@ test "Op::Literal round-trip" {
 test "Op::RuleCall preserves follow_arg and min_prec" {
     let call = Op::RuleCall(RuleCallOp {
         target_name: "expr",
-        target_snake: "expr",
         follow_arg: FollowArg::NoFollow,
         min_prec_arg: null,
         field: "expr",
         dedup_base: "expr",
     });
     if let RuleCall(r) = &call {
-        assert r.target_snake == "expr";
+        assert r.target_name == "expr";
         assert r.follow_arg matches { _::NoFollow };
         assert r.min_prec_arg matches { null };
     } else {
@@ -378,7 +376,7 @@ test "GroupShape variants round-trip" {
 test "ScanElement variants round-trip" {
     let token = ScanElement::Token(ScanTokenElement { kind: 1 });
     let call = ScanElement::RuleCall(ScanRuleCallElement {
-        target_snake: "expr",
+        target_name: "expr",
         follow_arg: FollowArg::NoFollow,
         min_prec_arg: null,
     });
@@ -402,7 +400,7 @@ test "ScanElement variants round-trip" {
         panic("Token");
     }
     if let RuleCall(c) = &call {
-        assert c.target_snake == "expr";
+        assert c.target_name == "expr";
     } else {
         panic("RuleCall");
     }
@@ -488,10 +486,14 @@ test "warn dedupes diagnostics with the same owner and message" {
     // N+1 times in `gale dump` and on `gale gen` stderr.
     let mut diagnostics = Diagnostics {};
     let owner = DiagnosticOwner::rule_dispatch("r");
-    let msg = String::from("alts 0, 1 share lookahead {TK_ID}");
+    let msg = String::from("alts 0, 1 share lookahead {TokenKind::ID}");
     diagnostics.warn(&owner, DiagnosticKind::OverlapTournament, msg);
-    diagnostics.warn(&owner, DiagnosticKind::OverlapTournament, String::from("alts 0, 1 share lookahead {TK_ID}"));
-    diagnostics.warn(&owner, DiagnosticKind::OverlapTournament, String::from("alts 0, 1 share lookahead {TK_ID}"));
+    diagnostics.warn(&owner, DiagnosticKind::OverlapTournament, String::from(
+        "alts 0, 1 share lookahead {TokenKind::ID}",
+    ));
+    diagnostics.warn(&owner, DiagnosticKind::OverlapTournament, String::from(
+        "alts 0, 1 share lookahead {TokenKind::ID}",
+    ));
     let diags = diagnostics.to_list();
     assert diags.len() == 1, "expected 1 deduped diagnostic";
     assert diags[0].owner == owner;
@@ -503,18 +505,18 @@ test "warn keeps distinct diagnostics" {
     // the owner is structured, so two that render alike do not collide.
     let mut diagnostics = Diagnostics {};
     diagnostics.warn(&DiagnosticOwner::rule_dispatch("a"), DiagnosticKind::OverlapTournament, String::from(
-        "alts 0, 1 share lookahead {TK_ID}",
+        "alts 0, 1 share lookahead {TokenKind::ID}",
     ));
     diagnostics.warn(&DiagnosticOwner::rule_dispatch("b"), DiagnosticKind::OverlapTournament, String::from(
-        "alts 0, 1 share lookahead {TK_ID}",
+        "alts 0, 1 share lookahead {TokenKind::ID}",
     ));
     diagnostics.warn(&DiagnosticOwner::rule_dispatch("a"), DiagnosticKind::OverlapTournament, String::from(
-        "alts 0, 2 share lookahead {TK_X}",
+        "alts 0, 2 share lookahead {TokenKind::X}",
     ));
     diagnostics.warn(
         &DiagnosticOwner { rule: "a", site: DiagnosticSite::GeneralGroup(0) },
         DiagnosticKind::OverlapTournament,
-        String::from("alts 0, 1 share lookahead {TK_ID}"),
+        String::from("alts 0, 1 share lookahead {TokenKind::ID}"),
     );
     let diags = diagnostics.to_list();
     assert diags.len() == 4, "expected 4 distinct diagnostics";

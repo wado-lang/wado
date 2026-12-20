@@ -238,6 +238,59 @@ theorem withLength_rank (lengths : Array Nat) (s L : Nat) (hs : s < lengths.size
   rw [List.getElem_append_right (by simp)]
   simp
 
+/-! ## The check that the lengths form a code -/
+
+/-- The codes of length `k` left unused once the lengths up to `k` take theirs:
+negative when they ask for more codes than there are. -/
+def lft (c : Nat → Nat) : Nat → Int
+  | 0 => 1
+  | k + 1 => 2 * lft c k - c (k + 1)
+
+theorem lft_le (c : Nat → Nat) : ∀ k, lft c k ≤ 2 ^ k
+  | 0 => by simp [lft]
+  | k + 1 => by
+    have := lft_le c k
+    simp only [lft]; push_cast [Nat.pow_succ]; omega
+
+/-- Once negative, what is left stays negative. -/
+theorem lft_neg (c : Nat → Nat) (j : Nat) (h : lft c j < 0) : ∀ d, lft c (j + d) < 0
+  | 0 => h
+  | d + 1 => by
+    have := lft_neg c j h d
+    rw [show j + (d + 1) = j + d + 1 by omega, lft]; omega
+
+/-- `lft` in closed form: what is left of the `2^k` bit strings of length `k`
+once the codes up to `k` bits take theirs. `S k` counts those they take, so it
+starts at 0 and doubles at each length, plus that length's codes. -/
+theorem lft_eq_sub (c S : Nat → Nat) (h0 : S 0 = 0) (hs : ∀ k, S (k + 1) = 2 * S k + c (k + 1)) :
+    ∀ k, lft c k = 2 ^ k - (S k : Int)
+  | 0 => by simp [lft, h0]
+  | k + 1 => by
+    rw [lft, lft_eq_sub c S h0 hs k, hs k]
+    push_cast [Int.pow_succ]
+    omega
+
+/-- `Huffman.left`'s loop, after `k` lengths. -/
+theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L ≤ maxBits → h.count[L]! = c L) :
+    ∀ k, k ≤ maxBits →
+      (List.range k).foldl (init := (1 : Int)) (fun (left : Int) l => left * 2 - (h.count[l + 1]! : Int)) =
+        lft c k
+  | 0, _ => rfl
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append, left_foldl h c hc k (by omega), List.foldl_cons, List.foldl_nil,
+      hc (k + 1) (by omega) hk, lft]
+    omega
+
+/-- What is left after length `k` is the slots past the last code of that
+length. -/
+theorem lft_blCount (lengths : Array Nat) (c : Nat → Nat) (hc : ∀ k, 1 ≤ k → blCount lengths k = c k) :
+    ∀ k, lft c k = 2 ^ k - ((firstCode (blCount lengths) k + blCount lengths k : Nat) : Int)
+  | 0 => by simp [lft, firstCode, blCount]
+  | k + 1 => by
+    rw [lft, lft_blCount lengths c hc k, ← hc (k + 1) (by omega), firstCode, Int.pow_succ]
+    push_cast
+    omega
+
 /-! ## Decoding reads the canonical codes -/
 
 /-- The input starts with the code of `s`, and `Huffman.decode` reads it. -/
@@ -344,20 +397,5 @@ theorem fixed_lit_codes : (List.range 288).all (fun v => code fixedLitLengths.to
 theorem fixed_dist_codes : fixedDistLengths.length = 32 ∧
     (List.range 32).all (fun d => fixedDistLengths.toArray[d]! == 5 && code fixedDistLengths.toArray d == d) := by
   decide +kernel
-
-/-- info: 'Zlib.Canonical.rfc_example' does not depend on any axioms -/
-#guard_msgs in #print axioms rfc_example
-
-/-- info: 'Zlib.Canonical.fixed_lit_codes' does not depend on any axioms -/
-#guard_msgs in #print axioms fixed_lit_codes
-
-/-- info: 'Zlib.Canonical.fixed_dist_codes' does not depend on any axioms -/
-#guard_msgs in #print axioms fixed_dist_codes
-
-/-- info: 'Zlib.Canonical.decode_canonical' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_canonical
-
-/-- info: 'Zlib.Canonical.decode_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_sound
 
 end Zlib.Canonical

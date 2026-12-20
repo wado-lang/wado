@@ -25,7 +25,9 @@ export fn run() with (Preopens, Stderr, Exit) {
             Ok(entry) => entry,
             Err(e) => fail(`${e}`),
         };
-        if !entry.path.ends_with(".rs") || entry.path == NAME_RS || entry.path.starts_with(&NAME_DIR) {
+        if !entry.path.ends_with(".rs")
+            || entry.path.as_str_slice() == NAME_RS.as_str_slice()
+            || entry.path.starts_with(&NAME_DIR) {
             continue;
         }
         let text = match fs::read_to_string(&entry.path) {

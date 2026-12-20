@@ -1,11 +1,11 @@
 //! The token kinds as emit spells them: the settled table every generated
-//! `TK_*` reference, kind set and expected-token message reads.
+//! `TokenKind::*` reference, kind set and expected-token message reads.
 
 use { bits_ids, bits_set } from "../kind_sets.wado";
 use { push_unique } from "../list_util.wado";
 
 internal struct TokenVocabulary {
-    /// The `TK_*` name of each kind, by id.
+    /// The `TokenKind::*` name of each kind, by id.
     names: List<String>,
     /// Each kind's vocabulary display name (`LexerTokenKind.display`), by id;
     /// empty where nothing renders an expected-token set.
@@ -31,12 +31,12 @@ impl TokenVocabulary {
         return TokenVocabulary { names, display, eof, rank, by_rank };
     }
 
-    /// The `TK_*` name of kind `id`.
+    /// The `TokenKind::*` name of kind `id`.
     pub fn token_name(&self, id: i32) -> String {
         return self.names[id];
     }
 
-    /// The `TK_*` names of `ids`, in order.
+    /// The `TokenKind::*` names of `ids`, in order.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
         return ids.iter_ref().map(|id| self.names[*id]).collect();
     }
@@ -45,7 +45,7 @@ impl TokenVocabulary {
         return self.names.len();
     }
 
-    /// Kind id of the EOF terminal (`TK_EOF`).
+    /// Kind id of the EOF terminal (`TokenKind::EOF`).
     pub fn eof_kind_id(&self) -> i32 {
         return self.eof;
     }

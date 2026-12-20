@@ -1,0 +1,31 @@
+// A loop's exit path reads the list before it writes it: the read of `prev`
+// comes ahead of the store, so it still sees the length the loop hoisted, and
+// the guard `i < counts.len()` proves both index checks of lines 10 and 11.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn bump_first(counts: &mut List<[i32, i32]>, key: i32) -> i32 {
+    for let mut i = 0; i < counts.len(); i += 1 {
+        if counts[i].0 == key {
+            let prev = counts[i].1;
+            counts[i] = [key, prev + 1];
+            return prev + 1;
+        }
+    }
+    counts.push([key, 1]);
+    return 1;
+}
+
+export fn run() with Stdout {
+    let mut counts: List<[i32, i32]> = [[1, 5], [2, 7]];
+    let bumped = bump_first(builtin::black_box(&mut counts), builtin::black_box(2));
+    println(`${bumped} ${counts[1].1}`);
+}
+
+__DATA__
+{
+    "stdout": "8 8\n",
+    "wir_pass": {"O2": ["nir/licm"]},
+    "wir_not_expect:O2": ["licm_exit_path_read_before_write.wado:1"]
+}

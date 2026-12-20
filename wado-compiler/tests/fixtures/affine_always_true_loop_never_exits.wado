@@ -1,0 +1,37 @@
+// A loop whose condition is the literal `true` leaves only by `break`, so a
+// path through one that never breaks does not reach the code after it.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.id;
+}
+
+fn spin_while(flag: bool) -> i32 {
+    let t = Tok { id: 1 };
+    if flag {
+        eat(t);
+        while true {}
+    }
+    return eat(t);
+}
+
+fn spin_for(flag: bool) -> i32 {
+    let t = Tok { id: 2 };
+    if flag {
+        eat(t);
+        for ; true; {}
+    }
+    return eat(t);
+}
+
+test {
+    assert spin_while(false) == 1;
+    assert spin_for(false) == 2;
+}

@@ -13,7 +13,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::util::{parse_i128_literal, parse_u128_literal};
 use crate::name::LocalMethodName;
-use crate::synthesis::common::{not_expr, ord_bool_from_cmp};
+use crate::synthesis::common::{bare_cast, not_expr, ord_bool_from_cmp};
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirUnaryOp, TypeId,
 };
@@ -142,14 +142,7 @@ pub(crate) fn create_conversion(
     } else {
         (WideIntCtor::FromU64.method(item), TypeTable::U64)
     };
-    let operand = TirExpr::new(
-        TirExprKind::Cast {
-            expr: Box::new(operand),
-            target_type: via,
-        },
-        via,
-        span,
-    );
+    let operand = bare_cast(type_table, operand, via, span);
     ctor_call(ctor, vec![operand], type_id, type_table, span)
 }
 

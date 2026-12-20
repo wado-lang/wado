@@ -1,0 +1,25 @@
+// A projection reached through a bound that leaves the trait's argument
+// unsaid satisfies nothing that argument decides: `T: Sub` reaches
+// `Holder<V>` with `V` unwritten, so `T::It: Conv<U>` is not `Conv<String>`,
+// however `Holder` defaults `U`.
+
+trait Conv<T> with () { }
+
+trait Holder<U = String> with () {
+    type It: Conv<U>;
+}
+
+trait Sub<V>: Holder<V> with () { }
+
+fn need<X: Conv<String>>() -> i32 {
+    return 1;
+}
+
+fn via<T: Sub>() -> i32 {
+    return need::<T::It>();
+}
+
+test { }
+
+__DATA__
+{ "compile_error": "does not implement trait 'Conv<String>'" }

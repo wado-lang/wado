@@ -2,6 +2,7 @@
 // root `benchmark/sqlite_parse` compares against other SQL parsers.
 
 use { Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use sqlite from "../../tests/grammars/SQLite.g4"
@@ -25,7 +26,7 @@ test "input parses" {
     parse_input();
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark { name: "gale-parse (SQLite)", input_size: Option::Some(INPUT.len()) };
     b.run("", || parse_input());
 }

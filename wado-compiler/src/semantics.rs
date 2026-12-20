@@ -4,16 +4,19 @@
 //! emit Wasm bytes. The resulting [`Semantics`] carries every fact an editor
 //! query needs without paying for monomorphize / lower / codegen.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, Module,
+    SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
-use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
+use crate::compiler_host::{
+    Code, CompilerHost, Diagnostic, DiagnosticSpan, ErasedHost, LocalBoxFuture, LogLevel, Severity,
+};
 use crate::compiler_trace;
 use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_binding};
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
@@ -21,7 +24,7 @@ use crate::defs::DefId;
 use crate::effect_check::BodyFacts;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
-use crate::elaborator::liveness::{Liveness, LivenessScope};
+use crate::elaborator::liveness::{Liveness, LivenessScope, PackageScope};
 use crate::elaborator::orchestration::{AnnotateState, rt_unreachable_calls};
 use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
@@ -29,17 +32,19 @@ use crate::elaborator::sem::types::{
 use crate::elaborator::sem::{Fact, ModuleSemantics};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
-use crate::kiln::import_check::inject_kiln_request_adapter;
+use crate::kiln::request_adapter::inject_kiln_request_adapter;
+use crate::loader::resolve_use_decl_source;
 use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
+use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, ResolvedType, TemplateId, TirModule, TypeId};
+use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -69,6 +74,9 @@ pub struct Semantics {
     /// a call into [`Semantics`] or [`crate::Elaborator`], or the nested borrow
     /// panics. Write `sem.interner.borrow_mut().<one call>` and let it drop.
     pub interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
+    /// The redirects the load followed, so a query resolves an import to the
+    /// module the loader loaded.
+    invocations: InvocationIndex,
     /// Per-module structural index (name spans, write targets, span lookup),
     /// built on the first query into its module ([`Self::ast_index`]). LSP
     /// queries (and the in-tree [`name_span_of`] / [`span_of_key`] helpers)
@@ -99,6 +107,10 @@ pub struct Semantics {
     /// Each module kept lacks the bodies such an error stands in, so its calls
     /// and reads may name a function or global no module holds.
     pub(crate) tir_modules: IndexMap<ModuleSource, TirModule>,
+    /// The functions reify made that the program does not emit, by module,
+    /// which `tir_modules` leaves out: the checks over the TIR judge every
+    /// body, and every other reader sees what is emitted.
+    pub(crate) unemitted: IndexMap<ModuleSource, Vec<Rc<RefCell<TirFunction>>>>,
     /// Source-level liveness produced between `annotate_bodies` and `reify`.
     /// `dead_items` feeds the unused-diagnostics emitter; `emit_live` is the
     /// set the reified TIR is pruned to. Empty when annotate did not complete.
@@ -148,40 +160,12 @@ pub enum SymbolResolveError {
     SymbolNotFound,
 }
 
-/// Where an operand of a call stands among its callee's parameters.
+/// Where a call may put what it was handed: its result, or what the `&mut`
+/// parameter at an index points to, the parameters counted the receiver first.
 #[derive(Clone, Copy)]
-pub(crate) enum Operand {
-    Receiver,
-    Arg(usize),
-}
-
-impl Operand {
-    /// The operand where a static call spells the receiver as its first
-    /// argument (`Type::method(recv, ..)`).
-    fn with_receiver_in_args(self) -> Operand {
-        match self {
-            Operand::Arg(0) => Operand::Receiver,
-            Operand::Arg(i) => Operand::Arg(i - 1),
-            Operand::Receiver => unreachable!("such a call spells no receiver"),
-        }
-    }
-}
-
-/// Where a call may put what it was handed: its result, or what a `&mut`
-/// operand points to.
-#[derive(Clone, Copy)]
-pub(crate) enum Destination {
+pub(crate) enum ParamDestination {
     Result,
-    Through(Operand),
-}
-
-impl Destination {
-    fn with_receiver_in_args(self) -> Destination {
-        match self {
-            Destination::Result => Destination::Result,
-            Destination::Through(to) => Destination::Through(to.with_receiver_in_args()),
-        }
-    }
+    Through(usize),
 }
 
 /// What [`Semantics::write_target`] answers for a write.
@@ -378,6 +362,7 @@ impl Semantics {
         ast_indices: IndexMap<ModuleSource, OnceCell<AstIndex>>,
         symbols: SymbolTable,
         interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
+        invocations: InvocationIndex,
     ) -> Self {
         let space_modules = ParseModules::of(&modules);
         Self {
@@ -386,11 +371,13 @@ impl Semantics {
             symbols,
             types: TypeTable::new(),
             interner,
+            invocations,
             ast_indices,
             state: None,
             space_modules,
             fact_homes: FactHomes::default(),
             tir_modules: IndexMap::default(),
+            unemitted: IndexMap::default(),
             liveness: Liveness::default(),
             is_complete: false,
             wit_contract: None,
@@ -621,13 +608,6 @@ impl Semantics {
         self.fact_at(ModuleSemantics::EXPRESSION_TYPES, id).copied()
     }
 
-    /// The type the struct pattern field or case name pattern `id` takes
-    /// apart, as the body walk recorded it.
-    pub(crate) fn destructured_type(&self, id: AstId) -> Option<TypeId> {
-        self.fact_at(ModuleSemantics::DESTRUCTURED_TYPES, id)
-            .copied()
-    }
-
     /// [`Self::expression_type`] from every walk that reached the expression:
     /// a tuple `for-of`'s body is walked once per element.
     pub fn expression_types(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
@@ -730,20 +710,20 @@ impl Semantics {
             .carries_drop_glue(type_id, affine_params, implements_drop)
     }
 
-    /// The `affine` binders the body of the function declared at `func` sees.
-    /// `None` for a body no walk reached, as in the partial semantics the
-    /// language service reads after an analysis phase bailed.
-    pub(crate) fn affine_params(&self, func: AstId) -> Option<&[TypeId]> {
+    /// The `affine` binders the body, or the defaults, of the declaration at
+    /// `decl` see. `None` for one no walk reached, as in the partial semantics
+    /// the language service reads after an analysis phase bailed.
+    pub(crate) fn affine_params(&self, decl: AstId) -> Option<&[TypeId]> {
         let module = self
-            .module_of_id(func)
-            .expect("a function is declared in a module");
+            .module_of_id(decl)
+            .expect("a declaration is in a module");
         self.state
             .as_ref()?
             .module_semantics
             .get(module)?
             .types
-            .fn_affine_params
-            .get(&func)
+            .decl_affine_params
+            .get(&decl)
             .map(Vec::as_slice)
     }
 
@@ -780,20 +760,14 @@ impl Semantics {
     pub(crate) fn write_target<'e>(&self, place: &'e Expr) -> WriteTarget<'e> {
         let mut indexes = false;
         let mut at = place;
-        loop {
-            let base = match at {
-                Expr::FieldAccess(access) => &access.expr,
-                Expr::Index(index) => &index.expr,
-                _ => break,
-            };
-            if self
+        while let Some((step, base)) = source_place::step(at)
+            && step != Step::Deref
+            && !self
                 .expr_types(base)
                 .into_iter()
-                .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
-            {
-                break;
-            }
-            indexes |= matches!(at, Expr::Index(_));
+                .any(|ty| self.types.names_elsewhere(ty))
+        {
+            indexes |= step == Step::Index;
             at = base;
         }
         WriteTarget { place: at, indexes }
@@ -808,52 +782,51 @@ impl Semantics {
             .may_hold_reference(type_id)
     }
 
-    /// Whether a borrow written at `operand` of `call` may reach `destination`,
-    /// in any of its recorded dispatches. A callee with no declaration, a
-    /// closure or a fn value, may.
-    pub(crate) fn borrow_reaches(
+    /// Whether a borrow at parameter `operand` of a call of `callee` may reach
+    /// `destination`, counting the parameters as a TIR call lists its
+    /// arguments, the receiver first. A callee with no declaration, a closure
+    /// or a fn value, may.
+    pub(crate) fn borrow_reaches_param(
         &self,
-        call: &Expr,
-        operand: Operand,
-        destination: Destination,
+        callee: Option<DefId>,
+        operand: usize,
+        destination: ParamDestination,
     ) -> bool {
         let tysys = &self
             .state
             .as_ref()
             .expect("the move check runs on annotated semantics")
             .tysys;
-        // `Type::method(..)` and a free function both record a static dispatch;
-        // a call of a closure or a fn value records none.
-        let callees: Vec<(Option<DefId>, bool)> = match call {
-            Expr::MethodCall(mc) => self
-                .method_dispatches_at(mc.id)
-                .map(|dispatch| (dispatch.method_def, false))
-                .collect(),
-            Expr::StaticMethodCall(_) | Expr::Call(_) => self
-                .facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, call.id())
-                .map(|dispatch| {
-                    let declared = dispatch
-                        .function_ref
-                        .template
-                        .as_ref()
-                        .and_then(TemplateId::def);
-                    (dispatch.method_def.or(declared), dispatch.self_in_args)
-                })
-                .collect(),
-            _ => unreachable!("only a call has operands"),
-        };
-        callees.is_empty()
-            || callees.into_iter().any(|(callee, receiver_in_args)| {
-                let (operand, destination) = if receiver_in_args {
-                    (
-                        operand.with_receiver_in_args(),
-                        destination.with_receiver_in_args(),
-                    )
-                } else {
-                    (operand, destination)
-                };
-                callee.is_none_or(|def| tysys.borrow_reaches(def, operand, destination))
-            })
+        callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
+    }
+
+    /// Every function reify made of the module `source`, `module` in
+    /// `tir_modules`, emitted or not.
+    pub(crate) fn reified_functions<'s>(
+        &'s self,
+        source: &ModuleSource,
+        module: &'s TirModule,
+    ) -> impl Iterator<Item = &'s Rc<RefCell<TirFunction>>> {
+        module
+            .functions
+            .iter()
+            .chain(self.unemitted.get(source).into_iter().flatten())
+    }
+
+    /// The declaration whose signature a call of `func` instantiates: the one
+    /// it selected, or, for a dispatch through a bound, which selects none,
+    /// the trait's own declaration of the method.
+    pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
+        if let Some(template) = &func.template {
+            return template.def();
+        }
+        let method = func.method_info.as_ref()?;
+        let trait_ = method.trait_name.as_ref()?.canonical()?;
+        let defs = self.types.defs();
+        defs.members(trait_)
+            .iter()
+            .copied()
+            .find(|&member| defs.name(member) == method.declared_method_name())
     }
 
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
@@ -861,24 +834,6 @@ impl Semantics {
     pub(crate) fn method_call_takes_mut_receiver(&self, id: AstId) -> bool {
         self.method_dispatches_at(id)
             .any(|dispatch| dispatch.self_kind == SelfKind::MutRef)
-    }
-
-    /// Whether the method call at `id` takes its receiver `self` by value,
-    /// transferring ownership — in any of its recorded dispatches. False for
-    /// a `&self` / `&mut self` receiver, a static call, or any call site with
-    /// no recorded dispatch. The resource move check uses this to treat the
-    /// receiver as consumed.
-    #[must_use]
-    pub fn method_call_consumes_receiver(&self, id: AstId) -> bool {
-        self.method_dispatches_at(id)
-            .any(|dispatch| dispatch.consumes_self)
-    }
-
-    /// Each reference the method call at `id` reads its by-value `self` out
-    /// of, one per walk that dispatched it so.
-    pub fn references_self_is_read_out_of(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
-        self.method_dispatches_at(id)
-            .filter_map(|dispatch| dispatch.self_out_of_reference)
     }
 
     /// Iterate every recorded method-dispatch decision keyed by the
@@ -925,11 +880,10 @@ impl Semantics {
             .is_some()
     }
 
-    /// Whether the `for` at `id` advances the iterator its operand holds where
-    /// it is, rather than taking the operand.
-    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
-        self.facts_at(ModuleSemantics::FOR_OF_ITERATORS, id)
-            .any(|info| info.in_place.is_some())
+    /// Whether `IndexAssign` stores back what the subscript at `id` writes.
+    pub(crate) fn stores_element_back(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::INDEX_ASSIGN_DISPATCH, id)
+            .is_some()
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded
@@ -958,7 +912,6 @@ impl Semantics {
             DesugarKind::IfLetChain => "if_let_chain",
             DesugarKind::CompoundAssign => "compound_assign",
             DesugarKind::DestructuringAssign => "destructuring_assign",
-            DesugarKind::IndexMutMethodCall => "index_mut_method_call",
             DesugarKind::NewtypeFromCollapse => "newtype_from_collapse",
             DesugarKind::NewtypeFromUnwrap => "newtype_from_unwrap",
             DesugarKind::NewtypeFromWrap => "newtype_from_wrap",
@@ -1274,7 +1227,8 @@ impl Semantics {
         self.resolve_module_from(&self.entry_module_source, module_spec)
     }
 
-    /// The module `module_spec` names when `from` imports it.
+    /// The module `module_spec` names when a `use` in `from` without a
+    /// generator imports it.
     #[must_use]
     pub fn resolve_module_from(&self, from: &ModuleSource, module_spec: &str) -> ModuleSource {
         resolve_import_with_entry(
@@ -1282,6 +1236,19 @@ impl Semantics {
             from,
             module_spec,
             Some(&self.entry_module_source),
+        )
+    }
+
+    /// The module `use_decl`, a `use` in `from`, imports, as the loader
+    /// loaded it. `None` for a malformed asset path.
+    #[must_use]
+    pub fn resolve_use(&self, from: &ModuleSource, use_decl: &UseDecl) -> Option<ModuleSource> {
+        resolve_use_decl_source(
+            &mut self.interner.borrow_mut(),
+            from,
+            use_decl,
+            Some(&self.entry_module_source),
+            &self.invocations,
         )
     }
 
@@ -1598,6 +1565,7 @@ impl Semantics {
             IndexMap::default(),
             SymbolTable::new(),
             interner,
+            InvocationIndex::new(),
         )
     }
 }
@@ -1784,6 +1752,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             ast_indices,
             symbols,
             interner,
+            load_result.invocations,
         );
     }
 
@@ -1810,6 +1779,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             ast_indices,
             symbols,
             interner,
+            load_result.invocations,
         );
     };
 
@@ -1818,9 +1788,9 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // recorded, with no second lexical scan to drift out of sync. On Bail the
     // partial facts and TIR are still kept so cursor queries work against
     // whatever bodies were reached.
-    let (tir_modules, lower_ok) = {
+    let (tir_modules, unemitted, lower_ok) = {
         let _span = logger.span("elaborate/build_tir");
-        let (tir_modules, lowered) = Elaborator::build_tir_from_state(
+        let (tir_modules, unemitted, lowered) = Elaborator::build_tir_from_state(
             &mut state,
             &symbols,
             &load_result.modules,
@@ -1832,7 +1802,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             liveness_scope,
             provided_import_fqs,
         );
-        (tir_modules, lowered.is_ok())
+        (tir_modules, unemitted, lowered.is_ok())
     };
     // Take an immutable snapshot of the type table at the end of lowering.
     // LSP queries read this snapshot; any further lowering (none today) would
@@ -1856,6 +1826,14 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
 
     let cm_bound = lower_ok && register_user_cm_bindings(&mut state, &load_result.modules, logger);
 
+    if lower_ok && let LivenessScope::Package(package) = liveness_scope {
+        check_member_worlds(
+            package,
+            &load_result.modules,
+            &state.tysys.resolutions,
+            logger,
+        );
+    }
     let export_mappings = if lower_ok {
         export_mappings_of(
             &load_result.modules,
@@ -1884,11 +1862,13 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         symbols,
         types,
         interner,
+        invocations: load_result.invocations,
         ast_indices,
         state: Some(state),
         space_modules,
         fact_homes,
         tir_modules,
+        unemitted,
         liveness,
         is_complete: cm_bound && no_syntax_errors,
         wit_contract: None,
@@ -1900,47 +1880,113 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     }
 }
 
-/// What each `export(World::name)` in `entry` names, every target having
+impl Semantics {
+    /// What each `export(World::name)` in `module` names, in a program that
+    /// lowered.
+    pub(crate) fn export_mappings_in(&self, module: &ModuleSource) -> ExportMappings {
+        let resolutions = self
+            .resolutions()
+            .expect("a program that lowered has its resolutions");
+        export_mappings_of(&self.modules, module, resolutions)
+    }
+}
+
+/// What each `export(World::name)` in `module` names, every target having
 /// resolved to a world.
 fn export_mappings_of(
     modules: &IndexMap<ModuleSource, Module>,
-    entry: &ModuleSource,
+    module: &ModuleSource,
     resolutions: &Resolutions,
 ) -> ExportMappings {
     let defs = resolutions.defs();
-    let functions = modules[entry].items.iter().filter_map(|item| {
-        let Item::Function(func) = item else {
-            return None;
-        };
-        Some(func)
-    });
-    let mappings = functions
+    let mappings = modules[module]
+        .functions()
         .flat_map(|func| {
-            func.export_targets.iter().map(move |target| {
-                let world_def = resolutions
-                    .declared(target.id)
-                    .expect("lowering rejects an export target naming no world");
-                let world_id = defs.ast_id(world_def);
-                let world = modules[defs.module(world_def)]
-                    .items
-                    .iter()
-                    .find_map(|item| {
-                        let Item::World(world) = item else {
-                            return None;
-                        };
-                        (world.id == world_id).then_some(world)
-                    })
-                    .expect("a world def is a world declaration in its module");
-                ExportMapping {
-                    world: world_key(world),
-                    export_name: target.name.clone(),
-                    function: defs.def_at(func.id),
-                    function_name: func.name.clone(),
-                }
+            func.export_targets.iter().map(move |target| ExportMapping {
+                world: world_named(target, modules, resolutions),
+                export_name: target.name.clone(),
+                function: defs.def_at(func.id),
+                function_name: func.name.clone(),
+                span: target.span,
             })
         })
         .collect();
     ExportMappings::new(mappings)
+}
+
+/// The [`world_key`] of the world `target` names, in a program that lowered.
+fn world_named(
+    target: &ExportTarget,
+    modules: &IndexMap<ModuleSource, Module>,
+    resolutions: &Resolutions,
+) -> String {
+    let defs = resolutions.defs();
+    let world_def = resolutions
+        .declared(target.id)
+        .expect("lowering rejects an export target naming no world");
+    let world_id = defs.ast_id(world_def);
+    modules[defs.module(world_def)]
+        .items
+        .iter()
+        .find_map(|item| {
+            let Item::World(world) = item else {
+                return None;
+            };
+            (world.id == world_id).then(|| world_key(world))
+        })
+        .expect("a world def is a world declaration in its module")
+}
+
+/// Hold each member of `package` to the worlds it is given: a member given
+/// some names no other in `export(World::name)`, and one exporting a function
+/// is given a world, names one, or is part of an entry's program.
+fn check_member_worlds<H: CompilerHost>(
+    package: &PackageScope,
+    modules: &IndexMap<ModuleSource, Module>,
+    resolutions: &Resolutions,
+    logger: &Logger<'_, H>,
+) {
+    let error = |member: &ModuleSource, message: String, span: &Span| {
+        let _ = logger.error(Diagnostic {
+            severity: Severity::Error,
+            code: Code::MemberWorld,
+            message,
+            span: Some(DiagnosticSpan::from_span(span, Some(&member.source_path()))),
+        });
+    };
+    for member in &package.members {
+        let module = &modules[member];
+        if let Some(given) = package.given.get(member) {
+            for target in module.functions().flat_map(|func| &func.export_targets) {
+                let world = world_named(target, modules, resolutions);
+                if !given.contains(&world) {
+                    let given = given.join("`, `");
+                    error(
+                        member,
+                        format!(
+                            "`{}` names the world `{world}`, which the package does not \
+                             give this module; it is given `{given}`",
+                            target.world,
+                        ),
+                        &target.span,
+                    );
+                }
+            }
+        } else if !package.production.contains(member)
+            && let Some(func) = module.functions().find(|func| func.is_export)
+        {
+            error(
+                member,
+                format!(
+                    "`{}` is exported, but nothing gives this module a world: \
+                     name it with `export(World::{})`, or map the module to a world \
+                     in `wado.toml`",
+                    func.name, func.name,
+                ),
+                &func.name_span,
+            );
+        }
+    }
 }
 
 /// Register the CM bindings the program's own modules and its dependencies
@@ -2081,6 +2127,31 @@ mod tests {
             &state.module_semantics[prelude],
             &snap_state.module_semantics[prelude],
         ));
+    }
+
+    /// A query resolves a `use` naming a generator as the loader did, to the
+    /// module the generator wrote and not to its input.
+    #[test]
+    fn a_query_resolves_a_clause_to_the_generated_module() {
+        let host = InMemoryCompilerHost::with_files(&[(
+            "/out/calc.wado",
+            "#![generated(by = \"lib:gale\")]\npub struct Parser {}\n",
+        )]);
+        let mut invocations = InvocationIndex::new();
+        invocations.insert("entry.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        let sem = block_on(semantics_for_world(
+            "use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n",
+            &host,
+            Some("entry.wado"),
+            None,
+            invocations,
+        ));
+        let entry = &sem.entry_module_source;
+        let Item::Use(clause) = &sem.modules[entry].items[0] else {
+            unreachable!("the entry's first item is its clause");
+        };
+        let resolved = sem.resolve_use(entry, clause).expect("not an asset");
+        assert!(sem.modules.contains_key(&resolved), "{resolved}");
     }
 
     /// What `wado test --coverage --coverage-include=stdlib` analyzes `source` to.
@@ -2527,6 +2598,27 @@ mod tests {
         )
     }
 
+    /// An error in one body leaves the others' moves judged, as the language
+    /// service shows them while the source is being edited.
+    #[test]
+    fn the_move_check_judges_clean_bodies_beside_a_faulted_one() {
+        let host = InMemoryCompilerHost::new();
+        let source = "affine struct Tok { id: i32 }
+             impl Drop for Tok { fn drop(self) {} }
+             fn eat(t: Tok) {}
+             fn broken() -> i32 { return missing; }
+             export fn run() { let t = Tok { id: 1 }; eat(t); eat(t); }";
+        let sem = block_on(semantics(source, &host, Some("entry.wado")));
+        assert!(!sem.is_complete());
+        let errors = check_affine_moves_semantic(&sem);
+        assert!(
+            errors
+                .iter()
+                .any(|e| format!("{e:?}").contains("UseAfterMove")),
+            "{errors:?}"
+        );
+    }
+
     /// Each instance of an expanding declaration holds a larger one, so the
     /// move check's walk through a value of one ends only at its refusal.
     #[test]
@@ -2654,8 +2746,8 @@ mod tests {
 
     /// A declaration's own expression typed with the error type keeps its
     /// module from reify, as an error outside every body does. A parameter
-    /// default is walked in its function's body and in each caller's, which
-    /// it faults instead.
+    /// default is walked in its function's body, which it faults instead; a
+    /// caller that leaves it out calls its holder and stays clean.
     #[test]
     fn an_error_typed_declaration_expression_keeps_its_module_from_reify() {
         let reified_with = |item: &str| {
@@ -2680,7 +2772,7 @@ mod tests {
                  fn caller() -> i32 { return take(); }"
             )
             .unwrap(),
-            ["make", "clean", "run"]
+            ["make", "caller", "clean", "run"]
         );
     }
 

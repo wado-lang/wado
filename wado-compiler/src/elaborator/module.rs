@@ -191,6 +191,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 scope.enforce_impl_assoc_type_bounds(impl_block);
                 scope.enforce_impl_supertraits(impl_block);
                 scope.enforce_impl_method_signatures(impl_block);
+                scope.enforce_index_outputs_agree(impl_block);
             }
         }
     }

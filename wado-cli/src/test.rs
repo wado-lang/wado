@@ -16,7 +16,8 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_manifest::DevDependencies;
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
@@ -32,13 +33,15 @@ use crate::eval_host::{EvalHost, EvalSession, TestClock};
 use crate::fingerprint::Input;
 use crate::fuel_host::{self, FuelRegion};
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
+    RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
+use crate::markdown_examples;
 use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
-use crate::test_cache::{self, Tally, TestCache};
+use crate::test_cache::{self, Tally, TestCache, Uncached};
 use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
@@ -78,6 +81,7 @@ pub struct TestOptions {
     /// allocator for the `test` world; `--allocator` overrides.
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     pub runtime: RuntimeKnobs,
     pub grants: TestGrants,
     /// `--no-run`: compile every file (which still refreshes
@@ -95,6 +99,8 @@ pub struct TestOptions {
     /// `--coverage`: instrument the package and report what the tests ran.
     /// `--pgo`: run only the workloads, and record what they ran.
     pub measurement: Option<Measurement>,
+    /// `--explain-cache`.
+    pub explain_cache: bool,
 }
 
 /// What a test's store preopens.
@@ -155,19 +161,33 @@ impl TestFormat {
     }
 }
 
+/// The world `wado test` compiles every file for.
+pub(crate) const TEST_WORLD: &str = "test";
+
 impl TestOptions {
+    /// A cached file reports its tally and nothing else, so a run measuring the
+    /// tests (a profile, coverage, pgo, fuel) runs them all, and `--no-run` has
+    /// no pass to record.
+    fn caches_results(&self) -> bool {
+        !self.no_run
+            && self.measurement.is_none()
+            && matches!(self.profile, ProfileMode::None)
+            && !self.runtime.report_fuel
+    }
+
     // Pin `target_world` to `test` so test functions become exports and
     // DCE prunes everything else.
     fn compile_flags(&self) -> CompileFlags {
         CompileFlags {
             knobs: self.knobs.clone(),
-            target_world: Some("test".to_string()),
+            target_world: Some(TEST_WORLD.to_string()),
             test_selection: TestSelection {
                 names: self.test_name_filters.clone(),
                 workloads_only: matches!(self.measurement, Some(Measurement::Pgo { .. })),
                 ..TestSelection::default()
             },
             coverage: self.measurement.as_ref().map(Measurement::scope),
+            dev_dependencies: DevDependencies::Imported,
             ..CompileFlags::default()
         }
     }
@@ -177,6 +197,9 @@ pub struct PackageRun {
     /// `"."` for the root, `"subpkg"` for a nested sub-package.
     pub label: String,
     pub paths: Vec<String>,
+    /// The `*.md` files whose examples the run holds to `paths`, selected as
+    /// `paths` are.
+    pub markdown: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -194,6 +217,7 @@ enum Opt {
     CoverageInclude,
     CoverageBaseline,
     Pgo,
+    ExplainCache,
     Help,
 }
 
@@ -212,6 +236,7 @@ impl Opt {
         Self::CoverageInclude,
         Self::CoverageBaseline,
         Self::Pgo,
+        Self::ExplainCache,
         Self::Help,
     ];
 
@@ -230,6 +255,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::Allocator,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Feature,
         CompileKnobOpt::NoLint,
         CompileKnobOpt::Lint,
@@ -315,6 +341,13 @@ impl Opt {
                 desc: "Run only the `#[workload]` tests and record what they ran into\n\
                        pgo/default.pgo, or pgo/<stem>.pgo for a program in no package",
             },
+            Self::ExplainCache => args::OptSpec {
+                long: Some("explain-cache"),
+                short: None,
+                value: None,
+                desc: "Say on stderr why each file missed the result cache or was not stored\n\
+                       in it, after the binary and options its entries are made under",
+            },
             Self::Help => args::HELP_SPEC,
         }
     }
@@ -326,14 +359,31 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Discovers **/*.wado under the project root (skipping what git ignores, submodules,"
+        "Discovers **/*.wado and **/*.md under the project root (skipping what git ignores,"
     )
     .unwrap();
     writeln!(
         buf,
-        "dot-prefixed entries, nested wado.toml, and [test].exclude in wado.toml)."
+        "submodules, dot-prefixed entries, nested wado.toml, and [test].exclude in wado.toml)."
     )
     .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "A `wado` block in a package's Markdown that names a file in a"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "<!-- {{\"source\": \"./path.wado\"}} --> directly before it, blank lines allowed between,"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "must appear verbatim in that file, and the run must compile the file. Every `wado`"
+    )
+    .unwrap();
+    writeln!(buf, "block of a package's README.md names one.").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
     write!(
@@ -344,6 +394,7 @@ fn format_usage() -> String {
             .add(Opt::KNOBS, |o| o.spec())
             .add(RuntimeKnobOpt::ALL, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -375,27 +426,41 @@ fn relative_label(invocation_root: &Path, pkg_root: &Path) -> String {
     )
 }
 
-fn resolve_paths(paths: Vec<String>, extra_excludes: &[String]) -> Result<Vec<String>, CliExit> {
+/// The `*.wado` files and the `*.md` files `paths` name, a directory expanded
+/// to what it holds.
+fn resolve_paths(
+    paths: Vec<String>,
+    extra_excludes: &[String],
+) -> Result<(Vec<String>, Vec<String>), CliExit> {
     let excludes = discover::ExcludeSet::compile(extra_excludes).map_err(CliExit::error)?;
     // A file named twice, or named and also under a named directory, runs once.
     let mut resolved = IndexSet::default();
+    let mut markdown = IndexSet::default();
     for path in paths {
+        let path = discover::resolve_spelling(&path)?;
         let p = Path::new(&path);
         if p.is_dir() {
-            let files = discover::files_in_dir(p, &|root| test_filters(root, extra_excludes))?;
+            let (files, docs) =
+                discover::sources_in_dir(p, &|root| test_filters(root, extra_excludes))?;
             resolved.extend(files.iter().map(|f| discover::display_path(f)));
+            markdown.extend(docs.iter().map(|f| discover::display_path(f)));
         } else {
-            // Canonicalize so explicit args and discovered paths match
-            // filters/excludes against the same shape. `--exclude` applies
-            // to explicit args too — the flag is documented as "drop files
-            // whose path matches".
-            let canonical = discover::display_path(p);
-            if !excludes.matches_str(&canonical) {
-                resolved.insert(canonical);
+            // `--exclude` applies to explicit args too: the flag is documented
+            // as "drop files whose path matches".
+            if excludes.matches_path(p) {
+                continue;
+            }
+            if p.extension().is_some_and(|ext| ext == "md") {
+                markdown.insert(path);
+            } else {
+                resolved.insert(path);
             }
         }
     }
-    Ok(resolved.into_iter().collect())
+    Ok((
+        resolved.into_iter().collect(),
+        markdown.into_iter().collect(),
+    ))
 }
 
 /// The ceiling on `--parallel`. A worker holds a stdlib snapshot and the memory
@@ -437,10 +502,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut profile = ProfileMode::None;
     let mut coverage: Option<CoverageOptions> = None;
     let mut pgo = false;
+    let mut explain_cache = false;
     let mut include: Option<CoverageScope> = None;
     let mut baseline: Option<PathBuf> = None;
     let mut runtime_knobs = RuntimeKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
     // Each file's optimizer runs on one thread, since `--parallel` already
     // spreads the files across the cores.
     let mut knobs = CompileKnobs {
@@ -460,6 +527,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -513,6 +582,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                     baseline = Some(PathBuf::from(args::require_string(&mut parser)?));
                 }
                 Opt::Pgo => pgo = true,
+                Opt::ExplainCache => explain_cache = true,
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -553,13 +623,19 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                     .iter()
                     .map(|p| discover::display_path(p))
                     .collect(),
+                markdown: pkg
+                    .markdown
+                    .iter()
+                    .map(|p| discover::display_path(p))
+                    .collect(),
             })
             .collect()
     } else {
-        let resolved = resolve_paths(paths, &cli_excludes)?;
+        let (paths, markdown) = resolve_paths(paths, &cli_excludes)?;
         vec![PackageRun {
             label: ".".to_string(),
-            paths: resolved,
+            paths,
+            markdown,
         }]
     };
 
@@ -574,11 +650,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             })
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
-            run.paths
-                .retain(|p| patterns.iter().any(|pat| pat.matches(Path::new(p))));
+            for list in [&mut run.paths, &mut run.markdown] {
+                list.retain(|path| {
+                    discover::spelled_names(Path::new(path))
+                        .is_some_and(|names| patterns.iter().any(|pat| pat.matches(&names)))
+                });
+            }
         }
     }
-    package_runs.retain(|run| !run.paths.is_empty());
+    package_runs.retain(|run| !run.paths.is_empty() || !run.markdown.is_empty());
     let pgo_profiles = if pgo {
         Some(pgo_profiles(&package_runs)?)
     } else {
@@ -641,6 +721,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         jobs,
         knobs,
         host,
+        graph,
         runtime: runtime_knobs,
         grants: dirs.given().map_or_else(
             || TestGrants::PackageRoot(Mutex::default()),
@@ -651,6 +732,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         format,
         profile,
         measurement,
+        explain_cache,
     })
 }
 
@@ -658,13 +740,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
 /// into. Fails unless `runs` hold every test file of each such package: a
 /// profile is recorded from all of its package's workloads.
 fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
-    let canonical = |path: &Path| {
-        path.canonicalize()
-            .map_err(|e| CliExit::error(format!("reading {}: {e}", path.display())))
-    };
     let mut files = BTreeSet::new();
     for path in runs.iter().flat_map(|run| &run.paths) {
-        files.insert(canonical(Path::new(path))?);
+        files.insert(
+            absolute_existing(Path::new(path))
+                .map_err(|e| CliExit::error(format!("reading {path}: {e}")))?,
+        );
     }
     let roots: BTreeSet<PathBuf> = files
         .iter()
@@ -672,7 +753,7 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
         .collect();
     for root in roots {
         for file in discover::package_files(&root, &|pkg| test_filters(pkg, &[]))? {
-            if !files.contains(&canonical(&file)?) {
+            if !files.contains(&absolute(&file)) {
                 return Err(CliExit::error(format!(
                     "--pgo records all of a package's workloads into one profile, but this \
                      run leaves out {} of the package at {}",
@@ -968,14 +1049,14 @@ enum LoadOutcome {
     Loaded {
         module: Arc<LoadedModule>,
         /// What the compile read, where those reads decide every test's
-        /// outcome, so a pass can be cached. The load stage's alone: the
+        /// outcome, so a pass can be cached, or why they do not. The load stage's alone: the
         /// execute stage never reads it.
-        cache_reads: Option<Vec<Input>>,
+        cache_reads: Result<Vec<Input>, Uncached>,
     },
     /// A file without a test, compiled for what it reports and never loaded.
     Checked {
         path: String,
-        cache_reads: Option<Vec<Input>>,
+        cache_reads: Result<Vec<Input>, Uncached>,
     },
     LoadFailure(LoadFailure),
 }
@@ -1030,7 +1111,7 @@ async fn compile_artifact(
     // A file with no test runs nothing, so its component would be discarded.
     // `O0` removes only dead items, so the level costs no diagnostic. The read is
     // observed, so an edit before the compile's own read is caught as one.
-    let untested = std::fs::read_to_string(&path).is_ok_and(|source| {
+    let untested = Disk.read(Path::new(&path)).is_ok_and(|source| {
         scope.observe(Path::new(&path), None, source.as_bytes());
         !wado_compiler::parse(&source)
             .ast
@@ -1200,9 +1281,14 @@ fn load_module(
                 });
             // A file without tests runs nothing, so what it imports cannot
             // decide its outcome.
-            let cache_reads = artifact.reads.filter(|_| {
-                tests.is_empty()
-                    || test_cache::cacheable(component_ty.imports(&engine).map(|(name, _)| name))
+            let cache_reads = artifact.reads.ok_or(Uncached::Untracked).and_then(|reads| {
+                let deciding = test_cache::outcome_deciding_import(
+                    component_ty.imports(&engine).map(|(name, _)| name),
+                );
+                match deciding {
+                    Some(name) if !tests.is_empty() => Err(Uncached::Imports(name.to_string())),
+                    _ => Ok(reads),
+                }
             });
             reporter.on_load(
                 &artifact.path,
@@ -1422,7 +1508,7 @@ async fn run_load_stage(
                     );
                     return LoadOutcome::Checked {
                         path: artifact.path,
-                        cache_reads: artifact.reads,
+                        cache_reads: artifact.reads.ok_or(Uncached::Untracked),
                     };
                 }
                 // `modules` permit caps simultaneously-live wasmtime
@@ -1471,11 +1557,9 @@ async fn run_load_stage(
                 if module.tests.is_empty() {
                     tally.skip += 1;
                 }
-                if let Some(reads) = cache_reads {
-                    tally
-                        .cacheable
-                        .push((module.path.clone(), reads, module.tests.len()));
-                }
+                tally
+                    .cache_reads
+                    .push((module.path.clone(), cache_reads, module.tests.len()));
                 epoch_ticker.register(&module.engine);
                 if loaded_tx.send(module).await.is_ok() {
                     observer.record_output();
@@ -1484,9 +1568,7 @@ async fn run_load_stage(
             LoadOutcome::Checked { path, cache_reads } => {
                 tally.ok += 1;
                 tally.skip += 1;
-                if let Some(reads) = cache_reads {
-                    tally.cacheable.push((path, reads, 0));
-                }
+                tally.cache_reads.push((path, cache_reads, 0));
                 observer.record_output();
             }
             LoadOutcome::LoadFailure(f) => {
@@ -1499,15 +1581,17 @@ async fn run_load_stage(
     tally
 }
 
+type CacheReads = (String, Result<Vec<Input>, Uncached>, usize);
+
 /// What the load stage passed on.
 #[derive(Default)]
 struct LoadTally {
     ok: usize,
     /// Of `ok`, the files declaring no `test` block.
     skip: usize,
-    /// Of `ok`, each file a pass could be cached for: its path, what its
-    /// compile read, and how many tests it declares.
-    cacheable: Vec<(String, Vec<Input>, usize)>,
+    /// Each file of `ok`: its path, what its compile read where a pass could
+    /// be cached for it, and how many tests it declares.
+    cache_reads: Vec<CacheReads>,
 }
 
 /// **Stage 3 driver** — consume `LoadedModule`s as they stream in,
@@ -2465,7 +2549,16 @@ async fn run_one_package(
     } = outcome;
 
     if let Some(cache) = test_cache {
-        store_passes(cache, load.cacheable, &test_results);
+        store_passes(cache, load.cache_reads, &test_results);
+        for failure in &compile_failures {
+            cache.store(&failure.path, Err(Uncached::CompileFailed));
+        }
+        for failure in &load_failures {
+            cache.store(&failure.path, Err(Uncached::LoadFailed));
+        }
+        for todo in &todo_compile_errors {
+            cache.store(&todo.path, Err(Uncached::TodoModule));
+        }
     }
 
     // Compile_ok is additive in both modes: every file that produced a
@@ -2524,13 +2617,10 @@ async fn run_one_package(
     (totals, report_fuel.then_some(test_results))
 }
 
-/// Cache each file in `cacheable` whose every test passed, or trapped as a
-/// pending TODO, so a later run with nothing changed skips it.
-fn store_passes(
-    cache: &TestCache,
-    cacheable: Vec<(String, Vec<Input>, usize)>,
-    results: &[TestResult],
-) {
+/// Cache each file in `cache_reads` that can be cached and whose every test
+/// passed, or trapped as a pending TODO, so a later run with nothing changed
+/// skips it.
+fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[TestResult]) {
     let mut outcomes: IndexMap<&str, Vec<TestOutcome>> = IndexMap::default();
     for result in results {
         outcomes
@@ -2538,18 +2628,23 @@ fn store_passes(
             .or_default()
             .push(result.outcome);
     }
-    'files: for (path, reads, tests) in cacheable {
+    for (path, reads, tests) in cache_reads {
         let file_outcomes = outcomes.get(path.as_str()).map_or(&[][..], Vec::as_slice);
         assert_eq!(file_outcomes.len(), tests, "every test of {path} reported");
-        let mut tally = Tally::default();
-        for outcome in file_outcomes {
-            match outcome {
-                TestOutcome::Pass => tally.passed += 1,
-                TestOutcome::TodoPending => tally.todo_pending += 1,
-                TestOutcome::Fail | TestOutcome::TodoResolved => continue 'files,
+        let passed = reads.and_then(|reads| {
+            let mut tally = Tally::default();
+            for outcome in file_outcomes {
+                match outcome {
+                    TestOutcome::Pass => tally.passed += 1,
+                    TestOutcome::TodoPending => tally.todo_pending += 1,
+                    TestOutcome::Fail | TestOutcome::TodoResolved => {
+                        return Err(Uncached::Failed);
+                    }
+                }
             }
-        }
-        cache.store(&path, reads, tally);
+            Ok((reads, tally))
+        });
+        cache.store(&path, passed);
     }
 }
 
@@ -2590,10 +2685,11 @@ fn prewarm_workers(compile_jobs: usize, total_files: usize) -> usize {
 /// whether any did. A run that read two versions of a file describes neither
 /// tree; green is the dangerous outcome, since the pinned generator would
 /// otherwise let a mid-run edit pass silently against the pre-edit build.
-fn report_changed_inputs(changed: &[PathBuf]) -> bool {
+fn report_changed_inputs(changed: &[PathBuf], reporter: &dyn TestReporter) -> bool {
     if changed.is_empty() {
         return false;
     }
+    reporter.on_bail_out("source files changed while the run was in progress");
     eprintln!(
         "\nerror: {} source file(s) changed while the run was in progress, so these results \
          describe neither the old tree nor the new one:",
@@ -2629,11 +2725,40 @@ fn write_profile(
     Ok(())
 }
 
+/// Each of `runs`' Markdown files, held to the rules `markdown_examples`
+/// states against every file the runs compile. Markdown in no package has no
+/// package to stay inside, so it is not read.
+fn audit_markdown(runs: &[PackageRun], run_cache: &RunCache) -> Vec<markdown_examples::Audit> {
+    let compiled: IndexSet<PathBuf> = runs
+        .iter()
+        .flat_map(|run| &run.paths)
+        .map(|p| absolute(Path::new(p)))
+        .collect();
+    runs.iter()
+        .flat_map(|run| &run.markdown)
+        .filter_map(|doc| {
+            let path = Path::new(doc);
+            let dir = path.parent().expect("a file has a directory");
+            let package = package_root(&absolute(dir), &Disk)?;
+            Some(markdown_examples::Audit {
+                path: doc.clone(),
+                findings: markdown_examples::audit(path, &package, &compiled, run_cache),
+            })
+        })
+        .collect()
+}
+
 pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let overall_start = Instant::now();
     let multi_pkg = opts.package_runs.len() > 1;
     let format = opts.format;
     let flags = Arc::new(opts.compile_flags());
+    let caches_results = opts.caches_results();
+    if opts.explain_cache && !caches_results {
+        eprintln!("test cache: off: this run neither reads nor records results");
+    }
+    let test_cache =
+        caches_results.then(|| TestCache::new(&flags, opts.runtime.clone(), opts.explain_cache));
     let jobs = opts.jobs;
     let no_run = opts.no_run;
     let profile = opts.profile;
@@ -2668,13 +2793,11 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         execute_jobs,
     ));
 
-    // A cached file reports its tally and nothing else, so a run measuring the
-    // tests (a profile, coverage, fuel) runs them all, and `--no-run` has no
-    // pass to record.
-    let measures = coverage_run.is_some()
-        || !matches!(profile, ProfileMode::None)
-        || runtime_knobs.report_fuel;
-    let test_cache = (!no_run && !measures).then(|| TestCache::new(&flags, runtime_knobs.clone()));
+    // One view of the source tree for the whole run, across packages.
+    let run_cache = Arc::new(RunCache::new());
+    // Before the cache takes its hits out of the paths: a hit is compiled too.
+    let markdown = audit_markdown(&package_runs, &run_cache);
+
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
         .iter_mut()
@@ -2693,12 +2816,14 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let reporter: Arc<dyn TestReporter> = match format {
         TestFormat::Verbose => Arc::new(VerboseReporter::new(overall_start)),
         TestFormat::Heartbeat => Arc::new(HeartbeatReporter::new(overall_start, total_files)),
-        // TAP plans a line for every file, a cached one included.
-        TestFormat::Tap => Arc::new(TapReporter::new(overall_start, total_files + cached_files)),
+        // TAP plans a line for every file, a cached one and a Markdown one
+        // included.
+        TestFormat::Tap => Arc::new(TapReporter::new(
+            overall_start,
+            total_files + cached_files + markdown.len(),
+        )),
     };
 
-    // One view of the source tree for the whole run, across packages.
-    let run_cache = Arc::new(RunCache::new());
     let eval_host = Arc::new(EvalHost::new(&flags.knobs, Arc::clone(&budget.cpu), jobs));
     // `parse_args` admits one file under `--profile`, so this one slot holds
     // the run's only profiler and the write below happens once.
@@ -2770,12 +2895,13 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         Ok(())
     };
     reporter.on_recap();
+    reporter.on_markdown(&markdown);
     reported?;
 
-    if report_changed_inputs(&changed) {
+    if report_changed_inputs(&changed, reporter.as_ref()) {
         return Err(CliExit::silent_failure(1));
     }
-    if grand.failed() {
+    if grand.failed() || markdown.iter().any(|a| !a.findings.is_empty()) {
         return Err(CliExit::silent_failure(1));
     }
     Ok(())

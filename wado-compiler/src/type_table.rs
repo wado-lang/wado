@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::sync::Arc;
 
+use crate::elaborator::{ImplAsk, ImplReach, SolverBridge};
+
 use rustc_hash::FxBuildHasher;
 use sha2::Digest;
 
@@ -28,13 +30,15 @@ use crate::name::{
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
 use crate::token::{Delimiter, Quote, Span};
+use crate::trait_solver::args_per_param;
 
 use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
     REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution,
     SlotProjections, StructDef, TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp,
     TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row,
-    positional_substitution, projection_arguments, range_item, slots_from_impl_args, solve_row,
+    fn_head_fits, positional_substitution, projection_arguments, range_item, slots_from_impl_args,
+    solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -82,6 +86,13 @@ pub struct TypeTable {
     /// How each declaration spells its type parameters and packs, for
     /// messages and mangled names. Beside the variant for the same reason.
     param_names: IndexMap<TypeParamId, String>,
+    /// The closure type bounding each parameter declared `<F: fn(...)>`, the
+    /// upper bound its argument's own function type fits under, as the
+    /// declaration's own frame reads it: what a use site instantiates.
+    declared_fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// The same bound as the frame walked last reads it: a trait default's
+    /// body is walked once per implementing block, `Self` that block's target.
+    fn_bounds: IndexMap<TypeParamId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -142,6 +153,9 @@ pub struct TypeTable {
     erasures: TypeMap<TypeId>,
     /// Whether erasure is done, so [`Self::intern`] answers erased ids.
     erased: bool,
+    /// The solver, once elaboration builds it: what picks the impl answering
+    /// an associated type, as it picks every impl.
+    solver: Option<Arc<SolverBridge>>,
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
@@ -334,6 +348,8 @@ impl TypeTable {
             intern_map: IndexMap::default(),
             infer_var_names: IndexMap::default(),
             param_names: IndexMap::default(),
+            declared_fn_bounds: IndexMap::default(),
+            fn_bounds: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -351,6 +367,7 @@ impl TypeTable {
             projection_bounds_cache: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
+            solver: None,
             cells_erased: false,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
@@ -2257,6 +2274,13 @@ impl TypeTable {
         self.compiler_items.trait_fq(item)
     }
 
+    /// `From<source>`, the trait a conversion from `source` asks for.
+    #[must_use]
+    pub fn from_trait_fq(&self, source: TypeId) -> FqTraitName {
+        self.compiler_trait_fq(CompilerItem::From)
+            .with_args(vec![self.fq_type_name(source)])
+    }
+
     pub fn compiler_variant_name(&self, item: CompilerItem) -> &str {
         self.compiler_items.variant_name(item)
     }
@@ -2488,6 +2512,19 @@ impl TypeTable {
         match self.get(id) {
             ResolvedType::TypeParam { id, .. } | ResolvedType::TypePack { id, .. } => Some(*id),
             _ => None,
+        }
+    }
+
+    /// The parameter `id` is whole: a type parameter or pack, or a tuple
+    /// spreading one pack and nothing else (`[..T]`), which is the pack.
+    #[must_use]
+    pub fn whole_type_param(&self, id: TypeId) -> Option<TypeParamId> {
+        match self.get(id) {
+            ResolvedType::Tuple(elems) => match elems.as_slice() {
+                [only] if self.is_type_pack(*only) => self.type_param_id(*only),
+                _ => None,
+            },
+            _ => self.type_param_id(id),
         }
     }
 
@@ -3176,6 +3213,21 @@ impl TypeTable {
         }
     }
 
+    /// The instance of declaration `def` at `type_args`, for a declaration
+    /// spelled by its arguments alone; `None` for a newtype, whose instance
+    /// also carries its base.
+    pub fn make_decl_instance(&mut self, def: DefId, type_args: Vec<TypeId>) -> Option<TypeId> {
+        Some(match self.defs.kind(def) {
+            DefKind::Resource | DefKind::Variant | DefKind::Struct => {
+                let spelling = self.instance_spelling(def, type_args);
+                self.intern(spelling)
+            }
+            DefKind::Enum if type_args.is_empty() => self.make_enum(def),
+            DefKind::Flags if type_args.is_empty() => self.intern(ResolvedType::Flags { def }),
+            _ => return None,
+        })
+    }
+
     pub fn make_enum(&mut self, def: DefId) -> TypeId {
         self.intern(ResolvedType::Enum { def })
     }
@@ -3452,6 +3504,41 @@ impl TypeTable {
         RefKind::from_resolved(self.get(type_id)).is_some()
     }
 
+    /// Whether a value of `type_id` names an object stored elsewhere: a
+    /// reference or a cell, read through newtypes.
+    pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
+        self.reference_mutability(type_id).is_some()
+    }
+
+    /// Whether the pointee of `ty` can be written through it: every reference
+    /// layer `&mut`, read through newtypes at each. One `&` anywhere, as in
+    /// `&mut &T` or `&&mut T`, makes it immutable. A cell is a layer too, and
+    /// starts the answer again: what it holds is written whatever reached the
+    /// cell, so `&Shared<T>` is mutable and `Shared<&T>` is not. `None` for a
+    /// type that is neither a reference nor a cell.
+    pub fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
+        let mut mutable = None;
+        let mut layer = self.representation_head(ty);
+        loop {
+            let inner = match self.get(layer) {
+                ResolvedType::Ref(inner) => {
+                    mutable = Some(false);
+                    *inner
+                }
+                ResolvedType::MutRef(inner) => {
+                    mutable = Some(mutable.unwrap_or(true));
+                    *inner
+                }
+                ResolvedType::Shared(inner) => {
+                    mutable = Some(true);
+                    *inner
+                }
+                _ => return mutable,
+            };
+            layer = self.representation_head(inner);
+        }
+    }
+
     pub fn make_ref(&mut self, inner: TypeId) -> TypeId {
         self.intern(ResolvedType::Ref(inner))
     }
@@ -3517,6 +3604,33 @@ impl TypeTable {
         self.param_names
             .get(&id)
             .unwrap_or_else(|| panic!("a parameter is named where it is declared: {id:?}"))
+    }
+
+    /// Record that `id` is bounded by the closure type `bound`, read in the
+    /// frame being entered. The first frame to record it is the declaration's.
+    pub fn bound_by_fn(&mut self, id: TypeParamId, bound: TypeId) {
+        self.declared_fn_bounds.entry(id).or_insert(bound);
+        self.fn_bounds.insert(id, bound);
+    }
+
+    /// Record that `id`, a use site's slot, is bounded by `bound` there.
+    pub fn bound_at_use(&mut self, id: TypeParamId, bound: TypeId) {
+        self.declared_fn_bounds.insert(id, bound);
+        self.fn_bounds.insert(id, bound);
+    }
+
+    /// The closure type bounding `id` in the frame walked now, where it is
+    /// declared `<F: fn(...)>`: what a call through a value of it reads.
+    #[must_use]
+    pub fn fn_bound(&self, id: TypeParamId) -> Option<TypeId> {
+        self.fn_bounds.get(&id).copied()
+    }
+
+    /// The closure type bounding `id` in its declaration's frame: what a use
+    /// site instantiates.
+    #[must_use]
+    pub fn declared_fn_bound(&self, id: TypeParamId) -> Option<TypeId> {
+        self.declared_fn_bounds.get(&id).copied()
     }
 
     /// How the trait declaring `id` spells it.
@@ -3822,6 +3936,26 @@ impl TypeTable {
             || self.any_constituent(ty, &mut |t| self.mentions_param(t, param))
     }
 
+    /// [`Self::mentions_param`], where an associated type projected off
+    /// `param` itself does not count, though its arguments do.
+    pub fn mentions_param_unprojected(&self, ty: TypeId, param: TypeParamId) -> bool {
+        if let ResolvedType::AssocTypeProjection {
+            param_id,
+            args,
+            trait_args,
+            assoc_type_bindings,
+            ..
+        } = self.get(ty)
+            && self.type_param_id(*param_id) == Some(param)
+        {
+            return projection_arguments(args, trait_args)
+                .chain(assoc_type_bindings.iter().map(|(_, t)| *t))
+                .any(|t| self.mentions_param_unprojected(t, param));
+        }
+        self.type_param_id(ty) == Some(param)
+            || self.any_constituent(ty, &mut |t| self.mentions_param_unprojected(t, param))
+    }
+
     /// Create a mapped type pack: element `i` is `elem[F := F_i]`, where the
     /// pack param may recur in `elem` as a scalar `TypeParam` placeholder.
     /// Drives its arity from pack `id`. See [`ResolvedType::TypePack`].
@@ -3987,14 +4121,18 @@ impl TypeTable {
 
     /// The substitution reading `frame` at a reference: `Self` as `base`, each
     /// parameter as its argument in `args`, which name a prefix of them.
-    pub fn frame_slots(&self, frame: &TraitFrame, base: TypeId, args: &[TypeId]) -> TypeArgMap {
+    pub fn frame_slots(&mut self, frame: &TraitFrame, base: TypeId, args: &[TypeId]) -> TypeArgMap {
         assert!(
-            args.len() <= frame.params.len(),
+            frame.pack.is_some() || args.len() <= frame.params.len(),
             "a trait is reached at no more arguments than it has parameters"
         );
+        // Written flat: a pack's run is one tuple.
+        let per_param = args_per_param(args, frame.params.len(), frame.pack, |run| {
+            self.make_tuple(run)
+        });
         let mut slots = IndexMap::from_iter([(self.declared_param(frame.self_param), base)]);
-        for (param, &arg) in frame.params.iter().zip(args) {
-            if let Some(param) = param {
+        for (param, arg) in frame.params.iter().zip(per_param) {
+            if let (Some(param), Some(arg)) = (param, arg) {
                 slots.insert(self.declared_param(*param), arg);
             }
         }
@@ -4028,8 +4166,11 @@ impl TypeTable {
         receiver: TypeId,
         written: &[TypeId],
     ) -> Option<Vec<TypeId>> {
+        // Written flat: a pack takes the run past the parameters before it,
+        // so only those can be left to a default, and a run is never short.
+        let defaulted = frame.pack.unwrap_or(frame.defaults.len());
         let mut filled = written.to_vec();
-        for &default in &frame.defaults[written.len().min(frame.defaults.len())..] {
+        for &default in &frame.defaults[written.len().min(defaulted)..defaulted] {
             let slots = self.frame_slots(frame, receiver, &filled);
             filled.push(self.substitute_type_params(default?, &slots));
         }
@@ -4472,14 +4613,14 @@ impl TypeTable {
             .insert(trait_ref.args, None, type_param_id, impl_def);
     }
 
-    /// Register what a blanket over a reference to `param` binds `assoc_name`
-    /// to: for `impl<I: Iterator> Iterator for &mut I`, `"Item"` → `I::Item`.
+    /// Register what a blanket over a reference to one of its parameters binds
+    /// `assoc_name` to: for `impl<I: Iterator> Iterator for &mut I`, `"Item"`
+    /// → `I::Item`.
     pub fn register_ref_blanket_assoc_type_def(
         &mut self,
         trait_ref: TraitRef,
         target_ref: RefKind,
         assoc_name: String,
-        param: TypeId,
         binding: TypeId,
         impl_def: DefId,
     ) {
@@ -4493,7 +4634,6 @@ impl TypeTable {
             .or_default();
         let def = RefBlanketAssocType {
             trait_args: trait_ref.args,
-            param,
             binding,
             impl_def,
         };
@@ -4522,10 +4662,19 @@ impl TypeTable {
             assoc_name: assoc_name.to_string(),
         };
         let blankets = self.ref_blanket_assoc_type_defs.get(&key)?.clone();
-        let referent = self.ref_pointee(base)?;
         let mut answers = AssocAnswers::default();
         for def in blankets {
-            let substitution = self.bind_params(&[def.param], &[referent]);
+            // A slot only the trait reference binds (`R` in `impl<T: Add<R>,
+            // R> Add<&R> for &T`) is read off the arguments asked at.
+            let ask = ImplAsk::Whole {
+                receiver: Some(base),
+                trait_args: trait_args.unwrap_or_default(),
+            };
+            let solver = self.solver();
+            let substitution = match solver.impl_binding_at(self, None, def.impl_def, ask) {
+                ImplReach::Binds(slots) => slots,
+                ImplReach::Misses => continue,
+            };
             let written: Vec<TypeId> = def
                 .trait_args
                 .iter()
@@ -4615,9 +4764,31 @@ impl TypeTable {
             .then_some((trait_decl, last))
     }
 
+    /// Install the solver elaboration built, or one a body's declarations
+    /// extended.
+    pub(crate) fn set_solver(&mut self, solver: Arc<SolverBridge>) {
+        self.solver = Some(solver);
+    }
+
+    /// Take the solver back, so its holder is its only owner while it extends
+    /// it.
+    pub(crate) fn take_solver(&mut self) -> Option<Arc<SolverBridge>> {
+        self.solver.take()
+    }
+
+    /// The solver [`Self::set_solver`] installed. Every associated type
+    /// resolved through an impl is resolved once elaboration has built it.
+    pub(crate) fn solver(&self) -> Arc<SolverBridge> {
+        Arc::clone(
+            self.solver
+                .as_ref()
+                .expect("an associated type is resolved through an impl once the solver is built"),
+        )
+    }
+
     /// The parameters a generic `entry` is written over, at an instance of
-    /// declaration `decl` taking `type_args`: what its impl's target binds
-    /// there, then what its bounds project from those. An impl's parameters
+    /// declaration `decl` taking `type_args`, as the solver binds its impl
+    /// there; `None` where the impl misses the instance. An impl's parameters
     /// need not stand at the declaration's positions: one is nested in an
     /// argument (`impl<T> Tr for W<List<T>>`), written only in an
     /// `<F: fn(...)>` signature, or projected (`impl<T: Tr<Out = U>, U>`).
@@ -4627,15 +4798,26 @@ impl TypeTable {
         decl: AstId,
         type_args: &[TypeId],
     ) -> Option<TypeArgMap> {
-        match entry.impl_def {
-            Some(def) => {
-                let written = self.impl_target_args(def).to_vec();
-                let mut slots = self.impl_target_binding(&written, type_args)?;
-                self.project_impl_slots(def, &mut slots);
-                Some(slots)
-            }
-            None => Some(positional_substitution(self.defs().def_at(decl), type_args)),
+        let Some(def) = entry.impl_def else {
+            return Some(positional_substitution(self.defs().def_at(decl), type_args));
+        };
+        let solver = self.solver();
+        let ask = ImplAsk::Positions(type_args);
+        match solver.impl_binding_at(self, None, def, ask) {
+            ImplReach::Binds(slots) => Some(slots),
+            ImplReach::Misses => None,
         }
+    }
+
+    /// [`Self::entry_slots`] of an entry [`Self::entry_reaches`] kept.
+    fn reaching_entry_slots(
+        &mut self,
+        entry: &AssocAnswer,
+        decl: AstId,
+        type_args: &[TypeId],
+    ) -> TypeArgMap {
+        self.entry_slots(entry, decl, type_args)
+            .expect("an entry kept for reaching the instance binds there")
     }
 
     /// `type_id`, written over `entry`'s impl, at an instance taking
@@ -4658,15 +4840,19 @@ impl TypeTable {
         }
     }
 
-    /// Whether `entry`'s impl's target binds at `type_args`:
-    /// `impl<T> Tr for W<List<T>>` answers nothing at `W<i32>`. An impl whose
-    /// header is still being resolved answers nothing yet, so a header naming
-    /// its own associated type (`impl Conv<Self::Item> for X`) finds none.
+    /// Whether `entry`'s impl reaches the instance taking `type_args`, as the
+    /// solver matches it: `impl<T> Tr for W<List<T>>` answers nothing at
+    /// `W<i32>`, nor at `W<?n>` until `?n` is known. An impl whose header is
+    /// still being resolved answers nothing
+    /// yet, so a header naming its own associated type (`impl Conv<Self::Item>
+    /// for X`) finds none.
     fn entry_reaches(&self, entry: &AssocAnswer, type_args: &[TypeId]) -> bool {
         entry.impl_def.is_none_or(|def| {
-            self.impl_targets
-                .get(&def)
-                .is_some_and(|target| self.impl_target_reaches(&target.args, type_args))
+            let ask = ImplAsk::Positions(type_args);
+            self.impl_targets.contains_key(&def)
+                && self
+                    .solver()
+                    .impl_reaches_every_instance_at(self, None, def, ask)
         })
     }
 
@@ -4679,20 +4865,6 @@ impl TypeTable {
                 .cloned()
                 .collect(),
         )
-    }
-
-    /// [`Self::entry_slots`] with the slots the impl's bounds project from
-    /// those, which interning reaches.
-    fn entry_slots_mut(
-        &mut self,
-        entry: &AssocAnswer,
-        decl: AstId,
-        type_args: &[TypeId],
-    ) -> TypeArgMap {
-        match entry.impl_def {
-            Some(def) => self.impl_slots(def, type_args),
-            None => positional_substitution(self.defs().def_at(decl), type_args),
-        }
     }
 
     /// Register associated-type resolutions for a freshly monomorphized struct:
@@ -4717,7 +4889,7 @@ impl TypeTable {
             })
             .collect();
         for (trait_decl, assoc_name, entry) in defs {
-            let slots = self.entry_slots_mut(&entry, base_decl, type_args);
+            let slots = self.reaching_entry_slots(&entry, base_decl, type_args);
             // The header's arguments are written over the impl's parameters too.
             let args = entry
                 .written
@@ -4859,7 +5031,7 @@ impl TypeTable {
             assoc_name,
             Some(&type_args),
         )?;
-        let slots = self.entry_slots_mut(&entry, decl, &type_args);
+        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
         Some((
             owner,
             self.at_entry(&entry, entry.answer, &slots, &type_args),
@@ -4905,10 +5077,21 @@ impl TypeTable {
         // Host`) is read off `wanted`.
         let reached = trait_args.and_then(|wanted| {
             answers.0.iter().find_map(|entry| {
-                let mut slots = self.entry_slots_mut(entry, decl, &type_args);
-                if let Some(def) = entry.impl_def {
-                    self.bind_impl_slots_asked(def, wanted, concrete_id, &mut slots);
-                }
+                let slots = match entry.impl_def {
+                    Some(def) => {
+                        let ask = ImplAsk::Whole {
+                            receiver: Some(concrete_id),
+                            trait_args: wanted,
+                        };
+                        let solver = self.solver();
+                        let bound = solver.impl_binding_at(self, None, def, ask);
+                        match bound {
+                            ImplReach::Binds(slots) => slots,
+                            ImplReach::Misses => return None,
+                        }
+                    }
+                    None => self.reaching_entry_slots(entry, decl, &type_args),
+                };
                 let at = TraitRef::new(
                     *trait_key,
                     entry
@@ -4926,7 +5109,7 @@ impl TypeTable {
             return reached;
         }
         let entry = answers.bare_entry()?.clone();
-        let slots = self.entry_slots_mut(&entry, decl, &type_args);
+        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
         Some(self.at_entry(&entry, entry.answer, &slots, &type_args))
     }
 
@@ -5165,9 +5348,24 @@ impl TypeTable {
         through_params: bool,
         each: &mut impl FnMut(&[EffectRef], &[EffectRef]),
     ) {
-        let all = |d: &[TypeId], a: &[TypeId], each: &mut _| {
+        self.zip_rows_crossing(declared, actual, through_params, &mut Vec::new(), each);
+    }
+
+    /// [`Self::zip_rows`], `crossing` the closure-bound parameters whose
+    /// bounds the walk is inside. A bound may name its own parameter
+    /// (`F: fn(F)`), so one met again stands for itself.
+    fn zip_rows_crossing(
+        &self,
+        declared: TypeId,
+        actual: TypeId,
+        through_params: bool,
+        crossing: &mut Vec<TypeParamId>,
+        each: &mut impl FnMut(&[EffectRef], &[EffectRef]),
+    ) {
+        let depth = crossing.len();
+        let all = |d: &[TypeId], a: &[TypeId], crossing: &mut Vec<_>, each: &mut _| {
             for (&d, &a) in d.iter().zip(a) {
-                self.zip_rows(d, a, through_params, each);
+                self.zip_rows_crossing(d, a, through_params, crossing, each);
             }
         };
         // Two instances of one newtype meet at their own arguments, which a
@@ -5187,11 +5385,23 @@ impl TypeTable {
             && dd == ad
             && !da.is_empty()
         {
-            all(da, aa, each);
+            all(da, aa, crossing, each);
             return;
         }
-        let declared = self.representation_head(declared);
-        let actual = self.representation_head(actual);
+        // A parameter bounded `<F: fn(...)>` carries its rows in the bound,
+        // which the argument's own function type fits under. Each side is
+        // read through its own bound before either is marked crossed.
+        let through_bound = |ty: TypeId| {
+            let head = self.representation_head(ty);
+            self.type_param_id(head)
+                .filter(|id| !crossing.contains(id))
+                .and_then(|id| Some((self.declared_fn_bound(id)?, id)))
+                .map_or((head, None), |(bound, id)| (bound, Some(id)))
+        };
+        let (declared, declared_crossed) = through_bound(declared);
+        let (actual, actual_crossed) = through_bound(actual);
+        crossing.extend(declared_crossed);
+        crossing.extend(actual_crossed);
         match (self.get(declared), self.get(actual)) {
             (
                 ResolvedType::Function {
@@ -5209,9 +5419,9 @@ impl TypeTable {
             ) => {
                 each(de, ae);
                 if through_params {
-                    all(dp, ap, each);
+                    all(dp, ap, crossing, each);
                 }
-                all(&[*dr], &[*ar], each);
+                all(&[*dr], &[*ar], crossing, each);
             }
             (
                 ResolvedType::Ref(d)
@@ -5222,16 +5432,17 @@ impl TypeTable {
                 | ResolvedType::MutRef(a)
                 | ResolvedType::Shared(a)
                 | ResolvedType::BuiltinArray(a),
-            ) => all(&[*d], &[*a], each),
+            ) => all(&[*d], &[*a], crossing, each),
             _ => {
                 if let (Some(d), Some(a)) = (
                     self.generic_type_args(declared),
                     self.generic_type_args(actual),
                 ) {
-                    all(&d, &a, each);
+                    all(&d, &a, crossing, each);
                 }
             }
         }
+        crossing.truncate(depth);
     }
 
     /// Every effect parameter named in a row of `type_id` that
@@ -6081,6 +6292,20 @@ impl TypeTable {
         self.representation_head(a) == self.representation_head(b)
     }
 
+    /// Whether `source as target` keeps the representation: under the same
+    /// references, the two share a base, or either is still generic, where the
+    /// checker admits only a newtype step (`cast_needs_no_judgment`). A cast of
+    /// a reference that does reaches the place the reference does.
+    #[must_use]
+    pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
+        let (source_refs, source) = self.reference_path(source);
+        let (target_refs, target) = self.reference_path(target);
+        source_refs == target_refs
+            && (self.share_common_base(source, target)
+                || self.representation_awaits_substitution(source)
+                || self.representation_awaits_substitution(target))
+    }
+
     /// Whether `id` is `List<u8>` or a newtype chain over it (`ByteList`): what
     /// a byte-string literal coerces to.
     pub fn is_byte_list_representation(&self, id: TypeId) -> bool {
@@ -6546,8 +6771,8 @@ impl TypeTable {
     /// The parameters matching `id` against a type binds: those
     /// [`Self::type_params_in`] finds outside any projection, which names no
     /// type to match until its base is bound.
-    fn type_params_matched_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
-        if matches!(self.get(id), ResolvedType::AssocTypeProjection { .. }) {
+    pub(crate) fn type_params_matched_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
+        if self.is_projection(id) {
             return;
         }
         if let Some(param) = self.type_param_id(id) {
@@ -6708,19 +6933,23 @@ impl TypeTable {
 
     /// The two spellings a mismatch message prints.
     ///
-    /// Equal renderings mean two declarations of one name — the only case a
-    /// reader cannot settle from the message — and only then is each qualified.
-    /// Every other mismatch keeps the short form it prints today.
+    /// Renderings equal once their references are peeled mean two declarations
+    /// of one name — the only case a reader cannot settle from the message, as
+    /// in `Point` beside another module's `&Point` — and only then is each
+    /// qualified. Every other mismatch keeps the short form.
     #[must_use]
     pub fn names_for_mismatch(&self, expected: TypeId, found: TypeId) -> (String, String) {
         let (a, b) = (self.name(expected), self.name(found));
-        if a != b {
+        let (pe, pf) = (self.peel_refs(expected), self.peel_refs(found));
+        if self.name(pe) != self.name(pf) {
             return (a, b);
         }
-        let (qa, qb) = (self.canonical_name(expected), self.canonical_name(found));
         // Two renderings that stay equal even qualified are the same type, or
         // two shapes no module names. Neither is helped by the longer form.
-        if qa == qb { (a, b) } else { (qa, qb) }
+        if self.canonical_name(pe) == self.canonical_name(pf) {
+            return (a, b);
+        }
+        (self.canonical_name(expected), self.canonical_name(found))
     }
 
     /// The declared name of `def`, qualified by its module when `qualified`.
@@ -7327,26 +7556,12 @@ struct ImplTarget {
     /// The arguments of the head it names past any reference, a binder as its
     /// own `TypeParam`.
     args: Vec<TypeId>,
-    projections: Vec<ImplProjection>,
     /// The arguments the block's trait reference writes, empty for an
     /// inherent block.
     trait_args: Vec<TypeId>,
     /// The slots only `trait_args` determine (`G` in `impl<G: Back> Shown<G>
     /// for i32`), each the call's to bind or infer.
     trait_arg_slots: Vec<TypeParamId>,
-}
-
-/// Slots of an impl block that a bound determines rather than its target:
-/// `B` in `impl<N: Tr<Assoc = B>, B> W<N>` is whatever `Assoc` is for the type
-/// filling `N`.
-#[derive(Debug, Clone)]
-pub struct ImplProjection {
-    /// The parameter whose bound carries the constraint.
-    pub source: TypeParamId,
-    pub trait_: DefId,
-    pub assoc: String,
-    /// The constraint as written, its slots as `TypeParam`s.
-    pub pattern: TypeId,
 }
 
 /// What an impl target binds at a receiver's arguments.
@@ -7362,25 +7577,28 @@ pub struct TargetBinding {
 }
 
 impl TargetBinding {
-    /// `ty` read through the answers, where it is an answered variable.
-    fn answered(&self, mut ty: TypeId) -> TypeId {
-        while let Some(&answer) = self.answers.get(&ty) {
-            ty = answer;
+    /// A binding whose packs' runs are already settled into their slots.
+    #[must_use]
+    pub fn settled(slots: TypeArgMap, answers: IndexMap<TypeId, TypeId>) -> Self {
+        Self {
+            slots,
+            answers,
+            runs: IndexMap::default(),
         }
-        ty
     }
 }
 
 impl TypeTable {
     /// Record what impl block `def`'s target writes: `whole`, and `args` for
-    /// the head it names, with the slots its bounds determine and the
-    /// arguments its trait reference writes.
+    /// the head it names, with what its bounds pin an associated type to
+    /// (`pinned`, the `List<X>` of `T: Tr<Assoc = List<X>>`), which determines
+    /// the slots it names, and the arguments its trait reference writes.
     pub fn record_impl_target(
         &mut self,
         def: DefId,
         whole: TypeId,
         args: Vec<TypeId>,
-        projections: Vec<ImplProjection>,
+        pinned: &[TypeId],
         trait_args: Vec<TypeId>,
     ) {
         // The whole target, since a value blanket's receiver is a parameter no
@@ -7388,11 +7606,7 @@ impl TypeTable {
         // `Pair<G::Two<i32>>`) is the trait reference's to bind.
         let mut determined = IndexSet::default();
         self.type_params_matched_in(whole, &mut determined);
-        determined.extend(
-            projections
-                .iter()
-                .flat_map(|p| self.type_params_in(p.pattern)),
-        );
+        determined.extend(pinned.iter().flat_map(|&ty| self.type_params_in(ty)));
         let trait_arg_slots: Vec<TypeParamId> = trait_args
             .iter()
             .flat_map(|&ty| self.type_params_in(ty))
@@ -7405,7 +7619,6 @@ impl TypeTable {
             ImplTarget {
                 whole,
                 args,
-                projections,
                 trait_args,
                 trait_arg_slots,
             },
@@ -7470,64 +7683,6 @@ impl TypeTable {
         &self.impl_target(def).args
     }
 
-    /// What a receiver's arguments are read against in impl block `def`'s
-    /// target: the arguments of the head it names, or the elements of a tuple
-    /// it writes, which a tuple receiver's arguments are.
-    pub fn impl_target_positions(&self, def: DefId) -> Vec<TypeId> {
-        let whole = self.peel_refs(self.impl_target_whole(def));
-        match self.as_tuple(whole) {
-            Some(elements) => elements,
-            None => self.impl_target_args(def).to_vec(),
-        }
-    }
-
-    /// The slots each of impl block `def`'s target positions holds, at any
-    /// depth, filled from the receiver's arguments: `T` in `Pair<List<T>, i32>`
-    /// from `Pair<List<String>, i32>`, then the slots its bounds project from
-    /// those. The target is recorded as its module's decl pass reaches the
-    /// block, so an earlier module's bound check can ask.
-    pub fn impl_slots(&mut self, def: DefId, receiver_args: &[TypeId]) -> TypeArgMap {
-        let mut slots = IndexMap::default();
-        let written = self.impl_target_args(def).to_vec();
-        self.bind_each_into(&written, receiver_args, &mut slots);
-        self.project_impl_slots(def, &mut slots);
-        slots
-    }
-
-    /// The slots impl block `def`'s target binds at `receiver`: its positions
-    /// at the link of the receiver's newtype chain the target declares, or, a
-    /// target naming no declaration (a value blanket's parameter), the
-    /// receiver whole.
-    pub fn impl_receiver_slots(&mut self, def: DefId, receiver: TypeId) -> TypeArgMap {
-        let Some(decl) = self.impl_target_decl(def) else {
-            let mut slots = TypeArgMap::default();
-            self.bind_each_into(&[self.impl_target_whole(def)], &[receiver], &mut slots);
-            self.project_impl_slots(def, &mut slots);
-            return slots;
-        };
-        if self.impl_target_args(def).is_empty() {
-            return self.impl_slots(def, &[]);
-        }
-        let args = self
-            .args_at_decl(receiver, decl)
-            .expect("a receiver reaches the declaration its impl targets");
-        self.impl_slots(def, &args)
-    }
-
-    /// The slots of impl block `def` a spelled list fills: its target's
-    /// positions as [`Self::impl_slots`] reads them, then the slots past them
-    /// by index.
-    pub fn impl_spelled_slots(&mut self, def: DefId, spelled: &[TypeId]) -> TypeArgMap {
-        let positions = self.impl_target_args(def).len().min(spelled.len());
-        let mut slots = self.impl_slots(def, &spelled[..positions]);
-        for (index, &arg) in (positions as u32..).zip(&spelled[positions..]) {
-            slots
-                .entry(TypeParamId { owner: def, index })
-                .or_insert(arg);
-        }
-        slots
-    }
-
     /// Bind each of `written` against the one in `concrete` at its position
     /// into `slots`, keeping a slot already filled.
     pub fn bind_each_into(
@@ -7563,34 +7718,6 @@ impl TypeTable {
             .collect()
     }
 
-    /// Fill the slots of impl block `def` its trait reference binds from the
-    /// arguments a call names: each argument the reference writes against the
-    /// one `asked` at its position, then the target read at what `slots` then
-    /// holds against `receiver`. A target projecting off a parameter binds
-    /// only this way: `G::Of<E>` reads `Boxed<E>` once `G` is `Host`, and
-    /// `Boxed<f32>` then fills `E`. What one read fills can settle another
-    /// projection's base, or a slot a bound projects (`X` in
-    /// `impl<T: Left<Out = X>, X>`), so both are read until nothing more fills.
-    pub fn bind_impl_slots_asked(
-        &mut self,
-        def: DefId,
-        asked: &[TypeId],
-        receiver: TypeId,
-        slots: &mut TypeArgMap,
-    ) {
-        let written = self.impl_target(def).trait_args.clone();
-        self.bind_each_into(&written, asked, slots);
-        loop {
-            let filled = slots.len();
-            let target = self.substitute_type_params(self.impl_target_whole(def), slots);
-            self.bind_each_into(&[target], &[receiver], slots);
-            self.project_impl_slots(def, slots);
-            if slots.len() == filled {
-                return;
-            }
-        }
-    }
-
     /// Whether impl block `def` is written for a projection (`G::Of<E>`),
     /// which a receiver matches only through the block's other slots.
     pub fn impl_targets_projection(&self, def: DefId) -> bool {
@@ -7623,47 +7750,61 @@ impl TypeTable {
         }
     }
 
-    /// Fill the slots impl block `def`'s bounds project from those `slots`
-    /// already holds: `X` in `impl<T: Tr<Assoc = List<X>>, X>` once `T` is
-    /// settled, read through `Tr` itself, so another trait's `Assoc` on the
-    /// same type cannot answer.
-    pub fn project_impl_slots(&mut self, def: DefId, slots: &mut TypeArgMap) {
-        for projection in self.impl_target(def).projections.clone() {
-            let Some(&source) = slots.get(&projection.source) else {
-                continue;
-            };
-            let concrete = match self.resolve_trait_assoc_type_of_instance(
-                source,
-                &projection.trait_,
-                None,
-                &projection.assoc,
-            ) {
-                Some(concrete) => {
-                    self.register_assoc_type_resolution(
-                        source,
-                        TraitRef::bare(projection.trait_),
-                        projection.assoc,
-                        concrete,
-                    );
-                    concrete
-                }
-                // A caller's own parameter names no member yet: the slot holds
-                // the projection off it, which the caller's bounds answer.
-                None if self.type_param_id(source).is_some() => self.make_assoc_type_projection(
-                    source,
-                    projection.trait_,
-                    None,
-                    projection.assoc,
-                    Vec::new(),
-                    Vec::new(),
-                ),
-                None => continue,
-            };
-            if let Some(bound) = self.bind_type_params(&[projection.pattern], &[concrete]) {
-                for (slot, ty) in bound {
-                    slots.entry(slot).or_insert(ty);
-                }
+    /// The link of `receiver`'s newtype chain that impl block `def`'s target
+    /// names, the level a newtype inheriting the block is matched at; the
+    /// receiver itself where no link is the declaration the target names.
+    pub fn link_at_impl_target(&self, def: DefId, receiver: TypeId) -> TypeId {
+        let Some(decl) = self.impl_target_decl(def) else {
+            return receiver;
+        };
+        let mut link = receiver;
+        loop {
+            if self.nominal_def(self.peel_refs(link)) == Some(decl) {
+                return link;
             }
+            let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
+                return receiver;
+            };
+            link = *base_type;
+        }
+    }
+
+    /// What `ty` is called as: its representation head, and for a parameter
+    /// declared `<F: fn(...)>`, the bound the frame walked now reads it under.
+    #[must_use]
+    pub fn callable_head(&self, ty: TypeId) -> TypeId {
+        let head = self.representation_head(ty);
+        self.type_param_id(head)
+            .and_then(|id| self.fn_bound(id))
+            .unwrap_or(head)
+    }
+
+    /// Where `answer` and the closure type `bound` are function types of one
+    /// arity, as [`Self::callable_head`] reads them: their parameter and
+    /// return types, paired.
+    #[must_use]
+    pub fn fn_parts_paired(&self, answer: TypeId, bound: TypeId) -> Option<Vec<(TypeId, TypeId)>> {
+        let (_, _, parts) = self.function_shape(answer)?;
+        let (_, _, bound_parts) = self.function_shape(bound)?;
+        (parts.len() == bound_parts.len()).then(|| parts.into_iter().zip(bound_parts).collect())
+    }
+
+    /// A function type as [`Self::callable_head`] reads it: whether it is a
+    /// `fn mut`, its row, and its parameter types and then its return type.
+    /// `None` for any other type.
+    fn function_shape(&self, ty: TypeId) -> Option<(bool, Vec<EffectRef>, Vec<TypeId>)> {
+        match self.get(self.callable_head(ty)) {
+            ResolvedType::Function {
+                is_mut,
+                params,
+                return_type,
+                effects,
+            } => Some((
+                *is_mut,
+                self.read_effect_row(effects),
+                params.iter().copied().chain([*return_type]).collect(),
+            )),
+            _ => None,
         }
     }
 
@@ -7683,9 +7824,11 @@ impl TypeTable {
             .flatten()
     }
 
-    /// Whether impl block `def` reaches the receiver type `instance`. Reference
+    /// The positions impl block `def`'s target reads off the receiver type
+    /// `instance`, or `None` where a reference target's referent names another
+    /// declaration than any link of the receiver's referent does: reference
     /// targets share one `&` head, so their referents' heads must agree too.
-    pub fn impl_reaches_instance(&self, def: DefId, instance: TypeId) -> bool {
+    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
         let target = self.impl_target(def);
         if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
             && let ResolvedType::Ref(asked) | ResolvedType::MutRef(asked) = self.get(instance)
@@ -7695,86 +7838,19 @@ impl TypeTable {
             let mut link = self.peel_refs(*asked);
             while self.impl_receiver_key(link) != head {
                 let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
-                    return false;
+                    return None;
                 };
                 link = *base_type;
             }
         }
-        let written = &target.args;
         let instance = self.peel_refs(instance);
-        let args = match self.function_target_position(def, instance) {
+        Some(match self.function_target_position(def, instance) {
             Some(function) => vec![function],
             None => match self.get(instance) {
                 ResolvedType::Struct { type_args, .. } => type_args.clone(),
                 _ => self.declared_type_args(instance).unwrap_or_default(),
             },
-        };
-        self.impl_target_reaches(written, &args)
-    }
-
-    /// Whether impl block `def` reaches every instance of its head: its target
-    /// names a head, not a shape, over distinct binders.
-    pub fn impl_covers_every_instance(&self, def: DefId) -> bool {
-        let target = self.impl_target(def);
-        let names_a_head = match self.get(target.whole) {
-            ResolvedType::Ref(_)
-            | ResolvedType::MutRef(_)
-            | ResolvedType::Unit
-            | ResolvedType::Function { .. }
-            | ResolvedType::Tuple(_) => false,
-            ResolvedType::Primitive(_)
-            | ResolvedType::Never
-            | ResolvedType::Struct { .. }
-            | ResolvedType::Enum { .. }
-            | ResolvedType::Resource { .. }
-            | ResolvedType::Variant { .. }
-            | ResolvedType::TypeParam { .. }
-            | ResolvedType::AssocParam { .. }
-            | ResolvedType::InferVar(_)
-            | ResolvedType::PackVar { .. }
-            | ResolvedType::TypePack { .. }
-            | ResolvedType::PackElement { .. }
-            | ResolvedType::AssocTypeProjection { .. }
-            | ResolvedType::BuiltinArray(_)
-            | ResolvedType::Shared(_)
-            | ResolvedType::Newtype { .. }
-            | ResolvedType::Flags { .. }
-            | ResolvedType::Unknown
-            | ResolvedType::Error => true,
-        };
-        let mut seen = IndexSet::default();
-        names_a_head
-            && target.args.iter().all(|&arg| {
-                self.type_param_id(arg)
-                    .is_some_and(|param| seen.insert(param))
-            })
-    }
-
-    /// Every recorded impl block reaching only some instances of its head.
-    pub fn partial_impls(&self) -> IndexSet<DefId> {
-        self.impl_targets
-            .keys()
-            .copied()
-            .filter(|&def| !self.impl_covers_every_instance(def))
-            .collect()
-    }
-
-    /// What a target writing `written` binds at a receiver with `receiver_args`,
-    /// or `None` where it misses it. Unknown arguments pin none.
-    pub fn impl_target_binding(
-        &mut self,
-        written: &[TypeId],
-        receiver_args: &[TypeId],
-    ) -> Option<TypeArgMap> {
-        let binding = self.open_impl_target_binding(written, receiver_args, &|_| false)?;
-        Some(self.settle_runs(binding).slots)
-    }
-
-    /// Whether a target writing `written` reaches a receiver with
-    /// `receiver_args`, as [`Self::impl_target_binding`] binds it.
-    pub fn impl_target_reaches(&self, written: &[TypeId], receiver_args: &[TypeId]) -> bool {
-        self.open_impl_target_binding(written, receiver_args, &|_| false)
-            .is_some()
+        })
     }
 
     /// `binding` with each pack's run held in its slot as one tuple.
@@ -7784,33 +7860,6 @@ impl TypeTable {
             binding.slots.insert(slot, tuple);
         }
         binding
-    }
-
-    /// [`Self::impl_target_binding`] where the receiver's arguments hold
-    /// variables still to be answered, which `open` tells. A variable takes the
-    /// one closed type the target puts at its place; it cannot take two, nor a
-    /// type naming another variable, nor a type naming the impl's parameters,
-    /// where its answer would have to be found first.
-    pub fn open_impl_target_binding(
-        &self,
-        written: &[TypeId],
-        receiver_args: &[TypeId],
-        open: &dyn Fn(TypeId) -> bool,
-    ) -> Option<TargetBinding> {
-        let mut binding = TargetBinding::default();
-        if written.is_empty() || receiver_args.is_empty() {
-            return Some(binding);
-        }
-        let bound = match written.iter().position(|&w| self.is_type_pack(w)) {
-            Some(at) => self.bind_run(written, at, receiver_args, None, open, &mut binding),
-            None => self.bind_all(
-                written,
-                receiver_args.get(..written.len())?,
-                open,
-                &mut binding,
-            ),
-        };
-        bound.then_some(binding)
     }
 
     /// The type parameters `concrete` fills in `written`, at any depth; `None`
@@ -7824,18 +7873,13 @@ impl TypeTable {
         Some(self.settle_runs(binding).slots)
     }
 
-    /// Whether `concrete` fills `written`, as [`Self::bind_type_params`] binds it.
-    pub fn binds_type_params(&self, written: &[TypeId], concrete: &[TypeId]) -> bool {
-        self.matched_type_params(written, concrete).is_some()
-    }
-
     fn matched_type_params(
         &self,
         written: &[TypeId],
         concrete: &[TypeId],
     ) -> Option<TargetBinding> {
         let mut binding = TargetBinding::default();
-        self.bind_all(written, concrete, &|_| false, &mut binding)
+        self.bind_all(written, concrete, &mut binding)
             .then_some(binding)
     }
 
@@ -7843,33 +7887,22 @@ impl TypeTable {
         &self,
         written: &[TypeId],
         concrete: &[TypeId],
-        open: &dyn Fn(TypeId) -> bool,
         binding: &mut TargetBinding,
     ) -> bool {
         written.len() == concrete.len()
             && written
                 .iter()
                 .zip(concrete)
-                .all(|(&w, &c)| self.bind_one(w, c, open, binding))
+                .all(|(&w, &c)| self.bind_one(w, c, binding))
     }
 
-    fn bind_one(
-        &self,
-        written: TypeId,
-        concrete: TypeId,
-        open: &dyn Fn(TypeId) -> bool,
-        binding: &mut TargetBinding,
-    ) -> bool {
+    fn bind_one(&self, written: TypeId, concrete: TypeId, binding: &mut TargetBinding) -> bool {
         if let Some(slot) = self.type_param_id(written) {
             if let Some(&prior) = binding.slots.get(&slot) {
-                return self.agree(prior, concrete, RowBinders::Neither, open, binding);
+                return self.agree(prior, concrete, RowBinders::Neither);
             }
             binding.slots.insert(slot, concrete);
             return true;
-        }
-        if open(concrete) {
-            return !self.contains_type_param(written)
-                && self.agree(concrete, written, RowBinders::Right, open, binding);
         }
         // An `_` or an unresolvable name: nothing written to match against.
         if matches!(
@@ -7878,26 +7911,26 @@ impl TypeTable {
         ) {
             return true;
         }
-        // A projection, written inside an `<F: fn(...)>` signature or as a
-        // block's target, is its base's binding's, which the solver checks
-        // once the base is bound. One still standing off a parameter names no
-        // type yet, so the same projection binds what its parts agree on; a
-        // part that disagrees leaves the answer to the solver, as two
-        // projections can still name one type.
-        if matches!(self.get(written), ResolvedType::AssocTypeProjection { .. }) {
+        // A projection, written inside a closure bound or as a block's target,
+        // is its base's binding's, which the solver checks once the base is
+        // bound. One still standing off a parameter names no type yet, so the
+        // same projection binds what its parts agree on; a part that disagrees
+        // leaves the answer to the solver, as two projections can still name
+        // one type.
+        if self.is_projection(written) {
             if let Some((written, concrete)) = self.projection_parts(written, concrete) {
                 let mut trial = binding.clone();
-                if self.bind_all(&written, &concrete, open, &mut trial) {
+                if self.bind_all(&written, &concrete, &mut trial) {
                     *binding = trial;
                 }
             }
             return true;
         }
-        if let Some(agrees) = self.bind_spread(written, concrete, open, binding) {
+        if let Some(agrees) = self.bind_spread(written, concrete, binding) {
             return agrees;
         }
         if let Some(agrees) = self.zip_shapes(written, concrete, RowBinders::Left, |w, c| {
-            self.bind_one(w, c, open, binding)
+            self.bind_one(w, c, binding)
         }) {
             return agrees;
         }
@@ -7920,7 +7953,6 @@ impl TypeTable {
         &self,
         written: TypeId,
         concrete: TypeId,
-        open: &dyn Fn(TypeId) -> bool,
         binding: &mut TargetBinding,
     ) -> Option<bool> {
         let ResolvedType::Tuple(written) = self.get(written) else {
@@ -7930,20 +7962,19 @@ impl TypeTable {
         let ResolvedType::Tuple(elements) = self.get(concrete) else {
             return Some(false);
         };
-        Some(self.bind_run(written, at, elements, Some(concrete), open, binding))
+        Some(self.bind_run(written, at, elements, concrete, binding))
     }
 
     /// `written`, spreading a pack at `at` among fixed neighbours, against
     /// `elements`: the neighbours take the ends, and the pack the run between
-    /// them. `whole` is the tuple `elements` make, where one exists, which a
-    /// pack with no neighbours takes as it stands.
+    /// them. `whole` is the tuple `elements` make, which a pack with no
+    /// neighbours takes as it stands.
     fn bind_run(
         &self,
         written: &[TypeId],
         at: usize,
         elements: &[TypeId],
-        whole: Option<TypeId>,
-        open: &dyn Fn(TypeId) -> bool,
+        whole: TypeId,
         binding: &mut TargetBinding,
     ) -> bool {
         assert!(
@@ -7977,19 +8008,17 @@ impl TypeTable {
         let neighbours = written[..at].iter().chain(&written[at + 1..]);
         if !neighbours
             .zip(&ends)
-            .all(|(&w, &e)| self.bind_one(w, e, open, binding))
+            .all(|(&w, &e)| self.bind_one(w, e, binding))
         {
             return false;
         }
         let slot = self.declared_param(written[at]);
         let run = &elements[at..end];
-        let whole = whole.filter(|_| ends.is_empty());
+        let whole = ends.is_empty().then_some(whole);
         let prior = match binding.slots.get(&slot) {
             Some(&prior) => match (self.as_tuple(prior), whole) {
                 (Some(prior), _) => Some(prior),
-                (None, Some(whole)) => {
-                    return self.agree(prior, whole, RowBinders::Neither, open, binding);
-                }
+                (None, Some(whole)) => return self.agree(prior, whole, RowBinders::Neither),
                 (None, None) => return false,
             },
             None => binding.runs.get(&slot).cloned(),
@@ -7999,7 +8028,7 @@ impl TypeTable {
                 && prior
                     .iter()
                     .zip(run)
-                    .all(|(&p, &r)| self.agree(p, r, RowBinders::Neither, open, binding));
+                    .all(|(&p, &r)| self.agree(p, r, RowBinders::Neither));
         }
         match whole {
             Some(whole) => {
@@ -8060,34 +8089,12 @@ impl TypeTable {
         })
     }
 
-    /// Whether two receiver-side types can be one, answering an open variable
-    /// on either side with the other where that settles it.
-    fn agree(
-        &self,
-        a: TypeId,
-        b: TypeId,
-        binders: RowBinders,
-        open: &dyn Fn(TypeId) -> bool,
-        binding: &mut TargetBinding,
-    ) -> bool {
-        let (a, b) = (binding.answered(a), binding.answered(b));
-        if a == b {
-            return true;
-        }
-        let closed = |ty: TypeId| !self.any_infer_var(ty, &mut |var| open(var));
-        for (var, answer) in [(a, b), (b, a)] {
-            if open(var) {
-                if !closed(answer) {
-                    return false;
-                }
-                binding.answers.insert(var, answer);
-                return true;
-            }
-        }
-        self.zip_shapes(a, b, binders, |x, y| {
-            self.agree(x, y, binders, open, binding)
-        })
-        .unwrap_or(false)
+    /// Whether two receiver-side types are one.
+    fn agree(&self, a: TypeId, b: TypeId, binders: RowBinders) -> bool {
+        a == b
+            || self
+                .zip_shapes(a, b, binders, |x, y| self.agree(x, y, binders))
+                .unwrap_or(false)
     }
 
     /// Whether `each` holds of every pair of parts `a` and `b` line up, or
@@ -8134,6 +8141,44 @@ impl TypeTable {
                     && all(x_params, y_params)
                     && all(&[*x_ret], &[*y_ret]),
             ),
+            (
+                ResolvedType::AssocTypeProjection {
+                    param_id: x_param,
+                    assoc_name: x_name,
+                    args: x_args,
+                    owning_trait: x_trait,
+                    trait_args: x_trait_args,
+                    assoc_type_bindings: x_bindings,
+                },
+                ResolvedType::AssocTypeProjection {
+                    param_id: y_param,
+                    assoc_name: y_name,
+                    args: y_args,
+                    owning_trait: y_trait,
+                    trait_args: y_trait_args,
+                    assoc_type_bindings: y_bindings,
+                },
+            ) => {
+                let names = |bindings: &[(String, TypeId)]| -> Vec<String> {
+                    bindings.iter().map(|(name, _)| name.clone()).collect()
+                };
+                let types = |bindings: &[(String, TypeId)]| -> Vec<TypeId> {
+                    bindings.iter().map(|&(_, ty)| ty).collect()
+                };
+                Some(
+                    x_name == y_name
+                        && x_trait == y_trait
+                        && x_trait_args.is_some() == y_trait_args.is_some()
+                        && names(x_bindings) == names(y_bindings)
+                        && all(&[*x_param], &[*y_param])
+                        && all(x_args, y_args)
+                        && all(
+                            x_trait_args.as_deref().unwrap_or_default(),
+                            y_trait_args.as_deref().unwrap_or_default(),
+                        )
+                        && all(&types(x_bindings), &types(y_bindings)),
+                )
+            }
             _ => match (self.generic_type_args(a), self.generic_type_args(b)) {
                 (Some(x), Some(y)) => Some(
                     self.fq_base_type_name(a).head() == self.fq_base_type_name(b).head()
@@ -8144,30 +8189,163 @@ impl TypeTable {
         }
     }
 
-    /// Whether `held` is what `asked` spells, an inference variable in `asked`
-    /// standing for any type there.
-    pub fn fits_written(&self, held: TypeId, asked: TypeId) -> bool {
-        held == asked
-            || matches!(self.get(asked), ResolvedType::InferVar(_))
-            || self
-                .zip_shapes(held, asked, RowBinders::Left, |h, a| {
-                    self.fits_written(h, a)
-                })
-                .unwrap_or(false)
-    }
-
     /// Whether some type instantiates both targets `a` and `b`, their type
     /// parameters kept apart even where they share an id.
-    pub fn targets_overlap(&self, a: TypeId, b: TypeId) -> bool {
-        let mut subst = IndexMap::default();
-        self.unify_apart((Side::Left, a), (Side::Right, b), &mut subst)
+    pub fn targets_overlap(&mut self, a: TypeId, b: TypeId) -> bool {
+        self.meet_heads([a], [b], Unanswered::MayMeet).is_some()
     }
 
+    /// Whether the closure bounds the substitution brings together admit one
+    /// type, read once the whole unification is known: a bound checked as it
+    /// binds would miss a later binding of the type it met. The closure-bounded
+    /// parameters that reach one type meet it and each other. Checking a bound
+    /// unifies its parts, so the check repeats until it binds nothing new.
+    fn bounds_hold(&self, subst: &mut IndexMap<(Side, TypeParamId), Term>) -> bool {
+        loop {
+            let bound = subst.len();
+            let mut reaching: IndexMap<Term, Vec<(Side, TypeId)>> = IndexMap::default();
+            for (&(side, var), &term) in subst.iter() {
+                if let Some(fn_bound) = self.declared_fn_bound(var) {
+                    reaching
+                        .entry(self.walk_term(term, subst))
+                        .or_default()
+                        .push((side, fn_bound));
+                }
+            }
+            for (reached, bounds) in reaching {
+                for (at, &bound) in bounds.iter().enumerate() {
+                    let met = self.bound_meets(bound, reached, subst)
+                        && bounds[..at]
+                            .iter()
+                            .all(|&other| self.bounds_meet(bound, other, true, subst));
+                    if !met {
+                        return false;
+                    }
+                }
+            }
+            if subst.len() == bound {
+                return true;
+            }
+        }
+    }
+
+    /// Whether every instance of the types `specific` is one of `general`, the
+    /// two sides' type parameters kept apart: matching binds only `general`'s,
+    /// each parameter once across the list.
+    pub fn covers<const N: usize>(&mut self, general: [TypeId; N], specific: [TypeId; N]) -> bool {
+        self.meet_heads(general, specific, Unanswered::Apart)
+            .is_some_and(|meet| {
+                !meet
+                    .0
+                    .keys()
+                    .any(|&(_, param)| specific.iter().any(|&ty| self.mentions_param(ty, param)))
+            })
+    }
+
+    /// Where the types `a` and `b` of two declarations' heads meet: the most
+    /// general instance of both, their type parameters kept apart. `None`
+    /// where no type instantiates both.
+    pub fn meet<const N: usize>(&mut self, a: [TypeId; N], b: [TypeId; N]) -> Option<Meet> {
+        self.meet_heads(a, b, Unanswered::MayMeet)
+    }
+
+    /// The meet of two heads, a projection in either compared as the type it
+    /// answers where the rest meets. One whose base the meet leaves a
+    /// parameter answers nothing yet, and `unanswered` says what it meets.
+    fn meet_heads<const N: usize>(
+        &mut self,
+        a: [TypeId; N],
+        b: [TypeId; N],
+        unanswered: Unanswered,
+    ) -> Option<Meet> {
+        let mut meet = Meet(IndexMap::default());
+        let mut deferred = Vec::new();
+        for (a, b) in a.into_iter().zip(b) {
+            if !self.unify_apart(
+                (Side::Left, a),
+                (Side::Right, b),
+                &mut meet.0,
+                Projections::Defer(&mut deferred),
+            ) {
+                return None;
+            }
+        }
+        // Read where the heads meet, a type tells its parameters apart by
+        // their declarations, as `at_meet` does, so both sides are one.
+        while let Some(((_, x), (_, y))) = deferred.pop() {
+            let [x, y] = [x, y].map(|ty| self.at_meet(&meet, ty));
+            let deferring = if self.is_projection(x) || self.is_projection(y) {
+                Projections::Open(unanswered)
+            } else {
+                Projections::Defer(&mut deferred)
+            };
+            if !self.unify_apart((Side::Left, x), (Side::Left, y), &mut meet.0, deferring) {
+                return None;
+            }
+        }
+        self.bounds_hold(&mut meet.0).then_some(meet)
+    }
+
+    /// Whether `a`, of the first head's declaration, and `b`, of the second's,
+    /// are one type wherever the heads meet: read there, a projection the
+    /// meet settles answered, they are one without binding a parameter.
+    pub fn one_at(&mut self, meet: &Meet, a: TypeId, b: TypeId) -> bool {
+        let [a, b] = [a, b].map(|ty| self.at_meet(meet, ty));
+        let mut subst = IndexMap::default();
+        self.unify_apart(
+            (Side::Left, a),
+            (Side::Left, b),
+            &mut subst,
+            Projections::Open(Unanswered::Apart),
+        ) && subst.is_empty()
+    }
+
+    /// What the parameters of the declaration `owner` are where the heads
+    /// meet, each one the meet binds.
+    pub fn slots_at_meet(&mut self, meet: &Meet, owner: DefId) -> TypeArgMap {
+        let bound: Vec<(TypeParamId, TypeId)> = meet
+            .0
+            .iter()
+            .filter(|&(&(_, param), _)| param.owner == owner)
+            .map(|(&(_, param), &(_, value))| (param, value))
+            .collect();
+        bound
+            .into_iter()
+            .map(|(param, value)| (param, self.at_meet(meet, value)))
+            .collect()
+    }
+
+    /// `ty`, of either head's declaration, where the heads meet. A parameter
+    /// is told apart by its declaration, so two declarations' do not clash.
+    pub fn at_meet(&mut self, meet: &Meet, mut ty: TypeId) -> TypeId {
+        let values: TypeArgMap = meet
+            .0
+            .iter()
+            .map(|(&(_, param), &(_, value))| (param, value))
+            .collect();
+        // A value may name a parameter bound in turn; the occurs check keeps
+        // the chain finite.
+        loop {
+            let next = self.substitute_type_params(ty, &values);
+            if next == ty {
+                return ty;
+            }
+            ty = next;
+        }
+    }
+
+    fn is_projection(&self, id: TypeId) -> bool {
+        matches!(self.get(id), ResolvedType::AssocTypeProjection { .. })
+    }
+
+    /// Unify `a` and `b` into `subst`, a projection met as `projections`
+    /// says. An unknown or erroneous type may be any type.
     fn unify_apart(
         &self,
         a: Term,
         b: Term,
         subst: &mut IndexMap<(Side, TypeParamId), Term>,
+        mut projections: Projections<'_>,
     ) -> bool {
         let (a, b) = (self.walk_term(a, subst), self.walk_term(b, subst));
         let var = |(side, id): Term| self.type_param_id(id).map(|param| (side, param));
@@ -8177,15 +8355,92 @@ impl TypeTable {
             (_, Some(y)) => return !self.occurs(y, a, subst) && subst.insert(y, a).is_none(),
             (None, None) => {}
         }
-        let unknown =
-            |id: TypeId| matches!(self.get(id), ResolvedType::Unknown | ResolvedType::Error);
+        let unknown = |id| matches!(self.get(id), ResolvedType::Unknown | ResolvedType::Error);
         if unknown(a.1) || unknown(b.1) {
             return true;
         }
+        if a.1 != b.1 && (self.is_projection(a.1) || self.is_projection(b.1)) {
+            match &mut projections {
+                Projections::Defer(deferred) => {
+                    deferred.push((a, b));
+                    return true;
+                }
+                Projections::Open(Unanswered::MayMeet) => return true,
+                Projections::Open(Unanswered::Apart) => {}
+            }
+        }
         self.zip_shapes(a.1, b.1, RowBinders::Both, |x, y| {
-            self.unify_apart((a.0, x), (b.0, y), subst)
+            self.unify_apart((a.0, x), (b.0, y), subst, projections.reborrow())
         })
         .unwrap_or(a.1 == b.1)
+    }
+
+    /// Whether `id` may be any type as far as this table can tell: unknown,
+    /// an error, or a projection only an instantiation answers.
+    fn stands_for_any(&self, id: TypeId) -> bool {
+        matches!(
+            self.get(id),
+            ResolvedType::Unknown | ResolvedType::Error | ResolvedType::AssocTypeProjection { .. }
+        )
+    }
+
+    /// Whether some instance of the projections and undecided types in `a`
+    /// and `b` makes them one type, each parameter standing for itself.
+    #[must_use]
+    pub fn may_be_one_type(&self, a: TypeId, b: TypeId) -> bool {
+        a == b
+            || self.stands_for_any(a)
+            || self.stands_for_any(b)
+            || self.awaits_inference(a)
+            || self.awaits_inference(b)
+            || self
+                .zip_shapes(a, b, RowBinders::Both, |x, y| self.may_be_one_type(x, y))
+                .unwrap_or(false)
+    }
+
+    /// Whether some function type fits under the closure bound `bound` and is
+    /// `reached`, a type the substitution has walked to. A parameter it
+    /// reaches stands for any type, or for one under its own closure bound.
+    fn bound_meets(
+        &self,
+        bound: Term,
+        reached: Term,
+        subst: &mut IndexMap<(Side, TypeParamId), Term>,
+    ) -> bool {
+        match self.type_param_id(reached.1) {
+            Some(param) => self
+                .declared_fn_bound(param)
+                .is_none_or(|other| self.bounds_meet(bound, (reached.0, other), true, subst)),
+            None => self.bounds_meet(bound, reached, false, subst),
+        }
+    }
+
+    /// Whether some function type fits under the closure bound `bound` and is
+    /// `other`: a closure bound itself where `other_is_bound`, else a type.
+    /// Against another closure bound, one with the two bounds' parameter and
+    /// return types does: a `fn` performing nothing fits under every bound of
+    /// those parts. A function type itself fits as a closure bound admits it.
+    fn bounds_meet(
+        &self,
+        (side, bound): Term,
+        (other_side, other): Term,
+        other_is_bound: bool,
+        subst: &mut IndexMap<(Side, TypeParamId), Term>,
+    ) -> bool {
+        if matches!(self.get(other), ResolvedType::Unknown | ResolvedType::Error) {
+            return true;
+        }
+        let (Some((bound_mut, bound_row, bound_parts)), Some((other_mut, other_row, other_parts))) =
+            (self.function_shape(bound), self.function_shape(other))
+        else {
+            return false;
+        };
+        let fits = other_is_bound || fn_head_fits((other_mut, &other_row), (bound_mut, &bound_row));
+        fits && bound_parts.len() == other_parts.len()
+            && bound_parts.into_iter().zip(other_parts).all(|(x, y)| {
+                let projections = Projections::Open(Unanswered::MayMeet);
+                self.unify_apart((side, x), (other_side, y), subst, projections)
+            })
     }
 
     /// `term` past every parameter the substitution has bound.
@@ -8210,19 +8465,7 @@ impl TypeTable {
         if let Some(slot) = self.type_param_id(id) {
             return (side, slot) == var;
         }
-        let inside = |ids: &[TypeId]| ids.iter().any(|&i| self.occurs(var, (side, i), subst));
-        match self.get(id) {
-            ResolvedType::Ref(inner)
-            | ResolvedType::MutRef(inner)
-            | ResolvedType::Shared(inner)
-            | ResolvedType::BuiltinArray(inner) => inside(&[*inner]),
-            ResolvedType::Function {
-                params,
-                return_type,
-                ..
-            } => inside(params) || inside(&[*return_type]),
-            _ => self.generic_type_args(id).is_some_and(|args| inside(&args)),
-        }
+        self.any_constituent(id, &mut |inner| self.occurs(var, (side, inner), subst))
     }
 }
 
@@ -8235,6 +8478,37 @@ enum Side {
 }
 
 type Term = (Side, TypeId);
+
+/// What a projection meets where its base is still a parameter, so it answers
+/// nothing yet.
+#[derive(Clone, Copy)]
+enum Unanswered {
+    /// Any type: some instance of the base may answer it.
+    MayMeet,
+    /// Only itself: no instance is known to answer it.
+    Apart,
+}
+
+/// What [`TypeTable::unify_apart`] does with a projection it meets.
+enum Projections<'a> {
+    /// Takes the pair, to compare once the rest has met.
+    Defer(&'a mut Vec<(Term, Term)>),
+    /// Meets what the projection answers nothing for.
+    Open(Unanswered),
+}
+
+impl Projections<'_> {
+    fn reborrow(&mut self) -> Projections<'_> {
+        match self {
+            Projections::Defer(deferred) => Projections::Defer(deferred),
+            Projections::Open(unanswered) => Projections::Open(*unanswered),
+        }
+    }
+}
+
+/// The most general instance of two declarations' heads, as
+/// [`TypeTable::meet`] finds it.
+pub struct Meet(IndexMap<(Side, TypeParamId), Term>);
 
 /// How many characters of a template's text its type name shows.
 const TEMPLATE_NAME_MAX_CHARS: usize = 50;
@@ -8363,7 +8637,6 @@ struct RefBlanketAssocTypeKey {
 #[derive(Debug, Clone)]
 struct RefBlanketAssocType {
     trait_args: Vec<TypeId>,
-    param: TypeId,
     binding: TypeId,
     impl_def: DefId,
 }
@@ -8570,7 +8843,6 @@ enum RowSpelling {
 #[derive(Clone, Copy)]
 enum RowBinders {
     Left,
-    Right,
     Both,
     Neither,
 }
@@ -8579,7 +8851,6 @@ impl RowBinders {
     fn on(self, left: bool) -> bool {
         match self {
             Self::Left => left,
-            Self::Right => !left,
             Self::Both => true,
             Self::Neither => false,
         }
@@ -8800,6 +9071,41 @@ mod tests {
         assert_eq!(table.name(anon), "{ a: &i64 }");
     }
 
+    /// A closure-bound parameter's rows are its bound's, a bound naming its
+    /// own parameter (`G: fn(G) with E`) included, where the walk ends.
+    #[test]
+    fn a_closure_bound_carries_its_row_to_the_parameter_it_bounds() {
+        let mut table = TypeTable::new();
+        let effect = |name: &str| EffectParam {
+            binder: AstId::new(AstIdSpace::next(), 0),
+            name: name.to_string(),
+        };
+        let (e, d) = (effect("E"), effect("D"));
+        let f = table.make_type_param(DefId::for_test(0), "F".to_string(), 0);
+        let g = table.make_type_param(DefId::for_test(0), "G".to_string(), 1);
+        let f_bound = table.make_function_with_mut(
+            false,
+            vec![],
+            TypeTable::UNIT,
+            vec![EffectRef::Param(e.clone())],
+        );
+        let g_bound = table.make_function_with_mut(
+            false,
+            vec![g],
+            TypeTable::UNIT,
+            vec![EffectRef::Param(d.clone())],
+        );
+        for (param, bound) in [(f, f_bound), (g, g_bound)] {
+            let id = table.type_param_id(param).expect("a parameter");
+            table.bound_by_fn(id, bound);
+        }
+        for (param, row) in [(f, e), (g, d)] {
+            let mut found = IndexSet::default();
+            table.effect_params_in(param, &mut found);
+            assert!(found.contains(&row), "{found:?}");
+        }
+    }
+
     #[test]
     #[should_panic(expected = "type_id_of_decl")]
     fn type_id_of_decl_panics_when_unregistered() {
@@ -8986,79 +9292,5 @@ mod tests {
             table.substitute_type_params(projection, &substitution),
             projection
         );
-    }
-
-    /// Records a block whose target is `whole`, naming a head with `args`, and
-    /// asks whether it covers every instance of that head.
-    fn covers(table: &mut TypeTable, whole: TypeId, args: Vec<TypeId>) -> bool {
-        let block = DefId::for_test(1);
-        table.record_impl_target(block, whole, args, vec![], vec![]);
-        table.impl_covers_every_instance(block)
-    }
-
-    #[test]
-    fn a_target_of_distinct_binders_covers_every_instance() {
-        let mut table = TypeTable::new();
-        let k = table.make_type_param(DefId::for_test(1), "K".to_string(), 0);
-        let v = table.make_type_param(DefId::for_test(1), "V".to_string(), 1);
-        let head = table.make_builtin_array(k);
-        assert!(covers(&mut table, head, vec![k, v]));
-    }
-
-    #[test]
-    fn a_target_writing_no_argument_covers_its_head() {
-        let mut table = TypeTable::new();
-        assert!(covers(&mut table, TypeTable::I32, vec![]));
-    }
-
-    #[test]
-    fn a_pack_binder_covers_every_arity() {
-        let mut table = TypeTable::new();
-        let t = table.make_type_param(DefId::for_test(1), "T".to_string(), 0);
-        let rest = table.make_type_pack(DefId::for_test(1), "Rest".to_string(), 1);
-        let head = table.make_builtin_array(t);
-        assert!(covers(&mut table, head, vec![t, rest]));
-    }
-
-    /// `impl<T> Tr for Pair<T, T>` reaches only the instances whose two
-    /// arguments agree.
-    #[test]
-    fn a_binder_written_twice_reaches_some_instances() {
-        let mut table = TypeTable::new();
-        let t = table.make_type_param(DefId::for_test(1), "T".to_string(), 0);
-        let head = table.make_builtin_array(t);
-        assert!(!covers(&mut table, head, vec![t, t]));
-    }
-
-    #[test]
-    fn a_concrete_argument_reaches_some_instances() {
-        let mut table = TypeTable::new();
-        let t = table.make_type_param(DefId::for_test(1), "T".to_string(), 0);
-        let head = table.make_builtin_array(t);
-        assert!(!covers(&mut table, head, vec![t, TypeTable::I32]));
-    }
-
-    /// `impl<T> Display for &Wrapper<T>` writes distinct binders for `Wrapper`,
-    /// but its head is `&`, of which it reaches one kind of referent.
-    #[test]
-    fn a_reference_target_reaches_some_instances() {
-        let mut table = TypeTable::new();
-        let t = table.make_type_param(DefId::for_test(1), "T".to_string(), 0);
-        let wrapper = table.make_builtin_array(t);
-        let whole = table.make_ref(wrapper);
-        assert!(!covers(&mut table, whole, vec![t]));
-    }
-
-    #[test]
-    fn a_unit_target_reaches_some_instances() {
-        let mut table = TypeTable::new();
-        assert!(!covers(&mut table, TypeTable::UNIT, vec![]));
-    }
-
-    #[test]
-    #[should_panic(expected = "before its target is recorded")]
-    fn a_block_with_no_recorded_target_is_not_answered_for() {
-        let table = TypeTable::new();
-        let _ = table.impl_covers_every_instance(DefId::for_test(1));
     }
 }

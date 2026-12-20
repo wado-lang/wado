@@ -1,0 +1,48 @@
+// A constant every caller agrees on reaches a clone `sroa_param` made, which a
+// later pass may point more calls at: it cannot be propagated in place, so it
+// takes a clone of its own. Left as a parameter, the case nobody passes stays.
+
+use { println, Stdout } from "core:cli";
+
+enum Format {
+    Zlib,
+    Gzip,
+}
+
+struct Options {
+    format: Format,
+    level: i32,
+}
+
+#[inline(never)]
+fn trailer(n: i32, options: &Options) -> i32 {
+    return match options.format {
+        _::Zlib => n * 8191 + 5,
+        _::Gzip => n * 13 + 1,
+    };
+}
+
+#[inline(never)]
+fn scaled(n: i32, options: &Options) -> i32 {
+    if options.level == 9 {
+        return n * 7919;
+    }
+    return n;
+}
+
+export fn run() with Stdout {
+    let n = builtin::black_box(2);
+    let options = Options { format: Format::Gzip, level: 1 };
+    println(`${trailer(n, &options)} ${trailer(n + 1, &options)}`);
+    println(`${scaled(n, &options)} ${scaled(n + 1, &options)}`);
+}
+
+__DATA__
+{
+    "stdout": "27 40\n2 3\n",
+    "wir_pass": {"O2": ["nir/param_specialize"]},
+    "wir_not_expect:O2": [
+        "8191",
+        "7919"
+    ]
+}

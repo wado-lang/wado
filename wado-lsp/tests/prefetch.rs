@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use wado_lsp::host::discovery::{Disk, resolve_all};
+use wado_lsp::host::discovery::{Disk, RootLock, resolve_all};
 use wado_lsp::host::prefetch;
 
 #[test]
@@ -26,9 +26,11 @@ fn a_cold_pin_is_handed_to_the_prefetcher_and_still_reads_unresolved() {
     .unwrap();
     std::fs::write(
         project.join("wado.lock"),
-        "version = 1\ndeps-hash = \"sha256:0\"\n\n[[package]]\n\
+        "[[package]]\n\
          id = \"registry+oci://ghcr.io/wado-lang:marl\"\n\
-         version = \"0.1.2\"\ndeps = []\n",
+         version = \"0.1.2\"\n\
+         integrity = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n\
+         deps = []\n",
     )
     .unwrap();
 
@@ -38,12 +40,18 @@ fn a_cold_pin_is_handed_to_the_prefetcher_and_still_reads_unresolved() {
         recorder
             .lock()
             .unwrap()
-            .extend(needs.into_iter().map(|n| (n.coordinate, n.version)));
+            .extend(needs.into_iter().map(|n| (n.coordinate, n.pin.version)));
     });
 
     let manifest = std::fs::read_to_string(project.join("wado.toml")).unwrap();
     let manifest: wado_manifest::Manifest = manifest.parse().unwrap();
-    let resolved = resolve_all(&manifest, &project, &Disk);
+    let resolved = resolve_all(
+        &manifest,
+        wado_manifest::DevDependencies::Excluded,
+        &project,
+        &RootLock::of(&project, &Disk),
+        &Disk,
+    );
 
     assert_eq!(
         *seen.lock().unwrap(),

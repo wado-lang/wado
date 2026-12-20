@@ -1,0 +1,21 @@
+use { re, rex, Regex } from "wado-lang:re";
+
+global DATE: Regex = re#`(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})`#;
+
+global FLOAT: Regex = rex#`
+    ^ [+-]?
+    ( \d+ (\.\d*)? | \.\d+ )   # mantissa
+    ( [eE] [+-]? \d+ )?        # exponent
+    $
+`#;
+
+fn year(text: String) -> Option<String> {
+    let caps = DATE.captures(text)?;
+    return Some(caps["y"]?.as_str().to_string());
+}
+
+test {
+    assert year("due 2026-12-16") == Some("2026");
+    assert FLOAT.is_match("-1.5e3");
+    assert !FLOAT.is_match("1.2.3");
+}

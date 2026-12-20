@@ -8,7 +8,7 @@
 //! part.
 
 use { read } from "wado-lang:loam/src/onnx_proto.wado";
-use { QMOE_LAYERS_EXPERT_BYTES, TOLERANCE, assert_close, generated, program_over, ran } from "./oracle.wado";
+use { EXACT, QMOE_LAYERS_EXPERT_BYTES, TOLERANCE, assert_close, generated, program_over, ran } from "./oracle.wado";
 use { EvalHost } from "core:eval";
 
 /// One tensor a case's text spells, each part as written: `f32` or `i64`, the
@@ -58,7 +58,7 @@ impl Case {
         let mut output: Option<Spelled> = null;
         for let line of text.lines() {
             let fields: List<String> = line.split_whitespace().map(|f| f.to_string()).collect();
-            match fields[0].as_str_slice() {
+            match fields[0] {
                 "input" => inputs.push(Spelled::of(&fields)),
                 "output" => output = Option::Some(Spelled::of(&fields)),
                 _ => unreachable(),
@@ -74,7 +74,7 @@ impl Case {
 /// computes through a `Model` whose pools hold the experts that many bytes hold.
 fn computed(model: ByteList, case: &Case, budget: Option<i64>) -> String with EvalHost {
     let graph = read(model).unwrap();
-    let source = match generated(&graph) {
+    let source = match generated(graph) {
         Ok(source) => source,
         Err(reason) => {
             return `refused: ${reason}`;
@@ -86,7 +86,7 @@ fn computed(model: ByteList, case: &Case, budget: Option<i64>) -> String with Ev
         inputs.push_str(if budget matches { Some(_) } { `${host}, ` } else { `&cpu.upload(${host}), ` });
     }
     let passed = match budget {
-        Some(bytes) => `let mut model = Model::embedded(&mut cpu, ${bytes}).unwrap();
+        Some(bytes) => `let mut model = Model::embedded(&mut cpu, Budget::Bytes(${bytes})).unwrap();
     printed(&compute(&mut cpu, ${inputs}&mut model));`,
         null => `let params = Params::embedded(&mut cpu);
     let built = build(&mut cpu, ${inputs}&params);
@@ -167,6 +167,62 @@ test "Div by 0 is an infinity, and 0 by 0 is NaN" {
     assert_agrees(#include_bytes("./operators/DivByZero.onnx"), #include_str("./operators/DivByZero.txt"));
 }
 
+test "Mod of integers takes the divisor's sign" {
+    assert_agrees(#include_bytes("./operators/ModFloorInts.onnx"), #include_str("./operators/ModFloorInts.txt"), EXACT);
+}
+
+test "Mod of integers with fmod takes the dividend's sign" {
+    assert_agrees(#include_bytes("./operators/ModTruncInts.onnx"), #include_str("./operators/ModTruncInts.txt"), EXACT);
+}
+
+test "Mod of floats with fmod is C's fmod, exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ModTruncFloats.onnx"),
+        #include_str("./operators/ModTruncFloats.txt"),
+        EXACT,
+    );
+}
+
+test "Mod of floats takes the divisor's sign, a zero's too" {
+    assert_agrees(
+        #include_bytes("./operators/ModFloorFloats.onnx"),
+        #include_str("./operators/ModFloorFloats.txt"),
+        EXACT,
+    );
+}
+
+test "Dropout copies the data" {
+    assert_agrees(#include_bytes("./operators/Dropout.onnx"), #include_str("./operators/Dropout.txt"), EXACT);
+}
+
+test "Dropout not training copies the data, whatever its ratio" {
+    assert_agrees(
+        #include_bytes("./operators/DropoutNotTraining.onnx"),
+        #include_str("./operators/DropoutNotTraining.txt"),
+        EXACT,
+    );
+}
+
+test "Dropout's mask is all ones" {
+    assert_agrees(#include_bytes("./operators/DropoutMask.onnx"), #include_str("./operators/DropoutMask.txt"), EXACT);
+}
+
+test "Dropout at opset 7 copies the data, whatever its ratio" {
+    assert_agrees(#include_bytes("./operators/DropoutRatio.onnx"), #include_str("./operators/DropoutRatio.txt"), EXACT);
+}
+
+test "Size counts the elements" {
+    assert_agrees(#include_bytes("./operators/Size.onnx"), #include_str("./operators/Size.txt"), EXACT);
+}
+
+test "Size of a scalar is 1" {
+    assert_agrees(#include_bytes("./operators/SizeOfScalar.onnx"), #include_str("./operators/SizeOfScalar.txt"), EXACT);
+}
+
+test "Size of no elements is 0" {
+    assert_agrees(#include_bytes("./operators/SizeOfEmpty.onnx"), #include_str("./operators/SizeOfEmpty.txt"), EXACT);
+}
+
 test "Pow of a tensor by a tensor" {
     assert_agrees(#include_bytes("./operators/PowTensor.onnx"), #include_str("./operators/PowTensor.txt"));
 }
@@ -180,7 +236,7 @@ test "Sub from a folded scalar" {
 }
 
 test "Relu" {
-    assert_agrees(#include_bytes("./operators/Relu.onnx"), #include_str("./operators/Relu.txt"));
+    assert_agrees(#include_bytes("./operators/Relu.onnx"), #include_str("./operators/Relu.txt"), EXACT);
 }
 
 test "Sigmoid" {
@@ -208,55 +264,139 @@ test "Sqrt is NaN below 0" {
 }
 
 test "Neg" {
-    assert_agrees(#include_bytes("./operators/Neg.onnx"), #include_str("./operators/Neg.txt"));
+    assert_agrees(#include_bytes("./operators/Neg.onnx"), #include_str("./operators/Neg.txt"), EXACT);
 }
 
 test "Abs" {
-    assert_agrees(#include_bytes("./operators/Abs.onnx"), #include_str("./operators/Abs.txt"));
+    assert_agrees(#include_bytes("./operators/Abs.onnx"), #include_str("./operators/Abs.txt"), EXACT);
+}
+
+test "Floor" {
+    assert_agrees(#include_bytes("./operators/Floor.onnx"), #include_str("./operators/Floor.txt"), EXACT);
+}
+
+test "Floor keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/FloorEdges.onnx"), #include_str("./operators/FloorEdges.txt"), EXACT);
+}
+
+test "Ceil" {
+    assert_agrees(#include_bytes("./operators/Ceil.onnx"), #include_str("./operators/Ceil.txt"), EXACT);
+}
+
+test "Ceil keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/CeilEdges.onnx"), #include_str("./operators/CeilEdges.txt"), EXACT);
+}
+
+test "Round sends a tie to the even neighbour" {
+    assert_agrees(#include_bytes("./operators/Round.onnx"), #include_str("./operators/Round.txt"), EXACT);
+}
+
+test "Round keeps a signed zero, NaN, the infinities and a whole f32" {
+    assert_agrees(#include_bytes("./operators/RoundEdges.onnx"), #include_str("./operators/RoundEdges.txt"), EXACT);
+}
+
+test "Sin" {
+    assert_agrees(#include_bytes("./operators/Sin.onnx"), #include_str("./operators/Sin.txt"));
+}
+
+test "Cos" {
+    assert_agrees(#include_bytes("./operators/Cos.onnx"), #include_str("./operators/Cos.txt"));
+}
+
+test "Tan" {
+    assert_agrees(#include_bytes("./operators/Tan.onnx"), #include_str("./operators/Tan.txt"));
+}
+
+test "Asin over [-1, 1] and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AsinBounded.onnx"), #include_str("./operators/AsinBounded.txt"));
+}
+
+test "Acos over [-1, 1] and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AcosBounded.onnx"), #include_str("./operators/AcosBounded.txt"));
+}
+
+test "Atan" {
+    assert_agrees(#include_bytes("./operators/Atan.onnx"), #include_str("./operators/Atan.txt"));
+}
+
+test "Sinh" {
+    assert_agrees(#include_bytes("./operators/Sinh.onnx"), #include_str("./operators/Sinh.txt"));
+}
+
+test "Cosh" {
+    assert_agrees(#include_bytes("./operators/Cosh.onnx"), #include_str("./operators/Cosh.txt"));
+}
+
+test "Asinh" {
+    assert_agrees(#include_bytes("./operators/Asinh.onnx"), #include_str("./operators/Asinh.txt"));
+}
+
+test "Acosh from 1 up and NaN below it" {
+    assert_agrees(#include_bytes("./operators/AcoshAboveOne.onnx"), #include_str("./operators/AcoshAboveOne.txt"));
+}
+
+test "Atanh over [-1, 1], infinite at its ends, and NaN outside it" {
+    assert_agrees(#include_bytes("./operators/AtanhBounded.onnx"), #include_str("./operators/AtanhBounded.txt"));
 }
 
 test "Identity" {
-    assert_agrees(#include_bytes("./operators/Identity.onnx"), #include_str("./operators/Identity.txt"));
+    assert_agrees(#include_bytes("./operators/Identity.onnx"), #include_str("./operators/Identity.txt"), EXACT);
 }
 
 test "Max broadcasts a trailing operand" {
-    assert_agrees(#include_bytes("./operators/Max.onnx"), #include_str("./operators/Max.txt"));
+    assert_agrees(#include_bytes("./operators/Max.onnx"), #include_str("./operators/Max.txt"), EXACT);
 }
 
 test "Min broadcasts a unit axis" {
-    assert_agrees(#include_bytes("./operators/Min.onnx"), #include_str("./operators/Min.txt"));
+    assert_agrees(#include_bytes("./operators/Min.onnx"), #include_str("./operators/Min.txt"), EXACT);
 }
 
 test "Max of three operands" {
-    assert_agrees(#include_bytes("./operators/MaxOfThree.onnx"), #include_str("./operators/MaxOfThree.txt"));
+    assert_agrees(#include_bytes("./operators/MaxOfThree.onnx"), #include_str("./operators/MaxOfThree.txt"), EXACT);
 }
 
 test "Min of one operand" {
-    assert_agrees(#include_bytes("./operators/MinOfOne.onnx"), #include_str("./operators/MinOfOne.txt"));
+    assert_agrees(#include_bytes("./operators/MinOfOne.onnx"), #include_str("./operators/MinOfOne.txt"), EXACT);
 }
 
 test "Clip between two bounds" {
-    assert_agrees(#include_bytes("./operators/Clip.onnx"), #include_str("./operators/Clip.txt"));
+    assert_agrees(#include_bytes("./operators/Clip.onnx"), #include_str("./operators/Clip.txt"), EXACT);
 }
 
 test "Clip with a lower bound alone" {
-    assert_agrees(#include_bytes("./operators/ClipBelow.onnx"), #include_str("./operators/ClipBelow.txt"));
+    assert_agrees(#include_bytes("./operators/ClipBelow.onnx"), #include_str("./operators/ClipBelow.txt"), EXACT);
 }
 
 test "Clip with an upper bound alone" {
-    assert_agrees(#include_bytes("./operators/ClipAbove.onnx"), #include_str("./operators/ClipAbove.txt"));
+    assert_agrees(#include_bytes("./operators/ClipAbove.onnx"), #include_str("./operators/ClipAbove.txt"), EXACT);
 }
 
 test "Clip with no bound" {
-    assert_agrees(#include_bytes("./operators/ClipUnbounded.onnx"), #include_str("./operators/ClipUnbounded.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ClipUnbounded.onnx"),
+        #include_str("./operators/ClipUnbounded.txt"),
+        EXACT,
+    );
 }
 
 test "Clip bounded by attributes, as before opset 11" {
-    assert_agrees(#include_bytes("./operators/ClipByAttributes.onnx"), #include_str("./operators/ClipByAttributes.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ClipByAttributes.onnx"),
+        #include_str("./operators/ClipByAttributes.txt"),
+        EXACT,
+    );
+}
+
+test "Clip's absent attributes are the float's greatest magnitude, before opset 11" {
+    assert_agrees(
+        #include_bytes("./operators/ClipByDefaultAttributes.onnx"),
+        #include_str("./operators/ClipByDefaultAttributes.txt"),
+        EXACT,
+    );
 }
 
 test "Clip whose lower bound passes its upper" {
-    assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"));
+    assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"), EXACT);
 }
 
 test "MatMul of two matrices" {
@@ -333,79 +473,112 @@ test "Transpose without a perm reverses the axes" {
     assert_agrees(
         #include_bytes("./operators/TransposeReversed.onnx"),
         #include_str("./operators/TransposeReversed.txt"),
+        EXACT,
     );
 }
 
 test "Transpose swaps the leading two axes" {
-    assert_agrees(#include_bytes("./operators/TransposeSwap.onnx"), #include_str("./operators/TransposeSwap.txt"));
+    assert_agrees(
+        #include_bytes("./operators/TransposeSwap.onnx"),
+        #include_str("./operators/TransposeSwap.txt"),
+        EXACT,
+    );
 }
 
 test "Transpose cycles three axes" {
-    assert_agrees(#include_bytes("./operators/TransposeCycle.onnx"), #include_str("./operators/TransposeCycle.txt"));
+    assert_agrees(
+        #include_bytes("./operators/TransposeCycle.onnx"),
+        #include_str("./operators/TransposeCycle.txt"),
+        EXACT,
+    );
 }
 
 test "Reshape reads 0 as the input's extent and -1 as the rest" {
-    assert_agrees(#include_bytes("./operators/ReshapeKeepRest.onnx"), #include_str("./operators/ReshapeKeepRest.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ReshapeKeepRest.onnx"),
+        #include_str("./operators/ReshapeKeepRest.txt"),
+        EXACT,
+    );
 }
 
 test "Reshape splits an axis" {
-    assert_agrees(#include_bytes("./operators/ReshapeSplit.onnx"), #include_str("./operators/ReshapeSplit.txt"));
+    assert_agrees(#include_bytes("./operators/ReshapeSplit.onnx"), #include_str("./operators/ReshapeSplit.txt"), EXACT);
 }
 
 test "Flatten at axis 0 leaves one axis of 1 ahead" {
-    assert_agrees(#include_bytes("./operators/FlattenAll.onnx"), #include_str("./operators/FlattenAll.txt"));
+    assert_agrees(#include_bytes("./operators/FlattenAll.onnx"), #include_str("./operators/FlattenAll.txt"), EXACT);
 }
 
 test "Flatten at axis -1 keeps the last axis" {
-    assert_agrees(#include_bytes("./operators/FlattenLast.onnx"), #include_str("./operators/FlattenLast.txt"));
+    assert_agrees(#include_bytes("./operators/FlattenLast.onnx"), #include_str("./operators/FlattenLast.txt"), EXACT);
 }
 
 test "Unsqueeze at -1 and 0 counts the output's axes" {
-    assert_agrees(#include_bytes("./operators/UnsqueezeEnds.onnx"), #include_str("./operators/UnsqueezeEnds.txt"));
+    assert_agrees(
+        #include_bytes("./operators/UnsqueezeEnds.onnx"),
+        #include_str("./operators/UnsqueezeEnds.txt"),
+        EXACT,
+    );
 }
 
 test "Squeeze without axes drops every axis of 1" {
-    assert_agrees(#include_bytes("./operators/SqueezeAll.onnx"), #include_str("./operators/SqueezeAll.txt"));
+    assert_agrees(#include_bytes("./operators/SqueezeAll.onnx"), #include_str("./operators/SqueezeAll.txt"), EXACT);
 }
 
 test "Squeeze at -1 drops the last axis" {
-    assert_agrees(#include_bytes("./operators/SqueezeLast.onnx"), #include_str("./operators/SqueezeLast.txt"));
+    assert_agrees(#include_bytes("./operators/SqueezeLast.onnx"), #include_str("./operators/SqueezeLast.txt"), EXACT);
 }
 
 test "Split without sizes cuts equal parts" {
-    assert_agrees(#include_bytes("./operators/SplitEqual.onnx"), #include_str("./operators/SplitEqual.txt"));
+    assert_agrees(#include_bytes("./operators/SplitEqual.onnx"), #include_str("./operators/SplitEqual.txt"), EXACT);
 }
 
 test "Split by sizes along axis -1" {
-    assert_agrees(#include_bytes("./operators/SplitSizes.onnx"), #include_str("./operators/SplitSizes.txt"));
+    assert_agrees(#include_bytes("./operators/SplitSizes.onnx"), #include_str("./operators/SplitSizes.txt"), EXACT);
 }
 
 test "MaxPool by its kernel's stride" {
-    assert_agrees(#include_bytes("./operators/MaxPool.onnx"), #include_str("./operators/MaxPool.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPool.onnx"), #include_str("./operators/MaxPool.txt"), EXACT);
 }
 
 test "MaxPool over padding" {
-    assert_agrees(#include_bytes("./operators/MaxPoolPadded.onnx"), #include_str("./operators/MaxPoolPadded.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolPadded.onnx"),
+        #include_str("./operators/MaxPoolPadded.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with ceil_mode keeps a partial last window" {
-    assert_agrees(#include_bytes("./operators/MaxPoolCeil.onnx"), #include_str("./operators/MaxPoolCeil.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPoolCeil.onnx"), #include_str("./operators/MaxPoolCeil.txt"), EXACT);
 }
 
 test "MaxPool with SAME_UPPER pads the end more" {
-    assert_agrees(#include_bytes("./operators/MaxPoolSameUpper.onnx"), #include_str("./operators/MaxPoolSameUpper.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolSameUpper.onnx"),
+        #include_str("./operators/MaxPoolSameUpper.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with SAME_LOWER pads the start more" {
-    assert_agrees(#include_bytes("./operators/MaxPoolSameLower.onnx"), #include_str("./operators/MaxPoolSameLower.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolSameLower.onnx"),
+        #include_str("./operators/MaxPoolSameLower.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with a dilated kernel" {
-    assert_agrees(#include_bytes("./operators/MaxPoolDilated.onnx"), #include_str("./operators/MaxPoolDilated.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolDilated.onnx"),
+        #include_str("./operators/MaxPoolDilated.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool over one spatial axis" {
-    assert_agrees(#include_bytes("./operators/MaxPool1D.onnx"), #include_str("./operators/MaxPool1D.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPool1D.onnx"), #include_str("./operators/MaxPool1D.txt"), EXACT);
 }
 
 test "Conv with padding and a bias" {
@@ -448,11 +621,19 @@ test "Softmax along the first axis" {
 }
 
 test "a float16 Constant widens to float exactly" {
-    assert_agrees(#include_bytes("./operators/ConstantFloat16.onnx"), #include_str("./operators/ConstantFloat16.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantFloat16.onnx"),
+        #include_str("./operators/ConstantFloat16.txt"),
+        EXACT,
+    );
 }
 
 test "a bfloat16 Constant widens to float exactly" {
-    assert_agrees(#include_bytes("./operators/ConstantBFloat16.onnx"), #include_str("./operators/ConstantBFloat16.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantBFloat16.onnx"),
+        #include_str("./operators/ConstantBFloat16.txt"),
+        EXACT,
+    );
 }
 
 test "Add before opset 7 aligns B at A's axis" {
@@ -505,7 +686,11 @@ test "ReduceSum along axis -1" {
 }
 
 test "ReduceSum with noop_with_empty_axes and no axes is the input" {
-    assert_agrees(#include_bytes("./operators/ReduceSumNoop.onnx"), #include_str("./operators/ReduceSumNoop.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumNoop.onnx"),
+        #include_str("./operators/ReduceSumNoop.txt"),
+        EXACT,
+    );
 }
 
 test "ReduceSum over int64 sums exactly" {
@@ -533,17 +718,22 @@ test "ArgMax takes the first of equal greatest elements, an infinity among them"
 }
 
 test "Where broadcasts its branches" {
-    assert_agrees(#include_bytes("./operators/WhereBroadcast.onnx"), #include_str("./operators/WhereBroadcast.txt"));
+    assert_agrees(
+        #include_bytes("./operators/WhereBroadcast.onnx"),
+        #include_str("./operators/WhereBroadcast.txt"),
+        EXACT,
+    );
 }
 
 test "Gather rows, one by a negative index" {
-    assert_agrees(#include_bytes("./operators/GatherRows.onnx"), #include_str("./operators/GatherRows.txt"));
+    assert_agrees(#include_bytes("./operators/GatherRows.onnx"), #include_str("./operators/GatherRows.txt"), EXACT);
 }
 
 test "Gather by a scalar index drops the axis" {
     assert_agrees(
         #include_bytes("./operators/GatherScalarIndex.onnx"),
         #include_str("./operators/GatherScalarIndex.txt"),
+        EXACT,
     );
 }
 
@@ -551,19 +741,28 @@ test "Gather by a matrix of indices" {
     assert_agrees(
         #include_bytes("./operators/GatherMatrixIndices.onnx"),
         #include_str("./operators/GatherMatrixIndices.txt"),
+        EXACT,
     );
 }
 
 test "Gather along axis 1" {
-    assert_agrees(#include_bytes("./operators/GatherColumns.onnx"), #include_str("./operators/GatherColumns.txt"));
+    assert_agrees(
+        #include_bytes("./operators/GatherColumns.onnx"),
+        #include_str("./operators/GatherColumns.txt"),
+        EXACT,
+    );
 }
 
 test "Slice by -2 along axis -1 from the end past the start" {
-    assert_agrees(#include_bytes("./operators/SliceBackByTwo.onnx"), #include_str("./operators/SliceBackByTwo.txt"));
+    assert_agrees(
+        #include_bytes("./operators/SliceBackByTwo.onnx"),
+        #include_str("./operators/SliceBackByTwo.txt"),
+        EXACT,
+    );
 }
 
 test "Slice two axes, one by 2" {
-    assert_agrees(#include_bytes("./operators/SliceTwoAxes.onnx"), #include_str("./operators/SliceTwoAxes.txt"));
+    assert_agrees(#include_bytes("./operators/SliceTwoAxes.onnx"), #include_str("./operators/SliceTwoAxes.txt"), EXACT);
 }
 
 test "Cast to int64 truncates toward 0" {
@@ -620,7 +819,11 @@ test "Cast of int64 to float rounds to the nearest" {
 }
 
 test "ConstantOfShape fills the value a tensor attribute holds" {
-    assert_agrees(#include_bytes("./operators/ConstantOfShape.onnx"), #include_str("./operators/ConstantOfShape.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantOfShape.onnx"),
+        #include_str("./operators/ConstantOfShape.txt"),
+        EXACT,
+    );
 }
 
 test "Shape between start and end" {
@@ -645,6 +848,13 @@ test "SimplifiedLayerNormalization of f32s by a scale of halves gives halves" {
     );
 }
 
+test "SimplifiedLayerNormalization takes the last axis and an epsilon of 1e-5 by default" {
+    assert_agrees(
+        #include_bytes("./operators/SimplifiedLayerNormalizationDefaults.onnx"),
+        #include_str("./operators/SimplifiedLayerNormalizationDefaults.txt"),
+    );
+}
+
 test "SimplifiedLayerNormalization scales each row by the root of its mean square" {
     assert_agrees(
         #include_bytes("./operators/SimplifiedLayerNormalization.onnx"),
@@ -662,6 +872,13 @@ test "SkipSimplifiedLayerNormalization adds a bias before it normalizes" {
 
 test "SkipSimplifiedLayerNormalization gives the sum it normalizes as its fourth output" {
     assert_agrees(#include_bytes("./operators/SkipNormSum.onnx"), #include_str("./operators/SkipNormSum.txt"));
+}
+
+test "SkipSimplifiedLayerNormalization takes an epsilon of 1e-12 by default" {
+    assert_agrees(
+        #include_bytes("./operators/SkipNormDefaultEpsilon.onnx"),
+        #include_str("./operators/SkipNormDefaultEpsilon.txt"),
+    );
 }
 
 test "SkipSimplifiedLayerNormalization of halves normalizes a sum past a half's range" {
@@ -696,15 +913,19 @@ test "MatMul by a weight's transpose reads the weight as stored" {
 }
 
 test "Expand stretches an axis of 1" {
-    assert_agrees(#include_bytes("./operators/ExpandUnit.onnx"), #include_str("./operators/ExpandUnit.txt"));
+    assert_agrees(#include_bytes("./operators/ExpandUnit.onnx"), #include_str("./operators/ExpandUnit.txt"), EXACT);
 }
 
 test "Expand adds leading axes" {
-    assert_agrees(#include_bytes("./operators/ExpandRank.onnx"), #include_str("./operators/ExpandRank.txt"));
+    assert_agrees(#include_bytes("./operators/ExpandRank.onnx"), #include_str("./operators/ExpandRank.txt"), EXACT);
 }
 
 test "Expand keeps the operand's extent where the target's is 1" {
-    assert_agrees(#include_bytes("./operators/ExpandBothWays.onnx"), #include_str("./operators/ExpandBothWays.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ExpandBothWays.onnx"),
+        #include_str("./operators/ExpandBothWays.txt"),
+        EXACT,
+    );
 }
 
 test "GroupQueryAttention over a prompt with no past" {
@@ -805,6 +1026,10 @@ test "MatMulNBits of 8 bits holds a value in each byte" {
     assert_agrees(#include_bytes("./operators/NBits8.onnx"), #include_str("./operators/NBits8.txt"));
 }
 
+test "MatMulNBits packs 4 bits by default" {
+    assert_agrees(#include_bytes("./operators/NBitsDefaultBits.onnx"), #include_str("./operators/NBitsDefaultBits.txt"));
+}
+
 /// A `QMoE` around a zero point of 8 sums terms of either sign to values far
 /// smaller than the terms, so in f32 onnxruntime's sits up to 2.3e-6 from the
 /// value computed in f64, and Loam's up to 2.6e-6. Held to onnxruntime, Loam
@@ -873,4 +1098,730 @@ test "GatherBlockQuantized gathers rows and quantizes along them by default" {
         #include_bytes("./operators/GatherBlocksDefaultAxes.onnx"),
         #include_str("./operators/GatherBlocksDefaultAxes.txt"),
     );
+}
+
+test "GatherBlockQuantized packs 4 bits in blocks of 128 by default" {
+    assert_agrees(
+        #include_bytes("./operators/GatherBlocksDefaultPacking.onnx"),
+        #include_str("./operators/GatherBlocksDefaultPacking.txt"),
+    );
+}
+
+test "LeakyRelu scales below 0" {
+    assert_agrees(#include_bytes("./operators/LeakyRelu.onnx"), #include_str("./operators/LeakyRelu.txt"));
+}
+
+test "LeakyRelu steeper than 1 below 0" {
+    assert_agrees(#include_bytes("./operators/LeakyReluSteep.onnx"), #include_str("./operators/LeakyReluSteep.txt"));
+}
+
+test "LeakyRelu turns up below 0 at opset 6" {
+    assert_agrees(
+        #include_bytes("./operators/LeakyReluNegative.onnx"),
+        #include_str("./operators/LeakyReluNegative.txt"),
+    );
+}
+
+test "PRelu takes its slope from a broadcast operand" {
+    assert_agrees(#include_bytes("./operators/PRelu.onnx"), #include_str("./operators/PRelu.txt"));
+}
+
+test "PRelu over an int32 slopes by an int32 weight" {
+    assert_agrees(#include_bytes("./operators/PReluInt32Weight.onnx"), #include_str("./operators/PReluInt32Weight.txt"));
+}
+
+test "PRelu over int64 computes products past f32's mantissa exactly" {
+    assert_agrees(#include_bytes("./operators/PReluInt64.onnx"), #include_str("./operators/PReluInt64.txt"));
+}
+
+test "Elu" {
+    assert_agrees(#include_bytes("./operators/Elu.onnx"), #include_str("./operators/Elu.txt"));
+}
+
+test "Elu with a negative alpha" {
+    assert_agrees(#include_bytes("./operators/EluNegative.onnx"), #include_str("./operators/EluNegative.txt"));
+}
+
+test "Selu" {
+    assert_agrees(#include_bytes("./operators/Selu.onnx"), #include_str("./operators/Selu.txt"));
+}
+
+test "Selu with its own alpha and gamma" {
+    assert_agrees(#include_bytes("./operators/SeluScaled.onnx"), #include_str("./operators/SeluScaled.txt"));
+}
+
+test "Celu" {
+    assert_agrees(#include_bytes("./operators/Celu.onnx"), #include_str("./operators/Celu.txt"));
+}
+
+test "HardSigmoid" {
+    assert_agrees(#include_bytes("./operators/HardSigmoid.onnx"), #include_str("./operators/HardSigmoid.txt"));
+}
+
+test "HardSigmoid with its own alpha and beta" {
+    assert_agrees(#include_bytes("./operators/HardSigmoidSteep.onnx"), #include_str("./operators/HardSigmoidSteep.txt"));
+}
+
+test "HardSwish" {
+    assert_agrees(#include_bytes("./operators/HardSwish.onnx"), #include_str("./operators/HardSwish.txt"));
+}
+
+test "Softplus" {
+    assert_agrees(#include_bytes("./operators/Softplus.onnx"), #include_str("./operators/Softplus.txt"));
+}
+
+test "Softplus stays finite where exp overflows" {
+    assert_agrees(#include_bytes("./operators/SoftplusFar.onnx"), #include_str("./operators/SoftplusFar.txt"));
+}
+
+test "Softsign" {
+    assert_agrees(#include_bytes("./operators/Softsign.onnx"), #include_str("./operators/Softsign.txt"));
+}
+
+test "Mish" {
+    assert_agrees(#include_bytes("./operators/Mish.onnx"), #include_str("./operators/Mish.txt"));
+}
+
+test "Reciprocal of 0 is an infinity of its sign" {
+    assert_agrees(#include_bytes("./operators/ReciprocalOfZero.onnx"), #include_str("./operators/ReciprocalOfZero.txt"));
+}
+
+test "Swish" {
+    assert_agrees(#include_bytes("./operators/Swish.onnx"), #include_str("./operators/Swish.txt"));
+}
+
+test "Swish scales its operand by alpha inside the sigmoid" {
+    assert_agrees(#include_bytes("./operators/SwishScaled.onnx"), #include_str("./operators/SwishScaled.txt"));
+}
+
+test "ThresholdedRelu keeps no element at its threshold" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedRelu.onnx"),
+        #include_str("./operators/ThresholdedRelu.txt"),
+        EXACT,
+    );
+}
+
+test "ThresholdedRelu below 0" {
+    assert_agrees(
+        #include_bytes("./operators/ThresholdedReluBelowZero.onnx"),
+        #include_str("./operators/ThresholdedReluBelowZero.txt"),
+        EXACT,
+    );
+}
+
+test "Shrink" {
+    assert_agrees(#include_bytes("./operators/Shrink.onnx"), #include_str("./operators/Shrink.txt"), EXACT);
+}
+
+test "Shrink with a bias, at its bounds" {
+    assert_agrees(#include_bytes("./operators/ShrinkBiased.onnx"), #include_str("./operators/ShrinkBiased.txt"), EXACT);
+}
+
+test "Shrink of integers by a fractional bias truncates the result toward zero" {
+    assert_agrees(#include_bytes("./operators/ShrinkInt64.onnx"), #include_str("./operators/ShrinkInt64.txt"), EXACT);
+}
+
+test "Sign of a NaN, signed zeros and an infinity" {
+    assert_agrees(#include_bytes("./operators/SignEdges.onnx"), #include_str("./operators/SignEdges.txt"), EXACT);
+}
+
+test "Sign over int64" {
+    assert_agrees(#include_bytes("./operators/SignInt64.onnx"), #include_str("./operators/SignInt64.txt"), EXACT);
+}
+
+test "Sum of three broadcast operands" {
+    assert_agrees(#include_bytes("./operators/SumOfThree.onnx"), #include_str("./operators/SumOfThree.txt"));
+}
+
+test "Sum of one operand" {
+    assert_agrees(#include_bytes("./operators/SumOfOne.onnx"), #include_str("./operators/SumOfOne.txt"));
+}
+
+test "Mean of three broadcast operands" {
+    assert_agrees(#include_bytes("./operators/MeanOfThree.onnx"), #include_str("./operators/MeanOfThree.txt"));
+}
+
+test "LayerNormalization over the last two axes, scaled and shifted" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalization.onnx"),
+        #include_str("./operators/LayerNormalization.txt"),
+    );
+}
+
+test "LayerNormalization over the last axis, without a shift" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalizationLast.onnx"),
+        #include_str("./operators/LayerNormalizationLast.txt"),
+    );
+}
+
+test "RMSNormalization over the last two axes" {
+    assert_agrees(#include_bytes("./operators/RMSNormalization.onnx"), #include_str("./operators/RMSNormalization.txt"));
+}
+
+test "LayerNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalizationFront.onnx"),
+        #include_str("./operators/LayerNormalizationFront.txt"),
+    );
+}
+
+test "RMSNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/RMSNormalizationFront.onnx"),
+        #include_str("./operators/RMSNormalizationFront.txt"),
+    );
+}
+
+test "Less broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
+}
+
+test "Equal broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBroadcast.onnx"),
+        #include_str("./operators/EqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Greater broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterBroadcast.onnx"),
+        #include_str("./operators/GreaterBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "GreaterOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualBroadcast.onnx"),
+        #include_str("./operators/GreaterOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "LessOrEqual broadcasts its operands against each other" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualBroadcast.onnx"),
+        #include_str("./operators/LessOrEqualBroadcast.txt"),
+        EXACT,
+    );
+}
+
+test "Equal holds a NaN equal to nothing and -0 equal to 0" {
+    assert_agrees(#include_bytes("./operators/EqualEdges.onnx"), #include_str("./operators/EqualEdges.txt"), EXACT);
+}
+
+test "Greater over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/GreaterEdges.onnx"), #include_str("./operators/GreaterEdges.txt"), EXACT);
+}
+
+test "GreaterOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterOrEqualEdges.onnx"),
+        #include_str("./operators/GreaterOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Less over a NaN, signed zeros and infinities" {
+    assert_agrees(#include_bytes("./operators/LessEdges.onnx"), #include_str("./operators/LessEdges.txt"), EXACT);
+}
+
+test "LessOrEqual over a NaN, signed zeros and infinities" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualEdges.onnx"),
+        #include_str("./operators/LessOrEqualEdges.txt"),
+        EXACT,
+    );
+}
+
+test "Equal over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/EqualInt64.onnx"), #include_str("./operators/EqualInt64.txt"), EXACT);
+}
+
+test "Greater over int64 past what a float tells apart" {
+    assert_agrees(#include_bytes("./operators/GreaterInt64.onnx"), #include_str("./operators/GreaterInt64.txt"), EXACT);
+}
+
+test "LessOrEqual over int64 past what a float tells apart" {
+    assert_agrees(
+        #include_bytes("./operators/LessOrEqualInt64.onnx"),
+        #include_str("./operators/LessOrEqualInt64.txt"),
+        EXACT,
+    );
+}
+
+test "Greater before opset 7 aligns B at A's axis" {
+    assert_agrees(
+        #include_bytes("./operators/GreaterAtAxis.onnx"),
+        #include_str("./operators/GreaterAtAxis.txt"),
+        EXACT,
+    );
+}
+
+test "And broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/AndBroadcast.onnx"), #include_str("./operators/AndBroadcast.txt"), EXACT);
+}
+
+test "Or broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/OrBroadcast.onnx"), #include_str("./operators/OrBroadcast.txt"), EXACT);
+}
+
+test "Xor broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/XorBroadcast.onnx"), #include_str("./operators/XorBroadcast.txt"), EXACT);
+}
+
+test "Or before opset 7 aligns B at A's axis" {
+    assert_agrees(#include_bytes("./operators/OrAtAxis.onnx"), #include_str("./operators/OrAtAxis.txt"), EXACT);
+}
+
+test "Not" {
+    assert_agrees(#include_bytes("./operators/Not.onnx"), #include_str("./operators/Not.txt"), EXACT);
+}
+
+test "Equal of bools" {
+    assert_agrees(#include_bytes("./operators/EqualBools.onnx"), #include_str("./operators/EqualBools.txt"), EXACT);
+}
+
+test "Equal of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsUint8.onnx"),
+        #include_str("./operators/EqualBitsUint8.txt"),
+        EXACT,
+    );
+}
+
+test "Equal of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsInt32.onnx"),
+        #include_str("./operators/EqualBitsInt32.txt"),
+        EXACT,
+    );
+}
+
+test "Equal of int64s past 32 bits" {
+    assert_agrees(
+        #include_bytes("./operators/EqualBitsInt64.onnx"),
+        #include_str("./operators/EqualBitsInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndUint8.onnx"),
+        #include_str("./operators/BitwiseAndUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndInt32.onnx"),
+        #include_str("./operators/BitwiseAndInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseAnd of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseAndInt64.onnx"),
+        #include_str("./operators/BitwiseAndInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrUint8.onnx"),
+        #include_str("./operators/BitwiseOrUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrInt32.onnx"),
+        #include_str("./operators/BitwiseOrInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseOr of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseOrInt64.onnx"),
+        #include_str("./operators/BitwiseOrInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorUint8.onnx"),
+        #include_str("./operators/BitwiseXorUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorInt32.onnx"),
+        #include_str("./operators/BitwiseXorInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseXor of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseXorInt64.onnx"),
+        #include_str("./operators/BitwiseXorInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of uint8s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotUint8.onnx"),
+        #include_str("./operators/BitwiseNotUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of int32s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotInt32.onnx"),
+        #include_str("./operators/BitwiseNotInt32.txt"),
+        EXACT,
+    );
+}
+
+test "BitwiseNot of int64s" {
+    assert_agrees(
+        #include_bytes("./operators/BitwiseNotInt64.onnx"),
+        #include_str("./operators/BitwiseNotInt64.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of uint8s, past the width among them" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLUint8.onnx"),
+        #include_str("./operators/BitShiftLUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of uint8s, past the width among them" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRUint8.onnx"),
+        #include_str("./operators/BitShiftRUint8.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of uint8s at opset 28" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLUint8Opset28.onnx"),
+        #include_str("./operators/BitShiftLUint8Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of uint8s at opset 28" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRUint8Opset28.onnx"),
+        #include_str("./operators/BitShiftRUint8Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of int32s at opset 28, past the sign bit and every amount" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLInt32Opset28.onnx"),
+        #include_str("./operators/BitShiftLInt32Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of int32s at opset 28 extends the sign" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRInt32Opset28.onnx"),
+        #include_str("./operators/BitShiftRInt32Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift left of int64s at opset 28, past the sign bit and every amount" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftLInt64Opset28.onnx"),
+        #include_str("./operators/BitShiftLInt64Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "BitShift right of int64s at opset 28 extends the sign" {
+    assert_agrees(
+        #include_bytes("./operators/BitShiftRInt64Opset28.onnx"),
+        #include_str("./operators/BitShiftRInt64Opset28.txt"),
+        EXACT,
+    );
+}
+
+test "IsNaN" {
+    assert_agrees(#include_bytes("./operators/IsNaN.onnx"), #include_str("./operators/IsNaN.txt"), EXACT);
+}
+
+test "IsInf detects both signs by default" {
+    assert_agrees(#include_bytes("./operators/IsInf.onnx"), #include_str("./operators/IsInf.txt"), EXACT);
+}
+
+test "IsInf detecting the positive infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfPositive.onnx"),
+        #include_str("./operators/IsInfPositive.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting the negative infinity alone" {
+    assert_agrees(
+        #include_bytes("./operators/IsInfNegative.onnx"),
+        #include_str("./operators/IsInfNegative.txt"),
+        EXACT,
+    );
+}
+
+test "IsInf detecting neither sign holds no element" {
+    assert_agrees(#include_bytes("./operators/IsInfNeither.onnx"), #include_str("./operators/IsInfNeither.txt"), EXACT);
+}
+
+test "ReduceSumSquare over an axis named as an attribute" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareKept.onnx"),
+        #include_str("./operators/ReduceSumSquareKept.txt"),
+    );
+}
+
+test "ReduceSumSquare over an axis named as an operand, dropping it" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareOperand.onnx"),
+        #include_str("./operators/ReduceSumSquareOperand.txt"),
+    );
+}
+
+test "ReduceSumSquare over int64 sums exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareInt64.onnx"),
+        #include_str("./operators/ReduceSumSquareInt64.txt"),
+    );
+}
+
+test "ReduceL1 over int64 sums the magnitudes exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceL1Int64.onnx"), #include_str("./operators/ReduceL1Int64.txt"));
+}
+
+test "ReduceL2 over int64 truncates the root of an exact sum" {
+    assert_agrees(#include_bytes("./operators/ReduceL2Int64.onnx"), #include_str("./operators/ReduceL2Int64.txt"));
+}
+
+test "ReduceL2 over int64 takes the exact root of a sum past f32's mantissa" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceL2Int64Wide.onnx"),
+        #include_str("./operators/ReduceL2Int64Wide.txt"),
+    );
+}
+
+test "ReduceLogSum over int64 truncates the log of an exact sum" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceLogSumInt64.onnx"),
+        #include_str("./operators/ReduceLogSumInt64.txt"),
+    );
+}
+
+test "ReduceL1 over int32 sums the magnitudes exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceL1Int32.onnx"), #include_str("./operators/ReduceL1Int32.txt"));
+}
+
+test "ReduceL1 over two axes" {
+    assert_agrees(#include_bytes("./operators/ReduceL1.onnx"), #include_str("./operators/ReduceL1.txt"));
+}
+
+test "ReduceL2 over every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceL2All.onnx"), #include_str("./operators/ReduceL2All.txt"));
+}
+
+test "ReduceLogSum over an axis, dropping it" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSum.onnx"), #include_str("./operators/ReduceLogSum.txt"));
+}
+
+test "ReduceLogSum over no axes takes the log of each element" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSumNoop.onnx"), #include_str("./operators/ReduceLogSumNoop.txt"));
+}
+
+test "ReduceMax over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxKept.onnx"), #include_str("./operators/ReduceMaxKept.txt"));
+}
+
+test "ReduceMax over axes named as an operand, dropping them" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxOperand.onnx"), #include_str("./operators/ReduceMaxOperand.txt"));
+}
+
+test "ReduceMax without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxAll.onnx"), #include_str("./operators/ReduceMaxAll.txt"));
+}
+
+test "ReduceMax with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxNoop.onnx"), #include_str("./operators/ReduceMaxNoop.txt"));
+}
+
+test "ReduceMax over an empty axis is minus infinity" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxEmpty.onnx"), #include_str("./operators/ReduceMaxEmpty.txt"));
+}
+
+test "ReduceMax over int64 compares exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxInt64.onnx"), #include_str("./operators/ReduceMaxInt64.txt"));
+}
+
+test "ReduceMax over an empty axis of int32 is its least value" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceMaxInt32Empty.onnx"),
+        #include_str("./operators/ReduceMaxInt32Empty.txt"),
+    );
+}
+
+test "ReduceMax over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceMaxHalf.onnx"), #include_str("./operators/ReduceMaxHalf.txt"));
+}
+
+test "ReduceMin over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceMinKept.onnx"), #include_str("./operators/ReduceMinKept.txt"));
+}
+
+test "ReduceMin over axes named as an operand, dropping them" {
+    assert_agrees(#include_bytes("./operators/ReduceMinOperand.onnx"), #include_str("./operators/ReduceMinOperand.txt"));
+}
+
+test "ReduceMin without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceMinAll.onnx"), #include_str("./operators/ReduceMinAll.txt"));
+}
+
+test "ReduceMin with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceMinNoop.onnx"), #include_str("./operators/ReduceMinNoop.txt"));
+}
+
+test "ReduceMin over an empty axis is infinity" {
+    assert_agrees(#include_bytes("./operators/ReduceMinEmpty.onnx"), #include_str("./operators/ReduceMinEmpty.txt"));
+}
+
+test "ReduceMin over int64 compares exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceMinInt64.onnx"), #include_str("./operators/ReduceMinInt64.txt"));
+}
+
+test "ReduceMin over an empty axis of int32 is its greatest value" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceMinInt32Empty.onnx"),
+        #include_str("./operators/ReduceMinInt32Empty.txt"),
+    );
+}
+
+test "ReduceMin over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceMinHalf.onnx"), #include_str("./operators/ReduceMinHalf.txt"));
+}
+
+test "ReduceProd over an axis named as an attribute" {
+    assert_agrees(#include_bytes("./operators/ReduceProdKept.onnx"), #include_str("./operators/ReduceProdKept.txt"));
+}
+
+test "ReduceProd over axes named as an operand, dropping them" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdOperand.onnx"),
+        #include_str("./operators/ReduceProdOperand.txt"),
+    );
+}
+
+test "ReduceProd without axes reduces every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceProdAll.onnx"), #include_str("./operators/ReduceProdAll.txt"));
+}
+
+test "ReduceProd with noop_with_empty_axes and no axes is the input" {
+    assert_agrees(#include_bytes("./operators/ReduceProdNoop.onnx"), #include_str("./operators/ReduceProdNoop.txt"));
+}
+
+test "ReduceProd over an empty axis is 1" {
+    assert_agrees(#include_bytes("./operators/ReduceProdEmpty.onnx"), #include_str("./operators/ReduceProdEmpty.txt"));
+}
+
+test "ReduceProd over int64 multiplies exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceProdInt64.onnx"), #include_str("./operators/ReduceProdInt64.txt"));
+}
+
+test "ReduceProd over an empty axis of int32 is 1" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdInt32Empty.onnx"),
+        #include_str("./operators/ReduceProdInt32Empty.txt"),
+    );
+}
+
+test "ReduceProd over halves" {
+    assert_agrees(#include_bytes("./operators/ReduceProdHalf.onnx"), #include_str("./operators/ReduceProdHalf.txt"));
+}
+
+test "GlobalAveragePool over two spatial axes" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool.onnx"),
+        #include_str("./operators/GlobalAveragePool.txt"),
+    );
+}
+
+test "GlobalAveragePool over one spatial axis" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool1d.onnx"),
+        #include_str("./operators/GlobalAveragePool1d.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over its default axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization.onnx"),
+        #include_str("./operators/MeanVarianceNormalization.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over named axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationAxes.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationAxes.txt"),
+    );
+}
+
+test "MeanVarianceNormalization at opset 9, with no epsilon" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over a constant channel at opset 13" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationConstant.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationConstant.txt"),
+    );
+}
+
+// onnxruntime divides 0 by 0. Loam's f32 mean of the channel's four 0.1s is an
+// ulp off, so each value lies an ulp from it and divides to ±1.
+
+#[TODO]
+test "MeanVarianceNormalization over a constant channel at opset 9" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9Constant.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9Constant.txt"),
+    );
+}
+
+test "ReduceL2 over halves whose squares pass a half's range" {
+    assert_agrees(#include_bytes("./operators/ReduceL2Half.onnx"), #include_str("./operators/ReduceL2Half.txt"));
 }

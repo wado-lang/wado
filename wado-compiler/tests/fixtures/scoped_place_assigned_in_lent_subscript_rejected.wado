@@ -1,0 +1,20 @@
+// A subscript under a borrow is evaluated where the place is read, so an
+// assignment in it to the place the arm holds is lost as any other is.
+
+struct P { field: i32 }
+
+export fn run() {
+    let mut n = 0;
+    let mut ps: List<P> = [P { field: 0 }];
+    match &mut n {
+        held => {
+            (&mut ps[b: { n = 9; break b: 0; }]).field = 1;
+            *held = 1;
+        }
+    }
+}
+
+__DATA__
+{
+    "compile_error": "scoped_place_assigned_in_lent_subscript_rejected.wado:11:27: analysis error: `n` is assigned inside the arm that holds it"
+}

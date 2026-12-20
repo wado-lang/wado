@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use lexopt::Arg::Value;
 
 use crate::args::{self, CliExit};
+use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::query_adapter;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -108,6 +109,7 @@ pub struct QueryOptions {
     output: Option<String>,
     excludes: Vec<String>,
     from: Option<String>,
+    pub graph: GraphKnobs,
 }
 
 #[derive(Clone, Copy)]
@@ -234,7 +236,15 @@ fn format_usage() -> String {
     }
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    write!(buf, "{}", args::format_opts_help(Opt::ALL, |o| o.spec())).unwrap();
+    write!(
+        buf,
+        "{}",
+        args::OptsHelp::default()
+            .add(Opt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
+    )
+    .unwrap();
     buf
 }
 
@@ -260,9 +270,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
     let mut output: Option<String> = None;
     let mut excludes: Vec<String> = Vec::new();
     let mut from: Option<String> = None;
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
-        if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
                 Opt::Json => json = true,
                 Opt::Line => {
@@ -359,6 +372,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
             output,
             excludes,
             from,
+            graph,
         });
     }
 
@@ -396,6 +410,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<QueryOptions, CliExit> {
         output,
         excludes,
         from,
+        graph,
     })
 }
 

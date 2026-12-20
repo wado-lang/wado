@@ -32,6 +32,8 @@
 - [Module System](./spec-modules.md)
 - [Packages](./spec-packages.md)
 - [The Standard Package Layout](./spec-package-standard.md)
+- [Paths](./spec-paths.md)
+- [Path Patterns](./spec-path-patterns.md)
 - [Kiln Generators](./spec-kiln.md)
 - [Worlds and Entry Points](./spec-worlds.md)
 - [Components](./spec-components.md)
@@ -229,7 +231,19 @@
 - [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
 - [Workers and Messages (`core:worker`, `core:message`)](./wep-2026-12-04-workers-and-messages.md)
 - [Effect Edits — Adding the Missing and Removing the Unused `with`](./wep-2026-12-05-effect-edits.md)
+<<<<<<< HEAD
 - [Tidying the Concurrency Surface](./wep-2026-12-07-concurrency-surface.md)
+||||||| 805d94085
+=======
+- [The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md)
+- [A Keyword Names a Member](./wep-2026-12-11-keyword-member-names.md)
+- [Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md)
+- [Variance Inferred from Where a Parameter Appears](./wep-2026-12-17-variance-inference.md)
+- [Associated Type Bounds, and the Indexing Traits on One Element Type](./wep-2026-12-19-associated-type-bounds.md)
+- [Path Names — What a Path Pattern Is Matched Against](./wep-2026-12-19-path-names.md)
+- [Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
+- [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
+>>>>>>> origin/main
 
 ## Standard Library
 

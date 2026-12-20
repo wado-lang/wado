@@ -43,9 +43,10 @@ test "an entry passed on as a value is the same entry" {
 }
 ```
 
-Neither a closure nor a generic function's instance is an entry, and `spawn`
-traps on either. A worker runs the code its instance holds, and what a closure
-captured lives in the starter's instance alone.
+A closure is no entry, and `spawn` traps on one. A worker runs the code its
+instance holds, and what a closure captured lives in the starter's instance
+alone. A generic function's instance, such as `echo::<i32>`, is an entry: every
+instance holds its code.
 
 A global may hold an entry, and an entry may start a worker of its own, even
 through a global that holds it.
@@ -71,17 +72,19 @@ export fn run() with Worker {
 }
 ```
 
-A program that takes no function as an entry's value exports no `respond`. The
-program's own names are untouched, so a library's own export named `respond`
-is another export.
+A program whose code names neither `spawn` nor `spawn_typed`, as a call or as
+a value, exports no `respond`. The program's own names are untouched, so a
+library's own export named `respond` is another export.
 
 `spawn` fails with `SpawnError::NoRespond` where the component exports no
 `respond`, which a component Wado compiles never does.
 
 ## Requests
 
-- A worker answers one request at a time, in the order they were sent. A
-  program sends to several workers before it waits on any, so they answer in
+- A worker answers one request at a time, so no two of its requests
+  interleave. It promises no order among them: a program that needs one
+  request answered before the next is sent waits on its answer first.
+- A program sends to several workers before it waits on any, so they answer in
   parallel.
 - A worker keeps what it holds between requests, its globals and memory
   included. It runs the program's global initializers itself, and shares
@@ -92,8 +95,11 @@ is another export.
   program that wants one back starts another.
 - Dropping the responder ends the worker, and with it the request it is
   answering, without waiting for either: what the worker holds may outlive
-  the drop. A request running code may still run to its answer
-  first, except under `wado test`, which interrupts it.
+  the drop. A request running code may still run to its answer first, except
+  under `wado test`, which interrupts it.
+- `Responder::close` ends the worker as a drop does, and returns once it has
+  ended and released what it held. `TypedResponder::close` closes the
+  responder it holds.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
 
@@ -105,12 +111,44 @@ test "a trap answers its request with the reason, and every later one closed" {
 }
 ```
 
+## Typed Requests
+
+`spawn_typed` takes a typed entry, of type `fn(Req) -> Result<Resp, E>`, where
+each of `Req`, `Resp` and `E` is `Serialize` and `Deserialize`. It returns a
+`TypedResponder<Req, Resp, E>`. A request sends a `Req`, encoded with
+`core:cbor`, and its reply waits for a `Result<Resp, Failure<E>>`:
+
+- `Failure::Failed(e)` is the `Err(e)` the entry returned. It answers that
+  request alone, and the worker keeps running.
+- `Failure::Request(why)` is the `RequestError` the request answered, such as
+  a trap.
+- `Failure::Malformed(why)` says one side could not encode the value it sent,
+  or decode the one it received. A worker that cannot decode a request answers
+  it this way, and keeps running.
+
+<!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
+
+```wado
+test "an entry's error answers its request and keeps the worker" {
+    let worker = spawn_typed(counted).unwrap();
+    assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
+    assert worker.request(&5).wait() matches { Ok(2) };
+}
+```
+
+A typed entry follows the rules of [Entries](#entries). A typed request carries
+no `SharedBytes`.
+
 ## Shared Buffers
 
 A `SharedBytes` is a buffer that cannot change once made. A message carries
 its buffers in `Message::buffers`, and like any value a buffer is copied when
 sent. No one can write to one, so a receiver cannot tell a copy from the buffer
 itself, and a host may hand over the same pages instead of a copy.
+
+A receiver reads a buffer's bytes into the GC heap with `read`, or into linear
+memory with `read_linear`, where they land without passing through the GC heap.
+Either traps on a range that passes the buffer's end.
 
 ## What a Worker Reaches
 
@@ -123,11 +161,14 @@ Only a `wado` host offers workers, so the
 warns on a program that imports `core:worker` or `core:message` where another
 host would run it. These hosts offer them:
 
-| Host                                              | Workers                      |
-| ------------------------------------------------- | ---------------------------- |
-| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                          |
-| `wado exe`                                        | yes                          |
-| `wado serve`                                      | not yet: `spawn` fails there |
+| Host                                              | Workers                                  |
+| ------------------------------------------------- | ---------------------------------------- |
+| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                                      |
+| `wado exe`                                        | yes                                      |
+| `wado serve`                                      | one per core at once, over every request |
+
+Where a host runs as many workers as it allows, `spawn` fails with
+`ResourceExhausted` until one ends.
 
 ## Under `wado test`
 
@@ -151,5 +192,5 @@ A test may start workers, as any program may.
 
 `available_parallelism()` is how many workers the host runs in parallel. It
 differs from one machine to the next. A program that splits its work by it
-owes combining the answers in an order the count does not change, or its result
+must combine the answers in an order the count does not change, or its result
 changes with the machine: a float sum taken in another order rounds otherwise.

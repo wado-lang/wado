@@ -1,0 +1,23 @@
+// A swap of two elements moves them within the list and drops neither, so a
+// reference into the list stays usable across it.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn id_of(t: &Tok) -> i32 {
+    return t.id;
+}
+
+test {
+    let mut c: List<Tok> = [Tok { id: 1 }, Tok { id: 2 }];
+    let r = &c[0];
+    [c[0], c[1]] = [c[1], c[0]];
+    assert id_of(r) == 1;
+    assert c[0].id == 2;
+}

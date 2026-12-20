@@ -18,7 +18,7 @@ global REMEDY: String = "Import them with `use`.";
 fn collect(argv: List<String>, flags: List<String>) -> [List<String>, Console] with (Preopens, Log) {
     let mut console = Console {};
     let paths = with &mut console do {
-        collect_paths(&argv, ".rs", flags);
+        collect_paths(&argv, [".rs"], flags);
     };
     console.end_writes();
     return [paths, console];
@@ -51,6 +51,14 @@ test "a run that names no path stops rather than checking nothing" {
     let text: String = "\n";
     fs::write(&list, &text).unwrap();
     collect(["--paths-from", list, "--update"], ["--update"]);
+}
+
+#[expect_trap]
+test "a listed path without the extension stops the run" {
+    let list = `${scratch(SUITE, "paths-from-other")}/paths.txt`;
+    let text: String = "src/a.rs\nREADME.md\n";
+    fs::write(&list, &text).unwrap();
+    collect(["--paths-from", list], []);
 }
 
 #[expect_trap]

@@ -7,11 +7,11 @@ use { println, Environment, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
 use { PjrtHost } from "wado-lang:pjrt";
 use { MonotonicClock } from "wasi:clocks";
-use { PjrtBackend } from "wado-lang:loam";
+use { Budget, PjrtBackend } from "wado-lang:loam";
 use { budget_and_steps, checked } from "./model.wado";
 
 /// The bytes of experts the pools hold where no argument says.
-global BUDGET: i64 = 3_000_000_000;
+global BUDGET: Budget = Budget::Bytes(3_000_000_000);
 
 global STEPS: i32 = 8;
 

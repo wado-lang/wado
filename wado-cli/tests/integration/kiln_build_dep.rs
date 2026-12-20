@@ -11,7 +11,7 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
 
-use crate::common::wado_in;
+use crate::common::{wado_in, write_app, write_library, write_package};
 
 #[test]
 fn generator_resolved_by_build_dependency_nickname() {
@@ -411,6 +411,337 @@ export fn run() with Stdout {
     );
 }
 
+/// A dependency's clause names its files and its generator from the
+/// dependency's own root, so what the generator sees, and the header it
+/// writes, do not depend on which package depends on it.
+#[test]
+fn a_dependency_clause_names_its_files_from_its_own_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+
+    let lib = root.join("lib");
+    fs::create_dir_all(lib.join("src")).unwrap();
+    fs::write(
+        lib.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    let generator = |package: &Path, tag: &str| {
+        fs::write(package.join("src/schema.idl"), "anything\n").unwrap();
+        fs::write(
+            package.join("src/gen.wado"),
+            format!(
+                r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
+            path: "seen.wado",
+            content: `${{req.origin().header()}}pub fn seen() -> String {{ return "{tag}:${{req.module}}|${{req.primary.path}}"; }}`,
+            is_entry: true,
+        }}],
+    }});
+}}
+"#
+            ),
+        )
+        .unwrap();
+    };
+    generator(&lib, "lib");
+    fs::write(
+        lib.join("src/lib.wado"),
+        r#"use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
+
+pub fn hello() -> String {
+    return seen();
+}
+"#,
+    )
+    .unwrap();
+
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+    )
+    .unwrap();
+    // The app names its own schema and generator alike: two files, two requests.
+    generator(&app, "app");
+    fs::write(
+        app.join("src/main.wado"),
+        r#"use { println, Stdout } from "core:cli";
+use { hello } from "lib:lib";
+use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
+
+export fn run() with Stdout {
+    println(`${seen()} ${hello()}`);
+}
+"#,
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "app:src/gen.wado|src/schema.idl lib:src/gen.wado|src/schema.idl",
+        ));
+    let header = fs::read_dir(app.join("build/kiln"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("seen.wado"))
+        .find(|p| p.is_file())
+        .map(|p| fs::read_to_string(p).unwrap())
+        .expect("the consumer's tree holds the output");
+    assert!(
+        header
+            .starts_with("#![generated(by = \"src/gen.wado\", sources = [\"src/schema.idl\"])]\n"),
+        "the header names the dependency's files from its root:\n{header}"
+    );
+}
+
+/// A dependency's registry generator is declared by a requirement, which the
+/// build resolves against the registry rather than refusing as an inline
+/// version: here the registry is unreachable, so the listing is what fails.
+#[test]
+fn a_dependency_generator_requirement_is_resolved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = registry_generator_consumer(tmp.path());
+    wado_in(&app)
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
+        .stderr(predicate::str::contains("exact").not());
+}
+
+/// The consumer's lock pins a dependency's registry generator, as it pins the
+/// consumer's own: the build takes the pinned version by its digest, and lists
+/// no versions. Here the cache holds no component of the digest, so pulling it
+/// is what fails.
+#[test]
+fn the_consumer_lock_pins_a_dependency_registry_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = registry_generator_consumer(tmp.path());
+    pins_the_dependency_generator(tmp.path(), &app);
+}
+
+/// A lock pins a generator a `use` names inline as it pins a declared one: the
+/// build takes the pin, which stays recorded, and asks the registry nothing.
+#[test]
+fn the_lock_pins_an_inline_registry_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\", \
+         version: \"1.2.0\", registry: \"oci://127.0.0.1:1\" } };\n\
+         export fn run() { let _ = greeting(); }\n",
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    pins_the_dependency_generator(tmp.path(), &app);
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains("registry+oci://127.0.0.1:1/acme:gen"),
+        "the pin stays recorded:\n{lock}"
+    );
+}
+
+/// A dependency's clause runs the generator its own manifest names, whatever
+/// the consumer declares under the same key.
+#[test]
+fn a_dependency_clause_runs_its_own_generator_beside_a_consumer_entry_of_its_key() {
+    for consumer_tables in [
+        "[build-dependencies]\n\"acme:gen\" = { git = \"file:///nowhere\", ref = \"main\" }\n",
+        "[registries]\ndefault = \"oci://127.0.0.1:2\"\n\n\
+         [build-dependencies]\n\"acme:gen\" = { version = \"^9.0.0\" }\n",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app =
+            registry_generator_consumer_declaring(tmp.path(), &format!("\n{consumer_tables}"));
+        pins_the_dependency_generator(tmp.path(), &app);
+    }
+}
+
+/// Pin the dependency's `acme:gen` at 1.2.0 in `app`'s lock, and check the
+/// build takes that pin: the cache holds no component of its digest, so
+/// pulling it is what fails.
+fn pins_the_dependency_generator(root: &Path, app: &Path) {
+    fs::write(
+        app.join("wado.lock"),
+        "[[build-dependency]]\nid = \"registry+oci://127.0.0.1:1/acme:gen\"\n\
+         version = \"1.2.0\"\nintegrity = \"sha256:00\"\n\
+         world = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
+    )
+    .unwrap();
+    wado_in(app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("generator `acme:gen@1.2.0`"))
+        .stderr(predicate::str::contains("listing versions").not())
+        .stderr(predicate::str::contains("panicked").not());
+}
+
+/// An app under `root` taking a library whose clause runs `acme:gen`, a
+/// generator it requires at `^1.0.0` from a registry nothing can reach.
+/// Answers the app's directory.
+fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
+    registry_generator_consumer_declaring(root, "")
+}
+
+/// [`registry_generator_consumer`], whose manifest ends with `tables`.
+fn registry_generator_consumer_declaring(root: &Path, tables: &str) -> std::path::PathBuf {
+    clause_consumer(
+        root,
+        "[build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "module: \"acme:gen\"",
+        tables,
+    )
+}
+
+/// An app under `root` taking a library whose clause names its generator by
+/// `generator`, the fields of its `generator: { … }`, under the library's
+/// `lib_tables` and a default registry nothing can reach. The app's manifest
+/// ends with `app_tables`. Answers the app's directory.
+fn clause_consumer(
+    root: &Path,
+    lib_tables: &str,
+    generator: &str,
+    app_tables: &str,
+) -> std::path::PathBuf {
+    let lib = root.join("lib");
+    write_package(
+        &lib,
+        "lib",
+        &format!(
+            "lib = \"src/lib.wado\"\n\n\
+             [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n{lib_tables}"
+        ),
+        "lib.wado",
+        &format!(
+            "use {{ greeting }} from \"./schema.idl\" with {{ generator: {{ {generator} }} }};\n\
+             pub fn hello() -> String {{ return greeting(); }}\n"
+        ),
+    );
+    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!(
+            "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:lib\" = {{ path = \"../lib\" }}\n{app_tables}"
+        ),
+        "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
+    );
+    app
+}
+
+/// A dependency's clause naming its generator inline is pinned by the
+/// consumer's lock as the consumer's own is, its registry the dependency's
+/// where the clause names none.
+#[test]
+fn the_lock_pins_a_dependency_inline_registry_generator() {
+    for generator in [
+        "module: \"acme:gen\", version: \"1.2.0\", registry: \"oci://127.0.0.1:1\"",
+        "module: \"acme:gen\", version: \"1.2.0\"",
+        "module: \"acme:gen@1.2.0\"",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = clause_consumer(tmp.path(), "", generator, "");
+        pins_the_dependency_generator(tmp.path(), &app);
+    }
+}
+
+/// A clause naming `@version` of a declared generator requires that version,
+/// as its manifest requires its range, so the lock's pin of another is not
+/// what runs.
+#[test]
+fn a_clause_version_is_a_requirement_of_the_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = clause_consumer(
+        tmp.path(),
+        "[build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "module: \"acme:gen@1.3.0\"",
+        "",
+    );
+    fs::write(
+        app.join("wado.lock"),
+        "[[build-dependency]]\nid = \"registry+oci://127.0.0.1:1/acme:gen\"\n\
+         version = \"1.2.0\"\nintegrity = \"sha256:00\"\n\
+         world = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
+        .stderr(predicate::str::contains("acme:gen@1.2.0").not());
+}
+
+/// A clause naming a generator its manifest declares names nothing inline,
+/// whatever source the manifest gives.
+#[test]
+fn a_declared_generator_takes_no_inline_version() {
+    for source in [
+        "{ version = \"^1.0.0\" }",
+        "{ git = \"file:///nowhere\", ref = \"main\" }",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("app");
+        write_app(
+            &app,
+            &format!(
+                "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+                 [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
+                 [build-dependencies]\n\"acme:gen\" = {source}\n"
+            ),
+            "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\", \
+             version: \"9.0.0\" } };\n\
+             export fn run() { let _ = greeting(); }\n",
+        );
+        fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["compile", "src/main.wado"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(
+                "manifest and inline are exclusive",
+            ));
+    }
+}
+
+#[test]
+fn a_declared_generator_takes_only_an_exact_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
+         [build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen@1.3\" } };\n\
+         export fn run() { let _ = greeting(); }\n",
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "\"acme:gen\": version \"1.3\" must be exact",
+        ));
+}
+
 /// A generator package at `dir` whose one output says `greeting`.
 pub(crate) fn greeting_generator(dir: &Path, greeting: &str) {
     fs::create_dir_all(dir.join("src")).unwrap();
@@ -441,6 +772,45 @@ export fn generate(req: Request) -> Result<Response, Error> {{
         ),
     )
     .unwrap();
+}
+
+/// `wado update` compiles each entry from its own walk, so a module another
+/// entry reached first still reaches its generated import.
+#[test]
+fn an_update_compiles_each_entry_from_its_own_walk() {
+    let tmp = tempfile::tempdir().unwrap();
+    greeting_generator(&tmp.path().join("gen"), "generated");
+    let app = tmp.path().join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    fs::write(
+        app.join("src/greet.wado"),
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\" } };\n\
+         pub fn hello() -> String { return greeting(); }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { hello } from \"./greet.wado\";\nexport fn run() { let _ = hello(); }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/greet_test.wado"),
+        "use { hello } from \"./greet.wado\";\ntest { assert hello() == \"generated\"; }\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .arg("update")
+        .assert()
+        .success();
 }
 
 /// A clause names a file a dependency exports as its primary and as an input.
@@ -607,6 +977,24 @@ export fn run() with Stdout {{
         .success()
         .stdout("4\n");
 
+    // Named by a path and by its reference, the file is one primary.
+    fs::write(
+        app.join("src/main.wado"),
+        r#"use { a } from "../../schemas/assets/a.idl" with { generator: { module: "lib:gen" } };
+use { a as again } from "lib:schemas/assets/a.idl" with {
+    generator: { module: "lib:gen", inputs: ["lib:schemas/assets/b.idl"] },
+};
+
+export fn run() {}
+"#,
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["run", "app/src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("disagree"));
+
     main("assets/hidden.idl")
         .failure()
         .stderr(predicate::str::contains(
@@ -664,10 +1052,10 @@ export fn run() with Stdout {
 }
 
 /// One schema two packages generate from: each clause resolves its generator
-/// through its own package, so the two agree only where those generators are
-/// one.
+/// through its own package and names the schema from its own root, so each
+/// generates its own output, whichever generator the other resolves.
 #[test]
-fn two_packages_clauses_on_one_schema_merge_only_when_they_resolve_alike() {
+fn two_packages_clauses_on_one_schema_each_generate_their_own() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     greeting_generator(&root.join("gen_a"), "from a");
@@ -719,8 +1107,8 @@ export fn run() with Stdout {
     wado_in(&app)
         .args(["run", "src/main.wado"])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("disagree"));
+        .success()
+        .stdout(predicate::str::contains("from a from b"));
 
     fs::write(app.join("wado.toml"), app_manifest("gen_b")).unwrap();
     wado_in(&app)
@@ -728,4 +1116,75 @@ export fn run() with Stdout {
         .assert()
         .success()
         .stdout(predicate::str::contains("from b from b"));
+}
+
+/// A generator whose two imports trade the packages they name reads the same
+/// files as before, and is another generator: what it generated before is not
+/// what it generates now.
+#[test]
+fn a_generator_whose_imports_trade_packages_generates_anew() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for name in ["a", "b"] {
+        write_library(
+            &root.join(name),
+            name,
+            &format!("pub fn word() -> String {{ return \"from {name}\"; }}\n"),
+        );
+    }
+    let gen_pkg = root.join("gen");
+    let bound = |chosen: &str, other: &str| {
+        write_package(
+            &gen_pkg,
+            "gen",
+            &format!(
+                "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+                 [dependencies]\n\"lib:chosen\" = {{ path = \"../{chosen}\" }}\n\
+                 \"lib:other\" = {{ path = \"../{other}\" }}\n"
+            ),
+            "generator.wado",
+            r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { word } from "lib:chosen";
+use { word as unused } from "lib:other";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    let _ = unused();
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${word()}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        );
+    };
+    bound("a", "b");
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+        r#"use { println, Stdout } from "core:cli";
+use { greeting } from "./schema.idl" with { generator: { module: "lib:gen" } };
+
+export fn run() with Stdout {
+    println(greeting());
+}
+"#,
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("from a"));
+
+    bound("b", "a");
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("from b"));
 }

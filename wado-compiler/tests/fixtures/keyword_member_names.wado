@@ -1,0 +1,130 @@
+// A keyword names a member, as it names a field: a case, an associated
+// constant or a method is always written after `::` or `.`, or in its
+// declaration.
+
+enum Branch { if, else }
+
+variant Step { loop(i32), break }
+
+fn taken(s: Step) -> i32 {
+    return match s {
+        Step::loop(n) => n,
+        _::break => -1,
+    };
+}
+
+test "a keyword names a case" {
+    assert taken(Step::loop(4)) == 4;
+    assert taken(Step::break) == -1;
+    assert Branch::else matches { _::else };
+}
+
+variant Maybe<T> { some(T), else }
+
+flags Mode { in, as }
+
+enum Step2 { resume, builtin }
+
+variant Held { resume(i32), builtin }
+
+flags Bits { resume, builtin }
+
+type Kind = i32;
+
+impl Kind {
+    pub const match: Kind = 3;
+}
+
+struct Counter { n: i32 }
+
+impl Counter {
+    fn loop(&mut self) -> i32 {
+        self.n += 1;
+        return self.n;
+    }
+
+    fn return(n: i32) -> Counter {
+        return Counter { n };
+    }
+
+    fn self(&self) -> Counter {
+        return *self;
+    }
+}
+
+struct Sql {}
+
+impl Sql {
+    fn match<T: ReflectTemplate>(t: T) -> String {
+        return ReflectTemplate::<T>::tail(&t).to_string();
+    }
+
+    fn tail_of<T: ReflectTemplate>(t: T) -> String {
+        return Self::match`${ReflectTemplate::<T>::tail(&t)}`;
+    }
+}
+
+trait Pick with () {
+    fn match(&self) -> i32;
+
+    fn while(&self, n: i32) -> i32
+        contract n >= 0;
+}
+
+impl Pick for Counter {
+    fn match(&self) -> i32 {
+        return self.n * 10;
+    }
+
+    fn while(&self, n: i32) -> i32 {
+        return self.n + n;
+    }
+}
+
+interface Gate {
+    fn if(n: i32) -> i32;
+}
+
+struct Twice {}
+
+impl Gate for Twice {
+    fn if(&mut self, n: i32) -> i32 {
+        resume n * 2
+    }
+}
+
+test "a keyword names an operation" {
+    let mut t = Twice {};
+    with Gate => &mut t do {
+        assert Gate::if(4) == 8;
+    }
+}
+
+test "a keyword names a member" {
+    assert Branch::if != Branch::else;
+
+    let e = Maybe::<i32>::else;
+    assert e matches { Maybe::else };
+    assert Maybe::some::<String>("x") matches { _::some(_) };
+
+    let m = Mode::in | Mode::as;
+    assert m as u32 == 3;
+
+    assert Kind::match == 3;
+
+    let mut c = Counter::return(1);
+    assert c.loop() == 2;
+    assert c.match() == 20;
+    assert c.while(1) == 3;
+    assert c.self().n == 2;
+    assert Sql::match`x=${1}!` == "!";
+}
+
+test "a name only a declaration refuses names a member" {
+    let s: Step2 = _::resume;
+    assert s matches { _::resume };
+    assert Step2::builtin != Step2::resume;
+    assert Held::resume(2) matches { Held::resume(2) };
+    assert Held::builtin matches { _::builtin };
+    assert (Bits::resume | Bits::builtin) as u32 == 3;
+}

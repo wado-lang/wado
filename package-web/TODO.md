@@ -47,8 +47,8 @@ left before the slice can be everything:
 The command prints the number of functions that do bind above the table. How to
 read the table:
 
-- A cause is what would have to lower for the item to. A list of dictionaries
-  counts under the dictionary.
+- A cause is what the generator would have to lower for the item to bind. A
+  list of dictionaries counts under the dictionary.
 - A definition is a dictionary or an enum with no binding. A dictionary counts
   under what stops a required member of it, and under the dictionary itself
   where no member binds or it holds itself.
@@ -80,73 +80,25 @@ The report leaves out the interfaces only a worker or a worklet reaches.
 The lowering comes first, then the slice. Every type the frontend learns to
 lower is then available to each interface the slice adds.
 
-### 1. Sequences and variadics
+### 1. Promises
 
-- [x] Lower `sequence<T>` and `FrozenArray<T>` to `List<T>`, in the bindings and
-  in the glue
-- [x] Lower a variadic argument to a `List<T>`
-- [x] `SurfaceDom` answers the members this unlocks that the slice already has:
-  `composed_path`, `get_attribute_names`, the `aria_*_elements` attributes
+- `fetch` and `Response` join the slice, with an effect of their own
 
-### 2. Default arguments on a `#[cm]` operation
+### 2. Enums
 
-- [x] The compiler accepts a default argument on a `#[cm]` operation
-- [x] `wado-from-idl` emits `= null` for an `optional` without a default, and
-  the WebIDL default where one is given, so `create_element("div")` and
-  `clone_node()` compile
+- Name a case for the empty string and for a value starting with a digit
 
-### 3. Overloads and unions
+### 3. A wider slice
 
-- [x] Bind each overload under a name of its own, from the arguments that tell
-  it apart: `Window.alert()` and `alert_with_message(message)`
-- [x] Lower a union of two or more typable constituents to a `variant` where
-  the guest supplies it, named after its typedef where it has one
-  (`(Node or DOMString)`)
-- [x] Lower such a union in a result, the glue telling the host's value apart
-  by the case whose test it passes
-- [x] `SurfaceDom` answers `hidden`, a union either way
-
-### 4. Promises
-
-- [x] Lower a member returning `Promise<T>` to an `AsyncCall`, as
-  [WEP: Extern Handles](../docs/wep-2026-11-14-extern-handles.md#a-member-returning-a-promiset-returns-an-asynccall)
-  decides, in the bindings and in the glue
-- [x] `SurfaceDom` answers `scroll_into_view`, `request_fullscreen` and
-  `exit_fullscreen`
-- [ ] `fetch` and `Response` join the slice, with an effect of their own
-
-### 5. Enums, dictionaries and constants
-
-- [x] Lower an `enum` to a Wado `enum`, in the bindings and in the glue
-- [x] `SurfaceDom` answers `ready_state` and `visibility_state`
-- [ ] Name a case for the empty string and for a value starting with a digit
-- [x] Lower a `dictionary` to a `struct`, in the bindings and in the glue
-- [x] Read parameters that cross in memory, as more than sixteen core values do
-- [x] Bind an interface's constant as an associated constant of its resource
-- [x] Bind a callback interface as a newtype over its closure type, holding
-  its constants: `NodeFilter::SHOW_ALL`
-- [x] Let a callback return a scalar or a handle, as `NodeFilter`'s does
-
-### 6. A wider slice
-
-- [x] Tree: `Text` and `CharacterData`; `SurfaceDom` answers `create_text_node`,
-  `data` and `insert_before`
-- [x] Traversal: `NodeIterator` and `TreeWalker`; `SurfaceDom` answers
-  `create_node_iterator`, `create_tree_walker` and their traversals
-- [x] Tree: `Comment`, `DocumentFragment`, `NodeList`, `HTMLCollection`
-- [x] Style and classes: `DOMTokenList`, `CSSStyleDeclaration` and
-  `CSSStyleProperties`, `DOMRect`
-- [x] Canvas: `HTMLCanvasElement`, `CanvasRenderingContext2D`,
-  `CanvasGradient`, `CanvasPattern`, `Path2D`, `TextMetrics`, `ImageData`
-- [ ] Trusted Types: `TrustedHTML`, once
+- Trusted Types: `TrustedHTML`, once
   [WEP: Union Types](../docs/wep-2026-11-28-union-types.md) settles how a
   string reaches a `(TrustedHTML or DOMString)` argument
-- [ ] Elements: `HTMLButtonElement`, `HTMLAnchorElement`, `HTMLFormElement`,
+- Elements: `HTMLButtonElement`, `HTMLAnchorElement`, `HTMLFormElement`,
   `HTMLSelectElement`, `HTMLTextAreaElement`
-- [ ] Events: `UIEvent`, `MouseEvent`, `KeyboardEvent`, `InputEvent`,
+- Events: `UIEvent`, `MouseEvent`, `KeyboardEvent`, `InputEvent`,
   `FocusEvent`
-- [ ] Window: `Location`, `Storage`, `setTimeout` and `setInterval`
-- [ ] `SurfaceDom` and `lib.wado` follow each addition
+- Window: `Location`, `Storage`, `setTimeout` and `setInterval`
+- `SurfaceDom` and `lib.wado` follow each addition
 
 ## Known gaps
 

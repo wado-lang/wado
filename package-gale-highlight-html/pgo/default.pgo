@@ -1,11 +1,21 @@
 wado-pgo 3
+module core:base64
+fn 84984390e78ba7ab encode_impl
+fn 34313525ab408991 encode
+fn 7702d7750518ee7e encode_url
+fn d7ddd2ebb4ff835c encode_with
+fn d1c21e740211df89 decode_impl
+fn f035ebb063714a99 decode
+fn 184a1bb614baee7a decode_url_strict
 module core:benchmark
-fn b63c294a0966a985 Benchmark::run
+fn fd56deacc4554597 is_text
+fn d5444966e32f77b1 Benchmark::run
 fn 3150ae2d1deb2877 Benchmark::resolve_work
 fn 15a4e148df888ea0 Benchmark::println
-fn 4b320e307749e659 Benchmark::ensure_header
+fn f4497419c5eac616 Benchmark::report
+fn c15fea1434401f91 Benchmark::ensure_header
 fn 4e2a7ae3a91e8a43 Benchmark::effective_warmup
-fn e0f42a281a54e1e8 report
+fn 9e8159d22234ab00 record_line
 fn afe658e60e274385 next_iterations
 fn f7581f52cb9880ec format_rate
 fn c10f327bd4c78bb8 format_ms
@@ -28,23 +38,23 @@ fn 154cb50b6dec0a78 exit
 module core:collections
 module core:collections/entries.wado
 fn 91693017863f4813 EntryLog::new
-0 350
+0 346
 fn 80095277500fc0e9 EntryLog::push
-0 59136
-1 888
-2 58112
+0 55040
+1 876
+2 54016
 fn a99af7bb88371f43 EntryLog::grow
-0 888
+0 876
 fn 4fd7783dbb3cf326 EntryLog::kill
 fn 3468358835330322 EntryLog::compact
 fn 1b0f12584886002f EntryLog::clear_keeping_capacity
-0 1816
+0 1680
 fn 442085061024be33 EntryLog::clear
 fn 19c0e098f330b0f6 EntryLog::value_at
-0 89088
-1 55808
-2 33280
-3 33280
+0 70144
+1 52736
+2 17280
+3 17280
 fn 8c184c4ccf5ba4c5 EntryLog::found
 fn 20a2c11ea56fa372 EntryLog::next_live
 fn a10b0ac838d4b7c5 EntryLog::keys
@@ -67,120 +77,122 @@ fn ac967170d6098484 MapEntriesRefIter::iter_value
 fn 78518d2b8ceeb3f9 MapEntriesValueIter::next
 module core:collections/hash_index.wado
 fn b41edef3b99c7696 shift_for
-0 120
+0 113
 fn 0b3d405847fddcee HashIndex::new
 0 26
 fn bf0dffe589a1c9eb HashIndex::spread
-0 11584
+0 9152
 fn a5c8971197ebd3fb HashIndex::len
 fn 441a095c4362e07d HashIndex::probe
-0 9856
-1 14976
-2 4608
-3 10368
-4 10368
-5 5280
-6 5280
-7 5088
-8 5088
+0 7520
+1 11392
+2 3664
+3 7744
+4 7744
+5 3856
+6 3856
+7 3904
+8 3904
 fn 589394628b64286a HashIndex::find
-0 2272
+0 2080
 fn 8f3211a5dd32b2fc HashIndex::find_or_insert
-0 7616
-1 4448
-2 3152
-3 3152
+0 5440
+1 3136
+2 2304
+3 2304
 fn 92eac95ebe038297 HashIndex::insert
-0 1704
+0 1632
 fn 5578fc673759f78e HashIndex::put
-0 4864
-1 94
-2 4768
+0 3936
+1 87
+2 3856
 fn 1b4679d52ae85c59 HashIndex::empty_slot
-0 8256
-1 2272
+0 7936
+1 2176
 fn 49cba71d35951d5e HashIndex::resize
-0 94
-1 12928
-2 6464
-3 6464
+0 87
+1 12416
+2 6208
+3 6208
 fn 7ab0e1a8b15db5b3 HashIndex::clear
 module core:collections/hashmap.wado
 fn c48912c6d7cd4044 HashSeed::fixed
 fn 482061321f3b9eaf host_seed
 0 1
 fn 46932c9c64aef9b5 folded_multiply
-0 148480
+0 127488
 fn 8d7d83cae6a2a686 SeededHasher::finish
-0 148480
-1 148480
+0 124928
+1 123904
+2 1160
+3 1160
 fn 7590b5f277d66991 SeededHasher::write_u64
-0 148480
+0 126464
 fn d56bb62326460c5c SeededHasher::write_bytes
 fn f138856d2d612866 HashMap::new
-0 350
+0 346
 fn 7fe0e04d17c519b2 HashMap::with_seed
-0 350
+0 346
 fn 31e43cadada0358c HashMap::len
 fn 0067d95804275d0f HashMap::is_empty
 fn 27874369c37c58b7 HashMap::fingerprint
-0 148480
+0 124928
 fn 0fca030a39831b71 HashMap::home
-0 152576
+0 129536
 fn f87eac71b0c3629d HashMap::find_slot
-0 59136
-1 71680
-2 59136
-3 12608
-4 12608
+0 55040
+1 66560
+2 55040
+3 11648
+4 11648
 5 5
 6 5
-7 12608
-8 12608
-fn f542e2991f5fd13b HashMap::find_entry
-0 89088
-1 2000
-2 87040
-3 87040
-4 108544
-5 54016
-6 54528
-7 54528
-8 33280
-9 33280
-10 33280
-12 21376
-13 21376
+7 11648
+8 11648
+fn afdd28ee9e5466a2 HashMap::find_entry
+0 70144
+1 1712
+2 68096
+3 68096
+4 84992
+5 50944
+6 34304
+7 34304
+8 17280
+9 17280
+11 17280
+13 16896
+14 16896
 fn b975890de4bbbd46 HashMap::find_index
-0 89088
+0 70144
 fn aa23d0afa282c2a5 HashMap::find_index::{closure}
-0 33280
+0 17280
 fn d2a8797d7359ec8f HashMap::place
-0 59136
-1 888
-2 58112
+0 55040
+1 876
+2 54016
 3 5
 4 5
-7 59136
-8 59136
-9 888
-10 58112
+7 55040
+8 55040
+9 876
+10 54016
 fn 6d4adf026782359c HashMap::rebuild_table
-0 888
-1 14720
-2 14720
-3 1840
+0 876
+1 12928
+2 12928
+3 1672
 fn 3a97ac8d65bd8275 HashMap::insert
-0 59136
+0 55040
 1 5
-2 59136
-3 59136
+2 55040
+3 55040
 fn 25d8d92171f44280 HashMap::try_insert
 fn 9cb9b48c63a4000d HashMap::get_or_insert
 fn fb36d0cd64d83b84 HashMap::update
 fn db26b896ed635678 HashMap::contains_key
 fn 86d653e6fe14e007 HashMap::get
-0 89088
+0 70144
 fn acb88938d038060e HashMap::remove
 fn 2dd8eafb70aa6b66 HashMap::compact
 fn 02cd46d8a5a407b2 HashMap::compact_entries
@@ -188,15 +200,15 @@ fn 51f64ad56006c4ee HashMap::keys
 fn 17da0efb146816df HashMap::values
 fn 6505c64b2679a204 HashMap::entries
 fn 0793f5d3a2e02bf9 HashMap::clear
-0 1816
-1 1016
-2 804
+0 1680
+1 872
+2 808
 fn 4b36f1557b58f3ea HashMap::empty_entry_slots
-0 1016
-1 6592
-2 23
-3 23
-4 6592
+0 872
+1 6048
+2 21
+3 21
+4 6048
 fn 1946caf214db545c HashMap::shrink_to_fit
 fn 69cd840130eb1c7a HashMap::get_str
 fn 1f08d1743fe06169 HashMap::contains_key_str
@@ -208,7 +220,7 @@ fn 2f15943aac3b068d HashMap::hash
 fn a4bad657e5498cd1 HashMap::cmp
 fn 450441ce07fb25ca HashMap::inspect
 fn 82256378c106a702 HashMap::index_assign
-0 59136
+0 55040
 fn 96dfb06f0c5b70c8 HashMap::index_value
 fn bfbbed0aa115f2b4 HashMap::index_swap
 fn b11a9e9f0d24cc85 HashMap::index_ref
@@ -304,20 +316,270 @@ fn bc455fe6d123abc4 TreeSet::inspect
 fn ff401849f4433f07 TreeMap::default
 fn 3abe8f5b75b462c0 TreeSet::default
 module core:coverage/coverage_host.wado
+module core:json
+fn e4fbf17dd1f8e60a write_base64_string
+fn 66ee3b5d0f483748 json_plain_byte
+fn 4dcccb9e5f18770c json_plain_quad
+fn 7063d419d3fa4f82 json_escape_free
+fn 6947f9347a7a4ca0 write_escaped_string
+fn b5eae8f12a22d2f3 flush_run_and_escape
+fn a703aa7ac12420a7 write_escaped_string_from
+fn aee3ce20e585696d write_json_i32
+fn 02f28b0c0c673a9b write_quoted_display
+fn 858b259a6a58aa2c write_json_i64
+fn 887b089ccbe15601 write_json_u32
+fn 075f8b391b350376 write_json_u64
+fn 06391a33d6b96858 write_json_i128
+fn aa72f0c360e19f20 write_json_u128
+fn ba3e2f05ef43ee25 write_json_f64
+fn 4ba57b8f66bfe04e write_json_f32
+fn 6e996b89a9fcfdf3 write_json_bool
+fn bfb9f3f4898f9a85 write_json_char
+fn a82f83eb303e6b02 write_json_string
+fn a66a4c03b0a9e8a2 write_json_bytes
+fn 9d29a30835b59053 write_json_null
+fn ecb1b510f2eadcec JsonKeySerializer::text
+fn 598598e62bca6065 JsonKeySerializer::quoted
+fn 7b31e1a9200c18d3 JsonKeySerializer::serialize_i32
+fn 58cea277b38f9692 JsonKeySerializer::serialize_i64
+fn bb79fc6f0475709d JsonKeySerializer::serialize_u32
+fn 4ec50f8e97852b3c JsonKeySerializer::serialize_u64
+fn 1a9bcd79651b372e JsonKeySerializer::serialize_i128
+fn bf90a585a7165ebe JsonKeySerializer::serialize_u128
+fn 4bf45036254a049f JsonKeySerializer::serialize_f32
+fn 3d44330063ae6177 JsonKeySerializer::serialize_f64
+fn e5b4d97e5c9f352e JsonKeySerializer::serialize_bool
+fn 1a82272cfb3a1387 JsonKeySerializer::serialize_char
+fn a0b6e9e7baa26797 JsonKeySerializer::serialize_string
+fn 791ed42a13e4fdcb JsonKeySerializer::serialize_null
+fn f736e6a7dffe1e3d JsonKeySerializer::begin_seq
+fn 5b0926ee5a1257ba JsonKeySerializer::begin_map
+fn c8c31f339cefbb37 JsonKeySerializer::begin_struct
+fn 583dafd2e9b2d04d JsonKeySerializer::serialize_unit_variant
+fn 67b3124649046b9e JsonKeySerializer::begin_variant
+fn 44c9f41333a93cc5 write_pretty_newline_and_indent
+fn 4d3d842f5bde3e20 serialize_into
+fn 27e915cb630dee1f JsonSeqSerializer::element
+fn 23e8a54d136f3a1c JsonSeqSerializer::end
+fn 675b7abdee60d3d3 JsonMapSerializer::key
+fn 1af918e321bd080e JsonMapSerializer::value
+fn 29cf2acd4eae407b JsonMapSerializer::end
+fn 012b3f457bf27554 write_plain_key
+fn f732b9324f953afb write_escaping_key
+fn 3ce4750d70af63b3 write_pretty_plain_key
+fn 84d9f896d08d2700 write_pretty_escaping_key
+fn d05945f61c1e33a1 JsonStructSerializer::field
+fn 14f3089d6cf1d389 JsonStructSerializer::end
+fn 33a4661616ab5540 JsonVariantSerializer::payload
+fn 90233e77a7949fda JsonVariantSerializer::end
+fn 1b976ef5581e0e7c JsonSerializer::serialize_i32
+fn 49245e0743fc4ca0 JsonSerializer::serialize_i64
+fn bfed73905b1a7293 JsonSerializer::serialize_u32
+fn 107d8d074661886d JsonSerializer::serialize_u64
+fn 3a5ed013355b56c6 JsonSerializer::serialize_i128
+fn 02f675c45c87fd57 JsonSerializer::serialize_u128
+fn 9df5744057f02573 JsonSerializer::serialize_f32
+fn aad6841d03661eae JsonSerializer::serialize_f64
+fn 91d66388b8526150 JsonSerializer::serialize_bool
+fn 2152ce2f978017c9 JsonSerializer::serialize_char
+fn 038bab978d9cab20 JsonSerializer::serialize_string
+fn dd82817c758e8e42 JsonSerializer::serialize_bytes
+fn d64f3e5f9df31cc6 JsonSerializer::serialize_null
+fn d660905ea182bd13 JsonSerializer::begin_seq
+fn f88fa244be025299 JsonSerializer::begin_map
+fn 90f6d060b4c1941b JsonSerializer::begin_struct
+fn a3e073fd1cb8f4d0 JsonSerializer::serialize_unit_variant
+fn 992369da49be42c8 JsonSerializer::begin_variant
+fn e255f2e6dc8e30fc PrettyJsonSeqSerializer::element
+fn bf9a66bfd48fcbf9 PrettyJsonSeqSerializer::end
+fn d6eb96e423ac5f6b PrettyJsonMapSerializer::key
+fn 602c930503912607 PrettyJsonMapSerializer::value
+fn ccf8d840bdcfa6ef PrettyJsonMapSerializer::end
+fn e55d6f36d18b6d48 PrettyJsonStructSerializer::field
+fn ef704e7d30a6a4ab PrettyJsonStructSerializer::end
+fn 2afbdc5da64c8cdf PrettyJsonVariantSerializer::payload
+fn 96213df992a77883 PrettyJsonVariantSerializer::end
+fn 121221d1b6c7fcd0 PrettyJsonSerializer::serialize_i32
+fn ad52b501f9d3131d PrettyJsonSerializer::serialize_i64
+fn a1d651f915911243 PrettyJsonSerializer::serialize_u32
+fn 7cf89dd4f398c390 PrettyJsonSerializer::serialize_u64
+fn ac4d008f7a7d4f59 PrettyJsonSerializer::serialize_i128
+fn 2d49b4c32032e7c3 PrettyJsonSerializer::serialize_u128
+fn d421901cdfaf0b57 PrettyJsonSerializer::serialize_f32
+fn 9da65560eb5657e2 PrettyJsonSerializer::serialize_f64
+fn 54d65319d997c772 PrettyJsonSerializer::serialize_bool
+fn f1dc0582f6fc565e PrettyJsonSerializer::serialize_char
+fn 939265b56d87b20e PrettyJsonSerializer::serialize_string
+fn 2c0936ec228b772f PrettyJsonSerializer::serialize_bytes
+fn 54e27eb8af80bb05 PrettyJsonSerializer::serialize_null
+fn b31183da31c9fde3 PrettyJsonSerializer::begin_seq
+fn 81d395bbd49a04ed PrettyJsonSerializer::begin_map
+fn 8c55e54fd46f3744 PrettyJsonSerializer::begin_struct
+fn 865c2a5adec9cdf1 PrettyJsonSerializer::serialize_unit_variant
+fn d5adb35ffa3bbde9 PrettyJsonSerializer::begin_variant
+fn ae8e00367c58fa34 ScannedNumber::empty
+fn b45afdfe90f25284 float_type_name
+fn c926c1063a1ed6d1 scanned_to_bits
+fn 532da58efc4a7d35 is_json_ws
+fn 91fab609344ef19b json_ws_end
+fn 41d840b2f0fa184f digit_value
+fn a7f2f5072646a128 token_stop_error
+fn 7223cc47d2265580 integer_range_error
+fn 86af0c84bf35a6b1 integral_digits
+fn 9dd7a487975876b2 parse_integral
+fn f7af13510fcab372 read_number_text
+fn 2ace38fcfeee0e07 JsonDeserializer::new
+fn d26a28e34e4be17c JsonDeserializer::open_container
+fn ab0fce249c54a9ea JsonDeserializer::close_container
+fn 568d1ab46e394ddb JsonDeserializer::peek
+fn 882522ec1cfd9440 JsonDeserializer::advance
+fn 1b114334902f01e0 JsonDeserializer::peek_after_whitespace
+fn 80f87243f37f9fa9 JsonDeserializer::peek_after_whitespace_run
+fn 8df666028a5bf1e7 JsonDeserializer::expect_char
+fn 329ed9900c1d1a13 JsonDeserializer::entry_head
+fn 5e791c35f3a3a216 JsonDeserializer::key_quote_error
+fn 179f62e544297973 JsonDeserializer::entry_separator_error
+fn a010a4043d1a27cc JsonDeserializer::expect_char_error
+fn c1d9eeec9f51a123 JsonDeserializer::invalid_utf8_string
+fn a3edb1d7b0e5381d JsonDeserializer::scan_string_run
+fn c21fbc131a50580e JsonDeserializer::append_scanned_run
+fn 74dea132d2641a19 JsonDeserializer::take_scanned_run
+fn 1b3b4af40bc2739b JsonDeserializer::read_json_string
+fn 4c0f0e17bfa06bde JsonDeserializer::read_escape
+fn bfea976e5488c1e1 JsonDeserializer::read_hex4
+fn 644340df8f05c676 JsonDeserializer::read_unicode_escape
+fn 80af801ece07d7c2 JsonDeserializer::skip_number
+fn 6de21347aca20210 JsonDeserializer::scan_number_into
+fn 12a07b70ba9064b8 JsonDeserializer::parse_i32_direct
+fn b1e94e4052328189 JsonDeserializer::parse_i32_with_lead
+fn 92c1d9bb984aad0b JsonDeserializer::parse_i64_direct
+fn e74e1dd42b095bf7 JsonDeserializer::parse_i64_with_lead
+fn f36a86b5a48eee61 JsonDeserializer::scan_integral
+fn 980e73651d7d81d3 JsonDeserializer::quoted_number
+fn 2fba6b38e0103337 JsonDeserializer::parse_u64_direct
+fn 13b6b65cf8ab85a3 JsonDeserializer::parse_u64_with_lead
+fn cc9347c1df0df2c3 JsonDeserializer::parse_f64_direct
+fn 25e473e060b59573 JsonDeserializer::parse_f32_direct
+fn fb6059d6bae0084f JsonDeserializer::parse_float_bits
+fn 62237e9d13c6dd58 JsonDeserializer::skip_string
+fn 8e7c38d6b64b1295 JsonDeserializer::expect_true
+fn 710dc9f31f7006c9 JsonDeserializer::expect_false
+fn 8d3405175c5955e7 JsonDeserializer::expect_null
+fn 64f151ffce881a98 JsonDeserializer::skip_array_body
+fn b6915227ca2cea95 JsonDeserializer::skip_object_body
+fn 96a2ace31ed2ce29 JsonDeserializer::skip_value
+fn 5b97ee287582f1a3 JsonKeyDeserializer::text
+fn 4bb2a36d528d75b5 JsonKeyDeserializer::number
+fn d9a725e2cc330413 JsonKeyDeserializer::deserialize_i32
+fn 79da80de1a163645 JsonKeyDeserializer::deserialize_i64
+fn 90c5db46203ea478 JsonKeyDeserializer::deserialize_u32
+fn b95719a76c4121b5 JsonKeyDeserializer::deserialize_u64
+fn 2e7c7e2171cc9bde JsonKeyDeserializer::deserialize_i128
+fn 915b3fcdfb8642c9 JsonKeyDeserializer::deserialize_u128
+fn 7ec3b1b88a42967e JsonKeyDeserializer::deserialize_f32
+fn 16918f4d82e29a69 JsonKeyDeserializer::deserialize_f64
+fn 3bdb67465fedc453 JsonKeyDeserializer::deserialize_f16
+fn 68179f6923d0097d JsonKeyDeserializer::deserialize_bf16
+fn 6fd5c34a2981510b JsonKeyDeserializer::deserialize_bool
+fn c6c8047547159f94 JsonKeyDeserializer::deserialize_char
+fn de6931409d2ea1aa JsonKeyDeserializer::deserialize_string
+fn ce22e31ab98ba179 JsonKeyDeserializer::is_null
+fn 53e1eef018c34097 JsonKeyDeserializer::begin_seq
+fn 395bdf50b9cda30a JsonKeyDeserializer::begin_map
+fn 687303e0790961d3 JsonKeyDeserializer::begin_struct
+fn 7253c4ea50a84560 JsonKeyDeserializer::begin_variant
+fn abdf6a4168ac9e6e JsonKeyDeserializer::deserialize_any
+fn 857e78a5fb7f75d0 JsonSeqAccess::next_element
+fn d8ec04842e8ae528 JsonSeqAccess::end
+fn 6b53bf75c3c82dbe JsonMapAccess::next_key
+fn 71f05f6de5dfa4c9 JsonMapAccess::next_value
+fn d32bc116311e8c90 JsonMapAccess::end
+fn c3701fba8e35122a JsonStructAccess::next_field
+fn 6bbc529f1cb8ae9a JsonStructAccess::value
+fn ba47312a8df8d3e3 JsonStructAccess::skip
+fn df4fde7777fd4f59 JsonStructAccess::end
+fn 23788a8b0dd8b309 JsonStructAccess::tag
+fn 0a435f1143267d08 JsonDeserializer::entry_key
+fn 9bbcb70fbf32d5de JsonVariantAccess::variant_name
+fn 9b8aee9346da7d32 JsonVariantAccess::disc
+fn 30b7455baa6c502a JsonVariantAccess::payload
+fn ca6d4fa94687f759 JsonVariantAccess::is_unit
+fn bc445ad89c0c72d7 JsonVariantAccess::end
+fn 4f37085d66fe7580 JsonDeserializer::deserialize_i32
+fn 3f787bffa9f73774 JsonDeserializer::deserialize_i64
+fn 9f229770ad3d241a JsonDeserializer::deserialize_u32
+fn 8b8b529513d38ecf JsonDeserializer::deserialize_u64
+fn 7c9ad0711c8b1644 JsonDeserializer::deserialize_i128
+fn f64a46b590532dd4 JsonDeserializer::deserialize_u128
+fn 73ce758312112008 JsonDeserializer::deserialize_f32
+fn 882a7801e88ae153 JsonDeserializer::deserialize_f64
+fn e23da7eb182e7c57 JsonDeserializer::deserialize_f16
+fn 427242abd3a03bc3 JsonDeserializer::deserialize_bf16
+fn 1b0971eacfef0480 JsonDeserializer::deserialize_bool
+fn 38a6d69f51c632f5 JsonDeserializer::deserialize_char
+fn 9c8d42ccc84ca5bf JsonDeserializer::deserialize_string
+fn 1248729b11ccd476 JsonDeserializer::deserialize_bytes
+fn fc712eaf5c4e09de JsonDeserializer::is_null
+fn 9ceb2d78119a4d8a JsonDeserializer::begin_seq
+fn 2d225cb03dea4aa8 JsonDeserializer::begin_map
+fn b455ca690d8221b3 JsonDeserializer::begin_struct
+fn f3f1e33286dcd275 JsonDeserializer::begin_variant
+fn 94c2775dad9b6168 JsonDeserializer::deserialize_any
+fn 9c85a8f82eb2c8fc write_ecmascript_number
+fn b7e5fc4e32aaa5bf write_canonical_f64
+fn 24954bae1dd68629 write_canonical_f32
+fn 0229ce87f95506a4 utf16_cmp
+fn 31768e1bf4e575dc canonical_encode
+fn 10df3344c6263523 emit_sorted_object
+fn b87ec6c649989a6b emit_sorted_object::{closure}
+fn 2405262e04c56392 CanonicalSeqSerializer::element
+fn 421f90c86d181e98 CanonicalSeqSerializer::end
+fn 18a841a950b214bc CanonicalMapSerializer::key
+fn e29474f0c515c1df CanonicalMapSerializer::value
+fn 18a643bde6c295df CanonicalMapSerializer::end
+fn cf45ca07ce9afd6f CanonicalStructSerializer::field
+fn 20d6c9231deebbb9 CanonicalStructSerializer::end
+fn 5e4ea51dbae805e4 CanonicalVariantSerializer::payload
+fn 83319935508773e5 CanonicalVariantSerializer::end
+fn 58915f8e41ee3d0a CanonicalJsonSerializer::serialize_i32
+fn bfd9cbc3cac716e3 CanonicalJsonSerializer::serialize_i64
+fn 5fbe1d0eec7770d6 CanonicalJsonSerializer::serialize_u32
+fn b00df6f70d4e66cf CanonicalJsonSerializer::serialize_u64
+fn e228ecbd512d09de CanonicalJsonSerializer::serialize_i128
+fn 26577843875bb4ec CanonicalJsonSerializer::serialize_u128
+fn 8da2b97ecb79caae CanonicalJsonSerializer::serialize_f32
+fn eb7beb3d87f06450 CanonicalJsonSerializer::serialize_f64
+fn 793176c404d48f16 CanonicalJsonSerializer::serialize_bool
+fn 9c2e1be199f8bb95 CanonicalJsonSerializer::serialize_char
+fn 7c06c69f9a92b7d1 CanonicalJsonSerializer::serialize_string
+fn d1c33562a1944467 CanonicalJsonSerializer::serialize_bytes
+fn eb98f4071ed9c98b CanonicalJsonSerializer::serialize_null
+fn b75b28f34f55e32a CanonicalJsonSerializer::begin_seq
+fn 60eea9e9a2a0e76d CanonicalJsonSerializer::begin_map
+fn 0ccb8507a30c1bd5 CanonicalJsonSerializer::begin_struct
+fn 9d0522ffe51b73d5 CanonicalJsonSerializer::serialize_unit_variant
+fn ef9de926cbb25e16 CanonicalJsonSerializer::begin_variant
+fn 35e92c9cd1e8a2fe to_string
+fn f2ed408e9bc8d604 to_bytes
+fn fe73a474d6e67c20 to_string_pretty
+fn bf33078631631b5f from_string
+fn 588f5857136117d4 from_bytes
+fn 35e5c0fa21453263 to_bytes_canonical
+fn 9ce37b5219abc233 to_bytes_pretty
 module core:prelude
 module core:prelude/array.wado
 fn 4aef7f707c822733 Array::new
-0 5312
+0 5216
 fn cfd4588d941a8fd3 Array::len
-0 823296
+0 942080
 fn 502bdacf141205a7 Array::set
 fn c966c953a33a52b4 Array::iter_ref_mut
 fn 76e8b499fd079458 Array::filled
-0 1032
+0 1016
 fn a874d5ef79d8a2ed Array::fill
-0 804
+0 808
 fn a5f35f04af00fc2c Array::copy_from
-0 1776
+0 1752
 fn d7481180b691d91d Array::default
 fn 4943f17f789be563 Array::len
 fn 5ac83768cec628b7 Array::at
@@ -326,17 +588,20 @@ fn 24d3d68228f31b34 Array::contains
 fn df7cba43765d4758 Array::into_iter
 fn e72a0ea9b90e38bb into_iter
 fn fbf221a031b2c532 Array::index_value
-0 516096
+0 389120
 fn d80a8174aeac1b5e Array::index_assign
-0 905216
+0 1040384
 fn 42731b819f181919 Array::index_swap
 fn 6bc164cd4e622904 Array::index_ref
 fn b514d8b25bed05e7 Array::index_ref_mut
+0 648
 fn 93a24430c73b51f7 Array::index_value
 fn 72b75ed8803318ff Array::index_value
+fn 7da4a6c57a2a2eef grown_capacity
+0 5408
 fn f710f93412faaa09 seq_eq
-0 312
-1 130
+0 326
+1 144
 2 183
 3 183
 4 450
@@ -358,8 +623,10 @@ fn 21197d6d3798ce8a FutureReadCopy::drop
 fn 9b07a24111947b44 FutureReadCopy::wait_on
 fn 6f1b5f1ed5ad8af8 Stream::start_read
 fn 1b8bbf29ac7216da Stream::read_to_end
-fn b09ca6727eff228f Stream::read_to_end_sized
-fn f4ac499f01a6df23 Stream::read_to_end_bytes
+fn f61c6b1a631c7950 Stream::read_to_end_sized
+fn 89ad6e34287b57f8 Stream::read_to_end_in
+fn 7c03cbf94050268b Stream::read_to_end_bytes
+fn 77a0ba2976feb856 Stream::read_to_end_bytes_sized
 fn 01d3cf005378f050 ReadInto::fresh
 fn a7b26507c9a83cc2 ReadInto::lent
 fn bfb53d3178a0b7cd ReadInto::landing
@@ -418,8 +685,8 @@ fn a8b7cdbebc09d8df ByteSlice::as_byte_slice
 fn dfad198fd4755cf5 ByteList::as_byte_slice
 fn 8805c4fce8105ce8 ByteArray::as_byte_slice
 fn d98c0c0efadf39c8 ByteList::to_hex
-fn f0a9d63f460bcb5e ByteList::push_le
-fn d27c5fe1261ae982 ByteList::push_be
+fn d62176be56dfaa9d ByteList::push_le
+fn 84e4dddb18128196 ByteList::push_be
 fn b59e19dd187f0f4e eq_constant_time
 fn c8e7db40b864cb11 String::as_byte_slice
 fn 674c595abb6fb60d i8::to_bits_u64
@@ -632,7 +899,7 @@ fn 952236a6170bf1d6 u128::fmt_into
 fn 271edd788c33952d u128::to_string
 fn 345414214919e33d u128::fmt_decimal
 fn 2b6fe30d7b70c674 u128::fmt_decimal_magnitude
-fn 046bf71b92fe98e5 u128::fmt_base
+fn 4dde4f5ca5d9bf0d u128::fmt_base
 fn 32b914846f7c8bd0 u128::from_str
 fn edfaa6b595edcc3f u128::from_str_lenient
 fn eca5554dc3401502 count_digits_u128
@@ -743,17 +1010,17 @@ fn 66ae465395e0b7fb Iterator::fold
 fn 4832858a50e8f0d1 Iterator::for_each
 fn 3f384187aea5e612 Iterator::find
 fn 49e4b0a8c44e26bd Iterator::any
-0 2800
-1 38144
-2 376
-3 37888
-4 2432
+0 2720
+1 35840
+2 364
+3 35328
+4 2352
 fn 0f245519f2568e35 Iterator::all
-0 392
-1 680
-2 280
-3 400
-4 111
+0 358
+1 636
+2 270
+3 368
+4 88
 fn 3f011ea3aba0ec70 Iterator::last
 fn 2e0dfdbbc4e4f9fb Iterator::nth
 fn 62be3412d794609b Iterator::position
@@ -796,31 +1063,31 @@ fn 1220d950ee08503f T::max_iter
 fn aaebba822a16447c T::max_iter::{closure}
 module core:prelude/list.wado
 fn c78224c2573b46a5 List::with_capacity
-0 162
-fn 96e11a7dde5326dd List::grow
-0 5760
-fn 050a42a413c9bcd7 List::grow_to
-0 66
-2 66
-3 66
+0 884
+fn 3b151153b9c99b6d List::grow
+0 5344
+fn a449de217b9e661a List::grow_to
+0 63
+2 63
+3 63
 fn 43bdf8fd90d3ce6f List::from_tuple
 fn 0432b5cecbcaed78 List::len
-0 1310720
+0 1392640
 fn 64ff531b1ce39af3 List::capacity
 0 7488
 fn 187c9cb98ea86f1a List::internal_raw_data_ref
 fn 34b75c0c4ea74bee List::internal_from_raw
 fn 08bc495bb53b4a4b List::push
-0 454656
-1 5760
-2 448512
+0 614400
+1 5312
+2 606208
 fn 320238a94a5bd51e List::push_within_capacity
 0 6080
 fn e2139f132bebc835 List::pop
-0 28416
-1 644
-2 27776
-3 27776
+0 26752
+1 604
+2 26240
+3 26240
 fn 351c5e7c5c84c70a List::insert
 0 44
 1 4
@@ -828,44 +1095,44 @@ fn 351c5e7c5c84c70a List::insert
 fn 821fff7d7998500d List::remove
 fn 1273d848cc6fe53e List::swap
 fn 3e4c91598ef073fa List::truncate
-0 12544
-1 12480
-2 27
+0 9792
+1 9664
+2 163
 fn fbcb6c8da2bfd84f List::clear
-0 14080
+0 13504
 fn f55ae32d6819b846 List::reserve
 0 9
 1 9
 fn d7fd5e7117e86fca List::shrink_to_fit
 fn 620f3a4b451f061c List::reverse
 fn 03e32112cc0a3a04 List::is_empty
-0 16640
+0 15808
 fn 97c052f1212e67ea List::split_off
 fn c02efdd34d012395 List::iter_ref
-0 3200
+0 3088
 fn b69483ecfe375e73 List::filled
 0 69
 fn 75c22ca70b82259c List::to_array
 0 12
 fn 53cadafb1e47cea1 List::extend
-0 1792
-1 378
-2 1416
-3 1416
-4 57
-5 1352
+0 1600
+1 288
+2 1312
+3 1312
+4 54
+5 1256
 fn fef15fcb74819d73 List::extend_from_slice
 fn 7d21cd56cbc2b455 List::repeat
-fn be8f18990c168d04 List::copy_within_append
+fn 7b91ccd641f4c5d3 List::copy_within_append
 fn 2f1d8cc706e02f27 List::from_le_bytes
 fn 05eee125c474ca52 List::internal_loaded
 fn 5cd330650f196569 List::index_value
-0 1019904
+0 1114112
 fn 3d89ab7c97cf1c0c List::index_assign
-0 108032
+0 109568
 fn cfb633dc83add746 List::index_swap
 fn 7a417b3155c1029f List::index_ref
-0 3632
+0 3296
 fn 1498e36a4a263002 List::index_ref_mut
 0 6
 fn 74fd61787962b214 List::len
@@ -873,9 +1140,9 @@ fn 74fd61787962b214 List::len
 fn 6262ef42a4582d98 List::at
 0 416
 fn 7f6b71f7ac2ca9a7 List::as_slice
-0 27520
+0 26368
 fn 42681a16f1188496 List::contains
-0 27520
+0 26368
 fn 5b166dd8094d4ed9 List::contains_str
 fn 6043ceb1b1fe7582 List::contains_str::{closure}
 fn 6c2016d3ed9e9df1 List::eq
@@ -883,22 +1150,23 @@ fn 6c2016d3ed9e9df1 List::eq
 fn 2d6a771e485ddb0d List::hash
 fn 693bd1c148326f59 List::cmp
 fn 47697a01e0782766 List::iter_ref_mut
+0 274
 fn bfc1ade4da5b1dee List::sorted_by
 fn 347d58b5f58feb64 List::sort_by
-0 1004
-1 640
-2 364
-3 364
-4 460
-5 948
-6 4288
-7 3424
-8 2272
-9 1144
+0 928
+1 572
+2 354
+3 354
+4 450
+5 936
+6 4256
+7 3408
+8 2256
+9 1136
 10 1128
-11 1144
+11 1136
 12 860
-13 364
+13 354
 14 97
 15 97
 fn 2a3e99c61a6756f7 List::index_value
@@ -907,29 +1175,30 @@ fn b56036e006601d22 ListCursor::next
 fn 7e5a3ad4e60a53fd List::start
 fn caadb86225ad345c Array::start
 fn 28773d0d1dd1866f List::into_iter
-0 736
+0 660
 fn 16193947ae7bd2a6 into_iter
-0 10112
+0 10752
 fn 76d7c16ad731e742 start
+0 274
 fn a31e5f1cbd6022d6 List::sort
-0 984
+0 908
 fn efe9da3f8dcff67a List::sort::{closure}
-0 1136
+0 1128
 fn 290f8b2db53471e6 List::sorted
 fn f3ead84b0fae2829 List::join
 fn ce44d0f466651cf1 List::from_iter
 fn 8c5ef8c144612a4b List::from
-0 8064
+0 7552
 fn 10ccef4fd7725387 List::default
 fn 574bee6af994a55d List::inspect
 fn 7dd97e7dca7f1ef4 List::fmt
 module core:prelude/numeric.wado
-fn 161ff8d9b744a4c3 write_decimal_digits
+fn b21a0fd36efc865d write_decimal_digits
 fn 8b3cc6500db97ff0 count_digits_u64
 fn 36842197a82ada09 round_off_digits_u64
 fn a48f02960efb0cb3 write_int_exp
 fn 77274addfedcdc0d count_digits_u64_base
-fn 8024f5823968ae55 write_u64_base_digits
+fn 25f12672a28e2956 write_u64_base_digits
 fn eabbd4925b481e03 i8::max
 fn 310fa0156f817c34 i8::min
 fn c72c0c8775be88d6 i8::clamp
@@ -988,16 +1257,16 @@ fn d2cdfc8994260506 u16::from_str_radix
 fn ae4714a39fa4da54 u16::from_str
 fn eaa25a369e241d2f u16::from_str_lenient
 fn df3261dbf3a0b107 i32::max
-0 11520
+0 5504
 fn ee4455e819f5a339 i32::min
-0 1616
+0 1768
 fn a5cb9b923b808879 i32::clamp
 fn c19ad587ab322cfd i32::abs
 fn 3754b9a2a7b1c1d4 i32::div_floor
 fn b735d3dfa01ca1a7 i32::div_ceil
 fn 5dca18e72d9be703 i32::clz
 fn c473ca153ea4b1fc i32::ctz
-0 1008
+0 988
 fn d6971947ef454002 i32::popcnt
 fn b7b322c70500eb34 i32::fmt_decimal
 fn 005d8f38d4a36a0c i32::fmt_into
@@ -1019,8 +1288,11 @@ fn 52e32f02e9f0c151 u32::from_str_radix
 fn 472b5d9ede8f0953 u32::from_str
 fn 63f7a3c0536a94fe u32::from_str_lenient
 fn a9edc6ffc1b34255 i64::max
+0 5408
 fn 15301a836f7f541c i64::min
+0 5408
 fn 4cd2cf153c210e6a i64::clamp
+0 5408
 fn 2fe48aa3eea5b770 i64::abs
 fn b39926130343272e i64::div_floor
 fn 86816de79d3ddfe1 i64::div_ceil
@@ -1258,11 +1530,11 @@ fn 0d93fda1a93038bc u8::cmp
 fn dbcd364cdff59aed i16::cmp
 fn c754442c547887f4 u16::cmp
 fn de469953be3c0748 i32::cmp
-0 2240
+0 2224
 1 1112
-2 1120
-3 1120
-4 1120
+2 1112
+3 1112
+4 1112
 fn 9c135cbd58df61a5 u32::cmp
 fn 246bdd16391921c9 i64::cmp
 0 33
@@ -1280,7 +1552,7 @@ fn 4b32b8391a78116e u16::hash
 fn cd17144407f82544 i32::hash
 fn 15540cc9a57a0c56 u32::hash
 fn b4b0113908bedfda i64::hash
-0 148480
+0 126464
 fn 489b0333258bad26 u64::hash
 fn 020e2b009f9b091e f32::hash
 fn eb1e8398d23b4036 f64::hash
@@ -1359,8 +1631,8 @@ fn f4b13eb0734bc7fb Option::unwrap
 1 712
 fn 92367c843d4a98c1 Option::expect
 fn 9946c9226d272f09 Option::unwrap_or
-0 888
-1 620
+0 1000
+1 732
 2 266
 fn 531a3d46a5e9a344 Option::map
 fn 0f1ee1714cacb22e Option::ok_or
@@ -1441,9 +1713,9 @@ module core:prelude/range.wado
 fn 1d78c16dfd2e3b68 i8::next_step
 fn d3e1ac641d55001d i16::next_step
 fn 8d9e02de83460664 i32::next_step
-0 41728
-2 41728
-3 41728
+0 38144
+2 38144
+3 38144
 fn 7ee0b19260e0fac6 i64::next_step
 fn c3474920b556106f u8::next_step
 fn 7095e25da6f74b4e u16::next_step
@@ -1451,14 +1723,14 @@ fn b6ca4beffebfe0fc u32::next_step
 fn 0e859a70709a9b72 u64::next_step
 fn 2dddd1ce168bfced char::next_step
 fn 28acaeb95ce339a6 RangeExclusive::into_iter
-0 3040
+0 2720
 fn 5baee4dae512324a RangeInclusive::into_iter
 fn 901b3dc566b3a8cb RangeExclusiveIter::next
-0 44544
-1 3040
-2 41728
-3 41728
-4 41728
+0 40960
+1 2720
+2 38144
+3 38144
+4 38144
 fn bc30ed16259f2c1a RangeInclusiveIter::next
 fn d64a70ee65cd4f2c RangeExclusive::contains
 fn dd85031c771231e2 RangeExclusive::is_empty
@@ -1522,6 +1794,19 @@ fn 448c9fd41c9b6492 TemplateHole::inspect
 module core:prelude/shared.wado
 fn b3b426f6afc72196 Shared::new
 fn 800ef90dba6d8e29 Shared::eq
+fn 7ed8aefc7876850f Shared::cmp
+fn 4b01312804794c44 Shared::add
+fn e39b6d02954171d3 Shared::sub
+fn fffcd7fc1c8f7b83 Shared::mul
+fn cc63aede9a9dfecc Shared::div
+fn 55a01134d886ec68 Shared::rem
+fn 5551778a14d17174 Shared::bitand
+fn 427d9db32823750a Shared::bitor
+fn 95a47d569a9c6256 Shared::bitxor
+fn 4617eaff341764f5 Shared::shl
+fn 5af0052804f1a91d Shared::shr
+fn 4e830fe4182b4f83 Shared::neg
+fn 6b8e9341c5954459 Shared::bitnot
 fn 07a6435db1846ed6 Shared::default
 fn 598f7d7c6d80aaec Shared::inspect
 module core:prelude/slice.wado
@@ -1537,7 +1822,7 @@ fn ba43cb443372ac1c Sequence::last
 0 432
 fn 2a3569b6c06e8d3f Sequence::position
 fn 819226011f99051a Slice::internal_new
-0 27520
+0 26368
 fn 1d7af9fdadefcddb Slice::len
 fn d735e28d1a778f8b Slice::slice
 fn 07e0aad8bacace18 Slice::iter_value
@@ -1552,11 +1837,11 @@ fn 3b762f0110ac981d Slice::len
 fn 3f35ed22a0825956 Slice::at
 fn d6485da86fdc48a6 Slice::as_slice
 fn 0b620d36fa0f4852 Slice::contains
-0 27520
-1 45568
-2 25984
-3 19584
-4 1568
+0 26368
+1 44032
+2 24832
+3 19200
+4 1520
 fn b0c2980fe1f267da Slice::index_value
 fn e2f2f41cb27335af Slice::index_ref
 fn f751bcede494d3d8 Slice::index_value
@@ -1567,23 +1852,28 @@ fn b830afa9d4ee8f85 Slice::inspect
 fn 79472cbe6189b944 Slice::fmt
 fn c07a82ab08052a17 Slice::into_iter
 fn 4fd034e0087a3561 SliceValueIter::internal_new
-0 736
+0 660
 fn 728b818ce16fb7a7 SliceValueIter::next
-0 2024
-1 736
-2 1288
-3 1288
+0 1880
+1 660
+2 1216
+3 1216
 fn 074b76272a132b2f SliceValueIter::collect
 fn 1ec774b79b895145 SliceRefIter::internal_new
-0 13312
+0 13824
 fn 240bc55644472730 SliceRefIter::iter_value
 fn e183b2be02b27a43 SliceRefIter::next
-0 176128
-1 12032
-2 163840
-3 163840
+0 194560
+1 12352
+2 182272
+3 182272
 fn e5dbac5df7d22ba0 SliceRefMutIter::internal_new
+0 274
 fn 51e5edecc940cd8a SliceRefMutIter::next
+0 924
+1 274
+2 648
+3 648
 fn 6acacbccb2027de7 SliceRefMutIter::start
 fn 1cd83d59edcfe422 SliceWindows::next
 fn 1d5521de5dcdff32 SliceChunks::next
@@ -1657,7 +1947,7 @@ fn e867a5db8b738617 String::with_capacity
 fn 6834c048c6d2c8f3 String::len
 0 290
 fn 03e39105628d0a32 String::internal_view
-0 86
+0 71
 fn 71aeb31d83fcd376 String::is_empty
 fn 228d84fc6c8ebfe0 String::byte_at
 fn 0c02bd6f52227023 String::internal_set_byte_unchecked
@@ -1670,7 +1960,7 @@ fn 544d1c827bbcb9b6 String::internal_raw_bytes_mut
 fn ca1fb4419a8b0eed String::internal_from_utf8_raw
 fn ee35e550c82e066d String::realloc_to
 0 4
-fn 8477710759502f9b String::grow
+fn 46195228e3e84080 String::grow
 0 4
 2 4
 3 4
@@ -1757,16 +2047,16 @@ fn 4db7c23d735ccdff String::split_whitespace
 fn fec558414b92804c String::lines
 fn 771d5585d2120cab String::add
 fn 4eda75b256b9fa07 String::eq
-0 135
+0 149
 fn 0fa5a789cc984649 String::from_str_lenient
 fn 911e120890c41674 String::cmp
 fn 1589e51578e6f813 String::hash
 fn 8ab73387f63500f5 String::default
 fn 74fcda4f5f7bbdfb String::from
 fn 8079416c6714e9f3 StrSlice::internal_new
-0 86
+0 71
 fn 93ed74bf99ff5ee4 StrSlice::len
-0 27520
+0 27392
 fn 05fb14e43601e676 StrSlice::is_empty
 fn 817d0131950b204d StrSlice::byte_at
 0 10048
@@ -1816,8 +2106,6 @@ fn a03ae598a77478b1 StrSlice::trim_prefix
 fn 3b98d52684a712ef StrSlice::trim_suffix
 fn 651e294d54ce700b StrSlice::cmp_str
 fn ded004a1438a929e StrSlice::eq_str
-0 14
-1 14
 fn 616caaf5f12bacf3 StrSlice::eq_ignore_ascii_case
 fn 80f484d4128974c1 StrSlice::trim_ascii_start
 fn 89782f825183c860 StrSlice::trim_ascii_end
@@ -1908,7 +2196,7 @@ fn 1363efcf7d6928b2 AsStrSlice::repeat
 fn 705b25c80af070c1 AsStrSlice::replace
 fn 5de147a2c6d55421 AsStrSlice::replacen
 fn 773f5cbb72fcb8ba String::as_str_slice
-0 74
+0 59
 fn 36fb8df355d5672b String::internal_append_to
 0 508
 fn be4b94dc772e178b String::len
@@ -1917,7 +2205,7 @@ fn 8ea1c0fe50b66c2f String::byte_at
 fn b0ce03276a8fc9f0 String::to_string
 0 3
 fn cd0b4ba2e0c579b9 as_str_slice
-0 26
+0 12
 fn 963a132365667354 internal_append_to
 0 6
 fn 1761fbfc9b6e6634 len
@@ -1928,26 +2216,49 @@ fn 46305659ba73dc1a floor_char_boundary
 fn ea8daba6a828ffe9 ceil_char_boundary
 fn d8c632f2a05a01af char_at_byte
 fn eea21585ab1452f0 to_string
-fn 4fa5319670789943 eq
 fn dfdad42b5c78638d StrSlice::as_str_slice
 0 532
+fn a95cd139133e399f StrSlice::from
 fn 5e02ac133c110730 StrSlice::eq
 fn 13e75916c650ae84 StrSlice::cmp
 fn 9f0924725e69c068 StrSlice::hash
-fn 185a255bb8dd93ff StrSlice::eq
-0 14
-fn e0de5dd1f8f4910a String::eq
 module core:prelude/traits.wado
 fn f157ee54f7d4037d eq
 fn 1221a27cb335e3fc eq
 fn a7f0b48577ca0b87 ref_eq
-0 142
+0 112
 fn 676b63127abfa192 T::hash
 fn 444bfb306c48b49d V::hash
 fn 75f9b711770338ff E::hash
 fn 62c5ef08421c145f L::hash
 fn 4c915af787772b26 R::backed_by
 fn e87999c99a242f1f R::backing
+fn d8948a0c00719a80 cmp
+fn 97b01b966b9a5351 cmp
+fn fca5e6ddd6cf4d6f add
+fn 129cbe0ef1bb4baf add
+fn 3a471b8ae28d1e89 sub
+fn cf4d5731ee299120 sub
+fn 008305fe0dcb17dd mul
+fn 51701042a83ac6a7 mul
+fn 603e7f74b0b1632c div
+fn 9777d77bcdeaf446 div
+fn 63c3895ee5f2c087 rem
+fn 38c12cf07bff3cd6 rem
+fn 5c4aa28ea1ece52a bitand
+fn 5865e95e4f7c5bf2 bitand
+fn 34324a5e94197530 bitor
+fn 412417fb5dc348c6 bitor
+fn 231fab1e74271bf0 bitxor
+fn fe53347be9649e4c bitxor
+fn 674814385c0bccf7 shl
+fn d8b1fd99eec34af0 shl
+fn 33c896d4772e5ece shr
+fn f22edb1303da5488 shr
+fn 2db6f3f46cce22dd neg
+fn 9ac43467eaa755cd neg
+fn aeab87ce860adb1a bitnot
+fn 8cb29f837e06374c bitnot
 fn ebd763cb01034527 inspect_struct_alternate
 fn 020ac6c1bb9196c4 write_struct_head
 fn 611d223da986e1d4 S::inspect
@@ -1966,16 +2277,22 @@ module core:prelude/tuple.wado
 fn df1bb358ec911dcb inspect_tuple_alternate
 fn ba49adcb72b149f1 inspect
 fn c7df0671e0958516 eq
+0 584
+1 1168
+3 1168
+4 584
 fn 2645f0d8cee2e4aa hash
+0 1160
+1 2320
 fn 199869da0504b776 cmp
 fn f110ae05ce13be71 display_tuple_alternate
 fn f17e9eaaae1d300f fmt
 module core:rt
 fn 5d7c851496490c66 memory_to_gc_array
-fn 493104a5926360f5 memory_into_gc_array
+fn a481937121f0ab33 memory_into_gc_array
 fn f0d2c1a61d4c7ae1 memory_to_gc_string
-fn 7472f36b1beaf902 gc_array_to_memory
-fn 5c3c7a471f7d853e write_string_to_stream
+fn d77296fc159ddaed gc_array_to_memory
+fn dc2dc9c78b120ae3 write_string_to_stream
 fn 16dbea66e0573b0f log_stdout
 fn 6a2265e2a22cf041 log_stderr
 fn 673361ea6500e29e panic
@@ -2217,18 +2534,18 @@ fn 25ef48fdfadcdaaa to_upper_byte
 fn b0efd226d9a8abad case_separator
 fn 7c5d4ab445b11a77 apply_case
 fn 9dca1a6dbe5ea570 wire_name
-module wado-lang:gale-highlight-html@0.0.47/benchmark/gale_html.wado
-fn 6293beb78d046027 run
-fn a57ac38b3df79ca0 run::{closure}
-module wado-lang:gale-highlight-html@0.0.47/src/css.wado
+module wado-lang:gale-highlight-html@0.0.55/benchmark/gale_html.wado
+fn 25762537df69e25e run
+fn c0664a908ab19361 run::{closure}
+module wado-lang:gale-highlight-html@0.0.55/src/css.wado
 fn 78364c74834f87c2 highlights_of
 0 2
 1 46
 fn adff617d201f779d stylesheet_highlights
 0 1
-fn eae997387e0945cc declarations_highlights
+fn 907bf7dbc67db5a3 declarations_highlights
 0 1
-module wado-lang:gale-highlight-html@0.0.47/src/highlight.wado
+module wado-lang:gale-highlight-html@0.0.55/src/highlight.wado
 fn b6558275a89541d6 push_shifted
 0 11
 1 146
@@ -2249,24 +2566,24 @@ fn 925a7596a544c1cd render_html
 5 1
 6 16
 7 1
-module wado-lang:gale-highlight-html@0.0.47/src/javascript.wado
+module wado-lang:gale-highlight-html@0.0.55/src/javascript.wado
 fn e6b301a0ce0caf6f line_break_ahead
 0 18
 fn 58ada1398838d232 JsParserBase::n
 fn 5a05a95c31da0e33 JsParserBase::not_line_terminator
 fn 7d3c196de3fedf8a JsParserBase::line_terminator_ahead
 0 18
-fn 4143b397c4f04c96 JsParserBase::not_open_brace_and_not_function
+fn c8e36d1fa581b38b JsParserBase::not_open_brace_and_not_function
 0 15
-fn 6c70c96e2c6eb901 JsParserBase::close_brace
+fn ff60351a5bd03545 JsParserBase::close_brace
 0 18
-fn e6b0acd6df9fbe31 ends_operand
-fn 7d53830e1bf802f1 JsLexerBase::emit
+fn a942c648ad9ac701 ends_operand
+fn 2066df69accbaf7b JsLexerBase::emit
 0 115
 1 73
 2 42
-fn 9eb9a82c2e896cf4 JsLexerBase::is_start_of_file
-fn 2c2b341f88871ec2 JsLexerBase::is_regex_possible
+fn 6ab2c6e2e3af43ad JsLexerBase::is_start_of_file
+fn c24188a4d7d6e132 JsLexerBase::is_regex_possible
 fn c03081e331a8b7bb JsLexerBase::is_in_template_string
 0 5
 fn 0185b15ae5310da2 JsLexerBase::is_strict_mode
@@ -2279,20 +2596,19 @@ fn 103d4cb9196b9295 JsLexerBase::process_template_open_brace
 0 1
 fn a597453916adac5d JsLexerBase::process_template_close_brace
 0 1
-fn 6120642c6e1abe0f JsLexerBase::process_string_literal
+fn d8fac7bc3ed317df JsLexerBase::process_string_literal
 0 1
-1 1
-6 1
-fn e8953879902710fe parse_javascript
+5 1
+fn ee355d5fafcab35e parse_javascript
 0 2
-fn e3f8e08f5c52f69d javascript_highlights
+fn d7955ed5e6c4e2d9 javascript_highlights
 0 2
 1 59
-module wado-lang:gale-highlight-html@0.0.47/src/json.wado
+module wado-lang:gale-highlight-html@0.0.55/src/json.wado
 fn ea7103a9942d1dfa json_highlights
 0 1
 1 17
-module wado-lang:gale-highlight-html@0.0.47/src/lib.wado
+module wado-lang:gale-highlight-html@0.0.55/src/lib.wado
 fn 7629d94ade477134 highlights_in
 0 5
 1 2
@@ -2301,7 +2617,7 @@ fn 7629d94ade477134 highlights_in
 4 1
 fn e0dab1b2b97f2413 text_of
 0 17
-fn 5b184cc6555290ed attributes
+fn 302d8594094f1a18 attributes
 0 7
 1 125
 2 31
@@ -2314,7 +2630,7 @@ fn 1c8deb4b759f476c unquoted
 3 3
 4 3
 5 3
-fn cc2f405458d1f42c script_language
+fn 05ede5fa7ed44cb5 script_language
 0 2
 1 1
 3 1
@@ -2337,7 +2653,7 @@ fn 9184d7ab7931d09e open_tag
 1 20
 2 17
 3 1
-fn 90c9e4a6dbb4b4ad markup
+fn 624edbb63dd79e47 markup
 0 7
 1 8
 2 6
@@ -2356,7 +2672,7 @@ fn 90c9e4a6dbb4b4ad markup
 17 136
 18 3
 19 133
-fn 4b3a193bc0502fb7 markup::{closure}
+fn 8c313f1f4b7d91f9 markup::{closure}
 0 1136
 fn ea1f268093e27f27 embedded
 0 3

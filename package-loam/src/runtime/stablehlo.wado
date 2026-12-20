@@ -175,13 +175,27 @@ fn padding_attribute(padding: &List<i32>) -> String {
 fn unary_name(op: Unary) -> String {
     return match op {
         _::Abs => "stablehlo.abs",
+        _::Acos => "chlo.acos",
+        _::Acosh => "chlo.acosh",
+        _::Asin => "chlo.asin",
+        _::Asinh => "chlo.asinh",
+        _::Atan => "chlo.atan",
+        _::Atanh => "chlo.atanh",
+        _::Ceil => "stablehlo.ceil",
+        _::Cosh => "chlo.cosh",
+        _::Cosine => "stablehlo.cosine",
         _::Erf => "chlo.erf",
         _::Exponential => "stablehlo.exponential",
+        _::Floor => "stablehlo.floor",
         _::Log => "stablehlo.log",
         _::Logistic => "stablehlo.logistic",
         _::Negate => "stablehlo.negate",
+        _::RoundNearestEven => "stablehlo.round_nearest_even",
         _::Rsqrt => "stablehlo.rsqrt",
+        _::Sine => "stablehlo.sine",
+        _::Sinh => "chlo.sinh",
         _::Sqrt => "stablehlo.sqrt",
+        _::Tan => "stablehlo.tan",
         _::Tanh => "stablehlo.tanh",
     };
 }
@@ -189,12 +203,18 @@ fn unary_name(op: Unary) -> String {
 fn binary_name(op: Binary) -> String {
     return match op {
         _::Add => "stablehlo.add",
+        _::And => "stablehlo.and",
         _::Divide => "stablehlo.divide",
         _::Maximum => "stablehlo.maximum",
         _::Minimum => "stablehlo.minimum",
         _::Multiply => "stablehlo.multiply",
+        _::Or => "stablehlo.or",
         _::Power => "stablehlo.power",
+        _::Remainder => "stablehlo.remainder",
+        _::ShiftLeft => "stablehlo.shift_left",
+        _::ShiftRightArithmetic => "stablehlo.shift_right_arithmetic",
         _::Subtract => "stablehlo.subtract",
+        _::Xor => "stablehlo.xor",
     };
 }
 
@@ -401,7 +421,7 @@ impl Writer {
             _::Yield => {
                 self.names[id] = self.name(node.operands[0]);
             },
-            Attention(_) | Part(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Fetched(_) => unreachable(),
+            Attention(_) | Part(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Routing(_) | Fetched(_) => unreachable(),
         }
     }
 
@@ -493,7 +513,7 @@ impl Writer {
         let into = accumulator(node.kind);
         let scalar = type_of(into, &[]);
         let n = node_name(id);
-        let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${init as i64}` };
+        let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${node.kind.saturated(init)}` };
         self.scalar(`${n}i`, value, scalar);
         let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n${n}r = "${binary_name(binary)}"(${n}a, ${n}b) : (${scalar}, ${scalar}) -> ${scalar}\n"stablehlo.return"(${n}r) : (${scalar}) -> ()\n})`;
         self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, body, attributes);

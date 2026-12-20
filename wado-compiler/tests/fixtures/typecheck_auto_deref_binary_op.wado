@@ -1,5 +1,6 @@
-// Binary operators do not auto-dereference: &T op T is a type error.
-// Use explicit dereference (*ref) instead.
+// A reference beside a value has no operator: `&T op T` is a type error.
+// Use explicit dereference (*ref) instead. A pair of references answers as its
+// referents do.
 export fn run() {
     let a = 10;
     let b = 20;
@@ -9,9 +10,12 @@ export fn run() {
     // Arithmetic with mixed ref/value types
     let _ = ra + 5;     // &i32 + i32 → error
     let _ = 5 + ra;     // i32 + &i32 → error
-    let _ = ra + rb;    // &i32 + &i32 → error
-    let _ = ra * rb;    // &i32 * &i32 → error
+    let _ = ra + rb;    // &i32 + &i32 → i32
+    let _ = ra * rb;    // &i32 * &i32 → i32
 }
 
 __DATA__
-{"compile_error": "type mismatch"}
+{
+    "compile_error": "11:13: analysis error: operator `+` cannot be applied to types `&i32` and `i32`: dereference the reference (`*r`) to use its value; 12:13: operator `+` cannot be applied to types `i32` and `&i32`: dereference the reference (`*r`) to use its value",
+    "compile_errors_not_contains": ["type mismatch", "13:13", "14:13"]
+}

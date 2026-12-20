@@ -27,7 +27,7 @@ mod peephole;
 pub(crate) use peephole::SPECULATED_ARM_NODES;
 mod prune_dead_data;
 mod reuse_loads;
-mod share_unit_cases;
+mod share_constant_objects;
 mod sroa_variant_return;
 mod unbox_handle;
 mod util;
@@ -53,13 +53,13 @@ use elide_local::elide_dead_stores;
 use elide_struct::{elide_adjacent_box_locals, flatten_seq_assignments, unwrap_box_locals};
 use empty_work::elide_empty_work;
 use local_coalesce::coalesce_locals;
-use local_layout::lay_out_locals;
+use local_layout::{drop_unreferenced_locals, lay_out_locals};
 use local_nullability::relax_unset_nonnull_locals;
 use loop_unroll::unroll_array_loops;
 use nullable_ref::lower_nullable_refs;
-use peephole::run_peephole;
+use peephole::run_peephole_everywhere;
 use prune_dead_data::prune_dead_data;
-use share_unit_cases::share_unit_cases;
+use share_constant_objects::share_constant_objects;
 use sroa_variant_return::flatten_variant_slots;
 use unbox_handle::unbox_handles;
 
@@ -202,14 +202,7 @@ fn optimize_scoped(
             overwritten_stores::elide_overwritten_stores(m, exec);
         });
         wir_pass(scope, "run_peephole", module, profiler, |m| {
-            let types = &m.types;
-            exec.for_each_mut(&mut m.functions, |func| {
-                let locals = func.typed_locals(types);
-                if let Some(body) = &mut func.body {
-                    let null = nullability::Nullability::new(&locals);
-                    run_peephole(body, &null, types);
-                }
-            });
+            run_peephole_everywhere(m, exec);
         });
         wir_pass(scope, "flatten_seq_assignments", module, profiler, |m| {
             flatten_seq_assignments(m, exec);
@@ -253,8 +246,8 @@ fn optimize_scoped(
         drop_undemanded_masks(m, exec);
     });
 
-    // Phase 7: global cleanup, then final body cleanup (Nops, dead
-    // `DeclareLocal`s, dead code after `Unreachable`) before codegen.
+    // Phase 7: global cleanup, then final body cleanup (Nops, dead code after
+    // `Unreachable`) before codegen.
     in_span(profiler, &scope.name("phase7_global_cleanup"), || {
         // Promote now-constant global inits to eager Wasm constants first, so
         // `elide_empty_work` removes the calls to each `$initialize_module` they
@@ -265,9 +258,9 @@ fn optimize_scoped(
         wir_pass(scope, "cleanup_global_inits", module, profiler, |m| {
             cleanup_global_inits(m);
         });
-        // Before the dedupe, so a user global holding the same case merges in.
-        wir_pass(scope, "share_unit_cases", module, profiler, |m| {
-            share_unit_cases(m);
+        // Before the dedupe, so a user global holding the same object merges in.
+        wir_pass(scope, "share_constant_objects", module, profiler, |m| {
+            share_constant_objects(m);
         });
         // Merge identical immutable const globals now that they are immutable.
         wir_pass(scope, "dedupe_const_globals", module, profiler, |m| {
@@ -275,6 +268,13 @@ fn optimize_scoped(
         });
         wir_pass(scope, "cleanup", module, profiler, |m| {
             cleanup(m, exec);
+        });
+        // The folds again, over what phase 5 left after the first run: a handle
+        // `unbox_handles` unboxed reads its backing as a `ref.null`, which
+        // decides the null tests on it once `cleanup` drops the handle's read.
+        // One name for both runs, so skipping the pass skips the folds.
+        wir_pass(scope, "run_peephole", module, profiler, |m| {
+            run_peephole_everywhere(m, exec);
         });
         // Drop data segments `register_literal_data` registered speculatively
         // but no surviving `array.new_data` ended up reading (a bounded
@@ -304,10 +304,12 @@ fn optimize_scoped(
 
     // Phase 8: mark functions/types/globals orphaned by earlier passes dead,
     // then compact. Globals are marked after functions so a global read only by
-    // an already-dead function is itself pruned.
+    // an already-dead function is itself pruned, and locals before types so a
+    // type only a dead local names is pruned too.
     in_span(profiler, &scope.name("phase8_dce_compact"), || {
         dce::mark_unreachable_defined_functions(module);
         dce::mark_unreferenced_globals(module);
+        exec.for_each_mut(&mut module.functions, drop_unreferenced_locals);
         dce_unreachable_types(module);
         dce::compact_dead_items(module);
     });
@@ -379,12 +381,9 @@ fn optimize_wasm_modules(
     module.wasm_modules = wasm_modules;
 }
 
-/// Settle each local's Wasm type and freeze the locals, laid out, into
-/// `func.locals` for the emitter. Called on every `optimize_wir` exit path, so
-/// `-O0` finalizes too.
+/// Settle each local's Wasm type and lay the locals out in emission order.
+/// Called on every `optimize_wir` exit path, so `-O0` finalizes too.
 fn finalize_locals(module: &mut WirPackage, exec: &Executor) {
     relax_unset_nonnull_locals(module);
-    exec.for_each_mut(&mut module.functions, |func| {
-        func.locals = lay_out_locals(func);
-    });
+    exec.for_each_mut(&mut module.functions, lay_out_locals);
 }

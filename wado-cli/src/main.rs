@@ -5,6 +5,7 @@ use lexopt::Arg::{Long, Short, Value};
 use mimalloc::MiMalloc;
 use wado_cli::COMPILER_STACK_SIZE;
 use wado_cli::args::CliExit;
+use wado_cli::graph_access;
 
 // `wado serve` is allocation-heavy per request; mimalloc avoids the
 // system allocator's cross-thread contention.
@@ -27,6 +28,7 @@ enum Cmd {
     Run,
     Serve,
     Test,
+    Tool,
     Format,
     Doc,
     Spec,
@@ -55,6 +57,7 @@ impl Cmd {
         Self::Run,
         Self::Serve,
         Self::Test,
+        Self::Tool,
         Self::Format,
         Self::Doc,
         Self::Spec,
@@ -83,6 +86,7 @@ impl Cmd {
             Self::Run => "run",
             Self::Serve => "serve",
             Self::Test => "test",
+            Self::Tool => "tool",
             Self::Format => "format",
             Self::Doc => "doc",
             Self::Spec => "spec",
@@ -105,6 +109,7 @@ impl Cmd {
             Self::Exe => "[options] [file.wado]",
             Self::Wit => "[options] [file.wado | dir]",
             Self::Test => "[options] [files or dirs...]",
+            Self::Tool => "[options] <dependency | file.wado> [-- args]",
             Self::Format | Self::Dump => "[options] <file.wado>...",
             Self::Doc => "[options] <file.wado | module>...",
             Self::Spec => "[options] [<name>[#section]]",
@@ -130,7 +135,7 @@ impl Cmd {
             Self::New => "Create a directory and a package in it",
             Self::Workspace => "Create a workspace, or add a package to its members",
             Self::Update => "Resolve dependencies and write wado.lock",
-            Self::Fetch => "Download the project's registry dependencies",
+            Self::Fetch => "Download the project's dependencies and build-dependencies",
             Self::Clean => "Evict derived cache state (git worktrees)",
             Self::Build => "Build the project's worlds from wado.toml",
             Self::Exe => "Link a Wado CLI program into a native executable",
@@ -139,6 +144,7 @@ impl Cmd {
             Self::Run => "Compile and run a Wado CLI program",
             Self::Serve => "Compile and serve a Wado HTTP service",
             Self::Test => "Run tests in Wado source files",
+            Self::Tool => "Run a dependency's CLI, or a file with dev-dependencies",
             Self::Format => "Format a Wado source file",
             Self::Doc => "Generate or search the API reference of modules",
             Self::Spec => "Read or search the bundled language specification",
@@ -280,6 +286,9 @@ impl Drop for DriverRuntime {
 
 async fn async_main() -> CliExit {
     match dispatch().await {
+        Ok(()) if graph_access::lock_change_refused() => CliExit::error(
+            "--locked forbade a change to a lock; run `wado update` and commit the lock",
+        ),
         Ok(()) => CliExit::silent_failure(0),
         Err(exit) => exit,
     }
@@ -367,10 +376,12 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Update => {
             let opts = wado_cli::update::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::update::run(opts)).await
         }
         Cmd::Fetch => {
             let opts = wado_cli::fetch::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::fetch::run(opts)).await
         }
         Cmd::Clean => {
@@ -380,11 +391,13 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Build => {
             let opts = wado_cli::build::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::build::run(opts)).await
         }
         Cmd::Exe => {
             let opts = wado_cli::exe::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::exe::run(opts)).await
         }
         // Each subcommand's future is boxed, or this state machine inlines
@@ -393,27 +406,38 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Compile => {
             let opts = wado_cli::compile::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::compile::run(opts)).await
         }
         Cmd::Check => {
             let opts = wado_cli::check::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::check::run(opts)).await
         }
         Cmd::Run => {
             let opts = wado_cli::run::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::run::run(opts)).await
         }
         Cmd::Serve => {
             let opts = wado_cli::serve::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::serve::run(opts)).await
         }
         Cmd::Test => {
             let opts = wado_cli::test::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::test::run(opts)).await
+        }
+        Cmd::Tool => {
+            let opts = wado_cli::tool::parse_args(parser)?;
+            opts.host.install();
+            opts.graph.install();
+            Box::pin(wado_cli::tool::run(opts)).await
         }
         Cmd::Format => {
             let opts = wado_cli::format::parse_args(parser)?;
@@ -421,6 +445,7 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Doc => {
             let opts = wado_cli::doc::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::doc::run(opts)).await
         }
         Cmd::Spec => {
@@ -430,14 +455,17 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Dump => {
             let opts = wado_cli::dump::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::dump::run(opts)).await
         }
         Cmd::Lean => {
             let opts = wado_cli::lean::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::lean::run(opts)).await
         }
         Cmd::Wit => {
             let opts = wado_cli::wit::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::wit::run(opts)).await
         }
         Cmd::Syntax => {
@@ -450,10 +478,12 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Query => {
             let opts = wado_cli::query::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::query::run(opts)).await
         }
         Cmd::Publish => {
             let opts = wado_cli::publish::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::publish::run(opts)).await
         }
         Cmd::Help => Box::pin(run_help(parser)).await,

@@ -8,9 +8,9 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, relative_path};
 use wado_manifest::Manifest;
-use wado_path_pattern::{PathPattern, PathPatternError};
+use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
 
 use crate::args::CliExit;
 use crate::git;
@@ -74,14 +74,14 @@ impl<R: GlobRole> GlobSet<R> {
         })
     }
 
-    /// True when `path` (relative to the matching root) matches any pattern.
-    pub fn matches(&self, path: &Path) -> bool {
+    /// True when `path` matches any pattern.
+    pub fn matches(&self, path: &PathNames<'_>) -> bool {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// Convenience for already-rendered path strings.
-    pub fn matches_str(&self, path: &str) -> bool {
-        self.matches(Path::new(path))
+    /// True when `path`, as [`spelled_names`] reads it, matches any pattern.
+    pub fn matches_path(&self, path: &Path) -> bool {
+        spelled_names(path).is_some_and(|names| self.matches(&names))
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -137,6 +137,8 @@ impl std::error::Error for WalkError {}
 struct DiscoveryResult {
     /// `*.wado` files belonging to this package, sorted.
     files: Vec<PathBuf>,
+    /// `*.md` files belonging to this package, sorted.
+    markdown: Vec<PathBuf>,
     /// Sub-directories skipped because they contain their own `wado.toml`.
     /// [`discover_tree`] recurses into them as separate package contexts.
     subpackages: Vec<PathBuf>,
@@ -147,6 +149,10 @@ struct DiscoveryResult {
 /// `excludes` are path patterns matched against paths relative to `root`.
 /// Returned paths are absolute (relative to whatever `root` was given) and
 /// sorted for stable output. Returned sub-package roots are sorted as well.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the visited set guards against a link back up, so it holds where each directory really is"
+)]
 fn discover_wado_files(
     root: &Path,
     excludes: &ExcludeSet,
@@ -179,14 +185,19 @@ fn discover_wado_files(
         &mut result,
     )?;
 
-    for path in result.files.iter_mut().chain(&mut result.subpackages) {
-        *path = root.join(
-            path.strip_prefix(&walk_root)
-                .expect("walk stays under its root"),
-        );
+    for list in [
+        &mut result.files,
+        &mut result.markdown,
+        &mut result.subpackages,
+    ] {
+        for path in list.iter_mut() {
+            *path = root.join(
+                path.strip_prefix(&walk_root)
+                    .expect("walk stays under its root"),
+            );
+        }
+        list.sort();
     }
-    result.files.sort();
-    result.subpackages.sort();
     Ok(result)
 }
 
@@ -199,6 +210,10 @@ struct Walk<'a> {
 
 /// `git` is what git keeps where `dir` lies, or `None` where git does not
 /// speak: outside a checkout, or below a symbolic link.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the visited set guards against a link back up, so it holds where each directory really is"
+)]
 fn walk_dir(
     walk: &Walk<'_>,
     dir: &Path,
@@ -249,8 +264,8 @@ fn walk_dir(
         // what include patterns this package declares.
         let mut excluded_descend = false;
         if let Ok(rel) = path.strip_prefix(walk.root)
-            && walk.excludes.matches(rel)
-            && !walk.includes.matches(rel)
+            && walk.excludes.matches_path(rel)
+            && !walk.includes.matches_path(rel)
         {
             if is_dir && !walk.includes.is_empty() {
                 excluded_descend = true;
@@ -287,6 +302,8 @@ fn walk_dir(
             walk_dir(walk, &path, below.as_ref(), listings, visited, out)?;
         } else if path.extension().is_some_and(|ext| ext == "wado") {
             out.files.push(path);
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            out.markdown.push(path);
         }
     }
     Ok(())
@@ -313,11 +330,13 @@ fn entry_metadata(path: &Path) -> Result<Option<fs::Metadata>, WalkError> {
 // Directory expansion
 // ---------------------------------------------------------------------------
 
-/// One package reached by a directory walk, and the `*.wado` files it owns.
+/// One package reached by a directory walk, and the `*.wado` and `*.md` files
+/// it owns.
 #[derive(Debug)]
 pub struct PackageFiles {
     pub root: PathBuf,
     pub files: Vec<PathBuf>,
+    pub markdown: Vec<PathBuf>,
 }
 
 /// Asked once per package root reached, because the globs are written
@@ -370,6 +389,7 @@ pub fn discover_tree(root: &Path, filters: Filters<'_>) -> Result<Vec<PackageFil
         packages.push(PackageFiles {
             root: pkg_root,
             files: result.files,
+            markdown: result.markdown,
         });
     }
     Ok(packages)
@@ -392,17 +412,40 @@ fn walk_package(
 /// The `*.wado` files one directory argument expands to. Matching nothing is
 /// an error: silence cannot distinguish an over-eager filter from an empty tree.
 pub fn files_in_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PathBuf>, CliExit> {
-    let files: Vec<PathBuf> = discover_dir(dir, filters)?
-        .into_iter()
-        .flat_map(|pkg| pkg.files)
-        .collect();
+    let (files, _) = walk_sources(dir, filters)?;
     if files.is_empty() {
-        return Err(CliExit::error(format!(
-            "no .wado files found in directory '{}'",
-            dir.display()
-        )));
+        return Err(found_nothing(dir, ".wado files"));
     }
     Ok(files)
+}
+
+/// The `*.wado` and the `*.md` files one directory argument expands to, for
+/// `wado test`, which reads both. Matching neither is an error, as in
+/// [`files_in_dir`].
+pub fn sources_in_dir(
+    dir: &Path,
+    filters: Filters<'_>,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let (files, markdown) = walk_sources(dir, filters)?;
+    if files.is_empty() && markdown.is_empty() {
+        return Err(found_nothing(dir, ".wado or .md files"));
+    }
+    Ok((files, markdown))
+}
+
+fn walk_sources(dir: &Path, filters: Filters<'_>) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let (files, markdown): (Vec<_>, Vec<_>) = discover_dir(dir, filters)?
+        .into_iter()
+        .map(|pkg| (pkg.files, pkg.markdown))
+        .unzip();
+    Ok((
+        files.into_iter().flatten().collect(),
+        markdown.into_iter().flatten().collect(),
+    ))
+}
+
+fn found_nothing(dir: &Path, what: &str) -> CliExit {
+    CliExit::error(format!("no {what} found in directory '{}'", dir.display()))
 }
 
 /// Expand one directory argument. A `dir` inside a package is walked from that
@@ -434,12 +477,62 @@ pub fn display_path(p: &Path) -> String {
     let stripped = normalised.trim_prefix("./");
     // Shell completion appends the separator to a directory argument, and a
     // path joined from one already ending in it arrives with several. The root
-    // is the one path a separator belongs to.
+    // is the one path a separator belongs to. The working directory is `.`,
+    // which an emptied spelling would no longer name.
     let trimmed = stripped.trim_end_matches('/');
     if trimmed.is_empty() {
-        return stripped.to_string();
+        return if stripped.is_empty() { "." } else { "/" }.to_string();
     }
     trimmed.to_string()
+}
+
+/// The names `path` spells, or `None` where one is not UTF-8, which no pattern
+/// matches. `path` holds no `..`: a walk reached it by names, or
+/// [`resolve_spelling`] spelled it.
+pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
+    match PathNames::parse(path) {
+        Ok(names) => Some(names),
+        Err(PathNamesError::NotUtf8) => None,
+        Err(PathNamesError::ParentComponent) => {
+            unreachable!("{} is spelled free of `..`", path.display())
+        }
+    }
+}
+
+/// The one spelling of `arg`, a path the user named, that every later step
+/// reads: matching, compiling and finding its package. A path free of `..` is
+/// kept as spelled. Where a `..` leads depends on the filesystem, so a path
+/// holding one is resolved there, then spelled from the working directory
+/// where it lies under it, or absolute where it does not, without the verbatim
+/// prefix Windows resolves to. A resolved name that is not UTF-8 is an error:
+/// no spelling of it reads back as the same file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "folding `..` as text is wrong past a symbolic link"
+)]
+pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
+    let spelled = Path::new(arg);
+    match PathNames::parse(spelled) {
+        Ok(_) => return Ok(display_path(spelled)),
+        Err(PathNamesError::ParentComponent) => {}
+        Err(PathNamesError::NotUtf8) => unreachable!("a `str` is UTF-8"),
+    }
+    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{arg}': {e}"));
+    let resolved = spelled.canonicalize().map_err(cannot)?;
+    let cwd = std::env::current_dir()
+        .and_then(fs::canonicalize)
+        .map_err(cannot)?;
+    if resolved.to_str().is_none() {
+        return Err(CliExit::error(format!(
+            "cannot resolve '{arg}': it leads to a name that is not UTF-8"
+        )));
+    }
+    let base = if resolved.starts_with(&cwd) {
+        cwd.as_path()
+    } else {
+        Path::new("")
+    };
+    Ok(relative_path(base, &resolved))
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
@@ -450,12 +543,15 @@ fn retain_under(packages: Vec<PackageFiles>, dir: &Path) -> Vec<PackageFiles> {
     packages
         .into_iter()
         .filter_map(|mut pkg| {
-            pkg.files = pkg
-                .files
-                .iter()
-                .filter_map(|p| Some(dir.join(absolute(p).strip_prefix(&dir_abs).ok()?)))
-                .collect();
-            (!pkg.files.is_empty()).then_some(pkg)
+            let under = |files: &[PathBuf]| -> Vec<PathBuf> {
+                files
+                    .iter()
+                    .filter_map(|p| Some(dir.join(absolute(p).strip_prefix(&dir_abs).ok()?)))
+                    .collect()
+            };
+            pkg.files = under(&pkg.files);
+            pkg.markdown = under(&pkg.markdown);
+            (!pkg.files.is_empty() || !pkg.markdown.is_empty()).then_some(pkg)
         })
         .collect()
 }
@@ -769,6 +865,10 @@ mod tests {
 
     // The listing covers the walk, not the whole checkout.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the walk keys its listings by where its root really is"
+    )]
     fn git_lists_only_what_lies_under_the_walk_root() {
         let tmp = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(tmp.path()).unwrap();
@@ -1253,6 +1353,22 @@ mod tests {
         assert!(err.message.contains("no .wado files found"), "{err:?}");
     }
 
+    // `wado test` reads Markdown as it reads source, so a directory of guides
+    // alone is a directory with files in it.
+    #[test]
+    fn a_directory_of_markdown_alone_has_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write_manifest(root, "");
+        touch(&root.join("docs/guide.md"));
+
+        let (files, markdown) = sources_in_dir(&root.join("docs"), &section_filters).unwrap();
+        assert_eq!(files, [] as [PathBuf; 0]);
+        assert_eq!(markdown, [root.join("docs/guide.md")]);
+        let err = files_in_dir(&root.join("docs"), &section_filters).unwrap_err();
+        assert!(err.message.contains("no .wado files found"), "{err:?}");
+    }
+
     // A manifest found only in an ancestor governs a different root, so its
     // globs must not be applied to this one. Reaching up would exclude
     // `sub/skip.wado` here, because the pattern is relative to `root`.
@@ -1264,9 +1380,54 @@ mod tests {
         touch(&root.join("sub/skip.wado"));
 
         let (excludes, _) = section_filters(&root.join("sub")).unwrap();
-        assert!(!excludes.matches_str("skip.wado"));
+        assert!(!excludes.matches_path(Path::new("skip.wado")));
         let (excludes, _) = section_filters(root).unwrap();
-        assert!(excludes.matches_str("skip.wado"));
+        assert!(excludes.matches_path(Path::new("skip.wado")));
+    }
+
+    // Past a symbolic link, `link/..` is not where text folding puts it, so
+    // the one spelling every later step reads is where the filesystem leads.
+    #[cfg(unix)]
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the expected spelling is where the temporary directory really is"
+    )]
+    fn a_spelling_with_a_parent_step_is_spelled_where_it_leads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        touch(&root.join("f.wado"));
+        touch(&root.join("real/f.wado"));
+        fs::create_dir_all(root.join("real/sub")).unwrap();
+        std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
+        let spelled = display_path(&root.join("link/../f.wado"));
+        assert_eq!(
+            resolve_spelling(&spelled).unwrap(),
+            display_path(&root.join("real/f.wado"))
+        );
+        assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
+    }
+
+    // The working directory is `.` however it is spelled: an empty spelling
+    // reads back as no directory at all.
+    #[test]
+    fn the_working_directory_is_spelled_as_a_dot() {
+        assert_eq!(resolve_spelling("./").unwrap(), ".");
+        assert_eq!(resolve_spelling("src/..").unwrap(), ".");
+    }
+
+    // A name that is not UTF-8 has no spelling the later steps read back.
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_step_that_reaches_a_name_not_in_utf8_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bad = tmp.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
+        fs::create_dir_all(bad.join("sub")).unwrap();
+        touch(&bad.join("f.wado"));
+        std::os::unix::fs::symlink(bad.join("sub"), tmp.path().join("link")).unwrap();
+        let spelled = display_path(&tmp.path().join("link/../f.wado"));
+        assert!(resolve_spelling(&spelled).is_err());
     }
 
     #[test]
@@ -1275,16 +1436,22 @@ mod tests {
         assert_eq!(display_path(Path::new("./pkg/tests/")), "pkg/tests");
         assert_eq!(display_path(Path::new("pkg/tests//")), "pkg/tests");
         assert_eq!(display_path(Path::new("/")), "/");
+        assert_eq!(display_path(Path::new("./")), ".");
     }
 
     fn retained(files: &[&str], dir: &str) -> Vec<String> {
+        let (markdown, files) = files
+            .iter()
+            .map(PathBuf::from)
+            .partition(|p| p.extension().is_some_and(|e| e == "md"));
         let pkg = PackageFiles {
             root: PathBuf::from("pkg"),
-            files: files.iter().map(PathBuf::from).collect(),
+            files,
+            markdown,
         };
         retain_under(vec![pkg], Path::new(dir))
             .into_iter()
-            .flat_map(|pkg| pkg.files)
+            .flat_map(|pkg| pkg.files.into_iter().chain(pkg.markdown))
             .map(|p| display_path(&p))
             .collect()
     }
@@ -1295,6 +1462,25 @@ mod tests {
         assert_eq!(retained(&files, "pkg/lib/core"), ["pkg/lib/core/a.wado"]);
         // Shell completion writes `wado test some/dir/`.
         assert_eq!(retained(&files, "pkg/lib/core/"), ["pkg/lib/core/a.wado"]);
+        let docs = ["pkg/lib/core/a.md", "pkg/lib/core2/a.md"];
+        assert_eq!(retained(&docs, "pkg/lib/core"), ["pkg/lib/core/a.md"]);
+    }
+
+    // The walk and the filters that select a `*.wado` file select a `*.md` one
+    // at the same path alike.
+    #[test]
+    fn markdown_is_found_where_source_is() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fixture::write_manifest(root, "[test]\nexclude = [\"gen/**\"]\n");
+        for name in ["README.md", "a.wado", "gen/b.md", "gen/b.wado", "notes.txt"] {
+            fixture::touch(&root.join(name));
+        }
+        let filters =
+            |pkg: &Path| filters_at(pkg, |m| (&m.test.exclude, &m.test.include), &[""; 0]);
+        let (files, markdown) = sources_in_dir(root, &filters).unwrap();
+        assert_eq!(files, [root.join("a.wado")]);
+        assert_eq!(markdown, [root.join("README.md")]);
     }
 
     #[test]

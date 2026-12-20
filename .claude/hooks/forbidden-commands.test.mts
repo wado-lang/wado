@@ -64,6 +64,7 @@ const DENIED = [
   "sudo sh <<'EOF'\nawk 1 f\nEOF",
   'while pgrep -f "cargo build" >/dev/null; do sleep 5; done',
   "pgrep -af cargo",
+  "pkill -9 -f cargo",
 ];
 
 const ALLOWED = [
@@ -126,5 +127,6 @@ test("gives the reason of the ban that applies", () => {
   assert.match(denialReason("nohup cargo test &")!, /background/);
   assert.match(denialReason("perl -pi -e x f")!, /editing tools/);
   assert.match(denialReason("setsid cargo test")!, /background/);
-  assert.match(denialReason("pgrep -f cargo")!, /matches itself/);
+  assert.match(denialReason("pgrep -f cargo")!, /kill <pid>/);
+  assert.match(denialReason("pkill cargo")!, /kill <pid>/);
 });

@@ -32,6 +32,7 @@ use {
     rule_header,
 } from "./gir/gir.wado";
 use { Grammar, Element } from "./ir.wado";
+use { token_kind_path } from "./ident.wado";
 use { RepeatKind } from "./ir_vocab.wado";
 use { LowerContext } from "./lower_context.wado";
 use { GrammarAnalysis } from "./grammar_analysis.wado";
@@ -305,7 +306,7 @@ fn render_prediction_node(out: &mut String, node: &PredictionNode, indent: i32, 
 /// those shapes, but the match is exhaustive for safety.
 fn prediction_element_label(elem: &Element) -> String {
     return match elem {
-        TokenRef(t) => `TK_${t.name}`,
+        TokenRef(t) => token_kind_path(&t.name),
         Literal(l) => l.const_name,
         _ => "?",
     };
@@ -436,7 +437,7 @@ fn repeat_strategy_label(strategy: &RepeatStrategy) -> String {
 /// summary only.
 fn render_rule_diagnostics<S: AsStrSlice>(out: &mut String, rule_name: S, lowered: &LoweredGrammar) {
     for let d of &lowered.diagnostics {
-        if d.owner.rule != rule_name.as_str_slice() {
+        if !rule_name.eq_str(&d.owner.rule) {
             continue;
         }
         out.push_str("  ! warning: ");

@@ -26,7 +26,7 @@ use {
 
 fn test_kinds() -> TokenKinds {
     let mut kinds = TokenKinds::empty();
-    kinds.intern("TK_X");
+    kinds.intern("TokenKind::X");
     return kinds;
 }
 
@@ -41,12 +41,11 @@ fn lr_ctx() -> EmitContext {
         ]),
     ];
     let mut plan = ParserPlan::unmarked(rules.len());
-    plan.lr_rule_snakes.insert("r");
+    plan.lr_rule_names.insert("r");
     let mut analysis = GrammarAnalysis::new(&rules, test_kinds());
     let decisions = decision_predicates(&GenSettings {}, &mut analysis);
     let header = RuleHeader {
         name: "r",
-        snake_name: "r",
         field_name: "r",
         type_name: "RNode",
         visibility: Visibility::Default,
@@ -73,7 +72,7 @@ fn lr_ctx() -> EmitContext {
 
 fn self_ref_call(min_prec_arg: Option<i32>) -> ScanElement {
     return ScanElement::RuleCall(ScanRuleCallElement {
-        target_snake: "r",
+        target_name: "r",
         follow_arg: FollowArg::NoFollow,
         min_prec_arg,
     });
@@ -86,7 +85,7 @@ fn self_ref_call(min_prec_arg: Option<i32>) -> ScanElement {
 test "alt-scan passes a self-ref's stamped min_prec verbatim" {
     let mut ctx = lr_ctx();
     let mut w = CodeWriter::new();
-    let x = test_kinds().id_of("TK_X");
+    let x = test_kinds().id_of("TokenKind::X");
     let elements: List<ScanElement> = [
         ScanElement::Token(ScanTokenElement { kind: x }),
         self_ref_call(null),

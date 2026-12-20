@@ -556,6 +556,7 @@ pub enum CompileKnobOpt {
     Allocator,
     Feature,
     NoCache,
+    MaxGeneratorRounds,
     NoValidate,
     NoLint,
     Lint,
@@ -657,6 +658,12 @@ impl CompileKnobOpt {
                 short: None,
                 value: None,
                 desc: "Bypass all build caches: re-run Kiln generators on every invocation,\nrecompile generator wasm components from source, re-evaluate\nevery `core:eval` program, and rerun every test file that passed before.\nThe cache refreshes automatically, so this is normally unnecessary —\nit exists for benchmarking and cache-bug debugging.",
+            },
+            Self::MaxGeneratorRounds => OptSpec {
+                long: Some("max-generator-rounds"),
+                short: None,
+                value: Some("<n>"),
+                desc: "How many rounds of Kiln generation a build may run: each round runs\nthe clauses the last one's output reached (default: 8)",
             },
             Self::NoValidate => OptSpec {
                 long: Some("no-validate"),
@@ -854,6 +861,10 @@ impl RuntimeKnobs {
                 };
                 // Resolved here, so a symlink the child would follow names the
                 // tree the rule opens, and a typo fails before the guest runs.
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the sandbox judges a path where its links lead"
+                )]
                 read.push(
                     std::fs::canonicalize(&path)
                         .map_err(|e| CliExit::error(format!("--process-read {path}: {e}")))?,
@@ -909,6 +920,43 @@ impl HostKnobOpt {
                 short: None,
                 value: None,
                 desc: "Return the memory wado frees to the OS (undoes --retain-memory)",
+            },
+        }
+    }
+}
+
+/// A knob shared by the subcommands that read the dependency graph, for what
+/// the run may change and reach, used for both matching and help rendering.
+#[derive(Clone, Copy)]
+pub enum GraphKnobOpt {
+    Locked,
+    Offline,
+    Frozen,
+}
+
+impl GraphKnobOpt {
+    pub const ALL: &[Self] = &[Self::Locked, Self::Offline, Self::Frozen];
+
+    #[must_use]
+    pub const fn spec(self) -> OptSpec {
+        match self {
+            Self::Locked => OptSpec {
+                long: Some("locked"),
+                short: None,
+                value: None,
+                desc: "Fail where the run would change wado.lock: a pin to add or move,\nor a lock to migrate or write afresh",
+            },
+            Self::Offline => OptSpec {
+                long: Some("offline"),
+                short: None,
+                value: None,
+                desc: "Reach no network: resolve from wado.lock and the cache, and fail\nwhere a dependency is not there",
+            },
+            Self::Frozen => OptSpec {
+                long: Some("frozen"),
+                short: None,
+                value: None,
+                desc: "--locked and --offline together",
             },
         }
     }

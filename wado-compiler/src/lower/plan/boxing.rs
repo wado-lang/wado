@@ -109,7 +109,7 @@ fn shadow_one_function(func: &mut TirFunction, type_table: &mut TypeTable) -> In
     {
         // An immutable parameter's box only gives `&param` an address: nothing
         // writes it, so every other read stays on the parameter, where a
-        // constant argument stays visible to `param_spec` in the same round.
+        // constant argument stays visible to `param_specialize` in the same round.
         let (mutable, immutable): (Vec<_>, Vec<_>) = shadowed_params
             .iter()
             .map(|(param_idx, shadow_idx, _, _)| (*param_idx, *shadow_idx))
@@ -282,7 +282,8 @@ fn remap_locals_in_expr(expr: &mut TirExpr, remap: &IndexMap<u32, u32>) {
             remap_locals_in_expr(target, remap);
             remap_locals_in_expr(value, remap);
         }
-        TirExprKind::Cast { expr: inner, .. }
+        TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::FieldAccess { expr: inner, .. }
         | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }

@@ -15,7 +15,7 @@ use crate::module_source::ModuleSource;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType, TirBlock, TirExpr,
     TirExprKind, TirField, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId,
+    TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
@@ -340,6 +340,7 @@ fn build_variant_copy_body(
                     case_index: *case_index,
                     bindings,
                     payload_type: *payload_ty,
+                    span,
                 },
                 guard: None,
                 body,
@@ -482,10 +483,10 @@ fn make_seq_backing_copy(
             )
         });
     build_array_clone(
-        make_field_access(v_local, field, span),
+        make_field_access(v_local, field, type_table, span),
         field.type_id,
         elem_type,
-        Some(make_field_access(v_local, used_field, span)),
+        Some(make_field_access(v_local, used_field, type_table, span)),
         type_table,
         span,
     )
@@ -609,15 +610,21 @@ fn build_array_clone(
     )
 }
 
-fn make_field_access(receiver: &TirExpr, field: &TirField, span: Span) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(receiver.clone()),
-            field_index: field.index,
-            field_name: field.name.clone(),
-        },
+fn make_field_access(
+    receiver: &TirExpr,
+    field: &TirField,
+    type_table: &Rc<RefCell<TypeTable>>,
+    span: Span,
+) -> TirExpr {
+    let name = field.name.clone();
+    let base = receiver.clone();
+    field_access(
+        base,
+        field.index,
+        name,
         field.type_id,
         span,
+        &type_table.borrow(),
     )
 }
 
@@ -627,8 +634,8 @@ fn make_field_copy(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> TirExpr {
-    let field_access = make_field_access(&receiver, field, span);
-    make_value_copy(field_access, field.type_id, type_table, span)
+    let read = make_field_access(&receiver, field, type_table, span);
+    make_value_copy(read, field.type_id, type_table, span)
 }
 
 /// Route an already-projected value through the deep-copy machinery: a

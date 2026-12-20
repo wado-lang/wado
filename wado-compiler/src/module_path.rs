@@ -2,8 +2,9 @@
 //! representation, not a URI: normalized lexically ([`crate::path::normalize`]),
 //! never percent-encoded, and project-root-relative.
 
+use crate::ast::UseDecl;
 use crate::kiln::InvocationIndex;
-use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner};
+use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::{is_cwd_relative, normalize, relative_path};
 use crate::remote::{is_remote, resolve_url};
 
@@ -185,6 +186,17 @@ pub fn is_package_namespace(segment: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// Whether `specifier` names a package: a coordinate or a `lib:` alias outside
+/// the namespaces the compiler bundles.
+#[must_use]
+pub fn names_package(specifier: &str) -> bool {
+    !is_remote(specifier)
+        && !is_bundled_specifier(specifier)
+        && specifier
+            .split_once(':')
+            .is_some_and(|(namespace, _)| is_package_namespace(namespace))
+}
+
 /// Split a reference to a file a package exports, `"<package>/<file>"`, where
 /// `<package>` is a coordinate (`ns:pkg[@ver]`) or a `lib:` nickname. Neither
 /// carries a `/`, so the first one starts the file.
@@ -195,20 +207,21 @@ pub fn split_exported_file(specifier: &str) -> Option<(&str, &str)> {
     (is_package_namespace(namespace) && !name.is_empty()).then_some((package, file))
 }
 
-/// Resolve an import source, a Kiln invocation's redirect first. The one
-/// resolver the loader, analysis and the elaborator share.
+/// Resolve `use_decl`, into the module a Kiln invocation generated where it
+/// names a generator. The one resolver the loader, analysis and the elaborator
+/// share.
 pub fn resolve_import_with_invocations(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
-    import_source: &str,
+    use_decl: &UseDecl,
     entry_module: Option<&ModuleSource>,
     invocations: &InvocationIndex,
 ) -> ModuleSource {
-    if !invocations.is_empty() {
-        let decl_file = decl_file_of(from_module);
-        if let Some(entry_uri) = invocations.redirect(decl_file, import_source) {
-            return interner.redirected(entry_uri, from_module);
-        }
+    let import_source = use_decl.source.as_str();
+    if use_decl.names_generator()
+        && let Some(entry_uri) = invocations.redirect(decl_file_of(from_module), import_source)
+    {
+        return interner.redirected(entry_uri, from_module);
     }
     resolve_import_with_entry(interner, from_module, import_source, entry_module)
 }
@@ -257,7 +270,7 @@ pub fn resolve_import_with_entry(
         }
     }
 
-    // Dependency name (`use { … } from "router"` / `from "ns:pkg"`), or a file
+    // Dependency key (`use { … } from "ns:pkg"` / `from "lib:router"`), or a file
     // one exports (`from "ns:pkg/src/x.wado"`): resolve against the
     // `[dependencies]` of the importer's own package, never the consumer's on
     // a dependency's behalf. A path dependency is Wado source; a registry
@@ -344,12 +357,13 @@ mod tests {
     use std::assert_matches;
 
     #[test]
-    fn bare_dep_resolves_only_for_consumer_not_inside_dependency() {
+    fn dep_resolves_only_for_consumer_not_inside_dependency() {
         let mut interner = ModuleSourceInterner::new();
         let mut index = DependencyIndex::default();
-        index
-            .resolved
-            .insert("logger".to_string(), "../logger/src/lib.wado".to_string());
+        index.resolved.insert(
+            "lib:logger".to_string(),
+            "../logger/src/lib.wado".to_string(),
+        );
         for lib in ["../logger/src/lib.wado", "../greet/src/lib.wado"] {
             index
                 .packages
@@ -357,13 +371,13 @@ mod tests {
         }
         interner.set_dependencies(index);
         let entry = interner.entry_point("main.wado");
-        // From the consuming project, a bare name binds to its dependency.
-        let from_entry = resolve_import_with_entry(&mut interner, &entry, "logger", None);
+        // From the consuming project, a key binds to its dependency.
+        let from_entry = resolve_import_with_entry(&mut interner, &entry, "lib:logger", None);
         assert_matches!(from_entry, ModuleSource::Dependency { .. });
-        // From inside a dependency, the same bare name must NOT bind to the
+        // From inside a dependency, the same key must NOT bind to the
         // consumer's deps — it falls through to the local fallback.
         let from_dep = interner.dependency("../greet/src/lib.wado");
-        let resolved = resolve_import_with_entry(&mut interner, &from_dep, "logger", None);
+        let resolved = resolve_import_with_entry(&mut interner, &from_dep, "lib:logger", None);
         let logger_dep = interner.dependency("../logger/src/lib.wado");
         assert_ne!(resolved, logger_dep);
     }

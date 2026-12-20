@@ -8,22 +8,53 @@
 //! mise run oracle-gale-typescript [file.ts]
 //! ```
 //!
-//! The path is relative to the repository root, and defaults to the Gale
-//! TypeScript benchmark input. Both trees are kept under
+//! The path is relative to the repository root, and defaults to the
+//! TypeScript benchmark input. Gale's tree comes from
+//! `package-gale-typescript/tools/tree.wado`, run by the `wado` that `WADO`
+//! names (default `target/debug/wado`). Both trees are kept under
 //! `package-gale/build/oracle-typescript/`.
 
 use { args, env, eprint, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { Process } from "core:process";
+use { Command, ExitStatus, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
-use { jar_or_exit, parse_request, run_request } from "./antlr4_oracle.wado";
-use { gale_tree } from "./typescript_tree.wado";
-use { parse_tree, report_divergences } from "./tree_diff.wado";
+use { jar_or_exit, parse_request, run_request, TREE_CAPTURE_LIMIT } from "./antlr4_oracle.wado";
+use { parse_tree_of, report_divergences } from "./tree_diff.wado";
+use { from_string } from "core:json";
 
-global GRAMMARS: String = "package-gale/tests/grammars";
+global PACKAGE: String = "package-gale-typescript";
 global OUT_DIR: String = "package-gale/build/oracle-typescript";
+
+/// Gale's tree for the file at `input` and its terminals, the diagnostics
+/// passed on to stderr.
+fn gale_tree(input: &String) -> [String, List<String>] with (Environment, Process, Stderr, Exit) {
+    let wado_bin = match env("WADO") {
+        Some(path) => path,
+        null => "target/debug/wado",
+    };
+    let ran = match Command::new(wado_bin)
+        .args(["run", `${PACKAGE}/tools/tree.wado`, "--", "--terminals", *input])
+        .capture_limit(TREE_CAPTURE_LIMIT)
+        .output() {
+        Ok(ran) => ran,
+        Err(e) => {
+            eprintln(`oracle-typescript: ${e}`);
+            exit(1);
+        },
+    };
+    eprint(String::from_utf8_lossy(&ran.stderr));
+    if ran.status != ExitStatus::Exited(0) {
+        eprintln(`oracle-typescript: ${PACKAGE}/tools/tree.wado did not run on ${*input}`);
+        exit(1);
+    }
+    let out = String::from_utf8_lossy(&ran.stdout);
+    let lines: List<String> = out.lines().map(|l| l.to_string()).collect();
+    assert lines.len() == 2, "tree.wado prints the tree, then its terminals";
+    return [lines[0], from_string::<List<String>>(&lines[1]).unwrap()];
+}
 
 fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
     if let Err(e) = fs::write(&path, text) {
@@ -32,9 +63,9 @@ fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
     }
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let arguments = args();
-    let input = if arguments.is_empty() { "package-gale/benchmark/typescript/input.ts" } else { arguments[0] };
+    let input = if arguments.is_empty() { `${PACKAGE}/benchmark/input.ts` } else { arguments[0] };
     let source = match fs::read_to_string(&input) {
         Ok(source) => source,
         Err(e) => {
@@ -48,8 +79,10 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, Syst
     }
 
     let request = match parse_request([
-        "--lexer", `${GRAMMARS}/TypeScriptLexer.g4`, "--super", `${GRAMMARS}/java/TypeScriptLexerBase.java`, "--super",
-        `${GRAMMARS}/java/TypeScriptParserBase.java`, `${GRAMMARS}/TypeScriptParser.g4`, "program",
+        "--define", `typescript.jsx=${input.ends_with(".tsx")}`, "--lexer",
+        `${PACKAGE}/assets/grammar/TypeScriptLexer.g4`, "--super", `${PACKAGE}/tools/java/TypeScriptLexerBase.java`,
+        "--super", `${PACKAGE}/tools/java/TypeScriptParserBase.java`, `${PACKAGE}/assets/grammar/TypeScriptParser.g4`,
+        "program",
     ]) {
         Ok(request) => request,
         Err(message) => {
@@ -65,11 +98,11 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, Syst
         exit(1);
     }
     let jar_tree = String::from_utf8_lossy(&ran.stdout);
-    let gale = gale_tree(&input, &source);
-    write_or_exit(fs::join(OUT_DIR, "jar.tree"), &jar_tree);
-    write_or_exit(fs::join(OUT_DIR, "gale.tree"), &gale);
+    let [gale, terminals] = gale_tree(&input);
+    write_or_exit(`${OUT_DIR}/jar.tree`, &jar_tree);
+    write_or_exit(`${OUT_DIR}/gale.tree`, &gale);
 
-    if !report_divergences(&parse_tree(&jar_tree), &parse_tree(&gale)) {
+    if !report_divergences(&parse_tree_of(&jar_tree, terminals), &parse_tree_of(&gale, terminals)) {
         exit(1);
     }
 }

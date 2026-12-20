@@ -33,16 +33,20 @@ use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
 use crate::build::build_for_driver;
-use crate::eval_host::{EvalHost, EvalSession};
+use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
+    RuntimeKnobs, cores,
 };
 use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
+use wado_host::guest::Guest as _;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
+use wado_host::worker_host::{WorkersCtx, available_parallelism};
+use wado_manifest::DevDependencies;
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
 /// deadline (see `worker_loop`) catches runaway pure-wasm loops.
@@ -72,6 +76,7 @@ pub struct ServeOptions {
     pub input: String,
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     pub addr: String,
     pub runtime: RuntimeKnobs,
     /// Empty by default: unlike `wado run`, services don't preopen cwd
@@ -162,6 +167,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::Allocator,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Feature,
         CompileKnobOpt::NoLint,
         CompileKnobOpt::Lint,
@@ -222,6 +228,7 @@ fn format_usage() -> String {
             .add(Opt::KNOBS, |o| o.spec())
             .add(RuntimeKnobOpt::ALL, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -269,6 +276,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
     let mut host = HostKnobs {
         freed_memory: FreedMemory::Return,
     };
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
@@ -277,6 +285,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -328,6 +338,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
         input: manifest::resolve_input(input, manifest::EntryPointKind::Service, &usage)?,
         knobs,
         host,
+        graph,
         addr,
         runtime: runtime_knobs,
         preopened_dirs,
@@ -803,6 +814,7 @@ async fn worker_loop(
     profiler: Option<GuestProfilerHandle>,
     max_memory: Option<u64>,
     eval_host: Arc<EvalHost>,
+    guest_workers: WorkersCtx,
 ) {
     // Grace over the client-facing timeout and the 1s tick granularity, so
     // the first-byte 504 precedes the epoch trap. Under `--profile guest`
@@ -819,9 +831,14 @@ async fn worker_loop(
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let eval = EvalSession::for_program(Arc::clone(&eval_host), &argv[0]);
+        let caller = Caller::of_entry(&argv[0], DevDependencies::Excluded);
+        let eval = EvalSession::for_program(Arc::clone(&eval_host), caller);
         let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);
+        store
+            .data_mut()
+            .guest_mut()
+            .offer_workers(guest_workers.clone());
         store.set_hostcall_fuel(HOSTCALL_FUEL);
         // Arm the epoch deadline. The dispatch loop refreshes it every
         // turn (see below), so a healthy worker never trips it; a guest
@@ -983,9 +1000,16 @@ async fn run_http_server(
     let workers_u32 = u32::try_from(workers).expect("workers bounded to u32 in parse_args");
     let max_concurrency_u32 =
         u32::try_from(max_concurrency).expect("max_concurrency bounded to u32 in run");
+    // The guest's own workers, over every request together: one per core, as
+    // more add no parallelism. Each is an instance from the pool.
+    let guest_workers_u32 = available_parallelism();
+    let guest_workers = usize::try_from(guest_workers_u32).expect("a core count fits in a usize");
     // Pool head-room: at most `workers` instances are live at once (a
-    // recycle drops the old instance before building the new), plus slack.
-    let max_instances = workers_u32.saturating_add(8);
+    // recycle drops the old instance before building the new), plus the
+    // guest's workers, plus slack.
+    let max_instances = workers_u32
+        .saturating_add(guest_workers_u32)
+        .saturating_add(8);
     // Two stacks per in-flight request: a cancelled handler returns its slot
     // while the thread it dropped is still unwinding, and a peer closing many
     // connections at once cancels up to the whole bound. Keep the margin
@@ -993,7 +1017,8 @@ async fn run_http_server(
     // traps the store and loses every request on it.
     let stack_pool = max_concurrency_u32
         .saturating_mul(2)
-        .saturating_add(workers_u32.saturating_mul(8));
+        .saturating_add(workers_u32.saturating_mul(8))
+        .saturating_add(guest_workers_u32.saturating_mul(2));
     let engine =
         runtime::create_serve_engine(cranelift_opt, max_instances, stack_pool, &runtime_knobs)?;
     let component = Component::new(&engine, &wasm)?;
@@ -1004,6 +1029,8 @@ async fn run_http_server(
     let argv: Arc<[String]> = Arc::new([program.to_owned()]);
     let instance_pre = linker.instantiate_pre(&component)?;
     let service_pre = Arc::new(ServicePre::<WasiState>::new(instance_pre)?);
+    let guest_workers =
+        WorkersCtx::new(&linker, &component, runtime_knobs.max_memory)?.limited(guest_workers);
     drop(linker);
 
     // Set up the guest profiler before the component handle is dropped.
@@ -1072,6 +1099,7 @@ async fn run_http_server(
             profiler_handle.clone(),
             runtime_knobs.max_memory,
             Arc::clone(&eval_host),
+            guest_workers.clone(),
         ));
     }
     let dispatch = Arc::new(Dispatch {

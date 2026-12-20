@@ -43,6 +43,7 @@ pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declar
                 })
                 .collect(),
             param_assoc: Vec::new(),
+            param_fn_bounds: Vec::new(),
         };
         standing.push((decl, id, env));
     }
@@ -84,7 +85,7 @@ pub fn derive_alongside(program: &mut Program, trait_: TraitDeclId, derived: Vec
 }
 
 /// The heads an impl of `trait_` already answers at every instance. An impl at
-/// other arguments (`Eq<String>`) leaves the defaults, where a derived impl
+/// other arguments (`Add<String>`) leaves the defaults, where a derived impl
 /// answers, to derive.
 fn covered_heads(program: &Program, trait_: TraitDeclId) -> IndexSet<TypeDeclId> {
     program
@@ -99,7 +100,7 @@ fn covered_head(program: &Program, def: &ImplDef) -> Option<TypeDeclId> {
     let SolverType::Decl(head, _) = def.target else {
         return None;
     };
-    (covers_every_instance(def) && at_defaults(program, def)).then_some(head)
+    (def.covers_every_instance() && at_defaults(program, def)).then_some(head)
 }
 
 /// Whether a source of `trait_` holds of `decl` at its own parameters, which
@@ -159,19 +160,6 @@ pub fn written_over(
             })
             .collect(),
     )
-}
-
-/// Whether `def` reaches every instance of its target's head: the target names
-/// a declaration over distinct parameters.
-fn covers_every_instance(def: &ImplDef) -> bool {
-    let SolverType::Decl(_, args) = &def.target else {
-        return false;
-    };
-    let mut seen = IndexSet::default();
-    args.iter()
-        .all(|arg| {
-            matches!(arg, SolverType::Param(index) | SolverType::Pack(index) if seen.insert(*index))
-        })
 }
 
 /// State the comparison table (spec-traits.md §Derivation Policy): a written
@@ -241,8 +229,10 @@ fn derived_bounds(
 #[cfg(test)]
 mod tests {
     use super::super::holds::owed;
-    use super::super::program::{ArgDefault, AssocId, Fact, Pin, Source, TypeDef};
-    use super::super::testing::{Builder, bounded, concrete, decl, holds};
+    use super::super::program::{
+        ArgDefault, AssocId, Fact, FnBound, ParamDef, Pin, Source, TypeDef,
+    };
+    use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
     use super::*;
 
     const EQ: TraitDeclId = TraitDeclId(0);
@@ -253,6 +243,69 @@ mod tests {
     const OPAQUE: TypeDeclId = TypeDeclId(4);
     const NODE: TypeDeclId = TypeDeclId(5);
     const OPTION: TypeDeclId = TypeDeclId(6);
+
+    /// An impl of `EQ` for `target` over `params`.
+    fn covering(target: SolverType, params: Vec<ParamDef>) -> bool {
+        ImplDef {
+            params,
+            ..concrete(EQ, target)
+        }
+        .covers_every_instance()
+    }
+
+    #[test]
+    fn a_target_of_distinct_binders_covers_every_instance() {
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Param(1)]);
+        assert!(covering(target, vec![ParamDef::default(); 2]));
+    }
+
+    #[test]
+    fn a_target_writing_no_argument_covers_its_head() {
+        assert!(covering(decl(I32), vec![]));
+    }
+
+    #[test]
+    fn a_pack_binder_covers_every_arity() {
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Pack(1)]);
+        assert!(covering(target, vec![ParamDef::default(); 2]));
+    }
+
+    /// `impl<T> Tr for Pair<T, T>` reaches only the instances whose two
+    /// arguments agree.
+    #[test]
+    fn a_binder_written_twice_reaches_some_instances() {
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), SolverType::Param(0)]);
+        assert!(!covering(target, vec![ParamDef::default()]));
+    }
+
+    #[test]
+    fn a_concrete_argument_reaches_some_instances() {
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), decl(I32)]);
+        assert!(!covering(target, vec![ParamDef::default()]));
+    }
+
+    /// `impl<T> Display for &Wrapper<T>` writes distinct binders for `Wrapper`,
+    /// but its head is `&`, of which it reaches one kind of referent.
+    #[test]
+    fn a_reference_target_reaches_some_instances() {
+        let target = ref_to(SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]));
+        assert!(!covering(target, vec![ParamDef::default()]));
+    }
+
+    /// `impl<F: fn(i32) -> i32> Eq for Wrapper<F>` reaches only the function
+    /// instances.
+    #[test]
+    fn a_closure_bound_binder_reaches_some_instances() {
+        let bounded = ParamDef {
+            fn_bound: Some(FnBound {
+                shape: decl(OPAQUE),
+                admits: vec![OPAQUE],
+            }),
+            ..ParamDef::default()
+        };
+        let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0)]);
+        assert!(!covering(target, vec![bounded]));
+    }
 
     fn declaration(id: TypeDeclId, params: u32, members: Vec<SolverType>) -> Declaration {
         Declaration {
@@ -361,6 +414,7 @@ mod tests {
         let projected = SolverType::Projection {
             base: Box::new(SolverType::Param(0)),
             trait_: HOLDS,
+            trait_args: Some(vec![]),
             assoc: T,
             args: vec![],
         };
@@ -629,8 +683,9 @@ mod tests {
         assert_eq!(d, vec![]);
     }
 
-    /// `impl Eq<i32> for Point` answers another argument than a derived impl
-    /// would, so `Point` still derives `Eq<Self>`.
+    /// For a derivable trait taking `Rhs = Self`, `impl Tr<i32> for Point`
+    /// answers another argument than a derived impl would, so `Point` still
+    /// derives `Tr<Self>`.
     #[test]
     fn an_impl_at_another_argument_leaves_the_defaults_to_derive() {
         let mut p = prelude();
@@ -643,7 +698,7 @@ mod tests {
         assert_eq!(targets(&d), vec![decl(POINT)]);
     }
 
-    /// `impl<R> Eq<R> for Point` answers `Eq<Point>` too, so nothing is
+    /// `impl<R> Tr<R> for Point` answers `Tr<Point>` too, so nothing is
     /// derived beside it.
     #[test]
     fn an_impl_leaving_the_argument_open_blocks_derivation() {

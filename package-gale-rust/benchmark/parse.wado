@@ -2,6 +2,7 @@
 // that `rustc --edition 2024` builds without a warning.
 
 use { Stdout } from "core:cli";
+use { Command } from "wasi:cli";
 use { MonotonicClock } from "wasi:clocks";
 use { Benchmark } from "core:benchmark";
 use { parse_rust } from "../src/lib.wado";
@@ -20,7 +21,7 @@ test "input parses" {
     parse_input();
 }
 
-export fn run() with (Stdout, MonotonicClock) {
+export(Command::run) fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark { name: "gale-parse (Rust)", input_size: Option::Some(INPUT.len()) };
     b.run("", || parse_input());
 }

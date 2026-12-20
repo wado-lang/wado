@@ -64,6 +64,7 @@ use {
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { availability, Availability, Command, Output, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { from_string } from "core:json";
 use { token_hex } from "core:secure_random";
 use { Random } from "wasi:random";
@@ -73,8 +74,9 @@ global CACHE_DIR: String = "package-gale/build/antlr4";
 global WORK_ROOT: String = "package-gale/build/oracle";
 global MAVEN_SEARCH_URL: String = "https://search.maven.org/solrsearch/select?q=g:%22org.antlr%22+AND+a:%22antlr4%22&rows=1&wt=json";
 global LATEST_VERSION_TTL_SECONDS: i64 = 86400;
-/// A TestRig tree of a whole source file passes the default capture limit.
-global TREE_CAPTURE_LIMIT: i32 = 1 << 30;
+/// A parse tree of a whole source file, the jar's or Gale's, passes the
+/// default capture limit.
+internal global TREE_CAPTURE_LIMIT: i32 = 1 << 30;
 
 // ===== The jar =====
 
@@ -144,7 +146,7 @@ internal fn ensure_jar(pinned: Option<String>) -> Result<Jar, String> with (Proc
             },
         },
     };
-    let path = fs::join(CACHE_DIR, `antlr-${version}-complete.jar`);
+    let path = `${CACHE_DIR}/antlr-${version}-complete.jar`;
     if !fs::exists(&path) {
         let url = `https://www.antlr.org/download/antlr-${version}-complete.jar`;
         eprintln(`oracle: downloading ${url} → ${path}`);
@@ -196,7 +198,7 @@ struct MavenDoc {
 }
 
 fn resolve_latest_version() -> Result<String, String> with (Process, Preopens, SystemClock) {
-    let cache = fs::join(CACHE_DIR, "antlr4-latest-version");
+    let cache = `${CACHE_DIR}/antlr4-latest-version`;
     if let Ok(meta) = fs::metadata(&cache)
         && let Some(modified) = meta.modified
         && SystemClock::now().seconds - modified.seconds < LATEST_VERSION_TTL_SECONDS
@@ -320,7 +322,7 @@ fn ident_at(s: &String, from: i32) -> String {
 /// Where `word` ends when it starts at `from` and at least one space follows.
 fn word_then_space(s: &String, from: i32, word: String) -> Option<i32> {
     let end = from + word.len();
-    if end < s.len() && s.substr_bytes(from, end) == word && s.byte_at(end).is_ascii_whitespace() {
+    if end < s.len() && s.as_bytes().slice(from, end) == word.as_bytes() && s.byte_at(end).is_ascii_whitespace() {
         return Some(end);
     }
     return null;
@@ -358,7 +360,7 @@ fn declared_grammar_name(path: String, text: &String) -> String {
             return name;
         }
     }
-    return fs::file_stem(path).unwrap().to_string();
+    return fs::Path::parse(path).unwrap().file_stem().unwrap().to_string();
 }
 
 /// The `superClass` an `options` block names: the generated recognizer
@@ -416,6 +418,8 @@ internal struct Request {
     supers: List<String>,
     /// The name TestRig loads the recognizer by: a split pair's shared `<N>`.
     testrig_name: String,
+    /// `-D` system properties for TestRig's JVM, which a base class may read.
+    properties: List<String>,
 }
 
 fn usage() -> String {
@@ -428,6 +432,7 @@ Options:
   --probe-super     report what the input does against a synthesized base
                     class; diagnostic only, always exits 3
   --lexer <file>    the lexer grammar of a split parser grammar
+  --define <k=v>    set a system property a base class reads (repeatable)
 ";
 }
 
@@ -464,6 +469,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     let mut probe_super = false;
     let mut lexer_path: Option<String> = null;
     let mut supers: List<String> = [];
+    let mut properties: List<String> = [];
     let mut i = 0;
     while i < arguments.len() {
         let a = arguments[i];
@@ -472,14 +478,16 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
             tokens = true;
         } else if a == "--probe-super" {
             probe_super = true;
-        } else if a == "--super" || a == "--lexer" {
+        } else if a == "--super" || a == "--lexer" || a == "--define" {
             let Some(v) = value else {
                 return Err(usage());
             };
             if a == "--super" {
                 supers.push(v);
-            } else {
+            } else if a == "--lexer" {
                 lexer_path = Some(v);
+            } else {
+                properties.push(`-D${v}`);
             }
             i += 1;
         } else if let Some(v) = a.strip_prefix("--super=") {
@@ -544,7 +552,7 @@ internal fn parse_request(arguments: List<String>) -> Result<Request, String> wi
     if probe_super && grammar.super_class matches { null } {
         return Err(`oracle: --probe-super given but ${grammar.name} declares no superClass\n`);
     }
-    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name });
+    return Ok(Request { mode, probe_super, grammar, lexer, supers, testrig_name, properties });
 }
 
 // ===== Running the jar =====
@@ -587,7 +595,7 @@ internal struct Recognizer {
 
 impl Recognizer {
     internal fn new(jar: &Jar, request: &Request) -> Recognizer with Random {
-        return Recognizer { jar: *jar, request: *request, work: fs::join(WORK_ROOT, token_hex(8)) };
+        return Recognizer { jar: *jar, request: *request, work: `${WORK_ROOT}/${token_hex(8)}` };
     }
 }
 
@@ -625,7 +633,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     }
     sources.push(request.grammar);
     for let g of &sources {
-        let path = fs::join(work, `${g.name}.g4`);
+        let path = `${*work}/${g.name}.g4`;
         if let Err(e) = fs::write(&path, &g.text) {
             return Some(failed(`oracle: ${e}\n`));
         }
@@ -638,7 +646,8 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
                 return Some(failed(`oracle: ${e}\n`));
             },
         };
-        if let Err(e) = fs::write(fs::join(work, fs::file_name(src).unwrap()), &bytes) {
+        let name = fs::Path::parse(src).unwrap().file_name().unwrap();
+        if let Err(e) = fs::write(`${*work}/${name}`, &bytes) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -650,7 +659,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
                 return Some(failed(message));
             },
         };
-        if let Err(e) = fs::write(fs::join(work, `${super_class}.java`), &stub) {
+        if let Err(e) = fs::write(`${*work}/${super_class}.java`, &stub) {
             return Some(failed(`oracle: ${e}\n`));
         }
     }
@@ -676,7 +685,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
         Ok(entries) => entries
             .into_iter()
             .filter(|e| e.name.ends_with(".java"))
-            .map(|e| fs::join(work, e.name))
+            .map(|e| `${*work}/${e.name}`)
             .collect(),
         Err(e) => {
             return Some(failed(`oracle: ${e}\n`));
@@ -694,7 +703,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
     let jar = &recognizer.jar;
     let request = &recognizer.request;
     let work = &recognizer.work;
-    let input_path = fs::join(work, "input.txt");
+    let input_path = `${*work}/input.txt`;
     if let Err(e) = fs::write(&input_path, input) {
         return failed(`oracle: ${e}\n`);
     }
@@ -704,7 +713,11 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
             _::Tokens => ["tokens", "-tokens"],
         };
         let classpath = `${jar.path}:${*work}`;
+        // The input is read and the answer printed as UTF-8 whatever the
+        // locale, or a non-ASCII character comes back as `?`.
         return match Command::new("java")
+            .args(["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
+            .args(request.properties)
             .args(props)
             .args(["-cp", classpath, "org.antlr.v4.gui.TestRig", request.testrig_name, start, flag, input_path])
             .capture_limit(TREE_CAPTURE_LIMIT)
@@ -781,7 +794,7 @@ fn probe_report<F: fn(List<String>) -> Result<Output, String> with Process>(
     work: &String,
     testrig: F,
 ) -> Ran with (Process, Preopens) {
-    let reached = fs::join(work, "reached.txt");
+    let reached = `${*work}/reached.txt`;
     let nothing = "";
     if let Err(e) = fs::write(&reached, &nothing) {
         return failed(`oracle: ${e}\n`);
@@ -1001,7 +1014,7 @@ public abstract class ${super_class} extends ${super_type} {
     return Ok(out);
 }
 
-export fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Stdin, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let request = match parse_request(args()) {
         Ok(request) => request,
         Err(message) => {

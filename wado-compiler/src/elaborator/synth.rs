@@ -43,6 +43,9 @@ pub(super) enum ArgClass {
     IntLit,
     FloatLit,
     StrLit,
+    /// A `char` or `bool` literal: its own type, or a type that converts one
+    /// through `From`.
+    Literal(TypeId),
     /// `b"…"` / `#include_bytes`, which admit `List<u8>` and its newtypes.
     BytesLit,
     NullLit,
@@ -67,7 +70,35 @@ enum LiteralKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyedAccess {
     Read,
+    /// `c[i] = v`, which writes the element whole.
     Write,
+    /// A subscript a write passes through, or a method call's receiver, read
+    /// or written as the method says.
+    Either,
+}
+
+impl KeyedAccess {
+    /// The indexing traits whose impls serve the access, each with its method:
+    /// `IndexValue` and `IndexRef` for a read, `IndexAssign` and `IndexRefMut`
+    /// for a whole-element write, and all four otherwise.
+    pub(super) fn serving(self) -> &'static [(CompilerItem, &'static str)] {
+        match self {
+            Self::Read => &[
+                (CompilerItem::IndexValue, "index_value"),
+                (CompilerItem::IndexRef, "index_ref"),
+            ],
+            Self::Write => &[
+                (CompilerItem::IndexAssign, "index_assign"),
+                (CompilerItem::IndexRefMut, "index_ref_mut"),
+            ],
+            Self::Either => &[
+                (CompilerItem::IndexValue, "index_value"),
+                (CompilerItem::IndexRef, "index_ref"),
+                (CompilerItem::IndexAssign, "index_assign"),
+                (CompilerItem::IndexRefMut, "index_ref_mut"),
+            ],
+        }
+    }
 }
 
 /// Why synthesis produced no type. A closed set: the judgement matches on every
@@ -114,7 +145,12 @@ impl ArgClass {
     /// literal defaults to where its call is walked.
     pub(super) fn is_literal(&self) -> bool {
         match self {
-            Self::IntLit | Self::FloatLit | Self::StrLit | Self::BytesLit | Self::NullLit => true,
+            Self::IntLit
+            | Self::FloatLit
+            | Self::StrLit
+            | Self::Literal(_)
+            | Self::BytesLit
+            | Self::NullLit => true,
             Self::Exact(_) | Self::Head(_) | Self::Opaque(_) => false,
         }
     }
@@ -486,7 +522,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if param == TypeTable::UNKNOWN
             || param == TypeTable::ERROR
             || matches!(
-                tt.get(tt.peel_refs(param)),
+                tt.get(param),
                 ResolvedType::TypeParam { .. }
                     | ResolvedType::TypePack { .. }
                     | ResolvedType::InferVar(_)
@@ -519,9 +555,37 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.fq_base_type_name(param) == *head
                     || tt.fq_base_type_name(tt.representation_head(param)) == *head
             }
-            ArgClass::IntLit => is_primitive_literal_target(&tt, param) || tt.is_wide_int(param),
-            ArgClass::FloatLit => tt.is_float(param) || tt.is_half(param),
-            ArgClass::StrLit => tt.is_string(tt.representation_head(param)),
+            ArgClass::IntLit => {
+                if is_primitive_literal_target(&tt, param) || tt.is_wide_int(param) {
+                    return true;
+                }
+                drop(tt);
+                // `b'A'` is an integer literal whose own type is `u8`.
+                self.literal_converts_to(TypeTable::I32, param)
+                    || self.literal_converts_to(TypeTable::U8, param)
+            }
+            ArgClass::FloatLit => {
+                if tt.is_float(param) || tt.is_half(param) {
+                    return true;
+                }
+                drop(tt);
+                self.literal_converts_to(TypeTable::F64, param)
+            }
+            ArgClass::StrLit => {
+                if tt.is_string(tt.representation_head(param)) {
+                    return true;
+                }
+                drop(tt);
+                let string = self.get_string_struct_type();
+                self.literal_converts_to(string, param)
+            }
+            ArgClass::Literal(t) => {
+                if param_takes(&tt, param, *t) {
+                    return true;
+                }
+                drop(tt);
+                self.literal_converts_to(*t, param)
+            }
             ArgClass::BytesLit => {
                 tt.is_byte_list_representation(param) || tt.is_list_of_open_element(param)
             }
@@ -642,8 +706,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ast::Literal::LocationFile
             | ast::Literal::LocationFunction
             | ast::Literal::DataSection => ArgClass::StrLit,
-            ast::Literal::Char(_) => ArgClass::Exact(TypeTable::CHAR),
-            ast::Literal::Bool(_) => ArgClass::Exact(TypeTable::BOOL),
+            ast::Literal::Char(_) => ArgClass::Literal(TypeTable::CHAR),
+            ast::Literal::Bool(_) => ArgClass::Literal(TypeTable::BOOL),
             ast::Literal::Unit => ArgClass::Exact(TypeTable::UNIT),
             ast::Literal::Null => ArgClass::NullLit,
             ast::Literal::Bytes(..) | ast::Literal::IncludeBytes(_) => ArgClass::BytesLit,
@@ -825,8 +889,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None => open,
                 }
             }
+            // Neither `char` nor `bool` has a unary operator that keeps a
+            // literal a literal.
             ArgClass::Head(_)
             | ArgClass::StrLit
+            | ArgClass::Literal(_)
             | ArgClass::BytesLit
             | ArgClass::NullLit
             | ArgClass::Opaque(_) => open,
@@ -874,6 +941,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ArgClass::IntLit | ArgClass::FloatLit | ArgClass::Exact(_) => class,
             ArgClass::Head(_)
             | ArgClass::StrLit
+            | ArgClass::Literal(_)
             | ArgClass::BytesLit
             | ArgClass::NullLit
             | ArgClass::Opaque(_) => open,
@@ -1078,7 +1146,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type a subscript key on `container` really elaborates to. A numeric
     /// literal takes the key type of the one impl serving `access` that admits
     /// it, as a literal argument takes its parameter's, and its default type
-    /// otherwise; [`Self::report_ambiguous_literal_key`] reports several.
+    /// otherwise; [`Self::index_key_type_at`] reports several.
     /// `resolve_index` and synthesis both read the key here, so they answer
     /// for the same impl.
     pub(super) fn index_key_type(
@@ -1103,18 +1171,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let (key_type, ambiguous) = self.index_key(container, key, access);
         if let Some(candidates) = ambiguous {
-            let _ = self.emit(TypeError::AmbiguousTraitArguments {
-                method: candidates[0].method.to_string(),
-                traits: candidates
-                    .iter()
-                    .map(|c| c.trait_name.to_display())
-                    .collect(),
-                arguments: self.tysys.describe_arg_classes(std::slice::from_ref(key)),
-                form: OverloadedCallForm::Receiver,
-                span,
-            });
+            self.report_ambiguous_literal_key(&candidates, key, span);
         }
         key_type
+    }
+
+    /// Report the numeric literal subscript `key` at `span` where the indexing
+    /// methods `candidates` admit it at different keys.
+    pub(super) fn refuse_ambiguous_literal_key(
+        &self,
+        candidates: Vec<KeyCandidate>,
+        key: &ArgClass,
+        span: Span,
+    ) {
+        if let LiteralKey::Ambiguous(candidates) = self.settle_literal_key(candidates, key) {
+            self.report_ambiguous_literal_key(&candidates, key, span);
+        }
+    }
+
+    fn report_ambiguous_literal_key(
+        &self,
+        candidates: &[KeyCandidate],
+        key: &ArgClass,
+        span: Span,
+    ) {
+        let _ = self.emit(TypeError::AmbiguousTraitArguments {
+            method: candidates[0].method.to_string(),
+            traits: candidates
+                .iter()
+                .map(|c| c.trait_name.to_display())
+                .collect(),
+            arguments: self.tysys.describe_arg_classes(std::slice::from_ref(key)),
+            form: OverloadedCallForm::Receiver,
+            span,
+        });
     }
 
     /// The key type, and the impls a numeric literal key cannot choose among.
@@ -1125,7 +1215,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: KeyedAccess,
     ) -> (Option<TypeId>, Option<Vec<KeyCandidate>>) {
         let default = match key {
-            ArgClass::Exact(t) => return (Some(*t), None),
+            ArgClass::Exact(t) | ArgClass::Literal(t) => return (Some(*t), None),
             ArgClass::IntLit => TypeTable::I32,
             ArgClass::FloatLit => TypeTable::F64,
             ArgClass::StrLit => return (Some(self.get_string_struct_type()), None),
@@ -1154,14 +1244,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.has_struct_head(base) {
             return LiteralKey::Unsettled;
         }
-        let lookup_type = self.tysys.newtype_base_lookup(base);
-        let Some((mut candidates, _)) =
-            self.index_lookup_or_newtype_base(base, lookup_type, |s, t| {
-                Some(s.index_key_candidates(t, access)).filter(|c| !c.is_empty())
-            })
-        else {
-            return LiteralKey::Unsettled;
-        };
+        let mut candidates = self.index_key_candidates(base, access);
+        // A newtype dispatches each trait at each key to its own impl, else to
+        // the one it inherits.
+        let inherited_from = self.tysys.newtype_base_lookup(base);
+        if inherited_from != base {
+            let inherited: Vec<KeyCandidate> = self
+                .index_key_candidates(inherited_from, access)
+                .into_iter()
+                .filter(|c| {
+                    !candidates.iter().any(|own| {
+                        own.method == c.method && (own.key.is_none() || own.key == c.key)
+                    })
+                })
+                .collect();
+            candidates.extend(inherited);
+        }
+        self.settle_literal_key(candidates, key)
+    }
+
+    /// The key the numeric literal `key` takes among the indexing methods
+    /// `candidates`.
+    fn settle_literal_key(&self, mut candidates: Vec<KeyCandidate>, key: &ArgClass) -> LiteralKey {
         candidates.retain(|c| c.key.is_none_or(|k| self.class_admits(k, key)));
         match candidates.as_slice() {
             [] => LiteralKey::Unsettled,
@@ -1455,6 +1559,10 @@ impl TypeSystem {
             ArgClass::StrLit => {
                 "is a string literal, which admits `String` and its newtypes".to_string()
             }
+            ArgClass::Literal(t) => format!(
+                "is a `{}` literal, which admits its own type and a type converting it",
+                tt.name(*t)
+            ),
             ArgClass::BytesLit => {
                 "is a byte-string literal, which admits `List<u8>` and its newtypes".to_string()
             }

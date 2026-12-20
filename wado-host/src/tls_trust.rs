@@ -116,6 +116,10 @@ fn bundle_paths() -> Vec<PathBuf> {
 /// The anchors in `paths`, each file and each certificate taken once: an
 /// OpenSSL-style `SSL_CERT_DIR` holds every CA as a file, a hash-named
 /// symlink to it, and a bundle of them all.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a hash-named link and its file are one file only where the link leads"
+)]
 fn extra_cas_in(paths: Vec<PathBuf>) -> Vec<ExtraCa> {
     let mut files = IndexSet::new();
     let mut certs = IndexSet::new();

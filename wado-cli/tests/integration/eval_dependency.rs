@@ -5,24 +5,20 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::wado_in;
+use crate::common::{cache_registry_component, lock_registry_component, wado_in, write_library};
 use crate::kiln_build_dep::greeting_generator;
 
 /// `greet`, whose `hello` returns `greeting`, and `app`, whose test evaluates a
 /// program printing `hello()` and asserts it printed `expected`.
 fn write_packages(root: &Path, greeting: &str, expected: &str) {
     let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        format!("use {{ part }} from \"./part.wado\";\npub fn hello() -> String {{ return part(\"{greeting}\"); }}\n"),
-    )
-    .unwrap();
+    write_library(
+        &greet,
+        "greet",
+        &format!(
+            "use {{ part }} from \"./part.wado\";\npub fn hello() -> String {{ return part(\"{greeting}\"); }}\n"
+        ),
+    );
     fs::write(
         greet.join("src/part.wado"),
         "pub fn part(s: String) -> String { return s; }\n",
@@ -33,7 +29,7 @@ fn write_packages(root: &Path, greeting: &str, expected: &str) {
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ngreet = { path = \"../greet\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n",
     )
     .unwrap();
     fs::write(
@@ -43,7 +39,7 @@ fn write_packages(root: &Path, greeting: &str, expected: &str) {
 
 test "the program reaches the caller's dependency" {{
     let out = eval(`use {{ println, Stdout }} from "core:cli";
-use {{ hello }} from "greet";
+use {{ hello }} from "lib:greet";
 export fn run() with Stdout {{ println(hello()); }}`).unwrap();
     assert out.stdout == "{expected}\n", out.stdout;
 }}
@@ -115,7 +111,7 @@ fn successive_programs_over_one_dependency_compile_on_its_snapshot() {
     let program = |suffix: &str| {
         format!(
             "eval(`use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ hello }} from \"greet\";\n\
+             use {{ hello }} from \"lib:greet\";\n\
              export fn run() with Stdout {{ println(hello()); println(\"{suffix}\"); }}`)"
         )
     };
@@ -171,7 +167,7 @@ fn a_dependencys_generated_module_compiles_on_its_snapshot() {
     for n in 1..=3 {
         fs::write(
             app.join(format!("t{n}_test.wado")),
-            "use { hello } from \"greet\";\ntest { assert hello() == \"generated\"; }\n",
+            "use { hello } from \"lib:greet\";\ntest { assert hello() == \"generated\"; }\n",
         )
         .unwrap();
     }
@@ -244,7 +240,7 @@ fn write_expectation(app: &Path, expected: Option<&str>) {
 
 test "the program reaches the caller's dependency" {{
     let out = eval(`use {{ println, Stdout }} from "core:cli";
-use {{ hello }} from "greet";
+use {{ hello }} from "lib:greet";
 export fn run() with Stdout {{ println(hello()); }}`);
     {check}
 }}
@@ -295,9 +291,13 @@ fn an_evaluated_program_imports_a_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     let app = tmp.path().join("app");
     fs::create_dir_all(&app).unwrap();
@@ -306,6 +306,7 @@ fn an_evaluated_program_imports_a_registry_dependency() {
         "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[registries]\ndefault = \"oci://ghcr.io\"\n\n[dependencies]\n\"acme:demo-lib\" = { version = \"^0.1\" }\n",
     )
     .unwrap();
+    lock_registry_component(&app, "demo-lib", "0.1.2", "sha256:0123");
     fs::write(
         app.join("app_test.wado"),
         r#"use { eval } from "core:eval";
@@ -344,9 +345,13 @@ fn an_evaluated_program_reaches_a_dependencys_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     write_packages(tmp.path(), "unused", "hi through greet");
     let greet = tmp.path().join("greet");
@@ -362,6 +367,7 @@ fn an_evaluated_program_reaches_a_dependencys_registry_dependency() {
         "use { greet } from \"acme:demo-lib\";\npub fn hello() -> String { return greet(); }\n",
     )
     .unwrap();
+    lock_registry_component(&tmp.path().join("app"), "demo-lib", "0.1.2", "sha256:0123");
     wado_in(&tmp.path().join("app"))
         .env("WADO_ROOT", &cache)
         .args(["test", "app_test.wado"])
@@ -425,18 +431,11 @@ fn rebinding_a_dependencys_dependency_misses_the_cache() {
 /// listing `exports`, and `app`, whose test evaluates `program` and asserts
 /// `check` on the outcome `out`.
 fn write_exporting_packages(root: &Path, exports: &str, program: &str, check: &str) {
-    let leaf = root.join("leaf");
-    fs::create_dir_all(leaf.join("src")).unwrap();
-    fs::write(
-        leaf.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"leaf\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        leaf.join("src/lib.wado"),
+    write_library(
+        &root.join("leaf"),
+        "leaf",
         "pub fn leaf() -> String { return \"leaf\"; }\n",
-    )
-    .unwrap();
+    );
     let greet = root.join("greet");
     fs::create_dir_all(greet.join("src")).unwrap();
     fs::write(
@@ -534,7 +533,7 @@ fn a_caller_inside_its_dependency_reads_none_of_its_own_files() {
     .unwrap();
     fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"..\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:lib\" = { path = \"..\" }\n",
     )
     .unwrap();
     fs::write(app.join("own.wado"), "pub fn two() -> i32 { return 2; }\n").unwrap();
@@ -544,7 +543,7 @@ fn a_caller_inside_its_dependency_reads_none_of_its_own_files() {
 
 test "the dependency is read and the caller's own file is not" {
     let reached = eval(`use { println, Stdout } from "core:cli";
-use { one } from "lib";
+use { one } from "lib:lib";
 export fn run() with Stdout { println(one()); }`);
     assert reached matches { Ok(o) && o.stdout == "1\n" };
     let own = eval(`use { two } from "./own.wado";

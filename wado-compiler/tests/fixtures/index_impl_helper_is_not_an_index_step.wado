@@ -1,0 +1,16 @@
+// A method an `IndexValue` impl holds beside `index_value` is not what `a[i]`
+// dispatches to, so a place rooted in its call is not an indexed element.
+struct S { v: i32 }
+
+impl IndexValue<i32> for S {
+    type Output = i32;
+    fn index_value(&self, i: i32) -> i32 { return self.v + i; }
+    fn make() -> S { return S { v: 1 }; }
+}
+
+test {
+    let r = &mut S::make();
+    r.v = 2;
+    assert r[1] == 3;
+    assert S::make().v == 1;
+}

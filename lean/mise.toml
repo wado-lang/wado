@@ -6,23 +6,57 @@
 lockfile = true
 
 [tools]
-lean = "4.36.0"
+lean = "4.37.1"
 
 [tasks.translate]
-description = "Translate core:zlib's checksums, its inflate and deflate, and the harness loops, traps and globals with `wado lean`, and check and run the translations in Lean"
+description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, check and run the translations in Lean, and check that every proof uses only Lean's standard axioms"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p ../scratchpad
 lake env lean ReservedWords.lean > ../scratchpad/lean_reserved_words.txt
 mv ../scratchpad/lean_reserved_words.txt ../wado-compiler/src/lean_reserved_words.txt
-(cd .. && wado lean wado-compiler/lib/core/zlib.wado adler32 adler32_combine crc32 crc32_combine -o lean/Translated/Zlib.lean)
+# `lake build Translated` builds every file under `Translated/`, so one no longer written must go.
+rm -rf Translated
+mkdir Translated
 (cd .. && wado lean lean/harness/loops.wado find factor odd_sum even -o lean/Translated/Loops.lean)
-(cd .. && wado lean lean/harness/zlib_entry.wado inflate deflate -o lean/Translated/Deflate.lean)
+(cd .. && wado lean lean/harness/zlib_entry.wado inflate decode_list deflate combine_adler32 combine_crc32 -o lean/Translated/Deflate.lean)
 (cd .. && wado lean lean/harness/traps.wado wrap stop pick unset written free grown moved freed overread scribbled nested missized kept drops -o lean/Translated/Traps.lean)
 (cd .. && wado lean lean/harness/globals.wado write branch -o lean/Translated/Globals.lean)
 (cd .. && wado lean lean/harness/cells.wado counted flagged apart listed viewed -o lean/Translated/Cells.lean)
-lake build Translated
+(cd .. && wado lean --tests lean/harness/match_writes.wado -o lean/Translated/MatchWrites.lean)
+(cd .. && wado lean --tests lean/harness/wide_int_patterns.wado -o lean/Translated/WideIntPatterns.lean)
+(cd .. && wado lean --tests lean/harness/loop_nest.wado -o lean/Translated/LoopNest.lean)
+libraries=(Zlib Wado Translated Checks Runtime Checksum Inflate Deflate RoundTrip)
+lake build "${libraries[@]}"
+mise run check-axioms-test
+# A variable, not a process substitution, so that `set -e` sees a failed query.
+modules=$(lake query "${libraries[@]/%/:modules}")
+lake exe check-axioms $modules
+"""
+
+[tasks.check-axioms-test]
+description = "Check that check-axioms flags exactly what checks/axioms/expected.txt lists in the modules under checks/axioms, and refuses an empty list"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+lake build check-axioms
+out=../scratchpad/check-axioms-test
+rm -rf "$out"
+mkdir -p "$out"
+export LEAN_PATH="$out:$(lake env printenv LEAN_PATH)"
+for module in AxiomsBase AxiomsUse; do
+  lean -R checks/axioms -o "$out/$module.olean" "checks/axioms/$module.lean" > /dev/null
+done
+if .lake/build/bin/check-axioms AxiomsUse 2> "$out/found.txt"; then
+  echo "check-axioms passed modules that use other axioms" >&2
+  exit 1
+fi
+sort "$out/found.txt" | diff checks/axioms/expected.txt -
+if .lake/build/bin/check-axioms 2> /dev/null; then
+  echo "check-axioms passed an empty list" >&2
+  exit 1
+fi
 """
 
 [tasks.zlib-check]

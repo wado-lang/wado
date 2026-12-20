@@ -9,8 +9,6 @@ use crate::call_args::CallArgs;
 use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::component_model::{CmFunctionInfo, peel_newtypes};
-use crate::hashmap::IndexSet;
-
 use std::cell::RefCell;
 
 use crate::ast::{BinaryOp, HandleClasses, Visibility};
@@ -19,11 +17,10 @@ use crate::name::{FqTypeName, LocalMethodName, indexed_local_name};
 use crate::rarity::Mark;
 use crate::tir;
 use crate::tir::{
-    CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, MonomorphInfo, TemplateId,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId,
+    CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
+    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm,
+    TirParam, TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -216,24 +213,37 @@ pub fn binary(op: TirBinaryOp, left: TirExpr, right: TirExpr, ty: TypeId) -> Tir
 }
 
 /// [`bare_cast`] at the synthetic span.
-pub fn cast(expr: TirExpr, target_type: TypeId) -> TirExpr {
-    bare_cast(expr, target_type, synth_span())
+pub fn cast(type_table: &TypeTable, expr: TirExpr, target_type: TypeId) -> TirExpr {
+    bare_cast(type_table, expr, target_type, synth_span())
 }
 
-/// `expr as to` as codegen takes it, one instruction or none: `expr` itself
-/// where it already has the type.
-pub fn bare_cast(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
-    if expr.type_id == to {
-        return expr;
-    }
+/// `expr` converted between two numbers of different representations, at the
+/// synthetic span.
+pub fn convert(expr: TirExpr, to: TypeId) -> TirExpr {
+    convert_at(expr, to, synth_span())
+}
+
+pub fn convert_at(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    assert_ne!(expr.type_id, to, "a conversion changes the type");
     TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(expr),
             target_type: to,
         },
         to,
         span,
     )
+}
+
+/// `expr as to` as codegen takes it, one instruction or none: `expr` itself
+/// where it already has the type, a reinterpretation where
+/// [`TypeTable::reinterprets`] says the two share a representation, and a
+/// conversion otherwise.
+pub fn bare_cast(type_table: &TypeTable, expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    if type_table.reinterprets(expr.type_id, to) {
+        return reinterpret(expr, to, span);
+    }
+    convert_at(expr, to, span)
 }
 
 /// A call of `func` on the one argument `arg`.
@@ -361,7 +371,7 @@ pub fn handle_identical(a: TirExpr, b: TirExpr) -> TirExpr {
 pub fn class_in(class: TirExpr, classes: HandleClasses) -> TirExpr {
     let span = class.span;
     let width = u64::from(classes.hi - classes.lo);
-    let distance = cast(
+    let distance = convert(
         binary(
             TirBinaryOp::Sub,
             class,
@@ -391,7 +401,7 @@ pub fn is_affine_resource(tt: &TypeTable, type_id: TypeId) -> bool {
 /// handle out of the resource's object (WEP: Affine Types).
 pub fn affine_handle(value: TirExpr, tt: &TypeTable) -> TirExpr {
     if is_affine_resource(tt, value.type_id) {
-        cast(value, TypeTable::I32)
+        cast(tt, value, TypeTable::I32)
     } else {
         value
     }
@@ -423,8 +433,8 @@ pub fn handle_in_memory(value: TirExpr, tt: &TypeTable) -> TirExpr {
 /// convention is decoded, so every CM lowering site agrees with the runtime
 /// helper. `packed` should be a cheap-to-clone local reference.
 pub fn split_packed_ptr_len(packed: TirExpr) -> (TirExpr, TirExpr) {
-    let ptr = cast(packed.clone(), TypeTable::I32);
-    let len = cast(
+    let ptr = convert(packed.clone(), TypeTable::I32);
+    let len = convert(
         binary(TirBinaryOp::Shr, packed, i64_const(32), TypeTable::I64),
         TypeTable::I32,
     );
@@ -492,6 +502,7 @@ pub fn case_arm(
             case_index,
             bindings,
             payload_type,
+            span: synth_span(),
         },
         stmts,
     )
@@ -913,9 +924,9 @@ pub fn make_synthetic_method(
     params: Vec<TirParam>,
     return_type: TypeId,
     body: TirBlock,
-    locals: Vec<TirLocal>,
+    frame: impl Into<LocalFrame>,
 ) -> TirFunction {
-    let mut function = make_synthetic_free_function(name, params, return_type, body, locals);
+    let mut function = make_synthetic_free_function(name, params, return_type, body, frame);
     function.method_info = Some(method_info);
     function
 }
@@ -931,8 +942,12 @@ pub fn make_synthetic_free_function(
     params: Vec<TirParam>,
     return_type: TypeId,
     body: TirBlock,
-    locals: Vec<TirLocal>,
+    frame: impl Into<LocalFrame>,
 ) -> TirFunction {
+    let LocalFrame {
+        locals,
+        address_taken,
+    } = frame.into();
     let local_count = locals.len() as u32;
 
     TirFunction {
@@ -959,7 +974,7 @@ pub fn make_synthetic_free_function(
         span: synth_span(),
         local_count,
         locals,
-        address_taken_locals: IndexSet::default(),
+        address_taken_locals: address_taken,
         is_cm_binding: false,
         is_dispatch_wrapper: false,
         is_cm_export: false,
@@ -1082,123 +1097,4 @@ pub fn bool_lit(value: bool, span: Span) -> TirExpr {
 /// Create a string literal expression.
 pub fn string_lit(text: impl Into<String>, string_type: TypeId, span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::StringLiteral(text.into()), string_type, span)
-}
-
-/// Create a field access expression: `expr.field_name`.
-pub fn field_access(
-    expr: TirExpr,
-    field_index: u32,
-    field_name: impl Into<String>,
-    field_type: TypeId,
-    span: Span,
-) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(expr),
-            field_index,
-            field_name: field_name.into(),
-        },
-        field_type,
-        span,
-    )
-}
-
-/// Relocate the locals of an expression reified in another context — a struct
-/// field's default — into the synthesized function embedding it. A default is
-/// reified in a fresh `FunctionContext` numbered from 0, so its locals alias the
-/// embedding function's parameters and produce a core-Wasm type mismatch. Each
-/// `Let`-bound local is re-allocated fresh and every reference rewritten.
-pub fn relocate_synthetic_locals(
-    expr: &mut TirExpr,
-    next_local: &mut u32,
-    locals: &mut Vec<TirLocal>,
-) {
-    let mut lets: Vec<(u32, TypeId, String, bool)> = Vec::new();
-    collect_let_bindings(expr, &mut lets);
-    if lets.is_empty() {
-        return;
-    }
-    let max_old = lets.iter().map(|(i, ..)| *i).max().unwrap_or(0);
-    let mut remap: Vec<Option<u32>> = vec![None; max_old as usize + 1];
-    for (old, ty, name, is_mut) in lets {
-        let new = alloc_named_local(next_local, locals, Some(name), ty, is_mut);
-        remap[old as usize] = Some(new);
-    }
-    RemapLocals { remap: &remap }.visit_expr(expr);
-}
-
-/// Collect every `Let`-bound local in `expr` (index, type, name, mutability),
-/// not descending into nested closures (separate local scope).
-fn collect_let_bindings(expr: &TirExpr, out: &mut Vec<(u32, TypeId, String, bool)>) {
-    struct Collect<'a>(&'a mut Vec<(u32, TypeId, String, bool)>);
-    impl TirRefVisitor for Collect<'_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if matches!(expr.kind, TirExprKind::Closure { .. }) {
-                return;
-            }
-            self.walk_expr(expr);
-        }
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            if let TirStmtKind::Let {
-                local_index,
-                type_id,
-                name,
-                is_mut,
-                ..
-            } = &stmt.kind
-            {
-                self.0.push((*local_index, *type_id, name.clone(), *is_mut));
-            }
-            self.walk_stmt(stmt);
-        }
-    }
-    Collect(out).visit_expr(expr);
-}
-
-/// Rewrite local indices in place using `remap` (indexed by the old index).
-/// Indices absent from `remap` are left untouched; nested closures are skipped.
-struct RemapLocals<'a> {
-    remap: &'a [Option<u32>],
-}
-
-impl RemapLocals<'_> {
-    fn map(&self, idx: u32) -> u32 {
-        self.remap
-            .get(idx as usize)
-            .copied()
-            .flatten()
-            .unwrap_or(idx)
-    }
-}
-
-impl TirMutVisitor for RemapLocals<'_> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &mut expr.kind {
-            TirExprKind::Local { index, .. } => {
-                *index = self.map(*index);
-            }
-            TirExprKind::VariadicTupleComprehension { binding_local, .. } => {
-                *binding_local = self.map(*binding_local);
-                self.walk_expr(expr);
-            }
-            TirExprKind::Closure { .. } => (),
-            _ => self.walk_expr(expr),
-        }
-    }
-    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        match &mut stmt.kind {
-            TirStmtKind::Let { local_index, .. } => *local_index = self.map(*local_index),
-            TirStmtKind::VariadicForOf { binding_local, .. } => {
-                *binding_local = self.map(*binding_local);
-            }
-            _ => {}
-        }
-        self.walk_stmt(stmt);
-    }
-    fn visit_pattern(&mut self, pattern: &mut TirPattern) {
-        if let Some(local_index) = pattern.declared_local_index_mut() {
-            *local_index = self.map(*local_index);
-        }
-        self.walk_pattern(pattern);
-    }
 }

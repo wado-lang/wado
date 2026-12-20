@@ -61,16 +61,54 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Fails when the parent directory cannot be created or the file cannot be
 /// opened or held.
 pub fn hold(path: &Path) -> io::Result<std::fs::File> {
+    let file = open_hold(path)?;
+    file.lock()?;
+    Ok(file)
+}
+
+/// Hold the file at `path` as [`hold`] does, or `None` where another holder
+/// has it now.
+///
+/// # Errors
+///
+/// As [`hold`].
+pub fn try_hold(path: &Path) -> io::Result<Option<std::fs::File>> {
+    let file = open_hold(path)?;
+    held(file.try_lock(), file)
+}
+
+/// Hold the file at `path` alongside every other shared holder, against any
+/// [`hold`] of it, until the returned file drops; `None` where such a hold has
+/// it now.
+///
+/// # Errors
+///
+/// As [`hold`].
+pub fn try_hold_shared(path: &Path) -> io::Result<Option<std::fs::File>> {
+    let file = open_hold(path)?;
+    held(file.try_lock_shared(), file)
+}
+
+fn held(
+    locked: Result<(), std::fs::TryLockError>,
+    file: std::fs::File,
+) -> io::Result<Option<std::fs::File>> {
+    match locked {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
+fn open_hold(path: &Path) -> io::Result<std::fs::File> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let file = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(path)?;
-    file.lock()?;
-    Ok(file)
+        .open(path)
 }
 
 #[cfg(test)]

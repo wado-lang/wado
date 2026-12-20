@@ -1,0 +1,34 @@
+use { infer } from "../src/infer.wado";
+use { read } from "../src/onnx_text.wado";
+use { Splice, Uses } from "../src/rewrite.wado";
+
+global SOURCE: String = `g (float[N] X) => (float[N] C) {
+    A = Relu(X)
+    B = Neg(A)
+    C = Abs(B)
+}`;
+
+test "a splice places each edit by the positions before any edit" {
+    let mut { graph, .. } = infer(read(&SOURCE).unwrap()).unwrap();
+    let [a, b, c] = [graph.nodes[0], graph.nodes[1], graph.nodes[2]];
+    let mut edits = Splice::new();
+    edits.insert_before(3, a);
+    edits.insert_after(1, c);
+    edits.insert_before(0, b);
+    edits.remove(0);
+    edits.replace(2, a);
+    edits.insert_after(1, b);
+    edits.apply(&mut graph);
+    let order: List<String> = graph.nodes.into_iter().map(|n| n.results[0]).collect();
+    assert order == ["B", "B", "C", "B", "A", "A"] as List<String>;
+}
+
+test "uses name each tensor's maker and readers, the scope reading what it returns" {
+    let { graph, .. } = infer(read(&SOURCE).unwrap()).unwrap();
+    let uses = Uses::of(&graph);
+    assert uses.maker(&"B") == Option::Some(1);
+    assert uses.maker(&"X") matches { null };
+    assert uses.sole(&"A") == Option::Some(1);
+    assert uses.sole(&"C") matches { null };
+    assert uses.returns(&"C");
+}

@@ -63,15 +63,17 @@ internal fn push_escaped(out: &mut String, src: &StrSlice, start: i32, end: i32)
     out.push_str(unchecked src.slice(run, end));
 }
 
+pub type TokenKind = i32;
+
 pub type KindSet = List<i32>;
 
 impl KindSet {
-    pub fn has(&self, kind: i32) -> bool {
-        let w = kind >> 5;
+    pub fn has(&self, kind: TokenKind) -> bool {
+        let w = (kind >> 5) as i32;
         if w >= self.len() {
             return false;
         }
-        return self[w] >> (kind & 31) & 1 == 1;
+        return self[w] >> (kind & 31) as i32 & 1 == 1;
     }
 
     internal fn union_with(&mut self, other: &KindSet) {
@@ -147,9 +149,10 @@ pub flags TokenFlags {
 }
 
 pub struct TokenStream {
-    pub kinds: List<i32>,
+    pub kinds: List<TokenKind>,
     token_fields: List<i32>,
     pub src: StrSlice,
+    trivia_kinds: List<TokenKind>,
     trivia_fields: List<i32>,
     pub output: String = "",
 }
@@ -161,7 +164,8 @@ impl TokenStream {
             kinds: List::with_capacity(cap),
             token_fields: List::with_capacity(cap * 5),
             src,
-            trivia_fields: List::with_capacity(cap * 4),
+            trivia_kinds: List::with_capacity(cap),
+            trivia_fields: List::with_capacity(cap * 3),
         };
     }
 
@@ -185,45 +189,46 @@ impl TokenStream {
         return self.token_fields[i * 5 + 3];
     }
 
-    pub fn trivia_kind_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4];
+    pub fn trivia_kind_at(&self, t: i32) -> TokenKind {
+        return self.trivia_kinds[t];
     }
 
     pub fn trivia_start_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 1];
+        return self.trivia_fields[t * 3];
     }
 
     pub fn trivia_end_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 2];
+        return self.trivia_fields[t * 3 + 1];
     }
 
     pub fn trivia_channel_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 3];
+        return self.trivia_fields[t * 3 + 2];
     }
 
     internal fn trivia_mark(&self) -> i32 {
-        return self.trivia_fields.len() >> 2;
+        return self.trivia_kinds.len();
     }
 
-    internal fn push_trivia(&mut self, kind: i32, start: i32, end: i32, channel: i32) {
-        if self.trivia_fields.len() >= self.trivia_fields.capacity() {
+    internal fn push_trivia(&mut self, kind: TokenKind, start: i32, end: i32, channel: i32) {
+        if self.trivia_kinds.len() >= self.trivia_kinds.capacity() {
             builtin::cold_path();
-            self.trivia_fields.grow();
-            assert self.trivia_fields.capacity() % 4 == 0, "TokenStream trivia_fields must hold whole trivia";
+            self.trivia_kinds.grow();
+            self.trivia_fields.reserve(self.trivia_kinds.capacity() * 3 - self.trivia_fields.len());
+            assert self.trivia_fields.capacity() == self.trivia_kinds.capacity() * 3, "TokenStream trivia_fields must grow with trivia_kinds";
         }
-        unchecked self.trivia_fields.push_within_capacity(kind);
+        unchecked self.trivia_kinds.push_within_capacity(kind);
         unchecked self.trivia_fields.push_within_capacity(start);
         unchecked self.trivia_fields.push_within_capacity(end);
         unchecked self.trivia_fields.push_within_capacity(channel);
     }
 
-    internal fn push_token(&mut self, kind: i32, start: i32, end: i32, triv_lo: i32, triv_hi: i32) {
+    internal fn push_token(&mut self, kind: TokenKind, start: i32, end: i32, triv_lo: i32, triv_hi: i32) {
         self.push_token_flagged(kind, start, end, triv_lo, triv_hi, TokenFlags::none());
     }
 
     internal fn push_token_flagged(
         &mut self,
-        kind: i32,
+        kind: TokenKind,
         start: i32,
         end: i32,
         triv_lo: i32,
@@ -246,7 +251,7 @@ impl TokenStream {
         return idx;
     }
 
-    internal fn push_synthetic(&mut self, expected_kind: i32, at: i32) -> i32 {
+    internal fn push_synthetic(&mut self, expected_kind: TokenKind, at: i32) -> i32 {
         let m = self.trivia_mark();
         return self.push_token_flagged(expected_kind, at, at, m, m, TokenFlags::Synthetic);
     }
@@ -279,7 +284,7 @@ impl TokenStream {
         return self.has_flag(i, TokenFlags::LexError);
     }
 
-    pub fn kind_at(&self, i: i32) -> i32 {
+    pub fn kind_at(&self, i: i32) -> TokenKind {
         return self.kinds[i];
     }
 

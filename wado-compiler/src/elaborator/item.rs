@@ -11,15 +11,16 @@ use crate::compiler_item::{
     CompilerItem, CompilerItemKind, RegisterError, Resolved, parse_compiler_item_attrs,
 };
 use crate::component_model::wado_primitive_name_to_cm;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, MethodName, display_generic_name, global_name};
+use crate::name::{FqTypeName, MethodName, default_holder_name, display_generic_name, global_name};
+use crate::resolve::Resolution;
 use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::{ImplProjection, TypeTable};
+use crate::type_table::TypeTable;
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -32,14 +33,14 @@ use super::types::{ComponentLocalResource, FunctionContext, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{AbstractSelections, Elaborator};
-use crate::ast::{AssociatedTypeDecl, AstId, Attribute};
+use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr, walk_stmt};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::method_lookup::{
     ImplParamSlots, impl_target_args, impl_target_head_args, impl_target_written_args,
 };
 use crate::elaborator::sem::decls::FunctionSig;
-use crate::elaborator::sem::types::MethodNames;
+use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
@@ -461,8 +462,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     }
 
     /// A declaration's parameters for the TIR: those taking a slot, which an
-    /// instance and an impl over it take one argument for. An effect or
-    /// `fn`-bound one takes none.
+    /// instance and an impl over it take one argument for. An effect one takes
+    /// none.
     ///
     /// Resolved in this frame, where a default naming a sibling (`<A, B = A>`)
     /// reaches it and the frame binds each parameter; once the frame is torn
@@ -536,12 +537,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             let Some(slot) = slots.of_name(name) else {
                 continue;
             };
-            let decl = impl_declared_params.iter().find(|p| &p.name == name);
-            // `<F: fn(...)>` is its signature, which `bind_fn_bound_params`
-            // binds once the bounds it may project off are in force.
-            if decl.is_some_and(|p| !p.is_real_type_param()) {
-                continue;
-            }
             params.push(self.bind_target_param(
                 impl_def,
                 name,
@@ -743,7 +738,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 Some(param),
             ));
         }
-        self.bind_fn_bound_params(impl_declared_params);
 
         // After the impl's own parameters, which `Maker<Container<U>>` names,
         // and before the trait's, whose bounds pin the `Self` they mean.
@@ -752,6 +746,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         if let Some(trait_t) = trait_type {
             self.bind_trait_type_params_from_impl(trait_t, implementing);
         }
+        self.record_fn_bounds(impl_declared_params);
         impl_type_params
     }
 
@@ -793,12 +788,12 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         scope.check_impl_params_constrained(impl_block);
 
         // The header's own site answers: `check_impl_trait_resolves` rejects a
-        // header whose trait reaches no declaration, so a well-formed block has
-        // an identity here and an erroneous one contributes none.
+        // header whose trait position names no trait, so a well-formed block
+        // has an identity here and an erroneous one contributes none.
         let trait_decl = impl_block
             .trait_type
             .as_ref()
-            .and_then(|t| scope.tysys.resolutions.head_decl(t));
+            .and_then(|t| scope.tysys.resolutions.impl_trait_decl(t));
         if let (Some(trait_), Some(trait_type)) = (trait_decl, &impl_block.trait_type) {
             scope.check_trait_ref_arg_bounds(trait_, &trait_type_args, target, trait_type.span());
         }
@@ -832,16 +827,15 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // The block's name-level facts. Answered here because this is the only
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
-        let projections = scope.impl_projections(impl_block);
+        let pinned = scope.impl_pinned_types(impl_block);
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
             target_type_args,
-            projections,
+            &pinned,
             trait_type_args.clone(),
         );
         let sig = ImplSig {
-            def: impl_def,
             trait_type_args,
             associated_types,
             target_fq,
@@ -880,37 +874,30 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         });
     }
 
-    /// Every `P: Trait<Assoc = …>` bound on the block's parameters that names
-    /// another of them, which a use site then reads off `P`'s argument.
-    fn impl_projections(&mut self, impl_block: &ast::ImplBlock) -> Vec<ImplProjection> {
+    /// What each `P: Trait<Assoc = …>` bound on the block's parameters pins
+    /// an associated type to, where that names another of them: a use site
+    /// reads it off `P`'s argument.
+    fn impl_pinned_types(&mut self, impl_block: &ast::ImplBlock) -> Vec<TypeId> {
         let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
-        let owner = self.tysys.def_at(impl_block.id);
-        let mut projections = Vec::new();
+        let mut pinned = Vec::new();
         for param in &impl_block.type_params {
-            let Some(index) = slots.of_name(&param.name) else {
+            if slots.of_name(&param.name).is_none() {
                 continue;
-            };
-            let source = TypeParamId { owner, index };
+            }
             for bound in &param.bounds {
-                let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
+                if self.tysys.resolutions.bound_decl(bound).is_none() {
                     continue;
-                };
+                }
                 for assoc in &bound.assoc_types {
                     let mut named = Vec::new();
                     assoc.ty.mentioned_names(&mut named);
-                    if !named.iter().any(|n| slots.of_name(n).is_some()) {
-                        continue;
+                    if named.iter().any(|n| slots.of_name(n).is_some()) {
+                        pinned.push(self.resolve_type(&assoc.ty));
                     }
-                    projections.push(ImplProjection {
-                        source,
-                        trait_,
-                        assoc: assoc.name.clone(),
-                        pattern: self.resolve_type(&assoc.ty),
-                    });
                 }
             }
         }
-        projections
+        pinned
     }
 
     /// Require the impl's target and trait reference to name, between them, every
@@ -961,7 +948,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     /// Require that an `impl` header's trait position names a trait, an
     /// `interface` or a resource, at the header's own reference site.
     fn check_impl_trait_resolves(&self, impl_block: &ast::ImplBlock, trait_type: &Type) {
-        if self.impl_trait_decl(trait_type).is_some() {
+        if self.tysys.resolutions.impl_trait_decl(trait_type).is_some() {
             return;
         }
         let _ = self.emit(TypeError::UnknownTraitImpl {
@@ -1017,9 +1004,8 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             })
             .collect();
 
-        // Only the parameters taking a slot reach the inference cache: an
-        // `fn`-bound one is its concrete signature, no generic. The method
-        // owns them, so they number from 0 whatever frame walks its body: a
+        // Only the parameters taking a slot reach the inference cache. The
+        // method owns them, so they number from 0 whatever frame walks its body: a
         // trait's default body is walked under every impl inheriting it.
         let method_type_params = self.register_generic_params(method_def, &func.type_params, 0);
         MethodFrame {
@@ -1158,10 +1144,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(|param| param.default.as_ref().map(|ty| scope.resolve_type(ty)))
                     .collect();
+                let pack = type_params.iter().position(|param| param.is_pack);
                 let frame = Arc::new(TraitFrame {
                     self_param,
                     params,
                     defaults,
+                    pack,
                 });
                 scope
                     .tysys
@@ -1276,34 +1264,230 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         default_ast: &ast::Expr,
         type_id: TypeId,
         type_params: &[ast::GenericParam],
+        earlier: &[(AstId, TypeId)],
+        of: DefaultOf,
         ctx: &mut FunctionContext,
     ) {
         let defaulted = self.apply_type_param_defaults(type_params, type_id);
         // A statement of its own: a report here stands for no slot another
         // default leaves open.
-        self.in_statement(default_ast.span(), |s| {
-            let resolved = s.resolve_expr(default_ast, ctx, Some(defaulted));
+        let located = reaches_location(default_ast);
+        let returns = self.in_statement(default_ast.span(), |s| {
+            let resolved = s.resolve_default(default_ast, ctx, located, defaulted);
             let expected = if resolved == type_id {
                 type_id
             } else {
                 defaulted
             };
             s.typecheck_value(default_ast, resolved, expected);
+            expected
         });
+        let named = self.refuse_named_affine_params(default_ast, earlier);
+        self.record_default_holder(default_ast, of, named, located, returns);
     }
 
-    /// Bind a parameter in its function's body frame. A default is walked for
-    /// the facts it records only; reify emits it in the defaults' holder and
-    /// at each call site.
+    /// Resolve `default_ast` against `expected` in `ctx`, as its holder walks
+    /// it: where it is `located`, with the parameters the holder takes the
+    /// site in bound, so a closure there captures them.
+    fn resolve_default(
+        &mut self,
+        default_ast: &ast::Expr,
+        ctx: &mut FunctionContext,
+        located: bool,
+        expected: TypeId,
+    ) -> TypeId {
+        let ctx = &mut ctx.enter_scope();
+        if located {
+            let span = default_ast.span();
+            for (name, type_id) in site_params(&mut self.tysys.type_table.borrow_mut()) {
+                ctx.add_local_at(name.to_string(), type_id, false, None, span);
+            }
+        }
+        self.resolve_expr(default_ast, ctx, Some(expected))
+    }
+
+    /// The earlier parameters `default_ast` names, in declaration order, each
+    /// refused whose value the call takes and is affine: nothing may read it
+    /// ahead of the call. A `&mut` is lent again rather than taken.
+    fn refuse_named_affine_params(
+        &self,
+        default_ast: &ast::Expr,
+        earlier: &[(AstId, TypeId)],
+    ) -> Vec<(String, TypeId)> {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        let mut idents = SpelledIdents::default();
+        idents.visit_expr(default_ast);
+        let mut named: IndexMap<AstId, String> = IndexMap::default();
+        for (use_id, name, span) in idents.0 {
+            let Some(&param) = self.sem.bindings.references.get(&use_id) else {
+                continue;
+            };
+            let Some(&(_, param_type)) = earlier.iter().find(|(id, _)| *id == param) else {
+                continue;
+            };
+            if named.contains_key(&param) {
+                continue;
+            }
+            let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
+                && self.tysys.is_affine(param_type, &affine_params);
+            if taken {
+                let _ = self.emit(TypeError::DefaultNamesAffineParam {
+                    param: name.clone(),
+                    span,
+                });
+            }
+            named.insert(param, name);
+        }
+        (earlier.iter())
+            .filter_map(|&(id, ty)| Some((named.get(&id)?.clone(), ty)))
+            .collect()
+    }
+
+    /// Record the holder `default_ast` is reified into, generic over the
+    /// binders of the frame it reads.
+    fn record_default_holder(
+        &mut self,
+        default_ast: &ast::Expr,
+        of: DefaultOf,
+        named: Vec<(String, TypeId)>,
+        located: bool,
+        returns: TypeId,
+    ) {
+        let owner = self.tysys.resolutions.defs().name(of.decl);
+        let name = default_holder_name(owner, &default_ast.span());
+        let read: Vec<TypeId> = std::iter::once(returns)
+            .chain(named.iter().map(|&(_, ty)| ty))
+            .collect();
+        let reached = self.default_reach(default_ast, &read);
+        let type_params = {
+            let table = self.tysys.type_table.borrow();
+            // A binder standing for a concrete type, or for a function type, is
+            // that type in the default, not a parameter of its holder.
+            (self.annotate_ctx.trait_ctx.binders().into_iter())
+                .filter_map(|binder| {
+                    let id = table.type_param_id(binder.type_id)?;
+                    if !reached.contains(&id) {
+                        return None;
+                    }
+                    Some(TirTypeParam {
+                        name: table.param_name(id).to_string(),
+                        is_pack: table.is_type_pack(binder.type_id),
+                        bounds: (binder.bounds.iter())
+                            .map(|scoped| scoped.bound.name.clone())
+                            .collect(),
+                        default: None,
+                        id,
+                        projected: false,
+                    })
+                })
+                .collect()
+        };
+        self.sem.types.default_holders.insert(
+            default_ast.id(),
+            DefaultHolderSig {
+                name,
+                of: of.decl,
+                index: u32::try_from(of.index)
+                    .expect("a declaration lists fewer than 2^32 parameters"),
+                type_params,
+                named: named.into_iter().map(|(name, _)| name).collect(),
+                located,
+                returns,
+            },
+        );
+    }
+
+    /// The parameters of the frame `default_ast` reads: those `read` mentions,
+    /// those it spells, and, from each one reached, those its bounds spell. A
+    /// trait's `Self` is an implementor at the trait's own parameters, so
+    /// reaching it reaches them all. Its holder is generic over these alone.
+    fn default_reach(&self, default_ast: &ast::Expr, read: &[TypeId]) -> IndexSet<TypeParamId> {
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        let binders = trait_ctx.binders();
+        let self_binding = self.self_binding();
+        let table = self.tysys.type_table.borrow();
+        let mut ids = ast::IdCollector::default();
+        ids.visit_expr(default_ast);
+        let mut pending: Vec<TypeId> = read.to_vec();
+        pending.extend(self.spelled_binders(&ids.ids));
+        let mut reached = IndexSet::default();
+        while let Some(ty) = pending.pop() {
+            for param in table.type_params_in(ty) {
+                if !reached.insert(param) {
+                    continue;
+                }
+                let Some(binder) = (binders.iter())
+                    .find(|binder| table.type_param_id(binder.type_id) == Some(param))
+                else {
+                    continue;
+                };
+                let mut bound_ids = ast::IdCollector::default();
+                for bound in &binder.bounds {
+                    bound_ids.visit_trait_bounds(std::slice::from_ref(&bound.bound));
+                }
+                pending.extend(self.spelled_binders(&bound_ids.ids));
+                if let Some(SelfBinding {
+                    type_id,
+                    declaring_trait: Some(owner),
+                    ..
+                }) = self_binding
+                    && type_id == binder.type_id
+                {
+                    pending.extend(
+                        (binders.iter())
+                            .map(|b| b.type_id)
+                            .filter(|&b| table.type_param_id(b).is_some_and(|p| p.owner == owner)),
+                    );
+                }
+            }
+        }
+        reached
+    }
+
+    /// The type each binder of the frame a site among `ids` spells stands for:
+    /// a parameter's own, `Self`'s what it is bound to.
+    fn spelled_binders(&self, ids: &[AstId]) -> Vec<TypeId> {
+        let resolutions = &self.tysys.resolutions;
+        let trait_ctx = &self.annotate_ctx.trait_ctx;
+        (ids.iter())
+            .filter_map(|&site| match resolutions.walked(site)? {
+                Resolution::Binder(binder) | Resolution::Projection(binder) => Some(binder),
+                Resolution::Def(_) | Resolution::Unresolved => None,
+            })
+            // An item the text declares binds its own parameters and `Self`.
+            .filter(|binder| !ids.contains(binder))
+            .filter_map(|binder| {
+                if let Some(declared) = trait_ctx.binder_declared_by(binder) {
+                    return Some(declared.type_id);
+                }
+                assert!(
+                    resolutions.defs().of_ast_id(binder).is_some(),
+                    "a binder no parameter of the frame declares is `Self`, resolved to the \
+                     item introducing it"
+                );
+                self.self_binding().map(|binding| binding.type_id)
+            })
+            .collect()
+    }
+
+    /// Bind a parameter of `decl` in its function's body frame, `earlier`
+    /// holding every parameter ahead of it. A default is walked for the facts
+    /// it records; reify emits it in its holder.
     fn bind_fn_param(
         &mut self,
         param: &ast::Param,
         type_id: TypeId,
         type_params: &[ast::GenericParam],
+        earlier: &[(AstId, TypeId)],
+        decl: DefId,
         ctx: &mut FunctionContext,
     ) {
         if let Some(default_ast) = &param.default {
-            self.check_param_default(default_ast, type_id, type_params, ctx);
+            let of = DefaultOf {
+                decl,
+                index: earlier.len(),
+            };
+            self.check_param_default(default_ast, type_id, type_params, earlier, of, ctx);
         }
         self.bind_body_param(param, type_id, ctx);
     }
@@ -1312,6 +1496,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// the walk of the declaration.
     fn bind_body_param(&mut self, param: &ast::Param, type_id: TypeId, ctx: &mut FunctionContext) {
         self.refuse_held_mut_ref(type_id, Holder::Param, param.span);
+        self.bind_declared_param(param, type_id, ctx);
+    }
+
+    /// Bind a parameter as its declaration's own, which a default after it
+    /// and the body read.
+    fn bind_declared_param(
+        &mut self,
+        param: &ast::Param,
+        type_id: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
         ctx.add_local_at(
             param.name.clone(),
             type_id,
@@ -1330,10 +1525,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Walk a function's body, with its parameters bound, and check how it ends.
     fn walk_fn_body(&mut self, func: &Function, return_type: TypeId, ctx: &mut FunctionContext) {
+        self.infer_holes.frame = Some(self.annotate_ctx.trait_ctx.clone());
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         self.sem
             .types
-            .fn_affine_params
+            .decl_affine_params
             .insert(func.id, affine_params);
         // A declaration without a body is an intrinsic, which returns nothing
         // it holds.
@@ -1790,16 +1986,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         struct_decl: &ast::StructDecl,
         field_types: &[TypeId],
     ) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        self.sem
+            .types
+            .decl_affine_params
+            .insert(struct_decl.id, affine_params);
         // A field default is standalone — no self, no sibling fields in
-        // scope — and must be pure; `effect_check` enforces that.
+        // scope — and must be pure; `effect_check` enforces that. It is not
+        // located: its location literals report the struct's declaration.
         let mut field_ctx =
             FunctionContext::new(TypeTable::UNIT, format!("struct:{}", struct_decl.name));
-        for (field, &type_id) in struct_decl.fields.iter().zip(field_types) {
+        let decl = self.tysys.def_at(struct_decl.id);
+        for (index, (field, &type_id)) in struct_decl.fields.iter().zip(field_types).enumerate() {
             if let Some(default_ast) = &field.default {
                 self.in_statement(default_ast.span(), |s| {
-                    let resolved = s.resolve_expr(default_ast, &mut field_ctx, Some(type_id));
+                    let resolved = s.resolve_default(default_ast, &mut field_ctx, false, type_id);
                     s.typecheck_value(default_ast, resolved, type_id);
                 });
+                let of = DefaultOf { decl, index };
+                self.record_default_holder(default_ast, of, Vec::new(), false, type_id);
             }
         }
     }
@@ -1875,10 +2080,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .make_type_param(trait_def, "Self".to_string(), 0);
         // Before the parameters, since each one's bounds pin the `Self` they
         // mean, and inside the declaration that is this trait.
-        let declaring = SelfBinding {
-            type_id: self_slot,
-            declaring_trait: Some(trait_def),
-        };
+        let declaring = SelfBinding::of_static(self_slot, Some(trait_def));
         scope.set_self_binding(declaring);
         let is_affine = scope
             .tysys
@@ -2010,13 +2212,23 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Run `walk` over trait bodies, every declaration of which is against the
     /// abstract `Self`, so none outlives it. An anonymous struct shape is the
     /// exception: it is interned in the shared type table, so the next sighting
-    /// finds the type and mints nothing.
+    /// finds the type and mints nothing. So is a local item no impl's copy of
+    /// the body declares: reify emits the body in the trait's frame too.
     fn restoring_decls(&mut self, walk: impl FnOnce(&mut Self)) {
         let decls = self.sem.decls.clone();
         walk(self);
         let walked_decls = std::mem::replace(&mut self.sem.decls, decls);
         self.sem.decls.anon_struct_fields = walked_decls.anon_struct_fields;
         self.sem.decls.pending_anonymous_structs = walked_decls.pending_anonymous_structs;
+        let unclaimed: Vec<DefId> = (walked_decls.fn_local_defs.iter())
+            .filter(|def| !self.sem.decls.fn_local_defs.contains(def))
+            .copied()
+            .collect();
+        self.sem
+            .decls
+            .local
+            .publish(&walked_decls.local, &unclaimed);
+        self.sem.decls.fn_local_defs.extend(unclaimed);
     }
 
     /// Walk `func`, a body `trait_decl` declares, in the frame
@@ -2145,11 +2357,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let method_def = method_scope.tysys.def_at(method.id);
             method_scope.register_generic_params(method_def, &method.type_params, 0);
-            // Only slot-consuming parameters. A `fn`-bound one registers as
-            // its bound's function type, so admitting it here put a
-            // `Function` where a slot belongs — and made a trait's signature
-            // count its parameters differently from an impl's, which counts
-            // them by the same rule below.
+            // Only slot-consuming parameters, counted as an impl's are below.
             let method_slots: Vec<(String, TypeId)> = method
                 .type_params
                 .iter()
@@ -2272,10 +2480,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let Some(type_id) = self_type {
             // A resource declaration, so `Self` is the resource and no trait
             // declares names off it.
-            scope.set_self_binding(SelfBinding {
-                type_id,
-                declaring_trait: None,
-            });
+            scope.set_self_binding(SelfBinding::of_static(type_id, None));
         }
         (scope, self_type)
     }
@@ -2570,25 +2775,34 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Check one method's parameter defaults against their parameter types, with
     /// the earlier parameters in scope and `type_params`' own defaults applied.
+    /// The parameters are bound as the declaration's own, so the move check
+    /// judges the defaults of a declaration without a body as it judges any.
     fn check_param_defaults(&mut self, method: &ast::Function, type_params: &[ast::GenericParam]) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        self.sem
+            .types
+            .decl_affine_params
+            .entry(method.id)
+            .or_insert(affine_params);
         let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
-        for param in &method.params {
-            if param.self_kind != SelfKind::None {
-                continue;
-            }
+        let decl = self.tysys.def_at(method.id);
+        let mut earlier = Vec::new();
+        for (index, param) in method.params.iter().enumerate() {
             let type_id = self.resolve_type(&param.ty);
             if let Some(default_ast) = &param.default {
-                self.check_param_default(default_ast, type_id, type_params, &mut ctx);
+                let of = DefaultOf { decl, index };
+                self.check_param_default(default_ast, type_id, type_params, &earlier, of, &mut ctx);
             }
-            ctx.add_local_at(param.name.clone(), type_id, param.is_mut, None, param.span);
+            self.bind_declared_param(param, type_id, &mut ctx);
+            earlier.push((param.id, type_id));
         }
     }
 
     /// Walk each operation's parameter defaults in the declaring scope, the way
-    /// [`Self::resolve_function`] walks a free function's. The defaults' holder
-    /// and each call site emit the default from the AST, and read back what
-    /// this walk records: the default's expression types, and the use→def edges
-    /// that keep what it names alive.
+    /// [`Self::resolve_function`] walks a free function's. Each default's
+    /// holder is emitted from the AST, and reads back what this walk records:
+    /// the default's expression types, and the use→def edges that keep what it
+    /// names alive.
     pub(super) fn resolve_operation_param_defaults(
         &mut self,
         owner: DefId,
@@ -2736,10 +2950,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`Self::resolve_function`] on a resource operation's default, where
     /// `Self` is the resource of type `resource`.
     pub(super) fn resolve_resource_default(&mut self, func: &Function, resource: TypeId) {
-        let binding = SelfBinding {
-            type_id: resource,
-            declaring_trait: None,
-        };
+        let binding = SelfBinding::of_static(resource, None);
         self.as_body(Some(BodyKey::Own(func.id)), |this| {
             this.resolve_function_with_self(func, Some(binding));
         });
@@ -2864,7 +3075,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     span: default_ast.span(),
                 });
             }
-            scope.bind_fn_param(param, type_id, &func.type_params, &mut ctx);
+            let earlier: Vec<(AstId, TypeId)> = (func.params.iter().map(|p| p.id))
+                .zip(param_types.iter().copied())
+                .collect();
+            let decl = scope.tysys.def_at(func.id);
+            scope.bind_fn_param(param, type_id, &func.type_params, &earlier, decl, &mut ctx);
             param_types.push(type_id);
         }
 
@@ -3014,14 +3229,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if abstract_selections.is_some() {
+        if abstract_selections.is_some()
+            && let Some(trait_decl) = trait_name.and_then(FqTraitName::canonical)
+        {
             let written = scope
                 .tysys
                 .signatures
                 .impl_sig(impl_def)
                 .trait_type_args
                 .clone();
-            scope.annotate_ctx.trait_ctx.self_trait_args = written;
+            scope.stand_at_trait_args(&TraitRef::new(trait_decl, written));
         }
         scope.annotate_ctx.trait_ctx.abstract_selections = abstract_selections;
 
@@ -3163,8 +3380,11 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // Resolve parameters (including &self). Defaults are resolved in the
         // method's lexical scope with earlier parameters already bound.
         assert_eq!(param_types.len(), func.params.len());
+        let decl = self.tysys.def_at(func.id);
+        let mut earlier = Vec::new();
         for (param, &type_id) in func.params.iter().zip(param_types.iter()) {
-            self.bind_fn_param(param, type_id, &func.type_params, &mut ctx);
+            self.bind_fn_param(param, type_id, &func.type_params, &earlier, decl, &mut ctx);
+            earlier.push((param.id, type_id));
         }
 
         self.walk_fn_body(func, return_type, &mut ctx);
@@ -3201,10 +3421,10 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 
 impl TypeSystem {
     /// Whether `impl_ty` is a concrete instantiation (`impl List<u8>`, `impl Tag for
-    /// [i32, i32]`): every target argument pins a position (`arg_pins`), a
-    /// parameter of `type_params` an `fn` bound fixes among them. A parameter
-    /// the target never names (`S` in `impl<S> From<S> for Bx<i32>`) leaves
-    /// the block generic, one instance per argument the trait reference takes.
+    /// [i32, i32]`): every target argument pins a position (`arg_pins`). A
+    /// parameter the target never names (`S` in `impl<S> From<S> for
+    /// Bx<i32>`) leaves the block generic, one instance per argument the trait
+    /// reference takes.
     pub(super) fn impl_is_concrete_instantiation(
         &self,
         impl_ty: &ast::Type,
@@ -3214,10 +3434,10 @@ impl TypeSystem {
             return false;
         };
         !args.is_empty()
-            && args.iter().all(|a| self.arg_pins(a, type_params))
+            && args.iter().all(|a| self.arg_pins(a))
             && type_params
                 .iter()
-                .filter(|param| param.fills_impl_slot())
+                .filter(|param| param.is_real_type_param())
                 .all(|param| args.iter().any(|a| a.mentions(&param.name)))
     }
 }
@@ -3254,4 +3474,89 @@ fn has_default(method: &ast::Function) -> bool {
 pub(super) enum OperationOwner {
     Interface,
     Resource { has_host: bool, generic: bool },
+}
+
+/// Every identifier an expression spells: its node, name and span.
+#[derive(Default)]
+struct SpelledIdents(Vec<(AstId, String, Span)>);
+
+impl AstVisitor<'_> for SpelledIdents {
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if let ast::Expr::Ident(ident) = expr {
+            self.0.push((ident.id, ident.name.clone(), ident.span));
+        }
+        walk_expr(self, expr);
+    }
+}
+
+/// A default's place: the declaration, and the parameter's or field's position
+/// in it.
+#[derive(Clone, Copy)]
+struct DefaultOf {
+    decl: DefId,
+    index: usize,
+}
+
+/// Whether an expression may read the site's location: it writes a location
+/// literal, or fills a parameter default of its own, which a call or a for-of
+/// may. An operator, an index or a conversion reaches a trait method, whose
+/// impl declares no default, and a struct literal fills field defaults, which
+/// are not redirected.
+#[derive(Default)]
+struct ReachesLocation(bool);
+
+impl AstVisitor<'_> for ReachesLocation {
+    fn visit_stmt(&mut self, stmt: &ast::Stmt) {
+        self.0 |= matches!(stmt, ast::Stmt::ForOf(_));
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        match expr {
+            ast::Expr::Literal(literal) => {
+                self.0 |= matches!(
+                    literal.value,
+                    ast::Literal::LocationFile
+                        | ast::Literal::LocationLine
+                        | ast::Literal::LocationFunction
+                );
+            }
+            ast::Expr::Call(_)
+            | ast::Expr::MethodCall(_)
+            | ast::Expr::StaticMethodCall(_)
+            | ast::Expr::TaggedTemplate(_) => self.0 = true,
+            ast::Expr::Ident(_)
+            | ast::Expr::StructLiteral(_)
+            | ast::Expr::Binary(_)
+            | ast::Expr::Unary(_)
+            | ast::Expr::Assign(_)
+            | ast::Expr::CompoundAssign(_)
+            | ast::Expr::ComparisonChain(_)
+            | ast::Expr::FieldAccess(_)
+            | ast::Expr::Index(_)
+            | ast::Expr::Block(_)
+            | ast::Expr::If(_)
+            | ast::Expr::Match(_)
+            | ast::Expr::Matches(_)
+            | ast::Expr::Closure(_)
+            | ast::Expr::TemplateString(_)
+            | ast::Expr::Cast(_)
+            | ast::Expr::TupleLiteral(_)
+            | ast::Expr::TupleComprehension(_)
+            | ast::Expr::LabeledBlock(_)
+            | ast::Expr::TryOp(_)
+            | ast::Expr::Spread(..)
+            | ast::Expr::Range(_)
+            | ast::Expr::WithHandler(_)
+            | ast::Expr::Error(_) => {}
+        }
+        walk_expr(self, expr);
+    }
+}
+
+/// Whether `expr` may read the site's location, as [`ReachesLocation`] says.
+pub(super) fn reaches_location(expr: &ast::Expr) -> bool {
+    let mut reach = ReachesLocation::default();
+    reach.visit_expr(expr);
+    reach.0
 }

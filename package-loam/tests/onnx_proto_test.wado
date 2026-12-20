@@ -4,15 +4,25 @@ use onnx from "../src/onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { HashMap } from "core:collections";
-use { Elements, Graph, Known, ReadError, WeightRange } from "../src/graph.wado";
-use { external_locations, externalize, read, read_tensor, read_with_external } from "../src/onnx_proto.wado";
+use { Elements, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
+use {
+    external_locations,
+    externalize,
+    read,
+    read_as_written,
+    read_tensor,
+    read_with_external,
+} from "../src/onnx_proto.wado";
+use { print } from "../src/onnx_print.wado";
+use { read as read_text } from "../src/onnx_text.wado";
 
 /// A `data_type` or `elem_type` field naming `t`.
 fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
     return Option::Some(t.number());
 }
 
-fn graph_of(bytes: ByteList) -> Graph {
+fn graph_of(bytes: ByteList) -> Graph<Node> {
     return match read(bytes) {
         Ok(g) => g,
         Err(e) => {
@@ -36,7 +46,7 @@ test "a model exported by a real tool reads" {
     assert g.outputs.len() == 1;
     assert g.outputs[0].rank matches { Dims(d) && d[0] matches { Static(2) } && d[1] matches { Static(4) } };
     assert g.nodes.len() == 2;
-    assert g.nodes[0].op == "Gemm";
+    assert g.nodes[0].op == OnnxOp::Gemm;
     assert g.nodes[0].inputs.len() == 3;
     assert g.nodes[1].outputs[0] == "4";
     assert g.nodes[1].attrs[0].name == "alpha";
@@ -52,7 +62,7 @@ test "a whole convolutional graph reads" {
     assert g.initializers.is_empty();
     assert g.constants.len() == 17;
     assert g.outputs.len() == 1;
-    assert g.nodes[g.nodes.len() - 1].op == "Softmax";
+    assert g.nodes[g.nodes.len() - 1].op == OnnxOp::Softmax;
     assert g.inputs[0].name == "data_0";
     assert g.inputs[0].rank matches { Dims(d) && d.len() == 4 };
 }
@@ -78,7 +88,7 @@ test "an int64 initializer is an integer the build reads, not a weight" {
 test "a tensor attribute travels whole rather than as text" {
     let g = graph_of(#include_bytes("./onnx/light/light_bvlc_alexnet.onnx"));
 
-    assert g.nodes[0].op == "ConstantOfShape";
+    assert g.nodes[0].op == OnnxOp::ConstantOfShape;
     assert g.nodes[0].attrs[0].name == "value";
     assert g.nodes[0].attrs[0].values.is_empty();
     assert g.nodes[0].attrs[0].tensor matches { Some(_) };
@@ -154,7 +164,7 @@ test "a model round-trips through the declarations" {
     assert g.initializers[0].name == "W";
     assert g.initializers[0].rank matches { Dims(d) && d[0] matches { Static(4) } && d[1] matches { Static(2) } };
     assert g.initializers[0].data matches { Some(d) && List::<f32>::from_le_bytes(d) == weight.float_data };
-    assert g.nodes[0].op == "MatMul";
+    assert g.nodes[0].op == OnnxOp::MatMul;
     assert g.nodes[0].inputs[1] == "W";
 }
 
@@ -207,6 +217,48 @@ test "a subgraph attribute is read as the graph it carries, at its model's opset
     assert g.nodes[0].attr("else_branch").unwrap().graph.unwrap().name == "e";
 }
 
+test "a model read as written prints a graph its own opset reads back" {
+    let float = |name: String| onnx::ValueInfoProto {
+        name: Option::Some(name),
+        type: Option::Some(onnx::TypeProto {
+            value: Option::Some(onnx::TypeProtoValue::TensorType(onnx::TypeProtoTensor {
+                elem_type: typed(onnx::TensorProtoDataType::Float),
+                shape: Option::Some(onnx::TensorShapeProto {
+                    dim: [dimension(onnx::TensorShapeProtoDimensionValue::DimValue(4))],
+                }),
+            })),
+        }),
+    };
+    let model = onnx::ModelProto {
+        opset_import: [
+            onnx::OperatorSetIdProto {
+                domain: Option::Some(""),
+                version: Option::Some(18),
+            },
+        ],
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("normed"),
+            input: [
+                float("X"),
+                float("G"),
+            ],
+            output: [float("Y")],
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("SimplifiedLayerNormalization"),
+                    input: ["X", "G"],
+                    output: ["Y"],
+                },
+            ],
+        }),
+    };
+    let written = read_as_written(grog::encode(&model), &HashMap::<String, ByteList>::new()).unwrap();
+    assert written.nodes.len() == 1;
+    let again = read_text(print(&written).unwrap()).unwrap();
+    assert again.opset == Option::Some(18);
+    assert again.nodes.len() == 1;
+}
+
 test "a list of subgraphs is refused as one" {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
@@ -227,34 +279,41 @@ test "a list of subgraphs is refused as one" {
     assert read(grog::encode(&model)).unwrap_err().reason == "bodies: a list of subgraphs is not read";
 }
 
-test "an operator outside the default domain is named with its domain, as the textual format writes it" {
-    let node = |domain: String| onnx::NodeProto {
-        input: ["X"],
-        output: ["Y"],
-        op_type: Option::Some("Relu"),
-        domain: Option::Some(domain),
-    };
-    let model = onnx::ModelProto {
+/// A model of one node applying `op_type` of `domain`.
+fn one_node(op_type: String, domain: String) -> onnx::ModelProto {
+    return onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             node: [
-                node("com.microsoft"),
-                node("ai.onnx"),
-                node(""),
+                onnx::NodeProto {
+                    input: ["X", "L", "D"],
+                    output: ["Y"],
+                    op_type: Option::Some(op_type),
+                    domain: Option::Some(domain),
+                },
             ],
         }),
     };
-    let g = read(grog::encode(&model)).unwrap();
+}
 
-    assert g.nodes[0].op == "com.microsoft.Relu";
-    assert g.nodes[1].op == "Relu";
-    assert g.nodes[2].op == "Relu";
+test "an operator outside the default domain is named with its domain, as the textual format writes it" {
+    let op = |domain: String| read(grog::encode(&one_node("Range", domain))).unwrap().nodes[0].op;
+
+    assert op("com.microsoft") == OnnxOp::ComMicrosoftRange;
+    assert op("ai.onnx") == OnnxOp::Range;
+    assert op("") == OnnxOp::Range;
+}
+
+test "an operator no specification defines stops the read" {
+    let read_error = read(grog::encode(&one_node("Relu", "com.microsoft"))).unwrap_err();
+
+    assert `${read_error}` == "Y = com.microsoft.Relu: no specification defines the operator";
 }
 
 fn dimension(value: onnx::TensorShapeProtoDimensionValue) -> onnx::TensorShapeProtoDimension {
     return onnx::TensorShapeProtoDimension { value: Option::Some(value) };
 }
 
-fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph, ReadError> {
+fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph<Node>, ReadError> {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             name: Option::Some("weights"),
@@ -322,7 +381,7 @@ fn external_weight(entries: List<[String, String]>) -> onnx::TensorProto {
     };
 }
 
-fn read_external(weight: onnx::TensorProto, files: &HashMap<String, ByteList>) -> Result<Graph, ReadError> {
+fn read_external(weight: onnx::TensorProto, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
     let model = onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             name: Option::Some("weights"),
@@ -410,7 +469,7 @@ test "a model whose weights are external already is not externalized again" {
     assert e.reason.ends_with(": external data already");
 }
 
-fn read_unread(weights: List<onnx::TensorProto>) -> Result<Graph, ReadError> {
+fn read_unread(weights: List<onnx::TensorProto>) -> Result<Graph<Node>, ReadError> {
     return read(grog::encode(&onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto { initializer: weights }),
     }));

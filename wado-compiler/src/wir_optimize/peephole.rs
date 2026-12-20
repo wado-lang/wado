@@ -7,7 +7,7 @@
 
 use crate::compiler_trace;
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirLocals, WirPackage, WirType, WirTypeDef, WirTypeId};
+use crate::wir::{WirFunction, WirInstr, WirLocalId, WirLocals, WirPackage, WirType, WirTypeId};
 use crate::wir_optimize::nullability::Nullability;
 use crate::wir_optimize::util::{
     self, Footprint, for_each_nullable_ref_operand, is_same_free_read, is_side_effect_free,
@@ -20,7 +20,7 @@ use indexmap::{IndexMap, IndexSet};
 #[derive(Clone)]
 enum CopySource {
     /// `alias = source`, another local.
-    Local(String),
+    Local(WirLocalId),
     /// `alias = <immediate constant>`. Terminal: nothing can invalidate it, so
     /// it needs no invariance check and ends any chain reaching it.
     Const(Box<WirInstr>),
@@ -49,27 +49,24 @@ fn is_immediate_const(instr: &WirInstr) -> bool {
 /// before SROA also lets variant SROA see casts on the original local.
 pub(super) fn propagate_trivial_copies(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = &mut func.body else {
-            return;
-        };
-        let params: IndexSet<String> = func.param_names.iter().cloned().collect();
-        propagate_copies_in_function(body, &params);
+        let WirFunction { body, locals, .. } = func;
+        propagate_copies_in_function(body, locals);
     });
 }
 
-fn propagate_copies_in_function(body: &mut [WirInstr], params: &IndexSet<String>) {
+fn propagate_copies_in_function(body: &mut [WirInstr], locals: &WirLocals) {
     // 1. Count definitions per local across the whole function.
-    let mut counts: IndexMap<String, u32> = IndexMap::default();
+    let mut counts: IndexMap<WirLocalId, u32> = IndexMap::default();
     let mut counter = DefCounter {
         counts: &mut counts,
     };
     counter.visit_body(body);
 
     // 2. Collect candidate copies `alias -> source`.
-    let mut candidates: IndexMap<String, CopySource> = IndexMap::default();
+    let mut candidates: IndexMap<WirLocalId, CopySource> = IndexMap::default();
     let mut collector = CopyCollector {
         counts: &counts,
-        params,
+        locals,
         candidates: &mut candidates,
     };
     collector.visit_body(body);
@@ -79,9 +76,15 @@ fn propagate_copies_in_function(body: &mut [WirInstr], params: &IndexSet<String>
 
     // 3. Drop candidates whose copy does not dominate every alias use, or
     //    whose source is not yet invariant at the copy.
-    let mut disqualified: IndexSet<String> = IndexSet::default();
-    let mut defined: IndexSet<String> = IndexSet::default();
-    check_dominance_in_body(body, &candidates, params, &mut defined, &mut disqualified);
+    let mut disqualified: IndexSet<WirLocalId> = IndexSet::default();
+    let mut defined: IndexSet<WirLocalId> = IndexSet::default();
+    let mut dominance = Dominance {
+        candidates: &candidates,
+        locals,
+        defined: &mut defined,
+        disqualified: &mut disqualified,
+    };
+    dominance.check_body(body);
     candidates.retain(|alias, _| !disqualified.contains(alias));
     if candidates.is_empty() {
         return;
@@ -97,13 +100,13 @@ fn propagate_copies_in_function(body: &mut [WirInstr], params: &IndexSet<String>
 
 /// Counts `LocalSet` / `LocalTee` / `MultiValueLocalBind` definitions per local.
 struct DefCounter<'a> {
-    counts: &'a mut IndexMap<String, u32>,
+    counts: &'a mut IndexMap<WirLocalId, u32>,
 }
 
 impl WirRefVisitor for DefCounter<'_> {
     fn visit_instr(&mut self, instr: &WirInstr) {
-        for name in instr.local_writes() {
-            *self.counts.entry(name.to_string()).or_default() += 1;
+        for local in instr.local_writes() {
+            *self.counts.entry(local).or_default() += 1;
         }
         self.walk_instr(instr);
     }
@@ -112,42 +115,43 @@ impl WirRefVisitor for DefCounter<'_> {
 /// Collects the copies eligible for propagation, based on the whole-function
 /// definition counts: `alias = source` and `alias = local.tee source(v)`.
 struct CopyCollector<'a> {
-    counts: &'a IndexMap<String, u32>,
-    params: &'a IndexSet<String>,
-    candidates: &'a mut IndexMap<String, CopySource>,
+    counts: &'a IndexMap<WirLocalId, u32>,
+    locals: &'a WirLocals,
+    candidates: &'a mut IndexMap<WirLocalId, CopySource>,
 }
 
 impl WirRefVisitor for CopyCollector<'_> {
     fn visit_instr(&mut self, instr: &WirInstr) {
-        if let WirInstr::LocalSet { name: alias, value } = instr
-            && !self.params.contains(alias)
+        if let &WirInstr::LocalSet {
+            local: alias,
+            ref value,
+        } = instr
+            && !self.locals.is_param(alias)
             // This is the only definition of `alias`, so every read of it
             // observes this value.
-            && self.counts.get(alias) == Some(&1)
+            && self.counts.get(&alias) == Some(&1)
         {
             match value.as_ref() {
                 // `source` must be single-assignment, so its value is invariant
                 // across the function. A parameter's incoming value is one
                 // assignment, so it qualifies only with no definition.
-                WirInstr::LocalGet { name: source, .. }
+                &WirInstr::LocalGet { local: source, .. }
                     if alias != source
                         && self
                             .counts
-                            .get(source)
-                            .is_none_or(|&n| n == 1 && !self.params.contains(source)) =>
+                            .get(&source)
+                            .is_none_or(|&n| n == 1 && !self.locals.is_param(source)) =>
                 {
-                    self.candidates
-                        .insert(alias.clone(), CopySource::Local(source.clone()));
+                    self.candidates.insert(alias, CopySource::Local(source));
                 }
-                WirInstr::LocalTee { name: source, .. }
-                    if alias != source && self.counts.get(source) == Some(&1) =>
+                &WirInstr::LocalTee { local: source, .. }
+                    if alias != source && self.counts.get(&source) == Some(&1) =>
                 {
-                    self.candidates
-                        .insert(alias.clone(), CopySource::Local(source.clone()));
+                    self.candidates.insert(alias, CopySource::Local(source));
                 }
                 konst if is_immediate_const(konst) => {
                     self.candidates
-                        .insert(alias.clone(), CopySource::Const(Box::new(konst.clone())));
+                        .insert(alias, CopySource::Const(Box::new(konst.clone())));
                 }
                 _ => {}
             }
@@ -159,102 +163,95 @@ impl WirRefVisitor for CopyCollector<'_> {
 /// Structural dominance check for [`propagate_trivial_copies`]: walks in
 /// execution order tracking which locals have a definition executed per scope,
 /// disqualifying a copy whose `alias` is read before it or whose `source` is not
-/// already dominated. `defined` is threaded by value into conditional and looping
-/// scopes; `Seq` is straight-line, so its definitions leak to the enclosing one.
-fn check_dominance_in_body(
-    body: &[WirInstr],
-    candidates: &IndexMap<String, CopySource>,
-    params: &IndexSet<String>,
-    defined: &mut IndexSet<String>,
-    disqualified: &mut IndexSet<String>,
-) {
-    for instr in body {
-        check_dominance_in_instr(instr, candidates, params, defined, disqualified);
-    }
+/// already dominated. `defined` is truncated back on leaving a conditional or
+/// looping scope; `Seq` is straight-line, so its definitions leak to the
+/// enclosing one.
+struct Dominance<'a> {
+    candidates: &'a IndexMap<WirLocalId, CopySource>,
+    locals: &'a WirLocals,
+    defined: &'a mut IndexSet<WirLocalId>,
+    disqualified: &'a mut IndexSet<WirLocalId>,
 }
 
-fn check_dominance_in_instr(
-    instr: &WirInstr,
-    candidates: &IndexMap<String, CopySource>,
-    params: &IndexSet<String>,
-    defined: &mut IndexSet<String>,
-    disqualified: &mut IndexSet<String>,
-) {
-    match instr {
-        WirInstr::LocalGet { name, .. } => {
-            if candidates.contains_key(name) && !defined.contains(name) {
-                disqualified.insert(name.clone());
+impl Dominance<'_> {
+    fn check_body(&mut self, body: &[WirInstr]) {
+        for instr in body {
+            self.check(instr);
+        }
+    }
+
+    /// Check `body` as a scope whose definitions do not dominate what follows.
+    /// `defined` is append-only within it, so a length-mark + `truncate`
+    /// restores the entry scope without cloning the whole set per scope
+    /// (cloning was O(N) per block → O(N²) on large bodies, #1472).
+    fn check_scope(&mut self, body: &[WirInstr]) {
+        let mark = self.defined.len();
+        self.check_body(body);
+        self.defined.truncate(mark);
+    }
+
+    fn check(&mut self, instr: &WirInstr) {
+        match instr {
+            &WirInstr::LocalGet { local, .. } => {
+                if self.candidates.contains_key(&local) && !self.defined.contains(&local) {
+                    self.disqualified.insert(local);
+                }
             }
-        }
-        WirInstr::LocalSet { name, value } => {
-            check_dominance_in_instr(value, candidates, params, defined, disqualified);
-            // For a candidate copy, `source` must already be invariant here:
-            // its definition must dominate the copy (or it is a parameter).
-            // Otherwise the copy could capture an earlier value while `source`
-            // is still rewritten before the alias is read.
-            if let Some(CopySource::Local(source)) = candidates.get(name)
-                && !params.contains(source)
-                && !defined.contains(source)
-            {
-                disqualified.insert(name.clone());
+            &WirInstr::LocalSet { local, ref value } => {
+                self.check(value);
+                // For a candidate copy, `source` must already be invariant here:
+                // its definition must dominate the copy (or it is a parameter).
+                // Otherwise the copy could capture an earlier value while `source`
+                // is still rewritten before the alias is read.
+                if let Some(&CopySource::Local(source)) = self.candidates.get(&local)
+                    && !self.locals.is_param(source)
+                    && !self.defined.contains(&source)
+                {
+                    self.disqualified.insert(local);
+                }
+                self.defined.insert(local);
             }
-            defined.insert(name.clone());
-        }
-        WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => {
-            // Definitions inside the block/loop do not dominate code after it.
-            // `defined` is append-only here, so a length-mark + `truncate`
-            // restores the entry scope without cloning the whole set per scope
-            // (cloning was O(N) per block → O(N²) on large bodies, #1472).
-            let mark = defined.len();
-            check_dominance_in_body(body, candidates, params, defined, disqualified);
-            defined.truncate(mark);
-        }
-        WirInstr::Seq(body) => {
-            check_dominance_in_body(body, candidates, params, defined, disqualified);
-        }
-        WirInstr::If {
-            condition,
-            then_body,
-            else_body,
-            ..
-        } => {
-            check_dominance_in_instr(condition, candidates, params, defined, disqualified);
-            // Each branch is independent and its defs do not persist past the
-            // `if`; mark + truncate isolates them without cloning `defined`.
-            let mark = defined.len();
-            check_dominance_in_body(then_body, candidates, params, defined, disqualified);
-            defined.truncate(mark);
-            if let Some(eb) = else_body {
-                check_dominance_in_body(eb, candidates, params, defined, disqualified);
-                defined.truncate(mark);
+            WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => self.check_scope(body),
+            WirInstr::Seq(body) => self.check_body(body),
+            WirInstr::If {
+                condition,
+                then_body,
+                else_body,
+                ..
+            } => {
+                self.check(condition);
+                self.check_scope(then_body);
+                if let Some(eb) = else_body {
+                    self.check_scope(eb);
+                }
             }
-        }
-        // `for_each_child` visits in evaluation order, which is what dominance
-        // within an expression follows.
-        other => {
-            other.for_each_child(&mut |child| {
-                check_dominance_in_instr(child, candidates, params, defined, disqualified);
-            });
-            defined.extend(other.local_writes().map(str::to_string));
+            // `for_each_child` visits in evaluation order, which is what dominance
+            // within an expression follows.
+            other => {
+                other.for_each_child(&mut |child| self.check(child));
+                self.defined.extend(other.local_writes());
+            }
         }
     }
 }
 
 /// Collapse `a -> b -> c` chains so every alias maps to its ultimate source.
 /// A constant ends a chain, so `a = b; b = 0` resolves both to `0`.
-fn resolve_chains(candidates: &IndexMap<String, CopySource>) -> IndexMap<String, CopySource> {
+fn resolve_chains(
+    candidates: &IndexMap<WirLocalId, CopySource>,
+) -> IndexMap<WirLocalId, CopySource> {
     // Path-compress each alias to its ultimate source, memoizing into `subst` so
     // each chain node is walked once across all aliases. A naive per-alias walk
     // is O(N²) on a long copy chain (e.g. a large sequence-literal builder),
     // which makes large generated parsers time out at -O3 (#1472 follow-up).
-    let mut subst: IndexMap<String, CopySource> = IndexMap::default();
-    for alias in candidates.keys() {
-        if subst.contains_key(alias) {
+    let mut subst: IndexMap<WirLocalId, CopySource> = IndexMap::default();
+    for &alias in candidates.keys() {
+        if subst.contains_key(&alias) {
             continue;
         }
-        let mut path: Vec<String> = Vec::new();
-        let mut on_path: IndexSet<String> = IndexSet::default();
-        let mut current = alias.clone();
+        let mut path: Vec<WirLocalId> = Vec::new();
+        let mut on_path: IndexSet<WirLocalId> = IndexSet::default();
+        let mut current = alias;
         // Resolve to: an already-memoized target, a non-candidate (ultimate
         // source), or a cycle (`None` — leave the path unpropagated, sound).
         let end: Option<CopySource> = loop {
@@ -265,16 +262,16 @@ fn resolve_chains(candidates: &IndexMap<String, CopySource>) -> IndexMap<String,
                 break None;
             }
             match candidates.get(&current) {
-                Some(CopySource::Local(next)) => {
-                    on_path.insert(current.clone());
-                    path.push(current.clone());
-                    current = next.clone();
+                Some(&CopySource::Local(next)) => {
+                    on_path.insert(current);
+                    path.push(current);
+                    current = next;
                 }
                 Some(konst @ CopySource::Const(_)) => {
-                    path.push(current.clone());
+                    path.push(current);
                     break Some(konst.clone());
                 }
-                None => break Some(CopySource::Local(current.clone())),
+                None => break Some(CopySource::Local(current)),
             }
         };
         if let Some(end) = end {
@@ -286,27 +283,27 @@ fn resolve_chains(candidates: &IndexMap<String, CopySource>) -> IndexMap<String,
     subst
 }
 
-fn apply_in_body(body: &mut [WirInstr], subst: &IndexMap<String, CopySource>) {
+fn apply_in_body(body: &mut [WirInstr], subst: &IndexMap<WirLocalId, CopySource>) {
     for instr in body.iter_mut() {
         apply_in_instr(instr, subst);
     }
 }
 
-fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<String, CopySource>) {
+fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<WirLocalId, CopySource>) {
     match instr {
         // The single, trivial copy that defined this alias — now dead. A tee
         // copy keeps its source's write.
-        WirInstr::LocalSet { name, value } if subst.contains_key(name) => {
+        WirInstr::LocalSet { local, value } if subst.contains_key(local) => {
             *instr = match std::mem::replace(value.as_mut(), WirInstr::Nop) {
-                WirInstr::LocalTee { name, mut value } => {
+                WirInstr::LocalTee { local, mut value } => {
                     apply_in_instr(&mut value, subst);
-                    WirInstr::LocalSet { name, value }
+                    WirInstr::LocalSet { local, value }
                 }
                 _ => WirInstr::Nop,
             };
         }
-        WirInstr::LocalGet { name, .. } => match subst.get(name) {
-            Some(CopySource::Local(source)) => *name = source.clone(),
+        WirInstr::LocalGet { local, .. } => match subst.get(local) {
+            Some(&CopySource::Local(source)) => *local = source,
             Some(CopySource::Const(konst)) => *instr = (**konst).clone(),
             None => {}
         },
@@ -331,12 +328,19 @@ fn apply_in_instr(instr: &mut WirInstr, subst: &IndexMap<String, CopySource>) {
     }
 }
 
+/// Run [`run_peephole`] over every function.
+pub(super) fn run_peephole_everywhere(module: &mut WirPackage, exec: &Executor) {
+    exec.for_each_mut(&mut module.functions, |func| {
+        run_peephole(&mut func.body, &Nullability::new(&func.locals));
+    });
+}
+
 /// Run the peephole rewrites over one function body to a fixed point. Each
 /// sub-pass is a whole-tree post-order sweep, and the sequence loops until
 /// nothing changes: folding a `RefTest` to a constant hands the next sub-pass a
 /// dead branch. Value-copy elision runs whole-function, needing to see every
 /// trailing instruction reachable after the copy, enclosing scopes included.
-pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &[WirTypeDef]) {
+pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability) {
     const MAX_ROUNDS: u32 = 8;
     let mut rounds = 0;
     loop {
@@ -352,7 +356,7 @@ pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &
         changed |= rewrite_everywhere(instrs, &mut try_fold_sign_extension);
         changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_short_fill(instr, null));
         changed |= rewrite_everywhere(instrs, &mut |instr| try_simplify_ref_op(instr, null));
-        changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_get_of_new(instr, null, types));
+        changed |= rewrite_everywhere(instrs, &mut |instr| try_fold_get_of_new(instr, null));
         changed |= rewrite_everywhere(instrs, &mut |instr| {
             try_relax_gc_operands(instr, null.locals())
         });
@@ -450,10 +454,10 @@ fn try_fold_short_fill(instr: &mut WirInstr, null: &Nullability) -> bool {
 /// this behind, a cell built and read back at once, often as the tail of a
 /// `Seq` behind the case check. The other operands are dropped, so each must be
 /// side-effect free and unable to trap.
-fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability, types: &[WirTypeDef]) -> bool {
+fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability) -> bool {
     let WirInstr::StructGet {
         type_id,
-        field_name,
+        field,
         expr,
         ..
     } = instr
@@ -477,15 +481,7 @@ fn try_fold_get_of_new(instr: &mut WirInstr, null: &Nullability, types: &[WirTyp
     if built != type_id {
         return false;
     }
-    // A variant case is built and read through its variant's type id too.
-    let WirTypeDef::Struct(def) = &types[type_id.index() as usize] else {
-        return false;
-    };
-    let index = def
-        .fields
-        .iter()
-        .position(|field| field.name == *field_name)
-        .expect("`struct.get` names a field of its type");
+    let index = field.index() as usize;
     let dropped_unobservable = fields.iter().enumerate().all(|(i, operand)| {
         i == index || (is_side_effect_free(operand) && !may_trap_in(operand, null))
     });
@@ -782,12 +778,29 @@ fn try_narrow_widened_comparison(instr: &mut WirInstr) -> bool {
     true
 }
 
+/// Fold an integer conversion of a constant to the converted constant.
+fn try_fold_const_conversion(instr: &mut WirInstr) -> bool {
+    *instr = match instr {
+        WirInstr::I64ExtendI32S(x) if let WirInstr::I32Const(c) = **x => {
+            WirInstr::I64Const(i64::from(c))
+        }
+        WirInstr::I64ExtendI32U(x) if let WirInstr::I32Const(c) = **x => {
+            WirInstr::I64Const(i64::from(c.cast_unsigned()))
+        }
+        WirInstr::I32WrapI64(x) if let WirInstr::I64Const(c) = **x => WirInstr::I32Const(c as i32),
+        _ => return false,
+    };
+    true
+}
+
 /// The comparison folds that read only the comparison itself: `== 0` as an
-/// `eqz`, a widened comparison narrowed, an `eqz` of a comparison negated.
+/// `eqz`, a widened comparison narrowed, an `eqz` of a comparison negated. An
+/// operand converted from a constant is that constant first.
 fn fold_comparison_forms(instr: &mut WirInstr) -> bool {
+    let converted = try_fold_const_conversion(instr);
     let eqz = try_fold_eqz(instr);
     let narrowed = try_narrow_widened_comparison(instr);
-    try_negate_eqz_comparison(instr) || narrowed || eqz
+    try_negate_eqz_comparison(instr) || narrowed || eqz || converted
 }
 
 /// Replace `I32Eq(expr, I32Const(0))`, either way round, with `I32Eqz(expr)`
@@ -929,7 +942,7 @@ fn try_fold_branchless_increment(instr: &mut WirInstr) -> bool {
         return false;
     };
     let mut stmts = then_body.iter().filter(|s| !matches!(s, WirInstr::Nop));
-    let Some(WirInstr::LocalSet { name, value }) = stmts.next() else {
+    let Some(&WirInstr::LocalSet { local, ref value }) = stmts.next() else {
         return false;
     };
     if stmts.next().is_some() {
@@ -938,10 +951,10 @@ fn try_fold_branchless_increment(instr: &mut WirInstr) -> bool {
     let WirInstr::I32Add(lhs, rhs) = value.as_ref() else {
         return false;
     };
-    let WirInstr::LocalGet { name: get_name, .. } = lhs.as_ref() else {
+    let WirInstr::LocalGet { local: got, .. } = lhs.as_ref() else {
         return false;
     };
-    if get_name != name {
+    if *got != local {
         return false;
     }
     let WirInstr::I32Const(1) = rhs.as_ref() else {
@@ -952,7 +965,7 @@ fn try_fold_branchless_increment(instr: &mut WirInstr) -> bool {
     }
     // `x + cond` reads `x` before `cond` runs, where the `if` read it after.
     let get = Box::new(WirInstr::LocalGet {
-        name: name.clone(),
+        local,
         result_ty: WirType::I32,
     });
     if Footprint::writes(condition.peel_hint()).overlaps(&Footprint::reads(&get)) {
@@ -963,7 +976,7 @@ fn try_fold_branchless_increment(instr: &mut WirInstr) -> bool {
     let mut cond = std::mem::replace(condition, Box::new(WirInstr::Nop));
     cond.take_branch_hint();
     *instr = WirInstr::LocalSet {
-        name: name.clone(),
+        local,
         value: Box::new(WirInstr::I32Add(get, cond)),
     };
     true
@@ -986,13 +999,7 @@ fn within_node_budget(instr: &WirInstr, budget: u32) -> bool {
         if *count > budget {
             return false;
         }
-        let mut ok = true;
-        instr.for_each_child(&mut |child| {
-            if ok {
-                ok = walk(child, count, budget);
-            }
-        });
-        ok
+        instr.all_children(|child| walk(child, count, budget))
     }
     walk(instr, &mut count, budget)
 }
@@ -1102,7 +1109,7 @@ fn try_fold_boolean_select(instr: &mut WirInstr, null: &Nullability) -> bool {
 ///
 /// - `I32Load8U` / `I32Load16U` zero-extend from memory and are always in the
 ///   8-bit / 16-bit unsigned range.
-/// - `ArrayGetU` on a packed `u8` / `u16` array field returns a zero-extended
+/// - `ArrayGet` on a packed `u8` / `u16` array field returns a zero-extended
 ///   byte / short.
 /// - `I32And` with a constant mask bounds the result to `mask + 1`.
 /// - A remainder by a constant `k` is below `k`, a right shift by `n` clears
@@ -1114,11 +1121,11 @@ fn unsigned_bit_width(instr: &WirInstr) -> Option<u32> {
     match instr {
         WirInstr::I32Load8U { .. } => Some(8),
         WirInstr::I32Load16U { .. } => Some(16),
-        WirInstr::ArrayGetU {
+        WirInstr::ArrayGet {
             result_ty: WirType::U8 | WirType::Bool,
             ..
         } => Some(8),
-        WirInstr::ArrayGetU {
+        WirInstr::ArrayGet {
             result_ty: WirType::U16,
             ..
         } => Some(16),
@@ -1279,12 +1286,12 @@ fn lane_build(instr: &WirInstr) -> Option<LaneBuild<'_>> {
 /// `local.tee` assigns, if any: a step of the chain writing that same local is
 /// a dead store — the enclosing write replaces it, and only the chain itself
 /// reads it in between — so the fold may drop it.
-fn const_vector(instr: &WirInstr, written: Option<&str>) -> Option<u128> {
+fn const_vector(instr: &WirInstr, written: Option<WirLocalId>) -> Option<u128> {
     if let WirInstr::V128Const(bits) = instr {
         return Some(*bits as u128);
     }
-    if let WirInstr::LocalTee { name, value } = instr {
-        if Some(name.as_str()) != written {
+    if let WirInstr::LocalTee { local, value } = instr {
+        if Some(*local) != written {
             return None;
         }
         return const_vector(value, written);
@@ -1307,8 +1314,8 @@ fn const_vector(instr: &WirInstr, written: Option<&str>) -> Option<u128> {
 /// lowers to — into one `v128.const`.
 fn try_fold_vector_const(instr: &mut WirInstr) -> bool {
     let folded = match &*instr {
-        WirInstr::LocalSet { name, value } | WirInstr::LocalTee { name, value } => {
-            const_vector(value, Some(name.as_str()))
+        WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value } => {
+            const_vector(value, Some(*local))
         }
         built => const_vector(built, None),
     };
@@ -1424,10 +1431,6 @@ fn is_boolean_valued(instr: &WirInstr) -> bool {
                 result_ty: WirType::Bool,
                 ..
             }
-            | WirInstr::ArrayGetU {
-                result_ty: WirType::Bool,
-                ..
-            }
     )
 }
 
@@ -1531,9 +1534,7 @@ fn static_ref_type(instr: &WirInstr) -> Option<(WirTypeId, bool)> {
         WirInstr::LocalGet { result_ty, .. }
         | WirInstr::GlobalGet { result_ty, .. }
         | WirInstr::StructGet { result_ty, .. }
-        | WirInstr::ArrayGet { result_ty, .. }
-        | WirInstr::ArrayGetS { result_ty, .. }
-        | WirInstr::ArrayGetU { result_ty, .. } => match result_ty {
+        | WirInstr::ArrayGet { result_ty, .. } => match result_ty {
             WirType::Ref { type_id, nullable } => Some((type_id.clone(), *nullable)),
             _ => None,
         },
@@ -1550,10 +1551,11 @@ fn static_ref_type(instr: &WirInstr) -> Option<(WirTypeId, bool)> {
     }
 }
 
-/// Eliminate a `ref.cast` / `ref.test` made redundant by the WIR static type. A
-/// cast to a type the operand already has is the identity, collapsing to the
-/// operand or to `ref.as_non_null` over a nullable source; a test that cannot
-/// fail folds to `1`, if dropping the operand is observably safe. Only exact
+/// Eliminate a `ref.cast` / `ref.test` made redundant by the WIR static type,
+/// and fold a `ref.is_null` of a `ref.null` to `1`. A cast to a type the
+/// operand already has is the identity, collapsing to the operand or to
+/// `ref.as_non_null` over a nullable source; a test that cannot fail folds to
+/// `1`, if dropping the operand is observably safe. Only exact
 /// `type_id` matches count — supertype narrowing is left alone.
 fn try_simplify_ref_op(instr: &mut WirInstr, null: &Nullability) -> bool {
     match instr {
@@ -1577,6 +1579,10 @@ fn try_simplify_ref_op(instr: &mut WirInstr, null: &Nullability) -> bool {
             } else {
                 *instr = inner;
             }
+            true
+        }
+        WirInstr::RefIsNull(expr) if matches!(**expr, WirInstr::RefNull { .. }) => {
+            *instr = WirInstr::I32Const(1);
             true
         }
         WirInstr::RefTest {
@@ -1629,26 +1635,22 @@ fn fuse_local_tees(instrs: &mut [WirInstr]) -> bool {
 /// are settled: a tee hides the copy it replaces from every pass before.
 pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.as_mut() else {
-            return;
-        };
         TeeFuser {
             reach: TeeReach::Final,
             only: None,
             changed: false,
         }
-        .visit_body(body);
+        .visit_body(&mut func.body);
     });
 }
 
 /// Fold the comparisons a forwarded or dropped local left: an `eqz(comparison)`,
-/// as a `!cond` over a CSE'd condition does once the condition lands in it, and
-/// a 64-bit comparison of a local that held a widened 32-bit value.
+/// as a `!cond` over a CSE'd condition does once the condition lands in it; a
+/// 64-bit comparison of a local that held a widened 32-bit value; and a
+/// constant a later pass widened, as the unroller does a constant bound.
 pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = func.body.as_mut() {
-            rewrite_everywhere(body, &mut fold_comparison_forms);
-        }
+        rewrite_everywhere(&mut func.body, &mut fold_comparison_forms);
     });
 }
 
@@ -1658,16 +1660,14 @@ pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executo
 /// merged into a live range is read elsewhere and keeps its tee.
 pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        let Some(body) = func.body.as_mut() else {
-            return;
-        };
+        let body = &mut func.body;
         let mut reads = IndexMap::default();
         for instr in body.iter() {
             util::count_local_gets(instr, &mut reads);
         }
-        let once: IndexSet<String> = reads
+        let once: IndexSet<WirLocalId> = reads
             .into_iter()
-            .filter_map(|(name, n)| (n == 1).then_some(name))
+            .filter_map(|(local, n)| (n == 1).then_some(local))
             .collect();
         TeeFuser {
             reach: TeeReach::Final,
@@ -1682,7 +1682,7 @@ pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor
 struct TeeFuser<'a> {
     reach: TeeReach,
     /// The locals to fuse, where not every one.
-    only: Option<&'a IndexSet<String>>,
+    only: Option<&'a IndexSet<WirLocalId>>,
     changed: bool,
 }
 
@@ -1702,21 +1702,20 @@ impl WirMutVisitor for TeeFuser<'_> {
 fn fuse_local_tee(
     instrs: &mut [WirInstr],
     reach: TeeReach,
-    only: Option<&IndexSet<String>>,
+    only: Option<&IndexSet<WirLocalId>>,
 ) -> bool {
     let mut changed = false;
     for i in 0..instrs.len() {
-        let WirInstr::LocalSet { name, .. } = &instrs[i] else {
+        let &WirInstr::LocalSet { local, .. } = &instrs[i] else {
             continue;
         };
-        if only.is_some_and(|only| !only.contains(name)) {
+        if only.is_some_and(|only| !only.contains(&local)) {
             continue;
         }
-        let name = name.clone();
         let Some(consumer) = util::next_non_nop(instrs, i + 1) else {
             continue;
         };
-        if !leftmost_leaf_is_local_get(&instrs[consumer], &name, reach) {
+        if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach) {
             continue;
         }
         let value = match &mut instrs[i] {
@@ -1724,7 +1723,7 @@ fn fuse_local_tee(
             _ => unreachable!(),
         };
         let mut slot = Some(value);
-        let fused = fuse_into_leftmost_leaf(&mut instrs[consumer], &name, &mut slot, reach);
+        let fused = fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach);
         debug_assert!(fused, "leftmost check and fuse must agree");
         instrs[i] = WirInstr::Nop;
         changed = true;
@@ -1732,15 +1731,15 @@ fn fuse_local_tee(
     changed
 }
 
-/// True if the first-evaluated leaf of `instr` is `local.get $name`. Mirrors
+/// True if the first-evaluated leaf of `instr` is `local.get $local`. Mirrors
 /// the descent of [`fuse_into_leftmost_leaf`].
-fn leftmost_leaf_is_local_get(instr: &WirInstr, name: &str, reach: TeeReach) -> bool {
+fn leftmost_leaf_is_local_get(instr: &WirInstr, local: WirLocalId, reach: TeeReach) -> bool {
     if let WirInstr::LocalGet {
-        name: got,
+        local: got,
         result_ty,
     } = instr
     {
-        return got == name && reaches_local(result_ty, reach);
+        return *got == local && reaches_local(result_ty, reach);
     }
     if descent_blocked(instr, reach) {
         return false;
@@ -1750,34 +1749,31 @@ fn leftmost_leaf_is_local_get(instr: &WirInstr, name: &str, reach: TeeReach) -> 
     instr.for_each_child(&mut |child| {
         if first {
             first = false;
-            result = leftmost_leaf_is_local_get(child, name, reach);
+            result = leftmost_leaf_is_local_get(child, local, reach);
         }
     });
     result
 }
 
-/// Replace the first-evaluated `local.get $name` leaf of `instr` with
-/// `local.tee $name (slot)`, taking the value out of `slot`. Returns whether
+/// Replace the first-evaluated `local.get $local` leaf of `instr` with
+/// `local.tee $local (slot)`, taking the value out of `slot`. Returns whether
 /// the replacement happened.
 fn fuse_into_leftmost_leaf(
     instr: &mut WirInstr,
-    name: &str,
+    local: WirLocalId,
     slot: &mut Option<Box<WirInstr>>,
     reach: TeeReach,
 ) -> bool {
     if let WirInstr::LocalGet {
-        name: got,
+        local: got,
         result_ty,
     } = instr
     {
-        if got == name
+        if *got == local
             && reaches_local(result_ty, reach)
             && let Some(value) = slot.take()
         {
-            *instr = WirInstr::LocalTee {
-                name: name.to_string(),
-                value,
-            };
+            *instr = WirInstr::LocalTee { local, value };
             return true;
         }
         return false;
@@ -1790,7 +1786,7 @@ fn fuse_into_leftmost_leaf(
     instr.for_each_child_mut(&mut |child| {
         if first {
             first = false;
-            fused = fuse_into_leftmost_leaf(child, name, slot, reach);
+            fused = fuse_into_leftmost_leaf(child, local, slot, reach);
         }
     });
     fused
@@ -1860,9 +1856,35 @@ mod tests {
         WirTypeId::new(index, Arc::from(format!("T{index}").as_str()))
     }
 
+    /// The locals the tests name, by their index: `p` first, so a table of one
+    /// parameter makes it that parameter.
+    const NAMES: &[&str] = &[
+        "p", "a", "alias", "b", "c", "d", "i", "n", "r", "s", "src", "t", "x", "y",
+    ];
+
+    fn id(name: &str) -> WirLocalId {
+        let index = NAMES.iter().position(|n| *n == name).unwrap();
+        WirLocalId::for_test(index)
+    }
+
+    /// A table of every local in [`NAMES`], an `i32` but for `name`, of `ty`.
+    fn locals_with(name: &str, ty: WirType) -> WirLocals {
+        let mut locals = WirLocals::default();
+        for n in NAMES {
+            locals.add(*n, if *n == name { ty.clone() } else { WirType::I32 });
+        }
+        locals
+    }
+
+    /// A table of every local in [`NAMES`], each an `i32`, which no
+    /// nullability question finds non-null.
+    fn i32_locals() -> WirLocals {
+        locals_with("", WirType::I32)
+    }
+
     fn local_get(name: &str, result_ty: WirType) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: id(name),
             result_ty,
         }
     }
@@ -1917,9 +1939,9 @@ mod tests {
 
     #[test]
     fn an_element_read_stored_to_a_nullable_local_keeps_its_unset_trap() {
-        let locals: WirLocals = [("c".to_string(), ref_ty(2, true))].into_iter().collect();
+        let locals = locals_with("c", ref_ty(2, true));
         let mut instr = WirInstr::LocalSet {
-            name: "c".to_string(),
+            local: id("c"),
             value: Box::new(WirInstr::ArrayGet {
                 type_id: tid(1),
                 array: Box::new(local_get("a", ref_ty(1, false))),
@@ -1935,7 +1957,7 @@ mod tests {
     }
 
     fn fold_short_fill(instr: &mut WirInstr) -> bool {
-        try_fold_short_fill(instr, &Nullability::new(&WirLocals::default()))
+        try_fold_short_fill(instr, &Nullability::new(&i32_locals()))
     }
 
     #[test]
@@ -1945,7 +1967,7 @@ mod tests {
         let WirInstr::ArraySet { index, value, .. } = &instr else {
             panic!("expected ArraySet, got {instr:?}");
         };
-        assert_matches!(index.as_ref(), WirInstr::LocalGet { name, .. } if name == "i");
+        assert_matches!(index.as_ref(), WirInstr::LocalGet { local, .. } if *local == id("i"));
         assert_matches!(value.as_ref(), WirInstr::RefNull { .. });
     }
 
@@ -2026,7 +2048,7 @@ mod tests {
         };
         assert!(try_eliminate_const_if(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
         match &instr {
             WirInstr::Block { body, .. } => {
@@ -2052,7 +2074,7 @@ mod tests {
             }),
             result: None,
             then_body: vec![WirInstr::LocalSet {
-                name: "c".to_string(),
+                local: id("c"),
                 value: Box::new(WirInstr::I32Add(
                     Box::new(local_get("c", WirType::I32)),
                     Box::new(WirInstr::I32Const(1)),
@@ -2061,10 +2083,10 @@ mod tests {
             else_body: None,
         };
         assert!(try_fold_branchless_increment(&mut instr));
-        let WirInstr::LocalSet { name, value } = &instr else {
+        let WirInstr::LocalSet { local, value } = &instr else {
             panic!("expected branchless LocalSet, got {instr:?}");
         };
-        assert_eq!(name, "c");
+        assert_eq!(*local, id("c"));
         let WirInstr::I32Add(_, rhs) = value.as_ref() else {
             panic!("expected I32Add, got {value:?}");
         };
@@ -2121,6 +2143,19 @@ mod tests {
         }));
         try_fold_sign_extension(&mut instr);
         assert_matches!(instr, WirInstr::I32Load8S { .. });
+    }
+
+    #[test]
+    fn a_byte_array_read_drops_its_mask() {
+        let read = WirInstr::ArrayGet {
+            type_id: tid(0),
+            array: Box::new(local_get("a", WirType::I32)),
+            index: Box::new(WirInstr::I32Const(0)),
+            result_ty: WirType::U8,
+        };
+        let mut instr = WirInstr::I32And(Box::new(read), Box::new(WirInstr::I32Const(0xFF)));
+        assert!(try_drop_mask(&mut instr));
+        assert_matches!(instr, WirInstr::ArrayGet { .. });
     }
 
     #[test]
@@ -2219,7 +2254,7 @@ mod tests {
         );
         assert!(try_fold_boolean_select(
             &mut and,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
         assert_matches!(and, WirInstr::I32And(..));
     }
@@ -2229,7 +2264,7 @@ mod tests {
         // `select` reads `x` before the condition's tee writes it; `&` would not.
         let mut instr = boolean_select(
             WirInstr::I32Eqz(Box::new(WirInstr::LocalTee {
-                name: "x".to_string(),
+                local: id("x"),
                 value: Box::new(WirInstr::I32Const(0)),
             })),
             WirInstr::I32Eqz(Box::new(local_get("x", WirType::I32))),
@@ -2237,7 +2272,7 @@ mod tests {
         );
         assert!(!try_fold_boolean_select(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
         assert_matches!(instr, WirInstr::Select { .. });
     }
@@ -2246,7 +2281,7 @@ mod tests {
     fn boolean_select_folds_past_a_write_it_does_not_read() {
         let mut instr = boolean_select(
             WirInstr::I32Eqz(Box::new(WirInstr::LocalTee {
-                name: "y".to_string(),
+                local: id("y"),
                 value: Box::new(WirInstr::I32Const(0)),
             })),
             WirInstr::I32Eqz(Box::new(local_get("x", WirType::I32))),
@@ -2254,7 +2289,7 @@ mod tests {
         );
         assert!(try_fold_boolean_select(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
         assert_matches!(instr, WirInstr::I32And(..));
     }
@@ -2267,7 +2302,7 @@ mod tests {
             nullable: true,
             expr: Box::new(local_get("p", ref_ty(7, false))),
         };
-        try_simplify_ref_op(&mut instr, &Nullability::new(&WirLocals::default()));
+        try_simplify_ref_op(&mut instr, &Nullability::new(&i32_locals()));
         assert_matches!(instr, WirInstr::LocalGet { .. });
     }
 
@@ -2279,7 +2314,7 @@ mod tests {
             nullable: false,
             expr: Box::new(local_get("p", ref_ty(7, true))),
         };
-        try_simplify_ref_op(&mut instr, &Nullability::new(&WirLocals::default()));
+        try_simplify_ref_op(&mut instr, &Nullability::new(&i32_locals()));
         assert_matches!(instr, WirInstr::RefAsNonNull(_));
     }
 
@@ -2290,7 +2325,7 @@ mod tests {
             nullable: false,
             expr: Box::new(local_get("p", ref_ty(9, false))),
         };
-        try_simplify_ref_op(&mut instr, &Nullability::new(&WirLocals::default()));
+        try_simplify_ref_op(&mut instr, &Nullability::new(&i32_locals()));
         assert_matches!(instr, WirInstr::RefCast { .. });
     }
 
@@ -2301,7 +2336,7 @@ mod tests {
             nullable: false,
             expr: Box::new(local_get("p", ref_ty(7, false))),
         };
-        try_simplify_ref_op(&mut instr, &Nullability::new(&WirLocals::default()));
+        try_simplify_ref_op(&mut instr, &Nullability::new(&i32_locals()));
         assert_matches!(instr, WirInstr::I32Const(1));
     }
 
@@ -2313,7 +2348,7 @@ mod tests {
             nullable: false,
             expr: Box::new(local_get("p", ref_ty(7, true))),
         };
-        try_simplify_ref_op(&mut instr, &Nullability::new(&WirLocals::default()));
+        try_simplify_ref_op(&mut instr, &Nullability::new(&i32_locals()));
         assert_matches!(instr, WirInstr::RefTest { .. });
     }
 
@@ -2322,7 +2357,7 @@ mod tests {
         // local.set t = (x + 1); return t * t  ->  return (local.tee t (x+1)) * t
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Add(
                     Box::new(local_get("x", WirType::I32)),
                     Box::new(WirInstr::I32Const(1)),
@@ -2354,7 +2389,7 @@ mod tests {
         // stores, and the trailing `t` read observes the new value.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Add(
                     Box::new(local_get("t", WirType::I32)),
                     Box::new(WirInstr::I32Const(1)),
@@ -2387,7 +2422,7 @@ mod tests {
         // return 1 * t : the first leaf is the constant, not `t`.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Const(5)),
             },
             WirInstr::Return {
@@ -2405,7 +2440,7 @@ mod tests {
     fn tee_fuses_ref_locals_only_at_the_end() {
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "r".to_string(),
+                local: id("r"),
                 value: Box::new(WirInstr::RefNull {
                     heap_type: WirAbstractHeapType::Any,
                 }),
@@ -2428,7 +2463,7 @@ mod tests {
         // The condition runs first and outside the arms, so it may take the tee.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Const(1)),
             },
             WirInstr::If {
@@ -2454,7 +2489,7 @@ mod tests {
         // A tee inside the block would leave the local unset past its end.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Const(0)),
             },
             WirInstr::Block {
@@ -2471,7 +2506,7 @@ mod tests {
         // A `local.get` inside a loop body could re-execute; never fuse across it.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Const(0)),
             },
             WirInstr::Loop {
@@ -2488,7 +2523,7 @@ mod tests {
         // Nops minted by earlier sub-passes must not hide the consumer.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(WirInstr::I32Const(5)),
             },
             WirInstr::Nop,
@@ -2517,7 +2552,7 @@ mod tests {
             then_body: vec![
                 WirInstr::Nop,
                 WirInstr::LocalSet {
-                    name: "c".to_string(),
+                    local: id("c"),
                     value: Box::new(WirInstr::I32Add(
                         Box::new(local_get("c", WirType::I32)),
                         Box::new(WirInstr::I32Const(1)),
@@ -2598,7 +2633,7 @@ mod tests {
             then_body: vec![WirInstr::I32Const(1)],
             else_body: Some(vec![WirInstr::I32Const(2)]),
         }))];
-        run_peephole(&mut body, &Nullability::new(&WirLocals::default()), &[]);
+        run_peephole(&mut body, &Nullability::new(&i32_locals()));
         let WirInstr::Drop(inner) = &body[0] else {
             panic!("expected Drop, got {:?}", body[0]);
         };
@@ -2632,7 +2667,7 @@ mod tests {
         );
         assert!(try_select_pure_if(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
         let WirInstr::Select {
             if_true, if_false, ..
@@ -2660,7 +2695,7 @@ mod tests {
         );
         assert!(!try_select_pure_if(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
     }
 
@@ -2670,14 +2705,14 @@ mod tests {
         // the condition's tee wrote it.
         let mut instr = short_circuit_and(
             WirInstr::LocalTee {
-                name: "t".to_string(),
+                local: id("t"),
                 value: Box::new(local_get("c", WirType::I32)),
             },
             local_get("t", WirType::I32),
         );
         assert!(!try_select_pure_if(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
     }
 
@@ -2692,7 +2727,7 @@ mod tests {
         );
         assert!(!try_select_pure_if(
             &mut instr,
-            &Nullability::new(&WirLocals::default())
+            &Nullability::new(&i32_locals())
         ));
     }
 
@@ -2702,7 +2737,7 @@ mod tests {
         // the condition must not count as dominating a use in an arm.
         let copy_in_cond = WirInstr::Seq(vec![
             WirInstr::LocalSet {
-                name: "alias".to_string(),
+                local: id("alias"),
                 value: Box::new(local_get("src", WirType::I32)),
             },
             WirInstr::I32Const(1),
@@ -2713,7 +2748,7 @@ mod tests {
             if_false: Box::new(WirInstr::I32Const(0)),
             ty: None,
         }))];
-        propagate_copies_in_function(&mut body, &IndexSet::default());
+        propagate_copies_in_function(&mut body, &WirLocals::default());
         let WirInstr::Drop(select) = &body[0] else {
             panic!("expected Drop");
         };
@@ -2722,7 +2757,7 @@ mod tests {
         };
         assert_matches!(
             if_true.as_ref(),
-            WirInstr::LocalGet { name, .. } if name == "alias",
+            WirInstr::LocalGet { local, .. } if *local == id("alias"),
             "use before the copy executes must not be rewritten"
         );
     }
@@ -2732,31 +2767,31 @@ mod tests {
         // `a = local.tee s(v); b = s; use(a, b)` leaves `s = v; use(s, s)`.
         let mut body = vec![
             WirInstr::LocalSet {
-                name: "a".to_string(),
+                local: id("a"),
                 value: Box::new(WirInstr::LocalTee {
-                    name: "s".to_string(),
+                    local: id("s"),
                     value: Box::new(local_get("p", WirType::I32)),
                 }),
             },
             WirInstr::LocalSet {
-                name: "b".to_string(),
+                local: id("b"),
                 value: Box::new(local_get("s", WirType::I32)),
             },
             WirInstr::Drop(Box::new(local_get("a", WirType::I32))),
             WirInstr::Drop(Box::new(local_get("b", WirType::I32))),
         ];
-        let params: IndexSet<String> = ["p".to_string()].into_iter().collect();
+        let params = WirLocals::with_params([("p".to_string(), WirType::I32)]);
         propagate_copies_in_function(&mut body, &params);
         assert_matches!(
             &body[0],
-            WirInstr::LocalSet { name, value }
-                if name == "s" && matches!(value.as_ref(), WirInstr::LocalGet { name, .. } if name == "p")
+            WirInstr::LocalSet { local, value }
+                if *local == id("s") && matches!(value.as_ref(), WirInstr::LocalGet { local, .. } if *local == id("p"))
         );
         assert_matches!(&body[1], WirInstr::Nop);
         for drop in &body[2..] {
             assert_matches!(
                 drop,
-                WirInstr::Drop(v) if matches!(v.as_ref(), WirInstr::LocalGet { name, .. } if name == "s")
+                WirInstr::Drop(v) if matches!(v.as_ref(), WirInstr::LocalGet { local, .. } if *local == id("s"))
             );
         }
     }

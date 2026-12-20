@@ -148,7 +148,7 @@ fn label_named<S: AsStrSlice>(env: &AttrEnv, name: S, bindings: &List<AltBinding
     let key = escape_ident(&to_snake_case(name));
     let mut first: Option<LabelInfo> = null;
     for let lab of &env.labels {
-        if lab.name != name.as_str_slice() {
+        if !name.eq_str(&lab.name) {
             continue;
         }
         if first matches { null } {
@@ -208,7 +208,7 @@ fn ok_attr_named<S: AsStrSlice, S1: AsStrSlice>(
 /// when it is not an alias.
 fn alias_target<S: AsStrSlice>(env: &AttrEnv, name: S) -> String {
     for let a of &env.label_aliases {
-        if a.0 == name.as_str_slice() {
+        if name.eq_str(&a.0) {
             return a.1;
         }
     }
@@ -249,8 +249,19 @@ fn check_member<S: AsStrSlice>(
     return Result::Err(`invalid member '.$${member}' on '$${r.name}'`);
 }
 
+/// Whether `r` reads a token's type: `.type` on a token, `$start` or `$stop`,
+/// rather than a rule's `returns` field of that name.
+internal fn is_token_type(r: &ResolvedAttr) -> bool {
+    let on_token = match r.target {
+        _::TokenLabel | _::TokenRef => true,
+        _::ParserSpecial => r.name matches { "start" | "stop" },
+        _::LexerSpecial | _::RuleAttr | _::RuleLabel | _::ListLabel | _::RuleRef => false,
+    };
+    return on_token && r.member matches { Some("type") };
+}
+
 fn is_token_member<S: AsStrSlice>(m: S) -> bool {
-    return m matches { "text" | "type" | "line" | "pos" | "index" | "channel" | "int" };
+    return m.as_str_slice() matches { "text" | "type" | "line" | "pos" | "index" | "channel" | "int" };
 }
 
 fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &List<RuleAttrs>) -> bool {
@@ -258,9 +269,9 @@ fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &Li
         return true;
     }
     for let rule of rules {
-        if rule.name == rule_name.as_str_slice() {
+        if rule_name.eq_str(&rule.name) {
             for let d of &rule.returns_decls {
-                if d.name == m.as_str_slice() {
+                if m.eq_str(&d.name) {
                     return true;
                 }
             }
@@ -272,9 +283,9 @@ fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &Li
 /// The CST pseudo-members every rule reference exposes (`.text` / `.ctx` /
 /// `.start` / `.stop`), independent of its declared `returns`.
 internal fn is_rule_pseudo_member<S: AsStrSlice>(name: S) -> bool {
-    return name matches { "text" | "ctx" | "start" | "stop" };
+    return name.as_str_slice() matches { "text" | "ctx" | "start" | "stop" };
 }
 
 fn is_parser_special<S: AsStrSlice>(name: S) -> bool {
-    return is_rule_pseudo_member(name) || name == "_p";
+    return is_rule_pseudo_member(name) || name.as_str_slice() == "_p";
 }

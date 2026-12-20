@@ -14,6 +14,14 @@ test "push_le and push_be write each width in its order" {
     assert w == b"\x08\x07\x06\x05\x04\x03\x02\x01\xff\xff\xff\xff\xff\xff\xff\xff";
 }
 
+test "push_le and push_be grow a full list by the value's width" {
+    let mut b = ByteList::with_capacity(1);
+    b.push(0xaa);
+    b.push_be(0x01020304 as u32);
+    b.push_le(0x0506 as u16);
+    assert b == b"\xaa\x01\x02\x03\x04\x06\x05";
+}
+
 test "a float writes its bits, and reads back from them" {
     let mut b: ByteList = [];
     b.push_le(1.5 as f16);

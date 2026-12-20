@@ -454,6 +454,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     family,
                 });
             }
+            // Where the frame stands at the trait's arguments, the impl at those
+            // answers: a type may implement the trait at others too.
+            let trait_ctx = &self.annotate_ctx.trait_ctx;
+            if let Some(self_type) = trait_ctx.self_type
+                && let Some(owner) = declared
+                && trait_ctx.self_trait == Some(owner)
+                && !trait_ctx.self_trait_args.is_empty()
+                && let Some(family) = self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .resolve_trait_assoc_type_of_instance(
+                        self_type,
+                        &owner,
+                        Some(&trait_ctx.self_trait_args),
+                        &namespaced.name,
+                    )
+            {
+                return Some(AssocTarget::Family {
+                    owner: Some(owner),
+                    family,
+                });
+            }
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some((owner, family)) = self.assoc_bound_by_type(self_type, &namespaced.name)
             {
@@ -495,9 +518,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
             // A parameter standing in for `Self` carries the frame's bounds, so
-            // `Self::Base` at `T: Constrained` asks what `T::Base` asks. Where
-            // the bounds declare it, the trait this frame is written in
-            // answers first: two of them may each declare the name.
+            // `Self::Base` at `T: Constrained` asks what `T::Base` asks: what a
+            // bound on the declaring trait binds it to, `T: Constrained<Base =
+            // u8>`, else the projection. Where the bounds declare it, the
+            // trait this frame is written in answers first: two of them may
+            // each declare the name.
+            if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
+                && let Some(owner) = declared
+                && let Some(family) =
+                    self.frame_projection_of_trait(self_type, owner, None, &namespaced.name)
+            {
+                return Some(AssocTarget::Family {
+                    owner: Some(owner),
+                    family,
+                });
+            }
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some(owner) = self
                     .bound_declaring_assoc_type(BoundsOf::Type(self_type), &namespaced.name)
@@ -1253,7 +1288,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut writer = root;
         let mut space = self.param_space_of_on(subject, root, args);
         for step in via {
-            let binding = self.tysys.base_self_binding(subject, Some(writer));
+            let binding = self.tysys.clause_self_binding(subject, writer, &space);
             let args = self.with_self_binding(binding, |e| {
                 e.resolve_in_space(&space, &step.bound.type_args)
             });
@@ -1263,9 +1298,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space
     }
 
-    /// [`Self::param_space_of`] with `Self` the `subject` `decl` stands on.
+    /// [`Self::param_space_of`] with `Self` the `subject` `decl` stands on, as
+    /// written.
     fn param_space_of_on(&mut self, subject: TypeId, decl: DefId, args: &[TypeId]) -> ParamSpace {
-        let binding = self.tysys.base_self_binding(subject, Some(decl));
+        let binding = SelfBinding::of_static(subject, Some(decl));
         self.with_self_binding(binding, |e| e.param_space_of(decl, args))
     }
 
@@ -1281,12 +1317,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn param_space_of(&mut self, decl: DefId, args: &[TypeId]) -> ParamSpace {
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let params = trait_env.trait_type_params(decl);
-        let args = args_per_param(
-            args,
-            params.len(),
-            params.iter().position(|p| p.is_pack),
-            |run| self.tysys.type_table.borrow_mut().make_tuple(run),
-        );
+        let args = self.per_trait_param(decl, args);
         let mut space = ParamSpace::new();
         for (index, param) in params.iter().enumerate() {
             let arg = match (args.get(index).copied().flatten(), param.default.clone()) {
@@ -1429,7 +1460,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         impl_block: &ast::ImplBlock,
     ) -> Option<(DefId, FamilySite)> {
         let trait_type = impl_block.trait_type.as_ref()?;
-        let owner = self.impl_trait_decl(trait_type)?;
+        let owner = self.tysys.resolutions.impl_trait_decl(trait_type)?;
         let base = self.resolve_type(&impl_block.ty);
         let written: Vec<TypeId> = written_arg_nodes(trait_type)
             .iter()
@@ -1489,20 +1520,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space: &ParamSpace,
         owner: DefId,
     ) -> Option<Vec<TypeId>> {
-        // On its own `Self` a trait is reached at its own parameters, which the
-        // bound its frame synthesizes does not write. The registered frame holds
-        // them by identity, which a method parameter's name cannot shadow.
-        if self.tysys.type_table.borrow().type_param_id(base)
-            == Some(TypeParamId::trait_self(owner))
-        {
-            assert!(
-                bound.bound.type_args.is_empty(),
-                "a trait's own `Self` carries only the bound its frame synthesizes"
-            );
+        if self.is_own_self(base, owner, &bound.bound) {
             return self.trait_frame(owner)?.params.iter().copied().collect();
         }
         let written = self.bound_args_where_written(bound, space);
         self.trait_args_at(owner, base, &written)
+    }
+
+    /// Whether `base` is `owner`'s own `Self`, which reaches the trait at its
+    /// own parameters: the bound its frame synthesizes writes none, and the
+    /// registered frame holds them by identity, which a method parameter's
+    /// name cannot shadow.
+    pub(super) fn is_own_self(&self, base: TypeId, owner: DefId, bound: &ast::TraitBound) -> bool {
+        let own = self.tysys.type_table.borrow().type_param_id(base)
+            == Some(TypeParamId::trait_self(owner));
+        assert!(
+            !own || bound.type_args.is_empty(),
+            "a trait's own `Self` carries only the bound its frame synthesizes"
+        );
+        own
     }
 
     /// Each argument list `bound`, on `decl`, reaches its supertrait `trait_`
@@ -1575,7 +1611,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // An interface or a resource declares no defaults to fill.
             return Some(written.to_vec());
         };
-        if written.len() > frame.params.len() {
+        // A pack takes whatever run its neighbours leave over.
+        if frame.pack.is_none() && written.len() > frame.params.len() {
             return None;
         }
         let filled = self
@@ -1836,14 +1873,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if declaring.reads_unknown(ty) {
             return None;
         }
-        let self_binding = SelfBinding {
-            type_id: site.base,
-            declaring_trait: Some(owning_trait),
-        };
+        let self_binding = SelfBinding::of_static(site.base, Some(owning_trait));
         let resolved = self.with_type_params_bound(&declaring.space, |e| {
             e.under_self_binding(Some(self_binding), |e| e.resolve_type(ty))
         });
         (resolved != TypeTable::UNKNOWN).then_some(resolved)
+    }
+
+    /// `trait_`'s flat `args`, one per parameter: a pack's run as one tuple.
+    pub(super) fn per_trait_param(&self, trait_: DefId, args: &[TypeId]) -> Vec<Option<TypeId>> {
+        let params = self.tysys.trait_env.trait_type_params(trait_);
+        args_per_param(
+            args,
+            params.len(),
+            params.iter().position(|p| p.is_pack),
+            |run| self.tysys.type_table.borrow_mut().make_tuple(run),
+        )
     }
 
     /// The trait's parameters as `owning_trait`'s declaration of `assoc`
@@ -1866,14 +1911,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let mut out = DeclaringSpace::default();
         let params = self.tysys.trait_env.trait_type_params(owning_trait);
+        let per_param = trait_args.map(|args| self.per_trait_param(owning_trait, args));
         for (index, param) in params.iter().enumerate() {
             if family.contains(&param.name.as_str()) {
                 continue;
             }
-            match trait_args {
-                Some(args) => out
+            match per_param
+                .as_ref()
+                .and_then(|args| args.get(index).copied().flatten())
+            {
+                Some(arg) => out
                     .space
-                    .push((ParamRef::of(owning_trait, &param.name), args[index])),
+                    .push((ParamRef::of(owning_trait, &param.name), arg)),
                 None => out.unknown.push(param.name.clone()),
             }
         }

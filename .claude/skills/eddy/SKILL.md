@@ -1,6 +1,6 @@
 ---
 name: eddy
-description: "Review the branch with Eddy, the repository's own review bot (`package-eddy/`), then answer its findings with /code-review-response. Invoke ONLY when the user asks for it by name — never on your own initiative: a review calls a paid API."
+description: "Applies to reviewing the branch with Eddy, the repository's own review bot (`package-eddy/`), ONLY when the user asks for it by name, never on your own initiative. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Reviewing the Branch with Eddy

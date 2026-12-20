@@ -1,0 +1,43 @@
+// A for-of turns a `ForOf` state by its own `next`, filling the defaults that
+// `next` declares as a call spelled `state.next()` would.
+
+struct Start {
+    n: i32,
+}
+
+affine struct Countdown {
+    from: &mut Start,
+}
+
+struct Ticks {
+    left: i32,
+}
+
+impl Ticks {
+    fn next(&mut self, step: i32 = 1) -> Option<i32> {
+        if self.left <= 0 {
+            return null;
+        }
+        self.left -= step;
+        return Some(self.left);
+    }
+}
+
+impl ForOf for Countdown {
+    type Item = i32;
+    type State = Ticks;
+
+    fn start(self) -> Ticks {
+        return Ticks { left: self.from.n };
+    }
+}
+
+test {
+    let mut from = Start { n: 3 };
+    let c = Countdown { from: &mut from };
+    let mut seen: List<i32> = [];
+    for let t of c {
+        seen.push(t);
+    }
+    assert seen == [2, 1, 0];
+}

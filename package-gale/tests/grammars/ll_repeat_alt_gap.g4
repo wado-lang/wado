@@ -7,10 +7,10 @@
 // — the "still in the loop" reading is never generated. The tree then
 // looks fully resolved:
 //
-//   Dispatch[d=0] [TK_X] -> Dispatch[d=1] [TK_Y] -> alt 0
-//                                         [TK_Z] -> alt 1
+//   Dispatch[d=0] [TokenKind::X] -> Dispatch[d=1] [TokenKind::Y] -> alt 0
+//                                         [TokenKind::Z] -> alt 1
 //
-// No branch claims a second `TK_X`, and the emitted cascade has no
+// No branch claims a second `TokenKind::X`, and the emitted cascade has no
 // else, so `X X Y` reaches `no_viable` and a valid input is rejected.
 // The lowered `Tournament` would have parsed it — it is simply never
 // reached.

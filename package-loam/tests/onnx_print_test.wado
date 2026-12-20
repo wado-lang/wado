@@ -5,7 +5,7 @@ use { print } from "../src/onnx_print.wado";
 use { read as read_proto } from "../src/onnx_proto.wado";
 use { read } from "../src/onnx_text.wado";
 
-fn round_trip(g: &Graph) -> Graph {
+fn round_trip(g: &Graph<Node>) -> Graph<Node> {
     return read(&print(g).unwrap()).unwrap();
 }
 
@@ -30,7 +30,7 @@ test "a graph carrying every form the reader takes prints as itself" {
 test "a string attribute that reads as a number prints quoted" {
     let g = read(
         `g (float[1] X) => (float[1] Y) {
-            Y = com.example.Op <mode = "inf", tag = "3", names = ["1", "nan"], alpha = inf, n = 3> (X)
+            Y = com.microsoft.SampleOp <mode = "inf", tag = "3", names = ["1", "nan"], alpha = inf, n = 3> (X)
         }`,
     ).unwrap();
     let text = print(&g).unwrap();
@@ -64,7 +64,7 @@ test "a float that is not finite prints as a word" {
         <float[3] W = {nan, -inf, inf}>
         {
             S = Constant <value = float {-inf}> ()
-            M = Clip <min = -inf, max = inf> (X)
+            M = Shrink <bias = -inf, lambd = inf> (X)
             Y = Add(M, W)
         }`,
     ).unwrap();

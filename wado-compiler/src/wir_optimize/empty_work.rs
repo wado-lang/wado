@@ -7,7 +7,7 @@
 //! `nir/cold_outline` moved a guard's tail into included.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::wir::{WirExportDesc, WirFunction, WirInstr, WirPackage};
+use crate::wir::{WirFunction, WirInstr, WirPackage};
 use crate::wir_visitor::WirMutVisitor;
 
 use super::cleanup::{clean_body, nonnull_result_functions};
@@ -34,26 +34,21 @@ fn elide_calls_to_empty_functions(module: &mut WirPackage) -> bool {
     }
     let nonnull_calls = nonnull_result_functions(module);
     let mut changed = false;
-    let types = &module.types;
     for func in &mut module.functions {
-        let Some(body) = &func.body else {
-            continue;
-        };
+        let WirFunction { body, locals, .. } = func;
         if !body.iter().any(|instr| holds_call_into(instr, &empty)) {
             continue;
         }
-        let locals = func.typed_locals(types);
-        let body = func.body.as_mut().expect("checked above");
         EmptyCallElider {
             empty: &empty,
-            null: &Nullability::new(&locals),
+            null: &Nullability::new(locals),
         }
         .visit_body(body);
         assert!(
             !body.iter().any(|instr| holds_call_into(instr, &empty)),
             "a call returning nothing stands only as a statement of a body, which the elider reaches",
         );
-        clean_body(body, &nonnull_calls);
+        clean_body(body, locals, &nonnull_calls);
         changed = true;
     }
     changed
@@ -62,7 +57,7 @@ fn elide_calls_to_empty_functions(module: &mut WirPackage) -> bool {
 /// Emit ends a function with results in `unreachable`, so an empty body does
 /// nothing only where the function returns nothing.
 fn does_nothing(module: &WirPackage, func: &WirFunction) -> bool {
-    func.body.as_ref().is_some_and(Vec::is_empty)
+    func.body.is_empty()
         && module.types[func.type_id.index() as usize]
             .expect_func()
             .results
@@ -132,9 +127,7 @@ fn flag_setters(module: &WirPackage) -> IndexMap<u32, String> {
         let mut changed = false;
         for (position, func) in module.functions.iter().enumerate() {
             let index = module.defined_func_index(position);
-            let Some(body) = &func.body else {
-                continue;
-            };
+            let body = &func.body;
             if setters.contains_key(&index) {
                 continue;
             }
@@ -182,8 +175,8 @@ fn once_guard_flag<'i>(instr: &'i WirInstr, setters: &IndexMap<u32, String>) -> 
     sets_only(rest, &flag.fq, setters).then_some(flag.fq.as_str())
 }
 
-/// Remove the once-guards whose flag no other instruction reads and no export
-/// names: setting such a flag changes nothing anyone can observe.
+/// Remove the once-guards whose flag no other instruction reads: setting such a
+/// flag changes nothing anyone can observe.
 fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
     let setters = flag_setters(module);
     let mut guards: IndexMap<String, usize> = IndexMap::default();
@@ -192,11 +185,6 @@ fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
             *guards.entry(flag.to_string()).or_default() += 1;
         }
     });
-    for export in &module.exports {
-        if let WirExportDesc::Global { name } = &export.desc {
-            guards.shift_remove(&name.fq);
-        }
-    }
     if guards.is_empty() {
         return false;
     }
@@ -217,13 +205,11 @@ fn remove_dead_once_guards(module: &mut WirPackage) -> bool {
         return false;
     }
     for func in &mut module.functions {
-        if let Some(body) = &mut func.body {
-            DeadGuardRemover {
-                dead: &dead,
-                setters: &setters,
-            }
-            .visit_body(body);
+        DeadGuardRemover {
+            dead: &dead,
+            setters: &setters,
         }
+        .visit_body(&mut func.body);
     }
     true
 }
@@ -249,26 +235,11 @@ mod tests {
     use super::*;
     use crate::rarity::Mark;
     use crate::wir::{
-        WirFuncId, WirFuncType, WirFunction, WirLocals, WirMeta, WirName, WirType, WirTypeDef,
-        WirTypeId,
+        WirFuncId, WirFuncType, WirLocalId, WirLocals, WirName, WirType, WirTypeDef, WirTypeId,
     };
 
     fn func(name: &str, body: Vec<WirInstr>) -> WirFunction {
-        WirFunction {
-            name: WirName {
-                fq: name.to_string(),
-            },
-            type_id: WirTypeId::new(0, Arc::from("t")),
-            param_names: Vec::new(),
-            body: Some(body),
-            meta: WirMeta::default(),
-            generic_origin: None,
-            effects: Vec::new(),
-            retains: Vec::new(),
-            compiler_item: None,
-            export_name: None,
-            locals: WirLocals::default(),
-        }
+        WirFunction::for_test(name, WirLocals::default(), body)
     }
 
     fn call(index: u32, args: Vec<WirInstr>) -> WirInstr {
@@ -296,47 +267,31 @@ mod tests {
         module
     }
 
-    fn local_get(name: &str) -> WirInstr {
+    fn local_get(local: WirLocalId) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local,
             result_ty: WirType::I32,
-        }
-    }
-
-    fn declare(name: &str) -> WirInstr {
-        WirInstr::DeclareLocal {
-            name: name.to_string(),
-            ty: WirType::I32,
         }
     }
 
     #[test]
     fn keeps_what_the_arguments_of_an_elided_call_do() {
-        let pure = local_get("a");
-        let traps = WirInstr::I32DivS(Box::new(local_get("a")), Box::new(local_get("b")));
+        let mut locals = WirLocals::default();
+        let [a, b] = ["a", "b"].map(|name| locals.add(name, WirType::I32));
+        let pure = local_get(a);
+        let traps = WirInstr::I32DivS(Box::new(local_get(a)), Box::new(local_get(b)));
         let effect = call(2, Vec::new());
         let mut module = package(vec![
             func("empty", Vec::new()),
-            func(
-                "caller",
-                vec![
-                    declare("a"),
-                    declare("b"),
-                    call(0, vec![pure, traps, effect]),
-                ],
-            ),
+            WirFunction::for_test("caller", locals, vec![call(0, vec![pure, traps, effect])]),
             func("effect", vec![WirInstr::Unreachable]),
         ]);
         elide_empty_work(&mut module);
-        let body = module.functions[1].body.as_ref().unwrap();
-        let kept: Vec<_> = body
-            .iter()
-            .filter(|instr| !matches!(instr, WirInstr::DeclareLocal { .. }))
-            .collect();
+        let body = &module.functions[1].body;
         assert!(
-            matches!(kept.as_slice(), [WirInstr::Drop(d), WirInstr::Drop(c)]
+            matches!(body.as_slice(), [WirInstr::Drop(d), WirInstr::Drop(c)]
                 if matches!(**d, WirInstr::I32DivS(..)) && matches!(**c, WirInstr::Call { .. })),
-            "{kept:?}"
+            "{body:?}"
         );
     }
 
@@ -348,9 +303,9 @@ mod tests {
             func("top", vec![call(1, Vec::new()), WirInstr::Unreachable]),
         ]);
         elide_empty_work(&mut module);
-        assert!(module.functions[1].body.as_ref().unwrap().is_empty());
+        assert!(module.functions[1].body.is_empty());
         assert!(matches!(
-            module.functions[2].body.as_ref().unwrap().as_slice(),
+            module.functions[2].body.as_slice(),
             [WirInstr::Unreachable]
         ));
     }
@@ -368,7 +323,7 @@ mod tests {
         ]);
         elide_empty_work(&mut module);
         assert!(matches!(
-            module.functions[1].body.as_ref().unwrap().as_slice(),
+            module.functions[1].body.as_slice(),
             [WirInstr::Drop(c)] if matches!(**c, WirInstr::Call { .. })
         ));
     }
@@ -420,7 +375,7 @@ mod tests {
             vec![guard("dead"), guard("read"), read_elsewhere],
         )]);
         elide_empty_work(&mut module);
-        let body = module.functions[0].body.as_ref().unwrap();
+        let body = &module.functions[0].body;
         assert_eq!(body.len(), 2);
         assert_eq!(
             once_guard_flag(&body[0], &IndexMap::default()),
@@ -435,13 +390,13 @@ mod tests {
             func("f$cold0", vec![WirInstr::Rare(Mark::ColdPath), set("dead")]),
         ]);
         elide_empty_work(&mut module);
-        assert!(module.functions[0].body.as_ref().unwrap().is_empty());
+        assert!(module.functions[0].body.is_empty());
 
         let mut module = package(vec![
             func("f", vec![guard_with("dead", call(1, Vec::new()))]),
             func("sets_another", vec![set("other")]),
         ]);
         elide_empty_work(&mut module);
-        assert_eq!(module.functions[0].body.as_ref().unwrap().len(), 1);
+        assert_eq!(module.functions[0].body.len(), 1);
     }
 }

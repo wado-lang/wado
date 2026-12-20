@@ -97,7 +97,11 @@ fn highlight_file<S: AsStrSlice, S1: AsStrSlice>(
     let ms = elapsed as f64 / 1000000.0;
 
     let out_path = `${output_dir}/${path}.html`;
-    if let Err(e) = fs::create_dir_all(fs::parent(&out_path).unwrap()) {
+    let created = match fs::Path::parse(&out_path) {
+        Ok(out) => fs::create_dir_all(out.parent().unwrap()),
+        Err(e) => Result::Err(e),
+    };
+    if let Err(e) = created {
         error(`cannot create output directory`, { out_path, reason: `${e}` });
         return null;
     }

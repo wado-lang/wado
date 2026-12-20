@@ -115,11 +115,7 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
     }
 
     let [ex, ey] = cases::elementwise_inputs();
-    let every = cases::compiled_from(device, |r| {
-        let rx = r.parameter::<f32, [cases::A]>(ex.extents);
-        let ry = r.parameter::<f32, [cases::A]>(ey.extents);
-        return r.finished([cases::elementwise(r, &rx, &ry).id]);
-    }, &[], &[]);
+    let every = cases::compiled_from(device, cases::elementwise_pass, &[], &[]);
     let computed = device.executed(&every, &[
         Any::F32(untyped(device, &device.upload(&ex))),
         Any::F32(untyped(device, &device.upload(&ey))),

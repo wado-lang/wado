@@ -31,7 +31,7 @@ use crate::tir::{
     GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
     TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal,
     TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TypeId, positional_substitution,
+    TypeId, field_access, positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -586,7 +586,9 @@ fn synthesize_dispatch_wrappers(
         .iter()
         .map(|op| {
             let key = registry.operation_key(declared_at, op.cm_name.as_deref(), &op.name)?;
-            let interface = &registry.get_function(&key)?.interface_path;
+            let interface = &(registry.get_function(&key)?.interface())
+                .expect("an effect operation is an interface's")
+                .path;
             (registry.is_dependency_guest_import(interface)
                 && !project.provided_import_fqs.contains(interface))
             .then(|| GuestCallback {
@@ -731,15 +733,17 @@ fn build_dispatch_wrapper_function(
     };
 
     // global.set $effect_<E> = d.outer;
-    let outer_field_access = TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(d_local_expr()),
-            field_index: 0,
-            field_name: "outer".to_string(),
-        },
-        nullable_ref_type_id,
-        span,
-    );
+    let d_field = |index, name, field_type| {
+        field_access(
+            d_local_expr(),
+            index,
+            name,
+            field_type,
+            span,
+            &type_table.borrow(),
+        )
+    };
+    let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
     then_stmts.push(TirStmt::new(
         TirStmtKind::Expr(TirExpr::new(
             TirExprKind::GlobalVarSet {
@@ -761,15 +765,7 @@ fn build_dispatch_wrapper_function(
         .expect("op field name")
         .clone();
     let op_field_type = *plan.field_types.get(op_name).expect("op field type");
-    let closure_field_access = TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(d_local_expr()),
-            field_index: op_field_index,
-            field_name: op_field_name,
-        },
-        op_field_type,
-        span,
-    );
+    let closure_field_access = d_field(op_field_index, op_field_name, op_field_type);
     let indirect_call = TirExpr::new(
         TirExprKind::IndirectCall {
             callee: Box::new(closure_field_access),
@@ -999,6 +995,7 @@ fn build_dispatch_wrapper_function(
             type_id: inner_ref_type_id,
         }],
         payload_type: inner_ref_type_id,
+        span,
     };
     // Emit canonical TIR `Match` rather than `IfLet`: WEP 2026-05-11
     // Phase 10 Step 3 migrates synthesis sites off `TirStmtKind::IfLet`
@@ -1369,7 +1366,8 @@ fn walk_dispatch_children(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut Lower
         }
         TirExprKind::Unary { expr, .. }
         | TirExprKind::Widen { value: expr }
-        | TirExprKind::Cast { expr, .. }
+        | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::TupleSpread { expr }
@@ -2097,7 +2095,8 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             }
             TirExprKind::Unary { expr: inner, .. }
             | TirExprKind::Widen { value: inner }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
@@ -2885,7 +2884,8 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
         }
         TirExprKind::Unary { expr, .. }
         | TirExprKind::Widen { value: expr }
-        | TirExprKind::Cast { expr, .. }
+        | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::TupleSpread { expr }

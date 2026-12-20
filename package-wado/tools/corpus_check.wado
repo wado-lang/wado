@@ -10,10 +10,11 @@
 use { parse } from "../src/lib.wado";
 use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
 use { args, Stdout, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use { Preopens } from "core:fs";
 
-export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    check_corpus(&collect_paths(&args(), ".wado", []), |src| {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
+    check_corpus(&collect_paths(&args(), [".wado"], []), |_path, src| {
         let result = parse(src);
         let Some(d) = result.diagnostics.first() else {
             return CheckedFile {};

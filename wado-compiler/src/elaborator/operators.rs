@@ -1,6 +1,6 @@
 //! Binary and unary operator resolution, including operator overloading.
 
-use crate::ast::{self, AstId, BinaryOp, UnaryOp};
+use crate::ast::{self, AstId, BinaryOp, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
@@ -24,21 +24,24 @@ use super::scope::ScopedBound;
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
-use super::typecheck::{Settles, widens};
+use super::typecheck::{Dereference, Settles, TypeCheckResult, check_assignable, widens};
 use super::types::{
-    FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError, append_reason_chain,
+    DEREFERENCE_HINT, FunctionContext, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
+    append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
-use crate::elaborator::reify::{CompoundHoist, collect_compound_hoists};
 use crate::elaborator::sem::types::{
     AssignPlace, DestructuringFallback, DesugarKind, FallbackSite, OperatorDispatch,
 };
 use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
-use crate::elaborator::types::{IndexingTraitInfo, RequiredTrait};
+use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
 use crate::name::FqTraitName;
+use crate::source_place::{
+    self, Step as PlaceStep, Write, landing_subscripts, place_bases, reachable_subscripts,
+};
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
@@ -197,7 +200,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         if left_is_literal && !right_is_literal {
             let right = self.resolve_expr(right_ast, ctx, expected_type);
-            let coerce_type = if self.literal_takes_operand_type(right) {
+            let coerce_type = if self.literal_takes_operand_type(op, right) {
                 Some(right)
             } else {
                 self.find_operator_self_type(right, &op)
@@ -206,14 +209,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (left, right)
         } else if right_is_literal && !left_is_literal {
             let left = self.resolve_expr(left_ast, ctx, expected_type);
-            let coerce_type = if self.literal_takes_operand_type(left) {
-                Some(left)
-            } else {
-                // Struct type: the literal has no type yet, so its class is
-                // what selects among several `Add<Rhs>` impls.
-                let rhs_class = self.synthesize_arg_class(right_ast, ctx);
-                self.find_operator_rhs_type(left, &op, Some(&rhs_class), right_ast.span())
-            };
+            let coerce_type = self.literal_rhs_type(left, op, right_ast, ctx);
             let right = self.resolve_expr(right_ast, ctx, coerce_type);
             (left, right)
         } else if left_is_literal && right_is_literal {
@@ -264,11 +260,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// The type a literal right operand of `left OP literal` takes: `left`'s
+    /// own where [`Self::literal_takes_operand_type`] says so, else the
+    /// operand type of the impl the literal's class selects among several
+    /// `Add<Rhs>` impls.
+    fn literal_rhs_type(
+        &mut self,
+        left: TypeId,
+        op: BinaryOp,
+        right_ast: &ast::Expr,
+        ctx: &FunctionContext,
+    ) -> Option<TypeId> {
+        if self.literal_takes_operand_type(op, left) {
+            return Some(left);
+        }
+        let rhs_class = self.synthesize_arg_class(right_ast, ctx);
+        self.find_operator_rhs_type(left, &op, Some(&rhs_class), right_ast.span())
+    }
+
     /// Whether a literal beside an operand of type `operand` takes that type:
-    /// a primitive's, or the variable a pending call is still to answer, which
-    /// the literal then waits at too.
-    fn literal_takes_operand_type(&self, operand: TypeId) -> bool {
-        is_primitive_literal_target(&self.tysys.type_table.borrow(), operand)
+    /// under a comparison, as `Eq` and `Ord` compare one type; a primitive's;
+    /// or the variable a pending call is still to answer, which the literal
+    /// then waits at too.
+    fn literal_takes_operand_type(&self, op: BinaryOp, operand: TypeId) -> bool {
+        op.is_comparison()
+            || is_primitive_literal_target(&self.tysys.type_table.borrow(), operand)
             || self.is_open_pending_var(operand)
     }
 }
@@ -298,7 +314,10 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
         }
     };
     match expr {
-        ast::Expr::TupleLiteral(_) | ast::Expr::StaticMethodCall(_) => ExpectedTypeUse::Consults,
+        // A literal converts to the type it meets through that type's `From`.
+        ast::Expr::TupleLiteral(_) | ast::Expr::StaticMethodCall(_) | ast::Expr::Literal(_) => {
+            ExpectedTypeUse::Consults
+        }
         ast::Expr::Ident(ident) => bare_case(ident),
         ast::Expr::Call(call) => match &call.callee {
             // A namespaced call (`Color::from_str(s)`) reads as a static path
@@ -332,7 +351,6 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
             expected_type_use(&unary.expr, tysys)
         }
         ast::Expr::Unary(_)
-        | ast::Expr::Literal(_)
         | ast::Expr::Binary(_)
         | ast::Expr::Assign(_)
         | ast::Expr::CompoundAssign(_)
@@ -396,8 +414,13 @@ impl TypeSystem {
                 return false;
             }
         };
-        !self
-            .type_table
+        !self.primitive_carries(type_id, item)
+    }
+
+    /// Whether the primitive `type_id` bottoms out in, if any, has the
+    /// compiler-supplied operator of `item`.
+    fn primitive_carries(&self, type_id: TypeId, item: CompilerItem) -> bool {
+        self.type_table
             .borrow()
             .primitive_head(type_id)
             .is_some_and(|prim| primitive_has_operator(prim.as_str(), item))
@@ -446,6 +469,9 @@ impl TypeSystem {
             ResolvedType::BuiltinArray(_) => true,
             // `==` on a cell is its `Eq`, which asks whether two cells are one.
             ResolvedType::Shared(_) => true,
+            // A reference has only the operators an impl for references
+            // writes, as `Eq for &T` does; the value behind it is not read.
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
             // No Wasm instruction: `i32.eq` on a `v128` is invalid, and a half's
             // `u16` would add bit patterns. Their `core:prelude` impls answer.
             ResolvedType::Primitive(
@@ -458,6 +484,33 @@ impl TypeSystem {
             ResolvedType::Unit => true,
             _ => false,
         }
+    }
+
+    /// What an operator refused with a reference operand tells the reader:
+    /// to write `*r` where the values the operands then read are one type
+    /// whose operator a Wasm instruction carries. An operator a trait answers
+    /// reached here because the values lack the impl too.
+    fn dereference_note(&self, op: BinaryOp, left: TypeId, right: TypeId) -> Option<String> {
+        let (read_left, read_right) = (self.dereferenced(left), self.dereferenced(right));
+        if read_left.is_none() && read_right.is_none() {
+            return None;
+        }
+        let (left, right) = (read_left.unwrap_or(left), read_right.unwrap_or(right));
+        let one_type = {
+            let tt = self.type_table.borrow();
+            check_assignable(left, right, &tt) == TypeCheckResult::Compatible
+                && check_assignable(right, left, &tt) == TypeCheckResult::Compatible
+        };
+        (one_type && self.binop_is_native(op, left)).then(|| DEREFERENCE_HINT.to_string())
+    }
+
+    /// Whether a Wasm instruction carries `op` on two operands of `type_id`.
+    fn binop_is_native(&self, op: BinaryOp, type_id: TypeId) -> bool {
+        if self.binop_operand_requires_trait(type_id) {
+            return false;
+        }
+        op.is_comparison()
+            || operator_compiler_item(&op).is_some_and(|item| self.primitive_carries(type_id, item))
     }
 
     /// The one method an operator trait declares.
@@ -519,8 +572,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let is_comparison = op.is_comparison();
 
-        if is_comparison
-            && let Some((resolved, receiver)) = self.resolve_ref_comparison(left, op, right)
+        if let Some(item) = operator_compiler_item(&op)
+            && let Some((resolved, receiver)) = self.resolve_ref_operator(left, item, Some(right))
         {
             let call = self.dispatch_trait_op_method(
                 receiver,
@@ -529,16 +582,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 origin,
             );
             // Reify rebuilds `!=` and an ordering from `eq` / `cmp`.
-            return if call == TypeTable::ERROR {
-                TypeTable::ERROR
+            return if call == TypeTable::ERROR || !is_comparison {
+                call
             } else {
                 TypeTable::BOOL
             };
         }
 
-        // A pair of references has only the operators an impl for the
-        // reference writes, as `Eq for &T` does. A mixed pair (`&i32 == i32`)
-        // falls through.
+        // A pair of references has only the operators the prelude's impls for
+        // references write. A mixed pair (`&i32 == i32`) falls through.
         let both_refs = matches!(
             (&left_type, self.tysys.type_table.borrow().get(right)),
             (
@@ -581,7 +633,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::OperatorNotApplicable {
                 op: binary_op_str(op).to_string(),
                 operands: vec![type_name],
-                note: None,
+                note: self.tysys.dereference_note(op, left, right),
                 span,
             });
             return TypeTable::ERROR;
@@ -746,15 +798,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.report_operator_bound_missing(&operand.spelled, item, span);
                     return TypeTable::ERROR;
                 };
-                // `Eq` keeps the bound's own spelling, so an argument it writes
-                // (`S: Eq<String>`) names the impl that answers it.
-                let trait_name = if is_eq {
-                    bound_trait_name
-                } else {
-                    self.tysys.type_table.borrow().compiler_trait_fq(item)
-                };
-                let resolved =
-                    ResolvedTraitMethod::through_bound(operand.receiver, trait_name, &method, info);
+                let resolved = ResolvedTraitMethod::through_bound(
+                    operand.receiver,
+                    bound_trait_name,
+                    &method,
+                    info,
+                );
                 let call = self.dispatch_trait_op_method(
                     left,
                     vec![(right, right_span)],
@@ -941,11 +990,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && left != TypeTable::ERROR
                 && right != TypeTable::ERROR
             {
-                let type_table = self.tysys.type_table.borrow();
-                let left_name = type_table.name(left);
-                let right_name = type_table.name(right);
+                let (left_name, right_name) = self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .names_for_mismatch(left, right);
                 let op_char = binary_op_str(op);
-                drop(type_table);
                 if left_name == right_name {
                     // Both operands share a type that lacks the operator's
                     // trait impl (e.g. `Point - Point` with no `Sub`).
@@ -962,7 +1012,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(TypeError::OperatorNotApplicable {
                     op: op_char.to_string(),
                     operands: vec![left_name, right_name],
-                    note: None,
+                    note: self.tysys.dereference_note(op, left, right),
                     span,
                 });
                 return TypeTable::ERROR;
@@ -982,14 +1032,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && !self.tysys.type_table.borrow().contains_undecided(left)
             && !self.tysys.type_table.borrow().contains_undecided(right)
         {
-            let type_table = self.tysys.type_table.borrow();
-            let (left_name, right_name) = type_table.names_for_mismatch(left, right);
-            if left_name != right_name {
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected: left_name,
-                    found: right_name,
-                    span,
-                });
+            let mismatch = self.tysys.mismatch_payload(left, right);
+            if mismatch.expected != mismatch.found {
+                let _ = self.emit(mismatch.at(span));
             }
         }
 
@@ -1046,11 +1091,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Not | UnaryOp::Deref => None,
         };
+        // A `&mut` of a place writes it as an assignment to the place does, so
+        // the subscripts it projects through take the `&mut` subscript the
+        // assignment takes.
+        let written = if unary.op == UnaryOp::MutRef {
+            projected_subscripts_of_place(&unary.expr)
+        } else {
+            Vec::new()
+        };
+        let marked = &mut ctx.marking_mut_places(&written);
+        let ctx = &mut **marked;
         // `&mut xs[i]` is the one position that reaches an element mutably, so the
         // subscript resolves through `IndexRefMut` and carries the mutability in
         // the accessor's signature rather than upgrading a `&` reference.
         let expr_type = match (&unary.op, &unary.expr) {
-            (UnaryOp::MutRef, ast::Expr::Index(index)) => self.resolve_mut_ref_element(index, ctx),
+            (UnaryOp::MutRef, ast::Expr::Index(index)) => {
+                self.resolve_index_access(index, ctx, IndexAccess::Mutable)
+            }
             (UnaryOp::Ref, ast::Expr::Index(index)) => {
                 self.resolve_index_access(index, ctx, IndexAccess::Shared)
             }
@@ -1071,6 +1128,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         if unary.op == UnaryOp::MutRef {
+            self.refuse_lost_writes(Write::Lend(&unary.expr));
+            self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
                 let _ = self.emit(TypeError::CannotMutate {
@@ -1110,24 +1169,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             UnaryOp::Not => TypeTable::BOOL,
             UnaryOp::Ref => self.tysys.type_table.borrow_mut().make_ref(expr_type),
             UnaryOp::MutRef => self.tysys.type_table.borrow_mut().make_mut_ref(expr_type),
-            UnaryOp::Deref => {
-                let outer = {
-                    let tt = self.tysys.type_table.borrow();
-                    tt.get(tt.representation_head(expr_type)).clone()
-                };
-                match outer {
-                    ResolvedType::MutRef(inner) | ResolvedType::Shared(inner) => inner,
-                    ResolvedType::Ref(inner) => self.tysys.shared_view(inner),
-                    _ => {
-                        let _ = self.emit(TypeError::TypeMismatch {
-                            expected: "reference type".to_string(),
-                            found: self.tysys.type_table.borrow().name(expr_type),
-                            span: unary.span,
-                        });
-                        TypeTable::ERROR
-                    }
-                }
-            }
+            UnaryOp::Deref => self.tysys.dereferenced(expr_type).unwrap_or_else(|| {
+                let _ = self.emit(TypeError::TypeMismatch {
+                    expected: "reference type".to_string(),
+                    found: self.tysys.type_table.borrow().name(expr_type),
+                    dereference: Dereference::UNKNOWN,
+                    span: unary.span,
+                });
+                TypeTable::ERROR
+            }),
             _ => expr_type,
         };
 
@@ -1187,6 +1237,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(id),
         ) {
             return Some(call);
+        }
+        if let Some((resolved, receiver)) = self.resolve_ref_operator(expr_type, item, None) {
+            return Some(self.dispatch_trait_op_method(receiver, vec![], &resolved, Some(id)));
         }
         if let Some(struct_name) = self.tysys.operator_receiver_name(expr_type) {
             let Some(trait_) = self.tysys.compiler_trait_def(item) else {
@@ -1535,39 +1588,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve `expr` with every subscript `target` projects through standing as
-    /// a `&mut` place. `Err` is the refusal, already reported: one of those
-    /// subscripts hands out something no write can reach the element through.
+    /// a `&mut` place, and refuse those whose write would be lost.
     fn resolve_place_receiver(
         &mut self,
         expr: &ast::Expr,
         target: &ast::Expr,
         ctx: &mut FunctionContext,
-    ) -> Result<TypeId, ()> {
+    ) -> TypeId {
         let projected = projected_subscripts_of_place(target);
         let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
-        if let Some(refusal) = self
-            .subscripts_written_through(target)
-            .find_map(|id| self.subscript_write_refusal(id))
-        {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: refusal.to_string(),
-                span: target.span(),
-            });
-            return Err(());
-        }
-        Ok(resolved)
-    }
-
-    /// The subscripts of [`projected_subscripts_of_place`] the write lands in.
-    /// One behind a reference is not: `l[0].a` on a `List<&mut P>` writes into
-    /// the `P` the element points to, whatever hands the element out.
-    fn subscripts_written_through<'a>(
-        &'a self,
-        target: &'a ast::Expr,
-    ) -> impl Iterator<Item = AstId> + 'a {
-        place_bases(target)
-            .take_while(|expr| !self.is_reference_expr(expr))
-            .filter_map(subscript_id)
+        self.refuse_lost_writes(Write::Assign(target));
+        resolved
     }
 
     fn is_reference_expr(&self, expr: &ast::Expr) -> bool {
@@ -1575,7 +1606,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .types
             .expression_types
             .get(&expr.id())
-            .is_some_and(|ty| self.reference_mutability(*ty).is_some())
+            .is_some_and(|ty| self.tysys.type_table.borrow().names_elsewhere(*ty))
     }
 
     /// Whether a write into `target` lands in a temporary: its walk to storage
@@ -1583,10 +1614,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// by-value call's result, which the write would be discarded with.
     fn writes_into_temporary(&self, target: &ast::Expr) -> bool {
         place_bases(target)
-            .find(|base| {
-                self.is_reference_expr(base)
-                    || !matches!(base, ast::Expr::FieldAccess(_) | ast::Expr::Index(_))
-            })
+            .find(|base| self.is_reference_expr(base) || !projects(base))
             .is_some_and(|stop| {
                 !self.is_reference_expr(stop)
                     && match stop {
@@ -1600,33 +1628,54 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
     }
 
-    /// Why a write cannot reach the element this subscript names, if it cannot.
-    /// Only `IndexRefMut`'s `&mut Output` can be written through: `IndexRef`
-    /// hands out a shared alias, and `IndexValue` hands out a copy, which the
-    /// write would land on and then discard.
-    fn subscript_write_refusal(&self, index_id: AstId) -> Option<&'static str> {
-        let dispatch = self.sem.types.operator_dispatch.get(&index_id)?;
-        if !dispatch.needs_deref {
-            return Some("cannot assign through a by-value index; the container hands out a copy");
-        }
-        self.subscript_shares(index_id)
-            .then_some("cannot assign through immutable reference")
+    /// [`landing_subscripts`], by the types the walk recorded.
+    pub(super) fn landing_subscripts_of<'e>(&self, write: Write<'e>) -> Vec<&'e ast::IndexExpr> {
+        landing_subscripts(write, &self.tysys.type_table.borrow(), |id| {
+            self.sem.types.expression_types.get(&id).copied()
+        })
     }
 
-    /// Whether the subscript `index_id` reaches its element through the `&`
-    /// `IndexRef` hands out.
-    pub(super) fn subscript_shares(&self, index_id: AstId) -> bool {
-        self.sem
-            .types
-            .operator_dispatch
-            .get(&index_id)
-            .is_some_and(|dispatch| {
-                dispatch.needs_deref
-                    && matches!(
-                        self.tysys.type_table.borrow().get(dispatch.return_type),
-                        ResolvedType::Ref(_)
-                    )
-            })
+    /// Refuse each subscript `write` lands in whose write
+    /// [`Self::settle_store_back`] found lost.
+    pub(super) fn refuse_lost_writes(&self, write: Write<'_>) {
+        for index in self.landing_subscripts_of(write) {
+            if !self.lost_writes.contains(&index.id) {
+                continue;
+            }
+            let container = self.sem.types.expression_types[&index.expr.id()];
+            let _ = self.emit(TypeError::CannotMutate {
+                message: format!(
+                    "cannot write through an element of '{}': it has no IndexRefMut, and no IndexAssign to store the copy back",
+                    self.tysys.type_id_to_string(self.tysys.through_ref(container))
+                ),
+                span: index.span,
+            });
+        }
+    }
+
+    /// Settle what a write through the subscript `id`, which `access`
+    /// dispatched to `route`, writes: the container's own element where
+    /// `IndexRefMut` hands it out, and otherwise what `IndexRef` or
+    /// `IndexValue` handed out, which `store_back` records the `IndexAssign`
+    /// dispatch storing back, answering whether one serves. Where none does,
+    /// a write that lands in the element is lost. [`landing_subscripts`]
+    /// judges where each write lands: [`Self::refuse_lost_writes`] refuses a
+    /// lost one there, and reify stores back only there.
+    pub(super) fn settle_store_back(
+        &mut self,
+        id: AstId,
+        access: IndexAccess,
+        route: CompilerItem,
+        store_back: impl FnOnce(&mut Self) -> bool,
+    ) {
+        let lost = access == IndexAccess::Mutable
+            && route != CompilerItem::IndexRefMut
+            && !store_back(self);
+        if lost {
+            self.lost_writes.insert(id);
+        } else {
+            self.lost_writes.swap_remove(&id);
+        }
     }
 
     /// What an `Index` target reaching `check_write`'s general path is: a tuple
@@ -1714,129 +1763,160 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Result<WritePlace, ()> {
         // Check for index assignment on custom types: arr[i] = value -> arr.index_assign(i, value)
         if let ast::Expr::Index(index_expr) = target_ast {
-            let indexed_type = self.resolve_place_receiver(&index_expr.expr, target_ast, ctx)?;
-
-            let indexed_immutable = matches!(
-                self.tysys.type_table.borrow().get(indexed_type),
-                ResolvedType::Ref(_)
-            ) || self.place_roots_at_immutable_ref(&index_expr.expr);
-            if indexed_immutable {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot assign through immutable reference".to_string(),
-                    span: target_ast.span(),
-                });
-                return Err(());
-            }
-            if let Some(binding) = self.place_roots_at_immutable_binding(&index_expr.expr, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot assign into immutable '{binding}'"),
-                    span: target_ast.span(),
-                });
-                return Err(());
-            }
-
-            // Get base type (unwrap reference if needed)
-            let base_type_id = self.tysys.through_ref(indexed_type);
-            if let Some(place) = self.index_assign_through_bounds(index_expr, base_type_id, ctx) {
+            let indexed_type = self.resolve_place_receiver(&index_expr.expr, target_ast, ctx);
+            self.refuse_immutable_container(&index_expr.expr, indexed_type, target_ast, ctx)?;
+            if let Some(place) = self.assign_element(index_expr, indexed_type, target_ast, ctx) {
                 return place;
-            }
-
-            {
-                if self.dispatches_index(base_type_id) {
-                    // For newtypes, the base type answers the trait impl lookup
-                    let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-                    let lookup = |this: &mut Self, key: Option<TypeId>| {
-                        this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                            s.find_index_assign_trait_impl(t, key)
-                        })
-                    };
-                    // The impl is the one at the key's type, as a read's is.
-                    let key_class = self.synthesize_arg_class(&index_expr.index, ctx);
-                    let key_type = self
-                        .index_key_type_at(
-                            indexed_type,
-                            &key_class,
-                            KeyedAccess::Write,
-                            index_expr.index.span(),
-                        )
-                        .or_else(|| lookup(self, None).and_then(|(info, _)| info.index_type));
-                    let index_type = self.resolve_expr(&index_expr.index, ctx, key_type);
-                    if index_type == TypeTable::ERROR {
-                        return Err(());
-                    }
-                    // Reject &T/&mut T used as index expression (would ICE in codegen)
-                    if let Some(expected) = self.tysys.pointee_of(index_type) {
-                        self.typecheck(index_type, expected, index_expr.index.span());
-                    }
-
-                    if self.selection_waits(
-                        base_type_id,
-                        CompilerItem::IndexAssign,
-                        Some(index_type),
-                    ) {
-                        let output_type = self.mint_infer_var_named("Output");
-                        self.wait_for_operator(PendingOperator {
-                            op: PendingOp::IndexAssign { key: index_type },
-                            item: CompilerItem::IndexAssign,
-                            left: base_type_id,
-                            span: index_expr.span,
-                            origin: index_expr.id,
-                            result: output_type,
-                        });
-                        return Ok(WritePlace::IndexAssign { output_type });
-                    }
-
-                    if let Some((trait_info, _)) = lookup(self, Some(index_type)) {
-                        let output_type = trait_info.output_type;
-                        self.record_index_assign(index_expr.id, index_expr.span, &trait_info);
-                        return Ok(WritePlace::IndexAssign { output_type });
-                    }
-                    // Where no `IndexRefMut` writes through instead, an
-                    // `IndexAssign` impl missing only its bound says why, and
-                    // one at another key says the key is the mismatch.
-                    let writes_through = self
-                        .index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                            s.find_index_mut_trait_impl_as_ref(t, Some(index_type))
-                        })
-                        .is_some();
-                    if !writes_through {
-                        if self.report_unmet_trait_impl_bound(
-                            base_type_id,
-                            &[CompilerItem::IndexAssign],
-                            Some(index_type),
-                            target_ast.span(),
-                        ) {
-                            return Err(());
-                        }
-                        if let Some((info, _)) = lookup(self, None)
-                            && let Some(key) = info.index_type
-                            && key != index_type
-                        {
-                            // A key assignable to the impl's (`!`) still
-                            // reaches no impl at its own type.
-                            if self.tysys.typecheck(index_type, key).is_err() {
-                                self.typecheck(index_type, key, index_expr.index.span());
-                            } else {
-                                let _ = self.emit(TypeError::MissingTraitImpl {
-                                    type_name: self.tysys.type_id_to_string(base_type_id),
-                                    trait_name: format!(
-                                        "IndexAssign<{}>",
-                                        self.tysys.type_id_to_string(index_type)
-                                    ),
-                                    span: index_expr.index.span(),
-                                });
-                            }
-                            return Err(());
-                        }
-                    }
-                }
             }
         }
 
         // Standard assignment handling: the target isn't `Expr::Index`, or the
         // IndexAssign trait lookup returned None.
-        let target_type = self.resolve_place_receiver(target_ast, target_ast, ctx)?;
+        let target_type = self.resolve_place_receiver(target_ast, target_ast, ctx);
         Ok(WritePlace::Place { target_type })
+    }
+
+    /// The write `index = v` makes through `IndexAssign`, its container of type
+    /// `indexed` resolved. `None` where `IndexRefMut` writes through instead,
+    /// or the container takes no subscript.
+    fn assign_element(
+        &mut self,
+        index: &ast::IndexExpr,
+        indexed: TypeId,
+        target: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> Option<Result<WritePlace, ()>> {
+        let base = self.tysys.through_ref(indexed);
+        if self.bounded_operand(base).is_some() {
+            return self.index_assign_through_bounds(index, base, ctx);
+        }
+        if !self.dispatches_index(base) {
+            return None;
+        }
+        // The impl is the one at the key's type, as a read's is.
+        let key_class = self.synthesize_arg_class(&index.index, ctx);
+        let expected = self
+            .index_key_type_at(indexed, &key_class, KeyedAccess::Write, index.index.span())
+            .or_else(|| {
+                self.index_assign_impl(base, None)
+                    .and_then(|info| info.index_type)
+            });
+        let key = self.resolve_expr(&index.index, ctx, expected);
+        if key == TypeTable::ERROR {
+            return Some(Err(()));
+        }
+        // Reject &T/&mut T used as index expression (would ICE in codegen)
+        if let Some(expected) = self.tysys.pointee_of(key) {
+            self.typecheck(key, expected, index.index.span());
+        }
+        if self.selection_waits(base, CompilerItem::IndexAssign, Some(key)) {
+            let output_type = self.mint_infer_var_named("Output");
+            self.wait_for_operator(PendingOperator {
+                op: PendingOp::IndexAssign { key },
+                item: CompilerItem::IndexAssign,
+                left: base,
+                span: index.span,
+                origin: index.id,
+                result: output_type,
+            });
+            return Some(Ok(WritePlace::IndexAssign { output_type }));
+        }
+        if let Some(trait_info) = self.index_assign_impl(base, Some(key)) {
+            let output_type = trait_info.output_type;
+            self.record_index_assign(index.id, index.span, &trait_info);
+            return Some(Ok(WritePlace::IndexAssign { output_type }));
+        }
+        // Where no `IndexRefMut` writes through instead, an `IndexAssign` impl
+        // missing only its bound says why, and one at another key says the key
+        // is the mismatch.
+        let lookup = self.tysys.newtype_base_lookup(base);
+        let writes_through = self
+            .index_lookup_or_newtype_base(base, lookup, |s, t| {
+                s.find_index_mut_trait_impl_as_ref(t, Some(key))
+            })
+            .is_some();
+        if writes_through {
+            return None;
+        }
+        if self.report_unmet_trait_impl_bound(
+            base,
+            &[CompilerItem::IndexAssign],
+            Some(key),
+            target.span(),
+        ) {
+            return Some(Err(()));
+        }
+        if let Some(info) = self.index_assign_impl(base, None)
+            && let Some(impl_key) = info.index_type
+            && impl_key != key
+        {
+            // A key assignable to the impl's (`!`) still reaches no impl at
+            // its own type.
+            if self.tysys.typecheck(key, impl_key).is_err() {
+                self.typecheck(key, impl_key, index.index.span());
+            } else {
+                let _ = self.emit(TypeError::MissingTraitImpl {
+                    type_name: self.tysys.type_id_to_string(base),
+                    trait_name: format!("IndexAssign<{}>", self.tysys.type_id_to_string(key)),
+                    span: index.index.span(),
+                });
+            }
+            return Some(Err(()));
+        }
+        None
+    }
+
+    /// Refuse a write into an element of `indexed`, of `indexed_type`, where
+    /// it is behind a `&` or an immutable binding.
+    fn refuse_immutable_container(
+        &self,
+        indexed: &ast::Expr,
+        indexed_type: TypeId,
+        target: &ast::Expr,
+        ctx: &FunctionContext,
+    ) -> Result<(), ()> {
+        let behind_ref = matches!(
+            self.tysys.type_table.borrow().get(indexed_type),
+            ResolvedType::Ref(_)
+        );
+        self.refuse_write_into(indexed, behind_ref, target, ctx)
+    }
+
+    /// Refuse a write into `target`, made through `place`, where `place` is
+    /// behind a `&` (`behind_ref`, or rooted at one) or an immutable binding.
+    fn refuse_write_into(
+        &self,
+        place: &ast::Expr,
+        behind_ref: bool,
+        target: &ast::Expr,
+        ctx: &FunctionContext,
+    ) -> Result<(), ()> {
+        let message = if behind_ref || self.place_roots_at_immutable_ref(place) {
+            "cannot assign through immutable reference".to_string()
+        } else if let Some(binding) = self.place_roots_at_immutable_binding(place, ctx) {
+            format!("cannot assign into immutable '{binding}'")
+        } else {
+            return Ok(());
+        };
+        let _ = self.emit(TypeError::CannotMutate {
+            message,
+            span: target.span(),
+        });
+        Err(())
+    }
+
+    /// The `IndexAssign` impl `base` answers at `key` with, or at any key
+    /// where `key` is `None`.
+    fn index_assign_impl(
+        &mut self,
+        base: TypeId,
+        key: Option<TypeId>,
+    ) -> Option<IndexingTraitInfo> {
+        let lookup_type_id = self.tysys.newtype_base_lookup(base);
+        self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
+            s.find_index_assign_trait_impl(t, key)
+        })
+        .map(|(info, _)| info)
     }
 
     /// Record the `IndexAssign` dispatch of the subscript `id`, so reify
@@ -1872,11 +1952,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         base: TypeId,
         key: TypeId,
     ) -> TypeId {
-        let lookup_type_id = self.tysys.newtype_base_lookup(base);
-        let found = self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
-            s.find_index_assign_trait_impl(t, Some(key))
-        });
-        let Some((trait_info, _)) = found else {
+        let Some(trait_info) = self.index_assign_impl(base, Some(key)) else {
             if !self.report_unmet_trait_impl_bound(
                 base,
                 &[CompilerItem::IndexAssign],
@@ -1948,21 +2024,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // forbids it. Reported before the classification below, which only
         // decides whether the target is a place at all, so one target yields
         // one diagnostic.
-        if matches!(target_ast, ast::Expr::FieldAccess(_) | ast::Expr::Index(_)) {
-            if self.place_roots_at_immutable_ref(target_ast) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot assign through immutable reference".to_string(),
-                    span: target_ast.span(),
-                });
-                return TypeTable::ERROR;
-            }
-            if let Some(binding) = self.place_roots_at_immutable_binding(target_ast, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot assign into immutable '{binding}'"),
-                    span: target_ast.span(),
-                });
-                return TypeTable::ERROR;
-            }
+        if projects(target_ast)
+            && self
+                .refuse_write_into(target_ast, false, target_ast, ctx)
+                .is_err()
+        {
+            return TypeTable::ERROR;
         }
 
         // Validate that the target is a valid l-value: each target shape is
@@ -2032,15 +2099,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::CompoundAssignOp::Shl => BinaryOp::Shl,
             ast::CompoundAssignOp::Shr => BinaryOp::Shr,
         };
-        // Reserve reify's `$ca_N` locals, resolving each impure sub-piece once
-        // (a subscript against its index key type) so the annotate and reify
-        // frames stay identical; later walks re-encounter each piece via
-        // `compound_hoist_types` instead of re-resolving.
+        // Resolve each impure sub-piece once (a subscript against its index
+        // key type); later walks re-encounter each piece via `settled_types`
+        // instead of re-resolving.
         let mut scope = ctx.enter_scope();
         // `h[0].n += 3` reads and writes one place, so the read side takes the
         // same `&mut` subscript the write side does.
         let mut marked = scope.marking_mut_places(&projected_subscripts_of_place(&compound.target));
-        let mut frame = marked.replacing(|ctx| &mut ctx.compound_hoist_types, IndexMap::default());
+        let mut frame = marked.replacing(|ctx| &mut ctx.settled_types, IndexMap::default());
         let ctx = &mut *frame;
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
         collect_compound_hoists(&compound.target, &mut hoists);
@@ -2049,14 +2115,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .index_ctx
                 .and_then(|ix| self.compound_index_key_type(ix, ctx));
             let piece_type = self.resolve_expr(hoist.piece, ctx, expected);
-            let name = minted_name("ca", ctx.fresh_serial());
-            let _local_index = ctx.add_local(name, piece_type, false, None);
-            ctx.compound_hoist_types
-                .insert(hoist.piece.id(), piece_type);
+            ctx.settled_types.insert(hoist.piece.id(), piece_type);
         }
 
         let read_type = self.resolve_expr(&compound.target, ctx, None);
-        let rhs_type = self.resolve_expr(&compound.value, ctx, Some(read_type));
+        // A literal right operand takes the operand type of the impl `OP`
+        // dispatches to, as in `a OP literal`, not the receiver's.
+        let rhs_expected = if is_literal_arithmetic(&compound.value) {
+            self.literal_rhs_type(read_type, op, &compound.value, ctx)
+        } else {
+            Some(read_type)
+        };
+        let rhs_type = self.resolve_expr(&compound.value, ctx, rhs_expected);
         // When the operands are
         // operator-overloaded (non-primitive, e.g. `u128 /= u128`),
         // `resolve_binary_op` dispatches the combined value through the
@@ -2280,33 +2350,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_trait_method_for_op(struct_name, lookup_type_id, trait_, method, rhs)
     }
 
-    /// A comparison of a reference, answered by an impl written for the
+    /// An operator on a reference, answered by an impl written for the
     /// reference itself and chosen by the right operand, as a generic body
     /// instantiated at `&T` dispatches. A pair of references reaches the
-    /// prelude's `Eq for &T`, which compares the pointees. Answers the method
-    /// and the receiver it is dispatched on. `None` leaves the pair to the
-    /// rules for values: nothing here dereferences the left operand.
-    fn resolve_ref_comparison(
+    /// prelude's blanket impls, which answer what the pointees answer.
+    /// Answers the method and the receiver it is dispatched on. `None` leaves
+    /// the operands to the rules for values: nothing here dereferences the
+    /// left operand.
+    fn resolve_ref_operator(
         &mut self,
         left: TypeId,
-        op: BinaryOp,
-        right: TypeId,
+        item: CompilerItem,
+        right: Option<TypeId>,
     ) -> Option<(ResolvedTraitMethod, TypeId)> {
         let kind = RefKind::from_resolved(self.tysys.type_table.borrow().get(left))?;
-        let item = match op {
-            BinaryOp::Eq | BinaryOp::NotEq => CompilerItem::Eq,
-            BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => CompilerItem::Ord,
-            _ => unreachable!("resolve_ref_comparison takes a comparison operator"),
-        };
         let trait_ = self.tysys.compiler_trait_def(item)?;
         let method = self.tysys.operator_method_name(item);
         // `&mut X` coerces to `&X`, so a block for `&X` answers where none
         // for `&mut X` does. A `&` right operand never coerces to `&mut`, so
         // there the `&X` block goes first: `&mut a == &b` compares as `&a == &b`.
-        let right_is_shared = matches!(
-            self.tysys.type_table.borrow().get(right),
-            ResolvedType::Ref(_)
-        );
+        let right_is_shared = right.is_some_and(|right| {
+            matches!(
+                self.tysys.type_table.borrow().get(right),
+                ResolvedType::Ref(_)
+            )
+        });
+        let rhs = right.map(ArgClass::Exact);
         let kinds: &[RefKind] = match kind {
             RefKind::ImmutableReference => &[RefKind::ImmutableReference],
             RefKind::Mut if right_is_shared => &[RefKind::ImmutableReference, RefKind::Mut],
@@ -2318,7 +2387,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 left,
                 trait_,
                 &method,
-                Some(&ArgClass::Exact(right)),
+                rhs.as_ref(),
             )?;
             Some((kind, info))
         })?;
@@ -2336,7 +2405,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             impl_type_id: receiver,
         };
         let mut resolved = ResolvedTraitMethod::of_operator_impl(&self.tysys, found, &method);
-        resolved.return_type = self.tysys.auto_derive_return_type(item);
+        if matches!(item, CompilerItem::Eq | CompilerItem::Ord) {
+            resolved.return_type = self.tysys.auto_derive_return_type(item);
+        }
         Some((resolved, receiver))
     }
 
@@ -2370,10 +2441,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(self.dispatch_trait_op_method(receiver, rhs.into_iter().collect(), &resolved, origin))
     }
 
-    /// A subscript read on a bounded container, dispatched through its bounds
-    /// as an operator is: a value read to `IndexValue`, else to `IndexRef` and
-    /// a deref, a shared reference to `IndexRef`, else to the copy `IndexValue`
-    /// gives, and a mutable one to `IndexRefMut`, else to `IndexRef`. `None`
+    /// A subscript on a bounded container, dispatched through its bounds to
+    /// the first of [`IndexAccess::routes`] they declare at its key. `None`
     /// where `container` is not one; a missing trait is reported as `ERROR`.
     pub(super) fn dispatch_index_through_bounds(
         &mut self,
@@ -2383,56 +2452,82 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let operand = self.bounded_operand(container)?;
-        let candidates: &[CompilerItem] = match access {
-            IndexAccess::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            IndexAccess::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
-            IndexAccess::Mutable => &[CompilerItem::IndexRefMut, CompilerItem::IndexRef],
+        let key_class = self.synthesize_arg_class(&index.index, ctx);
+        if matches!(key_class, ArgClass::IntLit | ArgClass::FloatLit) {
+            let candidates = access
+                .keyed()
+                .serving()
+                .iter()
+                .filter_map(|&(item, method)| {
+                    let resolved =
+                        self.bound_index_method(&operand, index, container, item, ctx)?;
+                    Some(KeyCandidate {
+                        key: resolved.param_types.first().copied(),
+                        trait_name: resolved.trait_name,
+                        method,
+                    })
+                })
+                .collect();
+            self.refuse_ambiguous_literal_key(candidates, &key_class, index.index.span());
+        }
+        let mut declared: Vec<(CompilerItem, ResolvedTraitMethod)> = access
+            .routes()
+            .iter()
+            .filter_map(|&item| {
+                let resolved = self.bound_index_method(&operand, index, container, item, ctx)?;
+                Some((item, resolved))
+            })
+            .collect();
+        if declared.is_empty() {
+            self.report_index_bound_missing(&operand, index, access.routes()[0], ctx);
+            return Some(TypeTable::ERROR);
+        }
+        // The first route a bound declares at the key. Where none admits it,
+        // the key is checked against the first declared.
+        let at = declared
+            .iter()
+            .position(|(_, resolved)| {
+                resolved
+                    .param_types
+                    .first()
+                    .is_none_or(|&key| self.class_admits(key, &key_class))
+            })
+            .unwrap_or(0);
+        let (item, resolved) = declared.swap_remove(at);
+        let key_type = resolved.param_types.first().copied();
+        let key = self.resolve_expr(&index.index, ctx, key_type);
+        let output = self.dispatch_trait_op_method(
+            container,
+            vec![(key, index.index.span())],
+            &resolved,
+            Some(index.id),
+        );
+        let element = if item == CompilerItem::IndexValue {
+            output
+        } else {
+            self.tysys.through_ref(output)
         };
-        for &item in candidates {
-            let Some((resolved, key)) =
-                self.index_method_through_bounds(&operand, index, container, item, ctx)
+        // The copy is stored back at the key it was read at, so only an
+        // `IndexAssign` bound at that key serves.
+        self.settle_store_back(index.id, access, item, |this| {
+            let Some(assign) = this
+                .bound_index_method(&operand, index, container, CompilerItem::IndexAssign, ctx)
+                .filter(|assign| assign.param_types.first().copied() == key_type)
             else {
-                continue;
+                return false;
             };
-            let output = self.dispatch_trait_op_method(
-                container,
-                vec![(key, index.index.span())],
-                &resolved,
-                Some(index.id),
-            );
-            if item == CompilerItem::IndexValue {
-                return Some(output);
-            }
-            if access == IndexAccess::Mutable && item == CompilerItem::IndexRef {
-                let stores_back = self.bounds_declare(&operand, CompilerItem::IndexAssign);
-                let element = self.tysys.through_ref(output);
-                self.refuse_mut_element_of_read_only_view(
-                    container,
-                    stores_back,
-                    element,
-                    index.span,
-                );
-            }
+            this.record_bound_index_assign(index.id, container, &assign);
+            true
+        });
+        if item != CompilerItem::IndexValue {
             self.sem
                 .types
                 .operator_dispatch
                 .get_mut(&index.id)
                 .expect("dispatch_trait_op_method records the subscript it is given")
                 .needs_deref = true;
-            return Some(self.tysys.through_ref(output));
         }
-        self.report_index_bound_missing(&operand, index, candidates[0], ctx);
-        Some(TypeTable::ERROR)
-    }
-
-    /// Whether a bound of `operand`, or a supertrait of one, is the trait `item`.
-    fn bounds_declare(&self, operand: &BoundedOperand, item: CompilerItem) -> bool {
-        let Some(def) = self.tysys.compiler_trait_def(item) else {
-            return false;
-        };
-        self.elaborate_bounds(&operand.bounds)
-            .iter()
-            .any(|b| self.trait_decl_of(&b.bound) == Some(def))
+        Some(element)
     }
 
     /// Report that no bound of `operand` declares `item`, the key still checked.
@@ -2467,9 +2562,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             panic!("`index_assign` takes a key and a value");
         };
         self.typecheck(key, key_type, index.index.span());
-        let function_ref = self.operator_impl_function(&resolved, container);
+        self.record_bound_index_assign(index.id, container, &resolved);
+        Some(Ok(WritePlace::IndexAssign { output_type }))
+    }
+
+    /// Record `resolved`, an `index_assign` a bound declares, as the
+    /// `IndexAssign` dispatch of the subscript `id` on `container`.
+    fn record_bound_index_assign(
+        &mut self,
+        id: AstId,
+        container: TypeId,
+        resolved: &ResolvedTraitMethod,
+    ) {
+        let function_ref = self.operator_impl_function(resolved, container);
         self.record_index_assign_dispatch(
-            index.id,
+            id,
             OperatorDispatch {
                 function_ref,
                 method_def: resolved.method_def,
@@ -2479,7 +2586,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 needs_deref: false,
             },
         );
-        Some(Ok(WritePlace::IndexAssign { output_type }))
     }
 
     /// `item`'s method as the bound on `container` declaring it types it, with
@@ -2493,6 +2599,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         item: CompilerItem,
         ctx: &mut FunctionContext,
     ) -> Option<(ResolvedTraitMethod, TypeId)> {
+        let resolved = self.bound_index_method(operand, index, container, item, ctx)?;
+        let key = self.resolve_expr(&index.index, ctx, resolved.param_types.first().copied());
+        Some((resolved, key))
+    }
+
+    /// `item`'s method as the bound on `container` declaring it types it, the
+    /// subscript's key left unresolved. `None` where no bound declares it.
+    fn bound_index_method(
+        &mut self,
+        operand: &BoundedOperand,
+        index: &ast::IndexExpr,
+        container: TypeId,
+        item: CompilerItem,
+        ctx: &FunctionContext,
+    ) -> Option<ResolvedTraitMethod> {
         let method_name = self.tysys.operator_method_name(item);
         let required = self.tysys.required_compiler_trait(item);
         let (found_trait, info) = {
@@ -2508,7 +2629,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 ArgSource::Exprs(&mut probe),
             )?
         };
-        let key = self.resolve_expr(&index.index, ctx, info.param_types.first().copied());
         let return_type = self.operator_output_type(container, &found_trait, info.return_type);
         let mut resolved = ResolvedTraitMethod::through_bound(
             operand.receiver.clone(),
@@ -2517,7 +2637,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             info,
         );
         resolved.return_type = return_type;
-        Some((resolved, key))
+        Some(resolved)
     }
 
     /// `ty` as an operand its bounds give operators to: a type parameter, or a
@@ -2621,7 +2741,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         // A slot only the impl's trait arguments determine (`R` in
-        // `impl<R> Eq<R> for Tag`) is the operand's to settle.
+        // `impl<R> Add<R> for Tag`) is the operand's to settle.
         let mut referents: Vec<TypeId> = resolved
             .param_types
             .iter()
@@ -2630,11 +2750,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let instance_args = match (resolved.impl_def, args.first()) {
             (Some(block), Some(&(_, span))) => {
                 let operands: Vec<TypeId> = args.iter().map(|&(arg, _)| arg).collect();
-                let given = self
-                    .tysys
-                    .type_table
-                    .borrow_mut()
-                    .impl_receiver_slots(block, receiver_head);
+                let given =
+                    self.tysys
+                        .impl_receiver_slots(&self.annotate_ctx, block, receiver_head);
                 self.slot_instance_args(
                     block,
                     given,
@@ -2860,26 +2978,83 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// `o[0][0].n` — the one place a subscript names a `&mut` rather than a value
 /// read. A target that is the subscript itself is excluded: `IndexAssign`
 /// writes into that one.
-fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
-    place_bases(target).filter_map(subscript_id).collect()
+pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
+    reachable_subscripts(Write::Assign(target))
+        .into_iter()
+        .map(|index| index.id)
+        .collect()
 }
 
-/// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
-/// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
-fn place_bases(target: &ast::Expr) -> impl Iterator<Item = &ast::Expr> {
-    fn base_of(place: &ast::Expr) -> Option<&ast::Expr> {
-        match place {
-            ast::Expr::FieldAccess(field) => Some(&field.expr),
-            ast::Expr::Index(index) => Some(&index.expr),
-            _ => None,
-        }
-    }
-    std::iter::successors(base_of(target), |&at| base_of(at))
+/// The subscripts a method call's receiver `place` passes through, `place`
+/// itself among them: a method that writes its receiver writes through each.
+pub(super) fn receiver_subscripts_of(place: &ast::Expr) -> Vec<&ast::IndexExpr> {
+    reachable_subscripts(Write::Receiver(place))
 }
 
-fn subscript_id(expr: &ast::Expr) -> Option<AstId> {
+/// Whether `place` projects a part out of its base.
+fn projects(place: &ast::Expr) -> bool {
+    source_place::step(place).is_some_and(|(step, _)| step != PlaceStep::Deref)
+}
+
+/// Whether a compound-assign target sub-piece may be resolved with the read
+/// and again with the write rather than once ahead of both. It must allocate
+/// no local: annotate walks it twice but reify once, so any local it allocated
+/// would desync the frame. Only idents, literals, field access, and deref / ref
+/// of a pure operand qualify. A list or tuple literal does not: it
+/// materialises a `$b` builder local under sequence coercion.
+pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
     match expr {
-        ast::Expr::Index(index) => Some(index.id),
-        _ => None,
+        Expr::Ident(_) | Expr::Literal(_) => true,
+        Expr::FieldAccess(f) => ast_expr_is_pure(&f.expr),
+        Expr::Unary(u) => {
+            matches!(u.op, UnaryOp::Deref | UnaryOp::Ref | UnaryOp::MutRef)
+                && ast_expr_is_pure(&u.expr)
+        }
+        _ => false,
+    }
+}
+
+/// Whether `expr` is place-shaped: an l-value skeleton, walked into to hoist
+/// its impure subscripts. An owned value like `get_obj()` is not, and is bound
+/// whole.
+fn ast_expr_is_place(expr: &ast::Expr) -> bool {
+    matches!(expr, Expr::Ident(_)) || source_place::step(expr).is_some()
+}
+
+/// The value operands of a compound-assign target that are not
+/// [`ast_expr_is_pure`]: index subscripts and owned-value bases
+/// (`get_obj().field`). Each is resolved once, ahead of the target's read and
+/// write walks.
+pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
+    let Some((_, base)) = source_place::step(expr) else {
+        return;
+    };
+    collect_hoists_of_base(base, out);
+    if let Expr::Index(ix) = expr
+        && !ast_expr_is_pure(&ix.index)
+    {
+        out.push(CompoundHoist {
+            piece: &ix.index,
+            index_ctx: Some(ix),
+        });
+    }
+}
+
+/// One sub-piece of a compound-assign target to resolve once.
+pub(super) struct CompoundHoist<'e> {
+    pub(super) piece: &'e ast::Expr,
+    /// The enclosing index when `piece` is its subscript; drives key-type
+    /// coercion on the annotate side.
+    pub(super) index_ctx: Option<&'e ast::IndexExpr>,
+}
+
+fn collect_hoists_of_base<'e>(base: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
+    if ast_expr_is_place(base) {
+        collect_compound_hoists(base, out);
+    } else if !ast_expr_is_pure(base) {
+        out.push(CompoundHoist {
+            piece: base,
+            index_ctx: None,
+        });
     }
 }

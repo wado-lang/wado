@@ -1,9 +1,8 @@
 # Memory Model
 
-This chapter covers how values are copied and shared: value semantics,
-references, and how parameters and receivers hold their arguments. Values are
-garbage-collected, so a program writes no lifetimes and frees nothing. The last
-section covers the linear memory beside them.
+A value is copied, and a reference shares one. Values are garbage-collected, so
+a program writes no lifetimes and frees nothing. Beside them is linear memory,
+bytes a program reaches by address.
 
 ## Value Semantics
 
@@ -241,16 +240,17 @@ closure, so a function value is called the same way whatever the function
 keeps. Retention is not an effect either. It grants no authority and no handler
 intercepts it, so it has no place in a `with` clause.
 
-A declaration with no body has nothing to infer from, so it states what it keeps with
-[`#[storage(...)]`](./spec-attributes.md#storage).
+A declaration with no body has nothing to infer from, so it states what it
+keeps with [`#[storage(...)]`](./spec-attributes.md#storage).
 
 Rationale: [WEP: Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md).
 
 ### References to a Value Replaced on Assignment
 
 A primitive, `enum`, `flags`, copyable `variant`, `fn`, `&` reference or
-[shared cell](#shared-cells) is replaced on assignment: it has no storage a reference could share, and it is
-not [`RefMut`](./spec-standard-traits.md#dispatch). A `struct`, a tuple, a
+[shared cell](#shared-cells) is replaced on assignment: it has no storage a
+reference could share, and it is not
+[`RefMut`](./spec-standard-traits.md#dispatch). A `struct`, a tuple, a
 `List` and a `String` are written in place, and a reference to one shares its
 storage.
 
@@ -294,13 +294,15 @@ fixes the point its value goes back to the place:
 Binding one to a variable, storing one in a value and returning one are compile
 errors. A closure that captures a scope's binding holds it, so storing or
 returning the closure, or handing it to a callee that keeps it, is an error too;
-calling it inside the scope is not. A destructuring `let` and a `let … else` bind variables with no arm to
-end, so such a binding under a `&mut` scrutinee is an error too. State that outlives a scope is a [shared cell](#shared-cells). The rule
-is by type alone: a local, a field and an element take the same `&mut`.
+calling it inside the scope is not. A destructuring `let` and a `let … else`
+bind variables with no arm to end, so such a binding under a `&mut` scrutinee
+is an error too. State that outlives a scope is a [shared cell](#shared-cells).
+The rule is by type alone: a local, a field and an element take the same
+`&mut`.
 
 A generic body that only uses a `p: &mut T` takes every `T`. One that binds,
-stores or returns a `&mut T` needs `T: RefMut`. A `&mut self` method called on a reference
-field reaches the referent, so it takes no `&mut` of the field.
+stores or returns a `&mut T` needs `T: RefMut`. A `&mut self` method called on
+a reference field reaches the referent, so it takes no `&mut` of the field.
 
 A scope stores back at every exit, whether or not its binding was written: its
 end, a `return`, a `break`, a `continue` and a `?`. A trap is no exit: it
@@ -340,12 +342,12 @@ a field, an element.
 Identity is guaranteed in one direction only. Two references to one place are
 always `ref_eq` where its type is written in place or is affine: `&x` taken
 twice of one variable, or a reference and a copy of it. References to distinct
-places may also be `ref_eq`, because the copies value
-semantics promise are as-if: the implementation may store equal content once,
-by eliding a copy or by interning a constant `String` or `List`. Whether it
-does is [unspecified](./spec-overview.md#behavior-classes), so a `ref_eq` that
-is true only by such sharing is unpredictable. Java's `==` on
-strings behaves the same way.
+places may also be `ref_eq`, because the copies value semantics promise are
+as-if: the implementation may store equal content once, by eliding a copy or by
+interning a constant `String` or `List`. Whether it does is
+[unspecified](./spec-overview.md#behavior-classes), so a `ref_eq` that is true
+only by such sharing is unpredictable. Java's `==` on strings behaves the same
+way.
 
 <!-- {"fixture": "spec_memory_ref_identity.wado"} -->
 
@@ -402,9 +404,9 @@ again. A field access, a method call, an index and a `for` loop dereference a
 cell as they do a `&mut`, so `for let x of c` is `for let x of &mut *c`. The
 exception is a cell holding an iterator that is not `RefMut`, which no `&mut`
 holds across turns: the loop keeps the cell and calls `next` on what it holds
-each turn, so every copy of the cell sees where the loop stopped. A cell
-passes where a `&T` is expected, as a `&mut T` does, and only a cell
-where a cell is.
+each turn, so every copy of the cell sees where the loop stopped. A cell passes
+where a `&T` is expected, as a `&mut T` does, and only a cell passes where a
+cell is expected.
 
 A copy of a cell is the same cell, so the deep copy of a value stops at one.
 `Shared::new(*c)` makes a separate cell. `T` is not affine: an affine value has
@@ -437,18 +439,25 @@ storage and no `&mut` outlives the rules of one by coming out of a cell.
 What a cell implements follows from its being a reference whose copies are one
 object:
 
-| Trait                       | A `Shared<T>`                                             |
-| --------------------------- | --------------------------------------------------------- |
-| `Eq`                        | where `T` is: `==` compares what the cells hold           |
-| `Ord`                       | not implemented, as for a reference                       |
-| `Hash`                      | not implemented, as for a reference                       |
-| `Default`                   | where `T` is, as `Shared::new(T::default())`              |
-| `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`       |
-| `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two |
+| Trait                       | A `Shared<T>`                                                  |
+| --------------------------- | -------------------------------------------------------------- |
+| `Eq`                        | where `T` is: `==` compares what the cells hold                |
+| `Ord`                       | where `T` is, as for a reference: `<` compares what each holds |
+| `Hash`                      | not implemented, as for a reference                            |
+| `Default`                   | where `T` is, as `Shared::new(T::default())`                   |
+| `Inspect`                   | `${c:?}` writes what the cell holds, as `Shared(…)`            |
+| `Serialize` / `Deserialize` | not implemented: two holders of one cell would become two      |
+
+A pair of cells has the operators of what they hold, as a pair of references
+does (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)).
+A cell paired with a value has none: `*c == 1` compares what `c` holds with
+`1`, and `c == 1` is an error.
 
 `ref_eq(a, b)` asks whether two cells are one. A struct holding a cell derives
-`Eq` over what its cells hold, and derives none of `Ord`, `Hash`, `Serialize`
+`Eq` and `Ord` over what its cells hold, and derives none of `Hash`, `Serialize`
 and `Deserialize`. A type that wants one of them writes it. A write to a cell
+changes where a key holding it sorts, as a write through any reference key does
+(see [Ord](./spec-standard-traits.md#ord---ordering)). A write to a cell
 changes a hash written over what it holds, so a key holding a cell is not
 written while a map holds it: a lookup would then miss an entry the map still
 has.
@@ -602,8 +611,9 @@ fn bad(n: i32) {
 
 ## Linear Memory
 
-Beside the GC heap, a program has linear memory: bytes it reaches by address. The `builtin` functions below read and write it, and are as raw as the
-Wasm instructions they lower to. An address outside the memory traps. Nothing
+Beside the GC heap, a program has linear memory: bytes it reaches by address.
+The `builtin` functions below read and write it, and are as raw as the Wasm
+instructions they lower to. An address outside the memory traps. Nothing
 else is checked, so which bytes an address names is the caller's to keep right.
 
 ### `AnyBits`

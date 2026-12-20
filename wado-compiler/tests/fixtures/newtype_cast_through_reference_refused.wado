@@ -1,0 +1,23 @@
+// A cast is a value, so a cast that reads an affine value through a reference
+// takes it from a place it has no right to take from, as `*r` would.
+
+affine struct Holder {
+    n: i32,
+}
+
+impl Drop for Holder {
+    fn drop(self) {}
+}
+
+type H = Holder;
+
+export fn run() {
+    let h: H = { n: 3 };
+    let r = &h;
+    let n = (r as Holder).n;
+}
+
+__DATA__
+{
+    "compile_error": ":17:13: analysis error: cannot move affine type `Holder` out of a reference"
+}

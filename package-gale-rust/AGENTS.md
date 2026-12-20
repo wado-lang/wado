@@ -11,14 +11,12 @@ predicates call, ported to Wado, and the parser Gale builds from them. The
 
 ## Architecture
 
-The library holds the Kiln clause that generates the parser from the grammar,
-and installs the base ports around every parse. A consumer imports
-`wado-lang:gale-rust`; a second clause on the grammar in another package is an
-error. `src/verified.wado` holds the other one, under `prediction: "verify"`,
-for `tests/verify_test.wado`, `tools/reduce.wado` and
-`tools/reduce_grammar.wado`; a compilation reaches one
-of the two, never both. The base handlers' logic is shared by
-`src/base_ports.wado`.
+`src/grammar.wado` holds the Kiln clause that generates the parser from the
+grammar, and the library installs the base ports around every parse. A
+consumer imports `wado-lang:gale-rust`; a second clause on the grammar in
+another package is an error. `src/verified_grammar.wado` holds the other one,
+under `prediction: "verify"`, for the verify test and the reducers; a
+compilation reaches one of the two, never both. The two share the base ports.
 
 Gale tests itself on this grammar too, reading the `.g4` files by path: its
 front end parses them, `benchmark/gale_gen` times the generator on them, and

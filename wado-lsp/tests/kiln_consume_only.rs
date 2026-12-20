@@ -32,7 +32,7 @@ use std::path::Path;
 use wado_compiler::kiln::metadata::{
     FileHash, METADATA_VERSION, Metadata, OutputEntry, metadata_filename,
 };
-use wado_compiler::kiln::{collect_inline_invocations, content_hash, hex_digest};
+use wado_compiler::kiln::{ClausePackage, collect_inline_invocations, content_hash, hex_digest};
 use wado_lsp::{Engine, FilesystemCompilerHost, Severity};
 
 const SCHEMA_BODY: &str = "// dummy calc grammar — body content is irrelevant\n";
@@ -248,11 +248,16 @@ fn another_packages_clause_reads_the_consumers_build() {
             [("dep/lib.wado", &lib)],
             &|_, _, _| unreachable!("the clause names a local file"),
             "",
+            ClausePackage {
+                root: "dep",
+                manifest_dir: "/r",
+                name: "acme:dep@0.0.0",
+            },
         );
         let out_dir = format!("build/kiln/{}", invocations[0].decl_site().synthetic_id);
         write_artifact(
             &fixture.root.path().join(&out_dir),
-            "dep/grammars/calc.g4",
+            "grammars/calc.g4",
             &format!("{out_dir}/calc.wado"),
         );
 
@@ -266,6 +271,52 @@ fn another_packages_clause_reads_the_consumers_build() {
         let diags = engine.diagnostics(&entry_uri, &host).await;
 
         assert_redirected_clean(&diags);
+    });
+}
+
+/// One file named by a path and by its package reference is one primary, so
+/// two generators for it disagree.
+#[test]
+fn a_path_and_a_reference_to_one_file_must_agree() {
+    futures::executor::block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let schemas = tmp.path().join("schemas");
+        std::fs::create_dir_all(schemas.join("grammars")).unwrap();
+        std::fs::write(
+            schemas.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"schemas\"\nversion = \"0.2.0\"\n\
+             lib = \"lib.wado\"\nexports = [\"grammars/calc.g4\"]\n",
+        )
+        .unwrap();
+        std::fs::write(schemas.join("lib.wado"), "").unwrap();
+        std::fs::write(schemas.join("grammars/calc.g4"), SCHEMA_BODY).unwrap();
+        let app = tmp.path().join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            app.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\"lib:schemas\" = { path = \"../schemas\" }\n",
+        )
+        .unwrap();
+        let entry_text = "use { parse } from \"../schemas/grammars/calc.g4\" with {\n    \
+             generator: { module: \"fake:one@0.1\" },\n};\n\
+             use { parse as again } from \"lib:schemas/grammars/calc.g4\" with {\n    \
+             generator: { module: \"fake:two@0.1\" },\n};\n";
+        let entry = app.join("main.wado");
+        std::fs::write(&entry, entry_text).unwrap();
+        let entry_uri = format!("file://{}", entry.display());
+        let host = FilesystemCompilerHost::new(app);
+        let mut engine = Engine::new();
+        engine.open_document(&entry_uri, entry_text.to_string());
+
+        let diags = engine.diagnostics(&entry_uri, &host).await;
+
+        assert!(
+            errors(&diags)
+                .iter()
+                .any(|d| d.message.contains("disagree")),
+            "{diags:#?}"
+        );
     });
 }
 

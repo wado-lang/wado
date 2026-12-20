@@ -207,6 +207,10 @@ for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
 | `&T`          | `&U`                    | Yes, via `as` |
 | `Fn(T)`       | `Fn(U)`                 | No            |
 
+A cast is a value, as in Rust, so `&mut (c as i32)` lends a temporary. The
+storage of a newtype is reached by casting a reference to it:
+`&mut c as &mut i32` lends `c` itself.
+
 ### Chained Newtypes
 
 ```wado
@@ -296,6 +300,13 @@ Newtypes support the full feature set today:
 - Generic newtypes (`type MyArray<T> = List<T>`)
 - Newtypes over the raw GC `Array<T>` inherit `Index` traits and associated functions (`ByteArray`)
 - `for-of` inherits `IntoIterator`, both by value (`Item = T`) and by reference (`Item = &T`)
+
+## Known Gaps
+
+- A call lending `&mut s` and `&mut (&mut s as &mut S).opt` together is not
+  refused, though both reach `s`: the field is stored back after the call and
+  undoes the callee's write through the sibling
+  (`cast_field_lent_beside_sibling_is_a_temporary`).
 
 ## See Also
 

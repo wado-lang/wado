@@ -1,0 +1,32 @@
+// A borrowed struct literal whose fields are written out of order is still
+// one temporary, which the `let` keeps until its scope ends.
+
+global mut DROPPED: List<i32> = [];
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        DROPPED.push(self.n);
+    }
+}
+
+affine struct Pair {
+    a: Tok,
+    b: Tok,
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+test {
+    blk: {
+        let r = &Pair { b: make(2), a: make(1) };
+        assert DROPPED.is_empty();
+        assert [r.a.n, r.b.n] == [1, 2];
+    }
+    assert DROPPED == [1, 2] as List<i32>;
+}

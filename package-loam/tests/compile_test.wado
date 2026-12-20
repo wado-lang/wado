@@ -29,6 +29,20 @@ fn refused(ranges: HashMap<String, [i32, i32]>) -> String {
     return generate_model(&in_place(ranges), &"g.onnx", Weights::Unchecked, &"wado-lang:loam").unwrap_err();
 }
 
+test "an output selected from a function's leaves out what only the others read" {
+    let source = "<ir_version: 8, opset_import: [ \"\" : 17 ]>
+g (float[2, 3] X, float[3] Scale, float[3] B) => (float[2, 3] Y, float[2, 1] Mean)
+{
+    Y, Mean = LayerNormalization(X, Scale, B)
+}
+";
+    let model = check(&"g.onnxtext", Spelling::Text, source.bytes().collect(), &{
+        outputs: ["Mean"],
+    }).unwrap();
+    let inputs: List<String> = model.graph.inputs.into_iter().map(|vi| vi.name).collect();
+    assert inputs == ["X"];
+}
+
 test "a weight with no data beside weights left in place names itself" {
     let mut ranges = HashMap::<String, [i32, i32]>::new();
     ranges["W"] = [0, 24];

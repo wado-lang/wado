@@ -1,0 +1,50 @@
+// A comparison chain borrows its operands, so one that names an affine place,
+// a local or a closure's capture, leaves the place owning its value: each
+// drops once, as its scope ends.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, other: &Tok) -> bool {
+        return self.n == other.n;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, other: &Tok) -> Ordering {
+        return self.n.cmp(&other.n);
+    }
+}
+
+fn locals() {
+    let a = Tok { n: 1 };
+    let b = Tok { n: 2 };
+    let c = Tok { n: 3 };
+    log_stdout(`locals ${a < b < c}`);
+}
+
+fn captures() {
+    let a = Tok { n: 4 };
+    let b = Tok { n: 5 };
+    let c = Tok { n: 6 };
+    let ordered = || a < b < c;
+    log_stdout(`captures ${ordered()}`);
+}
+
+export fn run() {
+    locals();
+    captures();
+}
+
+__DATA__
+{"stdout": "locals true\ndrop 3\ndrop 2\ndrop 1\ncaptures true\ndrop 6\ndrop 5\ndrop 4\n"}

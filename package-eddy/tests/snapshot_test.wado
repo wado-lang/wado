@@ -9,8 +9,8 @@ use { checkout_at } from "../src/snapshot.wado";
 fn committed_repo(repo: &String) -> String with (Process, Preopens) {
     fs::remove_dir_all(repo).unwrap();
     fs::create_dir_all(repo).unwrap();
-    fs::write(fs::join(repo, "kept.rs"), &"kept").unwrap();
-    fs::write(fs::join(repo, "README.md"), &"read me").unwrap();
+    fs::write(`${*repo}/kept.rs`, &"kept").unwrap();
+    fs::write(`${*repo}/README.md`, &"read me").unwrap();
     let in_repo = |args: List<String>| {
         let mut full = ["-C", *repo, "-c", "user.name=t", "-c", "user.email=t@t"] as List<String>;
         full.extend(&args);
@@ -29,16 +29,16 @@ test "a tree is checked out again in place, and what a review left is gone" {
     let repo = "build/checkout-test";
     let head = committed_repo(&repo);
     let root = checkout_at(&repo, &"tree", &head).root;
-    let kept = fs::join(&root, "kept.rs");
+    let kept = `${root}/kept.rs`;
     let before = fs::metadata(&kept).unwrap().modified;
-    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
-    fs::write(fs::join(&root, "left-behind.rs"), &"").unwrap();
+    fs::write(`${root}/README.md`, &"scribbled").unwrap();
+    fs::write(`${root}/left-behind.rs`, &"").unwrap();
 
     assert checkout_at(&repo, &"tree", &head).root == root;
     assert checkout_at(&repo, &"./tree", &head).root == root, "a root is normalized, so a tool's paths compare with it";
     assert fs::metadata(&kept).unwrap().modified == before;
-    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
-    assert !fs::exists(fs::join(&root, "left-behind.rs"));
+    assert fs::read_to_string(`${root}/README.md`).unwrap() == "read me";
+    assert !fs::exists(`${root}/left-behind.rs`);
 }
 
 test "a tree's own .git is not what checks it out again" {
@@ -50,10 +50,10 @@ test "a tree's own .git is not what checks it out again" {
     let planted = "build/planted-test-planted";
     fs::remove_dir_all(planted).unwrap();
     git(["init", "--quiet", planted]);
-    fs::write(fs::join(&root, ".git"), &"gitdir: ../../planted-test-planted/.git\n").unwrap();
-    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
+    fs::write(`${root}/.git`, &"gitdir: ../../planted-test-planted/.git\n").unwrap();
+    fs::write(`${root}/README.md`, &"scribbled").unwrap();
     assert checkout_at(&repo, &"tree", &head).root == root;
-    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+    assert fs::read_to_string(`${root}/README.md`).unwrap() == "read me";
     assert try_git(["-C", planted, "rev-parse", "--verify", "HEAD"]) matches { null };
 }
 
@@ -65,8 +65,8 @@ test "a tree removed by hand is checked out again beside a worktree of a like pa
     let head = committed_repo(&repo);
     // The directory git keeps no record of, beside a record without its
     // `gitdir`, as an interrupted `worktree add` may leave.
-    fs::create_dir_all(fs::join(repo, "tree")).unwrap();
-    fs::create_dir_all(fs::join(repo, ".git/worktrees/stray")).unwrap();
+    fs::create_dir_all(`${repo}/tree`).unwrap();
+    fs::create_dir_all(`${repo}/.git/worktrees/stray`).unwrap();
     let root = checkout_at(&repo, &"tree", &head).root;
     fs::remove_dir_all(&root).unwrap();
     // Recorded by its absolute path whatever `committed_repo` configured, so
@@ -76,8 +76,8 @@ test "a tree removed by hand is checked out again beside a worktree of a like pa
         `elsewhere/${repo}/tree`, head,
     ]);
     assert checkout_at(&repo, &"tree", &head).root == root;
-    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
-    fs::write(fs::join(&root, "README.md"), &"scribbled").unwrap();
+    assert fs::read_to_string(`${root}/README.md`).unwrap() == "read me";
+    fs::write(`${root}/README.md`, &"scribbled").unwrap();
     assert checkout_at(&repo, &"tree", &head).root == root;
-    assert fs::read_to_string(fs::join(&root, "README.md")).unwrap() == "read me";
+    assert fs::read_to_string(`${root}/README.md`).unwrap() == "read me";
 }

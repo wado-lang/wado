@@ -1,0 +1,12 @@
+// A generator clause in a generated module reads only local files or files of
+// the same output, never a file a package exports.
+
+use { hello } from "./sub/kiln/generated_imports/packaged_input.source"
+    with { generator: { module: "./sub/kiln/passthrough_generator.wado" } };
+
+test {
+    assert hello() == 1;
+}
+
+__DATA__
+{"compile_error": "generated code may not read a generator input from a package"}

@@ -14,7 +14,7 @@ item : AA { p.emit("A") }
      | BB { p.emit("B") }
      ;
 
-T : 'a' { lx.set_type(TK_AA) }
-  | 'b' { lx.set_type(TK_BB) }
+T : 'a' { lx.set_type(TokenKind::AA) }
+  | 'b' { lx.set_type(TokenKind::BB) }
   ;
 WS : ' ' -> skip ;

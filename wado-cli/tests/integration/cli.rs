@@ -10,7 +10,7 @@ use wado_host::runner::embedded_entry;
 #[cfg(unix)]
 use wado_host::sandbox;
 
-use crate::common::{custom_sections, wado, wado_in, wado_test};
+use crate::common::{custom_sections, wado, wado_in, wado_test, write_kiln_project};
 
 /// A project under a directory whose name contains a space must compile. The
 /// entry is passed by ABSOLUTE path so the Kiln harvest uses an absolute
@@ -1042,6 +1042,86 @@ fn test_check_with_no_file_checks_every_declared_world() {
     wado().current_dir(dir).arg("check").assert().success();
 }
 
+/// Past the manifest's entries, a member is given a world by a generator
+/// clause naming it, or names its own; one that exports with neither fails.
+#[test]
+fn test_check_gives_each_member_a_world() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_kiln_project(
+        root,
+        "worlds",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "hello.wado",
+            content: `${req.origin().header()}pub fn hello() -> i32 { return 1; }\n`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        b"schema\n",
+    );
+    std::fs::write(
+        root.join("tool.wado"),
+        "use { Command } from \"wasi:cli\";\n\
+         export(Command::run) fn main() {}\n",
+    )
+    .unwrap();
+    wado_in(root).arg("check").assert().success();
+
+    std::fs::write(root.join("stray.wado"), "export fn run() {}\n").unwrap();
+    wado_in(root)
+        .arg("check")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "`run` is exported, but nothing gives this module a world",
+        ));
+}
+
+/// A generator clause gives its generator a world from a file the package's
+/// tests leave out, as from any other.
+#[test]
+fn test_check_gives_a_generator_its_world_from_an_excluded_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_kiln_project(
+        root,
+        "excluded",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "hello.wado",
+            content: `${req.origin().header()}pub fn hello() -> i32 { return 1; }\n`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        b"schema\n",
+    );
+    std::fs::write(root.join("src/main.wado"), "export fn run() {}\n").unwrap();
+    std::fs::write(
+        root.join("src/uses_gen.wado"),
+        "use { hello } from \"./schema.bin\" with { generator: { module: \"./gen.wado\" } };\n\
+         pub fn greet() -> i32 { return hello(); }\n",
+    )
+    .unwrap();
+    let manifest = std::fs::read_to_string(root.join("wado.toml")).unwrap();
+    std::fs::write(
+        root.join("wado.toml"),
+        format!("{manifest}\n[test]\nexclude = [\"src/uses_gen.wado\"]\n"),
+    )
+    .unwrap();
+    wado_in(root).arg("check").assert().success();
+}
+
 /// Checking a package decides unused items over all its files: a test file's
 /// helper is test code, and an `internal` item another file calls is used.
 #[test]
@@ -1957,6 +2037,34 @@ fn test_test_compiles_again_once_a_workspace_governs_the_package() {
     run().stdout(predicate::str::contains("cached:").not());
 }
 
+/// The workspace names its members, so a directory beside them is no input: a
+/// fresh checkout holds no `build/` at the root, and a run creates one there.
+#[test]
+fn test_test_caches_whatever_directories_sit_beside_the_members() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"pkg\"]\n",
+    )
+    .unwrap();
+    let pkg = tmp.path().join("pkg");
+    std::fs::create_dir(&pkg).unwrap();
+    std::fs::write(
+        pkg.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"p\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let main = pkg.join("main_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert 1 + 1 == 2;\n}\n").unwrap();
+    let run = || wado().arg("test").arg(&main).assert().success();
+
+    run();
+    run().stdout(predicate::str::contains("cached:  1 files"));
+    std::fs::remove_dir_all(tmp.path().join("build")).unwrap();
+    std::fs::create_dir(tmp.path().join("scratch")).unwrap();
+    run().stdout(predicate::str::contains("cached:  1 files"));
+}
+
 /// An environment variable the compile read is an input like a file: a run
 /// that sees another value compiles again.
 #[test]
@@ -2151,20 +2259,20 @@ fn test_test_reruns_a_passed_file_once_a_transitive_path_dependency_names_anothe
     std::fs::create_dir_all(&mid).unwrap();
     std::fs::write(
         mid.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"mid.wado\"\n\n[dependencies]\ngreet = { path = \"../greet\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"mid.wado\"\n\n[dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n",
     )
     .unwrap();
-    std::fs::write(mid.join("mid.wado"), "pub use { n } from \"greet\";\n").unwrap();
+    std::fs::write(mid.join("mid.wado"), "pub use { n } from \"lib:greet\";\n").unwrap();
     let app = tmp.path().join("app");
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nmid = { path = \"../mid\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
     )
     .unwrap();
     std::fs::write(
         app.join("app_test.wado"),
-        "use { n } from \"mid\";\n\ntest \"one\" {\n    assert n() == 1;\n}\n",
+        "use { n } from \"lib:mid\";\n\ntest \"one\" {\n    assert n() == 1;\n}\n",
     )
     .unwrap();
     let run = || wado().arg("test").arg(app.join("app_test.wado")).assert();
@@ -2230,27 +2338,28 @@ fn test_test_reruns_a_passed_file_once_a_package_boundary_moves() {
         .stdout(predicate::str::contains("cached:").not());
 }
 
-/// The package a module is in is the one its file is in on disk, `..` taken
-/// after a symlinked directory as the OS takes it.
+/// The package a module is in is the one its path names, `..` after a
+/// symlinked directory folded by text.
 #[cfg(unix)]
 #[test]
-fn test_a_package_root_is_found_where_the_module_is_read() {
+fn test_a_package_root_is_found_where_the_module_path_names() {
     let tmp = tempfile::tempdir().unwrap();
     let pkgs = tmp.path().join("real/pkgs");
+    let work = tmp.path().join("work");
     std::fs::create_dir_all(pkgs.join("app")).unwrap();
-    std::fs::create_dir_all(pkgs.join("other")).unwrap();
+    std::fs::create_dir_all(work.join("other")).unwrap();
     std::fs::write(
-        pkgs.join("other/wado.toml"),
+        work.join("other/wado.toml"),
         "[package]\nnamespace = \"acme\"\nname = \"other\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
     std::fs::write(
-        pkgs.join("other/o.wado"),
+        work.join("other/o.wado"),
         "use { base } from \"./p.wado\";\npub fn o() -> i32 { return base(); }\n",
     )
     .unwrap();
     std::fs::write(
-        pkgs.join("other/p.wado"),
+        work.join("other/p.wado"),
         "internal fn base() -> i32 { return 1; }\n",
     )
     .unwrap();
@@ -2264,8 +2373,6 @@ fn test_a_package_root_is_found_where_the_module_is_read() {
         "use { o } from \"../other/o.wado\";\nexport fn run() { assert o() == 1; }\n",
     )
     .unwrap();
-    let work = tmp.path().join("work");
-    std::fs::create_dir_all(&work).unwrap();
     std::os::unix::fs::symlink(pkgs.join("app"), work.join("app")).unwrap();
 
     wado()
@@ -2497,6 +2604,10 @@ fn test_run_process_read_opens_a_path_to_the_child() {
 /// link, it is judged where the link leads.
 #[cfg(unix)]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_names_a_program_the_sandbox_refuses_and_its_grant() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -2575,6 +2686,10 @@ fn test_run_names_what_the_sandbox_refused_a_failing_child() {
 /// that would let it through; without it, `cat`'s failure is all there is.
 #[cfg(target_os = "linux")]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_process_trace_names_a_refused_file_and_its_grant() {
     if sandbox::availability() != sandbox::Availability::Available {
         return;
@@ -2708,6 +2823,112 @@ fn test_test_never_caches_a_file_taking_input_at_run_time() {
             .success()
             .stdout(predicate::str::contains("cached:").not());
     }
+}
+
+#[test]
+fn test_test_explains_why_a_file_missed_the_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main_test.wado");
+    let helper = tmp.path().join("helper.wado");
+    std::fs::write(
+        &main,
+        "use { g } from \"./helper.wado\";\n\ntest \"t\" {\n    assert g() == 1;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(&helper, "pub fn g() -> i32 {\n    return 1;\n}\n").unwrap();
+    let explain = || {
+        wado()
+            .args(["test", "--explain-cache"])
+            .arg(&main)
+            .assert()
+            .success()
+    };
+
+    explain()
+        .stderr(predicate::str::contains("test cache: binary "))
+        .stderr(predicate::str::contains("main_test.wado: missed: no entry"));
+    std::fs::write(&helper, "pub fn g() -> i32 {\n    return 2 - 1;\n}\n").unwrap();
+    explain()
+        .stderr(predicate::str::is_match("main_test.wado: missed: .*helper.wado changed").unwrap());
+    explain()
+        .stdout(predicate::str::contains("cached:  1 files"))
+        .stderr(predicate::str::contains("missed").not());
+}
+
+#[test]
+fn test_test_explains_why_a_file_was_not_cached() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("random_test.wado");
+    std::fs::write(
+        &main,
+        "use secure_random from \"core:secure_random\";\n\ntest \"draws\" {\n    assert secure_random::bytes(4).len() == 4;\n}\n",
+    )
+    .unwrap();
+    wado()
+        .args(["test", "--explain-cache"])
+        .arg(&main)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "random_test.wado: not stored: imports wasi:random/random",
+        ));
+}
+
+#[test]
+fn test_test_explains_a_file_that_failed_to_compile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("broken_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert undefined_name;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache"])
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "broken_test.wado: not stored: it failed to compile",
+        ));
+}
+
+/// A variable a compile read may hold a secret, and the explanation lands in
+/// CI logs.
+#[test]
+fn test_test_explains_a_changed_variable_without_its_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("param_test.wado");
+    std::fs::write(
+        &main,
+        "#[param(from_env = \"EXPLAIN_TEST_TOKEN\")]\nglobal TOKEN: String = \"\";\n\ntest \"t\" {\n    assert TOKEN.len() >= 0;\n}\n",
+    )
+    .unwrap();
+    let run = |value: &str| {
+        wado()
+            .args(["test", "--explain-cache"])
+            .arg(&main)
+            .env("EXPLAIN_TEST_TOKEN", value)
+            .assert()
+            .success()
+    };
+    run("first-secret");
+    run("second-secret")
+        .stderr(predicate::str::contains("$EXPLAIN_TEST_TOKEN changed"))
+        .stderr(predicate::str::contains("secret").not());
+}
+
+/// A wrapper adds the flag to whatever run it makes, a coverage run included,
+/// so the flag must not decide whether a run succeeds.
+#[test]
+fn test_test_explains_a_run_that_uses_no_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert true;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache", "--no-run"])
+        .arg(&main)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "test cache: off: this run neither reads nor records results",
+        ));
 }
 
 #[test]
@@ -3305,6 +3526,10 @@ fn test_publish_dry_run_reports_every_broken_world() {
 /// Run from a directory of a workspace that is no member, publish names the
 /// workspace root to run from.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CLI starts from getcwd, which names the directory where its links lead"
+)]
 fn test_publish_outside_a_member_names_the_workspace_root() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

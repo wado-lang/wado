@@ -3,8 +3,8 @@
 /// `TOKEN_REF` and `RULE_REF` are virtual tokens: the base's `emit` hook
 /// retypes each `ID` by the case of its first character.
 use antlr4 from "../src/g4/antlr4.wado";
-use { TK_LINE_COMMENT, TK_BLOCK_COMMENT, TK_INT, TK_ARGUMENT_CONTENT, TK_END_ARGUMENT } from "../src/g4/antlr4.wado";
-use { Antlr4Base, LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../src/g4/antlr4.wado";
+use { TokenKind } from "../src/g4/antlr4.wado";
+use { Antlr4Base, LexerAdaptor, LexerView, Lexer, LexerMode } from "../src/g4/antlr4.wado";
 use { parse_grammar as a4_parse, tokenize_grammar as a4_tokenize, grammar_tree } from "../src/g4/antlr4.wado";
 use { reduce } from "../src/reduce.wado";
 
@@ -16,7 +16,7 @@ struct CountingBase {
 }
 
 impl LexerAdaptor for CountingBase {
-    fn emit(&mut self, view: LexerView, ty: i32, channel: i32) -> i32 {
+    fn emit(&mut self, view: LexerView, ty: TokenKind, channel: i32) -> TokenKind {
         resume self.base.emitted(&view, ty);
     }
 
@@ -40,8 +40,8 @@ struct DoublePushBase {
 impl LexerAdaptor for DoublePushBase {
     fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.hits += 1;
-        lx.push_mode(MODE_Argument);
-        lx.push_mode(MODE_Argument);
+        lx.push_mode(LexerMode::Argument);
+        lx.push_mode(LexerMode::Argument);
         resume ();
     }
 
@@ -141,7 +141,7 @@ test "a lexer rule's bracket opens a char set, not an argument list" {
     with LexerAdaptor => &mut base do {
         let tokens = antlr4::tokenize("INT : [0-9]+ ;");
         for let mut i = 0; i < tokens.len(); i += 1 {
-            assert tokens.kinds[i] != TK_ARGUMENT_CONTENT, "a char set must not lex as argument content";
+            assert tokens.kinds[i] != TokenKind::ARGUMENT_CONTENT, "a char set must not lex as argument content";
         }
     };
     assert base.begins == 1;
@@ -166,15 +166,15 @@ test "user channel: LINE_COMMENT routed to COMMENT channel" {
     let tokens = a4_tokenize("// hi\n42");
     // LINE_COMMENT must not appear in the main stream.
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_LINE_COMMENT, "LINE_COMMENT leaked into main stream — channel routing dropped";
+        assert tokens.kinds[i] != TokenKind::LINE_COMMENT, "LINE_COMMENT leaked into main stream — channel routing dropped";
     }
     // The INT `42` must follow, carrying the LINE_COMMENT as trivia on
     // channel 3 (the COMMENT channel).
     let mut found = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_INT {
+        if tokens.kinds[i] == TokenKind::INT {
             for let mut j = tokens.trivia_lo_at(i); j < tokens.trivia_hi_at(i); j += 1 {
-                if tokens.trivia_kind_at(j) == TK_LINE_COMMENT {
+                if tokens.trivia_kind_at(j) == TokenKind::LINE_COMMENT {
                     assert tokens.trivia_channel_at(j) == 3, "expected COMMENT channel 3";
                     found = true;
                 }
@@ -187,13 +187,13 @@ test "user channel: LINE_COMMENT routed to COMMENT channel" {
 test "user channel: BLOCK_COMMENT routed to COMMENT channel" {
     let tokens = a4_tokenize("/* hi */ 42");
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_BLOCK_COMMENT, "BLOCK_COMMENT leaked into main stream";
+        assert tokens.kinds[i] != TokenKind::BLOCK_COMMENT, "BLOCK_COMMENT leaked into main stream";
     }
     let mut found = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_INT {
+        if tokens.kinds[i] == TokenKind::INT {
             for let mut j = tokens.trivia_lo_at(i); j < tokens.trivia_hi_at(i); j += 1 {
-                if tokens.trivia_kind_at(j) == TK_BLOCK_COMMENT {
+                if tokens.trivia_kind_at(j) == TokenKind::BLOCK_COMMENT {
                     assert tokens.trivia_channel_at(j) == 3, "expected COMMENT channel 3";
                     found = true;
                 }
@@ -221,10 +221,10 @@ test "the base drives the Argument mode from handleBeginArgument" {
     let mut content = 0;
     let mut ends = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_ARGUMENT_CONTENT {
+        if tokens.kinds[i] == TokenKind::ARGUMENT_CONTENT {
             content += 1;
         }
-        if tokens.kinds[i] == TK_END_ARGUMENT {
+        if tokens.kinds[i] == TokenKind::END_ARGUMENT {
             ends += 1;
         }
     }
@@ -242,7 +242,7 @@ test "a nested bracket retypes its closing bracket as content" {
     let tokens = a4_tokenize("r[int[] a] : 'a' ;");
     let mut ends = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_END_ARGUMENT {
+        if tokens.kinds[i] == TokenKind::END_ARGUMENT {
             ends += 1;
         }
     }

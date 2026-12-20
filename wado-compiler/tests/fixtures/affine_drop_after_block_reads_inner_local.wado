@@ -1,0 +1,35 @@
+// A block whose value drop elaboration binds ahead drops the locals declared
+// inside it after the binding, outside the block. Constant folding must keep
+// such a local while that drop still reads it, or the drop is lost.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+affine struct Pair {
+    a: Tok,
+    n: i32,
+}
+
+export fn run() {
+    let e = Pair { a: Tok { n: 3 }, n: 6 };
+    let f = outer: {
+        let b = held: {
+            let base = e;
+            base
+        };
+        Pair { a: Tok { n: 4 }, n: b.n }
+    };
+    log_stdout(`f ${f.n}`);
+}
+
+__DATA__
+{"stdout": "drop 3\nf 6\ndrop 4\n"}

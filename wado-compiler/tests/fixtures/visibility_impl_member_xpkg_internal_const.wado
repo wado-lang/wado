@@ -1,5 +1,5 @@
 //! An `internal` associated constant reaches its own package, not another.
-use { Gadget } from "xpkg";
+use { Gadget } from "lib:xpkg";
 
 export fn run() {
     assert Gadget::PKG_INTERNAL_C == 200;
@@ -7,6 +7,6 @@ export fn run() {
 
 __DATA__
 {
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" },
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" },
   "compile_error": "is `internal` to its package and cannot be read from another package"
 }

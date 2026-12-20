@@ -1,0 +1,38 @@
+// A range check that compares an `i32` widened to `i64` against an `i64`
+// constant still compiles to one unsigned compare: a sign extension keeps the
+// order, so the check is the range check of the `i32` itself. A constant past
+// `i32::MAX` admits every non-negative `i32`, and stays as written.
+
+use { println, Stdout } from "core:cli";
+
+global STRIDE: i64 = 1 << 30;
+
+#[inline(never)]
+fn count(xs: List<i32>) -> [i32, i32, i32] {
+    let mut inside = 0;
+    let mut outside = 0;
+    let mut wide = 0;
+    for let x of xs {
+        if x >= 0 && (x as i64) < STRIDE { inside += 1; }
+        if x < 0 || (x as i64) >= STRIDE { outside += 1; }
+        if x >= 0 && (x as i64) < 3_000_000_000 { wide += 1; }
+    }
+    return [inside, outside, wide];
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = builtin::black_box([-2147483648, -1, 0, 1, 1073741823, 1073741824, 2147483647]);
+    let [a, b, c] = count(xs);
+    println(`${a} ${b} ${c}`);
+}
+
+__DATA__
+{
+    "stdout": "3 4 5\n",
+    "wir_pass": {"O2": ["nir/unsigned_range_check"]},
+    "wir_scope": "range_check_widened_index_wir.wado/count",
+    "wir_expect:O2": [
+        "inside = inside + (item <u 1073741824);",
+        "outside = outside + (1073741824 <=u item);"
+    ]
+}

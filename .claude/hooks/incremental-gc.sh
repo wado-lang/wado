@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the Bash tool: nothing else bounds target/, so once free
 # space falls below the floor, spend rebuildable output least-recently-used
-# first -- incremental state, then the stale test binaries in deps/.
+# first -- incremental state, then stale test and binary executables.
+#
+# Cargo keeps each unit in build/<package>/<hash>/: its outputs in out/, its
+# fingerprint in fingerprint/, named for what the unit is (lib-*, test-*,
+# run-build-script-* for a build script's run, whose out/ is its OUT_DIR).
 
 set -euo pipefail
 
 FLOOR_GB=${WADO_DISK_FLOOR_GB:-12}
 MARGIN_GB=${WADO_DISK_MARGIN_GB:-5}
 # Below this age a binary is likely the current build's own output.
-DEPS_MIN_AGE_MIN=${WADO_DEPS_MIN_AGE_MIN:-60}
+BIN_MIN_AGE_MIN=${WADO_BIN_MIN_AGE_MIN:-60}
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
 INCREMENTAL="$TARGET_DIR/debug/incremental"
-DEPS="$TARGET_DIR/debug/deps"
-FINGERPRINTS="$TARGET_DIR/debug/.fingerprint"
+UNITS="$TARGET_DIR/debug/build"
 BUILD_LOCK="$TARGET_DIR/debug/.cargo-build-lock"
 
 [ -d "$TARGET_DIR/debug" ] || exit 0
@@ -37,15 +40,22 @@ flock --exclusive --nonblock 9 || exit 0
 
 # Debris first, costing nothing to lose: a split-DWARF object holds only the
 # debug info its binary points at, and a killed linker leaves its scratch behind.
-# Neither is an input to a build, and together they outweigh the rest here.
+# Neither is an input to a build. A build script's OUT_DIR holds what the build
+# reads, whatever it is named, so nothing is taken from one. A file incremental/
+# also links frees nothing until that goes too, so it waits for that pass.
 evicted_debris=0
-if [ -d "$DEPS" ]; then
+if [ -d "$UNITS" ]; then
+    declare -A script_runs=()
+    while IFS= read -r -d '' fingerprint; do
+        script_runs["${fingerprint%/fingerprint/*}"]=1
+    done < <(find "$UNITS" -mindepth 4 -maxdepth 4 -path '*/fingerprint/run-build-script-*' -print0)
     while IFS=$'\t' read -r _ file; do
         [ "$(avail)" -lt "$goal" ] || break
+        [ -z "${script_runs["${file%/out/*}"]:-}" ] || continue
         rm -f "$file"
         evicted_debris=$((evicted_debris + 1))
-    done < <(find "$DEPS" -maxdepth 1 -type f \( -name '*.dwo' -o -name '*.tmp*' \) \
-        -printf '%T@\t%p\n' | sort -n)
+    done < <(find "$UNITS" -mindepth 4 -maxdepth 4 -path '*/out/*' -type f -links 1 \
+        \( -name '*.dwo' -o -name '*.tmp*' \) -printf '%T@\t%p\n' | sort -n)
 fi
 
 evicted_dirs=0
@@ -57,9 +67,10 @@ if [ -d "$INCREMENTAL" ]; then
     done < <(find "$INCREMENTAL" -mindepth 1 -maxdepth 1 -type d -printf '%T@\t%p\n' | sort -n)
 fi
 
-# Extensionless executables only: leaving the .rlib / .rmeta keeps the eviction
-# to a relink. The fingerprint goes with the binary -- cargo reads freshness
-# there -- paired by the trailing hash, the crate name being spelled differently.
+# A test or binary unit goes whole: its fingerprint vouches for the executable,
+# so it cannot stay behind, and the unit holds nothing another unit reads. One
+# whose executable debug/ links is the current build's, and freeing it frees
+# nothing.
 #
 # The build lock does not reach this. Cargo drops it once everything is
 # compiled, and `cargo test` then spawns the binaries one at a time. Evicting
@@ -67,23 +78,20 @@ fi
 # rebuild. So any live cargo holds these back: none of them says which phase
 # it is in.
 evicted_bins=0
-if [ "$(avail)" -lt "$goal" ] && [ -d "$DEPS" ] && ! pgrep -x cargo >/dev/null; then
-    while IFS=$'\t' read -r _ bin; do
+if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ] && ! pgrep -x cargo >/dev/null; then
+    while IFS=$'\t' read -r _ fingerprint; do
         [ "$(avail)" -lt "$goal" ] || break
-        hash=${bin##*-}
-        rm -f "$bin"
-        if [ -n "$hash" ] && [ -d "$FINGERPRINTS" ]; then
-            find "$FINGERPRINTS" -mindepth 1 -maxdepth 1 -type d -name "*-$hash" \
-                -exec rm -rf {} + 2>/dev/null || true
-        fi
+        unit="${fingerprint%/fingerprint/*}"
+        [ -z "$(find "$unit/out" -maxdepth 1 -type f -executable -links +1 -print -quit)" ] || continue
+        rm -rf "$unit"
         evicted_bins=$((evicted_bins + 1))
-    done < <(find "$DEPS" -maxdepth 1 -type f -executable ! -name '*.*' \
-        -mmin "+$DEPS_MIN_AGE_MIN" -printf '%T@\t%p\n' | sort -n)
+    done < <(find "$UNITS" -mindepth 4 -maxdepth 4 \( -path '*/fingerprint/test-*' -o -path '*/fingerprint/bin-*' \) \
+        ! -name '*.json' -mmin "+$BIN_MIN_AGE_MIN" -printf '%T@\t%p\n' | sort -n)
 fi
 
 if [ "$evicted_debris" -gt 0 ] || [ "$evicted_dirs" -gt 0 ] || [ "$evicted_bins" -gt 0 ]; then
     echo "[incremental-gc] evicted $evicted_debris debug/scratch files," \
-        "$evicted_dirs crate dirs and $evicted_bins stale test binaries" \
+        "$evicted_dirs crate dirs and $evicted_bins stale executables" \
         "below the ${FLOOR_GB} GB floor; $(($(avail) / 1024 / 1024 / 1024)) GB free" >&2
 fi
 exit 0

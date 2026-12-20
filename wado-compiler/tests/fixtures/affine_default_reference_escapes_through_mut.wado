@@ -1,0 +1,25 @@
+// A default stores through a `&mut` parameter as a body does, so one that
+// leaves it a reference into a temporary is refused where it is declared.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn make() -> Tok {
+    return Tok { n: 1 };
+}
+
+fn replace(out: &mut &Tok, to: &Tok) {
+    *out = to;
+}
+
+fn keep(out: &mut &Tok, _x: () = replace(out, &make())) {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":20:48: analysis error: `out` keeps a reference into the temporary at 20:48"}

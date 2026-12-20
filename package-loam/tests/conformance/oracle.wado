@@ -5,7 +5,7 @@
 use { HashMap } from "core:collections";
 use { eval, EvalHost } from "core:eval";
 use { emit } from "wado-lang:loam/src/emit.wado";
-use { Graph, Known, Stored } from "wado-lang:loam/src/graph.wado";
+use { Graph, Known, Node, Stored } from "wado-lang:loam/src/graph.wado";
 use { infer } from "wado-lang:loam/src/infer.wado";
 use { known_tensor, read_tensor } from "wado-lang:loam/src/onnx_proto.wado";
 
@@ -18,9 +18,9 @@ use { println, Stdout } from "core:cli";
 }
 
 /// The module the generator writes for `graph`, or why the build refuses it.
-pub fn generated(graph: &Graph) -> Result<String, String> {
-    let checked = infer(graph).map_err(|e| `${e}`)?;
-    return emit(graph, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
+pub fn generated(graph: Graph<Node>) -> Result<String, String> {
+    let { graph, checked, .. } = infer(graph).map_err(|e| `${e}`)?;
+    return emit(&graph, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
 }
 
 /// What `program` prints under `eval`, followed, where it does not exit
@@ -73,6 +73,11 @@ fn known_of(bytes: ByteList) -> Known {
 /// below. A transcendental, or a long sum in another order, is where they part.
 pub global TOLERANCE: f32 = 1e-6;
 
+/// The tolerance of an operator that rounds no element it outputs: one that
+/// selects, moves or negates its operands' elements, or fills a value it is
+/// given. Each element is then onnxruntime's exactly.
+pub global EXACT: f32 = 0.0;
+
 /// The bytes one expert of `operators/QMoeLayers.onnx` stores: its two packed
 /// products, their scales and their biases.
 pub global QMOE_LAYERS_EXPERT_BYTES: i64 = 64 * 16 + 64 * 4 + 64 * 4 + 32 * 16 + 32 * 4 + 32 * 4;
@@ -84,8 +89,19 @@ pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANC
     assert got.len() == want.len();
     for let mut i = 0; i < want.len(); i += 1 {
         assert got[i].is_nan() == want[i].is_nan();
-        if !want[i].is_nan() && got[i] != want[i] {
+        if want[i].is_nan() {
+            continue;
+        }
+        // `==` takes -0 for 0, which an exact case tells apart.
+        if tolerance == EXACT {
+            assert got[i].to_bits() == want[i].to_bits();
+        } else if got[i] != want[i] {
             assert f32::abs(got[i] - want[i]) < tolerance * f32::max(1.0, f32::abs(want[i]));
         }
     }
+}
+
+#[expect_trap]
+test "an exact comparison tells -0 from 0" {
+    assert_close(&[-0.0], &[0.0], EXACT);
 }

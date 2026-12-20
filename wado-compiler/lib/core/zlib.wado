@@ -33,6 +33,7 @@
 
 use { LinearArray, ListView } from "core:linear";
 use { i16x8 } from "core:simd";
+use { grown_capacity } from "core:prelude/array.wado";
 
 #[synopsis]
 test {
@@ -416,20 +417,20 @@ pub fn crc32_combine(crc1: u32, crc2: u32, len2: i32) -> u32
 /// Returns the maximum compressed size for a given source length.
 ///
 /// Uses the larger of the stored-block worst case and the classic
-/// `compressBound` formula to match zlib-rs/zlib-ng behavior.
-pub fn compress_bound(source_len: i32) -> i32 {
+/// `compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
+/// passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
+pub fn compress_bound(source_len: i32) -> i32
+    contract source_len >= 0
+{
+    let n = source_len as i64;
     // Conservative bound based on deflateBound (stored blocks worst case)
     // stored overhead: 5 bytes per 65535-byte block
-    let stored_bound = source_len + (source_len + 7 >> 3) + (source_len + 63 >> 6) + 5;
+    let stored_bound = n + (n + 7 >> 3) + (n + 63 >> 6) + 5;
     // zlib wrapper: 2 (header) + 4 (adler32)
     let deflate_bound = stored_bound + 6;
     // Classic compressBound formula
-    let classic_bound = source_len + (source_len >> 12) + (source_len >> 14) + (source_len >> 25) + 13;
-    // Return the larger of both to match zlib-rs/zlib-ng behavior
-    if deflate_bound > classic_bound {
-        return deflate_bound;
-    }
-    return classic_bound;
+    let classic_bound = n + (n >> 12) + (n >> 14) + (n >> 25) + 13;
+    return i64::min(i64::max(deflate_bound, classic_bound), i32::MAX as i64) as i32;
 }
 
 // A decoding table entry in one i32, so the table is a flat GC array rather
@@ -460,7 +461,7 @@ global DISTS_TYPE: i32 = 2;
 // The most entries a complete code can take: 852 for 286 literal/length
 // symbols under a 9-bit root table, and 598 for the 32 distance symbols HDIST
 // admits under a 6-bit root. `Codes.enough_lens` and `Codes.enough_dists` in
-// lean/TranslatedInflateTable.lean prove both.
+// lean/proofs/inflate/TranslatedInflateTable.lean prove both.
 
 global ENOUGH_LENS: i32 = 852;
 global ENOUGH_DISTS: i32 = 598;
@@ -731,7 +732,7 @@ fn inflate_table(
 // (RFC 1951 section 3.2.7): "(HCLEN + 4) x 3 bits: code lengths for the code
 // length alphabet given just above, in the order: 16, 17, 18, 0, 8, 7, ...".
 
-global INFLATE_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+global CODE_LENGTH_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 affine struct InflateState {
     // input position, and where the input ends
@@ -940,8 +941,7 @@ impl Output {
     fn reserve(&mut self, n: i32) {
         if self.bytes.len() - self.len < n {
             builtin::cold_path();
-            let doubled = i32::min(self.bytes.len(), i32::MAX / 2) * 2;
-            self.bytes.lengthen(i32::max(self.len + n, doubled));
+            self.bytes.lengthen(grown_capacity(self.bytes.len(), self.len + n));
         }
     }
 
@@ -1169,7 +1169,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
 
     state.need_bits(input, ncode * 3)?;
     for let mut i = 0; i < 19; i += 1 {
-        state.lens[INFLATE_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
+        state.lens[CODE_LENGTH_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
     }
     let code_lengths = inflate_table(CODES_TYPE, &state.lens, 0, 19, &mut state.codes, 0, 7, &mut state.work);
     if code_lengths.0 != 0 {
@@ -1770,22 +1770,7 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
         }
 
         if best_len >= 3 {
-            // Emit length/distance pair (inlined lookup)
-            let lcode = length_codes[best_len - 3] as i32;
-            let len_symbol = 257 + lcode;
-            bw.write_code(ltree[len_symbol]);
-            let len_ebits = LENGTH_EXTRA[lcode];
-            if len_ebits > 0 {
-                bw.write_bits((best_len - LENGTH_BASE[lcode]) as u32, len_ebits);
-            }
-
-            let dcode = dist_code(&dist_codes, best_dist);
-            bw.write_code(dtree[dcode]);
-            let dist_ebits = DIST_EXTRA[dcode];
-            if dist_ebits > 0 {
-                bw.write_bits((best_dist - DIST_BASE[dcode]) as u32, dist_ebits);
-            }
-
+            write_match(&mut bw, best_len, best_dist, &ltree, &dtree, &length_codes, &dist_codes);
             matcher.insert_run(pos, h, best_len);
             pos += best_len;
         } else {
@@ -1802,287 +1787,161 @@ fn huffman_lowered(input: &ByteList, lowered: LinearArray<u8>) -> ByteList
     return bw.output;
 }
 
-// Huffman tree node for building optimal trees
-
-struct HuffNode {
-    freq: i32,  // frequency count
-    code: u16,  // assigned Huffman code
-    len: u8,  // code length in bits
-    dad: i32,  // parent node index
-    left: i32,  // left child (-1 if none)
-    right: i32,  // right child (-1 if none)
-}
-
-// Deflate constants
-
-global L_CODES: i32 = 286;  // literal/length codes (256 literals + 1 EOB + 29 lengths)
-global D_CODES: i32 = 30;  // distance codes
-global BL_CODES: i32 = 19;  // bit-length codes
-global HEAP_SIZE: i32 = 573;  // 2 * L_CODES + 1
 global MAX_BL_BITS: i32 = 7;  // max bits for bit-length codes
 
-// Build a Huffman tree from frequency counts
-// Returns code lengths in bl_count format
+// Whether `a` sorts after `b`, by rank, then frequency, then symbol. The
+// symbols differ, so this orders `[rank, frequency, symbol]` triples totally.
 
-fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32, bl_count: &mut List<i32>, lengths: &mut ByteList) {
-    // frequency of each symbol
-    // number of symbols
-    // maximum code length
-    // output: count of codes at each length
-    // output: code length for each symbol
+fn ranks_after(a: [i32, i32, i32], b: [i32, i32, i32]) -> bool {
+    return a.0 > b.0 || a.0 == b.0 && (a.1 > b.1 || a.1 == b.1 && a.2 > b.2);
+}
 
-    // Build min-heap of symbols with non-zero frequency
-    let mut heap: List<i32> = List::with_capacity(max_sym + 1);
-    let mut heap_len = 0;
+// Insertion sort by `ranks_after`: the lists are at most 286 long.
 
-    // Track tree structure for depth computation
-    let mut depth: List<i32> = List::filled(2 * max_sym + 1, 0);
-    let mut dad: List<i32> = List::filled(2 * max_sym + 1, -1);
-    let mut node_freq: List<i32> = List::filled(2 * max_sym + 1, 0);
-
-    // Initialize leaf nodes
-    for let mut i = 0; i < max_sym; i += 1 {
-        node_freq[i] = freqs[i];
+fn sort_ranked(list: &mut List<[i32, i32, i32]>) {
+    for let mut i = 1; i < list.len(); i += 1 {
+        let key = list[i];
+        let mut j = i;
+        while j > 0 && ranks_after(list[j - 1], key) {
+            list[j] = list[j - 1];
+            j -= 1;
+        }
+        list[j] = key;
     }
+}
 
-    // Collect symbols with non-zero frequency
-    let mut n_syms = 0;
+// The parent of each node of a Huffman tree over `leaves`, sorted by frequency.
+// A leaf is its symbol, the internal nodes are numbered from `max_sym` in the
+// order they are made, and the root's parent is -1. The internal nodes are made
+// in order of frequency, so the two queues pick the two least frequent nodes.
+
+fn huffman_parents(leaves: &List<[i32, i32, i32]>, max_sym: i32) -> List<i32> {
+    let mut dad: List<i32> = List::filled(2 * max_sym + 1, -1);
+    let mut merged: List<[i32, i32]> = [];  // [freq, node]
+    let mut leaf_idx = 0;
+    let mut merged_idx = 0;
+    for let mut roots = leaves.len(); roots > 1; roots -= 1 {
+        let parent = max_sym + merged.len();
+        let mut freq = 0;
+        for let mut k = 0; k < 2; k += 1 {
+            let mut node: [i32, i32] = [0, 0];
+            if leaf_idx < leaves.len() && (merged_idx >= merged.len() || leaves[leaf_idx].1 <= merged[merged_idx].0) {
+                node = [leaves[leaf_idx].1, leaves[leaf_idx].2];
+                leaf_idx += 1;
+            } else {
+                node = merged[merged_idx];
+                merged_idx += 1;
+            }
+            freq += node.0;
+            dad[node.1] = parent;
+        }
+        merged.push([freq, parent]);
+    }
+    return dad;
+}
+
+// The number of edges from `node` to the root.
+
+fn tree_depth(dad: &List<i32>, node: i32) -> i32 {
+    let mut d = 0;
+    let mut n = node;
+    while dad[n] >= 0 {
+        d += 1;
+        n = dad[n];
+    }
+    return d;
+}
+
+// Moves codes between lengths, keeping their number, until their Kraft sum is
+// at most 1, that is `2^max_bits` units of `2^-max_bits`: `count[max_bits]`
+// holds the codes clamped from deeper in the tree. Each step splits a shorter code into two one longer and
+// drops a code of `max_bits`, which lowers the Kraft sum by one unit of
+// `2^-max_bits`.
+
+fn limit_counts(count: &mut List<i32>, max_bits: i32) {
+    loop {
+        let mut kraft = 0;
+        for let mut bits = 1; bits <= max_bits; bits += 1 {
+            kraft += count[bits] << max_bits - bits;
+        }
+        if kraft <= 1 << max_bits {
+            break;
+        }
+        // Codes at max_bits alone cannot overflow it: that takes more codes than
+        // any alphabet here has.
+        let mut bits = max_bits - 1;
+        while bits > 0 && count[bits] == 0 {
+            bits -= 1;
+        }
+        assert bits > 0;
+        count[bits] -= 1;
+        count[bits + 1] += 2;
+        count[max_bits] -= 1;
+    }
+}
+
+// Code lengths of at most `max_bits` for the symbols of nonzero frequency, and 0
+// for the rest.
+
+fn build_huffman_tree(freqs: &List<i32>, max_sym: i32, max_bits: i32) -> ByteList {
+    let mut leaves: List<[i32, i32, i32]> = [];  // [0, freq, symbol]
     for let mut i = 0; i < max_sym; i += 1 {
         if freqs[i] > 0 {
-            n_syms += 1;
+            leaves.push([0, freqs[i], i]);
         }
     }
+    let n_syms = leaves.len();
 
     // The literal tree always counts end-of-block, `plan_dynamic_block` forces a
     // distance, and the code length tree always sees the literal lengths.
     assert n_syms > 0;
 
+    let mut lengths = ByteList::filled(max_sym, 0);
     if n_syms == 1 {
-        // Only one symbol: give it length 1, add a dummy
-        for let mut i = 0; i < max_sym; i += 1 {
-            if freqs[i] > 0 {
-                lengths[i] = 1;
-                bl_count[1] += 1;
-            } else {
-                lengths[i] = 0;
-            }
-        }
-        return;
+        // One code of length 1 and one unused: RFC 1951 section 3.2.7 allows
+        // this of a distance code, the only tree with one symbol here.
+        lengths[leaves[0].2] = 1;
+        return lengths;
     }
 
-    // Build heap array (indices of symbols with freq > 0)
-    let mut items: List<[i32, i32]> = [];  // [freq, index]
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            items.push([freqs[i], i]);
-        }
+    sort_ranked(&mut leaves);
+    let dad = huffman_parents(&leaves, max_sym);
+    let mut [count, ranked] = clamped_depths(&leaves, &dad, max_bits);
+    limit_counts(&mut count, max_bits);
+    // Shallower and then rarer symbols take the shorter lengths.
+    sort_ranked(&mut ranked);
+    let assigned = assign_lengths(&count, &ranked, max_bits, &mut lengths);
+    // limit_counts moves codes between lengths without changing their number.
+    assert assigned == n_syms;
+    return lengths;
+}
+
+// Each leaf's depth in the tree `dad`, clamped to max_bits: how many leaves
+// have each depth, and a [depth, freq, symbol] row per leaf.
+
+fn clamped_depths(leaves: &List<[i32, i32, i32]>, dad: &List<i32>, max_bits: i32) -> [List<i32>, List<[i32, i32, i32]>] {
+    let mut count: List<i32> = List::filled(max_bits + 1, 0);
+    let mut ranked: List<[i32, i32, i32]> = [];
+    for let mut p = 0; p < leaves.len(); p += 1 {
+        let d = i32::min(tree_depth(dad, leaves[p].2), max_bits);
+        count[d] += 1;
+        ranked.push([d, leaves[p].1, leaves[p].2]);
     }
+    return [count, ranked];
+}
 
-    // Sort by frequency (simple insertion sort — small N)
-    for let mut i = 1; i < items.len(); i += 1 {
-        let key_freq = items[i].0;
-        let key_idx = items[i].1;
-        let mut j = i - 1;
-        let mut done = false;
-        while !done {
-            if items[j].0 > key_freq || items[j].0 == key_freq && items[j].1 > key_idx {
-                items[j + 1] = items[j];
-                if j == 0 {
-                    items[0] = [key_freq, key_idx];
-                    done = true;
-                } else {
-                    j -= 1;
-                }
-            } else {
-                items[j + 1] = [key_freq, key_idx];
-                done = true;
-            }
-        }
-    }
+// Gives `count[b]` symbols the length `b`, in the order of `ranked`, and returns
+// how many symbols it gave a length.
 
-    // Build tree by combining two smallest nodes
-    let mut next_node = max_sym;  // internal nodes start at max_sym
-    // Use a simple priority queue with sorted list
-    // We'll use two queues: one for leaves (sorted), one for internal nodes (naturally sorted)
-    let mut leaf_idx = 0;
-    let mut int_nodes: List<[i32, i32]> = [];  // [freq, node_index]
-    let mut int_idx = 0;
-
-    // Helper: get next smallest from either queue
-    let mut nodes_remaining = items.len();
-    while nodes_remaining > 1 {
-        // Pick two smallest
-        let mut n1_freq = 0;
-        let mut n1_idx = 0;
-        let mut n2_freq = 0;
-        let mut n2_idx = 0;
-
-        // Pick first smallest
-        let leaf_avail = leaf_idx < items.len();
-        let int_avail = int_idx < int_nodes.len();
-        if leaf_avail && int_avail {
-            if items[leaf_idx].0 <= int_nodes[int_idx].0 {
-                n1_freq = items[leaf_idx].0;
-                n1_idx = items[leaf_idx].1;
-                leaf_idx += 1;
-            } else {
-                n1_freq = int_nodes[int_idx].0;
-                n1_idx = int_nodes[int_idx].1;
-                int_idx += 1;
-            }
-        } else if leaf_avail {
-            n1_freq = items[leaf_idx].0;
-            n1_idx = items[leaf_idx].1;
-            leaf_idx += 1;
-        } else {
-            n1_freq = int_nodes[int_idx].0;
-            n1_idx = int_nodes[int_idx].1;
-            int_idx += 1;
-        }
-
-        // Pick second smallest
-        let leaf_avail2 = leaf_idx < items.len();
-        let int_avail2 = int_idx < int_nodes.len();
-        if leaf_avail2 && int_avail2 {
-            if items[leaf_idx].0 <= int_nodes[int_idx].0 {
-                n2_freq = items[leaf_idx].0;
-                n2_idx = items[leaf_idx].1;
-                leaf_idx += 1;
-            } else {
-                n2_freq = int_nodes[int_idx].0;
-                n2_idx = int_nodes[int_idx].1;
-                int_idx += 1;
-            }
-        } else if leaf_avail2 {
-            n2_freq = items[leaf_idx].0;
-            n2_idx = items[leaf_idx].1;
-            leaf_idx += 1;
-        } else {
-            n2_freq = int_nodes[int_idx].0;
-            n2_idx = int_nodes[int_idx].1;
-            int_idx += 1;
-        }
-
-        // Create internal node
-        let parent = next_node;
-        node_freq[parent] = n1_freq + n2_freq;
-        dad[n1_idx] = parent;
-        dad[n2_idx] = parent;
-        int_nodes.push([n1_freq + n2_freq, parent]);
-        next_node += 1;
-        nodes_remaining -= 1;
-    }
-
-    // Compute depths (code lengths) by traversing from leaves to root
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let mut d = 0;
-            let mut n = i;
-            while dad[n] >= 0 {
-                d += 1;
-                n = dad[n];
-            }
-            depth[i] = d;
-        }
-    }
-
-    // Enforce max_bits limit: clamp overflow depths to max_bits, then fix Kraft inequality
-    let mut raw_count: List<i32> = List::filled(max_bits + 2, 0);
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let d = depth[i];
-            if d > max_bits {
-                raw_count[max_bits] += 1;
-            } else {
-                raw_count[d] += 1;
-            }
-        }
-    }
-
-    // Fix Kraft inequality by redistributing codes from max_bits to shorter lengths
-    loop {
-        let mut kraft = 0;
-        for let mut bits = 1; bits <= max_bits; bits += 1 {
-            kraft += raw_count[bits] << max_bits - bits;
-        }
-        if kraft <= 1 << max_bits {
-            break;
-        }
-        // Find longest non-max-bits length with codes available
-        // Codes at max_bits alone cannot overflow it: that takes more codes than
-        // any alphabet here has.
-        let mut bits = max_bits - 1;
-        while bits > 0 && raw_count[bits] == 0 {
-            bits -= 1;
-        }
-        assert bits > 0;
-        // Promote one code from bits to bits+1 (splits into 2) and remove one from max_bits
-        // Net effect: kraft decreases by exactly 1
-        raw_count[bits] -= 1;
-        raw_count[bits + 1] += 2;
-        raw_count[max_bits] -= 1;
-    }
-
-    // Assign code lengths based on fixed counts
-    // Sort symbols by (depth, frequency) and assign lengths from the count distribution
-    // Create sorted list of symbols with non-zero freq, sorted by depth then freq
-    let mut sym_list: List<[i32, i32, i32]> = [];  // [depth, freq, symbol]
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] > 0 {
-            let mut d = depth[i];
-            if d > max_bits {
-                d = max_bits;
-            }
-            sym_list.push([d, freqs[i], i]);
-        }
-    }
-    // Sort by depth ascending, then freq ascending
-    for let mut i = 1; i < sym_list.len(); i += 1 {
-        let key = sym_list[i];
-        let mut j = i - 1;
-        let mut placed = false;
-        while !placed {
-            let should_swap = sym_list[j].0 > key.0 || sym_list[j].0 == key.0 && sym_list[j].1 > key.1;
-            if should_swap {
-                sym_list[j + 1] = sym_list[j];
-                if j == 0 {
-                    sym_list[0] = key;
-                    placed = true;
-                } else {
-                    j -= 1;
-                }
-            } else {
-                sym_list[j + 1] = key;
-                placed = true;
-            }
-        }
-    }
-
-    // Assign from the counts
-    let mut assign_idx = 0;
+fn assign_lengths(count: &List<i32>, ranked: &List<[i32, i32, i32]>, max_bits: i32, lengths: &mut ByteList) -> i32 {
+    let mut next = 0;
     for let mut bits = 1; bits <= max_bits; bits += 1 {
-        for let mut c = 0; c < raw_count[bits]; c += 1 {
-            lengths[sym_list[assign_idx].2] = bits as u8;
-            assign_idx += 1;
+        for let mut c = 0; c < count[bits]; c += 1 {
+            lengths[ranked[next].2] = bits as u8;
+            next += 1;
         }
     }
-    // The Kraft fix moves codes between lengths without changing their number.
-    assert assign_idx == n_syms;
-
-    // Set zero-freq symbols to length 0
-    for let mut i = 0; i < max_sym; i += 1 {
-        if freqs[i] == 0 {
-            lengths[i] = 0;
-        }
-    }
-
-    // Fill bl_count
-    for let mut i = 0; i <= max_bits; i += 1 {
-        bl_count[i] = 0;
-    }
-    for let mut i = 0; i < max_sym; i += 1 {
-        bl_count[lengths[i] as i32] += 1;
-    }
+    return next;
 }
 
 // Generate canonical Huffman codes from code lengths
@@ -2165,18 +2024,36 @@ fn encoded_data_bits(
     dist_freq: &List<i32>,
     lit_lengths: &ByteList,
     dist_lengths: &ByteList,
-) -> i32 {
-    let mut bits = 0;
+) -> i64 {
+    let mut bits = 0 as i64;
     for let mut sym = 0; sym < 286; sym += 1 {
-        bits += lit_freq[sym] * lit_lengths[sym] as i32;
+        bits += lit_freq[sym] as i64 * lit_lengths[sym] as i64;
     }
     for let mut lcode = 0; lcode < 29; lcode += 1 {
-        bits += lit_freq[257 + lcode] * LENGTH_EXTRA[lcode];
+        bits += lit_freq[257 + lcode] as i64 * LENGTH_EXTRA[lcode] as i64;
     }
     for let mut dcode = 0; dcode < 30; dcode += 1 {
-        bits += dist_freq[dcode] * (dist_lengths[dcode] as i32 + DIST_EXTRA[dcode]);
+        bits += dist_freq[dcode] as i64 * (dist_lengths[dcode] as i32 + DIST_EXTRA[dcode]) as i64;
     }
     return bits;
+}
+
+fn stored_bits(input_len: i32) -> i64 {
+    return input_len as i64 * 8 + (input_len / STORED_MAX + 1) as i64 * 40 + 3;
+}
+
+test "encoded_data_bits prices past 2^31 bits" {
+    let mut lit_freq: List<i32> = List::filled(286, 0);
+    lit_freq[0] = 1 << 28;
+    let dist_freq: List<i32> = List::filled(30, 0);
+    let [lit_lengths, dist_lengths] = build_fixed_lengths();
+    let bits = encoded_data_bits(&lit_freq, &dist_freq, &lit_lengths, &dist_lengths);
+    assert bits == (1 as i64 << 28) * 8;
+}
+
+test "stored_bits prices past 2^31 bits" {
+    // 2^28 bytes in 4097 stored blocks, a 40-bit header each, and BFINAL/BTYPE.
+    assert stored_bits(1 << 28) == 2_147_647_531 as i64;
 }
 
 // Everything a dynamic block needs, derived once from the frequencies.
@@ -2192,10 +2069,8 @@ struct DynamicPlan {
     nlit: i32,
     ndist: i32,
     nbl: i32,
-    bits: i32,
+    bits: i64,
 }
-
-global BL_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> DynamicPlan {
     // build_huffman_tree needs a distance code even for a stream of pure
@@ -2211,14 +2086,8 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
         dist_freq[0] = 1;
     }
 
-    // Build trees
-    let mut lit_bl_count: List<i32> = List::filled(16, 0);
-    let mut lit_lengths = ByteList::filled(286, 0);
-    build_huffman_tree(lit_freq, 286, 15, &mut lit_bl_count, &mut lit_lengths);
-
-    let mut dist_bl_count: List<i32> = List::filled(16, 0);
-    let mut dist_lengths = ByteList::filled(30, 0);
-    build_huffman_tree(dist_freq, 30, 15, &mut dist_bl_count, &mut dist_lengths);
+    let lit_lengths = build_huffman_tree(lit_freq, 286, 15);
+    let dist_lengths = build_huffman_tree(dist_freq, 30, 15);
 
     if forced_dist {
         dist_freq[0] = 0;
@@ -2301,30 +2170,28 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     for let mut j = 0; j < rle.len(); j += 1 {
         bl_freq[rle[j] as i32] += 1;
     }
-    let mut bl_bl_count: List<i32> = List::filled(MAX_BL_BITS + 1, 0);
-    let mut bl_lengths = ByteList::filled(19, 0);
-    build_huffman_tree(&bl_freq, 19, MAX_BL_BITS, &mut bl_bl_count, &mut bl_lengths);
+    let bl_lengths = build_huffman_tree(&bl_freq, 19, MAX_BL_BITS);
     let bl_tree = gen_huffman_codes(&bl_lengths, 19, MAX_BL_BITS);
 
     let mut nbl = 19;
-    while nbl > 4 && bl_lengths[BL_ORDER[nbl - 1]] == 0 {
+    while nbl > 4 && bl_lengths[CODE_LENGTH_ORDER[nbl - 1]] == 0 {
         nbl -= 1;
     }
 
     // BFINAL(1) + BTYPE(2) + HLIT(5) + HDIST(5) + HCLEN(4) + nbl*3
-    let mut bits = 17 + nbl * 3;
+    let mut header_bits = 17 + nbl * 3;
     for let mut j = 0; j < rle.len(); j += 1 {
         let sym = rle[j] as i32;
-        bits += enc_len(bl_tree[sym]);
+        header_bits += enc_len(bl_tree[sym]);
         if sym == 16 {
-            bits += 2;
+            header_bits += 2;
         } else if sym == 17 {
-            bits += 3;
+            header_bits += 3;
         } else if sym == 18 {
-            bits += 7;
+            header_bits += 7;
         }
     }
-    bits += encoded_data_bits(lit_freq, dist_freq, &lit_lengths, &dist_lengths);
+    let bits = header_bits as i64 + encoded_data_bits(lit_freq, dist_freq, &lit_lengths, &dist_lengths);
 
     return DynamicPlan {
         lit_tree: lit_tree,
@@ -2368,7 +2235,7 @@ fn write_dynamic_block(
 
     // Send BL code lengths in permuted order
     for let mut j = 0; j < nbl; j += 1 {
-        bw.write_bits(bl_lengths[BL_ORDER[j]] as u32, 3);
+        bw.write_bits(bl_lengths[CODE_LENGTH_ORDER[j]] as u32, 3);
     }
 
     // Send RLE-encoded code lengths
@@ -2420,24 +2287,37 @@ fn write_tokens(
         if sym < 256 {
             bw.write_code(lit_tree[sym]);
         } else {
-            let len_val = sym - 257;
-            let lcode = length_codes_table[len_val] as i32;
-            bw.write_code(lit_tree[257 + lcode]);
-            let len_ebits = LENGTH_EXTRA[lcode];
-            if len_ebits > 0 {
-                bw.write_bits((len_val - (LENGTH_BASE[lcode] - 3)) as u32, len_ebits);
-            }
-
-            let dist = token_dist(token);
-            let dcode = dist_code(dist_codes_table, dist);
-            bw.write_code(dist_tree[dcode]);
-            let dist_ebits = DIST_EXTRA[dcode];
-            if dist_ebits > 0 {
-                bw.write_bits((dist - DIST_BASE[dcode]) as u32, dist_ebits);
-            }
+            write_match(bw, sym - 254, token_dist(token), lit_tree, dist_tree, length_codes_table, dist_codes_table);
         }
     }
     bw.write_code(lit_tree[256]);
+}
+
+// The codes of a match of `len` bytes at `dist` (RFC 1951 section 3.2.5): the
+// length's code and extra bits, then the distance's.
+
+fn write_match(
+    bw: &mut BitWriter,
+    len: i32,
+    dist: i32,
+    lit_tree: &List<i32>,
+    dist_tree: &List<i32>,
+    length_codes_table: &ByteList,
+    dist_codes_table: &ByteList,
+) {
+    let lcode = length_codes_table[len - 3] as i32;
+    bw.write_code(lit_tree[257 + lcode]);
+    let len_ebits = LENGTH_EXTRA[lcode];
+    if len_ebits > 0 {
+        bw.write_bits((len - LENGTH_BASE[lcode]) as u32, len_ebits);
+    }
+
+    let dcode = dist_code(dist_codes_table, dist);
+    bw.write_code(dist_tree[dcode]);
+    let dist_ebits = DIST_EXTRA[dcode];
+    if dist_ebits > 0 {
+        bw.write_bits((dist - DIST_BASE[dcode]) as u32, dist_ebits);
+    }
 }
 
 // The distance code for a distance of 1 to 32768 (RFC 1951 section 3.2.5).
@@ -2501,6 +2381,158 @@ fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     return deflate_lowered(input, lower_padded(input), level, strategy);
 }
 
+// The tokens of `deflate_lowered`'s four strategies, each over the bytes of an
+// input as `lower_padded` makes it, short of its `LOWERED_PAD`.
+
+// Z_HUFFMAN_ONLY: a literal per byte.
+
+fn literal_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    for let mut i = 0; i < input_len; i += 1 {
+        tokens.push(token_pack(lowered.at(i) as i32, 0));
+    }
+    return tokens;
+}
+
+// Z_RLE: a run of 4 or more of one byte is a literal and a copy at distance 1.
+
+fn rle_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    while pos < input_len {
+        let b = lowered.at(pos);
+        let mut run = 1;
+        // Capped at 259: the literal and a copy of the longest match.
+        while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
+            run += 1;
+        }
+        tokens.push(token_pack(b as i32, 0));
+        if run >= 4 {
+            tokens.push(token_pack(257 + run - 1 - 3, 1));
+            pos += run;
+        } else {
+            pos += 1;
+        }
+    }
+    return tokens;
+}
+
+// Lazy matching (levels 4-9): a match is held back a position, in case the
+// next one starts a longer match.
+
+fn lazy_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+    let input_len = matcher.len;
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    let mut prev_match_len = 0;
+    let mut prev_match_dist = 0;
+    let mut match_available = false;
+
+    while pos < input_len {
+        // Only a match longer than the one already pending is worth taking, so
+        // start the search from it.
+        let mut best_len = prev_match_len;
+        let mut best_dist = 0;
+        let mut h = 0;
+
+        if pos + 2 < input_len {
+            h = matcher.hash(pos);
+            let max_chain = if match_available && prev_match_len >= config.good_length {
+                config.max_chain >> 2;
+            } else {
+                config.max_chain;
+            };
+            [best_len, best_dist] = matcher.longest_match(pos, h, best_len, max_chain, config.nice_length);
+            matcher.insert(pos, h);
+        }
+
+        if match_available {
+            if best_len > prev_match_len {
+                // The match here is longer: the held one shrinks to its first
+                // byte.
+                tokens.push(token_pack(matcher.byte(pos - 1) as i32, 0));
+                prev_match_len = best_len;
+                prev_match_dist = best_dist;
+                pos += 1;
+            } else {
+                tokens.push(token_pack(257 + prev_match_len - 3, prev_match_dist));
+                let skip = prev_match_len - 1;
+                matcher.insert_run(pos, h, skip);
+                pos += skip;
+                match_available = false;
+                prev_match_len = 0;
+                prev_match_dist = 0;
+            }
+        } else if best_len >= 3 {
+            if best_len <= config.max_lazy {
+                match_available = true;
+                prev_match_len = best_len;
+                prev_match_dist = best_dist;
+                pos += 1;
+            } else {
+                tokens.push(token_pack(257 + best_len - 3, best_dist));
+                matcher.insert_run(pos, h, best_len);
+                pos += best_len;
+                prev_match_len = 0;
+            }
+        } else {
+            tokens.push(token_pack(matcher.byte(pos) as i32, 0));
+            pos += 1;
+        }
+    }
+
+    // A held match starts at `pos - 1` and holds at least 3 bytes of the input,
+    // so the loop cannot end with one held.
+    assert !match_available;
+    return tokens;
+}
+
+// Fast matching (levels 1-3): the longest match at a position is taken.
+
+fn fast_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+    let input_len = matcher.len;
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    while pos < input_len {
+        let mut best_len = 0;
+        let mut best_dist = 0;
+        let mut h = 0;
+
+        if pos + 2 < input_len {
+            h = matcher.hash(pos);
+            [best_len, best_dist] = matcher.longest_match(pos, h, 0, config.max_chain, config.nice_length);
+            matcher.insert(pos, h);
+        }
+
+        if best_len >= 3 {
+            tokens.push(token_pack(257 + best_len - 3, best_dist));
+            matcher.insert_run(pos, h, best_len);
+            pos += best_len;
+        } else {
+            tokens.push(token_pack(matcher.byte(pos) as i32, 0));
+            pos += 1;
+        }
+    }
+    return tokens;
+}
+
+// The tokens of the strategy `deflate_lowered` was given.
+
+fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: i32, config: &DeflateConfig) -> List<i32> {
+    if strategy == 2 {
+        return literal_tokens(&lowered, input_len);
+    }
+    if strategy == 3 {
+        return rle_tokens(&lowered, input_len);
+    }
+    // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
+    let mut matcher = Matcher::of(lowered, input_len);
+    if config.use_lazy {
+        return lazy_tokens(&mut matcher, config);
+    }
+    return fast_tokens(&mut matcher, config);
+}
+
 // `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
 // caller may read too.
 
@@ -2523,9 +2555,6 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
     let length_codes_table = build_length_codes(&LENGTH_EXTRA);
     let dist_codes_table = build_dist_codes(&DIST_EXTRA);
 
-    // Collect symbols using LZ77
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-
     if input_len == 0 {
         // Empty input: just write empty block
         let mut bw = BitWriter::new();
@@ -2537,130 +2566,7 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
         return bw.output;
     }
 
-    // Strategy: Z_HUFFMAN_ONLY — no LZ77 matching
-    if strategy == 2 {
-        // Z_HUFFMAN_ONLY
-        for let mut i = 0; i < input_len; i += 1 {
-            tokens.push(token_pack(lowered.at(i) as i32, 0));
-        }
-    } else if strategy == 3 {
-        // Z_RLE — run-length only
-        let mut pos = 0;
-        while pos < input_len {
-            let b = lowered.at(pos);
-            let mut run = 1;
-            // Count consecutive identical bytes (cap at 259 so literal + match(256) works)
-            while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
-                run += 1;
-            }
-            if run >= 4 {
-                // Emit literal for first byte, then match(distance=1, length=run-1) for the rest
-                tokens.push(token_pack(b as i32, 0));
-                let match_len = run - 1;
-                // Cap match at 258
-                let actual_match = i32::min(match_len, 258);
-                tokens.push(token_pack(257 + actual_match - 3, 1));
-                pos += 1 + actual_match;
-            } else {
-                tokens.push(token_pack(b as i32, 0));
-                pos += 1;
-            }
-        }
-    } else {
-        // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-        let mut matcher = Matcher::of(lowered, input_len);
-
-        if config.use_lazy {
-            // Lazy matching (levels 4-9)
-            let mut pos = 0;
-            let mut prev_match_len = 0;
-            let mut prev_match_dist = 0;
-            let mut match_available = false;
-
-            while pos < input_len {
-                // Only a match longer than the one already pending is worth
-                // taking, so start the search from it.
-                let mut best_len = prev_match_len;
-                let mut best_dist = 0;
-                let mut h = 0;
-
-                if pos + 2 < input_len {
-                    h = matcher.hash(pos);
-                    let max_chain = if match_available && prev_match_len >= config.good_length {
-                        config.max_chain >> 2;
-                    } else {
-                        config.max_chain;
-                    };
-                    [best_len, best_dist] = matcher.longest_match(pos, h, best_len, max_chain, config.nice_length);
-                    matcher.insert(pos, h);
-                }
-
-                if match_available {
-                    if best_len > prev_match_len {
-                        // Current match is better: emit previous as literal
-                        tokens.push(token_pack(matcher.byte(pos - 1) as i32, 0));
-                        prev_match_len = best_len;
-                        prev_match_dist = best_dist;
-                        pos += 1;
-                    } else {
-                        // Previous match was better: emit it
-                        tokens.push(token_pack(257 + prev_match_len - 3, prev_match_dist));
-                        let skip = prev_match_len - 1;
-                        matcher.insert_run(pos, h, skip);
-                        pos += skip;
-                        match_available = false;
-                        prev_match_len = 0;
-                        prev_match_dist = 0;
-                    }
-                } else if best_len >= 3 {
-                    // Defer: wait to see if next position has better match
-                    if best_len <= config.max_lazy {
-                        match_available = true;
-                        prev_match_len = best_len;
-                        prev_match_dist = best_dist;
-                        pos += 1;
-                    } else {
-                        // Match is long enough, emit immediately
-                        tokens.push(token_pack(257 + best_len - 3, best_dist));
-                        matcher.insert_run(pos, h, best_len);
-                        pos += best_len;
-                        match_available = false;
-                        prev_match_len = 0;
-                    }
-                } else {
-                    tokens.push(token_pack(matcher.byte(pos) as i32, 0));
-                    pos += 1;
-                }
-            }
-
-            // A deferred match starts at `pos - 1` and holds at least 3 bytes
-            // of the input, so the loop cannot end with one pending.
-            assert !match_available;
-        } else {
-            // Fast matching (levels 1-3) — no lazy evaluation
-            let mut pos = 0;
-            while pos < input_len {
-                let mut best_len = 0;
-                let mut best_dist = 0;
-                let mut h = 0;
-
-                if pos + 2 < input_len {
-                    h = matcher.hash(pos);
-                    [best_len, best_dist] = matcher.longest_match(pos, h, 0, config.max_chain, config.nice_length);
-                    matcher.insert(pos, h);
-                }
-
-                if best_len >= 3 {
-                    tokens.push(token_pack(257 + best_len - 3, best_dist));
-                    matcher.insert_run(pos, h, best_len);
-                    pos += best_len;
-                } else {
-                    tokens.push(token_pack(matcher.byte(pos) as i32, 0));
-                    pos += 1;
-                }
-            }
-        }
-    }
+    let tokens = lz77_tokens(lowered, input_len, strategy, &config);
 
     let sym_count = tokens.len();
 
@@ -2678,11 +2584,11 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
 
     let plan = plan_dynamic_block(&lit_freq, &mut dist_freq);
     let dynamic_bits = plan.bits;
-    let stored_bits = input_len * 8 + (input_len / STORED_MAX + 1) * 40 + 3;
+    let stored = stored_bits(input_len);
 
     let mut bw = BitWriter::new();
 
-    if stored_bits <= fixed_bits && stored_bits <= dynamic_bits {
+    if stored <= fixed_bits && stored <= dynamic_bits {
         // Stored only wins on incompressible data.
         return deflate_stored(input);
     } else if fixed_bits <= dynamic_bits {
@@ -2777,7 +2683,6 @@ fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], 
     header.text = flags & GZIP_FTEXT != 0;
     header.hcrc = flags & GZIP_FHCRC != 0;
     header.time = u32::from_le_at(input, start + 4);
-    header.xflags = input[start + 8] as i32;
     header.os = input[start + 9] as i32;
     let mut pos = start + 10;
 
@@ -2876,7 +2781,6 @@ fn gzip_member_at(
 pub struct GzipHeader {
     text: bool,  // true if probably ASCII text
     time: u32,  // modification time (Unix timestamp)
-    xflags: i32,  // extra flags (2=best, 4=fastest)
     os: i32,  // operating system (0xFF = unknown)
     extra: ByteList,
     name: String,  // original file name (empty = none)
@@ -2890,7 +2794,6 @@ impl GzipHeader {
         return GzipHeader {
             text: false,
             time: 0,
-            xflags: 0,
             os: 0xFF,
             extra: [],
             name: "",
@@ -2980,7 +2883,7 @@ impl GzipHeader {
 
 /// Compresses `input` as one stream of `format`.
 ///
-/// `level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
+/// `level` 0 stores, 1 is fastest, and 9 compresses best.
 /// `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
 /// `Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
 /// name, the comment and the other optional fields; the default sets none, and
@@ -2991,7 +2894,9 @@ pub fn compress(
     level: i32 = Z_DEFAULT_COMPRESSION,
     strategy: i32 = Z_DEFAULT_STRATEGY,
     header: &GzipHeader = &GzipHeader::new(),
-) -> ByteList {
+) -> ByteList
+    contract 0 <= level <= 9
+{
     match format {
         _::Raw => {
             return deflate_raw(input, level, strategy);
@@ -3010,13 +2915,43 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     let lowered = lower_padded(input);
     let checksum = crc32(crc32_init(), &lowered, 0, input.len());
     let deflated = deflate_lowered(input, lowered, level, strategy);
-    let mut output = ByteList::with_capacity(deflated.len() + 64);
+    let mut output = gzip_header_bytes(header, deflated.len() + 64);
+    output.extend(&deflated);
+    output.push_le(checksum);
+    output.push_le(input.len() as u32);  // ISIZE
+    return output;
+}
 
-    // Gzip header
+/// The member header for `header` (RFC 1952 section 2.3), in a list with room
+/// for `capacity` bytes.
+fn gzip_header_bytes(header: &GzipHeader, capacity: i32) -> ByteList {
+    let mut output = ByteList::with_capacity(capacity);
     output.push(GZIP_MAGIC1);
     output.push(GZIP_MAGIC2);
     output.push(8);  // CM = deflate
+    output.push(gzip_flags(header));
+    output.push_le(header.time);
 
+    // XFL: "0 for all others" of the defaults section 2.3.1.2 lets a
+    // compressor write.
+    output.push(0);
+
+    output.push(header.os as u8);
+    push_extra_field(&mut output, &header.extra);
+    push_zero_terminated(&mut output, &header.name);
+    push_zero_terminated(&mut output, &header.comment);
+
+    // FHCRC: "the two least significant bytes of the CRC32 for all bytes of
+    // the gzip header up to and not including the CRC16".
+    if header.hcrc {
+        let hcrc = crc32(crc32_init(), &output, 0, output.len());
+        output.push_le(hcrc as u16);
+    }
+    return output;
+}
+
+/// FLG for the fields `header` holds.
+fn gzip_flags(header: &GzipHeader) -> u8 {
     let mut flags: u8 = 0;
     if header.text {
         flags |= GZIP_FTEXT;
@@ -3033,51 +2968,24 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     if header.comment.len() > 0 {
         flags |= GZIP_FCOMMENT;
     }
-    output.push(flags);
-    output.push_le(header.time);
+    return flags;
+}
 
-    // XFL
-    let xfl = if level <= 1 {
-        4;
-    } else if level >= 9 {
-        2;
-    } else {
-        0;
-    };
-    output.push(xfl as u8);
-
-    // OS
-    output.push(header.os as u8);
-
-    // Extra field
-    if header.extra.len() > 0 {
-        let xlen = header.extra.len();
-        output.push_le(xlen as u16);
-        output.extend(&header.extra);
+/// FEXTRA, where `extra` holds bytes: XLEN, then those bytes.
+fn push_extra_field(output: &mut ByteList, extra: &ByteList) {
+    if extra.len() > 0 {
+        output.push_le(extra.len() as u16);
+        output.extend(extra);
     }
+}
 
-    // File name (null-terminated)
-    if header.name.len() > 0 {
-        output.extend_from_slice(header.name.as_bytes() as Slice<u8>);
+/// FNAME or FCOMMENT, where `text` is not empty: its bytes, "terminated by a
+/// zero byte".
+fn push_zero_terminated(output: &mut ByteList, text: &String) {
+    if text.len() > 0 {
+        output.extend_from_slice(text.as_bytes() as Slice<u8>);
         output.push(0);
     }
-
-    // Comment (null-terminated)
-    if header.comment.len() > 0 {
-        output.extend_from_slice(header.comment.as_bytes() as Slice<u8>);
-        output.push(0);
-    }
-
-    // Header CRC16
-    if header.hcrc {
-        let hcrc = crc32(crc32_init(), &output, 0, output.len());
-        output.push_le(hcrc as u16);
-    }
-
-    output.extend(&deflated);
-    output.push_le(checksum);
-    output.push_le(input.len() as u32);  // ISIZE
-    return output;
 }
 
 /// Streaming deflate compressor.
@@ -3098,7 +3006,9 @@ pub struct DeflateStream {
 
 impl DeflateStream {
     /// Creates a stream emitting `format`.
-    pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream {
+    pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream
+        contract 0 <= level <= 9
+    {
         return DeflateStream {
             level,
             strategy,
@@ -3119,13 +3029,14 @@ impl DeflateStream {
 
     /// Changes the compression level and strategy for subsequent input. The
     /// new values take effect when `finish` or `compress` is called.
-    pub fn params(&mut self, level: i32, strategy: i32) {
+    pub fn params(&mut self, level: i32, strategy: i32)
+        contract 0 <= level <= 9
+    {
         self.level = level;
         self.strategy = strategy;
     }
 
-    /// Returns an upper bound on the compressed size for `source_len` input
-    /// bytes (delegates to `compress_bound`).
+    /// Returns `compress_bound(source_len)`.
     pub fn bound(&self, source_len: i32) -> i32 {
         return compress_bound(source_len);
     }
@@ -3181,7 +3092,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = unchecked compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += self.buffer.len();
         self.total_out += result.len();
         return result;
@@ -3193,7 +3104,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = compress(input, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = unchecked compress(input, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += input.len();
         self.total_out += result.len();
         return result;

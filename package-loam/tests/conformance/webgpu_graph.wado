@@ -6,6 +6,7 @@
 
 use { println, Stdout } from "core:cli";
 use { Responder } from "core:message";
+use { Worker } from "core:worker";
 use {
     Webgpu,
     Gpu,
@@ -27,6 +28,7 @@ use {
 } from "wasi:webgpu";
 use {
     Any,
+    ExpertCounts,
     Backend,
     Binary,
     Comparison,
@@ -38,8 +40,10 @@ use {
     GatherDims,
     Graph,
     Holds,
+    HostWeight,
     Placed,
     Quantized,
+    QuantizedWeight,
     resized,
     Slots,
     strided_gather,
@@ -88,7 +92,7 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
         },
     };
 
-export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(mut gpu) = WebGpuBackend::new() else {
         println("no WebGPU adapter");
         return;
@@ -108,6 +112,21 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     let [ex, ey] = cases::elementwise_inputs();
     let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
     println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
+    // Compiled, each fold is a row kernel of the plan.
+    let every_program = cases::compiled_from(&mut gpu, cases::elementwise_pass, &[], &[]);
+    let [held_ex, held_ey] = [
+        gpu.upload(&ex),
+        gpu.upload(&ey),
+    ];
+    let compiled_every = gpu.executed(&every_program, &[
+        Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ex)),
+        Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ey)),
+    ], &[]);
+    println(`compiled elementwise ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
+        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+    )}`);
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();
@@ -205,6 +224,16 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     assert gpu.read_backs() == read_before, "a mask's rows are gathered on the device";
     println(`mask rows ${apart(&mut gpu, &alternate, &picked)}`);
 
+    // Two masks join on the device, read back by nothing.
+    let negative = cpu.compare(Comparison::Lt, &cpu_rows, &zero);
+    let held_negative = gpu.compare(Comparison::Lt, &uploaded, &gpu.upload(zero.value()));
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        let read_before_join = gpu.read_backs();
+        let joined = gpu.binary(op, &held_mask, &held_negative);
+        assert gpu.read_backs() == read_before_join, "two masks join on the device";
+        println(`joined masks ${apart(&mut gpu, &joined, &cpu.binary(op, &positive, &negative))}`);
+    }
+
     // A run of positions from each row's own start, as a step's last logits
     // are taken in slots, is gathered on the device, read back by nothing.
     let slotted = rows_of::<[Rows, Run, Pair]>(3, 5);
@@ -265,6 +294,25 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     });
     assert gpu.read_backs() == reads_before_halves, "a slot of a pool of halves is a view";
     assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    // Halves read back as they are stored, from whatever word they start in,
+    // in one wait with the views beside them.
+    let odd_half: Placed<f16, [Rows, Pair]> = gpu.slice(&half_pool, [1, 1], [2, 2], [1, 1]);
+    let [dispatches_before_read, reads_before_together] = [
+        gpu.dispatches(),
+        gpu.read_backs(),
+    ];
+    let half_views: List<Any<WebGpuBackend>> = [
+        Any::F16(gpu.relabeled::<f16, [Rows, Pair], Untyped>(&odd_half)),
+        Any::F16(gpu.relabeled::<f16, [Slots, Pair], Untyped>(&half_slot)),
+    ];
+    gpu.reading(&half_views);
+    assert gpu.dispatches() == dispatches_before_read, "halves read back as they are stored";
+    assert gpu.download(&odd_half).data == [7.0] as List<f16>;
+    assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    assert gpu.read_backs() == reads_before_together + 1, "views read together are read in one wait";
+    gpu.reading(&half_views);
+    assert gpu.read_backs() == reads_before_together + 1, "views read since the last command are read once";
+    assert gpu.download(&odd_half).data == [7.0] as List<f16>;
 
     // Picks a kernel ranked, joined as a router joins each of its picks, stay
     // on the device: the indices it holds as f32s join as f32s do.
@@ -287,6 +335,16 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     let joined_picks: Placed<i64, [Rows, Pair]> = gpu.concatenate(&first_picks, &second_picks, 1);
     assert gpu.read_backs() == reads_before_picks, "ranked picks join on the device";
     println(`joined picks ${apart(&mut gpu, &joined_picks, &want_picks)}`);
+
+    // A routing kernel picks as the decomposition does: the first of tied
+    // logits, and past a row's finite ones, the first left.
+    for let normalized of [false, true] {
+        let on_cpu = cases::routed(cpu, normalized);
+        let on_gpu = cases::routed(&mut gpu, normalized);
+        println(`routing gates, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.gates, &on_cpu.gates)}`);
+        println(`routing picks, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.picks, &on_cpu.picks)}`);
+        println(`routing weights, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.weights, &on_cpu.weights)}`);
+    }
 
     // Bytes that end within a word are written with the word padded.
     let odd = gpu.upload(&Tensor::<u8, [Rows]> {
@@ -325,18 +383,55 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
             data: [1.0],
             extents: [1, 1],
         }),
-        &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
-            data: padding,
-            extents: [1, 1, 16],
-        }),
-        &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
-            data: [10000.0],
-            extents: [1, 1],
-        }),
-        null,
+        &QuantizedWeight {
+            packed: &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                data: padding,
+                extents: [1, 1, 16],
+            }),
+            scales: &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                data: [10000.0],
+                extents: [1, 1],
+            }),
+            zero_points: null,
+        },
         &Quantized { bits: 4, block: 32 },
     );
     assert gpu.download(&padded).data == [0.0] as List<f16>, "a padding value adds nothing";
+
+    // A weight is its value less its zero times its scale, rounded to f16:
+    // past f16's range, to infinities that sum to NaN, below its normal range,
+    // and within it. Each column's weights past its first two are zero.
+    let mut sevens = List::<u8>::filled(3 * 16, 0x88);
+    sevens[0] = 0x1f;
+    sevens[16] = 0x8f;
+    sevens[32] = 0x8f;
+    let mut first = List::<f16>::filled(32, 0.0);
+    first[0] = 1.0;
+    first[1] = 1.0;
+    for let device of [&mut gpu, &mut plain] {
+        let rounded = device.quantized_product::<f16, [cases::A, cases::B], cases::C, cases::Blocks, cases::Blob, cases::Zeros, [cases::A, cases::C]>(
+            &device.upload(&Tensor::<f16, [cases::A, cases::B]> {
+                data: first,
+                extents: [1, 32],
+            }),
+            &QuantizedWeight {
+                packed: &device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                    data: sevens,
+                    extents: [3, 1, 16],
+                }),
+                scales: &device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                    data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
+                    extents: [3, 1],
+                }),
+                zero_points: null,
+            },
+            &Quantized { bits: 4, block: 32 },
+        );
+        let weighed = device.download(&rounded).data;
+        assert weighed[0].is_nan(), "7 and -7 times 10000 round to infinities";
+        assert weighed[1] == f16::from_f32(21.0 / 16777216.0);
+        assert weighed[2] == 10.5;
+    }
 
     // The packed weights a model keeps, as it keeps them.
     let packed = gpu.kept_weights(cases::quantized_pass, 2, 5, cases::quantized_weight).unwrap();
@@ -358,19 +453,36 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     let cpu_bytes = cpu.download(&typed::<Cpu, u8, Untyped>(cpu, &want_bytes));
     println(`pool of halves ${apart(&mut gpu, &pooled_halves, &CpuTensor::Value(cpu_halves))}`);
     println(`pool of bytes ${apart(&mut gpu, &pooled_bytes, &CpuTensor::Value(cpu_bytes))}`);
+    // A slot written in one pool leaves what was read back of another as read.
+    let mut written_bytes = bytes;
+    let halves_read = gpu.download(&pooled_halves).data;
+    let reads_before_write = gpu.read_backs();
+    slot_written(&mut gpu, &mut written_bytes, 0, HostWeight::of(&Tensor::<u8, [cases::B]> {
+        data: [4, 3, 2, 1],
+        extents: [4],
+    }));
+    assert gpu.download(&pooled_halves).data == halves_read;
+    assert gpu.read_backs() == reads_before_write, "a write to one pool keeps another's values read";
+    assert gpu.download(&typed::<WebGpuBackend, u8, Untyped>(&gpu, &written_bytes)).data[0..<4].to_list() == [
+        4, 3, 2, 1,
+    ] as List<u8>;
+    // Workers hold the experts' rows, so a step fills only the slots no expert
+    // holds: once every one does, a step of one token answers its slots
+    // without reading its picks, which the backend reads once the products
+    // are queued. The last run loops a step of one token over full pools.
+    let mut stacked = cases::STACKED_RUNS;
+    stacked.push([1, 2]);
+    let Some(mut spread) = WebGpuBackend::new() else {
+        unreachable();
+    };
+    spread.spread_experts_over(2);
     for let stacking of cases::STACKINGS {
-        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, cases::STACKED_RUNS);
-        let [runs, counts] = cases::stacked_runs(&mut gpu, 5, stacking, cases::STACKED_RUNS);
-        assert counts.hosted > 0, "a step of one token computes on the host the experts the pools lack";
-        for let [k, ran] of runs.into_iter().enumerate() {
-            let fetched = typed::<WebGpuBackend, f32, Untyped>(&gpu, &ran);
-            println(
-                `experts fetched ${stacking}, run ${k} ${apart(&mut gpu, &fetched, &typed::<Cpu, f32, Untyped>(
-                    cpu,
-                    &resident[k],
-                ))}`,
-            );
-        }
+        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, stacked);
+        let whole = stacked_apart(&mut gpu, cpu, "", stacking, &stacked, &resident);
+        assert whole.hosted > 0, "a step of one token computes on the host the experts the pools lack";
+        let shared = stacked_apart(&mut spread, cpu, " by workers", stacking, &stacked, &resident);
+        assert shared.picked == whole.picked, "a pick read after its step answered is counted all the same";
+        assert shared.hosted > 0, "workers compute the experts the pools lack";
     }
 
     // A quantized product computes what follows it in its own dispatch.
@@ -422,9 +534,11 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         let mixing = cases::compiled_from(&mut gpu, |r| cases::mixing_pass(r, tokens), &[], &[]);
         let arguments = cases::mixing_arguments(&mut gpu, tokens);
         let mixing_from = gpu.dispatches();
+        let reads_before_mixing = gpu.read_backs();
         let mixed = gpu.executed(&mixing, &arguments, &[]);
         if tokens == 1 {
-            assert gpu.dispatches() - mixing_from == 24, "the routing's 20, then two products a pick";
+            assert gpu.dispatches() - mixing_from == 4, "the routing, the picks' two products, and their sum";
+            assert gpu.read_backs() == reads_before_mixing, "a product reads its pick on the device";
         }
         let output = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &mixed[0]);
         let expected = cases::mixing(
@@ -535,6 +649,9 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     // after passes of another program. A later call binds the buffers the
     // first made, so it makes a bind group only for the dispatches reading the
     // input it uploads and writing the value it returns, which the pass holds.
+    // A launch keeps the buffers it makes from its second run in a pass on, so
+    // a call whose launches run once, as a prompt's do, keeps none however
+    // often it is made.
     let kept = gpu.kept_bytes();
     let mut on_gpu = gated::Model::new(gated::Params::embedded(&mut gpu));
     // The normalization's weight and the folded epsilon in f32, and the
@@ -550,12 +667,14 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         [9, 3, 0, 4],
     ] as List<[i32, i32, i32, i32]> {
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(1, positions);
-        let [before, replayed, grouped] = [
+        let [before, replayed, grouped, held] = [
             gpu.dispatches(),
             gpu.replays(),
             gpu.bind_groups(),
+            gpu.kept_bytes(),
         ];
         let on_device = gated::compute(&mut gpu, &input, &mut on_gpu);
+        assert gpu.kept_bytes() == held, "a launch run once in a pass keeps nothing";
         // The gate's and the value's products of the normalization, as one by
         // their weights interleaved, computing the normalization row by row as
         // they read it, and the product down. Over more rows than one dispatch
@@ -586,11 +705,12 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     }
 
     // A graph in f16 keeps a matrix bf16 would round as f16s, two to a word:
-    // the embedding's 8 elements, the paired products' 12 and the product
-    // down's 6, beside the normalization's weight and the epsilon in f32.
+    // the paired products' 12 elements and the product down's 6, beside the
+    // normalization's weight and the epsilon in f32. The embedding is read only
+    // by a gather at the arguments, so the host keeps it.
     let before_f16 = gpu.kept_bytes();
     let mut f16_gpu = gated_f16::Model::new(gated_f16::Params::embedded(&mut gpu));
-    assert gpu.kept_bytes() - before_f16 == 2 * 4 + 4 + (8 + 12 + 6) * 2, "a matrix of f16s is kept as f16s";
+    assert gpu.kept_bytes() - before_f16 == 2 * 4 + 4 + (12 + 6) * 2, "a matrix of f16s is kept as f16s";
     let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(cpu));
     let mut f16_plain = gated_f16::Model::new(gated_f16::Params::embedded(&mut plain));
     for let positions of [3, 9] as List<i32> {
@@ -1045,6 +1165,11 @@ struct Run {
 struct Pair {
 }
 
+/// `row` written over slot `slot` of `pool`, as a host step writes one.
+fn slot_written<affine G: Backend>(g: &mut G, pool: &mut Any<G>, slot: i32, row: HostWeight) with _ {
+    g.written(pool, slot, row);
+}
+
 /// `rows` rows of `positions` positions of two features, each a distinct value.
 fn rows_of<Axes>(rows: i32, positions: i32) -> Tensor<f32, Axes> {
     let mut data: List<f32> = [];
@@ -1064,6 +1189,28 @@ fn apart<E: Element, Axes>(
     want: &CpuTensor<E, Axes>,
 ) -> f32 with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     return apart_from(gpu, got, &want.value().converted::<f32>());
+}
+
+/// `cases::stacked_runs` of `runs` on `gpu` within 5 experts, a line for how
+/// far each run sits from `resident`'s, and how the host steps held the
+/// experts. Only a step of one token leaves experts to the host, whose 8-bit
+/// activations the harness holds to a bound of their own.
+fn stacked_apart(
+    gpu: &mut WebGpuBackend,
+    cpu: &mut Cpu,
+    by: String,
+    stacking: cases::Stacking,
+    runs: &List<[i32, i64]>,
+    resident: &List<Any<Cpu>>,
+) -> ExpertCounts with (Stdout, Responder, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let [ran, counts] = cases::stacked_runs(gpu, 5, stacking, *runs);
+    for let [k, result] of ran.into_iter().enumerate() {
+        let fetched = typed::<WebGpuBackend, f32, Untyped>(gpu, &result);
+        let want = typed::<Cpu, f32, Untyped>(cpu, &resident[k]);
+        let kind = if runs[k].0 == 1 { "hosted" } else { "fetched" };
+        println(`experts ${kind}${by} ${stacking}, run ${k} ${apart(gpu, &fetched, &want)}`);
+    }
+    return counts;
 }
 
 /// How far `got` sits from `want`, NaN where their extents differ.

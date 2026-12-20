@@ -54,9 +54,10 @@ public class Antlr4SqliteBench {
             n = Math.min(next, n * 100);
         }
 
-        double rate = (double) size * n / (elapsed / 1e9);
-        double msPerIter = elapsed / 1e6 / n;
-        System.out.printf("antlr4-java (parse): %.2f MB/s   (%.3f ms/iter, %d iter)%n",
-            rate / 1e6, msPerIter, n);
+        System.out.printf(
+            java.util.Locale.ROOT,
+            "{\"benchmark\":\"sqlite-parse\",\"phase\":\"\",\"iterations\":%d,\"elapsed_ns\":%d,"
+                + "\"work_per_iter\":%d,\"unit\":\"B\"}%n",
+            n, elapsed, size);
     }
 }

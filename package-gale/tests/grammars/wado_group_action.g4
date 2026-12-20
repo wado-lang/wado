@@ -16,7 +16,7 @@ one : ( A B { p.emit("ab") } ) EOF ;
 
 opt : ( A { p.emit("opt") } )? B EOF ;
 
-gated : ( A { p.emit("in") } | { p.la(2) == TK_B }? B { p.emit("gated") } )* B { p.emit("out") } EOF ;
+gated : ( A { p.emit("in") } | { p.la(2) == TokenKind::B }? B { p.emit("gated") } )* B { p.emit("out") } EOF ;
 
 bare : A ( { p.emit("x") } ) B EOF ;
 

@@ -1,0 +1,32 @@
+// `&other[place]` lends an element to a parameter the store cannot keep a
+// reference in, so the store keeps nothing of `other`.
+resource Res {}
+
+affine struct W { n: i32, r: Option<Res> }
+struct L { pool: i32, step: i32 }
+affine struct Store { seen: i32, keep: List<W> }
+
+impl Store {
+    fn held(&mut self, layer: L, place: i32, w: &W) {
+        self.seen += layer.pool + place + w.n;
+    }
+}
+
+fn ws() -> List<W> {
+    return [W { n: 1, r: null }, W { n: 2, r: null }];
+}
+
+fn go(store: &mut Store, layer: L, weights: &List<W>) {
+    let mut other = ws();
+    for let place of 0..<weights.len() {
+        store.held(layer, place, &weights[place]);
+        store.held(L { ..layer, pool: layer.pool + 1 }, place, &other[place]);
+    }
+}
+
+test {
+    let mut s = Store { seen: 0, keep: [] };
+    let w = ws();
+    go(&mut s, L { pool: 1, step: 0 }, &w);
+    assert s.seen > 0;
+}

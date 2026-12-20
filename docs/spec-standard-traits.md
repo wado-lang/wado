@@ -1,9 +1,9 @@
 # Standard Traits
 
 The prelude declares the traits below, and the language gives each a role:
-`for-of` reads `Iterator` and `IntoIterator`, `==` and `<` read `Eq` and `Ord`, `a + b` reads
-`Add`, and `x[i]` reads the indexing traits. How a trait is declared,
-implemented and bounded is in [Traits](./spec-traits.md).
+`for-of` reads `Iterator` and `IntoIterator`, `==` and `<` read `Eq` and `Ord`,
+`a + b` reads `Add`, and `x[i]` reads the indexing traits. How a trait is
+declared, implemented and bounded is in [Traits](./spec-traits.md).
 
 ## Iterator Traits
 
@@ -411,32 +411,23 @@ The prelude defines traits for comparison operators:
 
 ### Eq - Equality
 
-<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
-
-```wado
-pub affine trait Eq<Rhs = Self> with () {
-    /// Returns true if self equals other.
-    fn eq(&self, other: &Rhs) -> bool;
-}
-```
-
-The `==` and `!=` operators use `Eq::eq`:
+`Eq` takes no type parameter. Its one method is
+`fn eq(&self, other: &Self) -> bool`, and the `==` and `!=` operators use it:
 
 - `a == b` desugars to `Eq::eq(&a, &b)`
 - `a != b` desugars to `!Eq::eq(&a, &b)`
 
-`Eq<Self>` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b`
-with `b == c` gives `a == c`. A derived impl holds this when its members' impls
-do. Nothing checks a written one.
+`Eq` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b` with
+`b == c` gives `a == c`. A derived impl holds this when its members' impls do.
+Nothing checks a written one.
 
-`==` can span two types. The right operand picks among a type's `Eq<Rhs>` impls
-exactly as it picks among its `Add<Rhs>` impls, so `StrSlice` and `String`
-compare directly, in either order, with nothing copied.
-
-A reference compared with a value asks the impls written for the reference
-itself (`impl … for &T`), picked the same way. So a `&String` equals a `String`
-through `impl<T: AsStrSlice> Eq<String> for &T`. Nothing dereferences the
-reference: no impl answers `&i32 == i32`, so that comparison is an error.
+A relation compares two values of one type: `==`, `!=` here, and `<`, `<=`,
+`>`, `>=` through [`Ord`](#ord---ordering). An equivalence or an order on two
+types would need two impls to agree on `a == b` and `b == a`, and nothing ties
+them. An operation is different: its operands may play different roles, so its
+trait keeps `Rhs` (see [Arithmetic Operator Traits](#arithmetic-operator-traits)).
+Two types compare only after one converts to the other, as
+`tag == Tag::from(s)` does.
 
 Two references compare the values they point to, as in Rust. The prelude's
 `impl<T: Eq> Eq for &T` (and the same for `&mut T`) answers `&a == &b` with
@@ -444,6 +435,9 @@ Two references compare the values they point to, as in Rust. The prelude's
 `&mut` operand compares with a `&` one on either side. To ask whether two
 references point to one place, call `ref_eq` (see
 [Reference Identity](./spec-memory.md#reference-identity)).
+
+A reference compared with a value is an error: nothing dereferences it, so
+`r == t` for `r: &String` is written `*r == t`.
 
 ### Ordering Enum
 
@@ -492,6 +486,15 @@ construction, since both come from one source
 
 A type may write both, so that `==` can answer faster than `cmp`, as a length
 check does for a `String`. Nothing proves or checks that such a pair agrees.
+
+A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for
+`&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike.
+
+An ordered collection keyed by a reference (`TreeMap<&K, V>`,
+`TreeSet<Shared<K>>`) reads its keys through the references. A write to a key
+it holds changes the key's place in the order without moving it, and the
+collection then answers as if misordered. Nothing stops such a write; the
+caller does not make one.
 
 Rationale: [WEP: One Order per Type](./wep-2026-09-23-comparison-traits.md).
 
@@ -759,8 +762,8 @@ body would never run: `impl From<Point> for Point`, or
 
 A `from` the type declares itself wins over both. An inherent `fn from`, or
 another trait's, is called as written, and so is a generic `From` impl whose
-argument happens to be the type itself: with `impl<T> From<T> for Slot<T>`, `Slot::from(inner)` wraps an
-`inner: Slot<i32>` into a `Slot<Slot<i32>>`.
+argument happens to be the type itself: with `impl<T> From<T> for Slot<T>`,
+`Slot::from(inner)` wraps an `inner: Slot<i32>` into a `Slot<Slot<i32>>`.
 
 The prelude implements `From` for lossless numeric widenings, such as
 `i32` to `i64` and `f32` to `f64`. It implements `TryFrom` for the numeric
@@ -852,8 +855,8 @@ that a failure can always report its reason, and nothing more. `TryFrom`,
 types implement it, `ConvertError`, `ParseIntError`, `ParseFloatError` and
 `Utf8Error` among them.
 
-An error type writes its `Display` and then an empty `impl Error`, as `Odd`
-does above. Without `Display` the impl is rejected:
+An error type writes its `Display` and then an empty `impl Error`. Without
+`Display` the impl is rejected:
 
 <!-- {"fixture":"spec_traits_error_needs_display.wado"} -->
 
@@ -954,28 +957,20 @@ Rationale: [WEP: Lenient String Parsing](./wep-2026-06-22-lenient-from-str.md).
 ## AsStrSlice
 
 `AsStrSlice` is the conversion that lets one signature take an owned `String`, a
-reference to one, or a [`StrSlice`](./spec-types.md#string-views) view of one:
-
-<!-- {"source": "wado-compiler/lib/core/prelude/string.wado"} -->
-
-```wado
-pub trait AsStrSlice: Eq<String> + Display with () {
-    fn as_str_slice(&self) -> StrSlice;
-```
-
-The rest of the trait is default bodies over the view: `len`, `slice`, `chars`,
-`starts_with`, `find`, and so on.
+reference to one, or a [`StrSlice`](./spec-types.md#string-views) view of one.
+It is declared `pub trait AsStrSlice: Display with ()`, and its one required
+method is `fn as_str_slice(&self) -> StrSlice`. The rest of the trait is default
+bodies over the view: `len`, `slice`, `chars`, `starts_with`, `find`, and so on.
 
 `String` and `StrSlice` implement it, and `impl<T: AsStrSlice> AsStrSlice for &T`
 passes a reference through. A parameter that only reads its text names
 `AsStrSlice` and takes it by value, so a call site passes a literal bare:
 `f("banana")`.
 
-`AsStrSlice` requires `Eq<String>`, so a body generic over it compares its text
-with `==` against a string, and a string-literal pattern matches it. `==` on a
-type parameter reads the parameter's bounds, so without the requirement neither
-would resolve. It requires `Display` for the same reason: a template hole of
-the parameter's type renders as its text.
+`AsStrSlice` requires `Display`, so a template hole of the parameter's type
+renders as its text. It does not make the parameter comparable: a body generic
+over it compares the view, `s.as_str_slice() == "x"`, and matches
+`s.as_str_slice()` against a string-literal pattern.
 
 Rationale: [WEP: String Views](./wep-2026-09-13-string-slice.md).
 
@@ -1021,15 +1016,24 @@ test {
 ```
 
 Selection follows the same unique-or-error rule as a method call's argument
-lists (see [One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
+lists (see
+[One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
 `Neg` and `BitNot` are unary and take no argument.
+
+A pair of references has every operator its referents have and answers what
+they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T`,
+`&mut T` and `Shared<T>` these operators, and they are the only operator impls a
+reference type has: an operator impl for one written anywhere else is an error.
+A reference paired with a value has no operator, so `r + 1` for `r: &i32` is
+written `*r + 1`, and an operator impl taking a reference or a `Shared<T>` as
+its operand (`impl Add<&Item> for Item`) is an error.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it
-supplies `Add`, `Sub`, `Mul` and `Div`. An unsigned integer has no `Neg`, as in Rust: `x.wrapping_neg()`
-negates it modulo its width. `bool` holds one bit, so it gets the bit operators
-and no shift; `v128` gets none, since its arithmetic is lane-wise and only a lane type's own
-impl knows it.
+supplies `Add`, `Sub`, `Mul` and `Div`. An unsigned integer has no `Neg`, as in
+Rust: `x.wrapping_neg()` negates it modulo its width. `bool` holds one bit, so
+it gets the bit operators and no shift; `v128` gets none, since its arithmetic
+is lane-wise and only a lane type's own impl knows it.
 
 An operator yields `Output`, which a widening impl may make another type, so a
 generic body folding back into its own parameter pins it:
@@ -1119,29 +1123,55 @@ pub affine trait IndexSwap<IndexType> with () {
 
 ### Dispatch
 
-A use site reads the trait that matches what it does with the element:
+A use site takes the first trait, in this order, that the container implements
+at the key. A container implementing none of them is a compile error.
 
-- A bare read `c[i]` copies the element out through `IndexValue`.
-- An assignment `c[i] = v` writes through `IndexAssign`.
-- `&c[i]` and a `&self` receiver take `IndexRef` when the container has it, and a copy otherwise.
-- A `&mut self` receiver, a field write `c[i].f = v`, and a compound one `c[i].f += v` take `IndexRefMut`. On a container without it they are compile errors.
-- A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` exchanges through `IndexSwap`, as [Element Exchange](#element-exchange) says.
+| The use site                                                                                               | Takes                                                      |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A bare read `c[i]`, a `self` or `&self` receiver                                                           | `IndexValue`, then `IndexRef` and a dereference            |
+| `&c[i]`                                                                                                    | `IndexRef`, then a copy                                    |
+| An assignment `c[i] = v`                                                                                   | `IndexAssign`                                              |
+| A write through the element: `&mut c[i]`, a `&mut self` receiver, `c[i].f = v`, `c[i].f += v`              | `IndexRefMut`, then a copy that `IndexAssign` stores back  |
+| A [destructuring assignment](./spec-expressions.md#destructuring-assignment) `[c[i], c[j]] = [c[j], c[i]]` | `IndexSwap`, as [Element Exchange](#element-exchange) says |
 
 A write assigns into the element rather than over it, so every subscript the
-target passes through is a `&mut` place: `o[i][j] = v` and `o[i][j].f = v` take
-`IndexRefMut` on `o[i]`. Neither other trait serves there. `IndexRef` hands out
-a shared reference, which a write cannot go through, and `IndexValue` hands out
-a copy, on which the write would be lost. A subscript behind a reference is no
-such place: on a `List<&mut P>`, `l[i].f = v` writes into the `P` the element
-refers to, so `l[i]` reads the element.
+target passes through is written through: `o[i][j] = v` and `o[i][j].f = v`
+write through `o[i]`. A copy reached by `IndexRef` or `IndexValue` is written,
+and then `IndexAssign` stores it back once the write is done. Without
+`IndexAssign` the write would be lost with the copy, so it is a compile error.
+A `&mut` through such a copy, to the element or to a part of it, is stored back
+when its call returns, so it
+[lasts for a scope](./spec-memory.md#mut-lasts-for-a-scope) whatever its type:
+binding one to a variable is a compile error.
+A write that lands behind a `Shared` cell or a reference stores nothing back,
+since every copy of one names the same object: on a `List<&mut P>`,
+`l[i].f = v` writes into the `P` the element refers to, and
+`l[i].cell.f = v` writes into the cell a field of the element holds.
+
+Two different keys name two different elements, and an impl that lets them
+reach one element is wrong. A write relies on this: a call lending
+`&mut c[0]` and `&mut c[1]` holds two copies, each stored back at its own key,
+so on such an impl the second store back would overwrite the first.
+
+A method call through `c[i]` may read the element or write through it, so a
+literal key there is typed from the keys of all four traits. Where more than
+one key type can take the literal, the call is ambiguous and a compile error,
+as an overloaded call is.
 
 The five traits are independent: a container implements only the ones it
-supports. A subscript names the prelude's declarations, as an operator does, so
+supports. What it implements at one key names one element type: the `Output` of
+each of `IndexValue`, `IndexAssign`, `IndexRef` and `IndexRefMut` at that key is
+the same type, and an impl whose `Output` differs from another's is a compile
+error. A newtype's own impls and those it inherits from its base serve one
+subscript, so the rule holds across them. A use site may then take whichever trait its access needs, and a method
+call through `c[i]` finds the same method whether it reads the element or
+writes it. A subscript names the prelude's declarations, as an operator does, so
 a user trait spelled `IndexValue` does not answer `c[i]`. On a container whose
 type is a type parameter, a subscript reaches these traits through the
 parameter's bounds, as an operator reaches its trait: under
 `B: IndexValue<i32, Output = u8>`, `b[0]` reads a `u8`, and the bound's index
-type types the key.
+type types the key. The table above takes the traits the bounds declare, as it
+takes the ones a concrete container implements.
 
 The traits state no [contract](./spec-assertions.md#contract-checks): what an
 index must satisfy differs by container, so each impl states its own. A
@@ -1175,13 +1205,14 @@ eligible type, and a user `impl Ref` or `impl RefMut` is a compile error:
 `Ref` holds for a type whose value `&T` can alias. `RefMut` holds for the `Ref`
 types mutated in place rather than replaced on assignment, which excludes a
 copyable `variant`, `fn`, a `&` reference and a
-[shared cell](./spec-memory.md#shared-cells). An affine value is never copied,
+[shared cell](./spec-memory.md#shared-cells). `Ref` is therefore `RefMut`'s
+supertrait, so a `T: RefMut` bound answers `T: Ref`. An affine value is never copied,
 so it is `RefMut` whatever its kind
 ([References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)).
 
-A newtype follows its base.
-Neither marker asks whether a value holds references: a `struct` with `&T`
-fields is `Ref`, and `i32` is not `Ref`, although `&i32` is.
+A newtype follows its base. Neither marker asks whether a value holds
+references: a `struct` with `&T` fields is `Ref`, and `i32` is not `Ref`,
+although `&i32` is.
 
 The markers bound the traits' `Output`, and an impl must meet the bound:
 `impl IndexRef<i32> for C { type Output = i32; … }` is a compile error, since a

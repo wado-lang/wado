@@ -1,0 +1,31 @@
+//! Parse every TypeScript path given on the command line, in the dialect its
+//! extension names, and print one `ok` / `ng` line each, with the first
+//! diagnostic and the rules open at it.
+//! `--tree-hash` appends a hash of the tree to each line, so two runs can be
+//! diffed for a prediction change that moved a tree. Paths open relative to
+//! the first preopen, so run it from the repository root.
+
+use { parse_typescript, tree_hash, Dialect } from "../src/lib.wado";
+use { check_corpus, collect_paths, CheckedFile } from "wado-lang:gale";
+use { args, Stdout, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
+use { Preopens } from "core:fs";
+
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
+    let argv = args();
+    let with_hash = argv.contains_str("--tree-hash");
+    check_corpus(&collect_paths(&argv, [".ts", ".mts", ".cts", ".tsx"], ["--tree-hash"]), |path, source| {
+        let result = parse_typescript(source, Dialect::of_path(path).unwrap());
+        let suffix = if with_hash { `${tree_hash(&result.cst):016x}` } else { "" };
+        let Some(first) = result.diagnostics.first() else {
+            return CheckedFile { suffix };
+        };
+        return CheckedFile {
+            diagnostics: result.diagnostics.len(),
+            at: first.span.start,
+            message: first.message,
+            detail: first.rule_path(),
+            suffix,
+        };
+    });
+}

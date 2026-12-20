@@ -7,23 +7,27 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use wado_host::sync::joined;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
+    Disk, PackageFiles, absolute, absolutize, keyed_lib_entry, normalize_path,
+    resolve_member_manifest, slash_separated,
 };
-use wado_lsp::host::physical;
-use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
+use wado_manifest::{
+    DependencySource, GitTagInfo, LockedPackage, MANIFEST_FILENAME, Manifest, ProviderError,
+};
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
+use crate::graph_access::{network_may_be_reached, provider_may_reach};
 use crate::registry::parse_version_tag;
 
 /// List a repository's semver tags via `git ls-remote --tags`.
 pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
-    let out = run_git(None, &["ls-remote", "--tags", url])?;
+    let out = run_git_remote(url, None, &["ls-remote", "--tags", url])?;
     // Prefer an annotated tag's peeled (`^{}`) commit over the tag object.
     let mut by_name: BTreeMap<String, String> = BTreeMap::new();
     for line in out.lines() {
@@ -49,20 +53,47 @@ pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
         .collect())
 }
 
-/// Resolve a named ref (branch/tag) to a full commit SHA via `git ls-remote`. A
-/// ref that is itself a commit SHA resolves to itself.
+/// Resolve `git_ref` to the full commit SHA it names: a commit spelled in full
+/// names itself, a branch or tag the commit `git ls-remote` answers, and an
+/// abbreviated commit the one commit of the clone it begins.
 pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
-    let out = run_git(None, &["ls-remote", url, git_ref])?;
+    if is_full_sha(git_ref) {
+        return Ok(git_ref.to_ascii_lowercase());
+    }
+    // Offline, an abbreviated commit is what the clone holds; online, a
+    // branch or tag of that name comes first, as git takes it.
+    if is_hex_sha(git_ref) && provider_may_reach(url).is_err() {
+        return expand_commit(url, git_ref);
+    }
+    let out = run_git_remote(url, None, &["ls-remote", url, git_ref])?;
     if let Some((sha, _)) = out.lines().next().and_then(|l| l.split_once('\t')) {
         return Ok(sha.to_string());
     }
     if is_hex_sha(git_ref) {
-        return Ok(git_ref.to_string());
+        return expand_commit(url, git_ref);
     }
     Err(ProviderError::NotFound {
         source: format!("{url}#{git_ref}"),
         message: "git ref not found".to_string(),
     })
+}
+
+/// The commit of the clone of `url` that `abbreviated` begins, fetching its
+/// branches and tags where the clone has no such commit yet.
+fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> {
+    let (repo, _lock) = held_clone(url)?;
+    let commit = format!("{abbreviated}^{{commit}}");
+    let parse = || run_git(Some(&repo), &["rev-parse", "--verify", "--quiet", &commit]);
+    let full = if let Ok(full) = parse() {
+        full
+    } else {
+        run_git_remote(url, Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
+        parse().map_err(|_| ProviderError::NotFound {
+            source: format!("{url}#{abbreviated}"),
+            message: "no commit of the repository begins so".to_string(),
+        })?
+    };
+    Ok(full.trim().to_string())
 }
 
 /// Read a git package's manifest at `sha` without a checkout: ensure the clone
@@ -72,12 +103,19 @@ pub fn fetch_manifest(
     sha: &str,
     directory: Option<&str>,
 ) -> Result<Manifest, ProviderError> {
-    let repo_rel = repo_relative(url)?;
-    let repo = wado_root()?.join(&repo_rel);
-    let _lock = lock_repo(&repo_rel)?;
-    ensure_repo(url, &repo)?;
+    let (repo, _lock) = held_clone(url)?;
     ensure_commit(url, &repo, sha)?;
     manifest_at(&repo, url, sha, directory)
+}
+
+/// The clone of `url`, made where there is none, and the hold on it against
+/// every other run, released where the file drops.
+fn held_clone(url: &str) -> Result<(PathBuf, fs::File), ProviderError> {
+    let repo_rel = repo_relative(url)?;
+    let repo = wado_root()?.join(&repo_rel);
+    let held = lock_repo(&repo_rel)?;
+    ensure_repo(url, &repo)?;
+    Ok((repo, held))
 }
 
 /// The manifest of the package in `directory` of the clone `repo` at `sha`,
@@ -128,7 +166,8 @@ struct Commit<'a> {
 impl PackageFiles for Commit<'_> {
     fn read(&self, path: &Path) -> std::io::Result<String> {
         let rel = slash_separated(
-            path.strip_prefix(&self.root)
+            normalize_path(path)
+                .strip_prefix(&self.root)
                 .expect("a commit's paths lie under its root"),
         );
         let rel = rel.as_str();
@@ -206,6 +245,28 @@ fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderEr
     Ok(checkout)
 }
 
+/// [`materialize_package`] the git package `pin` pins, on a blocking thread,
+/// answering the package's directory in its worktree.
+///
+/// # Errors
+///
+/// As [`materialize_package`].
+pub async fn materialize_pinned(pin: &LockedPackage) -> Result<PathBuf, ProviderError> {
+    let git = pin.git().expect("a git package's pin").clone();
+    let version = pin.version.clone();
+    joined(
+        tokio::task::spawn_blocking(move || {
+            let worktree =
+                materialize_package(&git.url, &version, &git.commit, git.directory.as_deref())?;
+            Ok(match &git.directory {
+                Some(directory) => worktree.join(directory),
+                None => worktree,
+            })
+        })
+        .await,
+    )
+}
+
 /// [`check_out`], then check out the submodules the package in `directory`
 /// reads (see [`check_out_package_submodules`]), returning the worktree's
 /// absolute path. The rest of the repository's submodules stay out: a
@@ -235,6 +296,59 @@ pub fn materialize_package(
     Ok(worktree)
 }
 
+/// The package the `path` dependency of the package in `directory` (`""` for
+/// the root) of a checkout of `url` at `sha` names, as the checkout resolves
+/// it: its directory from the worktree's root, and its manifest. `None` where
+/// it names a single file.
+///
+/// # Errors
+///
+/// The checkout fails, the path leaves the repository, or the manifest there
+/// cannot be read.
+pub fn path_manifest(
+    url: &str,
+    version: &str,
+    sha: &str,
+    directory: &str,
+    path: &str,
+) -> Result<Option<(String, Manifest)>, ProviderError> {
+    let package = (!directory.is_empty()).then_some(directory);
+    let worktree = absolute(&materialize_package(url, version, sha, package)?);
+    let reached = worktree.join(directory).join(path);
+    let real = {
+        let checkout = Checkout::locate(url, version, sha)?;
+        let _lock = lock_repo(&checkout.repo_rel)?;
+        check_out_submodules_under(&worktree, &reached)?
+    };
+    let Some(real) = real else {
+        return Err(ProviderError::NotFound {
+            source: format!("{url}@{sha}"),
+            message: format!("path {path:?} from {directory:?} leaves the repository"),
+        });
+    };
+    if real.is_file() {
+        return Ok(None);
+    }
+    let manifest = read_package_manifest(&real)?;
+    let relative = real
+        .strip_prefix(&worktree)
+        .expect("a path inside the worktree lies under it");
+    Ok(Some((slash_separated(relative), manifest)))
+}
+
+/// The manifest of the package in `dir`, a workspace member's with what it
+/// inherits from the workspace.
+pub(crate) fn read_package_manifest(dir: &Path) -> Result<Manifest, ProviderError> {
+    let manifest_path = dir.join(MANIFEST_FILENAME);
+    let text = Disk
+        .read(&manifest_path)
+        .map_err(|e| io_err(&manifest_path, &e))?;
+    resolve_member_manifest(dir, &text, &Disk).map_err(|e| ProviderError::InvalidManifest {
+        source: manifest_path.display().to_string(),
+        message: e.to_string(),
+    })
+}
+
 /// Lifts Windows' 260-character path limit on what git checks out, which a
 /// dependency's own files may pass; elsewhere git ignores it.
 const LONG_PATHS: &str = "core.longpaths=true";
@@ -249,7 +363,7 @@ fn check_out_package_submodules(
     worktree: &Path,
     directory: Option<&str>,
 ) -> Result<(), ProviderError> {
-    let worktree = physical(worktree);
+    let worktree = absolute(worktree);
     let mut pending = vec![worktree.join(directory.unwrap_or("").trim_matches('/'))];
     let mut visited: Vec<PathBuf> = Vec::new();
     while let Some(reached) = pending.pop() {
@@ -263,16 +377,7 @@ fn check_out_package_submodules(
         if dir.is_file() {
             continue;
         }
-        let manifest_path = dir.join(MANIFEST_FILENAME);
-        let text = Disk
-            .read(&manifest_path)
-            .map_err(|e| io_err(&manifest_path, &e))?;
-        let manifest = resolve_member_manifest(&dir, &text, &Disk).map_err(|e| {
-            ProviderError::InvalidManifest {
-                source: manifest_path.display().to_string(),
-                message: e.to_string(),
-            }
-        })?;
+        let manifest = read_package_manifest(&dir)?;
         for dep in manifest
             .dependencies
             .values()
@@ -286,62 +391,44 @@ fn check_out_package_submodules(
     Ok(())
 }
 
-/// How many symlinks one path may pass through, as Linux bounds it (`ELOOP`).
-const MAX_SYMLINKS: usize = 40;
-
-/// Check out the submodules under `path` in `worktree`, returning where `path`
-/// really lies, or `None` when that is out of the worktree. `path` is resolved
-/// a component at a time, as the OS resolves it: a symlink's target takes its
-/// place and `..` leaves the directory reached so far. A submodule the path
-/// enters, its own or a symlink's, is checked out before the next component is
-/// resolved, since until then nothing inside it exists to resolve against.
+/// Check out the submodules under `path` in `worktree`, returning `path`
+/// folded as text, or `None` when that is out of the worktree. Each submodule
+/// the folded path enters is checked out before the next component, since until
+/// then nothing inside it exists. A path that a symlink takes out of the
+/// worktree is out of it too: what is read there is outside the repository,
+/// and no git command runs there.
 fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, ProviderError> {
-    let reversed = |p: &Path| -> Vec<PathBuf> {
-        p.components()
-            .rev()
-            .map(|c| PathBuf::from(c.as_os_str()))
-            .collect()
-    };
-    let mut rest = reversed(path);
-    let mut real = PathBuf::new();
-    let mut links = 0;
-    while let Some(next) = rest.pop() {
-        match next.components().next().expect("one component per entry") {
-            Component::Prefix(_) | Component::RootDir => real.push(&next),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                real.pop();
-            }
-            Component::Normal(name) => {
-                let step = real.join(name);
-                if let Ok(target) = fs::read_link(&step) {
-                    links += 1;
-                    if links > MAX_SYMLINKS {
-                        return Err(ProviderError::IoError {
-                            path: path.display().to_string(),
-                            message: format!("passes through more than {MAX_SYMLINKS} symlinks"),
-                        });
-                    }
-                    rest.extend(reversed(&target));
-                    continue;
-                }
-                real = step;
-                if real.starts_with(worktree) {
-                    check_out_if_submodule(&real)?;
-                }
-            }
-        }
-    }
-    if !real.starts_with(worktree) {
+    let folded = normalize_path(path);
+    let Ok(inside) = folded.strip_prefix(worktree) else {
         return Ok(None);
+    };
+    let mut dir = worktree.to_path_buf();
+    for component in inside.components() {
+        dir.push(component);
+        if !lands_inside(worktree, &dir) {
+            return Ok(None);
+        }
+        check_out_if_submodule(&dir)?;
     }
-    if real.is_dir() {
-        submodule_update(&real, &["--recursive", "--", "."])?;
+    if folded.is_dir() {
+        submodule_update(&folded, &["--recursive", "--", "."])?;
     }
-    Ok(Some(real))
+    Ok(Some(folded))
+}
+
+/// Whether reading `path` stays inside `worktree`, or `path` is not there to
+/// read. A read follows a symlink, so this is the one question asked of where
+/// one leads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an escape check asks where a link leads"
+)]
+fn lands_inside(worktree: &Path, path: &Path) -> bool {
+    let worktree = fs::canonicalize(worktree).expect("a checked-out worktree exists");
+    fs::canonicalize(path).map_or(true, |path| path.starts_with(worktree))
 }
 
 /// Check out `dir` if it is a submodule not yet checked out: git leaves one
@@ -370,7 +457,20 @@ fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
 /// and the package's missing marker brings the walk back to finish it.
 fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
     let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
-    run_git(Some(cwd), &[&init[..], args].concat())
+    let remote = format!("a submodule of {}", cwd.display());
+    let Err(offline) = network_may_be_reached(&remote) else {
+        return run_git(Some(cwd), &[&init[..], args].concat());
+    };
+    // What the clone holds checks out with no remote: git is let reach none,
+    // and fails only where it would.
+    let local: Vec<&str> = init
+        .into_iter()
+        .chain(["--no-fetch"])
+        .chain(args.iter().copied())
+        .collect();
+    run_git_unreaching(Some(cwd), &local).map_err(|e| ProviderError::Offline {
+        message: format!("{offline}: {e}"),
+    })
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
@@ -422,7 +522,7 @@ fn ensure_repo(url: &str, repo: &Path) -> Result<(), ProviderError> {
     if let Some(parent) = repo.parent() {
         fs::create_dir_all(parent).map_err(|e| io_err(parent, &e))?;
     }
-    run_git(None, &["clone", url, &repo.to_string_lossy()])?;
+    run_git_remote(url, None, &["clone", url, &repo.to_string_lossy()])?;
     let exclude = repo.join(".git").join("info").join("exclude");
     if let Ok(text) = fs::read_to_string(&exclude)
         && !text.lines().any(|l| l.trim() == ".worktrees/")
@@ -439,6 +539,7 @@ fn ensure_commit(url: &str, repo: &Path, sha: &str) -> Result<(), ProviderError>
     if commit_present(repo, sha) {
         return Ok(());
     }
+    provider_may_reach(url)?;
     if run_git(Some(repo), &["fetch", "--depth", "1", "origin", sha]).is_ok()
         && commit_present(repo, sha)
     {
@@ -550,10 +651,36 @@ pub(crate) fn ignores(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// [`run_git`] for a command that reaches `remote` over the network.
+fn run_git_remote(
+    remote: &str,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
+    provider_may_reach(remote)?;
+    run_git(cwd, args)
+}
+
 /// Run `git`, returning stdout on success. A missing `git` binary or a non-zero
 /// exit becomes a descriptive [`ProviderError`].
 fn run_git(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
+    run_command(command(), cwd, args)
+}
+
+/// [`run_git`] with every transport refused, a local one included, whatever
+/// the user's configuration allows: `GIT_ALLOW_PROTOCOL` overrides each
+/// `protocol.<name>.allow`, which itself overrides `protocol.allow`.
+fn run_git_unreaching(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
     let mut cmd = command();
+    cmd.env("GIT_ALLOW_PROTOCOL", "");
+    run_command(cmd, cwd, args)
+}
+
+fn run_command(
+    mut cmd: Command,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
@@ -605,15 +732,25 @@ fn bad_url(url: &str) -> ProviderError {
     }
 }
 
-fn io_err(path: &Path, e: &std::io::Error) -> ProviderError {
-    ProviderError::IoError {
-        path: path.display().to_string(),
-        message: e.to_string(),
+pub(crate) fn io_err(path: &Path, e: &std::io::Error) -> ProviderError {
+    let (path, message) = (path.display().to_string(), e.to_string());
+    if e.kind() == ErrorKind::NotFound {
+        ProviderError::NotFound {
+            source: path,
+            message,
+        }
+    } else {
+        ProviderError::IoError { path, message }
     }
 }
 
 fn is_hex_sha(s: &str) -> bool {
     s.len() >= 4 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// A commit of SHA-1 or SHA-256, spelled in full.
+fn is_full_sha(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && is_hex_sha(s)
 }
 
 /// Hold one repository against every other mutation of it until the returned
@@ -679,6 +816,48 @@ mod tests {
         assert_eq!(resolve_ref(&url, "v1.0.0").unwrap(), sha_10);
     }
 
+    // A path folds as text, and one a symlink leads out of the worktree is out
+    // of it: what would be read there is outside the repository.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_in_a_worktree_folds_as_text_and_stays_inside_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let worktree = tmp.path().join("worktree");
+        let outside = tmp.path().join("outside");
+        for dir in [worktree.join("a"), worktree.join("b"), outside.clone()] {
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("keep.txt"), "").unwrap();
+        }
+        init_repo(&worktree);
+        std::os::unix::fs::symlink(&outside, worktree.join("out")).unwrap();
+        std::os::unix::fs::symlink(worktree.join("b"), worktree.join("in")).unwrap();
+        commit_all(&worktree, "tree");
+        // A repository outside, holding a submodule nothing has checked out:
+        // no git command reaches it through the link.
+        init_repo(&outside);
+        let sha = commit_all(&outside, "outside");
+        fs::create_dir(outside.join("sub")).unwrap();
+        let gitlink = format!("160000,{sha},sub");
+        run_git(
+            Some(&outside),
+            &["update-index", "--add", "--cacheinfo", &gitlink],
+        )
+        .unwrap();
+        let reached = |path: &str| check_out_submodules_under(&worktree, &worktree.join(path));
+        assert_eq!(reached("a/../b").unwrap(), Some(worktree.join("b")));
+        assert_eq!(reached("in").unwrap(), Some(worktree.join("in")));
+        assert_eq!(reached("out").unwrap(), None);
+        assert_eq!(reached("out/sub").unwrap(), None);
+        assert_eq!(reached("../outside").unwrap(), None);
+    }
+
+    // A commit spelled in full names itself: no repository is asked.
+    #[test]
+    fn a_full_commit_resolves_without_the_repository() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(resolve_ref("file:///nowhere/at/all", sha).unwrap(), sha);
+    }
+
     #[test]
     fn fetches_manifest_and_materializes_a_worktree() {
         let tmp = tempfile::tempdir().unwrap();
@@ -705,6 +884,11 @@ mod tests {
 
         let manifest = fetch_manifest(&url, &sha, None).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.3.0");
+        assert_eq!(
+            resolve_ref(&url, &sha[..7]).unwrap(),
+            sha,
+            "an abbreviated commit resolves to the commit in full"
+        );
 
         let worktree = materialize_package(&url, "0.3.0", &sha, None).unwrap();
         assert!(worktree.join("src/lib.wado").is_file());
@@ -730,7 +914,7 @@ mod tests {
         init_repo(&origin);
         fs::write(
             origin.join("wado-workspace.toml"),
-            "[workspace]\nmembers = [\"pkgs/*\"]\n\n\
+            "[workspace]\nmembers = [\"pkgs/lib\"]\n\n\
              [workspace.package]\nnamespace = \"acme\"\nversion = \"0.4.0\"\n",
         )
         .unwrap();

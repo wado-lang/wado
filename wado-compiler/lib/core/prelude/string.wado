@@ -19,7 +19,7 @@ use { ReflectTemplate } from "core:prelude/reflect.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { Option, Result } from "core:prelude/option.wado";
 use { Slice } from "core:prelude/slice.wado";
-use { Array, seq_eq, seq_cmp } from "core:prelude/array.wado";
+use { Array, seq_eq, seq_cmp, grown_capacity } from "core:prelude/array.wado";
 use { List } from "core:prelude/list.wado";
 use { ByteSlice, ByteList, ByteArray, AsByteSlice } from "core:prelude/bytes.wado";
 use { memory_into_gc_array } from "core:rt";
@@ -598,7 +598,7 @@ impl String {
         if min_capacity <= capacity {
             return;
         }
-        self.realloc_to(i32::max(i32::max(capacity * 2, min_capacity), 8));
+        self.realloc_to(grown_capacity(capacity, i32::max(min_capacity, 8)));
     }
 
     /// Internal: reserve `n` uninitialised bytes at the end and return their offset
@@ -1492,8 +1492,8 @@ impl StrSlice {
         return seq_cmp(self.repr, self.start, self.end, o.repr, o.start, o.end);
     }
 
-    /// Byte equality against any text. `==` reaches a `String` and another
-    /// `StrSlice`; this reaches whatever a type parameter turns out to be.
+    /// Byte equality against any text. `==` compares two `StrSlice`s; this
+    /// reaches a `String` or whatever a type parameter turns out to be.
     pub fn eq_str<S: AsStrSlice>(&self, other: S) -> bool {
         let len = self.len();
         let b = other.as_str_slice();
@@ -1748,7 +1748,7 @@ impl StrSlice {
 
 /// Conversion to a `StrSlice` that copies no bytes, so one signature takes an
 /// owned string, a reference to one, or a view of part of one.
-pub trait AsStrSlice: Eq<String> + Display with () {
+pub trait AsStrSlice: Display with () {
     fn as_str_slice(&self) -> StrSlice;
 
     /// Append this text to `out`. `String` overrides it to copy straight out of
@@ -2033,17 +2033,17 @@ impl<T: AsStrSlice> AsStrSlice for &T {
     }
 }
 
-/// What `AsStrSlice` requires of a reference to one. The blanket `Eq for &T`
-/// beside it compares two references, which is a different question.
-impl<T: AsStrSlice> Eq<String> for &T {
-    pub fn eq(&self, other: &String) -> bool {
-        return (*self).eq_str(other);
-    }
-}
-
 impl AsStrSlice for StrSlice {
     fn as_str_slice(&self) -> StrSlice {
         return *self;
+    }
+}
+
+/// A view of the whole string, copying nothing. A string literal reaches a
+/// `StrSlice` through it, as any literal reaches its target through `From`.
+impl From<String> for StrSlice {
+    fn from(value: String) -> StrSlice {
+        return value.as_str_slice();
     }
 }
 
@@ -2064,19 +2064,5 @@ impl Ord for StrSlice {
 impl Hash for StrSlice {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
         h.write_bytes(self.as_bytes());
-    }
-}
-
-/// A view and an owned string are the same text when their bytes are, so `==`
-/// spans the two rather than asking the caller which side to copy.
-impl Eq<String> for StrSlice {
-    pub fn eq(&self, other: &String) -> bool {
-        return self.eq_str(other);
-    }
-}
-
-impl Eq<StrSlice> for String {
-    pub fn eq(&self, other: &StrSlice) -> bool {
-        return other.eq_str(self);
     }
 }

@@ -351,7 +351,11 @@ fn lift_handle(ty: &Type, addr: TirExpr, ctx: &LiftContext<'_>) -> TirExpr {
         return take_extern_slot(addr, resource);
     }
     let (load, loaded) = handle_load_op(ty, ctx.cm_interface_registry);
-    cast(builtin_call(load, vec![addr], loaded), resource)
+    cast(
+        &ctx.type_table.borrow(),
+        builtin_call(load, vec![addr], loaded),
+        resource,
+    )
 }
 
 /// Try to lift a WASI variant or enum type from linear memory into a GC

@@ -9,7 +9,7 @@ that rarely runs, and every pass that reads the marker acts on it:
 - `nir/inline` prices a callee without its cold code. It does not inline at a
   cold call site, nor anywhere in a function that runs only once a cold path
   is taken.
-- `param_spec` mints no specialized clone for a cold call site unless the call
+- `param_specialize` mints no specialized clone for a cold call site unless the call
   returns and binds a field, and `const_object_globalization` skips a function
   that runs only on a cold path.
 - `wir_build` turns the marker into a Wasm branch hint, and wasmtime lays out
@@ -250,7 +250,7 @@ refuses it and says to record again.
 
 `cold_path()` says two things at once. Its branch is rarely taken, which the
 branch hints read. And its code rarely runs, which the inliner, `cold_outline`,
-`param_spec`, `const_object_globalization` and the remarks read. A guess has no
+`param_specialize`, `const_object_globalization` and the remarks read. A guess has no
 way to tell the two apart, but a measurement does, and they part often: a `?`
 that fails in 0.1% of a hot function's calls runs on a rare side of its branch,
 yet thousands of times in the whole program.

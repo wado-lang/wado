@@ -37,14 +37,16 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 #[cfg(test)]
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
-    FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation, InvocationIndex,
-    InvocationPath, OptionsAnchor, OptionsDescriptor, Plan, PlanError, collect_inline_invocations,
-    content_hash, file_hash, generator_identity, harvest_module_graph, has_generated_marker,
-    hex_digest, located_apart_message, parse_header, validate_options,
+    DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
+    InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
+    Unloaded, content_hash, disagreeing, disagreement, file_hash, generator_identity,
+    harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
+    validate_options,
 };
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
+use wado_lsp::host::discovery::absolute;
 
 use super::metadata::{
     self as kiln_metadata, FileHash as MetaFileHash, METADATA_VERSION, Metadata,
@@ -388,18 +390,15 @@ fn to_meta_file_hash(f: &FileHash, extent: Option<u64>, use_type: Option<&String
 /// Point every module that declared `invocation` at the generated entry it
 /// produced, under `entry_path` in the output directory.
 ///
-/// Canonicalizing here means the loader needs neither the manifest root nor the
-/// importer's working directory at resolve time. The un-canonicalized join
-/// stands in when the file is not on disk (a stale-cache path), keeping the URI
-/// well-formed enough for diagnostics.
+/// An absolute path means the loader needs neither the manifest root nor the
+/// importer's working directory at resolve time.
 fn record_redirects(
     index: &mut wado_compiler::kiln::InvocationIndex,
     invocation: &Invocation,
     manifest_root: &Path,
     entry_path: &str,
 ) {
-    let joined = manifest_root.join(entry_path);
-    let abs = std::fs::canonicalize(&joined).unwrap_or(joined);
+    let abs = absolute(&manifest_root.join(entry_path));
     index.insert_invocation(invocation, &path_to_kiln_uri(&abs));
 }
 
@@ -407,7 +406,7 @@ fn record_redirects(
 ///
 /// Populates [`wado_compiler::kiln::InvocationIndex`] entries. Thin wrapper over
 /// [`wado_compiler::loader::path_to_kiln_uri`] (the single producer shared with
-/// the LSP); the caller must canonicalize first.
+/// the LSP); the caller must make the path absolute first.
 fn path_to_kiln_uri(path: &Path) -> String {
     wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
 }
@@ -469,10 +468,6 @@ pub async fn cache_matches<H: CompilerHost>(
     {
         return CacheCheck::Miss;
     }
-    // Generator source closure must match. An empty `current` means the
-    // provider could not compute one (e.g. spec-form generators in v1);
-    // we only treat this as a match against an equally-empty record so
-    // hashed metadata never silently downgrades to "always hit".
     if metadata.generator_source_hash != current_generator_source_hash {
         return CacheCheck::Miss;
     }
@@ -777,15 +772,26 @@ pub struct ResolvedGenerator {
     /// `None` without an `export struct Options` or, prebuilt, without WIT to read
     /// it from; [`typed_encode_options`] then encodes the provisional TOML.
     pub descriptor: Option<OptionsDescriptor>,
-    /// Hex SHA-256 of the generator's transitive `.wado` closure. The
-    /// empty string is a valid value (providers that can't compute
-    /// one) and is recorded verbatim — so two such generators never
-    /// share a kiln-output cache entry by accident.
+    /// The generator's identity, under which the outputs it generated are
+    /// cached: a hex SHA-256 of what it was compiled from, or of a prebuilt
+    /// component's bytes ([`Self::new`]).
     pub source_hash: String,
 }
 
+impl ResolvedGenerator {
+    #[must_use]
+    pub fn new(wasm: Vec<u8>, descriptor: Option<OptionsDescriptor>) -> Self {
+        let source_hash = hex_digest(&content_hash(&wasm));
+        Self {
+            wasm,
+            descriptor,
+            source_hash,
+        }
+    }
+}
+
 /// Resolves a generator module to its artifacts (component wasm,
-/// typed options descriptor, source-closure hash).
+/// typed options descriptor, identity).
 ///
 /// The trait is deliberately a single method: [`run_pipeline`] calls
 /// it once per unique module up-front (see [`resolve_modules`]) and
@@ -846,6 +852,63 @@ pub struct PipelineOutcome {
     /// compiler can redirect `use { X } from "<schema>"` to the generated
     /// entry module. Empty when no invocations ran.
     pub invocations: wado_compiler::kiln::InvocationIndex,
+    /// What [`Self::reconcile`] deletes around.
+    pub outputs: OutputDirs,
+}
+
+/// The output directories a run wrote into, and every output an invocation
+/// of it holds, written or cached: what reconciling those directories keeps.
+/// Two invocations may share a directory, or one may lie inside another's.
+#[derive(Debug, Default, Clone)]
+pub struct OutputDirs {
+    written: IndexSet<String>,
+    kept: Vec<String>,
+}
+
+impl PipelineOutcome {
+    /// Add what a later round of the same build did.
+    pub fn absorb(&mut self, round: PipelineOutcome) {
+        let PipelineOutcome {
+            cached,
+            executed,
+            deleted,
+            stale,
+            invocations,
+            outputs,
+        } = round;
+        self.cached.extend(cached);
+        self.executed.extend(executed);
+        self.deleted.extend(deleted);
+        self.stale.extend(stale);
+        self.invocations.extend(invocations);
+        self.outputs.written.extend(outputs.written);
+        self.outputs.kept.extend(outputs.kept);
+    }
+
+    /// Delete the stale `#![generated]` files in each directory the run wrote
+    /// into, keeping every output an invocation of it holds. A run that fell
+    /// back to consume-only mode deletes nothing.
+    ///
+    /// # Errors
+    /// [`PipelineError::Io`] when reading or deleting under a directory fails.
+    pub fn reconcile(&mut self, manifest_root: &Path) -> Result<(), PipelineError> {
+        if !self.stale.is_empty() {
+            return Ok(());
+        }
+        for dir in &self.outputs.written {
+            let abs = manifest_root.join(dir);
+            let deleted =
+                reconcile_outputs(manifest_root, &abs, &self.outputs.kept).map_err(|source| {
+                    PipelineError::Io {
+                        path: abs.clone(),
+                        source,
+                    }
+                })?;
+            self.deleted.extend(deleted);
+        }
+        self.deleted.sort();
+        Ok(())
+    }
 }
 
 /// Failure modes from [`run_pipeline`].
@@ -888,6 +951,9 @@ pub enum PipelineError {
     /// Acquiring what a package the walk reached depends on failed. The host
     /// acquires, so the reason is its own.
     Acquisition(String),
+    /// After `limit` rounds of generation, the walk of what they wrote still
+    /// reached clauses no round had run, the schemas they name in `pending`.
+    Unsettled { limit: u32, pending: Vec<String> },
 }
 
 impl PipelineError {
@@ -903,7 +969,8 @@ impl PipelineError {
             | PipelineError::Io { .. }
             | PipelineError::MetadataSave { .. }
             | PipelineError::Manifest(_)
-            | PipelineError::Acquisition(_) => false,
+            | PipelineError::Acquisition(_)
+            | PipelineError::Unsettled { .. } => false,
         }
     }
 }
@@ -932,6 +999,16 @@ impl std::fmt::Display for PipelineError {
             }
             PipelineError::Manifest(e) => write!(f, "kiln: {e}"),
             PipelineError::Acquisition(e) => write!(f, "fetching dependencies: {e}"),
+            PipelineError::Unsettled { limit, pending } => write!(
+                f,
+                "kiln: generated code still asked for more generation after {limit} round(s), \
+                 for {}; raise `--max-generator-rounds` if the chain is meant to be this deep",
+                pending
+                    .iter()
+                    .map(|from| format!("`{from}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 }
@@ -1001,32 +1078,100 @@ pub struct Harvested {
     /// Harvest key → the `wado.toml` of the package the module belongs to,
     /// where that is not the entry's ([`wado_compiler::kiln::Harvest::packages`]).
     pub packages: IndexMap<String, Option<String>>,
+    /// Each `use` of a reached module that may give a package's source inline
+    /// ([`wado_compiler::kiln::Harvest::package_uses`]).
+    pub package_uses: Vec<PackageUse>,
+    /// The entry's directory, which the loader identity of every other module
+    /// is relative to.
+    pub entry_dir: PathBuf,
     pub diagnostics: Vec<Diagnostic>,
+    /// Why each module the walk reached was not walked
+    /// ([`wado_compiler::kiln::Harvest::unread`]), the entry included.
+    pub unread: Vec<String>,
+}
+
+impl Harvested {
+    /// The directory of `module`.
+    #[must_use]
+    pub fn module_dir(&self, module: &DeclaringModule) -> PathBuf {
+        match module {
+            DeclaringModule::Entry => self.entry_dir.clone(),
+            DeclaringModule::Reached(identity) => self
+                .entry_dir
+                .join(identity)
+                .parent()
+                .expect("a module names a file")
+                .to_path_buf(),
+        }
+    }
+}
+
+/// The clause sites a build's rounds have run: each the loader identity of its
+/// module and the `use`'s source.
+pub type RanSites = IndexSet<(String, String)>;
+
+/// The invocations a round has yet to run: those declared at a site `ran` does
+/// not hold, under the loader identity `identities` gives its module. `ran`
+/// gains their sites. A site is never run twice, even when its generator wrote
+/// no entry and so left no redirect behind.
+#[must_use]
+pub fn unrun(
+    invocations: Vec<Invocation>,
+    identities: &IndexMap<String, String>,
+    ran: &mut RanSites,
+) -> Vec<Invocation> {
+    let site_of = |site: &wado_compiler::kiln::DeclSite| {
+        let identity = identities
+            .get(&site.module)
+            .expect("the walk names every module it reached");
+        (identity.clone(), site.source.to_string())
+    };
+    let pending: Vec<Invocation> = invocations
+        .into_iter()
+        .filter(|invocation| {
+            invocation
+                .decl_sites
+                .iter()
+                .any(|site| !ran.contains(&site_of(site)))
+        })
+        .collect();
+    ran.extend(
+        pending
+            .iter()
+            .flat_map(|invocation| invocation.decl_sites.iter().map(site_of)),
+    );
+    pending
 }
 
 /// The inline invocations declared by `entry_source`, the text of `entry_file`
 /// the compile that follows reads, and every Wado module it reaches through
-/// `host` past those in `settled`, which gains them: its own and its source
-/// dependencies' in `dependencies`.
+/// `host` past those in `settled`, which gains them: its own, its source
+/// dependencies' in `dependencies`, and the outputs `redirects` says earlier
+/// runs generated.
 ///
 /// `entry_identity` must be byte-identical to the name the compile that follows
 /// gives its entry, since that is what the loader interns the redirect under.
-/// `entry_key` spells the entry from the package root, so an invocation keeps
-/// one identity whether the entry is compiled on its own behalf or as a
-/// generator.
+/// `entry_key` spells the entry from the package root `manifest_root`, so an
+/// invocation keeps one identity whether the entry is compiled on its own
+/// behalf or as a generator.
 pub async fn harvest_invocations(
     entry_file: &Path,
     entry_source: &str,
     entry_identity: &str,
     entry_key: &str,
+    manifest_root: &Path,
     settled: &mut IndexSet<String>,
+    redirects: &wado_compiler::kiln::InvocationIndex,
     dependencies: &DependencyIndex,
     host: &impl CompilerHost,
 ) -> Harvested {
     // An entry whose parse recovered from an error harvests nothing; the
     // compile that follows reports it.
     let Ok(entry) = wado_compiler::parse(entry_source).into_fail_fast() else {
-        return Harvested::default();
+        return Harvested {
+            unread: vec![format!("'{}' does not parse", entry_file.display())],
+            ..Harvested::default()
+        };
     };
     // A loader identity is anchored on the entry's directory, so that is what
     // an import joins onto.
@@ -1039,75 +1184,60 @@ pub async fn harvest_invocations(
         entry_identity,
         entry.ast,
         settled,
+        redirects,
         dependencies,
         host,
         async |identity, pin| {
             if is_remote(identity) {
-                let bytes = host.load_remote(identity, None, pin).await.ok()?;
-                return String::from_utf8(bytes).ok();
+                let bytes = host
+                    .load_remote(identity, None, pin)
+                    .await
+                    .map_err(|_| Unloaded::Reported)?;
+                return String::from_utf8(bytes)
+                    .map_err(|_| Unloaded::Unread(format!("'{identity}' is not valid UTF-8")));
             }
-            std::fs::read_to_string(entry_dir.join(identity)).ok()
+            std::fs::read_to_string(entry_dir.join(identity))
+                .map_err(|e| Unloaded::Unread(format!("cannot read '{identity}': {e}")))
         },
     )
     .await;
     settled.extend(harvest.modules.keys().cloned());
+    // Read now, so the lock pins them before anything compiles. A file that
+    // cannot be read is the compile's to report.
+    for (url, pin) in &harvest.remote_files {
+        let _ = host.load_remote(url, None, *pin).await;
+    }
 
-    // A clause names its generator through its own package's manifest, so two
-    // packages' clauses merge only once each has resolved
+    // A clause resolves its generator through its own package's manifest, so
+    // clauses sharing a package root merge only once each has resolved
     // ([`merge_across_packages`]).
-    let mut by_package = IndexMap::<Option<&Option<String>>, Vec<_>>::default();
-    for (key, module) in &harvest.modules {
-        let package = harvest.packages.get(key);
-        by_package
-            .entry(package)
-            .or_default()
-            .push((key.as_str(), module));
-    }
-    // A module's path is anchored on the entry's directory, and so is the
-    // path of a file a dependency exports. The pipeline reads it from the
-    // manifest root, so it is made absolute.
-    let exported = |module: &str, package: &str, file: &str| {
-        let mut found = harvest.exported_file(host, module, package, file)?;
-        let path = std::path::absolute(entry_dir.join(&found.path))
-            .map_err(|e| format!("locating `{package}/{file}`: {e}"))?;
-        found.path = path.display().to_string();
-        Ok(found)
-    };
-    let mut invocations = Vec::new();
-    let mut diagnostics = Vec::new();
-    for modules in by_package.into_values() {
-        let (mut collected, mut reported) = collect_inline_invocations(modules, &exported, "");
-        invocations.append(&mut collected);
-        diagnostics.append(&mut reported);
-    }
+    // Paths are spelled from the manifest's directory, as the language server
+    // spells them: a clause's id hashes them, and its default output directory
+    // is named for the id. A generated module is keyed by its absolute path.
+    let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
+        .expect("a path under `.` is not empty");
+    let manifest_dir = normalize(&manifest_dir.to_string_lossy());
+    let (invocations, diagnostics) =
+        harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {
         invocations,
         identities: harvest.identities,
         packages: harvest.packages,
+        package_uses: harvest.package_uses,
+        entry_dir,
         diagnostics,
+        unread: harvest.unread,
     }
 }
 
 /// Merge the invocations of [`harvest_invocations`]' packages once each clause
 /// has resolved its generator through its own package: clauses that resolve
-/// alike are one invocation, and two naming one `from` that resolve apart
-/// cannot both generate it, so they are reported. A `from` is the file it
-/// reads, from `manifest_root`: a dependency names its own file by a path and a
-/// consumer by a package reference.
+/// alike are one invocation, and two of one package naming one `from` that
+/// resolve apart cannot both generate it, so they are reported. Clauses of two
+/// packages are two requests, each generating its own output.
 pub fn merge_across_packages(
     invocations: Vec<Invocation>,
-    manifest_root: &Path,
 ) -> Result<Vec<Invocation>, Vec<Diagnostic>> {
-    // A URL's path belongs to its server, so it is compared as written.
-    let primary_file = |invocation: &Invocation| {
-        let read = invocation.read_path(&invocation.from);
-        if is_remote(read) {
-            return read.to_string();
-        }
-        let local =
-            std::path::absolute(manifest_root.join(read)).expect("a joined path is not empty");
-        normalize(&local.to_string_lossy())
-    };
     let mut merged: Vec<Invocation> = Vec::new();
     let mut diagnostics = Vec::new();
     for invocation in invocations {
@@ -1129,21 +1259,8 @@ pub fn merge_across_packages(
             }
             continue;
         }
-        let file = primary_file(&invocation);
-        if let Some(existing) = merged.iter().find(|m| primary_file(m) == file) {
-            diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                code: Code::Log,
-                message: format!(
-                    "kiln: generator clauses of two packages disagree for `from = \"{}\"` \
-                     (first in {}, second in {}): each resolves its generator through its \
-                     own package's [build-dependencies]",
-                    invocation.from.as_str(),
-                    existing.decl_site().module,
-                    invocation.decl_site().module,
-                ),
-                span: None,
-            });
+        if let Some(existing) = disagreeing(&merged, &invocation) {
+            diagnostics.push(disagreement(existing, &invocation));
             continue;
         }
         merged.push(invocation);
@@ -1228,6 +1345,29 @@ where
     H: CompilerHost,
     P: GeneratorProvider,
 {
+    let mut outcome =
+        run_generators(manifest_root, host, provider, inline_invocations, no_cache).await?;
+    outcome.reconcile(manifest_root)?;
+    Ok(outcome)
+}
+
+/// [`run_pipeline`] short of reconciling: a build that generates in rounds
+/// reconciles once all of them have run, so a round deletes nothing an
+/// earlier one wrote.
+///
+/// # Errors
+/// See [`PipelineError`].
+pub async fn run_generators<H, P>(
+    manifest_root: &Path,
+    host: &H,
+    provider: &P,
+    inline_invocations: Vec<wado_compiler::kiln::Invocation>,
+    no_cache: bool,
+) -> Result<PipelineOutcome, PipelineError>
+where
+    H: CompilerHost,
+    P: GeneratorProvider,
+{
     let _pipeline_span = KilnSpan::new(host, "kiln");
     let plan_order =
         wado_compiler::kiln::build_plan(inline_invocations).map_err(DriverError::Plan)?;
@@ -1250,7 +1390,6 @@ where
     }
 
     let mut outcome = PipelineOutcome::default();
-    let mut kept_by_dir: indexmap::IndexMap<String, Vec<String>> = indexmap::IndexMap::new();
 
     for invocation in &planned.plan.order {
         let invocation_name = invocation_id(invocation);
@@ -1387,12 +1526,13 @@ where
         if let Some(metadata) = entry {
             warn_on_foreign_headers(host, invocation, &metadata.outputs, manifest_root);
             if executed {
-                let dir = invocation.output_dir.as_str().to_string();
-                let kept = kept_by_dir.entry(dir).or_default();
-                for o in &metadata.outputs {
-                    kept.push(o.path.clone());
-                }
+                outcome
+                    .outputs
+                    .written
+                    .insert(invocation.output_dir.as_str().to_string());
             }
+            let kept = metadata.outputs.iter().map(|o| o.path.clone());
+            outcome.outputs.kept.extend(kept);
             if let Some(entry_path) = metadata.outputs.iter().find(|o| o.entry).map(|o| &o.path) {
                 record_redirects(
                     &mut outcome.invocations,
@@ -1416,21 +1556,6 @@ where
             }
         }
     }
-
-    if !outcome.stale.is_empty() {
-        return Ok(outcome);
-    }
-
-    for (dir, kept) in &kept_by_dir {
-        let abs = manifest_root.join(dir);
-        let deleted =
-            reconcile_outputs(manifest_root, &abs, kept).map_err(|source| PipelineError::Io {
-                path: abs.clone(),
-                source,
-            })?;
-        outcome.deleted.extend(deleted);
-    }
-    outcome.deleted.sort();
 
     Ok(outcome)
 }
@@ -1677,6 +1802,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn run_generator(
                 &self,
                 _wasm: &[u8],
@@ -1700,6 +1829,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package: String::new(),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,
@@ -1726,23 +1856,16 @@ mod tests {
                     .insert(invocation.from.clone(), path.to_string());
                 invocation
             };
-            let root = Path::new("/r");
-            let same = merge_across_packages(
-                vec![
-                    at("a/main.wado", "/x/schema.proto"),
-                    at("b/main.wado", "/x/schema.proto"),
-                ],
-                root,
-            )
+            let same = merge_across_packages(vec![
+                at("a/main.wado", "/x/schema.proto"),
+                at("b/main.wado", "/x/schema.proto"),
+            ])
             .unwrap();
             assert_eq!(same.len(), 1);
-            let apart = merge_across_packages(
-                vec![
-                    at("a/main.wado", "/x/schema.proto"),
-                    at("b/main.wado", "/y/schema.proto"),
-                ],
-                root,
-            )
+            let apart = merge_across_packages(vec![
+                at("a/main.wado", "/x/schema.proto"),
+                at("b/main.wado", "/y/schema.proto"),
+            ])
             .unwrap_err();
             assert!(
                 apart[0].message.contains("/y/schema.proto"),
@@ -1751,21 +1874,46 @@ mod tests {
             );
         }
 
+        /// Two clauses naming one `from` that resolve apart disagree within one
+        /// package, and are two requests across two.
+        #[test]
+        fn clauses_resolving_apart_disagree_only_within_one_package() {
+            let resolved_to = |package: &str, generator: &str| {
+                let mut invocation = sample_invocation();
+                invocation.package = package.to_string();
+                invocation.module =
+                    GeneratorModule::LocalPath(InvocationPath::normalize(generator));
+                invocation
+            };
+            let errs = merge_across_packages(vec![
+                resolved_to("", "../a/gen.wado"),
+                resolved_to("", "../b/gen.wado"),
+            ])
+            .unwrap_err();
+            assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
+            let merged = merge_across_packages(vec![
+                resolved_to("", "../a/gen.wado"),
+                resolved_to("acme:lib@0.1.0", "../b/gen.wado"),
+            ])
+            .unwrap();
+            assert_eq!(merged.len(), 2);
+        }
+
         #[test]
         fn one_file_spelled_as_a_path_and_as_a_reference_must_agree() {
-            let mut by_path = sample_invocation();
-            by_path.decl_sites[0].module = "../dep/src/a.wado".to_string();
-            by_path.from = InvocationPath::normalize("../dep/schema.proto");
-            let mut by_reference = sample_invocation();
-            by_reference.module =
-                GeneratorModule::LocalPath(InvocationPath::normalize("../dep/gen.wado"));
-            by_reference.from = InvocationPath::normalize("acme:dep@0.1.0/schema.proto");
-            by_reference.located.insert(
-                by_reference.from.clone(),
-                "/r/app/../dep/schema.proto".to_string(),
-            );
-            let errs = merge_across_packages(vec![by_path, by_reference], Path::new("/r/app"))
-                .unwrap_err();
+            let named = |from: &str, generator: &str| {
+                let mut invocation = sample_invocation();
+                invocation.module =
+                    GeneratorModule::LocalPath(InvocationPath::normalize(generator));
+                invocation.from = InvocationPath::normalize(from);
+                invocation
+                    .located
+                    .insert(invocation.from.clone(), "../dep/schema.proto".to_string());
+                invocation
+            };
+            let by_path = named("../dep/schema.proto", "../a/gen.wado");
+            let by_reference = named("acme:dep@0.1.0/schema.proto", "../b/gen.wado");
+            let errs = merge_across_packages(vec![by_path, by_reference]).unwrap_err();
             assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
         }
 
@@ -1776,7 +1924,7 @@ mod tests {
             let mut b = sample_invocation();
             b.module = GeneratorModule::LocalPath(InvocationPath::normalize("../b/gen.wado"));
             b.from = InvocationPath::normalize("https://h/m//model.onnx");
-            let merged = merge_across_packages(vec![a, b], Path::new("/r")).unwrap();
+            let merged = merge_across_packages(vec![a, b]).unwrap();
             assert_eq!(merged.len(), 2);
         }
 
@@ -1999,6 +2147,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn probe_generator(
                 &self,
                 _wasm: &[u8],
@@ -2105,6 +2257,10 @@ mod tests {
             fn package_index(&self, root: &str) -> DependencyIndex {
                 unreachable!("no module lies in a package: {root}")
             }
+
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
         }
 
         fn runtime() -> tokio::runtime::Runtime {
@@ -2123,6 +2279,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package: String::new(),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,
@@ -2164,6 +2321,9 @@ mod tests {
                 }
                 fn package_index(&self, root: &str) -> DependencyIndex {
                     unreachable!("no module lies in a package: {root}")
+                }
+                fn unpackaged_index(&self) -> DependencyIndex {
+                    unreachable!("the entry lies in no package")
                 }
                 async fn run_generator(
                     &self,

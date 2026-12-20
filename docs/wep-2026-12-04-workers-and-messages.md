@@ -60,10 +60,45 @@ with the receiver: that is all two instances can do today, and all a receiver
 on another node could do later. `encode` and `decode` go through `core:cbor`,
 so any `Serialize` value is a message.
 
+A responder promises no order among the requests it has not answered yet. A
+responder that hands each request to whichever of several receivers is free
+could not keep one, and a program that needs one waits on an answer before
+sending the next request.
+
 Every request answers a `Result`, so a crash always reaches the caller. A
 worker runs only while it answers a request, so a trap ends one, and the host
 never restarts it: what a worker held before the trap is gone, and only the
 program knows what to send a new one first.
+
+### Typed requests
+
+An entry that takes and returns `Message` leaves every caller to encode and
+decode by hand, and its only way to fail is to trap, which ends the worker and
+everything it held. A typed entry, `fn(Req) -> Result<Resp, E>`, fixes both:
+an `Err` answers its request as a value and the worker keeps running.
+
+The wire stays the `Message` of the fixed WIT. The answer is a private variant
+of three cases, the value, the entry's error, and a malformed message, encoded
+with `core:cbor`. Only `core:message`
+knows this shape, so the interface stays one a standard could describe.
+
+`spawn_typed` takes a typed entry and returns a `TypedResponder<Req, Resp, E>`,
+so the types are named once, on the entry, and a requester and its worker
+cannot disagree on them. `spawn` keeps its name for the `Message` entry, which
+a program that sends `SharedBytes` still needs. The `respond` the compiler
+writes calls a typed entry through `core:message`'s `respond_typed`, which decodes the
+request and encodes the `Result`.
+
+An entry is found by its type, after monomorphization. `spawn` and
+`spawn_typed` hand their entry to `entry_index<F>`, so each instance of it
+names a type the program starts a worker at, through a generic caller or not,
+and the functions the program takes as values of those types are the entries.
+Before monomorphization the types of a call inside a generic function are not
+known, so a library generic over the entries it starts, such as a pool of
+workers, needs the pass to run after it. The decision to export `respond` does
+not wait: a program exports it where its code names `spawn` or `spawn_typed`,
+reached or not. After monomorphization a generic function's instance is a
+function like any other, so it is an entry too.
 
 ### Shared buffers
 
@@ -97,6 +132,26 @@ is what a responder beyond this machine would do too. A host switch turns the
 mapping off on any OS, so the copy is tested on Linux as well and the tests
 reach the Windows path.
 
+A worker computes on its share in linear memory, as a `LinearArray`, so `read`'s
+`list<u8>` would cost a pass through the GC heap. A Wado import takes a list
+into linear memory as an argument but returns one into the GC heap, so the
+interface adds `read-via-stream`, the shape `wasi:filesystem` gives a file's
+reads: `LinearArray::read_stream` copies a stream into the array's own block.
+The read still copies into the receiver's memory; a mapping read in place
+would need an address in that memory, which no Component Model type carries.
+
+### Closing a responder
+
+A drop cannot wait, so a program learns that a worker ended, and released its
+instance, only through `close`, which consumes the responder and returns once
+the worker has ended. Under `wado serve`, whose pool counts a worker's
+instance, a request that closes its workers before starting others stays
+within the pool. The Component Model refuses to move a handle a call still
+borrows, so no request of this handle is in flight when it closes.
+
+The two functions are additions to `@0.1.0`: a component built against the
+interface before them imports neither and still links.
+
 ### `core:worker`
 
 `available_parallelism()` takes the name of the Component Model's built-in.
@@ -122,7 +177,7 @@ The initializer of an entry's global is no more than the function's name, and
 an entry that starts a worker of its own reads that global. The rule that such
 an initializer runs nothing is what admits it.
 
-Three other shapes were set aside:
+Four other shapes were set aside:
 
 - One `export fn respond` per program, which every worker runs. A library
   that starts workers then takes the name from the program that uses it, and
@@ -137,6 +192,12 @@ Three other shapes were set aside:
   as Node's `worker_threads` does, adds no export, but each world's entry point
   differs (`wasi:http/service` has no `run`), and every program would begin by
   asking which instance it is.
+- An entry of any CM function type, exported as a function of its own and
+  called through the Canonical ABI instead of `core:cbor`. Each program would
+  then import and export an interface of its own, so no fixed WIT could
+  describe workers and only a host that links functions at run time could
+  offer them. `core:worker` and `core:message` aim at a standard interface, so
+  typed calls of this kind would be a separate module beside them.
 
 ### Results do not depend on the worker count
 
@@ -176,7 +237,10 @@ workers; they part on whether a `SharedBytes` is mapped:
 | any of them on Windows, or with the mapping switched off | either              | copied                          |
 
 `wado serve`'s pool also counts a worker's instance against the instances it
-holds, so its limit bounds the workers of all requests together.
+holds, so its limit bounds the workers of all requests together. It sizes that
+share at one worker per core, since more add no parallelism, and `spawn`
+answers `resource-exhausted` past it rather than leave a worker without an
+instance.
 
 The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
@@ -208,16 +272,19 @@ module assumes the receiver shares the sender's process.
 3. [x] The host: instances on threads of their own, in `wado run`,
    `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
    copied into each receiver.
-4. [ ] Workers under `wado serve`, from its pool.
+4. [x] Workers under `wado serve`, from its pool.
 5. [ ] `SharedBytes`: mapped where the OS allows, with the switch that forces
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
+7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
+   `core:message`, and `spawn_typed` in `core:worker`, whose entry the
+   compiler answers through `respond_typed`.
+8. [x] `read-via-stream` and `SharedBytes::read_linear`, and `close` on a
+   responder.
 
 ## Known gaps
 
-- A generic function is no entry: `spawn` traps on an instance of one, as on a
-  closure.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its
   effects.
@@ -233,6 +300,16 @@ module assumes the receiver shares the sender's process.
   initializers, and holds a GC heap and linear memories of its own.
 - A request cannot be cancelled once sent, and a worker takes one request at a
   time.
+- Under `wado serve`, a request the server gave up on (a 504, or a client that
+  disconnected) does not end the guest task that handled it, since wasmtime
+  cannot cancel a guest task from the host. A responder that task holds keeps
+  its worker, which keeps its slot and, where it runs away, a core, until the
+  instance is recycled: after `--recycle-requests` requests or a trap, and
+  under `--recycle-requests 0` only at a trap.
+- A message carries no responder, so a worker reaches only the workers it
+  started: two workers a third started cannot send to each other.
+- A typed request carries no `SharedBytes`, so a typed entry that needs one
+  takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
   open memory files bounds how many a program holds at once, and a mapping
   covers whole pages.

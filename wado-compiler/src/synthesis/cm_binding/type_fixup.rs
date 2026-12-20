@@ -18,7 +18,7 @@ use crate::tir::{
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
-use crate::synthesis::common::{builtin_call, cast, deref_expr, option_none, synth_span};
+use crate::synthesis::common::{builtin_call, cast, deref_expr, option_none};
 
 use super::callback_export::Callbacks;
 use super::import_adapter::is_gc_passthrough_param;
@@ -396,10 +396,7 @@ impl CallRewriteWalker<'_> {
             if !self.type_table.borrow().is_never(arg.type_id) {
                 self.callbacks.insert((arg.type_id, extern_object));
             }
-            let closure = std::mem::replace(
-                arg,
-                TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, synth_span()),
-            );
+            let closure = arg.take();
             *arg = builtin_call("closure_as_extern", vec![closure], extern_object);
         }
     }
@@ -433,11 +430,7 @@ impl CallRewriteWalker<'_> {
                     is_gc_passthrough,
                 );
                 let param_type = adapter.params[param_idx].type_id;
-                let arg = if arg.type_id == param_type {
-                    arg
-                } else {
-                    cast(arg, param_type)
-                };
+                let arg = cast(&self.type_table.borrow(), arg, param_type);
                 CallArg::new(arg, false)
             })
             .collect()

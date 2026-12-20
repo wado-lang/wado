@@ -172,18 +172,18 @@ The `#![TODO]` inner attribute applies TODO semantics to an entire module:
 
 A run reports a third axis beside the two above: compile (passed / failed),
 over every [discovered](#test-discovery) file. It exits non-zero when any test
-fails, any TODO test unexpectedly passes, or any file fails to compile other
-than a `#![TODO]` module, which counts as a pending TODO instead.
+fails, any TODO test unexpectedly passes, any file fails to compile other
+than a `#![TODO]` module, which counts as a pending TODO instead, or any
+[Markdown example](#markdown-examples) fails.
 
 ### Cached Results
 
 A file whose tests all passed, or trapped as pending TODOs, or that compiled and
 declares no `test` block, is not compiled or run again while nothing that
-decided the outcome has changed. That is the
-`wado` binary, the stdlib it compiles against, the run's options, the `WADO_*`
-environment, and every file and environment variable the file's compile read.
-Those files include Kiln generators and their inputs, and the manifests that
-resolve its imports. The
+decided the outcome has changed. That is the `wado` binary, the stdlib it
+compiles against, the run's options, the `WADO_*` environment, and every file
+and environment variable the file's compile read. Those files include Kiln
+generators and their inputs, and the manifests that resolve its imports. The
 summary counts the file's tests as they went before and names the file on a
 `cached:` line.
 
@@ -195,6 +195,15 @@ or `core:eval` hands a test what no compile reads.
 `--no-cache` runs every file and still records the passes. `--coverage`,
 `--pgo`, `--profile`, `--report-fuel` and `--no-run` neither read nor record
 them.
+
+`--explain-cache` writes to stderr why each file was not skipped, and why its
+result was not recorded, a failed compile included. It first writes the binary
+and the options the run's results are kept under, so two runs' logs show
+whether the two could share results. For a miss it names the first input that
+changed, and it shows a variable's digest, never its value. The flag itself is
+not among those options. On a run that neither reads nor records results, it
+says only that.
+
 Results live in `build/test/` under the file's package root. A file in no
 package keeps them in the user cache, `$XDG_CACHE_HOME/wado/test/` (else
 `~/.cache/wado/test/`), so a test run writes nothing beside it.
@@ -235,7 +244,7 @@ include = ["lib/**/*_test.wado"]
 ```
 
 `exclude` and `include` are lists of
-[path patterns](./spec-packages.md#path-patterns), relative to the package
+[path patterns](./spec-path-patterns.md), relative to the package
 root. `include` carves files back out of what `exclude` removes: a file both
 match is discovered. Neither reaches what git ignores.
 
@@ -291,6 +300,45 @@ tests/
 
 Rationale: [WEP: Test Discovery](./wep-2026-05-02-test-discovery.md).
 
+## Markdown Examples
+
+A run reads each `*.md` file in a package wherever it would compile a `*.wado`
+file at the same path: the walk, a path argument, `--filter` and
+`[test].exclude` select both alike. A Markdown file in no package is not read.
+
+A ` ```wado ` block names the file it quotes in an HTML comment directly before
+it, with blank lines allowed between:
+
+````markdown
+<!-- {"source": "./tests/readme_test.wado"} -->
+
+```wado
+assert 1 + 1 == 2;
+```
+````
+
+A comment whose body opens with `{` is a reference. It holds exactly the key
+`source`, a string; any other body, key or value is a failure. Every other
+comment names nothing.
+
+A block that names a file fails unless:
+
+- the path, relative to the Markdown file, stays inside the package;
+- the named file holds the block verbatim: its lines, in order and contiguous,
+  each shifted by one indentation prefix shared by all of them, a blank line
+  matching a blank line;
+- this run compiles the named file. A file skipped as a [cached
+  result](#cached-results) counts as compiled.
+
+Every `wado` block of the `README.md` at a package's root names a file. In any
+other Markdown file, a block that names nothing is not checked.
+
+Each failure is reported at the Markdown file and the line of the block's
+opening fence, and fails the run.
+
+Rationale:
+[WEP: Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md).
+
 ## Coverage
 
 `wado test --coverage` reports which code the tests ran, and changes no test
@@ -319,9 +367,8 @@ adds one run for each region it reached.
 A region that leads to nothing but a call to `unreachable()` is not one: the
 call, returned or not, is all it holds, or it holds nothing and only the call
 follows it, as an omitted `else` or an empty arm may. The call is its author's
-claim that no run reaches it, so there is no path to test. A
-region holding `panic` or `assert` is one, since a caller that breaks a contract
-reaches it. See [Unrecoverable Errors](./spec-control-flow.md#unrecoverable-errors-traps).
+claim that no run reaches it, so there is no path to test. A region holding
+`panic` or `assert` is one, since a caller that breaks a contract reaches it. See [Unrecoverable Errors](./spec-control-flow.md#unrecoverable-errors-traps).
 
 Three measures derive from regions:
 

@@ -2,6 +2,7 @@
 //! device's conformance program compute on `Cpu` to compare against.
 
 use {
+    AttentionInputs,
     Backend,
     Binary,
     Comparison,
@@ -10,19 +11,22 @@ use {
     GatherDims,
     Graph,
     Quantized,
+    QuantizedWeight,
+    Rotary,
     ScatterDims,
     Slots,
     Unary,
     WindowReduce,
+    full,
     scalar,
     shared,
 } from "./hlo.wado";
 use { Any, Programs, Recorded, Recorder, Untyped, Value, typed } from "./recorded.wado";
-use { Experts, mixture_of_experts } from "./experts.wado";
-use { ExpertBytes, ExpertCounts, ExpertLayout, HeldExperts, StoredExperts } from "./held_experts.wado";
+use { Experts, Picked, Pool, ProjectionPools, Routing, mixture_of_experts } from "./experts.wado";
+use { Budget, ExpertBytes, ExpertCounts, ExpertLayout, HeldExperts, StoredExperts } from "./held_experts.wado";
 use { HashMap } from "core:collections";
 use { HostWeight, stored_bytes } from "./weight.wado";
-use { Attention, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
+use { Attention, Element, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
 use { noise } from "../../example/webgpu/compare.wado";
 
 pub struct A {
@@ -161,34 +165,130 @@ pub fn elementwise<affine G: Graph>(
 ) -> G::Tensor<f32, [A]> with _ {
     let mut all = g.unary(Unary::Abs, y);
     for let op of [
-        Unary::Erf, Unary::Exponential, Unary::Log, Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sqrt,
-        Unary::Tanh,
+        Unary::Asinh, Unary::Atan, Unary::Cosh, Unary::Cosine, Unary::Erf, Unary::Exponential, Unary::Log,
+        Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sine, Unary::Sinh, Unary::Sqrt, Unary::Tan, Unary::Tanh,
     ] as List<Unary> {
         let computed = g.unary(op, x);
         all = g.concatenate(&all, &computed, 0);
     }
+    // `y` holds -0.5 and 1.5, ties a rounding sends to the even neighbour.
+    for let op of [Unary::Ceil, Unary::Floor, Unary::RoundNearestEven] as List<Unary> {
+        let computed = g.unary(op, y);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    // Each on the domain where it is not NaN: `tanh(y)` within (-1, 1), and
+    // `exp(x)` above 1.
+    let within = g.unary(Unary::Tanh, y);
+    for let op of [Unary::Acos, Unary::Asin, Unary::Atanh] as List<Unary> {
+        let computed = g.unary(op, &within);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    all = g.concatenate(&all, &g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x)), 0);
     for let op of [
-        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power, Binary::Subtract,
+        Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
+        Binary::Remainder, Binary::Subtract,
     ] as List<Binary> {
         let computed = g.binary(op, x, y);
         all = g.concatenate(&all, &computed, 0);
     }
+    // A negative dividend, which keeps its sign.
+    let signed = g.binary(Binary::Remainder, y, x);
+    all = g.concatenate(&all, &signed, 0);
+    // Quotients past f32's exponents: 3e38 over 7, and 16 over 3 * 2^-126,
+    // whose remainder 2^-126 is scaled to 1 to be seen.
+    let extents = g.extents_of(x);
+    let filled = |g: &mut G, value: f32| -> G::Tensor<f32, [A]> {
+        return full(g, value, extents);
+    };
+    let far = g.binary(Binary::Remainder, &filled(g, 3.0e38), &filled(g, 7.0));
+    all = g.concatenate(&all, &far, 0);
+    let tiny = g.binary(Binary::Remainder, &filled(g, 16.0), &filled(g, 3.0 * f32::MIN_POSITIVE));
+    let scaled = g.binary(Binary::Multiply, &tiny, &filled(g, 1.0 / f32::MIN_POSITIVE));
+    all = g.concatenate(&all, &scaled, 0);
     let whole_x: G::Tensor<i64, [A]> = g.convert(x);
     let whole_y: G::Tensor<i64, [A]> = g.convert(y);
+    // Integers, none of the divisors zero.
+    let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, x, y));
+    let remainders = g.binary(Binary::Remainder, &whole_product, &g.binary(Binary::Add, &whole_x, &whole_y));
+    appended(g, &mut all, &remainders);
+    // Bits: `whole_y` holds a negative, and the u8s their high bit, as
+    // [127, 170, 255, 42] and [21, 127, 255, 170].
+    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, y), &filled(g, 85.0)));
+    let bytes_x: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, x, &filled(g, 85.0)));
+    let words_x: G::Tensor<i32, [A]> = g.convert(&whole_x);
+    let words_y: G::Tensor<i32, [A]> = g.convert(&whole_y);
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &whole_x, &whole_y));
+        appended(g, &mut all, &g.binary(op, &words_x, &words_y));
+        appended(g, &mut all, &g.binary(op, &bytes_x, &bytes_y));
+    }
+    // Shifts by [0, 1, 3, 2], and a u8 shifted past its width wrapping to it.
+    let widened: G::Tensor<i64, [A]> = g.convert(&bytes_y);
+    for let op of [Binary::ShiftLeft, Binary::ShiftRightArithmetic] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &whole_y, &whole_x));
+        let wrapped: G::Tensor<u8, [A]> = g.convert(&g.binary(op, &widened, &whole_x));
+        appended(g, &mut all, &wrapped);
+    }
+    // Truths, each of them on a device too.
+    let above = g.compare(Comparison::Gt, x, y);
+    let below = g.compare(Comparison::Lt, &whole_x, &whole_y);
+    for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
+        appended(g, &mut all, &g.binary(op, &above, &below));
+    }
     for let direction of [
         Comparison::Eq, Comparison::Ne, Comparison::Ge, Comparison::Gt, Comparison::Le, Comparison::Lt,
     ] as List<Comparison> {
         let floats = g.compare(direction, x, y);
         let integers = g.compare(direction, &whole_x, &whole_y);
         let bools = g.compare(direction, &floats, &integers);
-        let from_floats: G::Tensor<f32, [A]> = g.convert(&floats);
-        let from_integers: G::Tensor<f32, [A]> = g.convert(&integers);
-        let from_bools: G::Tensor<f32, [A]> = g.convert(&bools);
-        all = g.concatenate(&all, &from_floats, 0);
-        all = g.concatenate(&all, &from_integers, 0);
-        all = g.concatenate(&all, &from_bools, 0);
+        appended(g, &mut all, &floats);
+        appended(g, &mut all, &integers);
+        appended(g, &mut all, &bools);
+    }
+    // Folds by comparison and by product over `y`, which holds negatives, and
+    // over none of it, which leaves each fold's identity: for an i32, its least
+    // or greatest value.
+    let none: G::Tensor<f32, [A]> = g.slice(y, [0], [0], [1]);
+    let no_words: G::Tensor<i32, [A]> = g.slice(&words_y, [0], [0], [1]);
+    for let [op, init] of [
+        [Binary::Maximum, f32::NEG_INFINITY],
+        [Binary::Minimum, f32::INFINITY],
+        [Binary::Multiply, 1.0],
+    ] as List<[Binary, f32]> {
+        folded(g, &mut all, y, op, init);
+        folded(g, &mut all, &whole_y, op, init);
+        folded(g, &mut all, &words_y, op, init);
+        folded(g, &mut all, &none, op, init);
+        folded(g, &mut all, &no_words, op, init);
     }
     return all;
+}
+
+/// `elementwise` recorded, over parameters of `elementwise_inputs`' extents.
+pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
+    let [x, y] = elementwise_inputs();
+    let rx = r.parameter::<f32, [A]>(x.extents);
+    let ry = r.parameter::<f32, [A]>(y.extents);
+    return r.finished([elementwise(r, &rx, &ry).id]);
+}
+
+/// `all` with `t` folded by `op` from `init` after its own.
+fn folded<affine G: Graph, E: Element>(
+    g: &mut G,
+    all: &mut G::Tensor<f32, [A]>,
+    t: &G::Tensor<E, [A]>,
+    op: Binary,
+    init: f32,
+) with _ {
+    let whole: G::Tensor<E, []> = g.reduce(t, op, init, [0]);
+    let one: G::Tensor<E, [A]> = g.reshape(&whole, [1]);
+    appended(g, all, &one);
+}
+
+/// `all` with `t`'s elements, as f32s, after its own.
+fn appended<affine G: Graph, E: Element>(g: &mut G, all: &mut G::Tensor<f32, [A]>, t: &G::Tensor<E, [A]>) with _ {
+    let converted: G::Tensor<f32, [A]> = g.convert(t);
+    *all = g.concatenate(all, &converted, 0);
 }
 
 /// `edges` stored in the half `E`, and over `x` stored in it a product, a sum
@@ -338,17 +438,18 @@ pub fn attending<affine G: Graph, E: Float = f32>(
     options: &Attention,
 ) -> [G::Tensor<E, [Bt, St, Qt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>, G::Tensor<E, [Bt, Ht, Tt, Dt]>] with _ {
     return g.group_query_attention::<E, Bt, St, Qt, Kt, Ht, Pt, Tt, Dt, Pos, Half, Bt, Ht, St, Qt>(
-        &inputs.0,
-        &inputs.1,
-        &inputs.2,
-        &past.0,
-        &past.1,
-        Option::Some(&past.2),
-        null,
-        Option::Some(&rotation.0),
-        Option::Some(&rotation.1),
-        Option::Some(bias),
-        Option::Some(sinks),
+        &AttentionInputs {
+            q: &inputs.0,
+            k: &inputs.1,
+            v: &inputs.2,
+            past_k: &past.0,
+            past_v: &past.1,
+            past_length: Option::Some(&past.2),
+            reach: null,
+            rotary: Option::Some(Rotary { cos: &rotation.0, sin: &rotation.1 }),
+            bias: Option::Some(bias),
+            sinks: Option::Some(sinks),
+        },
         options,
     );
 }
@@ -486,16 +587,12 @@ pub fn quantizing<affine G: Graph, E: Float = f32>(
     let quantized = Quantized { bits: 4, block: 32 };
     let product = g.quantized_product::<E, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &weight.0,
-        &weight.1,
-        Option::Some(&weight.2),
+        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
         &quantized,
     );
     let rows = g.quantized_gather::<E, Rows, Blob, [A], Blocks, Zeros, [A, B]>(
-        &table.0,
+        &QuantizedWeight { packed: &table.0, scales: &table.1, zero_points: null },
         ids,
-        &table.1,
-        null,
         &quantized,
     );
     return [product, rows];
@@ -546,6 +643,17 @@ pub fn experts_case(tokens: i32) -> ExpertsCase {
     };
 }
 
+/// The routing of 3 of 5 experts for rows whose logits tie, run out of finite
+/// ones, and are all alike.
+pub fn routed<affine G: Graph>(g: &mut G, normalized: bool) -> Routing<G> with _ {
+    let inf = f32::INFINITY;
+    let logits = Tensor::<f32, [Picked, Pool]> {
+        data: [0.5, 2.0, 2.0, -1.0, 0.0, -inf, 3.0, -inf, -inf, -inf, 1.0, 1.0, 1.0, 1.0, 1.0],
+        extents: [3, 5],
+    };
+    return g.routing(&g.upload(&logits), 3, normalized);
+}
+
 /// `x` through the experts `router` picks, as a `QMoE` of `ExpertsCase`'s
 /// shape computes it from the pools `up` and `down`, which the host step
 /// `step` fills where they are shared.
@@ -561,14 +669,14 @@ pub fn mixing<affine G: Graph, E: Float = f32>(
         g,
         x,
         router,
-        &up.0,
-        &up.1,
-        Option::Some(&up.2),
-        null,
-        &down.0,
-        &down.1,
-        Option::Some(&down.2),
-        null,
+        &ProjectionPools {
+            weight: QuantizedWeight { packed: &up.0, scales: &up.1, zero_points: null },
+            bias: Option::Some(&up.2),
+        },
+        &ProjectionPools {
+            weight: QuantizedWeight { packed: &down.0, scales: &down.1, zero_points: null },
+            bias: Option::Some(&down.2),
+        },
         &Experts {
             k: 2,
             normalized: true,
@@ -723,6 +831,7 @@ pub fn stacked_runs<affine G: Backend>(
         ], || pools, |step, read, weights| store.fetched(g, &files, step, read, weights));
         results.push(got[0]);
     }
+    store.settled(g);
     return [results, *store.counts()];
 }
 
@@ -743,7 +852,7 @@ fn stacked_store<affine G: Backend>(g: &mut G, slots: i32, layers: List<List<Sto
                 quantized: Quantized { bits: 4, block: 32 },
             },
         ],
-        (slots * expert_bytes) as i64,
+        Budget::Bytes((slots * expert_bytes) as i64),
         g,
     ).unwrap();
 }
@@ -810,9 +919,7 @@ pub fn quantized_then<affine G: Graph>(
 ) -> G::Tensor<f32, [A, C]> with _ {
     let product = g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
         a,
-        &weight.0,
-        &weight.1,
-        Option::Some(&weight.2),
+        &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
         &Quantized { bits: 4, block: 32 },
     );
     let sums = g.reduce::<f32, [A, B], [A]>(a, Binary::Add, 0.0, [1]);
@@ -848,9 +955,7 @@ pub fn quantized_layer<affine G: Graph>(
     for let w of weights {
         products.push(g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
             a,
-            &w.0,
-            &w.1,
-            Option::Some(&w.2),
+            &QuantizedWeight { packed: &w.0, scales: &w.1, zero_points: Option::Some(&w.2) },
             &quantized,
         ));
     }
@@ -993,17 +1098,18 @@ pub fn repeating_attention<affine G: Graph>(
             let values = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[2]);
             let length = g.binary(Binary::Add, &first, step);
             let [out, present_k, present_v] = g.group_query_attention::<f32, Bt, St, Qt, Kt, Ht, Pt, Pt, Dt, Pos, Half, Bt, Ht, St, Qt>(
-                &attended,
-                k,
-                v,
-                &keys,
-                &values,
-                Option::Some(&shared(g, &length)),
-                null,
-                null,
-                null,
-                null,
-                null,
+                &AttentionInputs {
+                    q: &attended,
+                    k,
+                    v,
+                    past_k: &keys,
+                    past_v: &values,
+                    past_length: Option::Some(&shared(g, &length)),
+                    reach: null,
+                    rotary: null,
+                    bias: null,
+                    sinks: null,
+                },
                 &LOOPED_ATTENTION,
             );
             return [

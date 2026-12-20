@@ -32,6 +32,7 @@ use crate::type_table::TypeTable;
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
+use super::default_check::mismatched_defaults;
 use super::method_lookup::ImplParamSlots;
 use super::sem::decls::ModuleDecls;
 use super::type_resolution::{DeclParams, slot_type_ids};
@@ -57,9 +58,9 @@ use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
-    namespace_imports_of, written_arg_nodes,
+    namespace_imports_of, written_arg_nodes, written_type_source,
 };
-use crate::elaborator::unchecked::{Misplaced, misplaced_unchecked};
+use crate::elaborator::unchecked::{BodyFault, misplaced_unchecked};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -67,8 +68,8 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_import_with_invocations;
 use crate::name::{
-    NEVER_TYPE_NAME, RefKind, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
-    split_namespace_member,
+    FqTypeName, NEVER_TYPE_NAME, RefKind, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
+    namespace_member_alias, split_namespace_member,
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::{Resolution, Resolutions, head_site};
@@ -1038,6 +1039,60 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         }
     }
 
+    /// Reports each operator impl written outside the prelude that gives a
+    /// reference an operator: one for `&T` or `&mut T`, since the prelude's
+    /// blanket impls are the only operators a reference has, and one taking a
+    /// reference or a `Shared<T>` as its operand, since a reference or a cell
+    /// paired with a value has none. The orphan rule already refuses one for
+    /// `Shared<T>`.
+    fn report_operator_impls_on_references(&self) {
+        let Self {
+            type_table,
+            resolutions,
+            trait_env,
+            logger,
+            ..
+        } = *self;
+        let operators: Vec<DefId> = {
+            let table = type_table.borrow();
+            [CompilerItem::Eq, CompilerItem::Ord]
+                .into_iter()
+                .chain(CompilerItem::OPERATORS)
+                .filter_map(|item| table.compiler_items().trait_def(item))
+                .collect()
+        };
+        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
+        for header in trait_env.impl_headers.values() {
+            if header.module.is_prelude() {
+                continue;
+            }
+            let Some(trait_) = header.trait_def().filter(|t| operators.contains(t)) else {
+                continue;
+            };
+            let trait_name = resolutions.defs().name(trait_).to_string();
+            let error = if header.target.ref_kind().is_some() {
+                TypeError::OperatorImplOnReference {
+                    trait_name,
+                    target: written_type_source(&header.ty),
+                    span: header.span,
+                }
+            } else if let Some(written) = header.trait_.as_ref().filter(|written| {
+                written
+                    .arg_ids
+                    .iter()
+                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+            }) {
+                TypeError::OperatorImplWithReferenceOperand {
+                    trait_ref: written_type_source(&written.ty),
+                    span: header.span,
+                }
+            } else {
+                continue;
+            };
+            let _ = logger.error_in(&header.module, error);
+        }
+    }
+
     /// Reports each bound whose associated-type binding is invalid. A bound
     /// binding one (`I: Iterator<Item = u8>`) names one its trait declares,
     /// and one taking no parameters: a family is no type until a projection
@@ -1261,9 +1316,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let served: IndexSet<ModuleSource> = snapshot.map(snapshot_sources).unwrap_or_default();
         // Seed the shared type table from the snapshot when available so
         // served `TypeId`s occupy the same indices as in cached `TirModule`s.
-        let type_table = Rc::new(RefCell::new(
-            snapshot.map_or_else(TypeTable::new, |s| s.types.clone()),
-        ));
+        // The snapshot's solver knows none of this compile's declarations, so
+        // the table waits for this compile's own.
+        let type_table = Rc::new(RefCell::new(snapshot.map_or_else(TypeTable::new, |s| {
+            let mut types = s.types.clone();
+            drop(types.take_solver());
+            types
+        })));
         let snapshot_state =
             snapshot.map(|s| s.state.as_ref().expect("a snapshot is built complete"));
 
@@ -1377,6 +1436,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         passes.report_impls_of_sealed_traits();
+        passes.report_operator_impls_on_references();
         passes.report_invalid_assoc_type_bindings();
         passes.report_impls_disagreeing_with_trait();
 
@@ -1489,7 +1549,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data,
             resolutions,
             trait_env,
-            solver: None,
+            solver_built: false,
             cm_interface_registry,
             builtin_registry: Rc::new(builtin_registry),
             included_files,
@@ -1631,13 +1691,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             transpositions: Rc::clone(&state.transpositions),
             effect_decls: state.effect_decls.clone(),
             body_faults: BodyFaults::default(),
+            lost_writes: IndexSet::default(),
         }
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
-    /// `ModuleSemantics`, then reify each module to its [`TirModule`]. Errors
-    /// collect in the logger; [`Bail`] if any module failed, beside the TIR of
-    /// whatever reified regardless.
+    /// `ModuleSemantics`, then reify each module to its [`TirModule`] of the
+    /// functions the program emits, beside the functions it reified and does
+    /// not emit. Errors collect in the logger; [`Bail`] if any module failed,
+    /// beside the TIR of whatever reified regardless.
     pub(crate) fn build_tir_from_state(
         state: &mut AnnotateState,
         symbols: &'a SymbolTable,
@@ -1649,8 +1711,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         profile: Option<Applied<'_>>,
         liveness_scope: &LivenessScope,
         provided_import_fqs: &IndexSet<String>,
-    ) -> (IndexMap<ModuleSource, TirModule>, Result<(), Bail>) {
+    ) -> (
+        IndexMap<ModuleSource, TirModule>,
+        IndexMap<ModuleSource, Vec<Rc<RefCell<TirFunction>>>>,
+        Result<(), Bail>,
+    ) {
         let mut result = IndexMap::default();
+        let mut unemitted = IndexMap::default();
         // Per-rehydration memo: maps each cached function `Rc`'s pointer
         // identity to its per-compile clone, so that aliasing between
         // `functions` and `generic_functions` within a single served
@@ -1676,6 +1743,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
 
+        // A signature names an associated type of a concrete type
+        // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
+        // lower from their source alone, so the solver built over them picks
+        // that impl while the declarations it does not know yet resolve.
+        let headers = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        state
+            .tysys
+            .type_table
+            .borrow_mut()
+            .set_solver(Arc::new(headers));
+
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
         // knowledge regardless of module order.
@@ -1694,45 +1772,41 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .unwrap_or_default();
             // Imported function names (namespace type members already in scope).
             let mut imported_functions = IndexSet::default();
-            for item in &module.items {
-                if let Item::Use(use_decl) = item {
-                    for use_item in &use_decl.items {
-                        match use_item {
-                            UseItem::Simple { name, alias, .. } => {
-                                // Add both original name and alias (if any)
-                                imported_functions.insert(name.clone());
-                                if let Some(a) = alias {
+            for use_decl in module.use_decls() {
+                for use_item in &use_decl.items {
+                    match use_item {
+                        UseItem::Simple { name, alias, .. } => {
+                            // Add both original name and alias (if any)
+                            imported_functions.insert(name.clone());
+                            if let Some(a) = alias {
+                                imported_functions.insert(a.clone());
+                            }
+                        }
+                        UseItem::InterfaceFunctions { functions, .. } => {
+                            // Effect functions are imported by their function name
+                            for func_item in functions {
+                                imported_functions.insert(func_item.name.clone());
+                                if let Some(a) = &func_item.alias {
                                     imported_functions.insert(a.clone());
                                 }
                             }
-                            UseItem::InterfaceFunctions { functions, .. } => {
-                                // Effect functions are imported by their function name
-                                for func_item in functions {
-                                    imported_functions.insert(func_item.name.clone());
-                                    if let Some(a) = &func_item.alias {
-                                        imported_functions.insert(a.clone());
-                                    }
+                        }
+                        UseItem::Namespace { name: ns, .. } => {
+                            let source = resolve_import_with_invocations(
+                                &mut state.interner.borrow_mut(),
+                                module_source,
+                                use_decl,
+                                Some(&entry_module_source),
+                                &state.invocations,
+                            );
+                            for (name, sym) in symbols.reachable_members(module_source, &source) {
+                                if matches!(sym.kind, SymbolKind::Function(_)) {
+                                    imported_functions.insert(namespace_member_alias(ns, &name));
                                 }
                             }
-                            UseItem::Namespace { name: ns, .. } => {
-                                let source = resolve_import_with_invocations(
-                                    &mut state.interner.borrow_mut(),
-                                    module_source,
-                                    &use_decl.source,
-                                    Some(&entry_module_source),
-                                    &state.invocations,
-                                );
-                                for (name, sym) in symbols.reachable_members(module_source, &source)
-                                {
-                                    if matches!(sym.kind, SymbolKind::Function(_)) {
-                                        imported_functions
-                                            .insert(namespace_member_alias(ns, &name));
-                                    }
-                                }
-                            }
-                            UseItem::Wildcard => {
-                                // Wildcard import: no individual function names to collect
-                            }
+                        }
+                        UseItem::Wildcard => {
+                            // Wildcard import: no individual function names to collect
                         }
                     }
                 }
@@ -1854,16 +1928,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (module_source, violation) in inherent_impl_overlaps(
             state.tysys.resolutions.defs(),
             &state.tysys.trait_env.impl_headers,
-            &state.tysys.type_table.borrow(),
+            &mut state.tysys.type_table.borrow_mut(),
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
         // Every declaration is resolved, so the solver reads them all at once.
         // Selection asks it, so it is built in every profile.
-        state.tysys.solver = Some(Rc::new(RefCell::new(SolverBridge::build(
-            &state.tysys,
-            &state.sorted_sources,
-        ))));
+        // It replaces the one over the headers alone.
+        let solver = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        state
+            .tysys
+            .type_table
+            .borrow_mut()
+            .set_solver(Arc::new(solver));
+        state.tysys.solver_built = true;
         // Impl headers' bounds: after every decl pass, since any module's impl
         // may answer one. The solver answers them, and an impl of a trait never
         // answers its supertrait there, so the question is not its own answer.
@@ -1903,10 +1981,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .imported_globals = imported;
         }
 
-        let walks_bodies_of = |module_source: &ModuleSource| {
-            !is_snapshot_hit(snapshot, module_source)
-                && liveness_scope.walks_bodies_of(module_source)
-        };
+        let walks_bodies_of =
+            |module_source: &ModuleSource| !is_snapshot_hit(snapshot, module_source);
         state.transpositions = Rc::new(transposition::transpositions(modules, walks_bodies_of));
         let effect_decls = OwnedEffectData::build(
             modules,
@@ -1966,14 +2042,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
                 let _ = logger.error_in(module_source, diagnostic);
             }
-            let misplaced = misplaced_unchecked(
+            let mut faults = misplaced_unchecked(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
                 modules,
             );
+            faults.extend(mismatched_defaults(
+                module,
+                &state.module_semantics[module_source],
+                &state.module_semantics,
+                &mut state.tysys.type_table.borrow_mut(),
+            ));
             let sem = Self::owned_semantics(state, module_source);
-            for Misplaced { body, diagnostic } in misplaced {
+            for BodyFault { body, diagnostic } in faults {
                 let _ = logger.error_in(module_source, diagnostic);
                 match body {
                     Some(body) => {
@@ -2112,19 +2194,23 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 if reify.copied_left_out {
                     continue;
                 }
-                // Every clean body reifies, live or not, so a check over its
-                // TIR sees a dead function too; only then is it pruned. The
-                // liveness graph traces bodies, global initializers, parameter
-                // defaults, and struct field defaults, so every call site reify
-                // emits keeps its callee.
-                reified.functions.retain(|f| kept_by(prune_to, &f.borrow()));
+                // Every clean body reifies, live or not, so the checks over
+                // its TIR see a dead function too. The liveness graph traces
+                // bodies, global initializers, parameter defaults, and struct
+                // field defaults, so every call site reify emits keeps its
+                // callee.
+                let (kept, dead) = std::mem::take(&mut reified.functions)
+                    .into_iter()
+                    .partition(|f| kept_by(prune_to, &f.borrow()));
+                reified.functions = kept;
+                unemitted.insert(module_source.clone(), dead);
                 result.insert(module_source.clone(), reified);
             }
         }
         drop(reify_span);
 
         drop(_span);
-        (result, logger.ok_or_bail(()))
+        (result, unemitted, logger.ok_or_bail(()))
     }
 
     /// Intern every struct / enum / variant / resource declaration and register
@@ -2202,14 +2288,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         symbols: &SymbolTable,
     ) -> IndexMap<String, (ModuleSource, String, TypeId, bool)> {
         let mut imported = IndexMap::default();
-        for item in &module.items {
-            let Item::Use(use_decl) = item else {
-                continue;
-            };
+        for use_decl in module.use_decls() {
             let source = resolve_import_with_invocations(
                 &mut state.interner.borrow_mut(),
                 module_source,
-                &use_decl.source,
+                use_decl,
                 Some(entry_module_source),
                 &state.invocations,
             );
@@ -2450,18 +2533,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     continue;
                 }
                 // The header's own reference site says which trait declares
-                // these bindings; a block naming a trait that reaches no
-                // declaration registers nothing.
+                // these bindings; a block whose trait position names no trait
+                // registers nothing.
                 let Some(trait_key) = impl_block
                     .trait_type
                     .as_ref()
-                    .and_then(|t| resolutions.head_decl(t))
+                    .and_then(|t| resolutions.impl_trait_decl(t))
                 else {
                     continue;
                 };
 
                 // Skip impls with no type params (concrete impls are handled differently)
-                let param_slots = ParamSlot::impl_list(&impl_block.type_params);
+                let param_slots = ParamSlot::list(&impl_block.type_params);
                 if param_slots.is_empty() {
                     continue;
                 }

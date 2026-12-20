@@ -16,6 +16,7 @@ mod closure;
 pub(crate) mod coercion;
 mod control_flow;
 mod declaration_attrs;
+mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
@@ -63,7 +64,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tysys::TypeSystem;
 
-pub(crate) use solver_bridge::{InstanceBody, InstanceImpl, InstanceOrder, SolverBridge};
+pub(crate) use tysys::ExpandingSteps;
+
+pub(crate) use solver_bridge::{
+    ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder, SolverBridge,
+};
 
 use crate::hashmap::IndexMap;
 
@@ -250,6 +255,9 @@ pub struct Elaborator<'a, H: CompilerHost> {
     /// What [`Self::as_body`] attributed to one body. Kept here rather than on
     /// `sem`, which a default method's walk borrows a stand-in for.
     pub(super) body_faults: BodyFaults,
+    /// The subscripts whose dispatch hands out a copy nothing stores back, so
+    /// a write that lands in one is lost. See [`Self::settle_store_back`].
+    pub(super) lost_writes: hashmap::IndexSet<ast::AstId>,
 }
 
 /// The errors the walk logged inside bodies, and the bodies it faulted.
@@ -301,10 +309,6 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             let Some(slot) = slots.of_name(&param.name) else {
                 continue;
             };
-            // `<F: fn(...)>` is its signature, as a function's is: bound below.
-            if !param.is_pack && param.has_fn_bound() {
-                continue;
-            }
             let type_id = self.tysys.type_table.borrow_mut().make_declared_param(
                 owner,
                 param.name.clone(),
@@ -318,18 +322,13 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             );
             bound_to[at] = Some(type_id);
         }
-        // A bound writing no `Self` is in force before the signatures are
-        // bound, which may project off it: `F: fn mut(I::Item) -> U`. A
-        // signature's own bounds wait for it to be bound.
+        // A bound writing no `Self` is in force before the target is resolved.
         let (early, late): (Vec<_>, Vec<_>) = impl_block
             .type_params
             .iter()
             .enumerate()
-            .filter(|(_, param)| param.fills_impl_slot())
-            .partition(|(_, param)| {
-                (param.is_pack || !param.has_fn_bound())
-                    && !param.bounds.iter().any(ast::TraitBound::writes_self)
-            });
+            .filter(|(_, param)| param.is_real_type_param())
+            .partition(|(_, param)| !param.bounds.iter().any(ast::TraitBound::writes_self));
         let mut owed = Vec::new();
         let owe = |owed: &mut Vec<_>, bound_to: Option<TypeId>, bounds: &[scope::ScopedBound]| {
             if let Some(type_id) = bound_to {
@@ -340,9 +339,6 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             let bounds = self.scoped_bounds(param);
             owe(&mut owed, bound_to[at], &bounds);
             self.annotate_ctx.trait_ctx.add_bounds(&param.name, bounds);
-        }
-        for (at, signature) in self.bind_fn_bound_params(&impl_block.type_params) {
-            bound_to[at] = Some(signature);
         }
         // Between the names and the rest of their bounds: the target is
         // resolved from the names, and a bound's `Self::Assoc` projects off the
@@ -356,6 +352,9 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
             owe(&mut owed, bound_to[at], &bounds);
             self.annotate_ctx.trait_ctx.add_bounds(&param.name, bounds);
         }
+        // Once every bound is in force, which a closure bound may project
+        // off: `F: fn mut(I::Item) -> U`.
+        self.record_fn_bounds(&impl_block.type_params);
         self.release_bounds_here(held);
         self.check_bound_trait_args(owed);
     }
@@ -990,11 +989,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         param_is_mut: Vec<bool>,
         param_defaults: Vec<(String, Option<ast::Expr>)>,
         param_types: Vec<TypeId>,
-        defaults_module: ModuleSource,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
-        consumes_self: bool,
-        self_out_of_reference: Option<TypeId>,
+        self_copied_out: Option<sem::types::SelfCopiedOut>,
     ) {
         let Some(ast_id) = ast_id else { return };
         let key = ast_id;
@@ -1008,11 +1005,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 param_is_mut,
                 param_defaults,
                 param_types,
-                defaults_module,
                 return_type,
                 method_type_args,
-                consumes_self,
-                self_out_of_reference,
+                self_copied_out,
                 selection: None,
             },
         );
@@ -1211,7 +1206,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// The declaration `ns::Name` reaches from the module that wrote it at
-    /// `site`. A parameter default is walked in its caller's module, which may
+    /// `site`. A travelled expression is walked in another module, which may
     /// import another `ns`.
     ///
     /// A namespace import enters its module's declarations under `ns$Name`
@@ -1360,10 +1355,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let Some(trait_type) = &impl_block.trait_type else {
             return;
         };
-        let marked = self.tysys.resolutions.head_decl(trait_type);
-        if let Some((trait_, on_bound)) =
-            marked.and_then(|trait_| Some((trait_, self.tysys.on_bound_of(trait_)?)))
-        {
+        // A head that names no trait was reported where the impl header
+        // resolves (`UnknownTraitImpl`); it is no trait to judge here.
+        let Some(trait_) = self.tysys.resolutions.impl_trait_decl(trait_type) else {
+            return;
+        };
+        if let Some(on_bound) = self.tysys.on_bound_of(trait_) {
             let target_type_id = self.resolve_type(&impl_block.ty);
             self.record_explicit_derive_request(
                 trait_type,
@@ -1374,11 +1371,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 impl_block.span,
             );
         } else {
-            let is_display = marked.is_some_and(|trait_| self.tysys.is_display_trait_of(trait_));
             let _ = self.emit(types::TypeError::UnsupportedSynthesisTrait {
                 trait_name: self.get_type_name_full(trait_type),
                 type_name: struct_name.to_string(),
-                is_display,
+                is_display: self.tysys.is_display_trait_of(trait_),
                 span: impl_block.span,
             });
         }
@@ -1677,12 +1673,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Record use→def edges for each imported name in `use { a, b as c } from "..."`
     /// declarations, so the cursor on one jumps to its definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
-        for item in &module.items {
-            let Item::Use(use_decl) = item else { continue };
+        for use_decl in module.use_decls() {
             let source = resolve_import_with_invocations(
                 &mut self.interner.borrow_mut(),
                 &self.current_module_source,
-                &use_decl.source,
+                use_decl,
                 Some(&self.entry_module_source),
                 &self.invocations,
             );
@@ -1875,20 +1870,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // calling `inner<T>` defined later in the file) infers its type
         // arguments from `inner`'s signature at the call site.
         let mut function_sigs: IndexMap<DefId, Rc<sem::decls::FunctionSig>> = IndexMap::default();
-        for item in &module.items {
-            if let Item::Function(func) = item {
-                let def = self.tysys.def_at(func.id);
-                let sig = self.record_function_sig(func);
-                let types = &mut self.sem.types;
-                types.function_effects.insert(func.id, sig.effects.clone());
-                types
-                    .fn_param_types
-                    .insert(func.id, sig.decl.param_types.clone());
-                types
-                    .fn_return_types
-                    .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
-                function_sigs.insert(def, Rc::new(sig));
-            }
+        for func in module.functions() {
+            let def = self.tysys.def_at(func.id);
+            let sig = self.record_function_sig(func);
+            let types = &mut self.sem.types;
+            types.function_effects.insert(func.id, sig.effects.clone());
+            types
+                .fn_param_types
+                .insert(func.id, sig.decl.param_types.clone());
+            types
+                .fn_return_types
+                .insert(func.id, sig.decl.return_type.unwrap_or(TypeTable::UNIT));
+            function_sigs.insert(def, Rc::new(sig));
         }
         for item in &module.items {
             match item {
@@ -2061,10 +2054,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     ) {
         let target_type_id = self.resolve_type(&impl_block.ty);
         let declaring_trait = trait_name.and_then(|fq| self.tysys.trait_env.trait_def_of_fq(fq));
-        self.set_self_binding(SelfBinding {
-            type_id: target_type_id,
-            declaring_trait,
-        });
+        self.set_self_binding(SelfBinding::of_static(target_type_id, declaring_trait));
         // The header names one instantiation whatever it binds, so the
         // arguments are resolved once rather than per associated type.
         let impl_trait_ref = impl_block
@@ -2072,6 +2062,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .as_ref()
             .zip(trait_name.and_then(FqTraitName::canonical))
             .map(|(written, trait_key)| self.impl_trait_ref(written, &impl_block.ty, trait_key));
+        // The instance `Self` stands on is this impl's: a clause it owes,
+        // read at those arguments, reads its bindings.
+        if let Some(trait_ref) = &impl_trait_ref {
+            self.stand_at_trait_args(trait_ref);
+        }
         // A slot only the trait reference names (`T` in `impl<T> Tr<T> for
         // Host`) leaves the header generic over a concrete target.
         let is_concrete = {
@@ -2096,18 +2091,18 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     let tt = self.tysys.type_table.borrow();
                     (tt.decl_of_type(target_type_id), tt.ref_kind(target_type_id))
                 };
-                let ref_blanket_param = {
+                let ref_blanket = {
                     let tt = self.tysys.type_table.borrow();
                     tt.ref_pointee(target_type_id)
-                        .filter(|&referent| tt.type_param_id(referent).is_some())
+                        .is_some_and(|referent| tt.type_param_id(referent).is_some())
                 };
                 let impl_def = self.tysys.def_at(impl_block.id);
-                if let (Some(param), Some(kind)) = (ref_blanket_param, target_ref) {
+                if ref_blanket && let Some(kind) = target_ref {
                     self.tysys
                         .type_table
                         .borrow_mut()
                         .register_ref_blanket_assoc_type_def(
-                            trait_ref, kind, name, param, type_id, impl_def,
+                            trait_ref, kind, name, type_id, impl_def,
                         );
                 } else if let Some(base_decl) = base_decl {
                     self.tysys

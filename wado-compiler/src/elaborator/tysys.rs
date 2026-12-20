@@ -4,7 +4,8 @@
 //! system itself: per-call mutable state does not, even when cache-shaped, since
 //! sharing a recursion stack across module walks would leak frames between them.
 
-use std::cell::{Ref, RefCell};
+use std::cell::RefCell;
+use std::hash::Hash;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,11 +26,11 @@ use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
 use crate::ast::{AstId, GenericParam};
 use crate::defs::DefId;
-use crate::elaborator::sig;
+use crate::elaborator::sig::{self, DeclSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::{Destination, Operand};
+use crate::semantics::ParamDestination;
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -59,12 +60,13 @@ pub(crate) struct TypeSystem {
     /// and blanket impls. Built once by [`TraitEnv::build`] and shared
     /// across every per-module elaborator via `Arc`.
     pub(crate) trait_env: Arc<TraitEnv>,
-    /// The solver's view of the program, built once every declaration is
-    /// resolved and `None` until then. Selection asks it in every profile, so
+    /// Whether the solver's view of the program is built, which it is once
+    /// every declaration is resolved. Selection asks it in every profile, so
     /// that a debug and a release build cannot choose different impls
-    /// (WEP 2026-09-01). A body's own declarations reach it as annotate
-    /// resolves them, so it is shared mutable state, as the type table is.
-    pub(crate) solver: Option<Rc<RefCell<SolverBridge>>>,
+    /// (WEP 2026-09-01). The type table holds it, since a body's own
+    /// declarations reach it as annotate resolves them and every clone of
+    /// this system shares the table.
+    pub(crate) solver_built: bool,
 
     /// Registries the elaborator queries. The Component-Model
     /// `WorldRegistry` is built by the same `CmInterfaceRegistry::build_from_stdlib`
@@ -114,6 +116,11 @@ impl TypeSystem {
             walk,
             decls: &self.trait_env,
         }
+    }
+
+    /// [`TypeTable::reference_mutability`].
+    pub(crate) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
+        self.type_table.borrow().reference_mutability(ty)
     }
 
     /// The `TypeId` of each field of the struct `type_id` names, in declaration
@@ -222,19 +229,8 @@ impl TypeSystem {
         self.may_hold_reference_from(type_id, true, None, &mut IndexSet::default())
     }
 
-    /// Whether a borrow passed at `operand` of a call of `callee` may reach
-    /// `destination`. It may not where the parameter is declared a reference
-    /// and the declared destination type holds no reference that could point
-    /// into the borrowed type: a body generic over the rest has no way to make
-    /// such a reference of its own, so what it puts there holds only what the
-    /// borrowed place already held. A parameter declared a type parameter takes
-    /// the borrow as its argument, which the body may put anywhere.
-    pub(crate) fn borrow_reaches(
-        &self,
-        callee: DefId,
-        operand: Operand,
-        destination: Destination,
-    ) -> bool {
+    /// The declaration `callee` is called by.
+    fn callee_decl(&self, callee: DefId) -> Option<&DeclSig> {
         let trait_method = || {
             let table = self.type_table.borrow();
             let defs = table.defs();
@@ -246,18 +242,30 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => (&sig.decl, sig.first_value_param()),
-            None => match self.signatures.function_sig(callee) {
-                Some(sig) => (&sig.decl, 0),
-                None => return true,
-            },
+        match self.signatures.method_sig(callee).or_else(trait_method) {
+            Some(sig) => Some(&sig.decl),
+            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
+        }
+    }
+
+    /// Whether a borrow passed at parameter `operand` of a call of `callee`
+    /// may reach `destination`, the parameters counted the receiver first. It
+    /// may not where the parameter is declared a reference and the declared
+    /// destination type holds no reference that could point into the borrowed
+    /// type: a body generic over the rest has no way to make such a reference
+    /// of its own, so what it puts there holds only what the borrowed place
+    /// already held. A parameter declared a type parameter takes the borrow as
+    /// its argument, which the body may put anywhere.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: DefId,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        let Some(decl) = self.callee_decl(callee) else {
+            return true;
         };
-        let param = |operand: Operand| {
-            let at = match operand {
-                Operand::Receiver => 0,
-                Operand::Arg(i) => first_value + i,
-            };
+        let param = |at: usize| {
             decl.param_types
                 .get(at)
                 .map(|&param| self.type_table.borrow().get(param).clone())
@@ -267,13 +275,13 @@ impl TypeSystem {
             return true;
         };
         let into = match destination {
-            Destination::Result => match decl.return_type {
+            ParamDestination::Result => match decl.return_type {
                 Some(ret) => ret,
                 None => return false,
             },
             // A parameter declared `&` takes no write, whatever the caller
             // passed it.
-            Destination::Through(target) => match param(target) {
+            ParamDestination::Through(target) => match param(target) {
                 Some(ResolvedType::MutRef(target)) => target,
                 Some(ResolvedType::Ref(_)) => return false,
                 _ => return true,
@@ -595,11 +603,14 @@ impl TypeSystem {
 
     /// The solver, which the module passes ask once every declaration is
     /// resolved.
-    pub(crate) fn solver(&self) -> Ref<'_, SolverBridge> {
-        self.solver
-            .as_ref()
+    pub(crate) fn solver(&self) -> Arc<SolverBridge> {
+        self.built_solver()
             .expect("the solver is built before the module passes")
-            .borrow()
+    }
+
+    /// The solver, once every declaration is resolved and it is built.
+    pub(crate) fn built_solver(&self) -> Option<Arc<SolverBridge>> {
+        self.solver_built.then(|| self.type_table.borrow().solver())
     }
 
     /// The first link at or below `type_id` — itself included — owning an impl
@@ -627,8 +638,7 @@ impl TypeSystem {
         admits: impl Fn(DefId) -> bool,
     ) -> Option<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
-        links(&tt, type_id).find(|&tid| self.link_owns(&tt, &solver, tid, trait_, &admits))
+        links(&tt, type_id).find(|&tid| self.link_owns(&tt, tid, trait_, &admits))
     }
 
     /// Every link at or below `type_id` owning an impl of `trait_`, nearest
@@ -636,9 +646,8 @@ impl TypeSystem {
     /// operand asks.
     fn impl_links(&self, type_id: TypeId, trait_: DefId) -> Vec<TypeId> {
         let tt = self.type_table.borrow();
-        let solver = self.solver();
         links(&tt, type_id)
-            .filter(|&tid| self.link_owns(&tt, &solver, tid, trait_, |_| true))
+            .filter(|&tid| self.link_owns(&tt, tid, trait_, |_| true))
             .collect()
     }
 
@@ -647,13 +656,12 @@ impl TypeSystem {
     fn link_owns(
         &self,
         tt: &TypeTable,
-        solver: &SolverBridge,
         link: TypeId,
         trait_: DefId,
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
         written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
-            || eq_from_written_cmp(&self.trait_env, solver, trait_, link, tt)
+            || eq_from_written_cmp(&self.trait_env, trait_, link, tt)
                 .is_some_and(|paired| admits(paired.block))
     }
 
@@ -708,7 +716,8 @@ impl TypeSystem {
             | ResolvedType::Resource { .. }
             | ResolvedType::Tuple(_)
             | ResolvedType::Newtype { .. }
-            | ResolvedType::Flags { .. } => true,
+            | ResolvedType::Flags { .. }
+            | ResolvedType::Shared(_) => true,
             _ => false,
         };
         receives.then(|| table.base_type_name(ty))
@@ -946,12 +955,8 @@ impl TypeSystem {
     /// The struct and variant declarations whose instances name ever larger
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
-    /// need infinitely many.
-    ///
-    /// The rule is ECMA-335's for expanding generic types (§ II.9.2). A type
-    /// parameter steps to the parameter whose argument it appears in. The step
-    /// expands where the argument holds the parameter without being it, and a
-    /// declaration is refused where it writes an expanding step on a cycle.
+    /// need infinitely many. A member's type argument is a step of
+    /// [`ExpandingSteps`].
     pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
         let members =
@@ -962,8 +967,7 @@ impl TypeSystem {
                 .chain(self.data.variant_cases.iter().map(|(def, info)| {
                     (*def, info.cases.iter().map(|case| case.payload).collect())
                 }));
-        let mut steps: IndexMap<TypeParamId, Vec<TypeParamId>> = IndexMap::default();
-        let mut expanding: Vec<(TypeParamId, TypeParamId)> = Vec::new();
+        let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;
             for ty in member_types {
@@ -973,23 +977,69 @@ impl TypeSystem {
                             owner: head,
                             index: position as u32,
                         };
-                        let mut params = Vec::new();
-                        type_params_in(&table, arg, &mut params);
-                        for from in params {
-                            assert_eq!(from.owner, def, "a member names its own parameters");
-                            steps.entry(from).or_default().push(to);
-                            if table.type_param_id(arg) != Some(from) {
-                                expanding.push((from, to));
-                            }
-                        }
+                        steps.write(def, &table, (head, to), arg);
                     }
                 });
             }
         }
-        expanding
+        steps.refused()
+    }
+}
+
+/// What the type arguments a set of declarations write make of their type
+/// parameters, judged by ECMA-335's rule for expanding generic types
+/// (§ II.9.2). A type parameter steps to the parameter whose argument it
+/// appears in. The step expands where the argument holds the parameter without
+/// being it, and a declaration writing an expanding step on a cycle is refused:
+/// each instance of it needs a larger one, so they never end.
+///
+/// A parameter is a node of the declaration `K` instantiated with it: a type,
+/// or a function template, whose impl block's parameters each of the block's
+/// methods instantiates apart.
+pub(crate) struct ExpandingSteps<K> {
+    steps: IndexMap<(K, TypeParamId), Vec<(K, TypeParamId)>>,
+    expanding: Vec<(K, TypeParamId, (K, TypeParamId))>,
+}
+
+impl<K> Default for ExpandingSteps<K> {
+    fn default() -> Self {
+        Self {
+            steps: IndexMap::default(),
+            expanding: Vec::new(),
+        }
+    }
+}
+
+impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
+    /// Record that `writer` gives the parameter `to` the argument `arg`, which
+    /// it writes over its own parameters.
+    pub(crate) fn write(
+        &mut self,
+        writer: K,
+        table: &TypeTable,
+        to: (K, TypeParamId),
+        arg: TypeId,
+    ) {
+        // A projection (`K::Child`) is not counted: an impl settles what it
+        // names, so it need not be larger than `K`.
+        let mut params = IndexSet::default();
+        table.type_params_matched_in(arg, &mut params);
+        for from in params {
+            let from_node = (writer.clone(), from);
+            self.steps.entry(from_node).or_default().push(to.clone());
+            if table.whole_type_param(arg) != Some(from) {
+                self.expanding.push((writer.clone(), from, to.clone()));
+            }
+        }
+    }
+
+    /// The writers of an expanding step on a cycle.
+    pub(crate) fn refused(self) -> IndexSet<K> {
+        let steps = &self.steps;
+        self.expanding
             .into_iter()
-            .filter(|&(from, to)| reaches(&steps, to, from))
-            .map(|(from, _)| from.owner)
+            .filter(|(writer, from, to)| reaches(steps, to.clone(), &(writer.clone(), *from)))
+            .map(|(writer, _, _)| writer)
             .collect()
     }
 }
@@ -1003,18 +1053,6 @@ fn for_each_application(table: &TypeTable, ty: TypeId, visit: &mut dyn FnMut(Def
     }
     for part in parts {
         for_each_application(table, part, visit);
-    }
-}
-
-/// The type parameters `ty` is built over, at any depth. A projection
-/// (`K::Child`) is not: an impl settles what it names, so it need not be
-/// larger than `K`, unlike what [`TypeTable::type_params_in`] counts.
-fn type_params_in(table: &TypeTable, ty: TypeId, params: &mut Vec<TypeParamId>) {
-    if let ResolvedType::TypeParam { id, .. } = table.get(ty) {
-        params.push(*id);
-    }
-    for part in constituents(table, ty).1 {
-        type_params_in(table, part, params);
     }
 }
 
@@ -1111,19 +1149,15 @@ fn constituents(table: &TypeTable, ty: TypeId) -> (Option<DefId>, Vec<TypeId>) {
 }
 
 /// Whether `steps` lead from `from` to `to`.
-fn reaches(
-    steps: &IndexMap<TypeParamId, Vec<TypeParamId>>,
-    from: TypeParamId,
-    to: TypeParamId,
-) -> bool {
+fn reaches<N: Clone + Eq + Hash>(steps: &IndexMap<N, Vec<N>>, from: N, to: &N) -> bool {
     let mut seen = IndexSet::default();
     let mut pending = vec![from];
     while let Some(at) = pending.pop() {
-        if at == to {
+        if at == *to {
             return true;
         }
-        if seen.insert(at) {
-            pending.extend(steps.get(&at).into_iter().flatten().copied());
+        if seen.insert(at.clone()) {
+            pending.extend(steps.get(&at).into_iter().flatten().cloned());
         }
     }
     false

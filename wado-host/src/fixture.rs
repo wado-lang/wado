@@ -129,18 +129,18 @@ pub struct CompileInputs {
     /// Host-supplied parameter fallbacks, as `wado test` supplies `log.level`.
     #[serde(default)]
     pub param_defaults: IndexMap<String, String>,
-    /// Stubbed path `[dependencies]`: name → the dependency's `[package].lib`,
+    /// Stubbed path `[dependencies]`: key → the dependency's `[package].lib`,
     /// relative to the fixture directory. Each entry is its own package.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "dependency_keys")]
     pub dependencies: IndexMap<String, String>,
     /// Stubbed package roots, each a directory relative to the fixture
     /// directory that stands where a `wado.toml` would. Empty leaves every
     /// module in no package.
     #[serde(default)]
     pub package_roots: Vec<String>,
-    /// Stubbed path `[build-dependencies]`: nickname → the generator's `.wado`
-    /// file, relative to the fixture directory.
-    #[serde(default)]
+    /// Stubbed path `[build-dependencies]`: key → the generator's `.wado` file,
+    /// relative to the fixture directory.
+    #[serde(default, deserialize_with = "dependency_keys")]
     pub build_dependencies: IndexMap<String, String>,
     /// Stubbed remote files: URL → the file it serves, relative to the fixture
     /// directory.
@@ -219,6 +219,15 @@ fn line_counts<'de, D: Deserializer<'de>>(de: D) -> Result<Option<BTreeMap<u32, 
         })
         .collect::<Result<_, _>>()
         .map(Some)
+}
+
+/// A stubbed dependency table, its keys held to a manifest's rule.
+fn dependency_keys<'de, D: Deserializer<'de>>(de: D) -> Result<IndexMap<String, String>, D::Error> {
+    let table = IndexMap::<String, String>::deserialize(de)?;
+    for key in table.keys() {
+        wado_manifest::validate_dep_key(key).map_err(D::Error::custom)?;
+    }
+    Ok(table)
 }
 
 /// A `__DATA__` value that is one string or a list of them.
@@ -332,7 +341,21 @@ impl CompileInputs {
 
 #[cfg(test)]
 mod tests {
-    use super::expects_compile_failure;
+    use super::{CompileInputs, expects_compile_failure};
+
+    #[test]
+    fn a_stubbed_dependency_key_is_a_manifests_key() {
+        for table in ["dependencies", "build_dependencies"] {
+            let bare = format!(r#"{{"{table}": {{"xpkg": "sub/lib.wado"}}}}"#);
+            let err = serde_json::from_str::<CompileInputs>(&bare).unwrap_err();
+            assert!(
+                err.to_string().contains("invalid dependency key \"xpkg\""),
+                "{table}: {err}"
+            );
+            let keyed = format!(r#"{{"{table}": {{"lib:xpkg": "sub/lib.wado"}}}}"#);
+            assert!(serde_json::from_str::<CompileInputs>(&keyed).is_ok());
+        }
+    }
 
     #[test]
     fn compile_error_is_read_as_the_harness_reads_it() {

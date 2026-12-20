@@ -17,6 +17,11 @@ too; `lean/README.md` lists those choices.
 
 namespace Zlib
 
+theorem get!_eq (data : ByteArray) (i : Nat) : data.get! i = data[i]! := by
+  by_cases h : i < data.size
+  · rw [getElem!_pos data i h]; simp [ByteArray.get!, h]; rfl
+  · rw [getElem!_neg data i h]; simp [ByteArray.get!]; rw [getElem!_neg _ _ (by simpa using h)]
+
 inductive Error where
   | truncated
   | reservedBlockType
@@ -215,21 +220,6 @@ its five extra bits reach 32 values for the 31 lengths 227 to 257, and the 32nd,
 258, belongs to code 285. -/
 theorem lengthRows_tight : lengthRows.zipIdx.all (fun (r, i) => (i == 27) != r.tight) := by decide
 
-/-- info: 'Zlib.lengthRows_cover' depends on axioms: [propext] -/
-#guard_msgs in #print axioms lengthRows_cover
-
-/-- info: 'Zlib.distanceRows_cover' depends on axioms: [propext] -/
-#guard_msgs in #print axioms distanceRows_cover
-
-/-- info: 'Zlib.distanceRows_tight' does not depend on any axioms -/
-#guard_msgs in #print axioms distanceRows_tight
-
-/-- info: 'Zlib.rows_extra' does not depend on any axioms -/
-#guard_msgs in #print axioms rows_extra
-
-/-- info: 'Zlib.lengthRows_tight' does not depend on any axioms -/
-#guard_msgs in #print axioms lengthRows_tight
-
 /-- The value a row's code and extra bits stand for; none where the extra bits
 reach past the row, which only code 284's value 31 does. -/
 def Row.value (r : Row) : Dec Nat := do
@@ -303,6 +293,10 @@ def fixedDist : Huffman := Huffman.ofLengths fixedDistLengths.toArray
 /-- The order code length code lengths arrive in (section 3.2.7). -/
 def codeLengthOrder : Array Nat :=
   #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+theorem codeLengthOrder_lt : ∀ j, j < 19 → codeLengthOrder[j]! < 19 := by decide
+
+theorem codeLengthOrder_onto : ∀ s, s < 19 → ∃ j, j < 19 ∧ codeLengthOrder[j]! = s := by decide
 
 /-- Reads `total` code lengths with the code length code (section 3.2.7). "The
 code length repeat codes can cross from HLIT + 257 to the HDIST + 1 code

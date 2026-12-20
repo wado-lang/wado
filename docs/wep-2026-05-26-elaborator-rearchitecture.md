@@ -88,6 +88,8 @@ the AST and the facts the walk recorded:
 | Effects and purity                                | `effect_check`           |
 | Which outer locals a closure writes               | `CaptureWritesCollector` |
 
+The first two now read the TIR (Roadmap).
+
 So each check interprets every sugar on its own, and nothing reports a check
 that was not taught one. When the in-place `for` changed what a loop does to
 its operand, three review rounds each found another reader still holding the
@@ -259,8 +261,8 @@ meaning would depend on the use site cannot exist under this rule; if one is
 found, that is a design bug to surface fail-loud, not a licence to re-resolve.
 
 AST survives inside an entry only where the value is irreducibly AST and the
-consumer is the walker or reify, never a query: param-default exprs (resolved
-per call site under the callee's scope, per
+consumer is the walker or reify, never a query: param-default exprs (walked
+once into their holders, per
 [`wep-2026-04-11-default-arguments.md`](./wep-2026-04-11-default-arguments.md)),
 associated-const value exprs, trait default-method bodies.
 
@@ -440,11 +442,10 @@ return or a panic leaves it swapped. The guards are:
 - `with_module_perspective_for` for the walker's module perspective, and
   `Reify::with_perspective` for Reify's.
 - `util::replaced` over the recorded facts, for a walk whose facts are kept
-  apart: a trait's default method walked for one impl, or a call's omitted
-  defaults walked for one site. The walk records into a fresh set, the set comes
-  back, and the enclosing one is restored.
-- `Reify::with_overlay`, for the facts one such walk recorded, read ahead of the
-  enclosing ones while that walk is reified.
+  apart: a trait's default method walked for one impl. The walk records into a
+  fresh set, the set comes back, and the enclosing one is restored.
+- `Reify::with_overlay`, for the facts one element of a tuple `for-of` recorded,
+  read ahead of the enclosing ones while that element is reified.
 - `FunctionContext::replacing`, for a context field replaced for a sub-walk,
   such as a loop's labels. Its guard derefs to the context and restores the
   field on drop.
@@ -516,16 +517,15 @@ what liveness reached, since no check reads it. Both prunes read one predicate,
 
 Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
-`contract` clause. That copy is the one the checks read. The copies a call
-site materializes have the same source and are not checked again.
+`contract` clause. That copy is the one the checks read.
 
-- A function's parameter defaults go in a holder that takes its parameters
-  (`FunctionKind::DefaultsHolder`). Each default is a statement there, reified
-  with the parameters before it bound. A trait method's holder, with a body or
-  without, is the trait's, in its frame, rather than one per impl. Nothing
-  calls the holder, and the prune after the checks drops it, a snapshot's too.
-- A field default is the field's `default_expr`, reified in its struct's
-  frame.
+- Each parameter or field default is a function of its own, its holder
+  (`FunctionKind::DefaultHolder`), generic over the frame's binders. It takes
+  the earlier parameters the default names and, where the default may read
+  one, the site's location. A trait method's are the trait's, in its frame,
+  rather than one per impl. A site that omits the default calls its holder,
+  and so does a derived `Default` or `Deserialize`: the field's `default_expr`
+  is that call, in its struct's frame.
 - A function's own `contract` clauses open its body. A trait's are in the
   holder the parser makes for them, which each impl inherits as a default
   body.
@@ -535,6 +535,50 @@ meaning it stands for. The `&mut` and the `next` call of a `for` carry the
 operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
 points where an AST check points, and the `compile_error` fixtures that pin
 positions hold it there.
+
+#### A binding reify makes owns nothing
+
+To evaluate an operand once and in the source's order, reify binds it to a
+local of its own (`let $m = …`). Before affine types no binding needed an
+ownership of its own, since every value was copyable. Now one does, and the
+source gives none: spec-affine's owners are a parameter, a local, a temporary
+and an aggregate, and a local reify mints is none of them.
+
+The guarantee: what a sugar expands to owns, moves and drops each affine value
+as the source does, so a binding reify makes owns nothing of its own. It rests
+on these:
+
+- Reify hands a binding's read on (`Move`) exactly where the position reading
+  it takes the value. A binding whose read is handed on holds the value, and
+  that read moves it out. A functional update's base is no operand: the
+  source takes it where it binds, so its binding owns it as a `let` does. Drop elaboration asks for this answer, and guesses
+  nothing from the shape of the bound value.
+- Any other binding holds nothing: its value is evaluated as the position
+  reading it would evaluate it. A place stays with what owns it. A temporary
+  drops as a temporary does: when its statement ends, in the reverse of the
+  order the temporaries began holding, or when the `let`'s scope ends where a
+  `let` keeps it borrowed.
+- A default naming a parameter reads the value the call supplied, before the
+  call takes it: the arguments and the defaults bind ahead of the call, in call
+  order, and the call moves what they bound. A `&mut xs[i]` that holds its
+  element for the call reads `i` and the element in its own place in that
+  order. A default is evaluated as a position of the parameter's type, so one
+  naming a `&mut` reborrows it. A temporary it borrows drops as the call's
+  statement ends. The move check judges it in the declaration's holder, as a
+  statement of its own, and refuses in it what it refuses in a body. A
+  default that moves a parameter, or leaves a `&mut` parameter a reference
+  into its temporary, is refused where it is declared, a trait's with or
+  without a body, since the call still passes that parameter on.
+- The order each sugar evaluates its operands in is the specification's:
+  arguments and defaults (spec-functions), a comparison chain, a destructuring
+  assignment (spec-expressions), a literal's fields and spread (spec-types,
+  spec-literals), a template's holes (spec-literals), and an index swap
+  (spec-standard-traits).
+
+Reify marks each binding it makes of an operand (`ExprMarks::operand`), so
+drop elaboration tells it from a binding the source wrote. A mutable binding
+reify makes (`bind_mut`: a loop's index, or the element an indexed compound
+assignment holds until it stores it back) is no operand and carries no mark.
 
 Reify reads no ownership mode. `assert` is the one sugar whose expansion
 depends on one: it binds an affine operand unless the condition takes it. Reify
@@ -561,7 +605,7 @@ Three boundary invariants keep it that way:
   map sees the module's own walk with each tuple `for-of` element's entries
   already peeled out of it — not a stale answer but a missing one.
 - Single source for the projection rule. The "dense, real type params"
-  predicate (`!effect && !fn-bound`) that fixes positional monomorph slots
+  predicate (`!effect`) that fixes positional monomorph slots
   lives once, as `ast::GenericParam::is_real_type_param`, and the sites that
   filter call it rather than re-spell it.
 
@@ -617,6 +661,35 @@ Measured with `wado compile --log-level debug -O0 <entry>`, summing the
 `.claude/skills/profiling-wado-compiler/scripts/analyze_spans.ts`. The language
 service runs the same spans: reify emits every clean body, dead or live, and
 the span covers rehydrating the snapshot's modules on both paths.
+
+#### TIR keeps every reference layer
+
+Reify emits every reference layer a body has as a node of its own. That covers
+each `&` and `&mut` the source writes, the auto-ref a `&self` receiver takes,
+the auto-deref of a field read or a receiver through a reference, and the
+reborrow `&*r`. A place is a root (a local, a capture, a global) and a list of
+projections: a field, a dereference, an element.
+
+Folding `*&e` to `e` keeps what a body evaluates to, but not what it owns. The
+two below compute the same value. The first reads through a borrow, and a
+borrow lends nothing to move out of. The second moves out of `h`.
+
+```wado
+let a = (&h).r;
+let b = h.r;
+```
+
+A judgment of what a body owns therefore needs every layer. That covers the
+ownership modes, the move check and drop elaboration. Folding the layers is an
+optimization of the evaluation, so it runs after the last such judgment.
+
+Each pass asks one place resolver about a place: its root, its projections,
+and whether it goes through a reference. A pass does not match the node shapes
+itself. A pass that matches shapes holds a partial answer, and a new layer
+breaks it where no test looks.
+
+This is the shape MIR gives Rust. rustc checks borrows on MIR with every borrow
+and dereference explicit, and folds `&*` only in the optimizations after that.
 
 ### Liveness
 
@@ -1023,7 +1096,13 @@ The steps, in order:
     impl that inherits the body declares and emits its own. Reify reifies the
     copies after every other body of the module, so a template type a lowered
     body uses is minted by that body, and one only a copy mints is not emitted.
-- [ ] Compute the ownership modes over TIR, after reify, mark the moves and
+- [x] Give a binding reify makes no ownership of its own, as "A binding reify
+  makes owns nothing" lists. A comparison chain over affine places crashed the
+  compiler, one over temporaries dropped them out of order, a default reading
+  an affine parameter read it after the call moved it, a default moving one
+  went unrefused, and a binding of a closure's capture dropped it twice. The
+  AST check judged the source, so nothing compared it with what reify emitted.
+- [x] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
   `ownership::body_modes` and `ownership::expr_modes`, the
@@ -1032,15 +1111,192 @@ The steps, in order:
   dereference, a borrow) and the order each sugar evaluates its operands in.
   It is the first to read a trait's copy, which declares only the method's own
   type parameters, not the trait's or its `Self`, and shares its `DefId` with
-  each impl's replay. The step settles both before the check reads it.
+  each impl's replay. The step settles both before the check reads it. The
+  guarantee: what a body moves, and which temporaries a `let` keeps, is
+  decided once, over the TIR reify emits, and drop elaboration, the move check
+  and `assert` read those marks and decide nothing of their own. It rests on
+  these:
+  - A place is a local, a closure's capture, a global, or a field path into
+    one, a tuple's constant subscript being its field. Nothing else is: a
+    dereference and an element read storage another owner keeps, a cast and a
+    spread move where their result moves, and a call's result or a literal is
+    a temporary.
+  - A position takes its operand where the value lands in an owner: a `let`,
+    a by-value argument or receiver, a literal's field or element, a spread
+    base, a `return`, a `?`'s operand, a scrutinee, a `for`'s iterable, and a
+    block's value or a `break`'s where the block stands in such a position.
+    Any other position borrows: an operator's operand, a condition, a C-style
+    `for`'s update, a guard, a
+    subscript, a template hole, a `matches` operand, and the operand of a `&`
+    or a `&mut`, even where reify reads through the reference and leaves it
+    out.
+  - A taking position reborrows a `&mut` rather than taking it, so the
+    original stays usable, except where no type is stated: a `let` that binds
+    one name and states none, an expression statement, a `task return`, a
+    destructuring assignment's value, a `?`'s operand, a spread base, a
+    handler, a tuple `for`'s element, a tuple comprehension's operand and
+    body, a closure's body, and a global's initializer. A `for` that walks its
+    iterable in place borrows it.
+  - A field read takes the aggregate only where it takes an affine field; any
+    other field read copies the field out and borrows the aggregate.
+  - A binding reify makes of an operand is taken as its reads take it: where
+    any read takes it, and borrowed where every read borrows. Its value is
+    decided after its reads, the last binding first, as a later operand may
+    read an earlier one.
+  - A `let` keeps borrowed the operand of a borrow in its initializer, reached
+    through a literal's elements, a cast and a widening, and what a field read or a
+    dereference of such an operand reads from. Each of those that is no place
+    is a temporary that drops as the `let`'s scope ends.
+  - A parameter default is a position of the parameter's type, and no `let`
+    keeps what it borrows.
+  - The move check's part of it rests on these too:
+    - A take is a `Move`, and nothing else is. A taken read of an affine
+      value through a reference or out of a container is wrapped in one as
+      well, though it names no place the body owns, so the check refuses it
+      without deciding its position again.
+    - The check follows the paths the TIR spells: blocks, branches, loops,
+      labeled blocks and jumps. A loop reify built from a `for` is one like
+      any other.
+    - Each declaration is judged once: a function's body, a test's, its
+      defaults in their holders, and a trait's default body in the trait's
+      copy. An impl's replay of that body and an `unchecked` twin are copies
+      of one of those, and the check skips them.
+    - A report points where the AST check it replaced pointed: a move and a
+      read at the place's root, a pattern at the pattern.
+    - What reify adds to a body is no use of its own. A value a failing
+      `assert` quotes in its report is no read (`ExprMarks::reported`). A
+      subscript store `c[i] = v` and a swap `[c[i], c[j]] = [c[j], c[i]]`,
+      which reify spells as `index_assign` and `index_swap` calls, write
+      elements in place rather than taking `&mut` of the container
+      (`ExprMarks::element_store`). A binding reify makes of an operand is
+      that operand's place, and handing on a `&mut` it reborrowed takes the
+      reborrow, not the operand. The `&mut` a closure's mutable capture holds
+      is the binding it captures.
+    - A `&mut` use of a binding writes through only to what a value that can
+      hold a `&mut` holds.
+    - A borrow a call's parameter cannot keep counts only what its referent
+      holds, whether the source wrote `&place` or a call returned the
+      reference, as `&c[i]`'s `index_ref` does.
+    - A field of a tuple an immutable `let` bound as it was built holds what
+      that element refers into, as it has since the binding.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
   `CaptureWritesCollector`.
-- [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the checks.
+- [ ] Delete what read a loop as sugar: the `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
+
+### Reference layers fold after the marks
+
+Reify emits every layer: a receiver's `*&e`, a field read through a reference
+and a reborrow `&*r` each keep their `Deref`, and the ownership marks read
+them. Two folds follow the marks:
+
+- The marks fold a reborrow `&*r` the source wrote into `r` where the two
+  have the same type. Lowering takes a `&mut *p` it meets for a fresh box of
+  `*p`, which a write through it is stored back from, so it must not meet the
+  source's.
+- Lowering folds a field's `Deref` into the handle it reads through, and keeps
+  `*&e`: a write through `*&mut x` reaches the box of a boxed `x`, where
+  `x = v` would not.
+
+Each question about a place walks the node shapes itself, reify's own included.
+A layer added to the tree changes what each walk answers, one walk at a time.
+Emitting the layers first and patching each walk to see past them adds a
+second answer beside every first one. So the walks became one first, while the
+tree was still the one they read.
+
+The walks that take a place apart by its syntax:
+
+| Walk                                                       | Roots it accepts                | Steps it passes                                       | What it answers                         |
+| ---------------------------------------------------------- | ------------------------------- | ----------------------------------------------------- | --------------------------------------- |
+| `tir_ownership::is_place`                                  | local, capture, global          | field                                                 | whether a move can empty it             |
+| `affine_drop::is_place`                                    | local carrying an affine value  | field                                                 | whether a move can empty it             |
+| `affine_drop::reference_under_place`                       | a node of a reference type      | field, deref                                          | the reference a field chain starts from |
+| `func_inst::is_pure_place`                                 | local                           | field, ref, mut ref, deref                            | whether evaluating it is unobservable   |
+| `reify::scoped_temp`                                       | local                           | ref, mut ref, deref                                   | the local an argument names             |
+| `reify::place_base_mut`                                    | anything                        | field, index, deref                                   | the base to bind ahead of a call        |
+| `reify::is_place_hole`                                     | local, global                   | field, index                                          | whether a template hole reads in situ   |
+| `place::is_place`, `is_source_place`                       | local; global and accessor call | field, payload, index, cast, ref, mut ref, deref      | whether it is a place                   |
+| `place::source_place_subscripts_mut`                       | as `is_source_place`            | as `is_source_place`                                  | the subscripts along it                 |
+| `place::place_root`                                        | local                           | as `is_place`, stopping at a deref                    | the root local                          |
+| `place::field_chain`                                       | local                           | field, cast                                           | the fields from the root                |
+| `place::unwrap_ref`, `receiver_place`                      | anything                        | one ref or mut ref, `receiver_place` not over a deref | the borrowed place                      |
+| `place::PlaceKind::of`                                     | local, deref                    | none                                                  | storage, field or value                 |
+| `last_use::alias_root`, `whole_value_writes::target_local` | local                           | every step                                            | the root local                          |
+| `last_use::clean_root`                                     | local                           | field                                                 | the root of a field chain               |
+| `last_use::referenced_place`                               | a ref or mut ref                | field, payload, index, cast, deref                    | the borrow a chain bottoms out in       |
+| `observed::referenced_place`                               | a ref or mut ref                | none                                                  | the place a borrow takes                |
+| `last_use::rebinds_place`                                  | a deref of a cell               | none                                                  | whether a write rebinds its place       |
+| `retention::place_root`                                    | local                           | field, payload, index, cast, any unary                | the root local and its type             |
+| `mut_ref_writeback::place_root`                            | local, capture                  | field, index, deref                                   | the root slot                           |
+| `whole_value_writes::root_of`                              | local, capture                  | `&mut *r`                                             | the root slot                           |
+| `lean::place_path`                                         | local                           | field, cast, any unary                                | the root and the field names            |
+| `observed::field_steps`                                    | anything                        | every step                                            | the fields along it                     |
+| `observed::mark_inner_refs`                                | anything                        | every step                                            | the borrows along it                    |
+| `func_inst::expr_projects_local`                           | local, a struct literal         | every step but a payload                              | whether it projects a given local       |
+
+These walk the same steps while they do work at each one, so they keep their
+own walk and step through the one decomposition instead:
+`place::Resolver::names`, `points_to`'s and `flow`'s `place` and `eval_kind`,
+`flow::storage_of`, `last_use::walk_place_base` and `ref_read`,
+`analyze::source_root`, `confine::taint_of`, `ownership::projected` and
+`is_receiver_projection`, `retention::carried`, `whole_value_writes::carried`,
+and `pattern::place_is_writable`.
+
+Other walks still match a reference node themselves, outside the table: a
+`TirUnaryOp::Ref | TirUnaryOp::MutRef` or `TirUnaryOp::Deref` arm over a
+place, as in `lean::Translator::place`, `lean`'s `referenced_place` and
+`lent_place`, `contract_checks::bind_ahead`, and `place::names_storage`. The
+second step moves them onto the steps too.
+
+A walk that passed through any unary passed through a negation too, which no
+place takes. Those walks stop at a negation now.
+
+Where two walks asked one question, their steps differed by accident, and one
+query now answers both:
+
+- `root` is the object a place reaches, past every step.
+  `mut_ref_writeback::place_root` and its `disjoint` stopped at a payload, so
+  a `&mut` through one missed a sibling argument reaching the same storage.
+- `field_root` is the slot a move out of a field chain empties a part of.
+
+A cast is two operations, and TIR holds them as two nodes, the kind decided
+once by `TypeTable::reinterprets`: a `Reinterpret` keeps the representation,
+and a `Convert` makes a value. Either is a root, since a cast is a value as in
+Rust, so a borrow or a write taken through one lands on a temporary
+(`match_mut_ref_of_numeric_cast`). A cast of a reference whose referents share
+a base is a `Reinterpret` of the reference, which the walks following a
+reference to its place read past.
+
+`lean::place_path` alone reads past a `Move`; every other walk stops at one.
+Whether a `Move` is a step is not settled.
+
+The walks differ in which roots and steps they accept, not in what a step is.
+Each difference is the question its caller asks, so each stays a query of its
+own over one decomposition. One function takes a place apart into its root and
+its steps, outermost first, and allocates nothing. Every walk above becomes a
+query over it and is deleted.
+
+Each step below lands on its own pull request.
+
+- [x] Take a place apart in one function, and move every walk in the table onto
+  it. One WIR golden changes: `for_of_through_mut_ref_walks_pointee` writes
+  the variant it walks in place, since its storage root now reads past the
+  payload.
+- [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
+  unchanged.
+- [x] Split `Cast` into a conversion, which makes a value, and a
+  reinterpretation along a newtype chain, which keeps the representation. Each
+  is a root, as a cast is a value in Rust, so the base reify binds ahead is the
+  `root`.
+- [x] Emit every layer in reify, and delete `via_reference`. The decomposition
+  learns the layers once, as steps of their own.
+- [x] Port the move check to TIR, as "The checks read sugar rather than TIR"
+  lists. It reads the layers.
+
+Finishing it: reify erases no layer, and one function takes a place apart.
 
 ### A data declaration admits an effect parameter it then ignores
 
@@ -1152,11 +1408,9 @@ literals, which disagree in the ways copies do.
 | `--min-tokens 100`                      | 2      | `coercion.rs:97` and `:149`; `reify.rs:6005` and `:6105` |
 
 Measured with
-`wado run -O2 package-windrow/src/main.wado -- --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
-
-An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
-twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.
-Everywhere else the projection rule has one source.
+`wado run -O2 package-windrow/src/main.wado -- --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`,
+while Windrow lived in this repository. The installed binary reruns it as
+`windrow --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
 
 Finishing it: each row is a mechanical merge, and none changes what the language
 accepts — the e2e corpus is the verification.

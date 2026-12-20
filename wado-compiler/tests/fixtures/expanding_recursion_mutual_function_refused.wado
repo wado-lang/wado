@@ -1,0 +1,23 @@
+// Of two generic functions calling each other, the one writing the larger
+// type argument is refused: the cycle passes through it.
+
+fn ping<S>(n: i32, s: S) -> i32 {
+    if n == 0 {
+        return 1;
+    }
+    return pong(n - 1, s);
+}
+
+fn pong<S>(n: i32, s: S) -> i32 {
+    return ping(n, [s]);
+}
+
+export fn run() {
+    assert ping(3, 1) == 1;
+}
+
+__DATA__
+{
+    "compile_error": "expanding_recursion_mutual_function_refused.wado:11:1: analysis error: 'pong' reaches itself through a type argument built over its own type parameter, so each instance needs a larger one and they never end",
+    "compile_error_codes": ["EXPANDING_RECURSION"]
+}

@@ -1,0 +1,27 @@
+// Two anonymous shapes of one field-type list are two types, each bound to the
+// slot it was given: `{ x: i32 }` and `{ y: i32 }` stay apart as an impl's
+// arguments, and as a receiver's and a subscript key's.
+
+struct Pair<A, B> { a: A, b: B }
+
+impl<A, B> Pair<A, B> {
+    fn second(&self) -> B { return self.b; }
+}
+
+struct Bag<T> { t: T }
+
+impl<T, K> IndexValue<K> for Bag<T> {
+    type Output = T;
+    fn index_value(&self, index: K) -> T { return self.t; }
+}
+
+test "an inherent method's slots" {
+    let pair = Pair { a: { x: 1 }, b: { y: 2 } };
+    assert pair.second().y == 2;
+}
+
+test "a receiver's slot beside a key's" {
+    let b = Bag { t: { x: 1 } };
+    let v = b[{ y: 2 }];
+    assert v.x == 1;
+}

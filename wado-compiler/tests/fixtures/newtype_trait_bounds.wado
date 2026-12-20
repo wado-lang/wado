@@ -6,6 +6,32 @@ use { println, Stdout } from "core:cli";
 
 type Score = i32;
 type Timestamp = u64;
+// Over a generic base (`impl<T: Eq> Eq for List<T>`): the bound asks `Eq` of
+// `Bytes`, which the inherited impl answers at `List<u8>`.
+type Bytes = List<u8>;
+
+fn same<T: Eq>(a: T, b: T) -> bool {
+    return a == b;
+}
+
+// An argument the inherited impl writes binds as the bound names it: through
+// `T: Tagged<Doc>`, `impl<A: Mark> Tagged<A> for Page` takes `A = Doc`, not
+// the link `Page`.
+struct Page { n: i32 }
+type Doc = Page;
+
+trait Mark with () { fn mark(&self) -> String; }
+impl Mark for Page { fn mark(&self) -> String { return "Page"; } }
+impl Mark for Doc { fn mark(&self) -> String { return "Doc"; } }
+
+trait Tagged<A> with () { fn tag(&self, a: A) -> String; }
+impl<A: Mark> Tagged<A> for Page {
+    fn tag(&self, a: A) -> String { return a.mark(); }
+}
+
+fn tag_through<T: Tagged<Doc>>(t: &T, a: Doc) -> String {
+    return t.tag(a);
+}
 
 // Generic function requiring T: Ord
 fn smallest<T: Ord>(a: T, b: T) -> T {
@@ -34,7 +60,14 @@ export fn run() with Stdout {
     // Timestamp (newtype of u64) should also satisfy Ord
     let earlier = smallest(t1, t2);
     println(`earlier: ${earlier as u64}`);
+
+    let b1: Bytes = [1, 2];
+    let b2: Bytes = [1, 2];
+    println(`same: ${same(b1, b2)}`);
+
+    let d: Doc = { n: 1 };
+    println(`tag: ${tag_through(&d, d)}`);
 }
 
 __DATA__
-{"stdout": "min: 100\nmax: 200\nearlier: 1000\n"}
+{"stdout": "min: 100\nmax: 200\nearlier: 1000\nsame: true\ntag: Doc\n"}

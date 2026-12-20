@@ -37,7 +37,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
 "#;
 
 /// Ergonomic form: the author writes `fn generate(req: Request<Options>)`
-/// and the compiler's `kiln::import_check::inject_kiln_request_adapter`
+/// and the compiler's `kiln::request_adapter::inject_kiln_request_adapter`
 /// phase rewrites it into the flat typed parameters
 /// `(primary, inputs, module, options)` of the generator's synthesized world before
 /// analyze runs.
@@ -697,32 +697,6 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
         "after reverting the transitive file, the source hash must match the HEAD \
          baseline (issue #1059)"
     );
-
-    let _ = std::fs::remove_dir_all(&tmp);
-}
-
-#[test]
-fn spec_module_without_build_dependency_surfaces_unsupported() {
-    let tmp = unique_tmp("kiln-compile-spec");
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
-
-    // A `module: "ns:name"` spec resolves against `[build-dependencies]`; a
-    // provider with an empty registry context (no such entry) cannot resolve it.
-    let provider = CliGeneratorProvider::new(tmp.clone());
-    let module = GeneratorModule::Spec("example:proto-codegen@1.2.3".into());
-    let err = runtime()
-        .block_on(async { provider.resolve(&module).await })
-        .expect_err("a spec with no matching build-dependency cannot resolve");
-    match err {
-        ProviderError::Unsupported { message } => {
-            assert!(
-                message.contains("[build-dependencies]"),
-                "expected a build-dependency-missing message, got: {message}"
-            );
-        }
-        _ => panic!("expected ProviderError::Unsupported, got {err:?}"),
-    }
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

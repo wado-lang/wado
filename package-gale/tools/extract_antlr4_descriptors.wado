@@ -25,6 +25,7 @@
 //!   mise run extract-gale-descriptors [all | Category ...]
 
 use { args, env, println, eprintln, exit, Stdout, Stderr, Environment, Exit } from "core:cli";
+use { Command } from "wasi:cli";
 use { Preopens, Descriptor, DescriptorFlags, PathFlags, OpenFlags, Filesize } from "wasi:filesystem";
 use { ErrorCode } from "wasi:filesystem/types.wado";
 
@@ -304,7 +305,7 @@ impl TriageMap {
 
     pub fn lookup<S: AsStrSlice>(&self, key: S) -> Triage {
         for let e of &self.entries {
-            if e.key == key.as_str_slice() {
+            if key.eq_str(&e.key) {
                 return e.triage;
             }
         }
@@ -1140,15 +1141,13 @@ fn emit_stage_c_output_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
 
 /// Pick the public parser entry to call for a descriptor's `[start]`.
 /// Returns `parse` (the first-rule alias) when no `[start]` is set, or
-/// `parse_<snake_case(start)>` otherwise — Gale's codegen normalises
-/// rule names to snake_case (e.g. `cppCompilationUnit` →
-/// `parse_cpp_compilation_unit`).
+/// `parse_<start>` otherwise, the rule's name as written.
 fn parse_call_for_start<S: AsStrSlice>(start: S) -> String {
     let trimmed = start.trim();
     if trimmed.is_empty() {
         return "parse";
     }
-    return `parse_${to_snake_case(&trimmed)}`;
+    return `parse_${trimmed}`;
 }
 
 /// Categories whose descriptors are emitted as Stage A claim (c)
@@ -1275,7 +1274,7 @@ fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
 /// Inverts Stage A claim (b): instead of asserting `Ok`, asserts that
 /// `g::parse(&input)` (for Parser-type grammars) returns `Err`, or
 /// that `g::tokenize(&input)` (for Lexer-type grammars) produces at
-/// least one `TK_ERROR` token. ANTLR4 may report errors yet continue
+/// least one `TokenKind::ERROR` token. ANTLR4 may report errors yet continue
 /// via error recovery and produce a tree — Gale does not (yet) do
 /// error recovery, so `Err` is the well-defined "Gale noticed the
 /// error" check.
@@ -1300,7 +1299,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             "//",
             "// Stage A claim (c): the generated parser/lexer must report an error for [input].",
             "//   - Parser-type: parse(&input) must return Err.",
-            "//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.",
+            "//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.",
         ],
         module: *module,
         test_label: "stage_a_err",
@@ -1312,12 +1311,12 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             w.line(`let tokens = ${*ns}::tokenize(&input);`);
             w.line("let mut has_err = false;");
             w.begin("for let mut i = 0; i < tokens.len(); i += 1");
-            w.begin(`if tokens.kinds[i] == ${*ns}::TK_ERROR`);
+            w.begin(`if tokens.kinds[i] == ${*ns}::TokenKind::ERROR`);
             w.line("has_err = true;");
             w.line("break;");
             w.end();
             w.end();
-            w.line("assert has_err, `expected at least one TK_ERROR token in tokenize output`;");
+            w.line("assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;");
         } else {
             w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
             w.line("assert !result.ok(), `expected parse to fail but it succeeded`;");
@@ -1361,7 +1360,7 @@ fn emit_stage_a_tokens_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
         w.line(`let tokens = ${*ns}::tokenize(&input);`);
-        w.line(`let actual = ${*ns}::to_lexer_string(&tokens, ${*ns}::TK_EOF);`);
+        w.line(`let actual = ${*ns}::to_lexer_string(&tokens, ${*ns}::TokenKind::EOF);`);
         w.line("assert actual == expected;");
     });
 }
@@ -1395,7 +1394,7 @@ fn parse_cli_args(arguments: List<String>) -> Result<CliArgs, String> {
     return Result::<CliArgs, String>::Ok(CliArgs { want_all: want_all || categories.is_empty(), categories });
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let cli = match parse_cli_args(args()) {
         Ok(c) => c,
         Err(msg) => {
@@ -1565,7 +1564,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, Syst
         let mut category_errors = 0;
 
         for let txt_name of &txt_files {
-            let base = fs::file_stem(txt_name).unwrap().to_string();
+            let base = txt_name.strip_suffix(".txt").unwrap().to_string();
             let key = `${*category}/${base}`;
 
             let triage = triage_map.lookup(&key);
@@ -1996,8 +1995,8 @@ struct CategoryOutput {
 /// the oracle cannot pin gets no `.expected`, which phase 3 reads as stale.
 /// `Err` when an entry could not be read or the oracle could not run at all.
 fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, Environment, Preopens, Process, Random) {
-    let pending_root = fs::join(compat_root_dir(), "oracle-pending");
-    let grammars_root = fs::join(compat_root_dir(), grammars_subdir());
+    let pending_root = `${compat_root_dir()}/oracle-pending`;
+    let grammars_root = `${compat_root_dir()}/${grammars_subdir()}`;
     let stripped_dir = "package-gale/build/oracle-stripped";
     if !fs::try_exists(&pending_root).map_err(|e| `${e}`)? {
         println("extract: no oracle-pending/ — nothing to invoke the oracle on.");
@@ -2010,7 +2009,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let mut oracle_err = 0;
     let mut unreadable = 0;
     for let category of categories {
-        let category_dir = fs::join(&pending_root, &category.name);
+        let category_dir = `${pending_root}/${category.name}`;
         let files = fs::read_dir(&category_dir).map_err(|e| `${e}`)?;
         for let file of files {
             let Some(name) = file.name.strip_suffix(".input") else {
@@ -2019,7 +2018,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
             let name = name.to_string();
             pending += 1;
             let label = `${category.name}/${name}`;
-            let base = fs::join(&category_dir, &name);
+            let base = `${category_dir}/${name}`;
             let expected_path = `${base}.expected`;
             // A stale `.expected` left behind would pin the last run's tree.
             if let Err(e) = fs::remove_file(&expected_path) && !e.kind matches { _::NotFound } {
@@ -2033,7 +2032,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let g4_path = fs::join(fs::join(&grammars_root, &category.name), `${name}.g4`);
+            let g4_path = `${grammars_root}/${category.name}/${name}.g4`;
             let grammar = match fs::read_to_string(&g4_path) {
                 Ok(grammar) => grammar,
                 Err(e) => {
@@ -2042,7 +2041,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let stripped_path = fs::join(stripped_dir, `${name}.g4`);
+            let stripped_path = `${stripped_dir}/${name}.g4`;
             let ran = oracle_on(jar, &stripped_path, &strip_action_bodies(&grammar), start, `${base}.input`);
             // Exit 2 is a tree with ANTLR4-reported error markers: not a pin.
             if ran.code != 0 {
@@ -2166,7 +2165,7 @@ fn add_stage_b_oracle_chunks(
         };
         let input_files = list_files_with_suffix(&pending_cat, ".input");
         for let input_filename of &input_files {
-            let base = fs::file_stem(input_filename).unwrap().to_string();
+            let base = input_filename.strip_suffix(".input").unwrap().to_string();
             let start_filename = `${base}.start`;
             let expected_filename = `${base}.expected`;
             let key = `${category}/${base}`;
@@ -2576,7 +2575,7 @@ fn assert_triage_skip<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Skip(reason) = &lookup_for_axis(maps, axis, key) {
-        assert *reason == expected_reason.as_str_slice();
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Skip, got other`);
     }
@@ -2589,7 +2588,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Todo(reason) = &lookup_for_axis(maps, axis, key) {
-        assert *reason == expected_reason.as_str_slice();
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Todo, got other`);
     }
@@ -2946,15 +2945,15 @@ test "emit_test_chunk: each claim calls through its module's namespace" {
     assert b.text.contains("t_N::parse(&input)");
 
     let lexer_err = emit_stage_a_err_test_chunk("C", "N", "i", "", true, &Triage::Pass, &module).text;
-    assert lexer_err.contains("t_N::TK_ERROR");
+    assert lexer_err.contains("t_N::TokenKind::ERROR");
     assert lexer_err.contains("has_err");
 
     let parser_err = emit_stage_a_err_test_chunk("C", "N", "i", "r", false, &Triage::Pass, &module).text;
-    assert !parser_err.contains("t_N::TK_ERROR");
+    assert !parser_err.contains("t_N::TokenKind::ERROR");
     assert parser_err.contains("expected parse to fail");
 
     let tokens = emit_stage_a_tokens_test_chunk("C", "N", "i", "[@0]", &Triage::Pass, &module).text;
-    assert tokens.contains("t_N::to_lexer_string(&tokens, t_N::TK_EOF)");
+    assert tokens.contains("t_N::to_lexer_string(&tokens, t_N::TokenKind::EOF)");
 }
 
 // A module's `use` must name every grammar the descriptor supplies, or the

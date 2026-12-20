@@ -12,6 +12,7 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::scope::BoundsOf;
 use super::trait_query::OnBoundTrait;
+use super::typecheck::Dereference;
 use super::types::{FunctionContext, StructClosure, TypeError};
 use super::tysys::TypeSystem;
 use crate::elaborator::sem::types::StaticMethodDispatch;
@@ -422,7 +423,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // Reflection dispatches to an impl the reflect-bridge
                 // synthesis mints; there is no declaration to name.
                 method_def: None,
-                defaults_module: function_ref.module_source.clone(),
                 function_ref,
                 param_is_mut,
                 param_types: Vec::new(),
@@ -806,6 +806,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self_name.to_string(),
                 found,
+                dereference: Dereference::UNKNOWN,
                 span: static_call.span,
             });
             return false;
@@ -837,16 +838,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         for (&param, &arg) in params.iter().zip(&arg_types) {
             if arg != TypeTable::ERROR && arg != param {
-                let (expected, found) = self
-                    .tysys
-                    .type_table
-                    .borrow()
-                    .names_for_mismatch(param, arg);
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected,
-                    found,
-                    span: static_call.span,
-                });
+                let _ = self.emit(self.tysys.mismatch(param, arg, static_call.span));
                 return false;
             }
         }
@@ -1494,15 +1486,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return None;
             }
             if arg_types[0] != TypeTable::ERROR && arg_types[0] != spec.value_type {
-                let (expected, found) = {
-                    let tt = self.tysys.type_table.borrow();
-                    tt.names_for_mismatch(spec.value_type, arg_types[0])
-                };
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected,
-                    found,
-                    span: static_call.span,
-                });
+                let mismatch = self
+                    .tysys
+                    .mismatch(spec.value_type, arg_types[0], static_call.span);
+                let _ = self.emit(mismatch);
                 return None;
             }
             Some(self.tysys.type_table.borrow_mut().make_option(self_ty))

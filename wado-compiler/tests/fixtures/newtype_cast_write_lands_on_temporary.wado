@@ -1,0 +1,24 @@
+// A cast is a value, as in Rust: it is no place to assign, and a write into a
+// field of one lands on a temporary.
+
+struct Holder {
+    n: i32,
+}
+
+type H = Holder;
+type Count = i32;
+
+export fn run() {
+    let mut h: H = { n: 0 };
+    (h as Holder).n = 5;
+    let mut c: Count = 0;
+    (c as i32) = 4;
+    (c as i32) += 1;
+    let mut xs: List<Count> = [0];
+    (xs[0] as i32) = 4;
+}
+
+__DATA__
+{
+    "compile_error": ":13:5: analysis error: cannot assign into a temporary; the write would be discarded; 15:5: cannot assign to an expression that is not a place; 16:5: cannot assign to an expression that is not a place; 18:5: cannot assign to an expression that is not a place"
+}

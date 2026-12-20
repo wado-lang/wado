@@ -10,15 +10,15 @@ use lexopt::Arg::Value;
 use serde::Deserialize;
 use toml::Spanned;
 
-use wado_lsp::host::discovery::{Disk, nearest_workspace};
-use wado_manifest::workspace::workspace_governs;
+use wado_lsp::host::discovery::{Disk, PackageFiles, nearest_workspace};
+use wado_manifest::workspace::{member_dir as member_dir_of, workspace_governs};
 use wado_manifest::{
     MANIFEST_FILENAME, WORKSPACE_FILENAME, WorkspaceManifest, read_workspace_members,
     resolve_member,
 };
 
 use crate::args::{self, CliExit};
-use crate::init::{self, CANONICAL_IS_UTF8, Scaffold, toml_string, write_scaffold};
+use crate::init::{self, ABSOLUTE_IS_UTF8, Scaffold, toml_string, write_scaffold};
 
 #[derive(Debug)]
 pub enum WorkspaceCommand {
@@ -188,7 +188,7 @@ fn parse_add_args(mut parser: lexopt::Parser) -> Result<PathBuf, CliExit> {
 pub fn run(command: WorkspaceCommand) -> Result<(), CliExit> {
     let cwd = init::current_dir()?;
     match command {
-        WorkspaceCommand::Init(opts) => init_workspace(&init::canonical(&cwd)?, &opts),
+        WorkspaceCommand::Init(opts) => init_workspace(&init::absolute_utf8(&cwd)?, &opts),
         WorkspaceCommand::New(dir, opts) => {
             init::in_new_dir(&cwd.join(dir), |dir| init_workspace(dir, &opts))
         }
@@ -230,7 +230,7 @@ fn init_workspace(dir: &Path, opts: &WorkspaceInitOptions) -> Result<(), CliExit
 }
 
 /// The workspace text with `member_dir` in `members`, or `None` where
-/// `members` already covers it. A `members` that cannot be read governs
+/// `members` already names it. A `members` that cannot be read governs
 /// everything under it, as `governing_workspace` reads it.
 pub(crate) fn with_member(
     root: &Path,
@@ -246,24 +246,24 @@ pub(crate) fn with_member(
     insert_member(text, &member).map(Some)
 }
 
-/// `member_dir` relative to `root`, `/`-separated: the path pattern naming it
-/// alone. A path pattern has no escape, so a `*` in a directory name cannot be
-/// spelled.
+/// `member_dir` relative to `root`, `/`-separated: the `members` entry naming
+/// it.
 pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> Result<String, CliExit> {
     let relative = member_dir
         .strip_prefix(root)
         .expect("a member lies under its workspace root");
-    let parts: Vec<&str> = relative
+    let entry = relative
         .components()
-        .map(|c| c.as_os_str().to_str().expect(CANONICAL_IS_UTF8))
-        .collect();
-    if parts.iter().any(|part| part.contains('*')) {
-        return Err(CliExit::error(format!(
-            "{} cannot be a workspace member: a `members` pattern cannot spell a `*` in a directory name",
+        .map(|c| c.as_os_str().to_str().expect(ABSOLUTE_IS_UTF8))
+        .collect::<Vec<_>>()
+        .join("/");
+    member_dir_of(&entry).map_err(|e| {
+        CliExit::error(format!(
+            "{} cannot be a workspace member: {e}",
             member_dir.display()
-        )));
-    }
-    Ok(parts.join("/"))
+        ))
+    })?;
+    Ok(entry)
 }
 
 #[derive(Deserialize)]
@@ -303,7 +303,7 @@ fn insert_member(text: &str, member: &str) -> Result<String, CliExit> {
 
 fn add(dir: &Path) -> Result<(), CliExit> {
     let manifest_path = dir.join(MANIFEST_FILENAME);
-    let manifest = match fs::read_to_string(&manifest_path) {
+    let manifest = match Disk.read(&manifest_path) {
         Ok(manifest) => manifest,
         Err(e) if e.kind() == ErrorKind::NotFound => {
             return Err(CliExit::error(format!(
@@ -318,13 +318,14 @@ fn add(dir: &Path) -> Result<(), CliExit> {
             )));
         }
     };
-    let dir = init::canonical(dir)?;
+    let dir = init::absolute_utf8(dir)?;
     let Some((root, text)) = nearest_workspace(&dir, &Disk) else {
         return Err(CliExit::error(format!(
             "no {WORKSPACE_FILENAME} above {}",
             dir.display()
         )));
     };
+    let text = text.map_err(CliExit::error)?;
     let entry = member_entry(&root, &dir)?;
     let updated = with_member(&root, &text, &dir)?;
     resolve_member(&manifest, updated.as_deref().unwrap_or(&text)).map_err(|e| {

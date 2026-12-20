@@ -217,6 +217,11 @@ Fold `x as u16 as u64` to `x` where `x` is already in `u16`'s range, so the
 narrowing's mask changes nothing: an enclosing `if`, an earlier early exit, the
 value `x` was bound to, or the bound of a loop counting `x` holds it there.
 
+##### `range_decided_comparison`
+
+Fold a comparison to its answer where the operands' ranges, found as
+`guarded_narrowing` finds them, give one answer for every value: `x as i64 <= i32::MAX` is `true`. A comparison of two known values is left to `const_fold`.
+
 ##### `identity_cast`
 
 Drop a cast between types that share one representation.
@@ -311,7 +316,7 @@ Partial evaluation: constant arithmetic, compile-time calls, constant globals,
 and constant aggregates
 ([WEP: NIR Interpreter](./wep-2026-04-27-nir-interpreter.md)).
 
-#### `param_spec`
+#### `param_specialize`
 
 Specialize a callee on the constant arguments its callers pass, and on the
 constant fields of a struct they pass by reference.
@@ -384,6 +389,13 @@ into `array.fill`. A check on `i32` locals bounded by linear relations between
 them rather than by an induction variable may be proved outright, or under a
 relation the loop tests once at entry.
 
+#### `entry_guarded_hoist`
+
+Move an element read a loop performs first, before anything observable, at an
+index it never changes, ahead of the loop behind a copy of its entry test. The
+read may trap, so plain LICM leaves it; behind the test it traps only where the
+first iteration would have.
+
 #### `unsigned_range_check`
 
 Fuse a remaining `0 <= i && i < n` into one unsigned compare. A bound that may
@@ -450,7 +462,8 @@ Build an array of constants from a data segment where that is smaller.
 
 ### `split_large_array_literals`
 
-Build a large array literal by filling a fresh array.
+Build a large array literal by filling a fresh array. Where the elements are
+too large for one function, helper functions fill runs of them.
 
 ### `elide_zero_fill_of_fresh_arrays`
 
@@ -468,10 +481,14 @@ Drop a field store the next store to the same field replaces before any read.
 ### `run_peephole`
 
 Instruction selection: `select`, rotates, fused sign extension, a branch a
-constant decides, and redundant casts and null checks dropped. A 64-bit
-comparison of two values widened from 32 bits the same way (sign-extended,
-zero-extended or promoted), or of one and a constant the widening reproduces,
-becomes the 32-bit comparison.
+constant decides, and redundant casts and null checks dropped. A conversion of
+a constant between `i32` and `i64` becomes the converted constant, and a null
+check of `ref.null` becomes `1`. A 64-bit comparison of two values widened from
+32 bits the same way (sign-extended, zero-extended or promoted), or of one and a
+constant the widening reproduces, becomes the 32-bit comparison.
+
+It runs once more after [`cleanup`](#cleanup), under the same name, on the
+constants the passes between them leave.
 
 ### `flatten_seq_assignments`
 
@@ -509,9 +526,10 @@ Give a global whose initializer became constant a Wasm constant initializer.
 
 Normalize global initializers to the form function bodies take.
 
-### `share_unit_cases`
+### `share_constant_objects`
 
-Build each payload-less case of a boxed variant once, as a global.
+Build each constant object of an immutable type once, as a global: a
+payload-less case of a boxed variant, or a closure capturing nothing.
 
 ### `dedupe_const_globals`
 
@@ -520,7 +538,9 @@ Merge identical immutable constant globals.
 ### `cleanup`
 
 Remove dead locals, no-ops, and dead code after a trap, a branch, or a block
-no path falls out of.
+no path falls out of. A block no branch targets gives way to its body: in a
+loop its statements join the loop's, and a block that yields a value becomes
+the sequence of its instructions.
 
 ### `prune_dead_data`
 
@@ -563,8 +583,9 @@ Remove a local the tee fusion left unread.
 
 ### `fold_forwarded_comparisons`
 
-Repeat three folds of `run_peephole` on what forwarding a local left: an
-integer `== 0` becomes an `eqz`, a 64-bit comparison of widened 32-bit values
+Repeat four folds of `run_peephole` on what forwarding a local left: a
+conversion of a constant becomes the constant, an integer `== 0` becomes an
+`eqz`, a 64-bit comparison of widened 32-bit values
 becomes the 32-bit one, and an `eqz` of an integer comparison, or of a float
 `eq` or `ne`, becomes the opposite comparison. An ordered float comparison keeps
 its `eqz`, since its opposite is not its negation once a NaN is involved.
@@ -656,7 +677,7 @@ Architectural work is tracked in
 - [ ] Sinking a pure definition into the branch that uses it.
 - [ ] Forwarding a local bound to a global read.
 - [ ] Devirtualizing effect dispatch.
-- [ ] Specializing in `param_spec` only where a constant decides a branch.
+- [ ] Specializing in `param_specialize` only where a constant decides a branch.
 - [ ] Compile-time evaluation through a `&mut` held in a struct field.
 - [ ] Argument promotion: passing a by-reference parameter's fields by value.
 - [ ] Factoring a conjunctive `if` chain into a decision tree.
@@ -673,7 +694,7 @@ Architectural work is tracked in
 - [ ] Dropping the code pointer from a closure no call reaches indirectly.
 - [ ] Merging functions that differ only in a constant, a type index or a
   callee, such as the `next_field<T>` of each derived `Deserialize` or the
-  clones `param_spec` makes on one constant.
+  clones `param_specialize` makes on one constant.
 
 ## Tried and Found Ineffective
 

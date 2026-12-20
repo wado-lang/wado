@@ -17,6 +17,10 @@ unit is chosen so the number is meaningful for the workload:
   (`MB/s`).
 - Otherwise, throughput falls back to iterations per second (`ops/s`).
 
+Each phase prints one JSON object on a line of its own, a `Record`, for a
+script to read. `-D benchmark.format=text` prints a header and a line a
+person reads instead.
+
 A benchmark program is an `export fn run() with (Stdout, MonotonicClock)`
 called from a `test` block, so one file both runs under `wado run` and is
 checked by `wado test`; `benchmark/` holds the real ones.
@@ -57,6 +61,24 @@ nanoseconds, as a per-second rate. The byte unit (`"B"`) renders with
 A zero elapsed time yields a `0.00` rate instead of dividing by zero.
 
 ## Structs
+
+### `pub struct Record`
+
+What one phase measured: `iterations` timed calls of the phase took
+`elapsed_ns` in all, each doing `work_per_iter` of `unit`. The unit is `B`
+for a byte rate and `ops` where the benchmark names none.
+
+#### `benchmark: String`
+
+#### `phase: String`
+
+#### `iterations: i32`
+
+#### `elapsed_ns: u64`
+
+#### `work_per_iter: f64`
+
+#### `unit: String`
 
 ### `pub struct Benchmark`
 

@@ -42,6 +42,11 @@ const DOCUMENTS: &[(&str, &str)] = &[
         "package-standard",
         include_str!("../../docs/spec-package-standard.md"),
     ),
+    ("paths", include_str!("../../docs/spec-paths.md")),
+    (
+        "path-patterns",
+        include_str!("../../docs/spec-path-patterns.md"),
+    ),
     ("kiln", include_str!("../../docs/spec-kiln.md")),
     ("worlds", include_str!("../../docs/spec-worlds.md")),
     ("components", include_str!("../../docs/spec-components.md")),

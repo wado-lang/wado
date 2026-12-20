@@ -10,15 +10,15 @@ use indexmap::IndexMap;
 use wado_compiler::hashmap::IndexSet;
 use wado_compiler::kiln::inline::default_output_dir;
 use wado_compiler::kiln::{
-    GeneratorModule, Invocation, InvocationIndex, InvocationPath, content_hash, generator_identity,
-    hex_digest, remap_decl_files,
+    DEFAULT_GENERATION_ROUNDS, GeneratorModule, Invocation, InvocationIndex, InvocationPath,
+    generator_identity, primary_from, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
 use super::driver::{
-    GeneratorProvider, Harvested, PipelineError, ProviderError, ResolvedGenerator,
-    emit_counting_errors, generator_compile_options, generator_cycle, harvest_invocations,
-    merge_across_packages, run_pipeline,
+    GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
+    ResolvedGenerator, emit_counting_errors, generator_compile_options, generator_cycle,
+    harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 use crate::sync::lock;
 use crate::{HostStubs, StubHost};
@@ -50,7 +50,7 @@ pub async fn run_local_generators(
         identity: entry_identity,
         key: &entry_key,
     };
-    match run(root, &entry, host, &[]).await {
+    match run(root, &entry, host, host, &[]).await {
         Ok(index) => Some(index),
         Err(error) => {
             emit_pipeline_error(host, error);
@@ -69,41 +69,77 @@ struct Entry<'a> {
 }
 
 /// `chain` holds the generators being compiled around this run, outermost
-/// first, by their paths from `root`.
+/// first, by their paths from `root`. `walk` answers, as the entry's own
+/// compile does, which package each module the walk reaches lies in and what
+/// it depends on. The generators run on `host`, which loads from `root`.
+///
+/// Each round walks what the last one wrote and runs the clauses it reached
+/// that no round has, until a walk reaches none.
 async fn run(
     root: &Path,
     entry: &Entry<'_>,
+    walk: &StubHost,
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, PipelineError> {
-    let Harvested {
-        mut invocations,
-        identities,
-        diagnostics,
-        ..
-    } = harvest_invocations(
-        entry.file,
-        entry.source,
-        entry.identity,
-        entry.key,
-        &mut IndexSet::default(),
-        &host.dependency_index(),
-        host,
-    )
-    .await;
-    let clause_errors = emit_counting_errors(host, diagnostics);
-    if clause_errors > 0 {
-        return Err(PipelineError::InlineClause(clause_errors));
+    let mut outcome = PipelineOutcome::default();
+    let mut ran = RanSites::default();
+    let mut rounds = 0;
+    loop {
+        let index = &outcome.invocations;
+        let Harvested {
+            invocations,
+            identities,
+            diagnostics,
+            ..
+        } = harvest_invocations(
+            entry.file,
+            entry.source,
+            entry.identity,
+            entry.key,
+            root,
+            &mut IndexSet::default(),
+            index,
+            &walk.dependency_index(),
+            walk,
+        )
+        .await;
+        let clause_errors = emit_counting_errors(host, diagnostics);
+        if clause_errors > 0 {
+            return Err(PipelineError::InlineClause(clause_errors));
+        }
+        let pending = unrun(invocations, &identities, &mut ran);
+        if pending.is_empty() {
+            outcome.reconcile(root)?;
+            return Ok(outcome.invocations);
+        }
+        if rounds == DEFAULT_GENERATION_ROUNDS {
+            return Err(PipelineError::Unsettled {
+                limit: rounds,
+                pending: pending.iter().map(primary_from).collect(),
+            });
+        }
+        rounds += 1;
+        outcome.absorb(run_round(root, pending, &identities, host, chain).await?);
     }
-    if invocations.is_empty() {
-        return Ok(InvocationIndex::default());
-    }
+}
+
+/// Run `invocations`, answering the redirects they write under the loader
+/// identities `identities` gives their modules. What they leave stale is the
+/// caller's to reconcile once every round has run.
+async fn run_round(
+    root: &Path,
+    mut invocations: Vec<Invocation>,
+    identities: &wado_compiler::hashmap::IndexMap<String, String>,
+    host: &StubHost,
+    chain: &[String],
+) -> Result<PipelineOutcome, PipelineError> {
     let shared_dirs = emit_counting_errors(host, refuse_own_output_dirs(&invocations));
     if shared_dirs > 0 {
         return Err(PipelineError::InlineClause(shared_dirs));
     }
     resolve_build_dependencies(&mut invocations, host.stubs());
-    let invocations = merge_across_packages(invocations, root).map_err(|disagreements| {
+    let invocations = merge_across_packages(invocations).map_err(|disagreements| {
         PipelineError::InlineClause(emit_counting_errors(host, disagreements))
     })?;
 
@@ -121,14 +157,13 @@ async fn run(
         }
     }
 
-    let mut index = run_pipeline(root, host, &provider, invocations, true)
-        .await?
-        .invocations;
-    let conflicts = emit_counting_errors(host, remap_decl_files(&mut index, &identities));
+    let mut outcome = run_generators(root, host, &provider, invocations, true).await?;
+    let conflicts =
+        emit_counting_errors(host, remap_decl_files(&mut outcome.invocations, identities));
     if conflicts > 0 {
         return Err(PipelineError::RedirectConflict(conflicts));
     }
-    Ok(index)
+    Ok(outcome)
 }
 
 fn emit_pipeline_error(host: &StubHost, error: PipelineError) {
@@ -291,41 +326,41 @@ async fn compile_generator_source(
         identity: &name,
         key: path,
     };
-    let invocations = nested_invocations(root, &generator, host, chain).await?;
-
-    let host = host.for_generator(
+    let compile_host = host.for_generator(
         file.parent()
             .expect("a generator names a file")
             .to_path_buf(),
     );
+    let invocations = nested_invocations(root, &generator, &compile_host, host, chain).await?;
     let options = generator_compile_options(invocations);
-    let compiled = wado_compiler::compile_with_options(source, &host, Some(&name), options)
+    let compiled = wado_compiler::compile_with_options(source, &compile_host, Some(&name), options)
         .await
         .map_err(|_| ProviderError::Internal {
             message: format!(
                 "kiln: generator `{path}` does not compile:\n{}",
-                error_lines(&host)
+                error_lines(&compile_host)
             ),
         })?;
-    Ok(ResolvedGenerator {
-        source_hash: hex_digest(&content_hash(&compiled.wasm)),
-        wasm: compiled.wasm,
-        descriptor: compiled.kiln_options_descriptor,
-    })
+    Ok(ResolvedGenerator::new(
+        compiled.wasm,
+        compiled.kiln_options_descriptor,
+    ))
 }
 
 /// The invocations `generator` declares in its own source, run under the same
 /// root as the clause that named it, so one package keeps one output tree.
+/// `walk` is the host the generator compiles on.
 async fn nested_invocations(
     root: &Path,
     generator: &Entry<'_>,
+    walk: &StubHost,
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, ProviderError> {
     let chain = [chain, &[generator.key.to_string()]].concat();
     let generator_dir = generator.file.parent().expect("a generator names a file");
     let host = host.for_generator_clauses(root.to_path_buf(), generator_dir);
-    Box::pin(run(root, generator, &host, &chain))
+    Box::pin(run(root, generator, walk, &host, &chain))
         .await
         .map_err(|error| {
             emit_pipeline_error(&host, error);
@@ -346,4 +381,76 @@ fn error_lines(host: &StubHost) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT_GENERATOR: &str = r#"use { Request, Response, OutputFile, Error, read_text } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> with Stream {
+    let origin = req.origin();
+    let text = read_text(req.primary.content).unwrap();
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${origin.header()}pub fn hello() -> i32 { return ${text.trim()}; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#;
+
+    const OUTER_GENERATOR: &str = r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { hello } from "lib:dep/value.txt" with { generator: { module: "./text.wado" } };
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "model.wado",
+            content: `${req.origin().header()}pub fn model() -> i32 { return ${hello()}; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#;
+
+    /// A generator below the package root names a file a dependency exports:
+    /// its clause is walked from the generator's directory, as the generator's
+    /// own compile resolves it.
+    #[test]
+    fn a_nested_generator_below_the_root_reads_an_exported_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = tmp.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "dep/wado.toml",
+            "[package]\nnamespace = \"acme\"\nname = \"dep\"\nversion = \"0.1.0\"\n\
+             lib = \"lib.wado\"\nexports = [\"value.txt\"]\n",
+        );
+        write("dep/lib.wado", "");
+        write("dep/value.txt", "7\n");
+        write(
+            "app/wado.toml",
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\"lib:dep\" = { path = \"../dep\" }\n",
+        );
+        write("app/sub/gen/text.wado", TEXT_GENERATOR);
+        write("app/sub/gen/outer.wado", OUTER_GENERATOR);
+        write("app/schema.txt", "unused\n");
+        let source = "use { model } from \"./schema.txt\" with {\n    \
+                      generator: { module: \"./sub/gen/outer.wado\" },\n};\n";
+        let entry = tmp.path().join("app/main.wado");
+        write("app/main.wado", source);
+        let host = StubHost::reading_manifests(tmp.path().join("app"));
+
+        let index =
+            futures::executor::block_on(run_local_generators(&entry, source, "main.wado", &host));
+
+        assert!(index.is_some(), "{}", error_lines(&host));
+    }
 }

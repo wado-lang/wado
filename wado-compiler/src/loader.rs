@@ -11,7 +11,7 @@ use crate::hashmap::IndexSet;
 use crate::hashmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 
-use crate::ast::{AstIdSpace, ImportAttributes, Item, Module, UseDecl};
+use crate::ast::{AstIdSpace, AttrValue, ImportAttributes, Item, Module, UseDecl, attr_value};
 use crate::compiler_host::{
     Code, CompilerHost, Diagnostic, DiagnosticSpan, InMemoryCompilerHost, Severity, SourceError,
 };
@@ -84,6 +84,9 @@ pub enum LoadError {
         name: String,
         manifest: Option<String>,
     },
+    /// An import of a dev-dependency of the package whose `wado.toml` is
+    /// `manifest`, by a build that does not import them.
+    ExcludedDevDependency { name: String, manifest: String },
     /// Invalid module path format (e.g., "foo.wado" without "./" prefix)
     InvalidModulePath { path: String },
     /// A URL naming no file Wado fetches, for `reason`.
@@ -93,7 +96,7 @@ pub enum LoadError {
     /// A remote file whose content its pin refuses, or that nothing pins: a
     /// [`SourceError::IntegrityMismatch`] or [`SourceError::Unpinned`].
     RemoteIntegrity(SourceError),
-    /// A bare name matched a declared `[dependencies]` entry, but the
+    /// A specifier matched a declared `[dependencies]` entry, but the
     /// dependency could not be resolved to an entry module (e.g. its package
     /// declares no `[package].lib`). `reason` explains why.
     DependencyUnresolved { name: String, reason: String },
@@ -107,6 +110,13 @@ pub enum LoadError {
         package: String,
         file: String,
         refusal: ExportRefusal,
+    },
+    /// A module `generator` generated writes `written`, an import its fault
+    /// keeps out of generated code.
+    GeneratedImport {
+        generator: String,
+        written: String,
+        fault: GeneratedImportFault,
     },
     /// Wasm-asset import (`with { type: "wat"|"wasm" }`) failed validation.
     WasmImport {
@@ -219,6 +229,11 @@ impl std::fmt::Display for LoadError {
                      and the `use` gives no inline source"
                 )
             }
+            LoadError::ExcludedDevDependency { name, manifest } => write!(
+                f,
+                "'{name}' is a dev-dependency of {manifest}, which a build of what that \
+                 package ships does not import"
+            ),
             LoadError::InvalidModulePath { path } => {
                 write!(
                     f,
@@ -253,6 +268,27 @@ impl std::fmt::Display for LoadError {
                         write!(f, "; it is a prebuilt component, which carries no files")
                     }
                 }
+            }
+            LoadError::GeneratedImport {
+                generator,
+                written,
+                fault,
+            } => {
+                let what = match fault {
+                    GeneratedImportFault::Url => "import a URL",
+                    GeneratedImportFault::InlineSource => "give an inline source",
+                    GeneratedImportFault::GeneratorByPath => {
+                        "name a generator by a path; it names a `[build-dependencies]` specifier"
+                    }
+                    GeneratedImportFault::PackagedInput => {
+                        "read a generator input from a package; an input is a local file"
+                    }
+                    GeneratedImportFault::OutsideOutput => "import a file outside its output",
+                };
+                write!(
+                    f,
+                    "generated code may not {what}: '{written}', in the output of `{generator}`"
+                )
             }
             LoadError::WasmImport {
                 module_source,
@@ -292,6 +328,73 @@ fn stdlib_identity_message(path: Option<&str>) -> String {
 }
 
 impl std::error::Error for LoadError {}
+
+/// Why generated code may not write an import: each would add to the
+/// dependency graph after the build resolved it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeneratedImportFault {
+    Url,
+    InlineSource,
+    GeneratorByPath,
+    PackagedInput,
+    OutsideOutput,
+}
+
+/// What keeps `use_decl`, written in a generated module, out of it: a module
+/// may import its own output, `core:`, `wasi:` and the consumer's declared
+/// dependencies, and generate from local files with a declared generator.
+fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
+    let source = use_decl.source.as_str();
+    if is_remote(source) {
+        return Some(GeneratedImportFault::Url);
+    }
+    let attrs = use_decl.attributes.as_ref();
+    let Some(generator) = attrs.and_then(|a| a.get(ImportAttributes::GENERATOR)) else {
+        let pins_version =
+            !is_cwd_relative(source) && !is_bundled_specifier(source) && source.contains('@');
+        let gives_source = pins_version || attrs.is_some_and(ImportAttributes::gives_source);
+        return gives_source.then_some(GeneratedImportFault::InlineSource);
+    };
+    // A malformed clause is the Kiln clause check's to report.
+    let cfg = generator.as_object()?;
+    if cfg.contains_key("version") || cfg.contains_key("registry") {
+        return Some(GeneratedImportFault::InlineSource);
+    }
+    if attrs.and_then(ImportAttributes::generator_path).is_some() {
+        return Some(GeneratedImportFault::GeneratorByPath);
+    }
+    let mut inputs = vec![source];
+    if let Some(AttrValue::Array(items)) = attr_value(cfg, "inputs") {
+        inputs.extend(items.iter().filter_map(|item| {
+            if let AttrValue::Object(input) = &item.value {
+                attr_value(input, ImportAttributes::PATH).and_then(AttrValue::as_str)
+            } else {
+                item.value.as_str()
+            }
+        }));
+    }
+    if inputs.iter().any(|path| is_remote(path)) {
+        Some(GeneratedImportFault::Url)
+    } else if inputs.iter().any(|path| !is_cwd_relative(path)) {
+        Some(GeneratedImportFault::PackagedInput)
+    } else {
+        None
+    }
+}
+
+/// Whether the loader refuses `module`, which a generator's output reaches.
+/// One naming the generator that wrote it is held to `generated_import_fault`;
+/// one that names none is refused only where a module that does imported it
+/// (`imported_by_output`), since it then lies outside that output. A generator's
+/// entry is reached through its clause, and Kiln checked its header.
+pub(crate) fn refuses_generated(module: &Module, imported_by_output: bool) -> bool {
+    if module.generated_meta("by").is_none() {
+        return imported_by_output;
+    }
+    module.items.iter().any(
+        |item| matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some()),
+    )
+}
 
 impl LoadError {
     pub(crate) fn at_path(self, at: DiagnosticSpan) -> Self {
@@ -340,8 +443,10 @@ impl LoadError {
                 Code::RemoteIntegrity
             }
             LoadError::InvalidIntegrity { .. } => Code::ImportAttrInvalid,
+            LoadError::GeneratedImport { .. } => Code::KilnGeneratedImport,
             LoadError::ModuleNotFound { .. }
             | LoadError::UndeclaredDependency { .. }
+            | LoadError::ExcludedDevDependency { .. }
             | LoadError::InvalidModulePath { .. }
             | LoadError::InvalidIncludePath { .. }
             | LoadError::InvalidRemoteUrl { .. }
@@ -524,7 +629,7 @@ pub fn resolve_use_decl_source(
     Some(resolve_import_with_invocations(
         interner,
         from,
-        &use_decl.source,
+        use_decl,
         entry,
         invocations,
     ))
@@ -544,6 +649,7 @@ fn is_wasm_component(bytes: &[u8]) -> bool {
 }
 
 /// Result of loading all modules
+#[derive(Clone)]
 pub struct LoadResult {
     /// All loaded modules (module source -> parsed + bound AST)
     pub modules: IndexMap<ModuleSource, Module>,
@@ -580,9 +686,6 @@ pub struct LoadResult {
     /// canonicalize any `ModuleSource` they construct so that ptr-eq
     /// remains a valid identity check across phases.
     pub interner: ModuleSourceInterner,
-    /// The modules whose function bodies were read as empty blocks
-    /// ([`ModuleLoader::with_generated_bodies_skipped`]).
-    pub skipped_bodies: IndexSet<ModuleSource>,
     /// The Wado modules each module's `use` declarations load, in order.
     pub imports: IndexMap<ModuleSource, Vec<ModuleSource>>,
     /// Each wasm asset's file -> the asset path of the first `use` importing
@@ -901,7 +1004,8 @@ fn check_shared_memory_shape(
 const MAX_ASSET_MEMORY_PAGES: u64 = 1 << (31 - DEFAULT_PAGE_SIZE_LOG2);
 
 /// Walk a core wasm module: validate what an embedded asset must be (no `start`,
-/// ≤1 memory, only `env.memory` may be imported) and extract the
+/// ≤1 memory, only `env.memory` may be imported, and whatever else
+/// `wado_wasm_embed::check` refuses) and extract the
 /// signatures of every function export so the elaborator can synthesise
 /// Wado declarations from them.
 ///
@@ -1034,6 +1138,10 @@ fn parse_wasm_module_exports(
             module_source: source.clone(),
             message: format!("failed to validate wasm: {e}"),
         })?;
+    wado_wasm_embed::check(bytes).map_err(|e| LoadError::WasmImport {
+        module_source: source.clone(),
+        message: e.to_string(),
+    })?;
 
     // Build the export signature list. `export.index` indexes into the
     // module's combined function space (imported funcs first, then
@@ -1507,14 +1615,15 @@ pub struct ModuleLoader<'a, H: CompilerHost> {
     /// module path. Consulted by `resolve_import` so a bare `use { X } from
     /// "<schema>"` picks up the generator's output.
     invocations: InvocationIndex,
-    /// Set by [`Self::with_generated_bodies_skipped`].
-    skip_generated_bodies: bool,
-    skipped_bodies: IndexSet<ModuleSource>,
     imports: IndexMap<ModuleSource, Vec<ModuleSource>>,
     asset_origins: IndexMap<String, PathSite>,
     /// Each remote file's pins, in the order its importers were read, each
     /// where its `integrity` was written.
     remote_pins: IndexMap<String, Vec<(Integrity, DiagnosticSpan)>>,
+    /// Each module a generated module imports by a relative path, by the
+    /// generator the importer names: one that turns out to carry no
+    /// `#![generated]` header lies outside the output.
+    imported_by_output: IndexMap<ModuleSource, String>,
     /// The digest of what each remote file held when it was read, which every
     /// pin is held to once the graph is loaded: an importer read later may pin
     /// a file read earlier.
@@ -1547,11 +1656,10 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             pending_component_stdlib_deps: IndexSet::default(),
             entry_module_source: None,
             invocations: InvocationIndex::new(),
-            skip_generated_bodies: false,
-            skipped_bodies: IndexSet::default(),
             imports: IndexMap::default(),
             asset_origins: IndexMap::default(),
             remote_pins: IndexMap::default(),
+            imported_by_output: IndexMap::default(),
             remote_reads: IndexMap::default(),
             roots: Vec::new(),
         }
@@ -1561,15 +1669,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     #[must_use]
     pub(crate) fn with_roots(mut self, roots: Vec<ModuleSource>) -> Self {
         self.roots = roots;
-        self
-    }
-
-    /// Skip the function bodies of every `#![generated]` user module that
-    /// imports none of this package's code, for a caller that walks no body
-    /// such a module holds ([`LoadResult::skipped_bodies`] names them).
-    #[must_use]
-    pub(crate) fn with_generated_bodies_skipped(mut self) -> Self {
-        self.skip_generated_bodies = true;
         self
     }
 
@@ -1731,43 +1830,29 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             let source = self
                 .get_source(&module_source, &site.written)
                 .await
-                .map_err(|error| error.at_path(site.at))?;
-            let skip_generated_bodies =
-                self.skip_generated_bodies && module_source.is_user_authored();
-            let (mut ast, skipped) = {
+                .map_err(|error| error.at_path(site.at.clone()))?;
+            let ast = {
                 let _span = self.logger.span(&format!("parse {mod_name}"));
-                if module_source.keeps_parse() && !self.skip_generated_bodies {
-                    (self.parse_kept(&source, &module_source)?, None)
+                if module_source.keeps_parse() {
+                    self.parse_kept(&source, &module_source)?
                 } else {
-                    self.parse_source_with(&source, &module_source, skip_generated_bodies)?
+                    self.parse_source(&source, &module_source)?
                 }
             };
             self.report_invalid_literals(ast.invalid_literals(), &module_source);
+            if let Some(generator) = self.imported_by_output.get(&module_source)
+                && ast.generated_meta("by").is_none()
+            {
+                return Err(LoadError::GeneratedImport {
+                    generator: generator.clone(),
+                    written: site.written,
+                    fault: GeneratedImportFault::OutsideOutput,
+                }
+                .at_path(site.at));
+            }
 
             // Collect its imports (before bind)
             self.collect_imports(&ast, &module_source, &mut pending, &mut wasm_imports)?;
-            // Another package's code never imports this package's, so a module
-            // importing only it and the standard library reaches none of this
-            // package's code, and no caller walks its bodies. One importing
-            // this package's code may be walked, and keeps them.
-            if let Some(parser) = skipped {
-                let reaches_package = |imported: &ModuleSource| {
-                    imported.is_user_authored()
-                        && !matches!(
-                            imported,
-                            ModuleSource::Dependency { .. } | ModuleSource::Remote { .. }
-                        )
-                };
-                if self
-                    .imports
-                    .get(&module_source)
-                    .is_some_and(|imported| imported.iter().any(reaches_package))
-                {
-                    Self::read_skipped_bodies(parser, &mut ast, &module_source)?;
-                } else {
-                    self.skipped_bodies.insert(module_source.clone());
-                }
-            }
 
             {
                 let _span = self.logger.span(&format!("bind {mod_name}"));
@@ -1837,7 +1922,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             cm_source_interfaces: self.cm_source_interfaces,
             invocations: self.invocations,
             interner: self.interner,
-            skipped_bodies: self.skipped_bodies,
             imports: self.imports,
             asset_origins: self.asset_origins,
         })
@@ -1895,62 +1979,92 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         pending: &mut VecDeque<(ModuleSource, PathSite)>,
         wasm_imports_out: &mut Vec<(ModuleSource, WasmAssetKind, PathSite)>,
     ) -> Result<(), LoadError> {
-        for item in &module.items {
-            if let Item::Use(use_decl) = item {
-                let site = use_site(from_module_source, use_decl);
-                if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
-                    let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
-                    let path =
-                        resolve_relative_file(from_module_source, &use_decl.source, &entry_dir)
-                            .map_err(|error| error.at_path(site.at.clone()))?;
-                    if is_remote(&path) {
-                        self.note_remote(&path, use_decl, from_module_source, &site)?;
-                    }
-                    let asset = self.interner.wasm(&path, kind);
-                    let asset = self.interner.locate(asset, self.host);
-                    wasm_imports_out.push((asset, kind, site));
-                    continue;
+        // A Kiln output names its generator in the header Kiln requires of it.
+        let generator = match from_module_source {
+            ModuleSource::Redirected { .. } => module.generated_meta("by"),
+            ModuleSource::Core { .. }
+            | ModuleSource::Binding { .. }
+            | ModuleSource::Local { .. }
+            | ModuleSource::Dependency { .. }
+            | ModuleSource::Remote { .. }
+            | ModuleSource::EntryPoint { .. }
+            | ModuleSource::Wasm { .. }
+            | ModuleSource::Effect(_) => None,
+        };
+        for use_decl in module.use_decls() {
+            let site = use_site(from_module_source, use_decl);
+            if let Some(generator) = generator
+                && let Some(fault) = generated_import_fault(use_decl)
+            {
+                return Err(LoadError::GeneratedImport {
+                    generator: generator.to_string(),
+                    written: use_decl.source.to_string(),
+                    fault,
                 }
-                let resolved = self
-                    .resolve_import(from_module_source, &use_decl.source)
+                .at_path(site.at));
+            }
+            if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
+                let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
+                let path = resolve_relative_file(from_module_source, &use_decl.source, &entry_dir)
                     .map_err(|error| error.at_path(site.at.clone()))?;
-                // A coordinate resolving to a prebuilt component (registry
-                // dependency) loads across the CM boundary, not as Wado source.
-                if let ModuleSource::Wasm { kind, .. } = &resolved {
-                    let kind = *kind;
-                    self.pending_component_imports.push((resolved, kind, site));
-                    continue;
+                if is_remote(&path) {
+                    self.note_remote(&path, use_decl, from_module_source, &site)?;
                 }
-                if let ModuleSource::Remote { url, .. } = &resolved {
-                    self.note_remote(url, use_decl, from_module_source, &site)?;
-                }
-                let declares_generator = use_decl
+                let asset = self.interner.wasm(&path, kind);
+                let asset = self.interner.locate(asset, self.host);
+                wasm_imports_out.push((asset, kind, site));
+                continue;
+            }
+            let resolved = self
+                .resolve_import(from_module_source, use_decl)
+                .map_err(|error| error.at_path(site.at.clone()))?;
+            // A coordinate resolving to a prebuilt component (registry
+            // dependency) loads across the CM boundary, not as Wado source.
+            if let ModuleSource::Wasm { kind, .. } = &resolved {
+                let kind = *kind;
+                self.pending_component_imports.push((resolved, kind, site));
+                continue;
+            }
+            if let ModuleSource::Remote { url, .. } = &resolved {
+                self.note_remote(url, use_decl, from_module_source, &site)?;
+            }
+            let declares_generator = use_decl.names_generator();
+            // A relative import from a generated module resolves into the
+            // output whether or not an invocation redirected it.
+            let generated_here = self
+                .invocations
+                .redirect(decl_file_of(from_module_source), &use_decl.source)
+                .is_some();
+            if declares_generator && !generated_here {
+                // No invocation produced this module. Reading the schema as
+                // Wado would report the generator's absence as a parse
+                // error in a file that was never Wado.
+                self.emit_kiln_no_generated_module(from_module_source, use_decl);
+                continue;
+            }
+            if let Some(generator) = generator
+                && !declares_generator
+                && matches!(resolved, ModuleSource::Redirected { .. })
+            {
+                self.imported_by_output
+                    .entry(resolved.clone())
+                    .or_insert_with(|| generator.to_string());
+            }
+            // A `type` no reader takes names a file that is not Wado, which
+            // analysis reports on the use site.
+            if !declares_generator
+                && use_decl
                     .attributes
                     .as_ref()
-                    .is_some_and(ImportAttributes::is_generated);
-                if declares_generator && !matches!(resolved, ModuleSource::Redirected { .. }) {
-                    // No invocation produced this module. Reading the schema as
-                    // Wado would report the generator's absence as a parse
-                    // error in a file that was never Wado.
-                    self.emit_kiln_no_generated_module(from_module_source, use_decl);
-                    continue;
-                }
-                // A `type` no reader takes names a file that is not Wado, which
-                // analysis reports on the use site.
-                if !declares_generator
-                    && use_decl
-                        .attributes
-                        .as_ref()
-                        .is_some_and(|attrs| !attrs.reads_as_source())
-                {
-                    continue;
-                }
-                self.imports
-                    .entry(from_module_source.clone())
-                    .or_default()
-                    .push(resolved.clone());
-                pending.push_back((resolved, site));
+                    .is_some_and(|attrs| !attrs.reads_as_source())
+            {
+                continue;
             }
+            self.imports
+                .entry(from_module_source.clone())
+                .or_default()
+                .push(resolved.clone());
+            pending.push_back((resolved, site));
         }
         Ok(())
     }
@@ -2303,19 +2417,19 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         });
     }
 
-    /// Resolve an import source relative to the importing module, named where
-    /// the host says its file lies, or say why a bare one names nothing.
+    /// Resolve `use_decl` relative to the importing module, named where the
+    /// host says its file lies, or say why a bare one names nothing.
     fn resolve_import(
         &mut self,
         from_module_source: &ModuleSource,
-        import_source: &str,
+        use_decl: &UseDecl,
     ) -> Result<ModuleSource, LoadError> {
-        let resolved = self.resolve_import_unnamed(from_module_source, import_source)?;
+        let resolved = self.resolve_import_unnamed(from_module_source, use_decl)?;
         let located = self.interner.locate(resolved, self.host);
         self.interner
             .claim(&located, self.host)
             .map_err(|reason| LoadError::PackageClaimed {
-                path: import_source.to_string(),
+                path: use_decl.source.to_string(),
                 reason,
             })?;
         Ok(located)
@@ -2324,12 +2438,13 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     fn resolve_import_unnamed(
         &mut self,
         from_module_source: &ModuleSource,
-        import_source: &str,
+        use_decl: &UseDecl,
     ) -> Result<ModuleSource, LoadError> {
+        let import_source = use_decl.source.as_str();
         let resolved = resolve_import_with_invocations(
             &mut self.interner,
             from_module_source,
-            import_source,
+            use_decl,
             self.entry_module_source.as_ref(),
             &self.invocations,
         );
@@ -2475,15 +2590,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         Ok(())
     }
 
-    /// Parse source code into a module AST
-    fn parse_source(
-        &self,
-        source: &str,
-        module_source: &ModuleSource,
-    ) -> Result<Module, LoadError> {
-        Ok(self.parse_source_with(source, module_source, false)?.0)
-    }
-
     /// The parse of `source` for a module that [`ModuleSource::keeps_parse`]:
     /// the one an earlier compile took while the source is unchanged, since a
     /// dependency snapshot's facts key on the `AstId`s one parse mints.
@@ -2515,15 +2621,12 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         Ok(Module::clone(&module))
     }
 
-    /// Parse `source`, skipping a generated module's function bodies when
-    /// `skip_generated_bodies`. Where they were skipped, the parser comes back
-    /// to read them on demand.
-    fn parse_source_with(
+    /// Parse source code into a module AST
+    fn parse_source(
         &self,
         source: &str,
         module_source: &ModuleSource,
-        skip_generated_bodies: bool,
-    ) -> Result<(Module, Option<Parser>), LoadError> {
+    ) -> Result<Module, LoadError> {
         let mut lex_result = lex(source);
         if let Some(e) = lex_result.errors.first() {
             return Err(LoadError::from_lex_error(e, module_source.clone()));
@@ -2531,9 +2634,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         let invalid_literals = std::mem::take(&mut lex_result.invalid_literals);
 
         let mut parser = Parser::from_lex_no_trivia(lex_result);
-        if skip_generated_bodies {
-            parser = parser.skipping_generated_bodies();
-        }
         // Batch loading is fail-fast: report the first recovered syntax error
         // as a load error so compilation never proceeds on a partial AST.
         let mut ast = parser.parse();
@@ -2542,20 +2642,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             return Err(LoadError::from_parse_error(e, module_source.clone()));
         }
         ast.set_invalid_literals(invalid_literals);
-        Ok((ast, parser.skipped_bodies().then_some(parser)))
-    }
-
-    /// Read the bodies `parser` skipped into `ast`, fail-fast as a parse is.
-    fn read_skipped_bodies(
-        mut parser: Parser,
-        ast: &mut Module,
-        module_source: &ModuleSource,
-    ) -> Result<(), LoadError> {
-        parser.read_skipped_bodies(ast);
-        match parser.take_errors().first() {
-            Some(e) => Err(LoadError::from_parse_error(e, module_source.clone())),
-            None => Ok(()),
-        }
+        Ok(ast)
     }
 
     /// Bind a module (local name resolution and scope checking)

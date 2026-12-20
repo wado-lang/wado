@@ -1,0 +1,13 @@
+// A Kiln generator defining `word()`, whatever its input says.
+
+use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "word.wado",
+            content: `${req.origin().header()}pub fn word() -> i32 { return 41; }`,
+            is_entry: true,
+        }],
+    });
+}

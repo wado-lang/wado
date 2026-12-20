@@ -39,12 +39,12 @@ fn import_graph<S: AsStrSlice>(root: S) -> HashMap<String, List<String>> with Pr
         if !path.ends_with(".wado") || path.ends_with("_test.wado") {
             continue;
         }
-        let dir = fs::parent(&path).unwrap();
+        let dir = path.parent().unwrap();
         let mut targets: List<String> = [];
         for let target of imported_paths(&fs::read_to_string(&path).unwrap()) {
-            targets.push(fs::normalize(fs::join(&dir, &target)).unwrap());
+            targets.push(dir.join(&target).unwrap().to_string());
         }
-        graph[path] = targets;
+        graph[path.to_string()] = targets;
     }
     return graph;
 }

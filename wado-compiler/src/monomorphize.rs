@@ -5,6 +5,7 @@
 
 mod call_instance;
 mod call_rewrite;
+mod expanding;
 mod func_inst;
 mod instance_patterns;
 mod never_dispatch;
@@ -63,10 +64,8 @@ pub(crate) struct Templates {
 impl Templates {
     fn insert(&mut self, func_rc: &Rc<RefCell<TirFunction>>) {
         let func = func_rc.borrow();
-        assert!(func.is_template(), "`{}` instantiates nothing", func.name);
-        let id = func
-            .template_id()
-            .unwrap_or_else(|| panic!("`{}` is an instance, not a template", func.name));
+        let id =
+            (func.as_template()).unwrap_or_else(|| panic!("`{}` instantiates nothing", func.name));
         if let Some(prior) = self.by_id.insert(id.clone(), Rc::clone(func_rc)) {
             assert!(
                 Rc::ptr_eq(&prior, func_rc),
@@ -130,6 +129,9 @@ impl Unrewritten {
 pub(crate) struct Pool {
     by_key: IndexMap<FreeFunctionName, Rc<RefCell<TirFunction>>>,
     by_template: IndexMap<TemplateId, FreeFunctionName>,
+    /// The templates no reached body has named or instantiated yet, by the
+    /// identity a call records: two blocks' templates may share a name.
+    templates: IndexMap<TemplateId, Rc<RefCell<TirFunction>>>,
     /// What waits on a type no scanned body has held a value of yet.
     waiting: IndexMap<TypeHead, Vec<FreeFunctionName>>,
     held: IndexSet<TypeId>,
@@ -151,7 +153,19 @@ pub(crate) struct Pool {
 }
 
 impl Pool {
-    fn insert(&mut self, func_rc: Rc<RefCell<TirFunction>>) -> FreeFunctionName {
+    fn insert(&mut self, func_rc: Rc<RefCell<TirFunction>>) {
+        let template = func_rc.borrow().as_template();
+        match template {
+            Some(id) => {
+                self.templates.insert(id, func_rc);
+            }
+            None => {
+                self.insert_named(func_rc);
+            }
+        }
+    }
+
+    fn insert_named(&mut self, func_rc: Rc<RefCell<TirFunction>>) -> FreeFunctionName {
         let func = func_rc.borrow();
         let key = function_key(&func);
         if let Some(template) = func.template_id() {
@@ -163,7 +177,7 @@ impl Pool {
     }
 
     fn wait(&mut self, head: TypeHead, func_rc: Rc<RefCell<TirFunction>>) {
-        let key = self.insert(func_rc);
+        let key = self.insert_named(func_rc);
         self.waiting.entry(head).or_default().push(key);
     }
 
@@ -232,9 +246,17 @@ impl Pool {
     /// (`EnumCase<E>::holds`).
     fn take(&mut self, callee: &Callee) -> Option<Rc<RefCell<TirFunction>>> {
         self.by_key.swap_remove(&callee.key).or_else(|| {
-            let key = self.by_template.get(callee.template.as_ref()?)?;
-            self.by_key.swap_remove(key)
+            let template = callee.template.as_ref()?;
+            match self.by_template.get(template) {
+                Some(key) => self.by_key.swap_remove(key),
+                None => self.take_template(template),
+            }
         })
+    }
+
+    /// The template `id`, if it is still here.
+    fn take_template(&mut self, id: &TemplateId) -> Option<Rc<RefCell<TirFunction>>> {
+        self.templates.swap_remove(id)
     }
 }
 
@@ -263,8 +285,13 @@ fn built_over(id: TypeId, type_table: &TypeTable, seen: &mut IndexSet<TypeId>) -
 
 /// Instantiate every generic the linked package reaches, and hand back the
 /// session so a pass that adds bodies later can resume it. `named_roots` are
-/// entry module functions to instantiate from whatever reaches them.
-pub fn monomorphize(flat: &mut FlatPackage, named_roots: &[String]) -> Monomorphization {
+/// entry module functions to instantiate from whatever reaches them, and every
+/// function of `judged_whole` is instantiated as the entry module's are.
+pub fn monomorphize(
+    flat: &mut FlatPackage,
+    named_roots: &[String],
+    judged_whole: IndexSet<ModuleSource>,
+) -> Monomorphization {
     let mut generic_functions = Templates::default();
     for func_rc in &flat.functions {
         if func_rc.borrow().is_template() {
@@ -278,7 +305,7 @@ pub fn monomorphize(flat: &mut FlatPackage, named_roots: &[String]) -> Monomorph
         scanned_functions: 0,
         generics: Generics::of(flat),
         elaborated_functions: 0,
-        roots: Some(Roots::new(flat, named_roots)),
+        roots: Some(Roots::new(flat, named_roots, judged_whole)),
     };
     let pool = &mut session.monomorphizer.pool;
     let type_table = flat.type_table.borrow();
@@ -297,6 +324,15 @@ pub fn monomorphize(flat: &mut FlatPackage, named_roots: &[String]) -> Monomorph
     }
     drop(type_table);
     session.run(flat);
+    // Refused as written where a reached template's calls expand, before the
+    // instance the run first found past the bound.
+    let refused = session.monomorphizer.expanding_templates(
+        &session.monomorphizer.functions.templates,
+        &mut flat.type_table.borrow_mut(),
+    );
+    if !refused.is_empty() {
+        session.monomorphizer.expanding = refused;
+    }
     session
 }
 
@@ -312,6 +348,45 @@ fn generic_structs_in(structs: &[TirStruct]) -> impl Iterator<Item = (DefId, Tir
                 .unwrap_or_else(|| panic!("generic struct `{}` declares nothing", s.name));
             (def, s.clone())
         })
+}
+
+/// The templates, which have left the package, and the template each instance
+/// in it was made of.
+pub(crate) struct Instantiated {
+    templates: Templates,
+    homes: IndexMap<(ModuleSource, String), TemplateId>,
+    closed_selections: IndexMap<TemplateId, IndexSet<(ModuleSource, String)>>,
+    reached: IndexSet<TemplateId>,
+}
+
+impl Instantiated {
+    /// Whether a root reaches `template`, which is then judged as written.
+    pub(crate) fn reached(&self, template: &TemplateId) -> bool {
+        self.reached.contains(template)
+    }
+
+    /// The instances `template`'s calls select with closed type arguments,
+    /// made whether or not anything instantiates the template.
+    pub(crate) fn closed_selections(
+        &self,
+        template: &TemplateId,
+    ) -> impl Iterator<Item = FreeFunctionName> + '_ {
+        (self.closed_selections.get(template).into_iter().flatten())
+            .map(|(module, name)| FreeFunctionName::from_module_source(module, name))
+    }
+
+    /// Each template, under the identity a call selecting it records.
+    pub(crate) fn templates(
+        &self,
+    ) -> impl Iterator<Item = (&TemplateId, &Rc<RefCell<TirFunction>>)> {
+        self.templates.by_id.iter()
+    }
+
+    /// The template `func` is an instance of; `None` where monomorphization
+    /// did not make it.
+    pub(crate) fn template_of(&self, func: &TirFunction) -> Option<&TemplateId> {
+        (self.homes).get(&(func.module_source.clone(), func.name.clone()))
+    }
 }
 
 /// One resumable monomorphization. A run consumes the templates it instantiates
@@ -342,8 +417,9 @@ impl Monomorphization {
     }
 
     /// Drop what no run reached, and record the drop for the assert in
-    /// `lower`'s `Interner::resolve`.
-    pub fn finish(self, flat: &mut FlatPackage) {
+    /// `lower`'s `Interner::resolve`. The templates come back for the checks
+    /// that judge a generic body as written.
+    pub(crate) fn finish(self, flat: &mut FlatPackage) -> Instantiated {
         let pool = self.monomorphizer.pool.by_key;
         compiler_trace!(
             "prelower_reach",
@@ -351,17 +427,29 @@ impl Monomorphization {
             pool.len()
         );
         flat.pruned.extend(pool.into_keys().map(FunctionId::from));
+        // The last run's templates, which hold those later runs found as well
+        // as the first's.
+        let functions = self.monomorphizer.functions;
+        Instantiated {
+            templates: Rc::unwrap_or_clone(functions.templates),
+            homes: functions.instantiated_homes,
+            closed_selections: functions.closed_selections,
+            reached: functions.reached_templates,
+        }
     }
 
-    /// The error refusing a template whose instances never end, with the
-    /// module declaring it.
-    pub fn expanding_recursion(&self) -> Option<(ModuleSource, Diagnostic)> {
-        let template = self.monomorphizer.expanding.as_ref()?;
-        let error = TypeError::ExpandingRecursion {
-            name: template.name.clone(),
-            span: template.span,
-        };
-        Some((template.module_source.clone(), error.into()))
+    /// The errors refusing the templates whose instances never end, each with
+    /// the module declaring it.
+    pub fn expanding_recursion(&self) -> Vec<(ModuleSource, Diagnostic)> {
+        (self.monomorphizer.expanding.iter())
+            .map(|template| {
+                let error = TypeError::ExpandingRecursion {
+                    name: template.name.clone(),
+                    span: template.span,
+                };
+                (template.module_source.clone(), error.into())
+            })
+            .collect()
     }
 
     /// The error refusing the first call whose outranking impl gives it other
@@ -553,14 +641,7 @@ impl Monomorphizer {
     ) {
         let func = func_rc.borrow();
         let mut type_table = type_table.borrow_mut();
-        if let Some(body) = &func.body {
-            func_inst::InstantiationCollector {
-                mono: self,
-                generic_functions,
-                type_table: &mut type_table,
-            }
-            .visit_block(body);
-        }
+        self.collect_sites_in(&func, generic_functions, &mut type_table);
         self.take_callees(&func, &type_table, unscanned);
     }
 
@@ -729,14 +810,8 @@ impl Monomorphizer {
         if let Some(roots) = roots {
             for func_rc in std::mem::take(&mut module.functions) {
                 declared_order.insert(function_key(&func_rc.borrow()), declared_order.len());
-                let entry = {
-                    let func = func_rc.borrow();
-                    if func.is_template() {
-                        Entry::Root
-                    } else {
-                        roots.before_monomorphize(&func, &module.type_table.borrow())
-                    }
-                };
+                let entry =
+                    roots.before_monomorphize(&func_rc.borrow(), &module.type_table.borrow());
                 match entry {
                     Entry::Root => module.functions.push(func_rc),
                     Entry::OnType(head) => self.pool.wait(head, func_rc),
@@ -750,10 +825,6 @@ impl Monomorphizer {
         let unrewritten = Unrewritten {
             scanned: scanned_functions,
         };
-
-        // Phase 7.5: expand the packs their own site settled, before Phase 2
-        // holds the types that interns and Phase 8 collects the calls it makes.
-        func_inst::expand_settled_packs(self, &module.type_table, unrewritten.functions(&module));
 
         // Phase 2: what the drain instantiates — the types the bodies yet to be
         // scanned hold, and the struct fields every declaration lays out.
@@ -809,10 +880,11 @@ impl Monomorphizer {
         self.collect_function_instantiation_sites(&module, &generic_functions, unrewritten);
         let mut unscanned = Vec::new();
         for func_rc in unrewritten.functions(&module) {
-            let func = func_rc.borrow();
-            if !func.is_template() {
-                self.take_callees(&func, &module.type_table.borrow(), &mut unscanned);
-            }
+            self.take_callees(
+                &func_rc.borrow(),
+                &module.type_table.borrow(),
+                &mut unscanned,
+            );
         }
         let tt = module.type_table.borrow();
         for global in unrewritten.globals(&module) {
@@ -829,21 +901,24 @@ impl Monomorphizer {
         loop {
             let taken = std::mem::take(&mut unscanned);
             let mut made_progress = !taken.is_empty();
-            func_inst::expand_settled_packs(self, &module.type_table, &taken);
             for func_rc in &taken {
-                self.note_types(&func_rc.borrow(), &module.type_table.borrow());
+                let func = func_rc.borrow();
+                if !func.is_template() {
+                    self.note_types(&func, &module.type_table.borrow());
+                }
             }
 
             let mut batch: Vec<TirFunction> = Vec::new();
             while let Some(key) = self.functions.pending.pop() {
+                let template = key
+                    .template
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("queued `{}` names no template", key.name));
+                unscanned.extend(self.pool.take_template(template));
                 let concrete = {
-                    let gf = key
-                        .template
-                        .as_ref()
-                        .and_then(|id| generic_functions.get(id))
-                        .unwrap_or_else(|| {
-                            panic!("queued `{}` names no registered template", key.name)
-                        });
+                    let gf = generic_functions.get(template).unwrap_or_else(|| {
+                        panic!("queued `{}` names no registered template", key.name)
+                    });
                     let gf_borrowed = gf.borrow();
                     self.instantiate_function(
                         &gf_borrowed,
@@ -908,6 +983,7 @@ impl Monomorphizer {
                         mono: self,
                         generic_functions: &scannable_generic_functions,
                         type_table: &mut type_table,
+                        template: None,
                     };
                     collector.visit_block(body);
                 }

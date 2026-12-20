@@ -4,7 +4,6 @@
 //! These methods are part of `FunctionTranslator`; see `translate.rs` for
 //! the struct definition and the primary translation dispatch.
 
-use crate::compiler_item::SeqField;
 use crate::const_eval::{int_bit_width, prim_of};
 use crate::nir::{NirBinaryOp, NirUnaryOp};
 use crate::primitive::PrimitiveType;
@@ -883,29 +882,8 @@ impl FunctionTranslator<'_, '_> {
         array_type_id: TypeId,
         element_type_id: TypeId,
     ) -> WirInstr {
-        // Get the List<T> struct WirType
-        let list_struct_wir = self.ctx.type_id_to_wir_type(self.type_table, array_type_id);
-        let WirType::Ref {
-            type_id: list_struct_type,
-            ..
-        } = list_struct_wir
-        else {
-            panic!(
-                "[WIR] build_list_get: expected Ref List<T> struct, got {list_struct_wir:?} (array_type_id={array_type_id:?})"
-            );
-        };
-
         let raw_type = self.ctx.array_type(self.type_table, element_type_id);
-
-        // StructGet field "repr" (field 0) to get raw array
-        let repr_result_ty =
-            self.struct_field_wir_type(&list_struct_type, SeqField::Backing.field_name());
-        let raw_arr = WirInstr::StructGet {
-            type_id: list_struct_type,
-            field_name: SeqField::Backing.field_name().to_string(),
-            expr: Box::new(arr),
-            result_ty: repr_result_ty,
-        };
+        let raw_arr = self.list_backing(array_type_id, arr);
 
         // Determine appropriate array get instruction based on element type
         let elem_resolved = self.type_table.get(element_type_id);
@@ -919,34 +897,11 @@ impl FunctionTranslator<'_, '_> {
                 | ResolvedType::Variant { .. }
         );
 
-        let elem_result_ty = self.array_element_wir_type(&raw_type);
-        let get_instr = if matches!(
-            elem_resolved,
-            ResolvedType::Primitive(PrimitiveType::U8 | PrimitiveType::U16 | PrimitiveType::Bool)
-        ) {
-            WirInstr::ArrayGetU {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
-        } else if matches!(
-            elem_resolved,
-            ResolvedType::Primitive(PrimitiveType::I8 | PrimitiveType::I16)
-        ) {
-            WirInstr::ArrayGetS {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
-        } else {
-            WirInstr::ArrayGet {
-                type_id: raw_type,
-                array: Box::new(raw_arr),
-                index: Box::new(idx),
-                result_ty: elem_result_ty,
-            }
+        let get_instr = WirInstr::ArrayGet {
+            result_ty: self.array_element_wir_type(&raw_type),
+            type_id: raw_type,
+            array: Box::new(raw_arr),
+            index: Box::new(idx),
         };
 
         if let Some(element_box) = self.element_box(array_type_id) {
@@ -973,24 +928,8 @@ impl FunctionTranslator<'_, '_> {
         let base_type_id = self.type_table.peel_refs(self.operand_type_id(array_op));
 
         if let Some(element_type_id) = self.type_table.as_list(base_type_id) {
-            let list_struct_wir = self.ctx.type_id_to_wir_type(self.type_table, base_type_id);
-            let WirType::Ref {
-                type_id: list_struct_type,
-                ..
-            } = list_struct_wir
-            else {
-                unreachable!("a `List` is a struct, not {list_struct_wir:?}");
-            };
             let raw_type = self.ctx.array_type(self.type_table, element_type_id);
-
-            let repr_result_ty =
-                self.struct_field_wir_type(&list_struct_type, SeqField::Backing.field_name());
-            let raw_arr = WirInstr::StructGet {
-                type_id: list_struct_type,
-                field_name: SeqField::Backing.field_name().to_string(),
-                expr: Box::new(arr),
-                result_ty: repr_result_ty,
-            };
+            let raw_arr = self.list_backing(base_type_id, arr);
 
             match self.element_box(base_type_id) {
                 Some(element_box) => {

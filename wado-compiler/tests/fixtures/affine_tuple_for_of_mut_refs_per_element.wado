@@ -1,0 +1,19 @@
+// A `for` over a tuple of `&mut`s: a write through one turn's binding
+// disturbs what that element lends, not what a later element does.
+resource Res {}
+
+affine struct G { n: i32, r: Option<Res> }
+
+impl G {
+    fn up(&mut self, k: i32) -> i32 { self.n += k; return self.n; }
+    fn reads(&self) -> i32 { return self.n; }
+}
+
+test {
+    let mut a = G { n: 0, r: null };
+    let mut b = G { n: 10, r: null };
+    for let [name, device] of [["a", &mut a], ["b", &mut b]] {
+        let [x, y] = [device.up(1), device.up(2)];
+        assert device.reads() == x + 2 && y == x + 2 && name.len() == 1;
+    }
+}

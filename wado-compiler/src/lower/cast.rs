@@ -12,7 +12,9 @@ use crate::compiler_item::CompilerItem;
 use crate::lower::wide_int_literal::{create_conversion, method_ref};
 use crate::primitive::PrimitiveType;
 use crate::synthesis::common::{bare_cast, rt_call, unary_call};
-use crate::tir::{ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, to_layers_of};
+use crate::tir::{
+    ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, reinterpret, to_layers_of,
+};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -24,6 +26,17 @@ pub(crate) fn lower_cast(
     span: Span,
 ) -> TirExpr {
     let read = read_through(&type_table.borrow(), operand, target);
+    if read.type_id == target {
+        // A cast is a value even where it changes no type: `&mut (n as i32)`
+        // lends a temporary, so the node stays for a place not to read past.
+        return TirExpr::new(
+            TirExprKind::Reinterpret {
+                expr: Box::new(read),
+            },
+            target,
+            span,
+        );
+    }
     cast_read(type_table, read, target, span)
 }
 
@@ -42,7 +55,7 @@ pub(crate) fn widen_half(
     rt_call(
         type_table,
         widen,
-        bare_cast(value, base, span),
+        bare_cast(type_table, value, base, span),
         TypeTable::F32,
         span,
     )
@@ -73,8 +86,8 @@ fn cast_read(
     target: TypeId,
     span: Span,
 ) -> TirExpr {
-    if is_newtype_step(&type_table.borrow(), inner.type_id, target) {
-        return bare_cast(inner, target, span);
+    if type_table.borrow().reinterprets(inner.type_id, target) {
+        return reinterpret(inner, target, span);
     }
     let inner = match half_cast(type_table, inner, target, span) {
         ControlFlow::Break(lowered) => return lowered,
@@ -84,16 +97,7 @@ fn cast_read(
         ControlFlow::Break(lowered) => return lowered,
         ControlFlow::Continue(inner) => inner,
     };
-    bare_cast(inner, target, span)
-}
-
-/// Whether `source as target` changes no representation: both share one, or
-/// either is still generic, where the checker admits only a newtype step
-/// (`cast_needs_no_judgment`).
-fn is_newtype_step(type_table: &TypeTable, source: TypeId, target: TypeId) -> bool {
-    type_table.share_common_base(source, target)
-        || type_table.representation_awaits_substitution(source)
-        || type_table.representation_awaits_substitution(target)
+    bare_cast(&type_table.borrow(), inner, target, span)
 }
 
 /// A cast with `f16` or `bf16` on either side. No instruction converts either,
@@ -147,7 +151,7 @@ fn half_cast(
     };
     let arg = cast_read(type_table, source, via, span);
     let converted = rt_call(&type_table.borrow(), item, arg, base, span);
-    ControlFlow::Break(bare_cast(converted, target, span))
+    ControlFlow::Break(bare_cast(&type_table.borrow(), converted, target, span))
 }
 
 /// A cast with a wide integer on either side. The 128-bit types are prelude
@@ -249,7 +253,7 @@ fn wide_int_source_cast(
 
     // A newtype source first steps to its wide base so the prelude calls below
     // see their declared receiver/argument type.
-    let inner = bare_cast(inner, source_base, span);
+    let inner = reinterpret(inner, source_base, span);
     let accessor = |item, inner, result_type| {
         let func = method_ref(&type_table.borrow(), item);
         let ref_type = type_table
@@ -270,12 +274,13 @@ fn wide_int_source_cast(
             } else {
                 CompilerItem::U128Low
             };
-            bare_cast(accessor(item, inner, TypeTable::U64), target_base, span)
+            let low = accessor(item, inner, TypeTable::U64);
+            bare_cast(&type_table.borrow(), low, target_base, span)
         }
         Lowering::Reinterpret(item) => {
             let func = method_ref(&type_table.borrow(), item);
             unary_call(func, inner, target_base, span)
         }
     };
-    ControlFlow::Break(bare_cast(converted, target, span))
+    ControlFlow::Break(reinterpret(converted, target, span))
 }

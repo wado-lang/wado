@@ -1,5 +1,6 @@
-//! Declarations read off a syntax tree in no grammar's types: each one's kind,
-//! name, owner, signature and doc comment, which is all a search reads.
+//! Declarations read off a syntax tree of any grammar, its node kind a type
+//! parameter: each one's kind, name, owner, signature and doc comment, which is
+//! all a search reads.
 
 use { HashMap } from "core:collections";
 
@@ -57,16 +58,16 @@ pub struct Role {
 
 /// A grammar's node kinds by what they mean here, a kind not listed being none
 /// of them, and whether an attribute's text marks its item as test code.
-pub struct Grammar {
-    pub roles: HashMap<i32, Role>,
+pub struct Grammar<K> {
+    pub roles: HashMap<K, Role>,
     pub is_test_attribute: fn(StrSlice) -> bool,
 }
 
 /// The nodes and tokens of one file's tree. Nodes are in order of their open
 /// rows: node `i`'s subtree is `i + 1 ..< close[i]`, and its tokens
 /// `first_tok[i] ..< end_tok[i]`.
-struct Nodes {
-    kind: List<i32> = [],
+struct Nodes<K> {
+    kind: List<K> = [],
     parent: List<i32> = [],
     close: List<i32> = [],
     first_tok: List<i32> = [],
@@ -76,8 +77,8 @@ struct Nodes {
     open: List<i32> = [],
 }
 
-impl Nodes {
-    fn open(&mut self, kind: i32) {
+impl<K> Nodes<K> {
+    fn open(&mut self, kind: K) {
         self.parent.push(if self.open.is_empty() { -1 } else { self.open[self.open.len() - 1] });
         self.open.push(self.kind.len());
         self.kind.push(kind);
@@ -119,27 +120,26 @@ struct Owner {
 }
 
 /// The declarations of a file, from its first syntax error, if any, and its
-/// parse's `walk`, which names no grammar's types where the parse does: a
-/// signature read from a broken tree could be wrong, since recovery drops
-/// tokens.
-pub fn decls(
+/// parse's `walk`: a signature read from a broken tree could be wrong, since
+/// recovery drops tokens.
+pub fn decls<K: Hash, T>(
     path: &String,
     source: &String,
     error: Option<String>,
-    walk: fn(fn mut(i32, i32, i32), fn mut(), fn mut(i32, i32, i32, i32)),
-    grammar: &Grammar,
+    walk: fn(fn mut(K, i32, i32), fn mut(), fn mut(i32, T, i32, i32)),
+    grammar: &Grammar<K>,
 ) -> Result<List<Decl>, String> {
     if let Some(error) = error {
         return Err(error);
     }
-    let mut nodes = Nodes {};
+    let mut nodes = Nodes::<K> {};
     walk(|kind, _, _| nodes.open(kind), || nodes.close(), |_, _, start, end| nodes.token(start, end));
     return Ok(extract(path, source, &nodes, grammar));
 }
 
 /// Each declaration in a file, in source order. A declaration inside a
 /// function's body is local to it and left out.
-fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar) -> List<Decl> {
+fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &Grammar<K>) -> List<Decl> {
     assert nodes.open.is_empty(), "every node is closed";
     let lines = line_starts(source);
     let mut out: List<Decl> = [];
@@ -215,13 +215,13 @@ fn extract(path: &String, source: &String, nodes: &Nodes, grammar: &Grammar) -> 
 }
 
 /// Pops the scopes of `stack` whose node closes at or before row `i`.
-fn leave_closed<T>(nodes: &Nodes, stack: &mut List<T>, i: i32, node: fn(&T) -> i32) {
+fn leave_closed<K, T>(nodes: &Nodes<K>, stack: &mut List<T>, i: i32, node: fn(&T) -> i32) {
     while !stack.is_empty() && nodes.close[node(&stack[stack.len() - 1])] <= i {
         stack.pop();
     }
 }
 
-fn first_name(nodes: &Nodes, grammar: &Grammar, source: &String, decl: i32) -> Option<String> {
+fn first_name<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String, decl: i32) -> Option<String> {
     for let j of decl + 1..<nodes.close[decl] {
         if let Some(role) = grammar.roles.get(nodes.kind[j]) && role.name {
             return Some(nodes.node_text(source, j).to_string());
@@ -231,7 +231,7 @@ fn first_name(nodes: &Nodes, grammar: &Grammar, source: &String, decl: i32) -> O
 }
 
 /// The leading attribute nodes of `item`, in order.
-fn attributes(nodes: &Nodes, grammar: &Grammar, item: i32) -> List<i32> {
+fn attributes<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, item: i32) -> List<i32> {
     let mut out: List<i32> = [];
     let mut j = item + 1;
     while j < nodes.close[item] && nodes.parent[j] == item {
@@ -248,12 +248,12 @@ fn attributes(nodes: &Nodes, grammar: &Grammar, item: i32) -> List<i32> {
 }
 
 /// The first token of `item` after its leading attributes.
-fn after_attributes(nodes: &Nodes, grammar: &Grammar, item: i32) -> i32 {
+fn after_attributes<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, item: i32) -> i32 {
     let attrs = attributes(nodes, grammar, item);
     return if attrs.is_empty() { nodes.first_tok[item] } else { nodes.end_tok[attrs[attrs.len() - 1]] };
 }
 
-fn is_test_item(nodes: &Nodes, grammar: &Grammar, source: &String, item: i32) -> bool {
+fn is_test_item<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String, item: i32) -> bool {
     for let a of attributes(nodes, grammar, item) {
         if (grammar.is_test_attribute)(nodes.node_text(source, a)) {
             return true;
@@ -265,7 +265,7 @@ fn is_test_item(nodes: &Nodes, grammar: &Grammar, source: &String, item: i32) ->
 /// The base name of each type an `impl` names: the last identifier of a
 /// `target` child outside its type arguments (`process::Host` → Host,
 /// `&mut Foo<T>` → Foo).
-fn target_names(nodes: &Nodes, grammar: &Grammar, source: &String, owner: i32) -> List<String> {
+fn target_names<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String, owner: i32) -> List<String> {
     let mut out: List<String> = [];
     let mut j = owner + 1;
     while j < nodes.close[owner] {
@@ -304,7 +304,7 @@ fn is_identifier(text: StrSlice) -> bool {
 /// tokens, none inside a bracket's edge or before a comma, and no comma before
 /// a closing bracket. A `{` right after a type argument list's `<` or `,` opens
 /// a const argument (`Buf<{ 2 }>`), not the body.
-fn head_of(nodes: &Nodes, source: &String, from: i32, to: i32) -> String {
+fn head_of<K>(nodes: &Nodes<K>, source: &String, from: i32, to: i32) -> String {
     let mut out = "";
     let mut depth = 0;
     let mut angles = 0;

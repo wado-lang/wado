@@ -1,9 +1,9 @@
 # Functions
 
-This chapter covers functions and what calls them: declarations and calls,
-methods, generic functions, closures and function values, and default
-arguments. It ends with variadic type packs, which let one function take tuples
-of any arity.
+A function takes parameters, runs a body, and returns a value. A method is a
+function declared on a type, a closure is a function written as an expression,
+and a function's name is itself a value. A parameter may declare a default, and
+a variadic type pack lets one function take tuples of any arity.
 
 ## Function Declarations
 
@@ -45,7 +45,8 @@ fn area(side: i32, side: i32) -> i32 {
 
 A parameter is a local binding of the body. It holds the callee's own copy of
 the argument ([Value Semantics](./spec-memory.md#value-semantics)). It is
-immutable unless declared `mut` ([`mut` Parameters](./spec-memory.md#mut-parameters)).
+immutable unless declared `mut`
+([`mut` Parameters](./spec-memory.md#mut-parameters)).
 
 ### Return Values
 
@@ -152,8 +153,8 @@ A function that never returns declares `-> !`
 ### Calls
 
 A call `f(args)` passes one argument per parameter, in order. A trailing
-parameter with a default may be left out ([Default Arguments](#default-arguments)).
-Any other count is an error:
+parameter with a default may be left out
+([Default Arguments](#default-arguments)). Any other count is an error:
 
 <!-- {"fixture":"spec_functions_arg_count.wado"} -->
 
@@ -753,6 +754,10 @@ A closure's type is `fn(P...) -> R` when every capture is read-only, and
 `fn mut(P...) -> R` when any capture is written (see [Capture](#capture)).
 `fn` is a subtype of `fn mut`: a `fn` closure is accepted where a `fn mut` is
 expected, and a `fn mut` closure where a `fn` is expected is a compile error.
+The subtyping holds only where a value converts. A type argument, a function
+type's parameter or result, and the referent of a `&mut` are invariant, as for
+[resources](./spec-components.md#subtyping): `List<fn()>` is not a
+`List<fn mut()>`.
 
 <!-- {"fixture":"spec_functions_closure_types.wado"} -->
 
@@ -853,8 +858,14 @@ export fn run() with Stdout {
 }
 ```
 
-A type parameter may be bounded by a closure type. The bound names the type
-once, so the parameter can be reused across positions:
+A type parameter may be bounded by a closure type. The bound is an upper bound.
+The parameter takes the argument's own function type, and that type fits under
+the bound: its parameter and return types are the bound's, and it is a
+`fn mut` only where the bound is. So a `fn mut` bound takes a `fn` or a
+`fn mut`, and a `fn` bound takes only a `fn`. A newtype over a function type is
+a function type, and it fits as its base does. The body is checked once for any
+type that fits, so a value of the parameter is called through the bound, and
+no other closure is ever of the parameter's type:
 
 <!-- {"fixture":"spec_functions_closure_bound.wado"} -->
 
@@ -862,6 +873,7 @@ once, so the parameter can be reused across positions:
 fn apply<F: fn(i32) -> i32>(f: F, x: i32) -> i32 { return f(x); }
 fn invoke<F: fn mut(i32)>(mut f: F) { f(1); f(2); }
 fn dup<F: fn(i32) -> i32>(f: F) -> [F, F] { return [f, f]; }
+fn keep<F: fn mut(i32) -> i32>(f: F) -> F { return f; }
 
 test {
     assert apply(|x| x + 1, 1) == 2;
@@ -870,9 +882,15 @@ test {
     assert sum == 3;
     let [f, g] = dup(|x| x * 10);
     assert f(1) + g(2) == 30;
+    let k: fn(i32) -> i32 = keep(|x| x - 1);   // `F` is the `fn` it was given
+    assert k(1) == 0;
 }
 ```
 
+A closure literal passed for such a parameter takes its parameter types from
+the bound and keeps its own `fn` or `fn mut`. The parameter takes a slot like
+any other type parameter: a turbofish names it in its position, and a default
+(`F: fn(i32) -> bool = fn(i32) -> bool`) applies where nothing else settles it.
 Only a function value satisfies such a bound. No user-defined type can be made
 callable. A function generic over the effects of a closure it takes declares an
 effect parameter (see
@@ -1116,8 +1134,8 @@ test "a default names an earlier parameter" {
 }
 ```
 
-Where the named parameter is a `&mut`, the default takes `&mut` of the same place again,
-and the callee's writes still reach it:
+Where the named parameter is a `&mut`, the default takes `&mut` of the same
+place again, and the callee's writes still reach it:
 
 <!-- {"fixture":"spec_functions_default_args.wado"} -->
 
@@ -1130,6 +1148,16 @@ test "a default takes `&mut` of a `&mut` parameter's place again" {
     assert s.o == Option::Some(2);
 }
 ```
+
+A default cannot name a parameter of an affine type, a `&mut` aside: the call
+takes that value, so nothing reads it ahead of the call. This holds for a type
+parameter declared `affine T` too. A default that needs part of the value takes
+the parameter as a reference, or the caller passes the argument.
+
+A default cannot lend a temporary of an affine type, such as
+`t: &Tok = &make()`: the temporary drops once the default's value is made,
+before the call reads the reference. A temporary of any other type lives as
+long as the reference does.
 
 A default may name a type parameter of the declaration that wrote it. It stands
 for the type argument the call site settled on, whether a turbofish spelled it,
@@ -1150,6 +1178,18 @@ parameters come from the receiver, and for a struct field default, where they
 come from the type the literal is annotated with. A type parameter pack is named
 the same way (`t: [..T] = [..T::default()]`), and a call that names the pack
 nowhere gets the [empty pack](#variadic-type-packs).
+
+A default is typed once, at its declaration, as a generic body is: against the
+parameter's type with the declaration's
+[type parameter defaults](#type-parameter-defaults) applied. A call taking it
+checks that type against the one it settled the parameter to. So
+`fn g<T = i64>(x: T = 0)` gives the `0` the type `i64`, and `g::<u8>()` is a
+type mismatch. A default meant for every `T` says so in a bound, and a literal
+then [converts through it](./spec-literals.md#implicit-conversion):
+`fn g<T: From<u8> = i64>(x: T = 0)` takes `g::<u8>()`.
+
+> Not yet implemented: a call re-types a default at the type it settled, so
+> `g::<u8>()` types the `0` as `u8`.
 
 ### Where a Default Resolves
 
@@ -1323,7 +1363,8 @@ as `[a, ..rest]` does.
 A pack is inferred as a scalar parameter is
 ([Generic Type Inference](./spec-types.md#generic-type-inference)). Its default
 is the empty pack, which fills it where inference leaves it unbound, as a
-declared default fills a scalar ([Type Parameter Defaults](#type-parameter-defaults)).
+declared default fills a scalar
+([Type Parameter Defaults](#type-parameter-defaults)).
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 
@@ -1391,14 +1432,14 @@ joined([[1], [true]], [1, true, "x"]);    // ERROR: expected `[i32, bool]`
 To settle both packs from one value, give each a tuple of its own
 (`[[..A], [..B]]`).
 
-Where such a tuple is produced, its ends still place elements. The elements ahead
-of the first pack and behind the last keep their positions, so `[X, ..A, ..B, Y]`
-settles `X` and `Y` and nothing else. An element between two packs is settled by
-no argument, so name it in a turbofish.
+Where such a tuple is produced, its ends still place elements. The elements
+ahead of the first pack and behind the last keep their positions, so
+`[X, ..A, ..B, Y]` settles `X` and `Y` and nothing else. An element between two
+packs is settled by no argument, so name it in a turbofish.
 
-Inside the body that declares them, packs are rigid, as a scalar parameter is. A
-value matches such a tuple by layout: the same fixed positions and the same packs
-in the same order. Naming the same packs is not enough.
+Inside the body that declares them, packs are rigid, as a scalar parameter is.
+A value matches such a tuple by layout: the same fixed positions and the same
+packs in the same order. Naming the same packs is not enough.
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 
@@ -1448,9 +1489,9 @@ rejected where it is written.
 
 ### Homogeneous Packs
 
-A spread over a type that is not a pack, `[..X]`, is a tuple of any length whose
-every element is `X`. The function takes it without declaring a pack. A walk over
-it binds `X` itself, so the body treats every element as one type.
+A spread over a type that is not a pack, `[..X]`, is a tuple of any length
+whose every element is `X`. The function takes it without declaring a pack. A
+walk over it binds `X` itself, so the body treats every element as one type.
 
 <!-- {"fixture":"variadic_homogeneous_pack.wado"} -->
 

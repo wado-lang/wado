@@ -97,7 +97,7 @@ pub trait TirMutVisitor {
             } => self.visit_type_id(return_type),
             FunctionKind::Regular
             | FunctionKind::UncheckedTwin { of: _ }
-            | FunctionKind::DefaultsHolder { of: _ }
+            | FunctionKind::DefaultHolder { of: _, index: _ }
             | FunctionKind::TraitDefault { of: _ }
             | FunctionKind::ContractReport => {}
         }
@@ -285,6 +285,7 @@ pub trait TirMutVisitor {
                 case_index: _,
                 bindings,
                 payload_type,
+                span: _,
             } => {
                 self.visit_type_id(enum_type);
                 self.visit_type_id(payload_type);
@@ -323,6 +324,7 @@ pub trait TirMutVisitor {
                 struct_type,
                 fields,
                 has_rest: _,
+                span: _,
             } => {
                 self.visit_type_id(struct_type);
                 for field in fields {
@@ -376,22 +378,19 @@ pub trait TirMutVisitor {
                 self.visit_expr(left);
                 self.visit_expr(right);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
                 self.visit_type_id(target_type);
                 self.visit_expr(inner);
             }
+            TirExprKind::Reinterpret { expr: inner } => self.visit_expr(inner),
             TirExprKind::TypePackExpansion {
                 call_expr,
                 pack_type_id,
-                settled_pack,
             } => {
                 self.visit_type_id(pack_type_id);
-                if let Some(settled_pack) = settled_pack {
-                    self.visit_type_id(settled_pack);
-                }
                 self.visit_expr(call_expr);
             }
             TirExprKind::VariantPayload {
@@ -704,7 +703,8 @@ pub trait TirRefVisitor {
                 self.visit_expr(right);
             }
             TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::ListViewOf { value: inner, .. }
             | TirExprKind::Widen { value: inner }
@@ -951,7 +951,8 @@ pub fn opt_walk_expr(visitor: &mut impl TirOptVisitor, expr: &mut TirExpr) -> bo
         | TirExprKind::TypePackExpansion {
             call_expr: inner, ..
         }
-        | TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::Move { expr: inner }
         | TirExprKind::ListViewOf { value: inner, .. }
         | TirExprKind::Widen { value: inner }
@@ -1144,7 +1145,8 @@ pub fn expr_has_break_to(label: &str, expr: &TirExpr) -> bool {
             expr_has_break_to(label, iterable) || expr_has_break_to(label, body)
         }
         TirExprKind::Unary { expr, .. }
-        | TirExprKind::Cast { expr, .. }
+        | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::ListViewOf { value: expr, .. }
         | TirExprKind::Widen { value: expr }
@@ -1243,19 +1245,28 @@ impl TirRefVisitor for BreakValues<'_> {
     }
 }
 
+struct Reads(IndexSet<u32>);
+
+impl TirRefVisitor for Reads {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.0.insert(*index);
+        }
+        self.walk_expr(expr);
+    }
+}
+
 /// The locals `expr` reads.
 pub fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
-    struct Reads(IndexSet<u32>);
-    impl TirRefVisitor for Reads {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Local { index, .. } = &expr.kind {
-                self.0.insert(*index);
-            }
-            self.walk_expr(expr);
-        }
-    }
     let mut reads = Reads(IndexSet::default());
     reads.visit_expr(expr);
+    reads.0
+}
+
+/// The locals `block` reads.
+pub fn mentioned_locals_in_block(block: &TirBlock) -> IndexSet<u32> {
+    let mut reads = Reads(IndexSet::default());
+    reads.visit_block(block);
     reads.0
 }
 
@@ -1291,12 +1302,21 @@ impl<F: Fn(u32) -> u32> TirMutVisitor for RemapLocals<F> {
                     capture.source = capture.source.map_local(&self.map);
                 }
             }
+            TirExprKind::VariadicTupleComprehension { binding_local, .. } => {
+                *binding_local = (self.map)(*binding_local);
+                self.walk_expr(expr);
+            }
             _ => self.walk_expr(expr),
         }
     }
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        if let TirStmtKind::Let { local_index, .. } = &mut stmt.kind {
+        if let TirStmtKind::Let { local_index, .. }
+        | TirStmtKind::VariadicForOf {
+            binding_local: local_index,
+            ..
+        } = &mut stmt.kind
+        {
             *local_index = (self.map)(*local_index);
         }
         self.walk_stmt(stmt);

@@ -240,3 +240,61 @@ test "a default reads through a `&mut` argument" {
     grow(&mut q);
     assert q.x == 6;
 }
+
+impl Pt {
+    fn get(&self, n: i32 = self.x) -> i32 {
+        return n;
+    }
+
+    fn shift(&mut self, by: i32 = self.y) {
+        self.x += by;
+    }
+}
+
+affine struct Countdown {
+    from: &mut Pt,
+}
+
+struct Ticks {
+    left: i32,
+}
+
+impl Ticks {
+    fn next(&mut self, step: i32 = self.left) -> Option<i32> {
+        if self.left <= 0 {
+            return null;
+        }
+        self.left -= step;
+        return Option::Some(step);
+    }
+}
+
+impl ForOf for Countdown {
+    type Item = i32;
+    type State = Ticks;
+
+    fn start(self) -> Ticks {
+        return Ticks { left: self.from.x };
+    }
+}
+
+test "a default names the receiver, evaluated once" {
+    trace = 0;
+    assert make_pt(4).get() == 4;
+    assert trace == 4;
+    assert Pt::get(&make_pt(5)) == 5;
+    assert trace == 45;
+
+    let mut pts: List<Pt> = [Pt { x: 1, y: 2 }, Pt { x: 3, y: 4 }];
+    pts[tick(1)].shift();
+    assert trace == 451;
+    assert pts[1].x == 7;
+
+    let mut seen: List<i32> = [];
+    let mut from = Pt { x: 3, y: 0 };
+    let countdown = Countdown { from: &mut from };
+    for let n of countdown {
+        seen.push(n);
+    }
+    assert seen == [3];
+}

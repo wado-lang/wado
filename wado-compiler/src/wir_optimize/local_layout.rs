@@ -4,50 +4,62 @@
 //! and the most used local first within it. A local nothing reads or writes is
 //! not declared.
 
-use crate::hashmap::IndexMap;
-use crate::wir::{WirFunction, WirInstr, WirLocals, WirScalarKind, WirType};
-use crate::wir_visitor::WirRefVisitor;
+use crate::wir::{WirFunction, WirLocalId, WirScalarKind, WirType};
 
-/// The function's declared locals in emission order, unreferenced ones left out.
-pub(super) fn lay_out_locals(func: &WirFunction) -> WirLocals {
-    let mut uses = UseCount::default();
-    uses.walk_body(func.body.as_deref().unwrap_or(&[]));
+/// Renumber `func`'s locals into emission order, leaving the unreferenced
+/// ones out. The parameters keep their places.
+pub(super) fn lay_out_locals(func: &mut WirFunction) {
+    let uses = func.local_use_counts();
 
     let mut groups: Vec<Group> = Vec::new();
-    for (name, ty) in func.declared_locals().iter() {
-        let Some(&count) = uses.0.get(name) else {
+    for (local, decl) in func.locals.declared() {
+        let count = uses[local.index()];
+        if count == 0 {
             continue;
-        };
-        let class = WasmClass::of(ty);
-        let member = (name.to_string(), ty.clone(), count);
+        }
+        let class = WasmClass::of(&decl.ty);
         match groups.iter_mut().find(|group| group.class == class) {
             Some(group) => {
                 group.uses += count;
-                group.members.push(member);
+                group.members.push((local, count));
             }
             None => groups.push(Group {
                 class,
                 uses: count,
-                members: vec![member],
+                members: vec![(local, count)],
             }),
         }
     }
     groups.sort_by_key(|group| std::cmp::Reverse(group.uses));
-    groups
+    let order: Vec<WirLocalId> = groups
         .into_iter()
         .flat_map(|mut group| {
             group
                 .members
-                .sort_by_key(|(_, _, count)| std::cmp::Reverse(*count));
-            group.members.into_iter().map(|(name, ty, _)| (name, ty))
+                .sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            group.members.into_iter().map(|(local, _)| local)
         })
-        .collect()
+        .collect();
+    func.locals.reorder(&order, &mut func.body);
+}
+
+/// Drop `func`'s locals nothing reads or writes, keeping the rest in order, so
+/// a type only a dead local names is dead too.
+pub(super) fn drop_unreferenced_locals(func: &mut WirFunction) {
+    let uses = func.local_use_counts();
+    let order: Vec<WirLocalId> = func
+        .locals
+        .declared()
+        .map(|(local, _)| local)
+        .filter(|local| uses[local.index()] > 0)
+        .collect();
+    func.locals.reorder(&order, &mut func.body);
 }
 
 struct Group {
     class: WasmClass,
     uses: u32,
-    members: Vec<(String, WirType, u32)>,
+    members: Vec<(WirLocalId, u32)>,
 }
 
 /// What a local's Wasm declaration says: the scalar a signedness or nominal
@@ -64,29 +76,5 @@ impl WasmClass {
             Some(kind) => Self::Scalar(kind),
             None => Self::Reference(ty.clone()),
         }
-    }
-}
-
-/// How many times each local is read or written.
-#[derive(Default)]
-struct UseCount(IndexMap<String, u32>);
-
-impl UseCount {
-    fn count(&mut self, name: &str) {
-        match self.0.get_mut(name) {
-            Some(count) => *count += 1,
-            None => {
-                self.0.insert(name.to_string(), 1);
-            }
-        }
-    }
-}
-
-impl WirRefVisitor for UseCount {
-    fn visit_instr(&mut self, instr: &WirInstr) {
-        for name in instr.local_read().into_iter().chain(instr.local_writes()) {
-            self.count(name);
-        }
-        self.walk_instr(instr);
     }
 }

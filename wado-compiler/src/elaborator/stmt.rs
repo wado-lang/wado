@@ -1,6 +1,7 @@
 //! Statement resolution (let, return, if, loop, break, continue, etc.).
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast::{
     self, AstId, AstVisitor, Block, BreakStmt, Condition, ConditionElement, Expr, ExprStmt,
@@ -33,7 +34,6 @@ use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
     OperatorDispatch,
 };
-use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{GenericNewtypeInfo, ImplMemberKind, ParamSlot, StructFieldInfo};
@@ -44,6 +44,7 @@ use crate::name::{
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
+use crate::source_place::Write;
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
@@ -178,10 +179,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
         }
-        if let Some(solver) = &self.tysys.solver {
-            solver
+        if self.tysys.solver_built {
+            // Taken out of the table, which every clone of the type system
+            // shares, the solver extends in place rather than as a copy.
+            let mut solver = self
+                .tysys
+                .type_table
                 .borrow_mut()
-                .state_local(&self.tysys, &self.sem.decls.local, &defs);
+                .take_solver()
+                .expect("the table holds the built solver");
+            Arc::make_mut(&mut solver).state_local(&self.tysys, &self.sem.decls.local, &defs);
+            self.tysys.type_table.borrow_mut().set_solver(solver);
         }
         self.release_bounds(held);
         // A default is an expression over the whole block's types, so it waits
@@ -694,24 +702,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             BindingSite::Let,
             ctx,
         );
-        let Some(binding) = let_stmt.pattern.as_name() else {
-            return;
-        };
-        let mut closure_candidate = ast_value;
-        while let ast::Expr::Unary(u) = closure_candidate {
-            closure_candidate = &u.expr;
-        }
-        if let ast::Expr::Closure(closure) = closure_candidate {
-            let defaults: Vec<(String, Option<ast::Expr>)> = closure
-                .params
-                .iter()
-                .map(|p| (p.name.clone(), p.default.clone()))
-                .collect();
-            if defaults.iter().any(|(_, d)| d.is_some()) {
-                ctx.closure_defaults
-                    .insert(binding.name.to_string(), defaults);
-            }
-        }
     }
 
     /// Resolve a `let PAT = EXPR else { ... }` statement. The else block is
@@ -772,7 +762,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // refutable outright (or a parser-recovery placeholder). Never flag.
             Pattern::Tuple(..)
             | Pattern::Struct { .. }
-            | Pattern::Literal(_)
+            | Pattern::Literal { .. }
             | Pattern::Variant { .. }
             | Pattern::Or(_)
             | Pattern::Range { .. }
@@ -1649,16 +1639,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
         }
-        self.resolve_binary_op(
-            scrutinee,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
+        self.dispatch_constant_eq(pattern_id, span, [scrutinee, constant], scrutinee, ctx);
+    }
+
+    /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
+    /// with, and where it is a trait call, reserve the local of `local_type`
+    /// that reify's `compare_constant_by_eq` holds the scrutinee in. An `==`
+    /// compiled to an instruction takes none, there as here.
+    fn dispatch_constant_eq(
+        &mut self,
+        pattern_id: AstId,
+        span: Span,
+        [left, right]: [TypeId; 2],
+        local_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
+        self.resolve_binary_op(left, BinaryOp::Eq, right, span, span, Some(pattern_id));
         if self.sem.types.operator_dispatch.contains_key(&pattern_id) {
-            ctx.add_local(constant_pattern_local_name(), scrutinee, false, None);
+            ctx.add_local(constant_pattern_local_name(), local_type, false, None);
         }
     }
 
@@ -1754,14 +1752,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let index = self.bind_local(ctx, *id, name, *name_span, is_mut, binding_type);
                 vec![(name.clone(), index, binding_type)]
             }
-            Pattern::Literal(lit) => {
-                match lit {
+            Pattern::Literal { value, .. } => {
+                match value {
                     Literal::Null => {
                         // If the scrutinee is a variant type with a `None` case,
                         // `null` lowers to a `None` variant pattern (no binding).
                         let _ = self.try_null_as_none_pattern(scrutinee_type);
                     }
-                    _ => self.resolve_literal_pattern(lit, scrutinee_type, ctx, span, site),
+                    Literal::String(..) => {
+                        self.resolve_string_pattern(pattern, scrutinee_type, ctx, span);
+                    }
+                    _ => self.resolve_literal_pattern(value, scrutinee_type, ctx, span, site),
                 }
                 Vec::new()
             }
@@ -1950,11 +1951,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 {
                     self.record_reference_to_def(*name_id, case_ast_id);
                 }
-                self.sem
-                    .types
-                    .destructured_types
-                    .insert(*name_id, base_type);
-
                 // The cases belong to the structure the scrutinee wraps, so the
                 // declaration asked for the payload type is that structure's.
                 let scrutinee_decl = self.tysys.type_def(base_type);
@@ -2046,10 +2042,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
                 let mut field_bindings: PatBindings = Vec::new();
                 for field in fields {
-                    self.sem
-                        .types
-                        .destructured_types
-                        .insert(field.id, scrutinee_type);
                     let field_type = match head {
                         Some(_) => {
                             self.lookup_field_type(scrutinee_type, &field.field_name, field.span)
@@ -2367,49 +2359,53 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         util::settles_literal_patterns(&self.tysys.type_table.borrow(), scrutinee_type)
     }
 
-    /// Whether a string-literal pattern names no value of the settled
-    /// `scrutinee_type`. The arm tests the scrutinee with `==`, so any type
-    /// answering `Eq<String>` matches one the way a `String` does.
-    pub(super) fn string_pattern_mismatch(&mut self, scrutinee_type: TypeId) -> bool {
-        if !self.settles_literal_patterns(scrutinee_type) {
-            return false;
-        }
-        let is_string = {
-            let type_table = self.tysys.type_table.borrow();
-            type_table.is_string(type_table.representation_head(scrutinee_type))
+    /// A string-literal pattern `written` on `scrutinee_type`. A type other
+    /// than a `String` converts the literal as a literal converts anywhere,
+    /// a type parameter through its `From<String>` bound, and tests it with
+    /// its own `Eq`, all recorded at the pattern for reify.
+    fn resolve_string_pattern(
+        &mut self,
+        written: &Pattern,
+        scrutinee_type: TypeId,
+        ctx: &mut FunctionContext,
+        span: Span,
+    ) {
+        let target = util::string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
+        let Some(target) = target else {
+            return;
         };
-        !is_string && !self.compares_with_string_literal(scrutinee_type)
-    }
-
-    /// Whether `scrutinee == "…"` resolves, which is what a string-literal
-    /// pattern lowers to.
-    fn compares_with_string_literal(&mut self, scrutinee: TypeId) -> bool {
-        let Some(eq_trait) = self.tysys.compiler_trait_def(CompilerItem::Eq) else {
-            return false;
-        };
-        let (written, method) = {
+        let (id, _) = util::constant_pattern_site(written);
+        let string = self.get_string_struct_type();
+        let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table.name(scrutinee),
-                type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
+                type_table.from_trait_fq(string),
+                type_table.compiler_trait_fq(CompilerItem::Eq),
+                matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
             )
         };
-        // A newtype inherits its base's `Eq`, which is where the impl is.
-        self.tysys
-            .trait_impl_base_lookups(&written, scrutinee, eq_trait)
-            .into_iter()
-            .any(|(_, receiver)| {
-                self.find_arithmetic_trait_impl(
-                    receiver,
-                    eq_trait,
-                    &method,
-                    Some(&ArgClass::StrLit),
-                )
-                .is_some()
-            })
+        let converts = if is_param {
+            self.tysys
+                .type_implements_trait(&self.annotate_ctx, target, &from_string)
+        } else {
+            self.record_literal_conversion_at(id, string, target)
+        };
+        if !converts
+            || !self
+                .tysys
+                .type_implements_trait(&self.annotate_ctx, target, &eq)
+        {
+            self.emit_pattern_literal_error(
+                util::PatternLiteralError::Mismatch("String".to_string()),
+                scrutinee_type,
+                span,
+            );
+            return;
+        }
+        if is_param {
+            self.resolve_from_call(target, string, &from_string, id);
+        }
+        self.dispatch_constant_eq(id, span, [target, target], scrutinee_type, ctx);
     }
 
     /// Report a literal pattern that names no value of `scrutinee_type`: one
@@ -2423,16 +2419,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         site: Span,
     ) {
-        if let Literal::String(..) = lit {
-            if self.string_pattern_mismatch(scrutinee_type) {
-                self.emit_pattern_literal_error(
-                    util::PatternLiteralError::Mismatch("String".to_string()),
-                    scrutinee_type,
-                    span,
-                );
-            }
-            return;
-        }
         match util::literal_pattern(lit) {
             Ok(pattern) => self.resolve_instance_pattern(&pattern, scrutinee_type, ctx, span, site),
             Err(Some(message)) => {
@@ -3076,7 +3062,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys.required_compiler_trait(CompilerItem::ForOf),
             )
         } else {
-            ("into_iter", None)
+            (
+                "into_iter",
+                self.tysys
+                    .required_compiler_trait(CompilerItem::IntoIterator),
+            )
         };
 
         // `<receiver>.start()` / `.into_iter()` — the synthetic call passes
@@ -3144,17 +3134,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // would otherwise reject it).
         let ctx = &mut ctx.enter_label(label);
 
-        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A kept
-        // cell's turn is `Iterator::next` of what it holds, which no method
-        // an impl gives the cell answers for.
-        let (next_receiver, next_trait) = if walks_cell {
+        // `$iter_N.next()` — dispatch on the `$iter_N` local, no AST. A
+        // `ForOf` state turns by its own `next`; anything else is an
+        // iterator, whose turn is `Iterator::next`. A kept cell's is that of
+        // what it holds, which no method an impl gives the cell answers for.
+        let next_receiver = if walks_cell {
             let cell_ref = self.tysys.type_table.borrow_mut().cell_mut_ref(iter_type);
-            (
-                cell_ref.expect("a kept cell"),
-                self.tysys.required_compiler_trait(CompilerItem::Iterator),
-            )
+            cell_ref.expect("a kept cell")
         } else {
-            (iter_type, None)
+            iter_type
+        };
+        let next_trait = if walks_value {
+            None
+        } else {
+            self.tysys.required_compiler_trait(CompilerItem::Iterator)
         };
         let next_outcome = self.resolve_method_call_with(
             MethodCallInput {
@@ -3163,7 +3156,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 method_name: "next",
                 method_id: None,
                 call_id: None,
-                defaults_site: None,
+                // A `ForOf` state's own `next` may declare a default, which
+                // the loop fills under its own node.
+                defaults_site: Some(for_of.id),
                 type_args: vec![],
                 args: &[],
                 expected_type: None,
@@ -3172,6 +3167,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             ctx,
         );
+        let next_params = next_outcome.signature.map(|facts| {
+            (facts.param_names.into_iter())
+                .zip(facts.param_defaults)
+                .collect::<Vec<_>>()
+        });
         let next_dispatch = next_outcome.dispatch;
         let option_type = next_outcome.type_id;
 
@@ -3212,6 +3212,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // record when every dispatch the loop makes succeeded (the
         // trait-check error path above bailed without resolving them).
         if let Some(next) = next_dispatch
+            && let Some(next_params) = next_params
             && (walks_operand || start.is_some())
         {
             self.record_for_of_iterator(
@@ -3227,6 +3228,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     next_def: next.method_def,
                     next: next.func,
                     next_self_kind: next.self_kind,
+                    next_params,
                     item_type,
                     iter_type,
                 },
@@ -3277,9 +3279,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let walk = if matches!(iterable, ast::Expr::Ident(_)) {
             InPlaceWalk::EachTurn
         } else if self.borrows_in_place(iterable_type) {
-            if let ast::Expr::Index(index) = iterable {
-                self.resolve_mut_ref_element(index, ctx);
-            }
+            self.resolve_written(Write::Lend(iterable), ctx);
+            self.refuse_unscoped_elements(iterable, ctx);
             InPlaceWalk::Held
         } else {
             if reaches_element(iterable) {
@@ -3356,7 +3357,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             &Receiver::RefTo(kind, name.head_only()),
                             trait_,
                         )
-                        .any(|entry| tt.impl_reaches_instance(entry, operand))
+                        .any(|entry| {
+                            self.tysys
+                                .impl_reaches_instance(&self.annotate_ctx, entry, operand)
+                        })
                 })
             })
     }
@@ -3662,8 +3666,11 @@ impl TypeSystem {
 /// Why a pattern that tests its value can fail, read off its shape alone.
 fn refutable_shape(pattern: &Pattern) -> Option<String> {
     match pattern {
-        Pattern::Literal(ast::Literal::Null) => Some("`null` may not match".to_string()),
-        Pattern::Literal(_) => Some("literal patterns may not match".to_string()),
+        Pattern::Literal {
+            value: ast::Literal::Null,
+            ..
+        } => Some("`null` may not match".to_string()),
+        Pattern::Literal { .. } => Some("literal patterns may not match".to_string()),
         Pattern::Variant { .. } => Some(format!(
             "`{}` may not match",
             unparse_pattern_source(pattern)
@@ -3691,7 +3698,7 @@ fn shape_checked_subpatterns(pattern: &Pattern) -> Option<Vec<&Pattern>> {
         Pattern::Ident { .. }
         | Pattern::MutIdent { .. }
         | Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Or(_)
@@ -3734,7 +3741,7 @@ pub(super) fn collect_ast_pattern_binding_ids(
         }
         Pattern::Typed { pattern, .. } => collect_ast_pattern_binding_ids(pattern, out),
         Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Error(_) => {}

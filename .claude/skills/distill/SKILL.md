@@ -1,6 +1,6 @@
 ---
 name: distill
-description: "Cut the branch down to what the code cannot say: reuse what exists, remove duplication, dead code, and wasted work, turn invariants into asserts, and delete the comments the code already speaks. Run it after answering review feedback too — a fix written to satisfy a reviewer is the least distilled code on the branch."
+description: "Applies to the whole branch once a change is written, and again after answering review feedback. Read this skill every time, rather than relying on memory of it."
 ---
 
 # Distill
@@ -61,40 +61,22 @@ bug fix, and a bug fix starts from a failing test.
   is control flow and stays; the ban is on inventing an answer for a case you
   have not shown to be reachable.
 
-### Comments
+### Docs and Comments
 
-Apply AGENTS.md § General Rules to every comment in scope. A comment saying
-what the code does is a rename or a decomposition to make. A comment stating an
-invariant is an assert to write. A comment that carries no information is
-deleted outright.
-
-### Markdown
-
-Apply the `markdown` skill to every Markdown file in scope.
-
-In an instruction file (an `AGENTS.md`, a skill), also cut a rule that is
-trivially deduced from a principle the file or the root `AGENTS.md` already
-states: detail dilutes the rules that matter. Keep one that fences a principle
-against a reading broader than intended.
-
-Cut words, never a fact. A measurement, a name to grep for (a pass, a type, a
-function), a condition or an exception, and the bug behind a rule are facts,
-not detail. Before removing a passage, grep for what links to it. Keep a code
-block runnable on its own: every name it uses defined in it, every command and
-path real. Run only a block without side effects to check it.
+Apply the `documentation` skill to every doc and comment in scope.
 
 ## Sweep by shape
 
 A copy does not share a name, so grepping the name finds nothing.
 
-Start with [Windrow](https://github.com/wado-lang/windrow), which `mise.toml`
-installs. It reads the Rust and Wado trees and reports the nodes alike up to
-renamed names and changed literals. `--diff` keeps the groups with a member on
-a line the branch adds:
+Start with [Windrow](https://github.com/wado-lang/windrow), which
+`mise run windrow` installs and runs. It reads the Rust and Wado trees and
+reports the nodes alike up to renamed names and changed literals. `--diff`
+keeps the groups with a member on a line the branch adds:
 
 ```sh
 B=$(git merge-base origin/main HEAD)
-git diff "$B" -- $(tools/changed-sources.sh) | windrow --cache build/windrow --diff .
+git diff "$B" -- $(tools/changed-sources.sh) | mise run windrow -- --cache build/windrow --diff .
 ```
 
 Read every group it reports. A member elsewhere in the tree is a helper to call

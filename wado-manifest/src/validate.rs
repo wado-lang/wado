@@ -235,55 +235,70 @@ pub fn validate_for_publish(
 
 /// Validate that a name matches `[a-zA-Z0-9_-]+` and is 1-64 characters.
 fn validate_name(field: &str, value: &str) -> Result<(), ManifestError> {
+    match name_problem(value) {
+        Some(reason) => Err(ManifestError::InvalidName {
+            field: field.to_string(),
+            value: value.to_string(),
+            reason: reason.to_string(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Why `value` is not a name, if it is not.
+fn name_problem(value: &str) -> Option<&'static str> {
     if value.is_empty() {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must not be empty".to_string(),
-        });
-    }
-    if value.len() > 64 {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must be at most 64 characters".to_string(),
-        });
-    }
-    if !value
+        Some("must not be empty")
+    } else if value.len() > 64 {
+        Some("must be at most 64 characters")
+    } else if !value
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must match [a-zA-Z0-9_-]+".to_string(),
-        });
+        Some("must match [a-zA-Z0-9_-]+")
+    } else {
+        None
     }
-    Ok(())
 }
 
 fn validate_dependencies(manifest: &Manifest) -> Result<(), ManifestError> {
     for (name, dep) in &manifest.dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     for (name, dep) in &manifest.dev_dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     for (name, dep) in &manifest.build_dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     Ok(())
 }
 
-fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
-    // Validate each `:`-separated segment of a coordinate / `lib:` nickname key.
-    for segment in name.split(':') {
-        validate_name("dependency key", segment)?;
+/// A dependency key, in a manifest or on a `use` that gives its source inline,
+/// is a coordinate `ns:pkg` in an open namespace or a nickname `lib:name`. The
+/// halves are names, so a key with a second `:` fails on its second half.
+///
+/// # Errors
+///
+/// `name` is no such key.
+pub fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
+    let invalid = |reason: &str| ManifestError::InvalidName {
+        field: "dependency key".to_string(),
+        value: name.to_string(),
+        reason: reason.to_string(),
+    };
+    let not_a_key =
+        "must be a coordinate \"ns:pkg\" in an open namespace or a nickname \"lib:name\"";
+    let Some((namespace, package)) = name.split_once(':') else {
+        return Err(invalid(not_a_key));
+    };
+    if matches!(namespace, "core" | "wasi") {
+        return Err(invalid(not_a_key));
     }
-    Ok(())
+    match name_problem(namespace).or_else(|| name_problem(package)) {
+        Some(reason) => Err(invalid(&format!("each half {reason}"))),
+        None => Ok(()),
+    }
 }
 
 fn validate_dep_source(
@@ -388,7 +403,7 @@ name = "app"
 version = "0.1.0"
 
 [dependencies]
-regex = { package = "docs:regex", version = "^0.1.0" }
+"lib:regex" = { package = "docs:regex", version = "^0.1.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::NoDefaultRegistry { .. });
@@ -406,7 +421,7 @@ version = "0.1.0"
 default = "https://wa.dev"
 
 [dependencies]
-regex = { package = "docs:regex", version = "^0.1.0" }
+"lib:regex" = { package = "docs:regex", version = "^0.1.0" }
 "#;
         assert!(toml.parse::<Manifest>().is_ok());
     }
@@ -423,7 +438,7 @@ version = "0.1.0"
 custom = "https://registry.example.com"
 
 [dependencies]
-lib = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
+"lib:lib" = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
 "#;
         assert!(toml.parse::<Manifest>().is_ok());
     }

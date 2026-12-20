@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
+use wado_manifest::DevDependencies;
 
 use crate::Engine;
 use crate::host::FilesystemCompilerHost;
@@ -218,12 +219,15 @@ where
 /// pipeline to consult. Resolving relative imports off such URIs is a
 /// no-op in practice because the underlying schemes never carry
 /// relative-import use sites.
+///
+/// The editor cannot tell which command will build a file, so it imports the
+/// package's dev-dependencies, as `wado test` does.
 pub fn host_for_uri(uri: &str) -> FilesystemCompilerHost {
     let parsed = Uri::new(uri);
     let base_path = parsed
         .workspace_root()
         .unwrap_or_else(|| PathBuf::from("."));
-    FilesystemCompilerHost::new(base_path)
+    FilesystemCompilerHost::new(base_path).with_dev_dependencies(DevDependencies::Imported)
 }
 
 /// Publish diagnostics for a document.

@@ -5,13 +5,14 @@ use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::funcset::FuncKeySet;
 use crate::lower::plan::value_copy::place;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName, LocalMethodName, minted_name};
+use crate::name::{LocalMethodName, minted_name};
 use crate::synthesis::common::bool_lit;
 use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
     TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, struct_fields,
 };
+use crate::tir_place::step;
 use crate::tir_visitor::for_each_block_result;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -96,20 +97,17 @@ pub struct Lowering {
     returns_receiver_alias: FuncKeySet,
 }
 
-/// What a string-literal pattern's `Eq::eq` call is spelled from, resolved once
-/// from the compiler-item registry so stdlib renames carry.
+/// What a string-literal pattern's `String^Eq::eq` call is spelled from,
+/// resolved once from the compiler-item registry so stdlib renames carry. A
+/// pattern on any other type converts its literal in reify, which leaves it a
+/// constant pattern.
 struct TextEq {
-    trait_name: FqTraitName,
-    /// The one method `Eq` declares.
-    method_name: String,
-    string_name: FqTypeName,
+    /// The `Eq::eq` of `String`.
+    method_info: LocalMethodName,
     /// `String` and `&String`. Interned here because the per-function walk
     /// holds the type table immutably.
     string_type: TypeId,
     string_ref_type: TypeId,
-    /// The module defining each `Eq` method, by mangled name. An impl need not
-    /// live in the module declaring its receiver.
-    eq_modules: IndexMap<String, ModuleSource>,
 }
 
 impl TextEq {
@@ -124,31 +122,17 @@ impl TextEq {
             def: string_def,
             type_args: Vec::new(),
         });
-        let eq_trait = type_table
-            .compiler_item_def(CompilerItem::Eq)
-            .expect("the prelude always declares Eq");
-        let mut eq_modules: IndexMap<String, ModuleSource> = IndexMap::default();
-        for func in &flat.functions {
-            let func = func.borrow();
-            let implements_eq = func
-                .method_info
-                .as_ref()
-                .and_then(LocalMethodName::trait_decl)
-                == Some(eq_trait);
-            if implements_eq {
-                eq_modules.insert(func.name.clone(), func.module_source.clone());
-            }
-        }
         Self {
-            trait_name: type_table.compiler_trait_fq(CompilerItem::Eq),
-            method_name: type_table
-                .compiler_items()
-                .trait_method_name(CompilerItem::Eq)
-                .to_string(),
-            string_name: type_table.compiler_struct_fq_name(CompilerItem::String),
+            method_info: LocalMethodName::new(
+                type_table.compiler_struct_fq_name(CompilerItem::String),
+                Some(type_table.compiler_trait_fq(CompilerItem::Eq)),
+                type_table
+                    .compiler_items()
+                    .trait_method_name(CompilerItem::Eq)
+                    .to_string(),
+            ),
             string_type,
             string_ref_type: type_table.make_ref(string_type),
-            eq_modules,
         }
     }
 }
@@ -677,7 +661,7 @@ impl<'a> PatternLowerer<'a> {
             TirPattern::Literal(lit) => {
                 let temp_index = self.alloc_local(elem_type);
 
-                let cond = self.literal_eq_condition(temp_index, elem_type, lit, type_table, span);
+                let cond = self.literal_eq_condition(temp_index, elem_type, lit, span);
                 conditions.push(cond);
 
                 *sub = TirPattern::Binding {
@@ -957,8 +941,7 @@ impl<'a> PatternLowerer<'a> {
                     },
                     span,
                 );
-                let eq_cond =
-                    self.literal_eq_condition(temp_index, pattern_type, lit, type_table, span);
+                let eq_cond = self.literal_eq_condition(temp_index, pattern_type, lit, span);
                 let and_expr = TirExpr::new(
                     TirExprKind::Binary {
                         op: TirBinaryOp::And,
@@ -1384,7 +1367,6 @@ impl<'a> PatternLowerer<'a> {
         local_index: u32,
         local_type: TypeId,
         lit: &TirLiteralPattern,
-        type_table: &TypeTable,
         span: Span,
     ) -> TirExpr {
         let local_expr = TirExpr::new(
@@ -1426,7 +1408,7 @@ impl<'a> PatternLowerer<'a> {
         };
 
         if matches!(lit, TirLiteralPattern::String(_)) {
-            return self.text_eq_call(local_expr, literal_expr, type_table, span);
+            return self.text_eq_call(local_expr, literal_expr, span);
         }
 
         // For primitives, use binary ==
@@ -1441,48 +1423,18 @@ impl<'a> PatternLowerer<'a> {
         )
     }
 
-    /// Build the `Eq::eq(&self, &other)` call a string-literal pattern tests
-    /// with, against the scrutinee's own `Eq<String>` impl.
-    fn text_eq_call(
-        &self,
-        receiver: TirExpr,
-        other: TirExpr,
-        type_table: &TypeTable,
-        span: Span,
-    ) -> TirExpr {
-        // A newtype's `Eq` is the base's, so the call names the base.
-        let scrutinee = type_table.representation_head(type_table.peel_refs(receiver.type_id));
-        let receiver_name = type_table.fq_base_type_name(scrutinee);
-        // `String` writes no argument, its `Rhs` being the restated `Self`.
-        let trait_name = if receiver_name == self.text_eq.string_name {
-            self.text_eq.trait_name.clone()
-        } else {
-            self.text_eq
-                .trait_name
-                .clone()
-                .with_args(vec![self.text_eq.string_name.clone()])
-        };
+    /// Build the `String^Eq::eq(&self, &other)` call a string-literal pattern
+    /// on a `String` tests with.
+    fn text_eq_call(&self, receiver: TirExpr, other: TirExpr, span: Span) -> TirExpr {
+        let method_info = self.text_eq.method_info.clone();
         // `translate` adjusts the receiver for the method's self-kind; only the
         // argument is spelled out here.
-        let method_info = LocalMethodName::new(
-            receiver_name,
-            Some(trait_name),
-            self.text_eq.method_name.clone(),
-        );
-        let mangled_name = method_info.to_mangled_name();
-        let module_source = self
-            .text_eq
-            .eq_modules
-            .get(&mangled_name)
-            .cloned()
-            .or_else(|| type_table.nominal_head(scrutinee).map(|(_, module)| module))
-            .unwrap_or_else(ModuleSource::string);
         TirExpr::new(
             TirExprKind::method_call(
                 receiver,
                 FunctionRef {
-                    module_source,
-                    name: mangled_name,
+                    module_source: ModuleSource::string(),
+                    name: method_info.to_mangled_name(),
                     template: None,
                     monomorph_info: None,
                     method_info: Some(method_info),
@@ -1716,7 +1668,7 @@ impl<'a> PatternLowerer<'a> {
                 });
                 writable
             }
-            _ => place::projection_base(expr).is_some_and(|inner| {
+            _ => step(expr).is_some_and(|(_, inner)| {
                 type_table.is_reference(inner.type_id) || self.place_is_writable(inner, type_table)
             }),
         }
@@ -1730,8 +1682,7 @@ impl<'a> PatternLowerer<'a> {
         type_table: &TypeTable,
         span: Span,
     ) -> TirStmt {
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrutinee.span);
-        let mut hoisted = std::mem::replace(scrutinee, placeholder);
+        let mut hoisted = scrutinee.take();
         self.lower_expr(&mut hoisted, type_table);
         let type_id = hoisted.type_id;
         let scrutinee_span = hoisted.span;
@@ -1997,10 +1948,7 @@ impl<'a> PatternLowerer<'a> {
                 // Match ergonomics: peel Ref / MutRef off the scrutinee
                 let scrut_span = scrutinee.span;
                 let scrut_type = scrutinee.type_id;
-                let old = std::mem::replace(
-                    scrutinee.as_mut(),
-                    TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrut_span),
-                );
+                let old = scrutinee.take();
                 let (peeled, _) = deref_through_refs(old, scrut_type, type_table, scrut_span);
                 *scrutinee.as_mut() = peeled;
                 let scrutinee_type_id = scrutinee.type_id;
@@ -2069,7 +2017,6 @@ impl<'a> PatternLowerer<'a> {
                             temp_index,
                             scrutinee_type_id,
                             &lit,
-                            type_table,
                             span,
                         );
                         arm.pattern = TirPattern::Binding {
@@ -2135,7 +2082,8 @@ impl<'a> PatternLowerer<'a> {
                 self.lower_expr(right, type_table);
             }
             TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
             | TirExprKind::TupleZip { expr: inner }
@@ -2244,8 +2192,7 @@ impl<'a> PatternLowerer<'a> {
             }
         }
         if let Some(temp_let) = scrutinee_temp {
-            let matched =
-                std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+            let matched = expr.take();
             let type_id = matched.type_id;
             *expr = TirExpr::new(
                 TirExprKind::Block(TirBlock::new(

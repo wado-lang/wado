@@ -2,11 +2,14 @@ use std::fmt::Write as FmtWrite;
 use std::path::Path;
 
 use lexopt::Arg::Value;
+use wado_compiler::world_registry::DEFAULT_WORLD;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
 use crate::compile::{Settled, entry_profile, load_nearest_manifest, load_source};
-use crate::knobs::{CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs};
+use crate::knobs::{
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
+};
 
 pub struct DumpOptions {
     pub inputs: Vec<String>,
@@ -26,8 +29,9 @@ pub struct DumpOptions {
     pub inline_decisions: Option<String>,
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
-    /// `--world <name>`; `None` selects the default `wasi:cli/command`.
-    pub target_world: Option<String>,
+    pub graph: GraphKnobs,
+    /// `--world <name>`, `wasi:cli/command` when not given.
+    pub target_world: String,
 }
 
 #[derive(Clone, Copy)]
@@ -83,6 +87,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::Allocator,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Feature,
     ];
 
@@ -219,6 +224,7 @@ fn format_usage() -> String {
             .add(&[Opt::World, Opt::Help], |o| o.spec())
             .add(Opt::KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -246,12 +252,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DumpOptions, CliExit> {
     let mut any_phase = false;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -342,7 +351,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DumpOptions, CliExit> {
         inline_decisions,
         knobs,
         host,
-        target_world,
+        graph,
+        target_world: target_world.unwrap_or_else(|| DEFAULT_WORLD.to_string()),
     })
 }
 
@@ -374,9 +384,9 @@ async fn run_single(opts: &DumpOptions, input: &str) -> Result<(), CliExit> {
 
     let knobs = &opts.knobs;
     let profile =
-        entry_profile(path, knobs, opts.target_world.as_deref(), &host).map_err(CliExit::error)?;
+        entry_profile(path, knobs, Some(&opts.target_world), &host).map_err(CliExit::error)?;
     let options = wado_compiler::CompilerOptions {
-        target_world: opts.target_world.clone(),
+        target_world: Some(opts.target_world.clone()),
         profile,
         invocations,
         ..knobs.compiler_options()

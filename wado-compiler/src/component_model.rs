@@ -686,19 +686,15 @@ struct ValueParams {
     list_args: Vec<usize>,
 }
 
-/// Information about a CM function from an interface method
+/// A CM function a program imports.
 #[derive(Debug, Clone)]
 pub struct CmFunctionInfo {
-    /// Effect name (e.g., "Stdout")
-    pub interface_name: String,
     /// Method name in Wado (e.g., "`write_via_stream`")
     pub method_name: String,
     /// WASI function name (e.g., "write-via-stream")
     pub wasi_func_name: String,
-    /// Full WASI interface path (e.g., "wasi:cli/stdout@0.3.0-rc-2025-09-16")
-    pub interface_path: String,
-    /// WASI package (e.g., "cli")
-    pub package: String,
+    /// What it is imported under.
+    pub origin: CmFunctionOrigin,
     /// Whether this is an async function
     pub is_async: bool,
     /// Parameter names and types: (`wado_name`, `cm_name`, type)
@@ -711,8 +707,24 @@ pub struct CmFunctionInfo {
     pub callbacks: Vec<(usize, Type)>,
     /// Return type
     pub return_type: Option<Type>,
-    /// Where a world function comes from; `None` for an interface function.
-    pub world: Option<WorldFunctionSite>,
+}
+
+/// What a CM function is imported under.
+#[derive(Debug, Clone)]
+pub enum CmFunctionOrigin {
+    /// An operation of an interface.
+    Interface(CmFunctionInterface),
+    /// A function a dependency component's world exports under no interface.
+    World(WorldFunctionSite),
+}
+
+/// The interface a CM function is an operation of.
+#[derive(Debug, Clone)]
+pub struct CmFunctionInterface {
+    /// Effect name (e.g., "Stdout")
+    pub name: String,
+    /// Full WASI interface path (e.g., "wasi:cli/stdout@0.3.0-rc-2025-09-16")
+    pub path: String,
 }
 
 /// Why no export synthesis meets an extern handle.
@@ -775,16 +787,22 @@ impl CmFunctionInfo {
     /// The Wado name that binds it: `Interface::operation`, or a world import's
     /// bare name.
     fn wado_name(&self) -> String {
-        if self.is_world_function() {
-            return self.method_name.clone();
+        match &self.origin {
+            CmFunctionOrigin::Interface(interface) => {
+                DeclPath::method_of(&DeclName::new(&interface.name), &self.method_name)
+                    .into_string()
+            }
+            CmFunctionOrigin::World(_) => self.method_name.clone(),
         }
-        DeclPath::method_of(&DeclName::new(&self.interface_name), &self.method_name).into_string()
     }
 
-    /// Whether the component's world imports it directly, under no interface.
+    /// The interface it is an operation of; `None` for a world function.
     #[must_use]
-    pub fn is_world_function(&self) -> bool {
-        self.world.is_some()
+    pub fn interface(&self) -> Option<&CmFunctionInterface> {
+        match &self.origin {
+            CmFunctionOrigin::Interface(interface) => Some(interface),
+            CmFunctionOrigin::World(_) => None,
+        }
     }
 
     /// The CM function this binds, as [`CmImport::full_path`] spells it (a world
@@ -792,9 +810,11 @@ impl CmFunctionInfo {
     /// function: its key in the registry and in `NirPackage::used_wasi_functions`.
     #[must_use]
     pub fn cm_identifier(&self) -> String {
-        match &self.world {
-            Some(site) => site.label.clone(),
-            None => cm_function_path(&self.interface_path, &self.wasi_func_name),
+        match &self.origin {
+            CmFunctionOrigin::Interface(interface) => {
+                cm_function_path(&interface.path, &self.wasi_func_name)
+            }
+            CmFunctionOrigin::World(site) => site.label.clone(),
         }
     }
 
@@ -929,24 +949,6 @@ struct CmRegistration {
     name: String,
 }
 
-/// The codegen component-instance key `"{package}-{interface}"` (e.g.
-/// `"http-types"`). Package-qualified because a bare interface name collides
-/// across packages (`wasi:cli/types` vs `wasi:http/types`). Both
-/// [`CmInterfaceInfo`] and [`crate::ast::CmImport`] name the same instance, so
-/// both build the key here.
-#[must_use]
-pub fn cm_instance_key(package: &str, interface: &str) -> String {
-    format!("{package}-{interface}")
-}
-
-impl CmInterfaceInfo {
-    /// This interface's [`cm_instance_key`].
-    #[must_use]
-    pub fn instance_key(&self) -> String {
-        cm_instance_key(&self.package, &self.interface)
-    }
-}
-
 /// Why a caller of a component's exports must hold one of its imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Demand {
@@ -1042,7 +1044,7 @@ pub struct CmInterfaceRegistry {
     known_names: OnceLock<KnownNames>,
 
     /// FQs of interfaces imported from a CM component dependency. The plan
-    /// classifies these as [`crate::wir::ImportKind::Component`] for composition.
+    /// gives these [`crate::wir::ImportProvider::Component`] for composition.
     component_interfaces: IndexSet<String>,
 
     /// Per component-dependency interface FQ, the host-leaf import FQs the
@@ -1485,25 +1487,23 @@ fn build_local_name_resolver(
             local.insert(name.clone(), source.clone());
         }
     }
-    for item in &module.items {
-        if let Item::Use(use_decl) = item {
-            let Some(other_defs) = defs_by_module.get(use_decl.source.as_str()) else {
-                continue;
-            };
-            for use_item in &use_decl.items {
-                match use_item {
-                    UseItem::Simple { name, alias, .. } => {
-                        let Some(source) = other_defs.get(name) else {
-                            continue;
-                        };
-                        let bind = alias.clone().unwrap_or_else(|| name.clone());
-                        local.insert(bind, source.clone());
-                    }
-                    // `E::{op}` binds the operations, never `E`.
-                    UseItem::InterfaceFunctions { .. }
-                    | UseItem::Namespace { .. }
-                    | UseItem::Wildcard => {}
+    for use_decl in module.use_decls() {
+        let Some(other_defs) = defs_by_module.get(use_decl.source.as_str()) else {
+            continue;
+        };
+        for use_item in &use_decl.items {
+            match use_item {
+                UseItem::Simple { name, alias, .. } => {
+                    let Some(source) = other_defs.get(name) else {
+                        continue;
+                    };
+                    let bind = alias.clone().unwrap_or_else(|| name.clone());
+                    local.insert(bind, source.clone());
                 }
+                // `E::{op}` binds the operations, never `E`.
+                UseItem::InterfaceFunctions { .. }
+                | UseItem::Namespace { .. }
+                | UseItem::Wildcard => {}
             }
         }
     }
@@ -2632,7 +2632,8 @@ impl CmInterfaceRegistry {
 
     /// Register a component dependency's binding module via the stdlib's
     /// `Self::register_module_decls` path, recording each interface FQ as a
-    /// component import for [`crate::wir::ImportKind::Component`] classification.
+    /// component import, which the plan gives
+    /// [`crate::wir::ImportProvider::Component`].
     pub fn register_component_decls(
         &mut self,
         module: &ast::Module,
@@ -3562,17 +3563,17 @@ impl CmInterfaceRegistry {
             list_args,
         } = self.value_params(params);
         let func_info = CmFunctionInfo {
-            interface_name: interface_name.to_string(),
             method_name: method_name.to_string(),
             wasi_func_name: cm_function_name(wasi, method_name),
-            interface_path: interface_path.clone(),
-            package: wasi.package.clone(),
+            origin: CmFunctionOrigin::Interface(CmFunctionInterface {
+                name: interface_name.to_string(),
+                path: interface_path.clone(),
+            }),
             is_async,
             params,
             list_args,
             callbacks,
             return_type,
-            world: None,
         };
 
         if self.bind(&func_info)? {
@@ -3653,10 +3654,7 @@ impl CmInterfaceRegistry {
         module: &ast::Module,
         component: &ModuleSource,
     ) -> Result<(), String> {
-        for item in &module.items {
-            let Item::Function(func) = item else {
-                continue;
-            };
+        for func in module.functions() {
             let Some(cm_func_name) = world_import_of(&func.attrs) else {
                 continue;
             };
@@ -3679,13 +3677,12 @@ impl CmInterfaceRegistry {
                 .wasm_canonical_namespace()
                 .expect("a world function comes from a component asset");
             let func_info = CmFunctionInfo {
-                // A world import sits above any interface, so it has no
-                // package or interface path to name.
-                interface_name: String::new(),
                 method_name: func.name.clone(),
                 wasi_func_name: cm_func_name.to_string(),
-                interface_path: String::new(),
-                package: String::new(),
+                origin: CmFunctionOrigin::World(WorldFunctionSite {
+                    component: component.clone(),
+                    label: cm_world_import_label(&namespace, cm_func_name),
+                }),
                 is_async: func.is_async,
                 params,
                 list_args,
@@ -3697,10 +3694,6 @@ impl CmInterfaceRegistry {
                     &func.return_type,
                     &self.type_decls,
                 ),
-                world: Some(WorldFunctionSite {
-                    component: component.clone(),
-                    label: cm_world_import_label(&namespace, cm_func_name),
-                }),
             };
             self.bind(&func_info)?;
             self.world_imports
@@ -3716,11 +3709,16 @@ impl CmInterfaceRegistry {
         self.world_imports.get(&decl).map(String::as_str)
     }
 
-    /// Every world-level function import (Phase 9).
-    pub fn world_import_functions(&self) -> impl Iterator<Item = &CmFunctionInfo> + '_ {
+    /// Every world-level function import (Phase 9), with where it comes from.
+    pub fn world_import_functions(
+        &self,
+    ) -> impl Iterator<Item = (&WorldFunctionSite, &CmFunctionInfo)> + '_ {
         self.functions
             .values()
-            .filter(|func| func.is_world_function())
+            .filter_map(|func| match &func.origin {
+                CmFunctionOrigin::World(site) => Some((site, func)),
+                CmFunctionOrigin::Interface(_) => None,
+            })
     }
 
     /// The bound CM function whose [`CmFunctionInfo::cm_identifier`] is `key`.
@@ -4165,50 +4163,73 @@ impl CmTypeSink for CmNameSink {
     }
 }
 
-/// [`CmTypeSink`] that emits into an interface [`InstanceType`], sharing the
-/// caller's type-index counter so the engine and any direct emissions stay in
-/// lockstep. Reproduces the historical `CmInstanceTypeGen` behavior exactly.
-pub struct InstanceSink<'a> {
-    pub it: &'a mut InstanceType,
-    pub next_idx: &'a mut u32,
+/// Add one type to `it` with `emit`, and return the index `it` gave it.
+pub(crate) fn add_instance_type(
+    it: &mut InstanceType,
+    emit: impl FnOnce(&mut InstanceType),
+) -> u32 {
+    let idx = it.type_count();
+    emit(it);
+    assert_eq!(it.type_count(), idx + 1, "`emit` adds exactly one type");
+    idx
 }
 
-impl InstanceSink<'_> {
-    fn alloc(&mut self) -> u32 {
-        let idx = *self.next_idx;
-        *self.next_idx += 1;
-        idx
-    }
+/// Define one type in `it` with `define`, and return the index `it` gave it.
+pub(crate) fn define_instance_type(
+    it: &mut InstanceType,
+    define: impl FnOnce(wasm_encoder::ComponentDefinedTypeEncoder<'_>),
+) -> u32 {
+    add_instance_type(it, |it| define(it.ty().defined_type()))
 }
 
-impl CmTypeSink for InstanceSink<'_> {
-    fn define(&mut self, defined: CmDefined<'_>) -> u32 {
-        emit_cm_defined(self.it.ty().defined_type(), defined);
-        self.alloc()
-    }
+/// Define `defined` at the component's top level, and return its index.
+pub(crate) fn define_component_type(
+    builder: &mut wasm_encoder::ComponentBuilder,
+    defined: CmDefined<'_>,
+) -> u32 {
+    let (idx, enc) = builder.ty(None);
+    emit_cm_defined(enc.defined_type(), defined);
+    idx
+}
 
-    fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
-        self.it
-            .export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
-        self.alloc()
-    }
+/// Export type `idx` of `it` as `cm_name`, and return the index the export took.
+pub(crate) fn export_instance_type(it: &mut InstanceType, cm_name: &str, idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.export(cm_name, ComponentTypeRef::Type(TypeBounds::Eq(idx)));
+    })
+}
 
-    fn alias_outer(&mut self, outer_idx: u32) -> u32 {
-        self.it.alias(Alias::Outer {
+/// Bring `outer_idx`, a type of the enclosing component, into `it`, and return
+/// the index the alias took.
+pub(crate) fn alias_outer_instance_type(it: &mut InstanceType, outer_idx: u32) -> u32 {
+    add_instance_type(it, |it| {
+        it.alias(Alias::Outer {
             kind: ComponentOuterAliasKind::Type,
             count: 1,
             index: outer_idx,
         });
-        self.alloc()
+    })
+}
+
+/// [`CmTypeSink`] that emits into an interface [`InstanceType`].
+pub struct InstanceSink<'a>(pub &'a mut InstanceType);
+
+impl CmTypeSink for InstanceSink<'_> {
+    fn define(&mut self, defined: CmDefined<'_>) -> u32 {
+        define_instance_type(self.0, |t| emit_cm_defined(t, defined))
+    }
+
+    fn name(&mut self, cm_name: &str, idx: u32) -> u32 {
+        export_instance_type(self.0, cm_name, idx)
+    }
+
+    fn alias_outer(&mut self, outer_idx: u32) -> u32 {
+        alias_outer_instance_type(self.0, outer_idx)
     }
 }
 
-/// Write one [`CmDefined`] shape into a defined-type encoder. Shared by every
-/// [`CmTypeSink`] so the shape → wasm-encoder mapping lives in one place.
-pub(crate) fn emit_cm_defined(
-    enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>,
-    defined: CmDefined<'_>,
-) {
+/// Write one [`CmDefined`] shape into a defined-type encoder.
+fn emit_cm_defined(enc: wasm_encoder::ComponentDefinedTypeEncoder<'_>, defined: CmDefined<'_>) {
     match defined {
         CmDefined::Record(fields) => enc.record(fields.iter().copied()),
         CmDefined::Variant(cases) => enc.variant(cases.iter().copied()),
@@ -5344,7 +5365,7 @@ mod tests {
         registry
             .interfaces()
             .flat_map(|info| info.functions)
-            .find(|f| f.interface_name == interface && f.method_name == method)
+            .find(|f| names_operation(f, interface, method))
             .unwrap_or_else(|| panic!("{interface}::{method} was never registered"))
             .params
             .into_iter()
@@ -5532,8 +5553,13 @@ mod tests {
         registry.interfaces().any(|i| {
             i.functions
                 .iter()
-                .any(|f| f.interface_name == interface && f.method_name == operation)
+                .any(|f| names_operation(f, interface, operation))
         })
+    }
+
+    /// Whether `f` is the operation `interface::operation`.
+    fn names_operation(f: &CmFunctionInfo, interface: &str, operation: &str) -> bool {
+        f.interface().is_some_and(|of| of.name == interface) && f.method_name == operation
     }
 
     #[test]
@@ -5649,17 +5675,17 @@ mod tests {
     #[test]
     fn test_func_info_names_mint_from_its_cm_identifier() {
         let func_info = CmFunctionInfo {
-            interface_name: "Stdout".to_string(),
             method_name: "write_via_stream".to_string(),
             wasi_func_name: "write-via-stream".to_string(),
-            interface_path: "wasi:cli/stdout@0.3.0-rc-2025-09-16".to_string(),
-            package: "cli".to_string(),
+            origin: CmFunctionOrigin::Interface(CmFunctionInterface {
+                name: "Stdout".to_string(),
+                path: "wasi:cli/stdout@0.3.0-rc-2025-09-16".to_string(),
+            }),
             is_async: true,
             params: vec![],
             list_args: vec![],
             callbacks: vec![],
             return_type: None,
-            world: None,
         };
         assert_eq!(
             func_info.local_alias_name(),

@@ -1,0 +1,17 @@
+// A cast of a `&mut` to a value passes no `&mut` on, so the failure message
+// shows what the cast read, as it does for any other operand.
+
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let mut n = 3;
+    assert ((&mut n) as i32) == 7;
+    println("unreachable");
+}
+
+__DATA__
+{
+    "trapped": true,
+    "stdout": "",
+    "stderr_contains": ["&mut n as i32: 3"]
+}

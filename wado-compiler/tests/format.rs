@@ -352,6 +352,42 @@ fn test_format_keeps_interface_type_paths() {
     assert_format_preserves_ast(source);
 }
 
+/// A keyword naming a member prints back as written, where it is declared and
+/// where it is used.
+#[test]
+fn test_format_keeps_keyword_member_names() {
+    let source = concat!(
+        "enum Branch {\n",
+        "    if,\n",
+        "    else,\n",
+        "}\n",
+        "\n",
+        "variant Step<T> {\n",
+        "    loop(T),\n",
+        "    break,\n",
+        "}\n",
+        "\n",
+        "flags Mode {\n",
+        "    in,\n",
+        "    as,\n",
+        "}\n",
+        "\n",
+        "impl Counter {\n",
+        "    pub const match: i32 = 3;\n",
+        "\n",
+        "    fn return(&self) -> i32 {\n",
+        "        return match Step::<i32>::loop(Counter::match) {\n",
+        "            Step::loop(n) => n,\n",
+        "            _::break => self.loop(),\n",
+        "        };\n",
+        "    }\n",
+        "}\n",
+    );
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, source);
+    assert_format_preserves_ast(source);
+}
+
 /// An empty brace list prints as `{}`, as an empty struct literal does: in a
 /// `use` that loads a module for its impls, and in a struct pattern.
 #[test]

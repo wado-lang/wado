@@ -21,14 +21,13 @@ use crate::type_table::TypeTable;
 use super::arena_query::storage_root;
 use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
 use super::gate::{FunctionGate, GatedPass};
-use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::module_source::ModuleSource;
 use crate::name::shallow_copy_helper_name;
 use crate::nir::FuncId;
 use crate::optimize::dce::{DescriptorCache, callee_descriptor};
 use crate::optimize::heap_effect::{
-    HeapEffects, HeapEffectsCache, LazyHeapFrame, for_each_leaf_local,
+    FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame, for_each_leaf_local,
 };
 use crate::parallel::lock;
 use cranelift_entity::EntityRef;
@@ -185,8 +184,7 @@ pub fn demote_value_copies(
         let mut shallow = project.functions[deep_key.index()].borrow().clone();
         shallow.name.clone_from(&new_name);
         shallow.kind = FunctionKind::Regular;
-        shallow.visibility = Visibility::Private;
-        shallow.is_export = false;
+        shallow.make_internal();
         let id = FuncId::new(next);
         next += 1;
         shallow.id = Some(id);
@@ -404,7 +402,7 @@ fn collect_sites(
     site_elig: &mut IndexMap<(usize, u32), bool>,
     site_key: &mut IndexMap<(usize, u32), FuncKey>,
 ) {
-    let heap = LazyHeapFrame::new(effects, params.iter().map(|p| p.local_index).collect());
+    let heap = LazyHeapFrame::new(effects, FrameParam::of(params));
     for block in reachable_blocks(body) {
         let stmts = body.blocks[block].stmts.clone();
         for s in stmts {

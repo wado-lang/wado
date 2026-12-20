@@ -1,7 +1,7 @@
 //! Identifier-name transforms shared by the IR (which caches the names at
 //! construction) and the codegen layer. No IR dependencies: `ir.wado` imports it.
 
-use { is_keyword, is_reserved } from "wado-lang:wadopoet";
+use { is_reserved } from "wado-lang:wadopoet";
 
 /// The recognizer handle in emitted context-API calls (`p.token_text(...)`):
 /// `p` in a parse / predicate body, `self` in a `@members` method body.
@@ -53,15 +53,6 @@ internal fn escape_ident<S: AsStrSlice>(name: S) -> String {
     return name.to_string();
 }
 
-/// Escape an enum case name that is a keyword by appending '_'. A case lives in
-/// its enum, so it cannot collide with anything else.
-internal fn escape_case<S: AsStrSlice>(name: S) -> String {
-    if is_keyword(name) {
-        return `${name}_`;
-    }
-    return name.to_string();
-}
-
 internal fn to_pascal_case<S: AsStrSlice>(name: S) -> String {
     let mut result = String::with_capacity(name.len());
     let mut capitalize_next = true;
@@ -74,6 +65,17 @@ internal fn to_pascal_case<S: AsStrSlice>(name: S) -> String {
         } else {
             result.push(c);
         }
+    }
+    return result;
+}
+
+/// `name` with its first letter upper-cased and the rest as written, the stem
+/// of a type named after a grammar name. ANTLR4 names a rule's context class
+/// this way (`Value_infoContext`), which keeps every two rule names apart.
+internal fn capitalized<S: AsStrSlice>(name: S) -> String {
+    let mut result = String::with_capacity(name.len());
+    for let c of name.chars() {
+        result.push(if result.is_empty() { c.to_ascii_uppercase() } else { c });
     }
     return result;
 }
@@ -163,22 +165,16 @@ internal fn general_group_field_name(group_index: i32) -> String {
 }
 
 internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
-    let mut result = to_pascal_case(name);
+    let mut result = capitalized(name);
     result.push_str("Node");
     return result;
 }
 
-/// A rule's `RK_` node-kind constant: its snake-case name uppercased, so
-/// `valueInfo` reaches `RK_VALUE_INFO`. The declaration and every `start_node`
-/// referring to it come through here, which is what keeps them one name.
-internal fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
-    let snake = to_snake_case(name);
-    let mut out = String::with_capacity(snake.len() + 3);
-    out.push_str("RK_");
-    for let c of snake.chars() {
-        out.push(c.to_ascii_uppercase());
-    }
-    return out;
+/// A rule's node kind as generated code names it: `NodeKind::valueInfo`. The
+/// constant is the rule's name as written, as ANTLR4's `RULE_valueInfo` keeps
+/// it, a keyword's included, since a keyword may name a member.
+internal fn rule_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `NodeKind::${name}`;
 }
 
 internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {
@@ -220,7 +216,7 @@ fn spell_literal<S: AsStrSlice>(prefix: String, text: S, spelling: LiteralSpelli
 /// how many times it was taken.
 internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>) -> String {
     for let entry of &mut *counts {
-        if entry.0 == base.as_str_slice() {
+        if base.eq_str(&entry.0) {
             entry.1 += 1;
             return `${base}_${entry.1}`;
         }
@@ -229,8 +225,48 @@ internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>)
     return base.to_string();
 }
 
-/// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
+/// A token kind as generated code names it, a constant of `TokenKind`:
+/// `TokenKind::NUMBER`. Every reference comes through here, and the
+/// declaration through `token_kind_member`, which is what keeps them one name.
+internal fn token_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `${TOKEN_KIND_QUALIFIER}${name}`;
+}
+
+/// The constant `path` names, as `impl TokenKind` declares it.
+internal fn token_kind_member(path: &String) -> StrSlice {
+    return path.strip_prefix(TOKEN_KIND_QUALIFIER).expect(`\`${path}\` must be a token kind's path`);
+}
+
+global TOKEN_KIND_QUALIFIER: String = "TokenKind::";
+
+/// The kind `-> type(target)` emits. A number `N` names `TokenKind::type_N`:
+/// a token's name starts with an upper-case letter, so the constant shares a
+/// name with none.
+internal fn type_target_path(target: &String) -> String {
+    if let Some(n) = numeric_type_target(target) {
+        return token_kind_path(`type_${n}`);
+    }
+    return token_kind_path(target);
+}
+
+/// The type id a numeric `-> type(N)` assigns, as ANTLR4 reads it (`05` is 5).
+internal fn numeric_type_target(target: &String) -> Option<i32> {
+    if !target.chars().all(|c| c.is_ascii_digit()) {
+        return null;
+    }
+    let Ok(n) = i32::from_str(target) else {
+        return null;
+    };
+    return Some(n);
+}
+
+/// A lexer mode as generated code names it: `LexerMode::INNER`.
+internal fn mode_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `LexerMode::${name}`;
+}
+
+/// A literal's base `TokenKind::LIT_*` path. A symbol's word can spell a letter
 /// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
 internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
-    return spell_literal("TK_LIT_", text, LiteralSpelling::Const);
+    return token_kind_path(spell_literal("LIT_", text, LiteralSpelling::Const));
 }

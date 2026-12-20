@@ -7,12 +7,14 @@ use { Deserialize } from "core:serde";
 use { Decode, Placement, emit } from "./emit.wado";
 use { emit_tokenizer } from "./emit_tokenizer.wado";
 use { read as read_tokenizer } from "./tokenizer_json.wado";
-use fs from "core:fs";
-use { Graph, InPlace, ValueInfo, WeightRange, check_payload_len, element_of, static_extents } from "./graph.wado";
+use { kind_of_dtype } from "./element.wado";
+use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
-use { Checked, infer } from "./infer.wado";
+use { CoreNode } from "./core.wado";
+use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
+use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
-use { CheckpointFile, check_checkpoint, check_shards, placement, read_index } from "./safetensors.wado";
+use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
 use onnx_text from "./onnx_text.wado";
 use { bind_dims, keep_last, keep_outputs, take_arg_max } from "./specialize.wado";
@@ -35,6 +37,9 @@ export struct Options {
     /// The tensors a `decode` entry loops over, beside `compute`, which then
     /// takes how many positions its cache keeps room for.
     pub decode: Option<Decode> = null,
+    /// Each past input the cache holds, mapped to the present output it pairs
+    /// with. Without it, the cache is the pairs Hugging Face's exporters name.
+    pub cache: Option<HashMap<String, String>> = null,
     /// Whether the weights a `type: "onnx"` file carries are compiled into the
     /// module. Off, the build reads past them, and `Params::load` reads them
     /// out of that file where the build found them, so a model too large to
@@ -71,40 +76,62 @@ fn text_of(path: &String, bytes: ByteList) -> Result<String, String> {
     return String::try_from_utf8(bytes).map_err(|e| `loam: '${*path}' is not UTF-8: ${e}`);
 }
 
-fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Graph, String> {
+fn read_graph(path: &String, spelling: Spelling, bytes: ByteList) -> Result<Graph<Node>, String> {
     if spelling matches { _::Proto } {
         return onnx_proto::read(bytes).map_err(|e| at(path, &e));
     }
     return onnx_text::read(&text_of(path, bytes)?).map_err(|e| at(path, &e));
 }
 
-/// A graph, and what checking it proved.
+/// A graph in the operations the run computes, and what checking it proved.
 pub struct Model {
-    pub graph: Graph,
+    pub graph: Graph<CoreNode>,
     pub checked: Checked,
+    pub sources: AxisSources,
     pub decode: Option<Decode> = null,
+    pub cache: Option<HashMap<String, String>> = null,
 }
 
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
-    let mut graph = read_graph(path, spelling, bytes)?;
-    bind_dims(&mut graph, &options.dims).map_err(|e| at(path, &e))?;
-    keep_outputs(&mut graph, &options.outputs).map_err(|e| at(path, &e))?;
+    let mut read = read_graph(path, spelling, bytes)?;
+    bind_dims(&mut read, &options.dims).map_err(|e| at(path, &e))?;
+    keep_outputs(&mut read, &options.outputs).map_err(|e| at(path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
-    let mut checked = infer(&graph).map_err(|e| at(path, &e))?;
+    let mut core = infer(read).map_err(|e| at(path, &e))?;
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        keep_last(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = infer(&graph).map_err(|e| at(path, &e))?;
+        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(|_| true))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        take_arg_max(&mut graph, &checked, output, *axis).map_err(|e| at(path, &e))?;
-        checked = infer(&graph).map_err(|e| at(path, &e))?;
+        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(|_| true))?;
     }
-    return Result::Ok(Model { graph, checked, decode: options.decode });
+    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
+    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
+    return Result::Ok(Model {
+        graph: core.graph,
+        checked: core.checked,
+        sources: core.sources,
+        decode: options.decode,
+        cache: options.cache,
+    });
+}
+
+/// `core` with `pass` run over it, checked again where the pass says it
+/// changed the graph, as a change leaves what checking it found stale.
+fn rewritten<E: Display>(
+    core: CheckedGraph,
+    path: &String,
+    pass: fn(&mut Graph<CoreNode>, &Checked) -> Result<bool, E>,
+) -> Result<CheckedGraph, String> {
+    let mut graph = core.graph;
+    if !pass(&mut graph, &core.checked).map_err(|e| at(path, &e))? {
+        return Result::Ok(core);
+    }
+    return reinfer(graph).map_err(|e| at(path, &e));
 }
 
 /// The graph read off `content` with its weights' payloads left in the file at
@@ -131,7 +158,7 @@ pub fn check_in_place(
         return Result::Ok(model);
     }
     // A path the reader was handed content for names a file.
-    let file = fs::file_name(path).unwrap().to_string();
+    let file = file_name_of(path);
     let mut in_place = model.graph.in_place.unwrap_or(InPlace { ranges: HashMap::<String, WeightRange>::new() });
     for let [name, [start, end]] of slim.ranges.entries() {
         in_place.ranges[*name] = WeightRange { file, start: *start, end: *end };
@@ -185,7 +212,14 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
     let shapes = &model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
-    let emit_with = |weights_from: Placement| emit(graph, &model.checked, runtime, weights_from, model.decode).map_err(
+    let emit_with = |weights_from: Placement| emit(
+        graph,
+        &model.checked,
+        runtime,
+        weights_from,
+        model.decode,
+        model.cache,
+    ).map_err(
         |e| at(path, &e),
     );
     if let Some(in_place) = graph.in_place {
@@ -204,7 +238,7 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
     return match weights {
         _::Unchecked => emit_with(Placement::Unplaced),
         File(file) => {
-            let generated = emit_with(Placement::File(fs::file_name(&file.path).unwrap().to_string()))?;
+            let generated = emit_with(Placement::File(file_name_of(&file.path)))?;
             let checkpoint = header_of(file.header).map_err(|e| at(&file.path, &e))?;
             check_checkpoint(graph, shapes, &checkpoint).map_err(|e| at(&file.path, &e))?;
             Result::Ok(generated);
@@ -229,12 +263,12 @@ fn check_left_in_place(vi: &ValueInfo, in_place: &InPlace) -> Result<(), String>
         return Result::Err(`${vi.name}: no data, and the weights left in place are in ${in_place.files().join(", ")}`);
     };
     let [start, end] = [range.start, range.end];
-    let Some(element) = element_of(&vi.dtype) else {
+    let Some(element) = kind_of_dtype(&vi.dtype) else {
         return Result::Err(`${vi.name}: ${vi.dtype} weights left in place`);
     };
     // An initializer's extents are the integers its TensorProto states.
     let extents = static_extents(&vi.rank).unwrap();
-    return check_payload_len(&vi.name, &vi.dtype, element.width, end - start, &extents);
+    return check_payload_len(&vi.name, &vi.dtype, element.width(), end - start, &extents);
 }
 
 /// The `Tokenizer` the `tokenizer.json` at `path` describes.

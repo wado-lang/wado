@@ -2,15 +2,8 @@
 //! against the ATN simulator. A clause of its own, so a compilation importing
 //! this module must not import `lib.wado`.
 
-use rust from "../assets/grammar/RustLexer.g4"
-    with {
-        generator: {
-            module: "wado-lang:gale",
-            inputs: ["../assets/grammar/RustParser.g4"],
-            options: { prediction: "verify" },
-        },
-    };
-internal use { ParseResult, VerifyMismatch } from "../assets/grammar/RustLexer.g4";
+use rust from "./verified_grammar.wado";
+internal use { NodeKind, ParseResult, VerifyMismatch } from "./verified_grammar.wado";
 use { adjacent, float_dot_possible, float_literal_possible, sof } from "./base_ports.wado";
 
 struct LexBase {

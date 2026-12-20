@@ -13,6 +13,7 @@
 #include <string.h>
 #include <time.h>
 #include "../../wasm-size/zlib/zlib-1.3.1/zlib.h"
+#include "../record.h"
 
 #define TARGET_NS 1000000000LL  // ~1s budget per phase
 
@@ -32,18 +33,6 @@ static long long next_iters(long long n, long long elapsed, long long target) {
     if (est > 1000000000LL) est = 1000000000LL;
     if (est < 1) est = 1;
     return est;
-}
-
-static void report(const char *label, double work_per_iter, long long n, long long elapsed_ns) {
-    double secs = (double)elapsed_ns / 1e9;
-    double rate = secs > 0.0 ? (work_per_iter * (double)n) / secs : 0.0;
-    double per_ms = (double)elapsed_ns / (double)n / 1e6;
-    char rbuf[64];
-    if (rate >= 1e9) snprintf(rbuf, sizeof rbuf, "%.2f GB/s", rate / 1e9);
-    else if (rate >= 1e6) snprintf(rbuf, sizeof rbuf, "%.2f MB/s", rate / 1e6);
-    else if (rate >= 1e3) snprintf(rbuf, sizeof rbuf, "%.2f KB/s", rate / 1e3);
-    else snprintf(rbuf, sizeof rbuf, "%.2f B/s", rate);
-    printf("%s: %s   (%.3f ms/iter, %lld iter)\n", label, rbuf, per_ms, n);
 }
 
 static unsigned char *read_file(const char *path, size_t *out_size) {
@@ -94,7 +83,7 @@ static void run_decompress(bench_ctx *c) {
 }
 
 // Calibrate `f` to run for about TARGET_NS, then report its throughput.
-static void bench(const char *label, double work_per_iter, void (*f)(bench_ctx *), bench_ctx *ctx) {
+static void bench(const char *phase, double work_per_iter, void (*f)(bench_ctx *), bench_ctx *ctx) {
     f(ctx);  // warmup
     long long n = 1, elapsed = 0;
     for (;;) {
@@ -108,7 +97,7 @@ static void bench(const char *label, double work_per_iter, void (*f)(bench_ctx *
         if (nx <= n) break;
         n = nx;
     }
-    report(label, work_per_iter, n, elapsed);
+    report("zlib", phase, work_per_iter, n, elapsed, "B");
 }
 
 int main(void) {
@@ -121,9 +110,9 @@ int main(void) {
 
     printf("zlib %zu bytes\n", ctx.size);
 
-    bench("Compress", (double)ctx.size, run_compress, &ctx);
+    bench("compress", (double)ctx.size, run_compress, &ctx);
     printf("Compressed: %zu -> %lu bytes\n", ctx.size, (unsigned long)ctx.compressed_len);
-    bench("Decompress", (double)ctx.size, run_decompress, &ctx);
+    bench("decompress", (double)ctx.size, run_decompress, &ctx);
 
     if (memcmp(ctx.data, ctx.decompressed, ctx.size) != 0) {
         fprintf(stderr, "ERROR: decompressed data mismatch\n");

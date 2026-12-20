@@ -30,11 +30,12 @@ use { parse, HIGHLIGHT_MAPPING, HighlightVisitor, highlight_walk } from "wado-la
         },
     };
 use { args, println, eprintln, Stdout, Stderr, Environment } from "core:cli";
+use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
-export fn run() with (Stdout, Stderr, Environment, Preopens) {
-    let paths = collect_paths(&args(), ".wado", []);
+export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
+    let paths = collect_paths(&args(), [".wado"], []);
 
     let mut header = "V";
     for let name of &HIGHLIGHT_MAPPING.capture_names {

@@ -4,11 +4,12 @@
 //! [`TypeMismatchPayload`], then [`Elaborator::typecheck`] emitting the
 //! diagnostic. The last two each have a `_return` flavour where `UNIT` passes.
 
-use crate::ast::{AstId, Expr};
+use crate::ast::{AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::tir::{
-    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, is_open_row,
+    EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, fn_head_fits,
+    is_open_row,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -235,8 +236,7 @@ fn check_at(
     }
 
     // Rule 7: Function types -- structural comparison of params + return type.
-    // Sub-typing: `fn <: fn mut` -- a read-only closure is assignable to a
-    // `fn mut`-typed slot, but not the reverse.
+    // Sub-typing: `fn <: fn mut` where the position admits a subtype.
     if let ResolvedType::Function {
         is_mut: actual_is_mut,
         params: actual_params,
@@ -250,28 +250,23 @@ fn check_at(
             effects: expected_effects,
         } = type_table.get(expected_inner)
     {
-        if *actual_is_mut && !*expected_is_mut {
-            // `fn mut` cannot widen to `fn`.
-            return TypeCheckResult::Incompatible;
-        }
         // A call through the slot performs no more than its type says. Where a
-        // value can also be written back through the slot, a narrower row would
-        // admit a wider one, so there the rows match. An effect parameter or
-        // variable is the effect check's to resolve.
-        if !is_open_row(expected_effects) && !actual_effects.iter().any(EffectRef::is_var) {
-            let covers = |wide: &[EffectRef], narrow: &[EffectRef]| {
-                narrow.iter().all(|effect| wide.contains(effect))
-            };
-            let admitted = match position {
-                Position::Covariant => covers(expected_effects, actual_effects),
+        // value can also be written back through the slot, a narrower head or
+        // row would admit a wider one, so there the two fit each other.
+        let actual = (*actual_is_mut, actual_effects.as_slice());
+        let expected = (*expected_is_mut, expected_effects.as_slice());
+        let admitted = fn_head_fits(actual, expected)
+            && match position {
+                Position::Covariant => true,
                 Position::Invariant => {
-                    covers(expected_effects, actual_effects)
-                        && covers(actual_effects, expected_effects)
+                    actual_is_mut == expected_is_mut
+                        && (is_open_row(expected_effects)
+                            || actual_effects.iter().any(EffectRef::is_var)
+                            || expected_effects.iter().all(|e| actual_effects.contains(e)))
                 }
             };
-            if !admitted {
-                return TypeCheckResult::Incompatible;
-            }
+        if !admitted {
+            return TypeCheckResult::Incompatible;
         }
         if actual_params.len() != expected_params.len() {
             return TypeCheckResult::Incompatible;
@@ -888,6 +883,53 @@ fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
 pub(crate) struct TypeMismatchPayload {
     pub(crate) expected: String,
     pub(crate) found: String,
+    pub(crate) dereference: Dereference,
+}
+
+impl TypeMismatchPayload {
+    /// The mismatch, reported at `span`.
+    pub(crate) fn at(self, span: Span) -> TypeError {
+        TypeError::TypeMismatch {
+            expected: self.expected,
+            found: self.found,
+            dereference: self.dereference,
+            span,
+        }
+    }
+}
+
+/// What a mismatch says about a reference one level too deep. Only
+/// [`TypeSystem::dereference`] admits it, from the two types, so a site holding
+/// only their names can never claim it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dereference {
+    /// No hint: `*r` would not fit, or the site does not hold the types.
+    None,
+    /// `*r` fits: write it.
+    Star,
+    /// The value is written `&e`, and `e` fits: remove the `&`.
+    RemoveBorrow,
+}
+
+impl Dereference {
+    /// No hint: the site does not hold the types the answer needs.
+    pub(crate) const UNKNOWN: Self = Self::None;
+}
+
+impl TypeMismatchPayload {
+    /// The mismatch of a value that `borrows` (is written `&e`): what `*` would
+    /// read is `e` itself, so the hint is to remove the `&`.
+    pub(crate) fn of_value(mut self, borrows: bool) -> Self {
+        if borrows && self.dereference == Dereference::Star {
+            self.dereference = Dereference::RemoveBorrow;
+        }
+        self
+    }
+}
+
+/// Whether `value` is written `&e` or `&mut e`.
+pub(super) fn borrows(value: &Expr) -> bool {
+    matches!(value, Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef))
 }
 
 impl TypeSystem {
@@ -914,10 +956,55 @@ impl TypeSystem {
                 Ok(())
             }
             TypeCheckResult::Incompatible => {
-                let (expected, found) = type_table.names_for_mismatch(expected, actual);
-                Err(TypeMismatchPayload { expected, found })
+                drop(type_table);
+                Err(self.mismatch_payload(expected, actual))
             }
             TypeCheckResult::Compatible | TypeCheckResult::Deferred => Ok(()),
+        }
+    }
+
+    /// What a mismatch of a `found` where an `expected` is due reports.
+    pub(crate) fn mismatch_payload(&self, expected: TypeId, found: TypeId) -> TypeMismatchPayload {
+        let dereference = self.dereference(found, expected);
+        let (expected, found) = self.type_table.borrow().names_for_mismatch(expected, found);
+        TypeMismatchPayload {
+            expected,
+            found,
+            dereference,
+        }
+    }
+
+    /// [`TypeError::TypeMismatch`] of a `found` where an `expected` is due.
+    pub(crate) fn mismatch(&self, expected: TypeId, found: TypeId, span: Span) -> TypeError {
+        self.mismatch_payload(expected, found).at(span)
+    }
+
+    /// Whether `*r`, for an `r` of type `found`, is admitted where `expected`
+    /// is due.
+    fn dereference(&self, found: TypeId, expected: TypeId) -> Dereference {
+        let fits = self.dereferenced(found).is_some_and(|value| {
+            check_assignable(value, expected, &self.type_table.borrow())
+                == TypeCheckResult::Compatible
+        });
+        if fits {
+            Dereference::Star
+        } else {
+            Dereference::None
+        }
+    }
+
+    /// The type `*r` has for an `r` of type `reference`: what a `&mut` or a
+    /// cell refers to, or what a `&` refers to as a holder of the `&` sees it;
+    /// `None` where `*` does not apply.
+    pub(crate) fn dereferenced(&self, reference: TypeId) -> Option<TypeId> {
+        let outer = {
+            let tt = self.type_table.borrow();
+            tt.get(tt.representation_head(reference)).clone()
+        };
+        match outer {
+            ResolvedType::MutRef(referent) | ResolvedType::Shared(referent) => Some(referent),
+            ResolvedType::Ref(referent) => Some(self.shared_view(referent)),
+            _ => None,
         }
     }
 }
@@ -937,7 +1024,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// an `Option<!>` it holds needs there.
     pub(super) fn typecheck_value(&mut self, value: &Expr, actual: TypeId, expected: TypeId) {
         let settles = Settles::of(value);
-        self.typecheck_in(actual, expected, value.span(), SlotFrame::Own, settles);
+        let (span, borrows) = (value.span(), borrows(value));
+        self.typecheck_worded(
+            actual,
+            expected,
+            span,
+            SlotFrame::Own,
+            settles,
+            move |payload| payload.of_value(borrows).at(span),
+        );
         self.record_widening(value.id(), actual, expected);
     }
 
@@ -975,11 +1070,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         settles: Settles,
     ) {
         self.typecheck_worded(actual, expected, span, frame, settles, move |payload| {
-            TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            }
+            payload.at(span)
         });
     }
 
@@ -992,7 +1083,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             site.span(),
             SlotFrame::Callee,
             site.settles(),
-            move |payload| site.mismatch(payload.expected, payload.found),
+            move |payload| site.mismatch(payload),
         );
         if let ArgSite::Written { value, .. } = site {
             self.record_widening(value, actual, expected);
@@ -1035,11 +1126,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_row_flows(actual, expected, span, SlotFrame::Own);
         }
         if result == TypeCheckResult::Deferred {
-            self.defer_check(actual, expected, move |payload| TypeError::TypeMismatch {
-                expected: payload.expected,
-                found: payload.found,
-                span,
-            });
+            self.defer_check(actual, expected, move |payload| payload.at(span));
         }
         result
     }
@@ -1149,12 +1236,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return;
         }
-        let (expected_name, found_name) = (table.name(expected), table.name(actual));
         drop(table);
-        let _ = self.emit(TypeError::TypeMismatch {
-            expected: expected_name,
-            found: found_name,
-            span,
-        });
+        let _ = self.emit(self.tysys.mismatch(expected, actual, span));
     }
 }

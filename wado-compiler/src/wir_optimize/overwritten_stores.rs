@@ -13,9 +13,7 @@ use super::util::Footprint;
 
 pub(super) fn elide_overwritten_stores(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = &mut func.body {
-            Eliminator.visit_body(body);
-        }
+        Eliminator.visit_body(&mut func.body);
     });
 }
 
@@ -27,14 +25,14 @@ impl WirMutVisitor for Eliminator {
         for i in 0..body.len() {
             let WirInstr::StructSet {
                 type_id,
-                field_name,
+                field,
                 expr,
                 ..
             } = &body[i]
             else {
                 continue;
             };
-            let Some(key) = Key::of_store(expr, type_id, field_name) else {
+            let Some(key) = Key::of_store(expr, type_id, *field) else {
                 continue;
             };
             if !overwritten(&body[i + 1..], &key) {
@@ -45,7 +43,7 @@ impl WirMutVisitor for Eliminator {
                 unreachable!("matched a struct.set above");
             };
             body[i] = match *value {
-                WirInstr::LocalTee { name, value } => WirInstr::LocalSet { name, value },
+                WirInstr::LocalTee { local, value } => WirInstr::LocalSet { local, value },
                 value => WirInstr::Drop(Box::new(value)),
             };
         }
@@ -58,11 +56,11 @@ fn overwritten(rest: &[WirInstr], key: &Key) -> bool {
     for instr in rest {
         if let WirInstr::StructSet {
             type_id,
-            field_name,
+            field,
             expr,
             value,
         } = instr
-            && Key::of_store(expr, type_id, field_name).as_ref() == Some(key)
+            && Key::of_store(expr, type_id, *field).as_ref() == Some(key)
         {
             return !observes(expr, key) && !observes(value, key);
         }

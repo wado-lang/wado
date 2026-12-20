@@ -21,6 +21,10 @@ use crate::tir;
 use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
+    for_each_binding,
+};
+use crate::tir_place::{
+    Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
 };
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -747,7 +751,7 @@ impl<'a> Analyzer<'a> {
         match self.source_path(source) {
             Some(path) if !path.through_ref => Some(path),
             Some(path) => Some(AccessPath::local(path.root)),
-            None => alias_root(source).map(AccessPath::local),
+            None => root_local(source).map(AccessPath::local),
         }
     }
 
@@ -939,11 +943,7 @@ impl<'a> Analyzer<'a> {
     /// referent where it lies, as `*p = v` to a `&mut` aggregate does, rather
     /// than a cell's.
     fn rebinds_place(&self, place: &TirExpr) -> bool {
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: inner,
-        } = &place.kind
-        else {
+        let Some((Step::Deref, inner)) = step(place) else {
             return true;
         };
         self.type_table.cell_payload(inner.type_id).is_some()
@@ -958,7 +958,7 @@ impl<'a> Analyzer<'a> {
     ) {
         // `p.c.n = 9` changes the `Counter` holding `n`, which a binding of
         // `p.c` shares, not an `i32` that reaches nothing.
-        let written = Some(place::projection_base(place).unwrap_or(place).type_id);
+        let written = Some(step(place).map_or(place, |(_, base)| base).type_id);
         if let Names::Place(path) = self.resolver.names(place) {
             self.mutations.push(Mutation {
                 path,
@@ -1840,7 +1840,8 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -1900,7 +1901,6 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
             | TirExprKind::Unary { expr: inner, .. } => self.ref_read(inner, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);
@@ -1933,7 +1933,7 @@ impl<'a> Analyzer<'a> {
                     TirExprKind::Unary {
                         op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                         expr: place,
-                    } => alias_root(place),
+                    } => root_local(place),
                     _ => reference_escape(leaf, self.type_table).map(|(root, _)| root),
                 };
                 live.extend(referent);
@@ -2124,7 +2124,7 @@ impl<'a> Analyzer<'a> {
             let root = usize::try_from(position)
                 .ok()
                 .and_then(|pos| args.get(pos))
-                .and_then(|arg| alias_root(arg))
+                .and_then(|arg| root_local(arg))
                 .and_then(|root| self.frame_local(root));
             let Some(root) = root else {
                 return Kept::Frame;
@@ -2348,7 +2348,7 @@ impl<'a> Analyzer<'a> {
             .flat_map(|(local, sources)| sources.iter().map(move |s| (*local, s)))
             .chain(self.match_sources.iter().map(|(local, s)| (*local, s)))
             .filter(|(local, _)| is_reference_local(func, *local, type_table))
-            .filter_map(|(local, source)| Some((alias_root(source)?, local)))
+            .filter_map(|(local, source)| Some((root_local(source)?, local)))
             .collect()
     }
 
@@ -2568,7 +2568,7 @@ impl<'a> Analyzer<'a> {
                 let kept = self.held_in(local);
                 self.walk_ref(*op, place, &kept, live, record);
             }
-            _ if alias_root(stripped).is_some() => self.walk_expr(value, live, record),
+            _ if root_local(stripped).is_some() => self.walk_expr(value, live, record),
             // A closure holds its captures as a call's result holds what it keeps.
             _ if is_call(value) || matches!(stripped.kind, TirExprKind::Closure { .. }) => {
                 let kept = self.held_in(local);
@@ -2581,7 +2581,7 @@ impl<'a> Analyzer<'a> {
     /// Record that `local` derives from `source`, to be answered once the whole
     /// chain each source root stands on is known.
     fn record_alias(&mut self, local: u32, source: &TirExpr, live: &IndexSet<u32>) {
-        if let Some(root) = alias_root(source) {
+        if let Some(root) = root_local(source) {
             self.alias_sites.push((local, root, live.clone()));
         }
     }
@@ -2816,7 +2816,7 @@ impl<'a> Analyzer<'a> {
                 Names::Value => {}
                 Names::Place(place) if place.through_ref => out.push(Storage::Referent(place.root)),
                 Names::Place(place) => out.push(Storage::Local(place.root)),
-                Names::Unknown => match (alias_root(leaf), &projected_from(leaf).kind) {
+                Names::Unknown => match (root_local(leaf), &root(leaf).kind) {
                     (Some(root), _) => out.push(Storage::Local(root)),
                     // A named call hands back storage of its own, reached
                     // through its arguments, or read out of a global, and so
@@ -3175,7 +3175,7 @@ impl<'a> Analyzer<'a> {
             }
             TirStmtKind::LetDestructure { pattern, value, .. } => {
                 assert!(
-                    alias_root(value).is_none(),
+                    root_local(value).is_none(),
                     "a destructured place lowers to one `Let` per binding"
                 );
                 self.kill_pattern(pattern, live);
@@ -3311,7 +3311,7 @@ impl<'a> Analyzer<'a> {
         record: bool,
     ) {
         let after = live.clone();
-        let scrut_root = alias_root(scrut);
+        let scrut_root = root_local(scrut);
         let arm_binds: Vec<IndexSet<u32>> = arms
             .iter()
             .map(|arm| {
@@ -3322,7 +3322,7 @@ impl<'a> Analyzer<'a> {
             .collect();
         if record {
             for arm in arms {
-                analyze::for_each_pattern_binding(&arm.pattern, &mut |b, binds| {
+                for_each_binding(&arm.pattern, &mut |b, binds| {
                     self.match_sources.push((b, scrut.clone()));
                     // An arm binding is its scrutinee's storage under a second
                     // name, so the share rule reads the path the resolver gives.
@@ -3376,7 +3376,7 @@ impl<'a> Analyzer<'a> {
             {
                 self.pin_ref(op, r, place, &Kept::Into(binds.to_vec()));
             }
-        } else if alias_root(scrut).is_some() {
+        } else if root_local(scrut).is_some() {
             // A `match` projects its scrutinee rather than taking it: the arm
             // bindings are the reads, and each decides its own copy.
             self.walk_place_base(scrut, live, record);
@@ -3409,13 +3409,13 @@ impl<'a> Analyzer<'a> {
         self.match_sources
             .iter()
             .filter(|(b, _)| *b == local)
-            .filter_map(|(_, scrut)| alias_root(scrut))
+            .filter_map(|(_, scrut)| root_local(scrut))
             .chain(
                 self.let_sources
                     .get(&local)
                     .into_iter()
                     .flatten()
-                    .filter_map(alias_root),
+                    .filter_map(root_local),
             )
             .collect()
     }
@@ -3678,14 +3678,17 @@ impl<'a> Analyzer<'a> {
             }
             // A newtype cast hands over the storage it wraps, so a local under
             // one is taken as the bare local would be.
-            TirExprKind::Cast { .. } if local_read(expr).is_some() => {
+            TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. }
+                if local_read(expr).is_some() =>
+            {
                 self.walk_expr(strip_casts(expr), live, record);
             }
             // A projection hands on a piece of its root, so the root is read but
             // not taken. A deref is the same step, naming the referent.
             TirExprKind::FieldAccess { .. } => self.walk_place_base(expr, live, record),
             TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -3728,7 +3731,7 @@ fn reference_escape(expr: &TirExpr, type_table: &TypeTable) -> Option<(u32, Opti
     if !type_table.is_reference(expr.type_id) {
         return None;
     }
-    Some((alias_root(expr)?, top_field_of(expr)))
+    Some((root_local(expr)?, top_field_of(expr)))
 }
 
 /// One value a form hands on: the referent it pins where it is a reference
@@ -3744,7 +3747,7 @@ fn yielded_values(expr: &TirExpr, type_table: &TypeTable, out: &mut Vec<Yielded>
     yielded_leaves(expr, type_table, &mut |leaf| {
         out.push(Yielded {
             reference: reference_escape(leaf, type_table),
-            root: alias_root(leaf),
+            root: root_local(leaf),
         });
     });
 }
@@ -3819,30 +3822,14 @@ fn block_yielded_leaves(block: &TirBlock, type_table: &TypeTable, leaf: &mut dyn
     }
 }
 
-/// What a chain of projections is taken over.
-fn projected_from(mut expr: &TirExpr) -> &TirExpr {
-    while let Some(base) = place::projection_base(expr) {
-        expr = base;
-    }
-    expr
-}
-
 /// The reference a place chain bottoms out in, the shape a match takes on a
 /// referenced scrutinee: its op and the place it takes.
 fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
-    match &expr.kind {
-        TirExprKind::Unary {
-            op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
-            expr: place,
-        } => Some((*op, place)),
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: inner,
-        } => referenced_place(inner),
+    match step(base_through(expr, |step| {
+        !matches!(step, Step::Ref | Step::MutRef)
+    }))? {
+        (Step::Ref, place) => Some((TirUnaryOp::Ref, place)),
+        (Step::MutRef, place) => Some((TirUnaryOp::MutRef, place)),
         _ => None,
     }
 }
@@ -3862,7 +3849,7 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
                 && let Some(receiver) = args.first()
                 && (self.type_table.is_list(receiver.expr.type_id)
                     || self.type_table.is_string(receiver.expr.type_id))
-                && let Some(index) = alias_root(&receiver.expr)
+                && let Some(index) = root_local(&receiver.expr)
             {
                 self.found.insert(index);
             }
@@ -3877,26 +3864,11 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
     scan.found
 }
 
-pub(crate) fn alias_root(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. } => alias_root(inner),
-        _ => None,
-    }
-}
-
-/// The root of a pure struct-field projection chain. `None` where the place
-/// goes through a deref, index, cast, or variant payload, which may alias more.
+/// The local a pure struct-field projection chain is rooted at. `None` where
+/// the place goes through a deref, index, cast, or variant payload, which may
+/// alias more.
 fn clean_root(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::FieldAccess { expr: inner, .. } => clean_root(inner),
-        _ => None,
-    }
+    local_index(field_root(expr))
 }
 
 /// `(root, field, root's type)` where an assignment's place is a field of a
@@ -3910,6 +3882,7 @@ fn overwritten_field(place: &TirExpr) -> Option<(u32, u32, TypeId)> {
     else {
         return None;
     };
+    let inner = past_deref(inner);
     let TirExprKind::Local { index, .. } = inner.kind else {
         return None;
     };
@@ -3953,6 +3926,7 @@ fn top_field_of(expr: &TirExpr) -> Option<u32> {
             field_index,
             ..
         } => {
+            let inner = past_deref(inner);
             if matches!(inner.kind, TirExprKind::Local { .. }) {
                 Some(*field_index)
             } else {
@@ -3971,15 +3945,6 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
         TirExprKind::FieldAccess { .. } => Some((clean_root(expr)?, Some(top_field_of(expr)?))),
         _ => None,
     }
-}
-
-/// Peel representation-preserving casts off a materialization: a newtype hands
-/// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
-pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
-    while let TirExprKind::Cast { expr: inner, .. } = &expr.kind {
-        expr = inner;
-    }
-    expr
 }
 
 /// Whether `expr` is a call, past the casts that hand its result on unchanged.
@@ -4011,7 +3976,8 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             out.push(right);
         }
         K::Unary { expr: inner, .. }
-        | K::Cast { expr: inner, .. }
+        | K::Convert { expr: inner, .. }
+        | K::Reinterpret { expr: inner }
         | K::FieldAccess { expr: inner, .. }
         | K::VariantTag { expr: inner, .. }
         | K::VariantTest { expr: inner, .. }
@@ -4056,7 +4022,30 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             }
         }
         K::TypePackExpansion { call_expr, .. } => out.push(call_expr),
-        _ => {}
+        K::IntLiteral { .. }
+        | K::FloatLiteral { .. }
+        | K::BoolLiteral(_)
+        | K::CharLiteral(_)
+        | K::StringLiteral(_)
+        | K::BytesLiteral(_)
+        | K::Null
+        | K::Unit
+        | K::Local { .. }
+        | K::FuncRef { .. }
+        | K::GlobalVarGet { .. }
+        | K::Assign { .. }
+        | K::Move { .. }
+        | K::Block(..)
+        | K::If { .. }
+        | K::Match { .. }
+        | K::VariadicTupleComprehension { .. }
+        | K::Capture { .. }
+        | K::Closure { .. }
+        | K::EnumConstruct { .. }
+        | K::LabeledBlock { .. }
+        | K::ListViewOf { .. }
+        | K::Widen { .. }
+        | K::WithHandler { .. } => {}
     }
 }
 
@@ -4171,7 +4160,7 @@ impl<F: FnMut(u32, Option<TypeId>, bool, &TirExpr)> TirRefVisitor for ReadSites<
             }
             TirExprKind::FieldAccess { expr: base, .. }
             | TirExprKind::VariantPayload { expr: base, .. }
-                if let Some((local, local_type)) = local_read(base) =>
+                if let Some((local, local_type)) = local_read(past_deref(base)) =>
             {
                 (self.read)(local, Some(local_type), moved, stripped);
             }

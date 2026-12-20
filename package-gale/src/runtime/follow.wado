@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use { Interner } from "./intern.wado";
+use { TokenKind } from "./lex.wado";
 
 internal global FOLLOW_MAX_DEPTH: i32 = 4;
 
@@ -57,23 +58,35 @@ fn follow_linked(c: i64) -> i64
     return FOLLOW_LINKS.at((c >> FOLLOW_SLOT_BITS) as i32);
 }
 
-internal fn follow_yields(tokens: &Array<i32>, pos: i32, cont: i64, tables: &FollowTables, eof_kind: i32) -> bool {
+internal fn follow_yields(
+    tokens: &Array<TokenKind>,
+    pos: i32,
+    cont: i64,
+    tables: &FollowTables,
+    eof_kind: TokenKind,
+) -> bool {
     return follow_reads(tokens, pos, cont, 0, FOLLOW_MAX_DEPTH, false, tables, eof_kind);
 }
 
-internal fn follow_admits(tokens: &Array<i32>, pos: i32, cont: i64, tables: &FollowTables, eof_kind: i32) -> bool {
+internal fn follow_admits(
+    tokens: &Array<TokenKind>,
+    pos: i32,
+    cont: i64,
+    tables: &FollowTables,
+    eof_kind: TokenKind,
+) -> bool {
     return follow_reads(tokens, pos, cont, 0, 1, true, tables, eof_kind);
 }
 
 fn follow_reads(
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
     cont: i64,
     depth: i32,
     budget: i32,
     unknown_reads: bool,
     tables: &FollowTables,
-    eof_kind: i32,
+    eof_kind: TokenKind,
 ) -> bool {
     let mut c = cont;
     let kind = follow_kind_at(tokens, pos + depth, eof_kind);
@@ -127,11 +140,11 @@ fn follow_reads(
     }
 }
 
-fn follow_kind_at(tokens: &Array<i32>, pos: i32, eof_kind: i32) -> i32 {
+fn follow_kind_at(tokens: &Array<TokenKind>, pos: i32, eof_kind: TokenKind) -> TokenKind {
     return if pos < tokens.len() { tokens[pos] } else { eof_kind };
 }
 
-fn follow_set_has(tables: &FollowTables, set: i32, kind: i32) -> bool {
-    let word = kind >> 5;
-    return word < tables.stride && tables.sets[set * tables.stride + word] >> (kind & 31) & 1 != 0;
+fn follow_set_has(tables: &FollowTables, set: i32, kind: TokenKind) -> bool {
+    let word = (kind >> 5) as i32;
+    return word < tables.stride && tables.sets[set * tables.stride + word] >> (kind & 31) as i32 & 1 != 0;
 }

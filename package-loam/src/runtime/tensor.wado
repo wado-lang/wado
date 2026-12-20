@@ -343,16 +343,6 @@ fn dot(a: &List<f32>, b: &List<f32>, inner: i32, cols: i32, a_at: i32, b_at: i32
     return sum;
 }
 
-/// `extents` followed by `count` extents of 1, which broadcasting from the end
-/// stretches across the axes they stand for.
-pub fn followed_by_units(extents: &List<i32>, count: i32) -> List<i32> {
-    let mut out = *extents;
-    for let _ of 0..<count {
-        out.push(1);
-    }
-    return out;
-}
-
 /// Whether an operand of `extents`, broadcast to `out`, repeats one run of its
 /// elements across `out`'s leading axes: its extents past its leading ones of
 /// 1 are `out`'s trailing ones. Element `i` of the output then reads its
@@ -720,7 +710,7 @@ pub trait Element with () {
     /// Whether arithmetic on this is a float's: computed in f32 and rounded
     /// once to this. An integer's is computed in i64 and wraps to it.
     fn is_float() -> bool {
-        return Self::kind() matches { _::F32 | _::F16 | _::BF16 };
+        return Self::kind().is_float();
     }
 }
 
@@ -747,6 +737,52 @@ pub enum ElementKind {
     I64,
     I32,
     Bool,
+}
+
+impl ElementKind {
+    pub fn is_float(&self) -> bool {
+        return self matches { _::F32 | _::F16 | _::BF16 };
+    }
+
+    pub fn is_signed_integer(&self) -> bool {
+        return self matches { _::I64 | _::I32 };
+    }
+
+    /// `v` as this integer element holds it: truncated and saturated as `as`
+    /// converts a float, so -∞ is its least value and ∞ its greatest.
+    pub fn saturated(&self, v: f32) -> i64 {
+        return match self {
+            _::U8 => v as u8 as i64,
+            _::I32 => v as i32 as i64,
+            _::I64 => v as i64,
+            _::Bool | _::F32 | _::F16 | _::BF16 => unreachable(),
+        };
+    }
+
+    /// The bytes one element takes as a checkpoint stores it.
+    pub fn width(&self) -> i32 {
+        return match self {
+            _::F32 | _::I32 => 4,
+            _::F16 | _::BF16 => 2,
+            _::U8 | _::Bool => 1,
+            _::I64 => 8,
+        };
+    }
+}
+
+/// The element as generated source spells its type.
+impl Display for ElementKind {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            _::F32 => "f32",
+            _::F16 => "f16",
+            _::BF16 => "bf16",
+            _::U8 => "u8",
+            _::I64 => "i64",
+            _::I32 => "i32",
+            _::Bool => "bool",
+        });
+    }
 }
 
 impl Element for f16 {
@@ -947,6 +983,21 @@ pub enum UnaryOp {
     Sqrt,
     Neg,
     Abs,
+    Floor,
+    Ceil,
+    /// Rounds to the nearest integer, a tie to the even one.
+    Round,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Sinh,
+    Cosh,
+    Asinh,
+    Acosh,
+    Atanh,
 }
 
 /// A two-operand operator of an [`Expr`]. The cases past `Pow` are
@@ -959,6 +1010,8 @@ pub enum BinaryOp {
     Mul,
     Div,
     Pow,
+    /// C's `fmod`, exactly.
+    Rem,
     Maximum,
     Minimum,
     Eq,
@@ -971,10 +1024,14 @@ pub enum BinaryOp {
 
 /// A fold of a step along a row of a row kernel.
 pub enum RowOp {
-    /// Added from 0.0, in the row's order.
+    /// Added from 0.0.
     Sum,
     /// Folded from negative infinity by `ieee754_max`.
     Max,
+    /// Folded from infinity by `ieee754_min`.
+    Min,
+    /// Multiplied from 1.0.
+    Prod,
 }
 
 /// A float element narrower than the f32 an [`Expr`] computes in.
@@ -1148,8 +1205,8 @@ impl Expr {
 
     /// The one value a reducing row kernel writes for a row of no elements,
     /// `operands[k]` the value per row operand `k` holds there, or `None` for
-    /// an operand along the row. A fold of nothing is its start, 0.0 for a
-    /// sum and negative infinity for a maximum.
+    /// an operand along the row. A fold of nothing is its start, as
+    /// [`RowOp`] gives it.
     pub fn over_empty_row(&self, operands: &List<Option<f32>>) -> f32 {
         let mut values: List<Option<f32>> = [];
         for let step of self.steps {
@@ -1326,6 +1383,20 @@ fn folded(op: RowOp, v: &Slice<f32>, n: i32) -> f32 {
             }
             max;
         },
+        _::Min => {
+            let mut min = f32::INFINITY;
+            for let j of 0..<n {
+                min = f32::ieee754_min(min, value_at(v, j));
+            }
+            min;
+        },
+        _::Prod => {
+            let mut product: f32 = 1.0;
+            for let j of 0..<n {
+                product *= value_at(v, j);
+            }
+            product;
+        },
     };
 }
 
@@ -1380,6 +1451,20 @@ fn unary_over(op: UnaryOp, v: &Slice<f32>) -> List<f32> {
         _::Sqrt => each(v, |e| f32::sqrt(e)),
         _::Neg => each(v, |e| -e),
         _::Abs => each(v, |e| f32::abs(e)),
+        _::Floor => each(v, |e| f32::floor(e)),
+        _::Ceil => each(v, |e| f32::ceil(e)),
+        _::Round => each(v, |e| f32::round_ties_even(e)),
+        _::Sin => each(v, |e| f32::sin(e)),
+        _::Cos => each(v, |e| f32::cos(e)),
+        _::Tan => each(v, |e| f32::tan(e)),
+        _::Asin => each(v, |e| f32::asin(e)),
+        _::Acos => each(v, |e| f32::acos(e)),
+        _::Atan => each(v, |e| f32::atan(e)),
+        _::Sinh => each(v, |e| f32::sinh(e)),
+        _::Cosh => each(v, |e| f32::cosh(e)),
+        _::Asinh => each(v, |e| f32::asinh(e)),
+        _::Acosh => each(v, |e| f32::acosh(e)),
+        _::Atanh => each(v, |e| f32::atanh(e)),
     };
 }
 
@@ -1390,6 +1475,7 @@ fn binary_over(op: BinaryOp, a: &Slice<f32>, b: &Slice<f32>) -> List<f32> {
         _::Mul => pairwise(a, b, |x, y| x * y),
         _::Div => pairwise(a, b, |x, y| x / y),
         _::Pow => pairwise(a, b, |x, y| f32::pow(x, y)),
+        _::Rem => pairwise(a, b, |x, y| f32::fmod(x, y)),
         _::Maximum => pairwise(a, b, |x, y| f32::ieee754_max(x, y)),
         _::Minimum => pairwise(a, b, |x, y| f32::ieee754_min(x, y)),
         _::Eq => pairwise(a, b, |x, y| holds(x.ieee754_eq(y))),

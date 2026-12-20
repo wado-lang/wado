@@ -79,6 +79,10 @@ pub struct Rule {
 impl Rule {
     /// The real path the sandbox matches: a directory's is the one its
     /// descriptor holds, however `path` has moved since.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sandbox judges a path where its links lead"
+    )]
     fn real_path(&self) -> io::Result<PathBuf> {
         match &self.dir {
             Some(dir) => backend::descriptor_path(dir),

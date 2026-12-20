@@ -72,9 +72,24 @@ jobs:
           # pipefail reports the pipeline as failed — misclassifying a large diff
           # as docs-only and skipping every test job.
           # `check-spec-examples` reads the specification and the WEPs, so a
-          # change to either is code.
+          # change to either is code. `wado test` reads the Markdown inside a
+          # package, so a change to that is code too.
+          in_package() {
+            local dir
+            dir="$(dirname "$1")"
+            while [ "$dir" != . ]; do
+              [ -f "$dir/wado.toml" ] && return 0
+              dir="$(dirname "$dir")"
+            done
+            return 1
+          }
+          package_markdown=false
+          while IFS= read -r f; do
+            if in_package "$f"; then package_markdown=true; fi
+          done <<< "$files"
           if [ -z "$files" ] || grep -qvE '\.md$' <<< "$files" \
-            || grep -qE '^docs/(spec|wep)-[^/]*\.md$' <<< "$files"; then
+            || grep -qE '^docs/(spec|wep)-[^/]*\.md$' <<< "$files" \
+            || [ "$package_markdown" = true ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "Docs-only change: skipping test jobs."
@@ -93,20 +108,25 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - if: steps.filter.outputs.code == 'true'
+        uses: ./.github/actions/target-handoff
+        with:
+          mode: resume
       # cargo-cache.yml builds these same commands, so only the workspace crates
-      # compile here. The e2e binary is built here rather than in a job of its
-      # own: a job waits for the whole of the one it needs, queue included.
+      # compile here, and of those only what read a source changed since the
+      # run `resume` restored. The e2e binary is built here rather than in a job
+      # of its own: a job waits for the whole of the one it needs, queue
+      # included.
       - if: steps.filter.outputs.code == 'true'
         run: |
           node tools/prebuilt.ts build wado
           node tools/prebuilt.ts build e2e
+          tar -cf prebuilt-wado.tar -C target/debug wado wado-dev-tools
       - if: steps.filter.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: prebuilt-wado
-          path: |
-            target/debug/wado
-            target/debug/wado-dev-tools
+          path: prebuilt-wado.tar
           if-no-files-found: error
       - if: steps.filter.outputs.code == 'true'
         uses: actions/upload-artifact@v7
@@ -212,6 +232,10 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           rust-cache: false
           prebuilt: wado e2e
+      - uses: ./.github/actions/test-cache
+        with:
+          mode: restore
+          name: ${{ matrix.level }}
 
       # From the package, as `cargo test` runs it. The e2e test names are lower
       # case.
@@ -222,6 +246,11 @@ jobs:
 
       # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
       - run: mise run test-log-levels "$LEVEL"
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-cache
+        with:
+          mode: save
+          name: ${{ matrix.level }}
 
       # The playground on Node, carried by the shortest level, off the critical
       # path. It builds the
@@ -255,8 +284,17 @@ jobs:
       # Eddy's tools spawn `rg`. A child the `wado` host runs may execute only
       # programs in the system baseline, so it comes from apt, not mise.
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - uses: ./.github/actions/test-cache
+        with:
+          mode: restore
+          name: packages
 
       - run: mise run test-wado --exclude 'benchmark/**'
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-cache
+        with:
+          mode: save
+          name: packages
 
   test-gale-o2:
     name: Test (Gale)
@@ -275,8 +313,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           rust-cache: false
           prebuilt: wado
+      - uses: ./.github/actions/test-cache
+        with:
+          mode: restore
+          name: gale
 
       - run: mise run test-gale-o2
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-cache
+        with:
+          mode: save
+          name: gale
 
   # The sandbox's escape tests, on what no other job runs: Seatbelt, and the
   # seccomp filter's arm64 branch, whose architecture check and system call
@@ -354,8 +401,9 @@ jobs:
         shell: bash
         run: tools/test-exe.sh
       # A drive prefix exists only on Windows, so only here can a test hand
-      # `relative_path` two drives.
+      # `relative_path` two drives, or `join_path` a path Windows spells.
       - run: cargo test --locked -p wado-lsp --lib -- a_drive_is_one_root_however_it_is_spelled
+      - run: cargo test --locked -p wado-manifest --lib -- a_windows_path_joins_and_folds_as_windows_reads_it
 
   # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
   # tests it. The corpus checks and benchmark/ ride here because this job
@@ -378,6 +426,10 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           rust-cache: false
           prebuilt: wado
+      - uses: ./.github/actions/test-cache
+        with:
+          mode: restore
+          name: benchmark
       # Its own workspace, target/ and lockfile, which no other job builds. Only
       # main saves, as cargo-cache.yml does for the workspace's.
       - uses: Swatinem/rust-cache@v2
@@ -414,8 +466,13 @@ jobs:
       - parallel:
           - run: |
               mise run test-fuel
-              tools/dev-bin.sh wado test -O2 --format tap benchmark
+              tools/dev-bin.sh wado test -O2 --format tap ${RUNNER_DEBUG:+--explain-cache} benchmark
           - run: tools/dev-bin.sh wado publish --dry-run
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-cache
+        with:
+          mode: save
+          name: benchmark
 
   test:
     name: Test

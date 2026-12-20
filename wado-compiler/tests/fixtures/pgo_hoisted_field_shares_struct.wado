@@ -1,0 +1,26 @@
+// A struct read out of a place is a second handle on one object, as an array
+// read is: `licm` hoists `self.buffer` into a local and pushes through it,
+// while `process` reads the field. A compile-time run of `sha256(&list)` that
+// bound the local to a copy pushed into the copy, never reached a full block,
+// and folded the digest to the initial hash state.
+//
+// The profile marks `sha256` hot and `List::push`'s grow branch hot against
+// its `cold_path`, which keeps the push a call `licm` hoists around. The empty
+// input gives `sha256` a second specialization, which is what folds late.
+use { sha256 } from "core:digest";
+
+test "an empty input" {
+    assert sha256(&([] as ByteList)).len() == 32;
+}
+
+test "a digest folded at compile time" {
+    let from_string = sha256(&"abc").to_hex();
+    let list: ByteList = [97, 98, 99];
+    assert sha256(&list).to_hex() == from_string;
+}
+
+__DATA__
+{
+  "test": {},
+  "profile": "testdata/pgo_hoisted_field_shares_struct.pgo"
+}

@@ -343,7 +343,7 @@ its ReLU and its softmax, stayed within noise.
 top of it. Both compilers were built `--release`, and each program ran at `-O2`
 under the vendored wasmtime, on a 4-core Intel Xeon cloud VM. A figure is the
 best of six runs. A change counts only where the two compilers' ranges do not
-overlap, which is what `benchmark/ab.ts` decides.
+overlap, which is what `benchmark/tools/ab.wado` decides.
 
 ### Rejected
 

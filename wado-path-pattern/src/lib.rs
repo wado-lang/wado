@@ -1,8 +1,11 @@
 //! Wado's path patterns: the globs a manifest, a CLI filter and a path-scoped
-//! `internal(…)` take. The syntax is specified in `docs/spec-packages.md`
-//! § Path Patterns; this is its one implementation.
+//! `internal(…)` take. The syntax is specified in
+//! `docs/spec-path-patterns.md`; `core:fs` implements it again for Wado
+//! programs, and both read the cases they must agree on from
+//! `wado-compiler/lib/core/fs/path_pattern_cases.json`.
 
 mod language;
+pub mod spelling;
 
 pub use language::path_outside;
 
@@ -37,8 +40,14 @@ pub enum PathPatternError {
     EmptyComponent,
     /// `**` with other text in its component, such as `a**` or `**b`.
     DoubleStarInComponent(String),
-    /// `..`, which no path a pattern is matched against holds.
+    /// `..`, which steps out of what a pattern names rather than naming
+    /// anything in it.
     ParentComponent,
+    /// An unescaped `?` or `[`, which POSIX would read as a wildcard.
+    Reserved(char),
+    /// A `\` that is last in its component, or precedes another character
+    /// than `*`, `?`, `[` and `\`.
+    InvalidEscape(String),
 }
 
 impl fmt::Display for PathPatternError {
@@ -55,6 +64,13 @@ impl fmt::Display for PathPatternError {
             PathPatternError::ParentComponent => {
                 write!(f, "a path pattern must not hold a `..` component")
             }
+            PathPatternError::Reserved(c) => {
+                write!(f, "`{c}` is reserved in a path pattern; `\\{c}` matches it")
+            }
+            PathPatternError::InvalidEscape(component) => write!(
+                f,
+                "a `\\` must precede `*`, `?`, `[` or `\\`, in `{component}`"
+            ),
         }
     }
 }
@@ -78,19 +94,10 @@ impl PathPattern {
         Ok(Self { components })
     }
 
-    /// Whether `path` matches the whole pattern. A `.` component of the path is
-    /// skipped, and an absolute path's root is an empty first component, which
-    /// only `**` matches.
+    /// Whether `path` matches the whole pattern.
     #[must_use]
-    pub fn matches(&self, path: &Path) -> bool {
-        path_names(path).is_some_and(|names| match_components(&self.components, &names))
-    }
-
-    /// Whether some path strictly below `dir` may match, so a walk looking for
-    /// matches needs to enter `dir`.
-    #[must_use]
-    pub fn may_match_below(&self, dir: &Path) -> bool {
-        path_names(dir).is_some_and(|names| match_leading(&self.components, &names))
+    pub fn matches(&self, path: &PathNames<'_>) -> bool {
+        match_components(&self.components, &path.names)
     }
 
     /// The pattern matching exactly the path `names` spells, a `*` in a name
@@ -117,20 +124,52 @@ impl PathPattern {
     }
 }
 
-/// `path` as the components a pattern is matched against, or `None` where one
-/// is not UTF-8 and so matches nothing.
-fn path_names(path: &Path) -> Option<Vec<&str>> {
-    let mut names: Vec<&str> = Vec::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::RootDir => names.push(""),
-            Component::ParentDir => names.push(".."),
-            Component::Prefix(prefix) => names.push(prefix.as_os_str().to_str()?),
-            Component::Normal(name) => names.push(name.to_str()?),
+/// The names a path spells, which is what a pattern is matched against. A `.`
+/// component is dropped, and an absolute path's root is an empty first name,
+/// which only `**` matches. A path holding `..` spells no names: where a `..`
+/// leads depends on the filesystem, so whoever trusts the path resolves it
+/// there, and whoever does not refuses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathNames<'a> {
+    names: Vec<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PathNamesError {
+    ParentComponent,
+    NotUtf8,
+}
+
+impl fmt::Display for PathNamesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PathNamesError::ParentComponent => {
+                write!(f, "a path matched against a pattern must not hold `..`")
+            }
+            PathNamesError::NotUtf8 => {
+                write!(f, "a path matched against a pattern must be UTF-8")
+            }
         }
     }
-    Some(names)
+}
+
+impl std::error::Error for PathNamesError {}
+
+impl<'a> PathNames<'a> {
+    pub fn parse(path: &'a Path) -> Result<Self, PathNamesError> {
+        let utf8 = |name: &'a std::ffi::OsStr| name.to_str().ok_or(PathNamesError::NotUtf8);
+        let mut names: Vec<&str> = Vec::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::RootDir => names.push(""),
+                Component::ParentDir => return Err(PathNamesError::ParentComponent),
+                Component::Prefix(prefix) => names.push(utf8(prefix.as_os_str())?),
+                Component::Normal(name) => names.push(utf8(name)?),
+            }
+        }
+        Ok(Self { names })
+    }
 }
 
 fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError> {
@@ -143,18 +182,27 @@ fn parse_component(component: &str) -> Result<PatternComponent, PathPatternError
     if component == ".." {
         return Err(PathPatternError::ParentComponent);
     }
-    if component.contains("**") {
+    let mut pieces = Vec::new();
+    let mut chars = component.chars();
+    while let Some(c) = chars.next() {
+        pieces.push(match c {
+            '*' => SegmentPiece::Star,
+            '\\' => match chars.next() {
+                Some(escaped @ ('*' | '?' | '[' | '\\')) => SegmentPiece::Char(escaped),
+                _ => return Err(PathPatternError::InvalidEscape(component.to_string())),
+            },
+            '?' | '[' => return Err(PathPatternError::Reserved(c)),
+            c => SegmentPiece::Char(c),
+        });
+    }
+    if pieces
+        .windows(2)
+        .any(|pair| matches!(pair, [SegmentPiece::Star, SegmentPiece::Star]))
+    {
         return Err(PathPatternError::DoubleStarInComponent(
             component.to_string(),
         ));
     }
-    let pieces = component
-        .chars()
-        .map(|c| match c {
-            '*' => SegmentPiece::Star,
-            c => SegmentPiece::Char(c),
-        })
-        .collect();
     Ok(PatternComponent::Segment(pieces))
 }
 
@@ -207,17 +255,6 @@ fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
     )
 }
 
-/// Whether `names` can be the leading components of a longer matching path.
-fn match_leading(pattern: &[PatternComponent], names: &[&str]) -> bool {
-    match (pattern.split_first(), names.split_first()) {
-        (None, _) => false,
-        (Some((PatternComponent::AnyDepth, _)), _) | (Some(_), None) => true,
-        (Some((PatternComponent::Segment(pieces), rest)), Some((name, names))) => {
-            !name.is_empty() && match_segment(pieces, name) && match_leading(rest, names)
-        }
-    }
-}
-
 fn match_segment(pieces: &[SegmentPiece], name: &str) -> bool {
     let chars: Vec<char> = name.chars().collect();
     match_starred(
@@ -235,78 +272,52 @@ mod tests {
     fn matches(pattern: &str, path: &str) -> bool {
         PathPattern::parse(pattern)
             .expect("the pattern must parse")
-            .matches(Path::new(path))
+            .matches(&PathNames::parse(Path::new(path)).expect("the path must spell names"))
+    }
+
+    #[derive(serde::Deserialize)]
+    struct SharedCases {
+        matches: Vec<MatchCase>,
+        rooted_matches: Vec<MatchCase>,
+        malformed: Vec<String>,
+        not_names: Vec<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct MatchCase {
+        pattern: String,
+        path: String,
+        matches: bool,
     }
 
     #[test]
-    fn a_literal_matches_only_itself() {
-        assert!(matches("src/main.wado", "src/main.wado"));
-        assert!(!matches("src/main.wado", "src/main.wado.bak"));
-        assert!(!matches("src/main.wado", "lib/src/main.wado"));
-    }
-
-    #[test]
-    fn a_match_is_case_sensitive() {
-        assert!(!matches("src/Main.wado", "src/main.wado"));
-    }
-
-    #[test]
-    fn a_star_stays_inside_one_component() {
-        assert!(matches("src/*.wado", "src/main.wado"));
-        assert!(matches("src/*_test.wado", "src/_test.wado"));
-        assert!(!matches("src/*.wado", "src/a/main.wado"));
-        assert!(!matches("*", "a/b"));
-    }
-
-    #[test]
-    fn stars_and_literals_mix_in_one_component() {
-        assert!(matches("pkg-*-rs", "pkg-gale-rs"));
-        assert!(matches("*a*b*", "xaybz"));
-        assert!(!matches("*a*b*", "xbya"));
-    }
-
-    #[test]
-    fn a_double_star_spans_zero_or_more_components() {
-        assert!(matches("build/**", "build"));
-        assert!(matches("build/**", "build/a"));
-        assert!(matches("build/**", "build/a/b.wado"));
-        assert!(!matches("build/**", "builder/a"));
-        assert!(matches("**/foo.wado", "foo.wado"));
-        assert!(matches("**/foo.wado", "a/b/foo.wado"));
-        assert!(matches("a/**/b", "a/b"));
-        assert!(matches("a/**/b", "a/x/y/b"));
-        assert!(matches(
-            "lib/**/*_test.wado",
-            "lib/core/prelude/x_test.wado"
-        ));
-    }
-
-    #[test]
-    fn a_leading_dot_is_not_special() {
-        assert!(matches("*", ".hidden"));
-        assert!(matches("**/*.wado", ".git/x.wado"));
-    }
-
-    #[test]
-    fn a_question_mark_and_a_bracket_are_literal() {
-        assert!(matches("a?b", "a?b"));
-        assert!(!matches("a?b", "axb"));
-        assert!(matches("[ab]", "[ab]"));
-        assert!(!matches("[ab]", "a"));
-    }
-
-    #[test]
-    fn a_dot_component_is_skipped_in_the_path_and_in_the_pattern() {
-        assert!(matches("src/*.wado", "./src/main.wado"));
-        assert!(matches("./packages/*", "packages/a"));
-        assert!(matches("a/./b", "a/b"));
-    }
-
-    #[test]
-    fn an_absolute_path_is_matched_through_a_leading_double_star() {
-        assert!(matches("**/*foo*", "/home/u/foo_test.wado"));
-        assert!(!matches("*foo*", "/home/u/foo_test.wado"));
-        assert!(!matches("*/home/x", "/home/x"));
+    fn the_shared_cases_hold() {
+        let cases: SharedCases = serde_json::from_str(include_str!(
+            "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
+        ))
+        .expect("the shared cases must parse");
+        for case in cases.matches.into_iter().chain(cases.rooted_matches) {
+            assert_eq!(
+                matches(&case.pattern, &case.path),
+                case.matches,
+                "{} on {}",
+                case.pattern,
+                case.path
+            );
+        }
+        for pattern in cases.malformed {
+            assert!(
+                PathPattern::parse(&pattern).is_err(),
+                "{pattern:?} is malformed"
+            );
+        }
+        for path in cases.not_names {
+            assert_eq!(
+                PathNames::parse(Path::new(&path)),
+                Err(PathNamesError::ParentComponent),
+                "{path:?} spells no names"
+            );
+        }
     }
 
     // Each `*` and `**` is retried at most once per position, so a pattern
@@ -317,22 +328,6 @@ mod tests {
         assert!(!matches(&stars, &("a".repeat(32) + ".wado")));
         let deep = "**/".repeat(16) + "z.wado";
         assert!(!matches(&deep, &("d/".repeat(32) + "x.wado")));
-    }
-
-    fn may_match_below(pattern: &str, dir: &str) -> bool {
-        PathPattern::parse(pattern)
-            .expect("the pattern must parse")
-            .may_match_below(Path::new(dir))
-    }
-
-    #[test]
-    fn a_directory_is_worth_entering_only_on_the_pattern_s_way() {
-        assert!(may_match_below("packages/*", ""));
-        assert!(may_match_below("packages/*", "packages"));
-        assert!(!may_match_below("packages/*", "packages/a"));
-        assert!(!may_match_below("packages/*", "target"));
-        assert!(may_match_below("a/**/b", "a/x/y"));
-        assert!(!may_match_below("a/**/b", "c"));
     }
 
     fn patterns(raw: &[&str]) -> Vec<PathPattern> {
@@ -437,15 +432,16 @@ mod tests {
 
     #[test]
     fn a_literal_pattern_names_one_path_whatever_it_holds() {
+        let names = |path: &'static str| PathNames::parse(Path::new(path)).unwrap();
         let starred = PathPattern::literal(&["a*", "b.wado"]);
-        assert!(starred.matches(Path::new("a*/b.wado")));
-        assert!(!starred.matches(Path::new("ax/b.wado")));
+        assert!(starred.matches(&names("a*/b.wado")));
+        assert!(!starred.matches(&names("ax/b.wado")));
         let base = PathPattern::parse("**/x.wado")
             .unwrap()
             .under(&["src", "g4"]);
-        assert!(base.matches(Path::new("src/g4/x.wado")));
-        assert!(base.matches(Path::new("src/g4/deep/x.wado")));
-        assert!(!base.matches(Path::new("src/x.wado")));
+        assert!(base.matches(&names("src/g4/x.wado")));
+        assert!(base.matches(&names("src/g4/deep/x.wado")));
+        assert!(!base.matches(&names("src/x.wado")));
     }
 
     #[test]
@@ -472,5 +468,25 @@ mod tests {
             Err(PathPatternError::ParentComponent)
         );
         assert_eq!(PathPattern::parse("."), Err(PathPatternError::Empty));
+        assert_eq!(
+            PathPattern::parse("a/b?"),
+            Err(PathPatternError::Reserved('?'))
+        );
+        assert_eq!(
+            PathPattern::parse("*.[ch]"),
+            Err(PathPatternError::Reserved('['))
+        );
+        assert_eq!(
+            PathPattern::parse("a\\/b"),
+            Err(PathPatternError::InvalidEscape("a\\".to_string()))
+        );
+        assert_eq!(
+            PathPattern::parse("\\a"),
+            Err(PathPatternError::InvalidEscape("\\a".to_string()))
+        );
+        assert_eq!(
+            PathPattern::parse("x/***"),
+            Err(PathPatternError::DoubleStarInComponent("***".to_string()))
+        );
     }
 }

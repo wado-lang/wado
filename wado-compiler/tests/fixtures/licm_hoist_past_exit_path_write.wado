@@ -1,0 +1,44 @@
+// LICM hoists `o.inner.v` though the loop writes it: the write runs only on the
+// path that returns, so no later iteration reads what it wrote. The read after
+// the write on that path still sees the new value.
+
+use { println, Stdout } from "core:cli";
+
+struct Inner {
+    v: i32,
+}
+
+struct Outer {
+    inner: Inner,
+}
+
+#[inline(never)]
+fn scaled_until_zero(xs: &List<i32>, o: &mut Outer) -> i32 {
+    let mut total = 0;
+    let mut i = 0;
+    loop {
+        let x = xs[i];
+        if x == 0 {
+            o.inner = Inner { v: total };
+            return o.inner.v + 1;
+        }
+        total += x * o.inner.v;
+        i += 1;
+    }
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = [1, 2, 3, 0];
+    let mut o = Outer { inner: Inner { v: builtin::black_box(10) } };
+    println(`${scaled_until_zero(&xs, &mut o)} ${o.inner.v}`);
+}
+
+__DATA__
+{
+    "stdout": "61 60\n",
+    "wir_pass": {"O2": ["nir/licm"]},
+    "wir_contrast": {"O2": [
+        {"            return o.inner.v + 1;\n        }": "        }\n        if x == 1 {\n            return o.inner.v + 1;\n        }"}
+    ]},
+    "wir_expect:O2": ["$licm_v"]
+}

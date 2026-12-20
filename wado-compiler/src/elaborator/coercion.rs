@@ -1,7 +1,6 @@
 //! Numeric literal coercion and type coercion.
 
 use super::Elaborator;
-use super::call::DefaultWalk;
 use super::infer::{infer_var_answers, unify};
 use super::instantiate::Instantiated;
 use super::scope::Scope;
@@ -16,7 +15,8 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::sem::types::{
-    CoercionKind, KeyValueCoercionFacts, LiteralCallee, LiteralFromCall, SequenceCoercionFacts,
+    CoercionKind, KeyValueCoercionFacts, LiteralCallee, LiteralConversion, LiteralFromCall,
+    SequenceCoercionFacts,
 };
 use crate::elaborator::typecheck::{TypeCheckResult, check_assignable};
 use crate::elaborator::types::FromArrayInfo;
@@ -210,8 +210,6 @@ pub(super) struct PendingLiterals {
     /// Collected for a projection whose receiver is resolving: it takes over
     /// every variable the receiver call leaves open.
     awaits_receiver: bool,
-    /// The default walks reading one of `own_vars`, run once it is answered.
-    pub(super) walks: Vec<DefaultWalk>,
     /// The operators over one of `own_vars`, dispatched again once it is
     /// answered: `wrap(1).v + 1` is `i128`'s `Add` where `x: i128` answers.
     operators: Vec<DeferredOperator>,
@@ -251,7 +249,6 @@ impl PendingLiterals {
             own_vars: own_vars.to_vec(),
             literals: Vec::new(),
             awaits_receiver: false,
-            walks: Vec::new(),
             operators: Vec::new(),
         }
     }
@@ -265,10 +262,7 @@ impl PendingLiterals {
 
     /// Whether nothing waits here.
     fn is_empty(&self) -> bool {
-        self.own_vars.is_empty()
-            && self.literals.is_empty()
-            && self.walks.is_empty()
-            && self.operators.is_empty()
+        self.own_vars.is_empty() && self.literals.is_empty() && self.operators.is_empty()
     }
 }
 
@@ -744,7 +738,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Chain each variable a literal or a default walk of `pending` waits on
+    /// Chain each variable a literal of `pending` waits on
     /// that `ret` answers with a type naming only an enclosing call's open
     /// variables. In `unbox(wrap(1), x)` the literal is then pending at
     /// `unbox`'s `T`, which `x` answers, rather than taking its default before
@@ -758,17 +752,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(ret) = ret else {
             return;
         };
-        let walked = pending
-            .walks
-            .iter()
-            .flat_map(|walk| &walk.bindings)
-            .filter_map(|binding| binding.settled.type_id());
         let applied: Vec<TypeId> = pending
             .literals
             .iter()
-            .map(|(_, var)| *var)
-            .chain(walked)
-            .map(|ty| self.apply_infer_holes(ty))
+            .map(|(_, var)| self.apply_infer_holes(*var))
             .collect();
         let waited: Vec<TypeId> = {
             let tt = self.tysys.type_table.borrow();
@@ -1139,26 +1126,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             for expr in &literals {
                 let ty = self.resolve_expr(expr, ctx, Some(answer));
                 if !yields_to_return && ty != answer && !is_arg(expr) {
-                    let (expected, found) = self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .names_for_mismatch(answer, ty);
-                    let _ = self.emit(TypeError::TypeMismatch {
-                        expected,
-                        found,
-                        span: expr.span(),
-                    });
+                    let _ = self.emit(self.tysys.mismatch(answer, ty, expr.span()));
                 }
                 settled.insert(expr.id(), ty);
             }
             if yields_to_return {
                 self.equate(var, default);
-            }
-        }
-        for walk in pending.walks {
-            if let Some(walk) = self.defer_default_walk(walk) {
-                self.run_default_walk(walk, ctx);
             }
         }
         for operator in pending.operators {
@@ -1351,7 +1324,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.report_if_not_a_map_target(target_type, expr.span());
         }
 
+        // A scalar literal its own typing cannot reach converts through the
+        // target's `From` at the type it has without one (WEP 2026-08-24).
+        if let Some(literal_type) = self.scalar_literal_type_of(expr)
+            && literal_type != target_type
+            && self.record_literal_conversion(expr, literal_type, target_type)
+        {
+            self.resolve_expr(expr, ctx, Some(literal_type));
+            return Some(target_type);
+        }
+
         None
+    }
+
+    /// The type a scalar literal has where no target retypes it, or `None` for
+    /// an expression that is not one of the scalars `From` converts. A negated
+    /// number is one: it is a literal for the conversion as for its typing.
+    fn scalar_literal_type_of(&self, expr: &Expr) -> Option<TypeId> {
+        let literal = match expr {
+            Expr::Literal(lit) => &lit.value,
+            Expr::Unary(unary) if unary.op == UnaryOp::Neg => match &unary.expr {
+                Expr::Literal(lit) if matches!(lit.value, Literal::Number(_)) => &lit.value,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        match literal {
+            Literal::Number(repr) if defaults_to_float(repr) => Some(TypeTable::F64),
+            Literal::Number(_) => Some(TypeTable::I32),
+            Literal::String(..) => Some(self.get_string_struct_type()),
+            Literal::Byte(_) => Some(TypeTable::U8),
+            Literal::Char(_) => Some(TypeTable::CHAR),
+            Literal::Bool(_) => Some(TypeTable::BOOL),
+            _ => None,
+        }
     }
 
     /// Report an object literal written against a type that builds from no pair
@@ -1409,16 +1415,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if check_assignable(built, base, &self.tysys.type_table.borrow())
             == TypeCheckResult::Incompatible
         {
-            let (expected, found) = self
-                .tysys
-                .type_table
-                .borrow()
-                .names_for_mismatch(target_type, built);
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected,
-                found,
-                span: expr.span(),
-            });
+            let _ = self.emit(self.tysys.mismatch(target_type, built, expr.span()));
         }
         let coerced = self.instantiate_from_base(target_type, base, built);
         self.record_coercion(expr.id(), CoercionKind::CompositeNewtype, coerced);
@@ -1664,15 +1661,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 several => Some(Err(several.len())),
             }
         };
-        // A newtype is built through the first link of its chain that takes the
-        // literal, and cast back.
-        let mut link = target_type;
-        let found = loop {
-            if let Some(found) = resolve(self, link) {
-                break found;
-            }
-            link = self.tysys.type_table.borrow().get_newtype_base(link)?;
-        };
+        let (found, link) = self.first_link_taking(target_type, resolve)?;
         match found {
             Ok(info) => Some((info, link, link != target_type)),
             Err(count) => {
@@ -1684,6 +1673,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 });
                 None
             }
+        }
+    }
+
+    /// What `takes` answers at the first link of `target`'s newtype chain it
+    /// answers for, with that link. A literal reaches a newtype through the
+    /// first link that takes it, and is cast back.
+    fn first_link_taking<T>(
+        &mut self,
+        target: TypeId,
+        mut takes: impl FnMut(&mut Self, TypeId) -> Option<T>,
+    ) -> Option<(T, TypeId)> {
+        let mut link = target;
+        loop {
+            if let Some(found) = takes(self, link) {
+                return Some((found, link));
+            }
+            link = self.tysys.type_table.borrow().get_newtype_base(link)?;
         }
     }
 
@@ -1735,36 +1741,78 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         found_type: TypeId,
         slot_type: TypeId,
     ) -> bool {
-        if !is_literal_expr(element) {
-            return false;
+        is_literal_expr(element)
+            && self.record_literal_conversion_at(element.id(), found_type, slot_type)
+    }
+
+    /// Whether a link of `target`'s newtype chain is a literal target with
+    /// `From<literal_type>`: what [`Self::record_literal_conversion_at`]
+    /// converts a literal through, asked before any impl is chosen.
+    pub(super) fn literal_converts_to(&self, literal_type: TypeId, target: TypeId) -> bool {
+        let from = self.tysys.type_table.borrow().from_trait_fq(literal_type);
+        let mut link = Some(target);
+        while let Some(current) = link {
+            if self.tysys.is_literal_target(current)
+                && self
+                    .tysys
+                    .type_implements_trait(&self.annotate_ctx, current, &from)
+            {
+                return true;
+            }
+            link = self.tysys.type_table.borrow().get_newtype_base(current);
         }
-        if !self.tysys.is_literal_target(slot_type) {
-            return false;
-        }
+        false
+    }
+
+    /// Record at `id` how a literal of `found_type` reaches `slot_type`: at
+    /// the first link of its newtype chain that is `found_type` itself, or
+    /// else has a `From<found_type>`, the result cast back. `true` once one is
+    /// recorded.
+    pub(super) fn record_literal_conversion_at(
+        &mut self,
+        id: AstId,
+        found_type: TypeId,
+        slot_type: TypeId,
+    ) -> bool {
         let Some(from_def) = self.tysys.compiler_trait_def(CompilerItem::From) else {
             return false;
         };
-        let found = self
-            .find_arithmetic_trait_impls(slot_type, from_def, "from", None)
-            .into_iter()
-            .find(|info| info.rhs_type == Some(found_type));
-        let Some(info) = found else {
+        let found = self.first_link_taking(slot_type, |elaborator, link| {
+            if link == found_type {
+                return Some(None);
+            }
+            if !elaborator.tysys.is_literal_target(link) {
+                return None;
+            }
+            elaborator
+                .find_arithmetic_trait_impls(link, from_def, "from", None)
+                .into_iter()
+                .find(|info| info.rhs_type == Some(found_type))
+                .map(Some)
+        });
+        let Some((info, link)) = found else {
             return false;
         };
-        let call = self.literal_from_call(
-            &FromArrayInfo {
-                impl_def: Some(info.impl_def),
-                element_type: found_type,
-                array_type: found_type,
-                impl_module_source: info.impl_module_source.clone(),
-                trait_name: info.trait_name,
+        let call = info.map(|info| {
+            self.literal_from_call(
+                &FromArrayInfo {
+                    impl_def: Some(info.impl_def),
+                    element_type: found_type,
+                    array_type: found_type,
+                    impl_module_source: info.impl_module_source.clone(),
+                    trait_name: info.trait_name,
+                },
+                link,
+            )
+        });
+        self.sem.types.literal_conversions.insert(
+            id,
+            LiteralConversion {
+                literal_type: found_type,
+                call,
+                newtype_cast_to: (link != slot_type).then_some(slot_type),
             },
-            slot_type,
         );
-        self.sem
-            .types
-            .literal_conversions
-            .insert(element.id(), call);
         true
     }
 

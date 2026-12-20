@@ -5,11 +5,9 @@
 `loam gen` runs what the Kiln generator runs, without Kiln, and prints the
 module. Only its `#![generated]` header differs, naming `loam` and the files
 it read. It is the entry point for profiling the generator. `loam dump` prints
-the checked graph: how `build` lowers each node (operations of the graph,
-folded by stage 0, an alias of its operand, a branch, a weight's transpose
-viewed by the product reading it, or a part of an attention matched as the
-composite), where each axis took its name from, each
-tensor's element type and axes, the values stage 0 folded, what each scope
+the checked graph: how `build` lowers each node (operations of the graph, an
+alias of its operand, or a branch), where each axis took its name from, each
+tensor's element type and axes, the constants the graph holds and those stage 0 folded, what each scope
 leaves `compute` to check, which lengths the run may pad to a capacity or the
 node that refuses one, and whether each row of a batch holds those lengths of
 its own or the node that makes the rows share them. The device compiler's
@@ -23,6 +21,23 @@ wado run package-loam dump --type onnx --options options.json model.onnx
 
 `--type` takes the words a use site's `type` does, and `--options` names a
 JSON file holding what its `generator.options` holds.
+
+## Operator forms
+
+`mise run loam-schema` regenerates `src/onnx_op.wado` and
+`src/schema_forms.wado`. The first holds `OnnxOp`, a case for each operator the
+specifications define. The second holds each operator's form at each opset
+version it changed in, written as Wado values of the types in
+`src/operator_form.wado`. A form holds its attributes with their kinds and
+defaults, and how many operands and outputs it takes. The task reads ONNX's
+`docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
+`docs/ContribOperators.md`, which it fetches at the commit it pins.
+`tools/onnx_schema.wado` writes both files.
+
+The reader stops at an operator `OnnxOp` lacks. It checks each node of an
+operator Loam lowers against its form at the model's opset, and stops at an
+attribute, an operand or an output the form does not take. A node read as a decomposition also stops the read where it carries
+an attribute the decomposition does not read.
 
 ## Testing
 
@@ -50,9 +65,26 @@ test builds each model as the generator would and runs the result under
 difference from onnxruntime.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
-which downloads onnxruntime when it first builds. Its build of onnxruntime
+which downloads onnxruntime when it first builds. Each session runs on one
+thread: how onnxruntime splits a sum among threads moves its last bits, so a
+rewrite on another machine would otherwise move expectations no change touched.
+Its build of onnxruntime
 rounds a few results a bit apart from Microsoft's of the same version, so a
 case's expectations may move by a bit when onnxruntime or the crate moves.
+
+`mise run loam-onnx-node` writes ONNX's backend node tests into
+`build/onnx/node/`, one directory per case, holding a `model.onnx` and its
+`test_data_set_0/`. Writing them takes Python, so they are only a reference
+for choosing the operator cases: no test reads them, and nothing commits them.
+uv fetches that Python, and the package's `mise.toml` installs uv. ONNX
+builds the cases in memory as its test run discovers them, so
+`oracle/onnx_node.py` takes them as a backend does, through ONNX's `Backend`
+interface, and runs each on onnxruntime on one thread. The outputs
+written are onnxruntime's. `build/onnx/node.txt` says for each case whether
+onnxruntime agrees with ONNX's expectation, and `differences.txt` how it
+differs. [The README](../README.md#where-onnxruntime-and-onnx-differ) gives the
+reason for each, but for `loop16_seq_none`: its output is an optional
+sequence, which the task does not compare, so node.txt records it as refused.
 
 `mise run loam-oracle-generate <example>` writes the example's
 `generate.json`: the tokens onnxruntime picks greedily, and its time a token on

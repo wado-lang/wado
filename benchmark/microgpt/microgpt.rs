@@ -26,25 +26,8 @@ use std::time::Instant;
 const ITERATIONS: u64 = 3;
 const WARMUP: u64 = 1;
 
-fn print_throughput(label: &str, work_per_iter: f64, n: u64, elapsed_ns: u128, unit: &str) {
-    let secs = elapsed_ns as f64 / 1e9;
-    let rate = if secs > 0.0 {
-        work_per_iter * n as f64 / secs
-    } else {
-        0.0
-    };
-    let per_ms = elapsed_ns as f64 / n as f64 / 1e6;
-    let rbuf = if rate >= 1e9 {
-        format!("{:.2} G {unit}/s", rate / 1e9)
-    } else if rate >= 1e6 {
-        format!("{:.2} M {unit}/s", rate / 1e6)
-    } else if rate >= 1e3 {
-        format!("{:.2} k {unit}/s", rate / 1e3)
-    } else {
-        format!("{rate:.2} {unit}/s")
-    };
-    println!("{label}: {rbuf}   ({per_ms:.3} ms/iter, {n} iter)");
-}
+#[path = "../harness.rs"]
+mod harness;
 
 // One step per document, so a measured iteration is one pass over the corpus.
 const STEPS: usize = 32;
@@ -637,7 +620,7 @@ fn train_tokens(tok: &Tokenizer, steps: usize) -> f64 {
     total as f64
 }
 
-fn measure<T>(label: &str, work_per_iter: f64, mut f: impl FnMut() -> T) -> T {
+fn measure<T>(phase: &str, work_per_iter: f64, mut f: impl FnMut() -> T) -> T {
     for _ in 0..WARMUP {
         f();
     }
@@ -646,7 +629,7 @@ fn measure<T>(label: &str, work_per_iter: f64, mut f: impl FnMut() -> T) -> T {
     for _ in 1..ITERATIONS {
         result = f();
     }
-    print_throughput(label, work_per_iter, ITERATIONS, start.elapsed().as_nanos(), "tokens");
+    harness::report("microgpt", phase, work_per_iter, ITERATIONS, start.elapsed().as_nanos(), "tokens");
     result
 }
 

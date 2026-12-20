@@ -101,7 +101,10 @@ pub fn is_cwd_relative(path: &str) -> bool {
 /// [`normalize`]ing both, the minimal `./`- or `../`-prefixed path that rejoins
 /// with `base` to give `target` back. `base` and `target` must share rootedness;
 /// a mismatch returns `normalize(target)` unchanged. Base `/p/src` and target
-/// `/p/shared/h.wado` give `../shared/h.wado`.
+/// `/p/shared/h.wado` give `../shared/h.wado`. A `..` in `base` past what the
+/// two share is climbed out of as if it named a directory: base `../lib` and
+/// target `src/x.wado` give `../../src/x.wado`, which does not rejoin. Anchor
+/// both on an absolute directory where that can happen.
 #[must_use]
 pub fn relative_path(base: &str, target: &str) -> String {
     let base = normalize(base);

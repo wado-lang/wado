@@ -1,0 +1,38 @@
+// A closure literal's body moves into a loop calling it once per constant
+// argument, though each constant gives the body a clone of its own: a clone is
+// the closure's body too, its environment as much a literal for SROA to split.
+// Left a call, each step of the loop built the closure and called every clone.
+
+#[inline(never)]
+fn tally(code: i32) -> i32 {
+    return code % 7;
+}
+
+#[inline(never)]
+fn summed(xs: &List<i32>, rounds: i32) -> i32 {
+    let mut total = 0;
+    for let r of 0..<rounds {
+        let q = |k: i32| {
+            let a = xs[k] + r;
+            let b = if a > 10 { a - 10 } else if a > 5 { a * 3 } else { a + 7 };
+            let c = if b % 2 == 0 { b / 2 } else { b * 5 + 1 };
+            return tally(a) * (k + 1) + (c ^ b) % 3 - (a & 1);
+        };
+        total += q(0) + q(1) + q(2) + q(3);
+    }
+    return total;
+}
+
+export fn run() {
+    let xs: List<i32> = [3, 9, 14, 20];
+    assert summed(&builtin::black_box(xs), builtin::black_box(2)) == 2 + 3 + 0 + 24 + 4 + 8 + 3 - 1;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/inline"]},
+    "wir_scope": "inline_loop_site_closure_call_specialized.wado/summed",
+    "wir_expect:O2": ["\"inline_loop_site_closure_call_specialized.wado/tally\"("],
+    "wir_not_expect:O2": ["$call$specialized"]
+}

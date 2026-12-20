@@ -65,7 +65,6 @@ pub mod nir_unparse;
 pub mod nir_value_graph;
 pub mod nir_visitor;
 pub mod optimize;
-mod ownership;
 pub mod package;
 pub mod parallel;
 pub mod param_resolution;
@@ -86,6 +85,7 @@ pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
 pub mod signature_reach;
+mod source_place;
 mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
@@ -101,13 +101,12 @@ use crate::component_model::{
 };
 use crate::defs::DefId;
 use crate::elaborator::liveness::{LivenessScope, PackageScope};
-use crate::elaborator::trait_env::TraitEnv;
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
 use crate::resolve::Shadowed;
 use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
-use crate::world_registry::{TEST_WORLD, WorldExportInfo, WorldInfo};
+use crate::world_registry::{DEFAULT_WORLD, TEST_WORLD, WorldExportInfo, WorldInfo};
 pub use stdlib_snapshot::prelude_names;
 pub use stdlib_snapshot::prewarm as prewarm_stdlib_snapshot;
 pub mod niri;
@@ -116,6 +115,8 @@ pub mod symbol_notation;
 pub mod syntax;
 pub mod synthesis;
 pub mod tir;
+mod tir_ownership;
+mod tir_place;
 pub mod tir_visitor;
 pub mod token;
 pub mod trace;
@@ -135,6 +136,8 @@ pub mod wir_visitor;
 pub mod wit_bundle;
 pub mod wit_consume;
 pub mod wit_emit;
+mod world_conformance;
+mod world_imports;
 pub mod world_registry;
 
 pub use analyze::Analyzer;
@@ -184,9 +187,11 @@ pub use parser::{ParseError, ParseErrorKind, Parser};
 use self_by_value::self_by_value_diagnostics;
 use self_comparison::self_comparison_diagnostics;
 use synthesis::SynthesisError;
+use synthesis::cm_binding::validate_boundary_signatures;
 pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
+use world_conformance::JudgedEntry;
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -244,6 +249,8 @@ pub(crate) fn missing_trait_message(type_name: &str, trait_name: &str, is_displa
 }
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::iter::once;
 use std::rc::Rc;
 
 use crate::hashmap::{IndexMap, IndexSet};
@@ -312,16 +319,17 @@ pub(crate) fn bail_with<H: CompilerHost>(
     Bail
 }
 
-/// Bail where monomorphization refused an instance, reporting why.
+/// Bail where monomorphization refused a template or an instance, reporting why.
 fn refuse_instances<H: CompilerHost>(
-    refusal: Option<(ModuleSource, Diagnostic)>,
+    refusals: impl IntoIterator<Item = (ModuleSource, Diagnostic)>,
     logger: &Logger<'_, H>,
 ) -> Result<(), Bail> {
-    let Some((module, diagnostic)) = refusal else {
-        return Ok(());
-    };
-    let _ = logger.error_in(&module, diagnostic);
-    Err(Bail)
+    let mut refused = false;
+    for (module, diagnostic) in refusals {
+        let _ = logger.error_in(&module, diagnostic);
+        refused = true;
+    }
+    if refused { Err(Bail) } else { Ok(()) }
 }
 
 /// Bind the `#[cm]` calls a generic body holds, now that `mono` made their
@@ -439,8 +447,8 @@ pub struct DumpResult {
     pub lowered_nir_text: Option<String>,
     /// The inliner's decisions about the functions `inline_decisions` named.
     pub inline_decisions_text: Option<String>,
-    /// `options.lean_roots` and what they call, as Lean; `None` where it
-    /// named none.
+    /// `options.lean_roots`, the test blocks where `options.lean_tests`, and
+    /// what they call, as Lean; `None` where the options ask for nothing.
     pub lean: Option<Result<String, lean::LeanErrors>>,
     /// Optimized NIR package — the post-`optimize` body IR consumed by
     /// `wir_build` and `codegen`. See WEP `wep-2026-05-11-nir.md`.
@@ -476,8 +484,9 @@ pub const MAX_INLINE_THRESHOLD: usize = 1 << 15;
 /// the level decides".
 #[derive(Debug, Clone, Default)]
 pub struct OptOverrides {
-    /// Passes to skip, named as `WADO_LIST_PASSES` lists them. A test names the
-    /// pass whose work it checks, and shows that the check fails without it.
+    /// Passes to skip, named as `WADO_LIST_PASSES` lists them, or one run of a
+    /// pass as `WADO_SKIP_PASS` names it. A test names the pass whose work it
+    /// checks, and shows that the check fails without it.
     pub skip_passes: Vec<String>,
     pub inline_threshold: Option<usize>,
     /// The threshold at a call site a profile measured hot.
@@ -551,10 +560,13 @@ pub struct CompilerOptions {
     /// `--lint` and `--lint-generated` set it.
     pub lints: Lints,
     /// Emit unused diagnostics (`DeadFunction` / `DeadGlobal`, …) where
-    /// `lints` reports. Off where another pass decides them, as `wado check`
-    /// does over a whole package. Gates only the diagnostic emission, never
-    /// the liveness analysis itself.
+    /// `lints` reports. Off where another compile decides them, as
+    /// [`compile_package`] does for `wado check`. Gates only the diagnostic
+    /// emission, never the liveness analysis itself.
     pub unused_diagnostics: bool,
+    /// The package whose members the entry imports, set by
+    /// [`compile_package`].
+    pub package: Option<PackageSources>,
     /// Library world FQ (`namespace:name/name@version`) for `wado compile
     /// --lib`. When `Some`, the compiler synthesizes a library world from the
     /// entry module's `export fn`s, exported in the interface this FQ names,
@@ -597,6 +609,9 @@ pub struct CompilerOptions {
     /// The entry module's functions `wado lean` translates. Monomorphization
     /// roots them whatever reaches them, and the dump returns them as Lean.
     pub lean_roots: Vec<String>,
+    /// Whether `wado lean` also translates the entry module's test blocks, a
+    /// `#guard` on each checking how it ends. `#[TODO]` tests are left out.
+    pub lean_tests: bool,
 }
 
 impl Default for CompilerOptions {
@@ -614,6 +629,7 @@ impl Default for CompilerOptions {
             codegen_flags: Vec::new(),
             lints: Lints::default(),
             unused_diagnostics: true,
+            package: None,
             lib_world: None,
             analysis_only: false,
             wado_host: None,
@@ -625,6 +641,7 @@ impl Default for CompilerOptions {
             profile: None,
             parallelism: 1,
             lean_roots: Vec::new(),
+            lean_tests: false,
         }
     }
 }
@@ -652,11 +669,11 @@ pub async fn compile_with_host<H: CompilerHost>(
 /// `TestOnlyFunction` / `TestOnlyGlobal` (reached only by `test` blocks), then
 /// `UnusedImport` and `UnusedVariable` / `UnusedParameter`, in the modules
 /// `lints` names. Pure over `Semantics`;
-/// `is_test_world` suppresses the `TestOnly*` warnings.
+/// `in_test_run` suppresses the `TestOnly*` warnings.
 fn unused_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let mut collect = |ids: &[AstId], fn_code: Code, global_code: Code, reason: &str| {
@@ -706,7 +723,7 @@ fn unused_diagnostics(
     // `wado test` run — where the `test` blocks that reach it are the whole
     // point — would be noise. Report it only in non-test builds (`wado
     // compile` / `wado check`).
-    if !is_test_world {
+    if !in_test_run {
         collect(
             &sem.liveness.test_only_items,
             Code::TestOnlyFunction,
@@ -726,13 +743,16 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`package_unused_diagnostics`]. Each member
-/// is a path relative to `root`, `/`-separated.
+/// One package's source files, for [`compile_package`]. Each member is a path
+/// relative to `root`, `/`-separated.
+#[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: String,
     pub members: Vec<String>,
-    /// The members the manifest declares: the `lib` entry and each world's.
-    pub entries: Vec<String>,
+    /// The worlds the package gives a member: the manifest's, to the `lib`
+    /// entry and each world's, and `core:kiln/generator` to a generator a
+    /// clause names by path.
+    pub given_worlds: BTreeMap<String, Vec<String>>,
 }
 
 impl PackageSources {
@@ -746,6 +766,48 @@ impl PackageSources {
             .iter()
             .map(|member| use_declaration("_", &format!("./{member}")))
             .collect()
+    }
+
+    /// What `load`, this package's, makes its members: the entries, those given
+    /// a world and those naming their own, and what they reach by `use`.
+    fn scope(&self, load: &loader::LoadResult) -> PackageScope {
+        let imports =
+            |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
+        let members = imports(&load.entry_module_source);
+        assert_eq!(members.len(), self.members.len(), "one module per member");
+        let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
+            .filter_map(|(source, path)| {
+                Some((source.clone(), self.given_worlds.get(path)?.clone()))
+            })
+            .collect();
+        let entries: IndexSet<ModuleSource> = members
+            .iter()
+            .filter(|source| given.contains_key(*source) || load.modules[*source].names_its_world())
+            .cloned()
+            .collect();
+        let next = |source: &ModuleSource| imports(source).iter().collect();
+        let production = reach(entries.iter(), next);
+        let mut judged_apart: IndexMap<ModuleSource, IndexSet<String>> = IndexMap::default();
+        for (member, worlds) in &given {
+            for source in reach(once(member), next) {
+                judged_apart
+                    .entry(source)
+                    .or_default()
+                    .extend(worlds.iter().cloned());
+            }
+        }
+        let judged_here = (entries.iter())
+            .filter(|entry| !given.contains_key(*entry))
+            .map(|entry| (entry.clone(), reach(once(entry), next)))
+            .collect();
+        PackageScope {
+            members: members.to_vec(),
+            given,
+            entries,
+            production,
+            judged_apart,
+            judged_here,
+        }
     }
 
     /// The identity the package's load gives `member`.
@@ -777,111 +839,23 @@ impl PackageSources {
     }
 }
 
-/// The unused diagnostics of a whole package, decided over all its members at
-/// once, in the modules `lints` names. `None` when the package does not
-/// elaborate; its errors reach `host`.
-pub async fn package_unused_diagnostics<H: CompilerHost>(
+/// Compile every member of `package` as one program, under `options`. Its
+/// entries' `pub` items are roots, what they reach is production code, and the
+/// rest of the members are its tests. An entry given a world has a compile of
+/// its own, which judges what it reaches, so there this compile reports only
+/// the unused lints, which no single entry can decide.
+pub async fn compile_package<H: CompilerHost>(
     host: &H,
-    package: &PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> Option<Vec<Diagnostic>> {
-    package_unused_diagnostics_erased(
-        &ErasedHost::new(host),
-        package,
-        invocations,
-        lints,
-        log_level,
-    )
-    .await
-}
-
-fn package_unused_diagnostics_erased<'a>(
-    host: &'a ErasedHost<'a>,
-    package: &'a PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> LocalBoxFuture<'a, Option<Vec<Diagnostic>>> {
-    Box::pin(package_unused_diagnostics_body(
-        host,
-        package,
-        invocations,
-        lints,
-        log_level,
-    ))
-}
-
-async fn package_unused_diagnostics_body(
-    host: &ErasedHost<'_>,
-    package: &PackageSources,
-    invocations: kiln::InvocationIndex,
-    lints: Lints,
-    log_level: LogLevel,
-) -> Option<Vec<Diagnostic>> {
-    assert_ne!(
-        lints,
-        Lints::Off,
-        "a package's unused items are decided only with its lints on"
-    );
-    let logger = Logger::new(host, log_level);
-    let mut loader = loader::ModuleLoader::new(host, log_level).with_invocations(invocations);
-    if lints == Lints::Own {
-        loader = loader.with_generated_bodies_skipped();
-    }
-    let load = loader
-        .load_all(&package.entry_source(), Some(&package.entry_name()))
-        .await
-        .map_err(|e| {
-            let _ = logger.error(e);
-        })
-        .ok()?;
-
-    let imports = |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
-    let mut importers: IndexMap<&ModuleSource, Vec<&ModuleSource>> = IndexMap::default();
-    for (source, imported) in &load.imports {
-        for target in imported {
-            importers.entry(target).or_default().push(source);
-        }
-    }
-    let members = imports(&load.entry_module_source);
-    assert_eq!(
-        members.len(),
-        package.members.len(),
-        "one module per member"
-    );
-    let entries: IndexSet<ModuleSource> = members
-        .iter()
-        .zip(&package.members)
-        .filter(|(_, path)| package.entries.contains(path))
-        .map(|(source, _)| source.clone())
-        .collect();
-    let production = reach(entries.iter(), |source| imports(source).iter().collect());
-    let reported = lints.modules(&load.modules).map(|(source, _)| source);
-    let walked = reach(reported, |source| {
-        importers.get(source).cloned().unwrap_or_default()
-    });
-    assert!(
-        walked.is_disjoint(&load.skipped_bodies),
-        "a module whose bodies are walked keeps them"
-    );
-    let scope = LivenessScope::Package(Box::new(PackageScope {
-        entries,
-        production,
-        walked,
-    }));
-    let sem = semantics::semantics_with_logger(
-        load,
-        &logger,
-        None,
-        None,
-        &scope,
-        None,
-        &IndexSet::default(),
-    );
-    sem.is_complete()
-        .then(|| unused_diagnostics(&sem, lints, false))
+    package: PackageSources,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
+    let source = package.entry_source();
+    let name = package.entry_name();
+    let options = CompilerOptions {
+        package: Some(package),
+        ..options
+    };
+    compile_with_options(&source, host, Some(&name), options).await
 }
 
 /// `from`, and every module `next` leads to from there.
@@ -941,7 +915,7 @@ pub fn lint_diagnostics(
     sem: &semantics::Semantics,
     lints: Lints,
     unused: bool,
-    is_test_world: bool,
+    in_test_run: bool,
 ) -> Vec<Diagnostic> {
     if lints == Lints::Off {
         return Vec::new();
@@ -958,7 +932,7 @@ pub fn lint_diagnostics(
     // An unused verdict reads the absence of a use, which a partial snapshot
     // cannot tell from one its error left unrecorded.
     if unused && sem.is_complete() {
-        out.extend(unused_diagnostics(sem, lints, is_test_world));
+        out.extend(unused_diagnostics(sem, lints, in_test_run));
     }
     out
 }
@@ -1112,9 +1086,6 @@ fn undeclared_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Ve
 // TODO(kiln-abi-v3): derive from the generator package's own namespace/name so the
 // published component's WIT carries a package-specific identity.
 const KILN_GENERATOR_IMPL_FQ: &str = "kiln:generator/generator@0.1.0";
-
-/// The packages only `wado test` supplies.
-const TEST_WORLD_ONLY_PACKAGES: &[&str] = &["core:fuel"];
 
 #[derive(Default)]
 struct LibSurface {
@@ -1721,10 +1692,8 @@ fn provider_directives<H: CompilerHost>(
     let entry_source = load_result.entry_module_source.clone();
     let mut jobs: Vec<(ModuleSource, UseDecl, String, DiagnosticSpan)> = Vec::new();
     for (src, module) in &load_result.modules {
-        for item in &module.items {
-            if let Item::Use(use_decl) = item
-                && let Some((path, span)) =
-                    use_decl.attributes.as_ref().and_then(|a| a.provider_path())
+        for use_decl in module.use_decls() {
+            if let Some((path, span)) = use_decl.attributes.as_ref().and_then(|a| a.provider_path())
             {
                 let at = DiagnosticSpan::from_span(&span, Some(&src.source_path()));
                 jobs.push((src.clone(), use_decl.clone(), path.to_string(), at));
@@ -1799,9 +1768,9 @@ fn provider_directives<H: CompilerHost>(
     Ok(directives)
 }
 
-/// The effect, purity and affine move checks, which read `Semantics` (the AST
-/// and its recorded facts) rather than the emitted TIR, so they see every
-/// source function whatever reify emits, and share their logic with the LSP.
+/// The effect, purity and affine move checks, which read `Semantics`: the AST,
+/// its recorded facts, and the TIR of every clean body, dead ones included, so
+/// they see every source function and share their logic with the LSP.
 /// Every pipeline runs them before synthesis: a later phase assumes a program
 /// they passed. Under [`Exports::Recorded`], answers the `wasi:*` interfaces
 /// the library's exports hold.
@@ -1889,7 +1858,9 @@ fn compile_after_load<H: CompilerHost>(
         logger,
         filename,
         None,
-    )?;
+        CheckedMarks::All,
+    )?
+    .built();
 
     // === Phase 14: Emit Wasm (WirPackage → Wasm component bytes) ===
     let wasm = {
@@ -1970,7 +1941,8 @@ fn build_after_load<H: CompilerHost>(
     logger: &Logger<'_, H>,
     filename: Option<String>,
     mut views: Option<&mut DumpViews>,
-) -> Result<Built, Bail> {
+    checked_marks: CheckedMarks<'_>,
+) -> Result<Pipeline, Bail> {
     let _skipped = optimize::pass_dump::SkipScope::enter(&options.opt.skip_passes);
     let module_name = filename.unwrap_or_else(|| "module".to_string());
     // Kept for attributing optimizer remarks to the entry file; `module_name`
@@ -1980,22 +1952,31 @@ fn build_after_load<H: CompilerHost>(
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
 
-    // === Phase 1a: Kiln generator import-refusal ===
-    // Runs before analysis so `wasi:*` imports in a generator package
-    // surface as a clean `KilnGeneratorForbiddenImport` rather than getting
-    // lost inside effect/type errors further downstream.
-    let rejected = kiln::import_check::check_loaded(
-        options.target_world.as_deref(),
-        &load_result.entry_module_source,
-        &load_result.modules,
-        logger,
+    let is_test_world = options.target_world.as_deref() == Some(TEST_WORLD);
+    assert!(
+        options.coverage.is_none() || is_test_world,
+        "coverage instruments the test world only"
     );
-    if rejected > 0 {
-        return Err(Bail);
-    }
+    let codegen_flags = parse_codegen_flags(
+        &options.codegen_flags,
+        options.opt_level,
+        is_test_world,
+        logger,
+    )?;
+    let remarks_logged = logger.would_log(compiler_host::Severity::Info);
+    let reverify = (remarks_logged
+        && codegen_flags.contract_checks
+        && matches!(checked_marks, CheckedMarks::All))
+    .then(|| Reverify {
+        load_result: load_result.clone(),
+        dependencies: dependencies.clone(),
+        options: options.clone(),
+        provided_import_fqs: provided_import_fqs.clone(),
+        filename: entry_filename.clone(),
+    });
 
-    // === Phase 1b: Kiln `Request<T>` adapter rewrite ===
-    kiln::import_check::inject_kiln_request_adapter(
+    // === Phase 1a: Kiln `Request<T>` adapter rewrite ===
+    kiln::request_adapter::inject_kiln_request_adapter(
         options.target_world.as_deref(),
         &load_result.entry_module_source,
         &mut load_result.modules,
@@ -2012,17 +1993,15 @@ fn build_after_load<H: CompilerHost>(
     // compilation refuses to continue on an incomplete one — the downstream
     // phases assume populated `state` / `tir_modules` — and its diagnostics have
     // already reached the host.
-    let is_test_world = options.target_world.as_deref() == Some(TEST_WORLD);
-    assert!(
-        options.coverage.is_none() || is_test_world,
-        "coverage instruments the test world only"
-    );
-    let codegen_flags = parse_codegen_flags(
-        &options.codegen_flags,
-        options.opt_level,
-        is_test_world,
-        logger,
-    )?;
+    let liveness_scope = match &options.package {
+        Some(package) => {
+            let scope = package.scope(&load_result);
+            logger
+                .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
+            LivenessScope::Package(Box::new(scope))
+        }
+        None => LivenessScope::Compilation,
+    };
     let mut sem = semantics::semantics_with_logger(
         load_result,
         logger,
@@ -2032,7 +2011,7 @@ fn build_after_load<H: CompilerHost>(
             .as_deref()
             .filter(|_| codegen_flags.pgo.applies())
             .map(|profile| profile.applied(options.opt.profile_thresholds())),
-        &LivenessScope::Compilation,
+        &liveness_scope,
         dependencies,
         &provided_import_fqs,
     );
@@ -2080,12 +2059,10 @@ fn build_after_load<H: CompilerHost>(
     } else {
         unportable_import::unportable_import_sites(&sem, options.lints, wado_host)
     };
-    for diag in lint_diagnostics(
-        &sem,
-        options.lints,
-        options.unused_diagnostics,
-        is_test_world,
-    ) {
+    // A package check compiles for the test world too, but its tests are not
+    // what decides production code there: its entries are.
+    let in_test_run = is_test_world && options.package.is_none();
+    for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
         match (diag.severity, diag.span) {
@@ -2101,6 +2078,41 @@ fn build_after_load<H: CompilerHost>(
         _ => false,
     };
 
+    // === Phase 6a: World conformance ===
+    let entries: Vec<JudgedEntry> = match &liveness_scope {
+        LivenessScope::Package(package) => (package.judged_here.iter())
+            .map(|(source, reach)| JudgedEntry {
+                source: source.clone(),
+                given: Vec::new(),
+                reach: reach.clone(),
+            })
+            .collect(),
+        LivenessScope::Compilation => {
+            let world = (options.lib_world.as_deref())
+                .or(options.target_world.as_deref())
+                .unwrap_or(DEFAULT_WORLD);
+            vec![JudgedEntry {
+                source: sem.entry_module_source.clone(),
+                given: (world != TEST_WORLD)
+                    .then(|| world.to_string())
+                    .into_iter()
+                    .collect(),
+                reach: sem.tir_modules.keys().cloned().collect(),
+            }]
+        }
+    };
+    // Conformance flattens signature types, which only a representable one
+    // survives.
+    let conforms = match validate_boundary_signatures(&sem.tir_modules) {
+        Ok(()) => world_conformance::check_world_conformance(&sem, &entries, logger),
+        Err(error) => {
+            bail_with_synthesis(logger, vec![error]);
+            false
+        }
+    };
+
+    let import_bounds = world_conformance::import_bounds(&sem, &entries);
+
     // === Phase 6b: Effect, Purity and Move Checks ===
     let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
@@ -2113,6 +2125,9 @@ fn build_after_load<H: CompilerHost>(
         options.lints,
         logger,
     )?;
+    if !conforms {
+        return Err(Bail);
+    }
 
     // === Phase 6c: Kiln `Options` descriptor extraction ===
     // An `Options` no descriptor describes fails here: no options table could
@@ -2373,7 +2388,6 @@ fn build_after_load<H: CompilerHost>(
         }
     }
 
-    let remarks_logged = logger.would_log(compiler_host::Severity::Info);
     // Owned: `sem` is taken apart below.
     let destructuring_fallbacks = if remarks_logged {
         let fallbacks = sem.destructuring_fallbacks().into_iter();
@@ -2470,10 +2484,7 @@ fn build_after_load<H: CompilerHost>(
         entry_module_source,
         tir_modules,
         symbols,
-        TraitEnv::with_solver(
-            tysys.trait_env,
-            tysys.solver.expect("elaboration builds the solver"),
-        ),
+        tysys.trait_env,
         implicit_modules,
         module_name,
         tysys.cm_interface_registry,
@@ -2485,8 +2496,8 @@ fn build_after_load<H: CompilerHost>(
     // Apply options to package (must be before synthesis)
     let mut package = package;
     package.export_mappings = export_mappings;
-    if let Some(world) = options.target_world {
-        package.target_world = world;
+    if let Some(world) = &options.target_world {
+        package.target_world.clone_from(world);
     }
     // The synthesized world is carried owned on the package (the static
     // registry cannot hold a per-package world). `--lib` also overrides the
@@ -2613,22 +2624,43 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
-    {
+    let instantiated = {
         let _span = logger.span("monomorphize");
-        lower::contract_checks::check_marked_calls(&flat);
-        let mut mono = monomorphize(&mut flat, &options.lean_roots);
+        lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
+        let judged_whole = (import_bounds.iter())
+            .map(|bound| bound.entry.clone())
+            .collect();
+        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
         refuse_instances(mono.expanding_recursion(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
         bind_monomorphized(&mut flat, &mut mono, logger)?;
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
-        mono.finish(&mut flat);
+        let instantiated = mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
-    }
+        // Once every instance of `entry_index` names the entry type it was
+        // reached at, through a generic caller or not.
+        synthesis::worker_entries::synthesize_worker_entries(&mut flat);
+        instantiated
+    };
 
     // The last of monomorphization: each instance's literal patterns, judged
     // before erasure would let a newtype instance pass as its base.
     lower_instance_patterns(&flat, logger)?;
+    let alone = IndexMap::default();
+    let judged_apart = match &liveness_scope {
+        LivenessScope::Package(package) => &package.judged_apart,
+        LivenessScope::Compilation => &alone,
+    };
+    if !world_imports::check_world_imports(
+        &flat,
+        &instantiated,
+        &import_bounds,
+        judged_apart,
+        logger,
+    ) {
+        return Err(Bail);
+    }
     for diag in stale_reference::stale_reference_diagnostics(&flat, &stale_reference_scope) {
         logger.warn_at(diag.code, diag.message, diag.span.unwrap());
     }
@@ -2640,15 +2672,19 @@ fn build_after_load<H: CompilerHost>(
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
     if let Some(views) = views.as_deref_mut()
-        && !options.lean_roots.is_empty()
+        && (!options.lean_roots.is_empty() || options.lean_tests)
     {
-        views.lean = Some(lean::translate(&flat, &options.lean_roots));
+        views.lean = Some(lean::translate(
+            &flat,
+            &options.lean_roots,
+            options.lean_tests,
+        ));
     }
     flat.erase_cells();
 
     // === Phase 9b: Reflect bridges of monomorphized structs ===
-    // The only synthesis that must follow monomorphize: a generic type's value
-    // bridges are keyed by its concrete member types. It must follow erasure
+    // A generic type's value bridges are keyed by its concrete member types,
+    // so they follow monomorphize. It must follow erasure
     // too, since lowering names the call from the erased mangle.
     synthesis::reflect_bridge::synthesize_monomorphized_reflect_bridges(&mut flat);
     synthesis::widen::expand_widenings(&mut flat);
@@ -2665,6 +2701,7 @@ fn build_after_load<H: CompilerHost>(
 
     lower::check(&mut flat, logger, logger)?;
     let prelower_reached = prelower_reach::before_lower(&mut flat);
+    let marked_calls = std::mem::take(&mut flat.marked_calls);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
@@ -2699,6 +2736,14 @@ fn build_after_load<H: CompilerHost>(
 
     prelower_reach::audit(prelower_reached.as_ref(), &nir);
 
+    // A reverify has what it came for. The phases past here can still reject
+    // the program, and only the compile that reports it may.
+    if let CheckedMarks::Only(_) = checked_marks {
+        let entry = EntryCode::new(&nir, &space_modules);
+        let needless = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
+        return Ok(Pipeline::Reverified(needless.into_keys().collect()));
+    }
+
     // Emit optimizer remarks for residual value-semantic copies that survived
     // the NIR pipeline. NIR is the last IR with per-expression spans; see
     // `remarks` and WEP `wep-2026-06-03-optimizer-remarks.md`. Gated on the log
@@ -2706,14 +2751,27 @@ fn build_after_load<H: CompilerHost>(
     // out (the default CLI level is `warn`).
     if remarks_logged {
         let entry = EntryCode::new(&nir, &space_modules);
+        let needless_unchecked = remarks::needless_unchecked_calls(&nir, &entry, &marked_calls);
+        let needless_unchecked = match reverify {
+            Some(reverify) if !needless_unchecked.is_empty() => {
+                reverify.confirm(needless_unchecked, logger.host())
+            }
+            _ => needless_unchecked,
+        };
         let residual = remarks::collect_value_copy_remarks(&nir, &entry)
             .into_iter()
             .map(|mut remark| {
                 // A copy a destructuring assignment makes says why it is no move.
-                // The remark anchors to the statement, so a statement reading
-                // no target makes no copy of its own to explain.
-                if let Some(site) = destructuring_fallbacks.get(&remark.span)
-                    && !site.target_reads.is_empty()
+                // The remark anchors to the statement, or to the right side's
+                // element once that element's read sits in a statement of its
+                // own; a statement reading no target makes no copy to explain.
+                if let Some(site) = destructuring_fallbacks.get(&remark.span).or_else(|| {
+                    destructuring_fallbacks.values().find(|site| {
+                        site.target_reads
+                            .iter()
+                            .any(|read| read.encloses(&remark.span))
+                    })
+                }) && !site.target_reads.is_empty()
                     && let Some(cause) = &site.cause
                 {
                     remark.message = format!("{}\n  note: {}", remark.message, cause.note());
@@ -2722,6 +2780,7 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
+            .chain(remarks::needless_unchecked_remarks(needless_unchecked))
             .chain(
                 nir.specialization_cap
                     .as_ref()
@@ -2778,15 +2837,6 @@ fn build_after_load<H: CompilerHost>(
             .map(|v| (v.span, v.message())),
     )?;
 
-    // The Kiln guarantee on the imports actually planned, which is the first
-    // point a transitive `core:*` dependency on WASI is visible. Before
-    // codegen, so a generator that cannot instantiate never reaches bytes.
-    if kiln::import_check::check_cm_imports(nir.generator_world(), &wir_package.import_plan, logger)
-        > 0
-    {
-        return Err(Bail);
-    }
-
     for (message, span) in unportable.warnings(|package| {
         wir_package
             .import_plan
@@ -2794,27 +2844,6 @@ fn build_after_load<H: CompilerHost>(
             .any(|entry| entry.package() == package)
     }) {
         logger.warn_at(compiler_host::Code::UnportableImport, message, span);
-    }
-
-    // A component of any other world reaching a test-world-only package would
-    // build and then fail to instantiate wherever it runs.
-    if !nir.is_test_world()
-        && let Some(entry) = wir_package
-            .import_plan
-            .iter()
-            .find(|entry| TEST_WORLD_ONLY_PACKAGES.contains(&entry.package()))
-    {
-        let package = entry.package();
-        report_without_span(
-            logger,
-            compiler_host::Code::TestWorldOnlyImport,
-            format!(
-                "this program imports `{}`, but `{package}` runs only under `wado test`; \
-                 a program for the `{}` world cannot reach it",
-                entry.fq, nir.target_world,
-            ),
-        );
-        return Err(Bail);
     }
 
     // === Phase 13: Optimize WIR ===
@@ -2829,14 +2858,97 @@ fn build_after_load<H: CompilerHost>(
     }
     wir_package.declare_memory64();
 
-    Ok(Built {
+    Ok(Pipeline::Built(Box::new(Built {
         nir,
         wir_package,
         entry_ast,
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
-    })
+    })))
+}
+
+/// Where [`build_after_load`] stops.
+enum Pipeline {
+    /// At optimized WIR, which a compile checking every marked call reaches.
+    Built(Box<Built>),
+    /// Short of WIR build, with the marked calls whose check the optimizer
+    /// removed: what a compile [`Reverify`] runs reaches.
+    Reverified(IndexSet<Span>),
+}
+
+impl Pipeline {
+    /// The program, from a compile under [`CheckedMarks::All`].
+    fn built(self) -> Built {
+        match self {
+            Self::Built(built) => *built,
+            Self::Reverified(_) => unreachable!("only a reverify stops short of WIR"),
+        }
+    }
+}
+
+/// Which calls `unchecked` marks a compile under `-f contract-checks` checks.
+#[derive(Clone, Copy)]
+enum CheckedMarks<'m> {
+    /// Every one: what the flag asks for.
+    All,
+    /// Only these, by span, the rest left unchecked as a build without the
+    /// flag leaves them: what [`Reverify`] compiles.
+    Only(&'m IndexSet<Span>),
+}
+
+impl<'m> CheckedMarks<'m> {
+    fn only(self) -> Option<&'m IndexSet<Span>> {
+        match self {
+            Self::All => None,
+            Self::Only(only) => Some(only),
+        }
+    }
+}
+
+/// What a compile under `-f contract-checks` keeps to compile its program
+/// again, to confirm which marked calls are needless where a build without the
+/// flag is concerned. There only the calls still in question are checked, so
+/// a marked call already settled lends none of them a fact.
+struct Reverify {
+    load_result: loader::LoadResult,
+    dependencies: Option<Rc<semantics::Semantics>>,
+    options: CompilerOptions,
+    provided_import_fqs: IndexSet<String>,
+    filename: String,
+}
+
+impl Reverify {
+    /// Narrow `needless` to the marked calls whose check is removed with only
+    /// them checked, round after round until it holds: one removed by
+    /// another's check is dropped in the round that leaves the other out.
+    fn confirm<H: CompilerHost>(
+        self,
+        mut needless: IndexMap<Span, ModuleSource>,
+        host: &H,
+    ) -> IndexMap<Span, ModuleSource> {
+        let logger = Logger::new(host, LogLevel::Off);
+        loop {
+            let checked = needless.keys().copied().collect();
+            let Ok(Pipeline::Reverified(removed)) = build_after_load(
+                self.load_result.clone(),
+                self.dependencies.clone(),
+                self.options.clone(),
+                self.provided_import_fqs.clone(),
+                &logger,
+                Some(self.filename.clone()),
+                None,
+                CheckedMarks::Only(&checked),
+            ) else {
+                panic!("a program that passed optimization failed to pass it again");
+            };
+            let before = needless.len();
+            needless.retain(|span, _| removed.contains(span));
+            if needless.len() == before || needless.is_empty() {
+                return needless;
+            }
+        }
+    }
 }
 
 /// Deep-clone TIR modules into a fully independent, frozen view.
@@ -3014,7 +3126,9 @@ async fn dump_body(
         &logger,
         filename,
         Some(&mut views),
-    );
+        CheckedMarks::All,
+    )
+    .map(Pipeline::built);
     let (rejected, optimized_package, wir_package) = match built {
         Ok(built) => (false, Some(built.nir), Some(built.wir_package)),
         Err(Bail) if views.analysis.is_some() => (true, None, None),

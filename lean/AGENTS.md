@@ -9,7 +9,10 @@ statements, not the proofs.
 - After changing a definition the oracle runs, run
   `mise run lean-zlib-check` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
-  `mise run lean-translate`. CI runs no Lean.
+  `mise run lean-translate`. A pull request's CI runs no Lean; the nightly
+  `Lean` workflow does.
+- A proof unfolds a default argument's holder through the `wado_default` simp
+  set, never by its name, which records the default's line and column.
 - A translation does what Wado does. Where the two differ, change the
   translation, as far as Lean can express what Wado does. Take the difference
   to the user instead where Lean cannot, or where what Wado does is unclear:
@@ -38,7 +41,7 @@ statements, not the proofs.
   - `wado lean`'s check for a `&` held across a write to its place, a
     syntactic analysis in `wado-compiler/src/lean.rs`, refuses every such
     program. A translation holds the value the place had when the `&` was
-    taken; open work in the README is to translate the `&` instead.
+    taken; the README's roadmap is to translate the `&` instead.
 - What `wado lean` does is called translating. Transpiling would say its output
   runs in place of the Wasm build; it is a model to prove things about.
   Extraction, in Lean and Rocq, goes the other way: from proved definitions to
@@ -51,9 +54,8 @@ statements, not the proofs.
   transcription the RFC disagrees with fails to build. The theorem names the
   definition the decoder reads, not a copy, and pins every entry: coverage
   alone let two rows trade ranges.
-- Run `#print axioms` on each new theorem. `bv_decide` adds `_native` axioms,
-  which trust the compiled certificate checker. Say so where the README lists
-  the theorem.
+- A proof uses no `sorry`, `native_decide` or `bv_decide`: each adds an axiom
+  beyond Lean's standard three, which `check-axioms` refuses.
 
 ## Speed of compiled code
 
@@ -65,7 +67,7 @@ statements, not the proofs.
 
 ## Elaboration
 
-- A proof that meets `Array.ofFn` at a literal size such as 256 unfolds it
+- A proof that meets `Array.ofFn` at a literal size unfolds it
   element by element and exceeds the maximum recursion depth. Build a table a
   proof reads with the size as a variable, as `tabulate` in `Checksum.lean`
   does.
@@ -91,7 +93,4 @@ statements, not the proofs.
   the list from `bit_run` in `Canonical.lean`.
 - `rw` fails with "motive is not type correct" when an index's bound proof
   depends on the value it rewrites. Take the value as a variable with an
-  equation, such as `(L) (hL : lengths[s]! = L)`, before obtaining the fact
-  that depends on it.
-- Lean 4.36 deprecates `if_neg` and `if_false`. Write
-  `simp only [h, ↓reduceIte]`.
+  equation before obtaining the fact that depends on it.

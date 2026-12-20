@@ -68,16 +68,20 @@ impl ByteList {
     /// Appends `value`'s bytes, least significant first.
     pub fn push_le<T: ToBytes>(&mut self, value: T) {
         let bits = value.to_bits_u64();
-        for let mut shift = 0; shift < T::bits(); shift += 8 {
-            self.push((bits >> shift as u64) as u8);
+        let width = T::bits() / 8;
+        self.reserve(width);
+        for let mut i = 0; i < width; i += 1 {
+            unchecked self.push_within_capacity((bits >> (i * 8) as u64) as u8);
         }
     }
 
     /// Appends `value`'s bytes, most significant first.
     pub fn push_be<T: ToBytes>(&mut self, value: T) {
         let bits = value.to_bits_u64();
-        for let mut shift = T::bits() - 8; shift >= 0; shift -= 8 {
-            self.push((bits >> shift as u64) as u8);
+        let width = T::bits() / 8;
+        self.reserve(width);
+        for let mut i = 0; i < width; i += 1 {
+            unchecked self.push_within_capacity((bits >> ((width - 1 - i) * 8) as u64) as u8);
         }
     }
 }

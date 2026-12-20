@@ -123,6 +123,7 @@ static STDLIB_NAME_ARCS: LazyLock<Vec<Arc<str>>> = LazyLock::new(|| {
 pub trait PackageHost {
     fn module_dir(&self, path: &str) -> ModuleDir;
     fn package_index(&self, root: &str) -> DependencyIndex;
+    fn unpackaged_index(&self) -> DependencyIndex;
 }
 
 impl<H: CompilerHost> PackageHost for H {
@@ -132,6 +133,10 @@ impl<H: CompilerHost> PackageHost for H {
 
     fn package_index(&self, root: &str) -> DependencyIndex {
         CompilerHost::package_index(self, root)
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        CompilerHost::unpackaged_index(self)
     }
 }
 
@@ -160,6 +165,10 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
     fn package_index(&self, root: &str) -> DependencyIndex {
         self.indexes.get(root).cloned().unwrap_or_default()
     }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        DependencyIndex::default()
+    }
 }
 
 /// Interner for `ModuleSource` payloads. Interns into the process's
@@ -168,9 +177,9 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
 /// As a result, calls like `interner.core("prelude")`
 /// return the same `Arc` as the static — and therefore the same
 /// [`InternedStr`] as [`ModuleSource::prelude`].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ModuleSourceInterner {
-    /// Resolved `[dependencies]`, consulted for bare-name `use` clauses, plus
+    /// The dependencies the build imports, resolved, consulted for a `use` of a dependency key, plus
     /// declared-but-unresolved entries (with reasons) for precise errors.
     /// Empty for single-file compilation.
     dependencies: DependencyIndex,
@@ -201,8 +210,9 @@ pub struct ModuleSourceInterner {
     /// Each package a placed module lies in that no manifest declares, by its
     /// root, and the index its own `wado.toml` declares.
     undeclared_packages: hashmap::IndexMap<InternedStr, DependencyIndex>,
-    /// What a module in no package declares: nothing.
-    no_dependencies: DependencyIndex,
+    /// What the modules in no package resolve against where the entry is in
+    /// one: what their inline sources give, indexed on the first one placed.
+    unpackaged: Option<DependencyIndex>,
     /// Each dependency's entry module, by its file as the host places it.
     lib_files: hashmap::IndexMap<String, String>,
     /// Each path a local import reached a dependency's entry module by, and
@@ -228,7 +238,7 @@ impl ModuleSourceInterner {
             placed_libs: hashmap::IndexMap::default(),
             local_packages: hashmap::IndexMap::default(),
             undeclared_packages: hashmap::IndexMap::default(),
-            no_dependencies: DependencyIndex::default(),
+            unpackaged: None,
             lib_files: hashmap::IndexMap::default(),
             libs_by_path: hashmap::IndexMap::default(),
             dirs: hashmap::IndexMap::default(),
@@ -476,6 +486,12 @@ impl ModuleSourceInterner {
                 _ => PackageId::Path(self.undeclared_package(&root, host)),
             }
         } else {
+            if self.unpackaged.is_none() {
+                let mut index = host.unpackaged_index();
+                let reached = self.take_packages(&mut index);
+                self.unpackaged = Some(index);
+                self.bound_dependency_roots(reached, host);
+            }
             PackageId::Unpackaged
         };
         let path = self.intern(path);
@@ -488,17 +504,24 @@ impl ModuleSourceInterner {
         let root = self.intern(root);
         if !self.undeclared_packages.contains_key(&root) {
             let mut index = host.package_index(&root);
-            let mut reached = Vec::new();
-            for (lib, package) in std::mem::take(&mut index.packages) {
-                if !self.dependencies.packages.contains_key(&lib) {
-                    self.dependencies.packages.insert(lib.clone(), package);
-                    reached.push(lib);
-                }
-            }
+            let reached = self.take_packages(&mut index);
             self.undeclared_packages.insert(root.clone(), index);
             self.bound_dependency_roots(reached, host);
         }
         root
+    }
+
+    /// Take each package `index` reaches into the build's, answering those the
+    /// build did not hold yet.
+    fn take_packages(&mut self, index: &mut DependencyIndex) -> Vec<String> {
+        let mut reached = Vec::new();
+        for (lib, package) in std::mem::take(&mut index.packages) {
+            if !self.dependencies.packages.contains_key(&lib) {
+                self.dependencies.packages.insert(lib.clone(), package);
+                reached.push(lib);
+            }
+        }
+        reached
     }
 
     /// A dependency's entry module: it is its own package root.
@@ -551,13 +574,16 @@ impl ModuleSourceInterner {
         self.package_roots[path].clone()
     }
 
-    /// The dependencies a bare-name import in `importer` resolves against: its
+    /// The dependencies a dependency key imported in `importer` resolves against: its
     /// own package's, and none where it lies in no package but the entry does.
     fn dependencies_of(&self, importer: &ModuleSource) -> &DependencyIndex {
         match importer.package_id() {
             PackageId::Dependency(lib) => self.package(lib.as_str()),
             PackageId::Path(root) => &self.undeclared_packages[&root],
-            PackageId::Unpackaged => &self.no_dependencies,
+            PackageId::Unpackaged => self
+                .unpackaged
+                .as_ref()
+                .expect("a module in no package is placed before it imports"),
             PackageId::Root | PackageId::Core | PackageId::Binding(_) | PackageId::Remote(_) => {
                 &self.dependencies
             }
@@ -572,9 +598,9 @@ impl ModuleSourceInterner {
             .expect("a host indexes the package of every source dependency it resolves")
     }
 
-    /// Resolve a bare dependency name imported by `importer` to its entry
-    /// module `ModuleSource`, if its package declares it in `[dependencies]`
-    /// and it resolved.
+    /// Resolve a dependency key imported by `importer` to its entry
+    /// module `ModuleSource`, if its package declares it among the dependencies
+    /// the build imports and it resolved.
     pub fn resolve_dependency(
         &mut self,
         importer: &ModuleSource,
@@ -651,11 +677,23 @@ impl ModuleSourceInterner {
     }
 
     /// Why `name` reaches no dependency of `importer`'s package: declared but
-    /// unresolvable (say, no `[package].lib`), its manifest invalid, or a
-    /// namespaced name it does not declare. `None` for a name with no
-    /// namespace, which names no dependency at all.
+    /// unresolvable (say, no `[package].lib`), a dev-dependency this build
+    /// does not import, its manifest invalid, or a namespaced name it does not
+    /// declare. `None` for a name with no namespace, which names no dependency
+    /// at all.
     #[must_use]
     pub fn missing_dependency(&self, importer: &ModuleSource, name: &str) -> Option<LoadError> {
+        let index = self.dependencies_of(importer);
+        if index.excluded_dev.contains(name) {
+            let manifest = index
+                .manifest
+                .as_ref()
+                .expect("an index naming dev-dependencies read its manifest");
+            return Some(LoadError::ExcludedDevDependency {
+                name: name.to_string(),
+                manifest: manifest.path.clone(),
+            });
+        }
         if let Some(reason) = self.unresolved_dependency(importer, name) {
             return Some(LoadError::DependencyUnresolved {
                 name: name.to_string(),
@@ -936,8 +974,8 @@ pub enum ModuleSource {
         /// package root. Not part of identity.
         package: PackageId,
     },
-    /// A module of a dependency package, resolved from a bare-name
-    /// `use { … } from "<dep>"` against `[dependencies]`. Identity is `path`,
+    /// A module of a dependency package, resolved from a
+    /// `use { … } from "<key>"` against the dependencies the build imports. Identity is `path`,
     /// so one file reached two ways stays one module. Distinct from
     /// [`ModuleSource::Local`] to carry the package boundary, but loaded alike.
     Dependency {
@@ -1386,6 +1424,12 @@ impl ModuleSource {
         matches!(self, Self::Core { name } if name == "worker")
     }
 
+    /// Check if this is the `core:message` module.
+    #[must_use]
+    pub fn is_core_message(&self) -> bool {
+        matches!(self, Self::Core { name } if name == "message")
+    }
+
     /// Whether declarations here are compiler intrinsics rather than compiled
     /// source: `core:builtin` and the bundled wasm assets.
     #[must_use]
@@ -1698,15 +1742,15 @@ mod tests {
         let mut index = DependencyIndex::default();
         index
             .resolved
-            .insert("greet".to_string(), "../greet/src/lib.wado".to_string());
+            .insert("lib:greet".to_string(), "../greet/src/lib.wado".to_string());
         index.unresolved.insert(
-            "broken".to_string(),
+            "lib:broken".to_string(),
             "declares no [package].lib".to_string(),
         );
         let mut greet = DependencyIndex::default();
         greet
             .resolved
-            .insert("leaf".to_string(), "../leaf/lib.wado".to_string());
+            .insert("lib:leaf".to_string(), "../leaf/lib.wado".to_string());
         index
             .packages
             .insert("../greet/src/lib.wado".to_string(), greet);
@@ -1714,23 +1758,23 @@ mod tests {
         let entry = interner.entry_point("main.wado");
         let greet = interner.dependency("../greet/src/lib.wado");
         assert_eq!(
-            interner.resolve_dependency(&entry, "greet"),
+            interner.resolve_dependency(&entry, "lib:greet"),
             Some(greet.clone())
         );
-        assert_eq!(interner.resolve_dependency(&entry, "missing"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:missing"), None);
         // Declared-but-unresolved entries surface their reason instead.
-        assert_eq!(interner.resolve_dependency(&entry, "broken"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:broken"), None);
         assert_eq!(
-            interner.unresolved_dependency(&entry, "broken"),
+            interner.unresolved_dependency(&entry, "lib:broken"),
             Some("declares no [package].lib")
         );
         // A dependency resolves against its own `[dependencies]` alone.
         assert_eq!(
-            interner.resolve_dependency(&greet, "leaf"),
+            interner.resolve_dependency(&greet, "lib:leaf"),
             Some(interner.dependency("../leaf/lib.wado"))
         );
-        assert_eq!(interner.resolve_dependency(&entry, "leaf"), None);
-        assert_eq!(interner.resolve_dependency(&greet, "greet"), None);
+        assert_eq!(interner.resolve_dependency(&entry, "lib:leaf"), None);
+        assert_eq!(interner.resolve_dependency(&greet, "lib:greet"), None);
     }
 
     #[test]
@@ -1790,6 +1834,10 @@ mod tests {
         }
 
         fn package_index(&self, _root: &str) -> DependencyIndex {
+            DependencyIndex::default()
+        }
+
+        fn unpackaged_index(&self) -> DependencyIndex {
             DependencyIndex::default()
         }
     }

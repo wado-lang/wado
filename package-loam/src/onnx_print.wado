@@ -1,7 +1,8 @@
 //! A graph in the ONNX textual format, spelled so `onnx_text.wado` reads the
 //! same graph back.
 
-use { Attr, Graph, Known, Node, Rank, ValueInfo, element_of, is_float_word } from "./graph.wado";
+use { Named, kind_of_dtype } from "./element.wado";
+use { Attr, Graph, Known, Node, Rank, ValueInfo, is_float_word } from "./graph.wado";
 use { Refusal } from "./infer.wado";
 
 /// What the textual format has no spelling for.
@@ -23,7 +24,7 @@ fn fail<T>(reason: String) -> Result<T, PrintError> {
 }
 
 /// `graph` in the textual format.
-pub fn print(graph: &Graph) -> Result<String, PrintError> {
+pub fn print(graph: &Graph<Node>) -> Result<String, PrintError> {
     let mut out = String::with_capacity(4096);
     if let Some(version) = graph.opset {
         out.push_str(`<opset_import: ["" : ${version}]>\n`);
@@ -35,7 +36,7 @@ pub fn print(graph: &Graph) -> Result<String, PrintError> {
 
 /// `graph` without the model around it, as a subgraph attribute spells one.
 /// Each line after the first starts with `indent`.
-fn graph_text(graph: &Graph, indent: String) -> Result<String, PrintError> {
+fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError> {
     let mut out = String::with_capacity(4096);
     out.push_str(`${name(&graph.name)?} (${value_infos(&graph.inputs)?}) => (${value_infos(&graph.outputs)?})\n`);
     let mut declared: List<String> = [];
@@ -88,7 +89,7 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
         return Result::Ok(declared);
     };
     let mut elements: List<String> = [];
-    if element_of(&vi.dtype).unwrap().width == 4 {
+    if kind_of_dtype(&vi.dtype).unwrap().width() == 4 {
         for let v of List::<f32>::from_le_bytes(data) {
             elements.push(float_text(&vi.name, v)?);
         }
@@ -100,18 +101,9 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
     return Result::Ok(`${declared} = {${elements.join(", ")}}`);
 }
 
-/// A graph constant's type. A reader never writes a symbolic integer; only
-/// stage 0's folding does, and it prints nothing.
+/// A graph constant's type.
 fn known_type(known: &Known) -> String {
-    let dtype = match [&known.elements, known.stored] {
-        [Ints(_), _::Int32] => "int32",
-        [Ints(_), _] => "int64",
-        [Symbolic(_), _] => unreachable(),
-        [Floats(_), _::Float16] => "float16",
-        [Floats(_), _::BFloat16] => "bfloat16",
-        [Floats(_), _] => "float",
-        [Bools(_), _] => "bool",
-    };
+    let dtype = known.element().dtype();
     if known.extents.is_empty() {
         return dtype;
     }
@@ -126,6 +118,8 @@ fn known_values(tensor: &String, known: &Known) -> Result<String, PrintError> {
                 elements.push(`${x}`);
             }
         },
+        // A reader never writes a symbolic integer; only stage 0's folding
+        // does, and it prints nothing.
         Symbolic(_) => unreachable(),
         Floats(v) => {
             let half = known.stored matches { _::Float16 | _::BFloat16 };

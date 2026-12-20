@@ -9,7 +9,7 @@
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::parallel::Executor;
-use crate::wir::{WirInstr, WirPackage};
+use crate::wir::{WirInstr, WirLocalId, WirLocals, WirPackage};
 use crate::wir_visitor::WirMutVisitor;
 
 use super::liveness::dead_stores;
@@ -17,20 +17,14 @@ use super::nullability::Nullability;
 use super::util::{count_local_gets, is_side_effect_free, may_trap_in};
 
 pub(super) fn elide_dead_stores(module: &mut WirPackage, exec: &Executor) {
-    let types = &module.types;
     exec.for_each_mut(&mut module.functions, |func| {
-        // Declared locals are stable across the sweep (elision only nops stores;
-        // `DeclareLocal`s go later in `cleanup`), so read the SSoT once.
-        let locals = func.typed_locals(types);
-        if let Some(body) = &mut func.body {
-            let null = Nullability::new(&locals);
-            while elide_dead_stores_in_body(body, &null) {}
-        }
+        while elide_dead_stores_in_body(&mut func.body, &func.locals) {}
     });
 }
 
-fn elide_dead_stores_in_body(body: &mut [WirInstr], null: &Nullability) -> bool {
-    let dead = dead_stores(body);
+fn elide_dead_stores_in_body(body: &mut [WirInstr], locals: &WirLocals) -> bool {
+    let null = &Nullability::new(locals);
+    let dead = dead_stores(body, locals);
     if !dead.is_empty() {
         let mut stores = ElideDeadStores {
             dead: &dead,
@@ -41,7 +35,7 @@ fn elide_dead_stores_in_body(body: &mut [WirInstr], null: &Nullability) -> bool 
             stores.visit_instr(instr);
         }
     }
-    let mut read_counts: IndexMap<String, u32> = IndexMap::default();
+    let mut read_counts: IndexMap<WirLocalId, u32> = IndexMap::default();
     for instr in body.iter() {
         count_local_gets(instr, &mut read_counts);
     }
@@ -101,34 +95,34 @@ struct ElideWriteOnly<'a> {
     /// during the sweep only remove reads, so a stale count over-approximates
     /// — a store can be kept a round too long, never wrongly elided; the
     /// fixed-point loop converges the leftovers.
-    read_counts: &'a IndexMap<String, u32>,
+    read_counts: &'a IndexMap<WirLocalId, u32>,
     null: &'a Nullability<'a>,
     changed: bool,
 }
 
 impl ElideWriteOnly<'_> {
-    /// Is `name` read anywhere that discarding this store of `own_value` keeps?
-    /// A store whose only reads sit in its own RHS is still write-only when
-    /// the RHS vanishes with it. A kept RHS keeps its reads, which see this
-    /// store's earlier rounds around a loop.
-    fn is_read_elsewhere(&self, name: &str, own_value: &WirInstr) -> bool {
-        let total = self.read_counts.get(name).copied().unwrap_or(0);
+    /// Is `local` read anywhere that discarding this store of `own_value`
+    /// keeps? A store whose only reads sit in its own RHS is still write-only
+    /// when the RHS vanishes with it. A kept RHS keeps its reads, which see
+    /// this store's earlier rounds around a loop.
+    fn is_read_elsewhere(&self, local: WirLocalId, own_value: &WirInstr) -> bool {
+        let total = self.read_counts.get(&local).copied().unwrap_or(0);
         if total == 0 {
             return false;
         }
         if !vanishes(own_value, self.null) {
             return true;
         }
-        let mut own_counts: IndexMap<String, u32> = IndexMap::default();
+        let mut own_counts: IndexMap<WirLocalId, u32> = IndexMap::default();
         count_local_gets(own_value, &mut own_counts);
-        total > own_counts.get(name).copied().unwrap_or(0)
+        total > own_counts.get(&local).copied().unwrap_or(0)
     }
 }
 
 impl WirMutVisitor for ElideWriteOnly<'_> {
     fn visit_instr(&mut self, instr: &mut WirInstr) {
-        if let WirInstr::LocalSet { name, value } = instr
-            && !self.is_read_elsewhere(name, value)
+        if let WirInstr::LocalSet { local, value } = instr
+            && !self.is_read_elsewhere(*local, value)
         {
             *instr = discard(value, self.null);
             self.changed = true;
@@ -199,19 +193,35 @@ fn discarded_operands(value: &mut WirInstr) -> Option<Vec<WirInstr>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wir::{WirFuncId, WirLocals, WirType, WirTypeId};
+    use crate::wir::{WirFuncId, WirType, WirTypeId};
     use std::assert_matches;
     use std::sync::Arc;
 
+    /// The `i32` locals the tests name.
+    const NAMES: [&str; 8] = ["c", "i", "sink", "t", "w", "x", "y", "z"];
+
+    fn locals() -> WirLocals {
+        let mut locals = WirLocals::default();
+        for name in NAMES {
+            locals.add(name, WirType::I32);
+        }
+        locals
+    }
+
+    fn local(name: &str) -> WirLocalId {
+        let index = NAMES.iter().position(|&n| n == name).unwrap();
+        locals().id(index)
+    }
+
     fn lget(name: &str) -> WirInstr {
         WirInstr::LocalGet {
-            name: name.to_string(),
+            local: local(name),
             result_ty: WirType::I32,
         }
     }
     fn lset(name: &str, value: WirInstr) -> WirInstr {
         WirInstr::LocalSet {
-            name: name.to_string(),
+            local: local(name),
             value: Box::new(value),
         }
     }
@@ -232,11 +242,14 @@ mod tests {
             args: vec![],
         }
     }
-    fn is_store_of(instr: &WirInstr, local: &str) -> bool {
-        matches!(instr, WirInstr::LocalSet { name, .. } if name == local)
+    fn is_store_of(instr: &WirInstr, name: &str) -> bool {
+        matches!(instr, WirInstr::LocalSet { local: l, .. } if *l == local(name))
+    }
+    fn elide_once(body: &mut [WirInstr]) -> bool {
+        elide_dead_stores_in_body(body, &locals())
     }
     fn elide(body: &mut [WirInstr]) {
-        while elide_dead_stores_in_body(body, &Nullability::new(&WirLocals::default())) {}
+        while elide_once(body) {}
     }
 
     /// `x = x + 1` in a loop, with no other reads of `x`, is a dead store,
@@ -286,10 +299,7 @@ mod tests {
             type_id: WirTypeId::new(0, Arc::from("pair")),
             fields: vec![WirInstr::I32WrapI64(Box::new(call())), lget("x")],
         }))];
-        assert!(elide_dead_stores_in_body(
-            &mut body,
-            &Nullability::new(&WirLocals::default())
-        ));
+        assert!(elide_once(&mut body));
         let WirInstr::Seq(stmts) = &body[0] else {
             panic!("expected the operands' drops, got {:?}", body[0]);
         };
@@ -304,7 +314,7 @@ mod tests {
     #[test]
     fn unread_tee_becomes_its_value() {
         let tee = WirInstr::LocalTee {
-            name: "t".to_string(),
+            local: local("t"),
             value: Box::new(lget("x")),
         };
         let mut body = vec![
@@ -313,14 +323,11 @@ mod tests {
                 value: Some(Box::new(lget("y"))),
             },
         ];
-        assert!(elide_dead_stores_in_body(
-            &mut body,
-            &Nullability::new(&WirLocals::default())
-        ));
+        assert!(elide_once(&mut body));
         let WirInstr::LocalSet { value, .. } = &body[0] else {
             panic!("y is read by the return and must survive");
         };
-        assert_matches!(value.as_ref(), WirInstr::LocalGet { name, .. } if name == "x");
+        assert_eq!(value.local_read(), Some(local("x")));
     }
 
     /// A tee's own value reading the local is a live read: the tee's result
@@ -329,7 +336,7 @@ mod tests {
     #[test]
     fn self_reading_tee_is_kept() {
         let tee = WirInstr::LocalTee {
-            name: "i".to_string(),
+            local: local("i"),
             value: Box::new(WirInstr::I32Add(
                 Box::new(lget("i")),
                 Box::new(WirInstr::I32Const(1)),
@@ -345,7 +352,7 @@ mod tests {
                 )),
             }],
         }];
-        elide_dead_stores_in_body(&mut body, &Nullability::new(&WirLocals::default()));
+        elide_once(&mut body);
         let WirInstr::Loop { body, .. } = &body[0] else {
             panic!("expected the loop to survive");
         };
@@ -507,7 +514,7 @@ mod tests {
             lset("x", WirInstr::I32Const(1)),
             WirInstr::MultiValueLocalBind {
                 instr: Box::new(call()),
-                locals: vec![Some("x".to_string()), None],
+                locals: vec![Some(local("x")), None],
             },
             ret("x"),
         ];
@@ -520,7 +527,7 @@ mod tests {
     #[test]
     fn an_overwritten_tee_becomes_its_value() {
         let tee = WirInstr::LocalTee {
-            name: "x".to_string(),
+            local: local("x"),
             value: Box::new(WirInstr::I32Const(1)),
         };
         let mut body = vec![
@@ -639,10 +646,7 @@ mod tests {
                 value: Some(Box::new(lget("z"))),
             },
         ];
-        assert!(elide_dead_stores_in_body(
-            &mut body,
-            &Nullability::new(&WirLocals::default())
-        ));
+        assert!(elide_once(&mut body));
         let WirInstr::LocalSet { value, .. } = &body[0] else {
             panic!("z is read by the return and must survive");
         };

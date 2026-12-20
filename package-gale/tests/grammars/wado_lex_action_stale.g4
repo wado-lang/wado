@@ -17,6 +17,6 @@ item : LONG { p.emit("L") }
      | RETYPED { p.emit("R") }
      ;
 
-SHORT : [a-z] { lx.set_type(TK_RETYPED) } ;
+SHORT : [a-z] { lx.set_type(TokenKind::RETYPED) } ;
 LONG : [a-z] [a-z] ;
 WS : ' ' -> skip ;

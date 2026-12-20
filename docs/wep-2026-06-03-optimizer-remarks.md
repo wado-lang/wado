@@ -207,6 +207,19 @@ Shipped:
 - [x] Surviving value-copy remarks with why + where, plus the survives / elided
   fixture pair at `-O2` (`remark_list_copy.wado`,
   `remark_scalarized_struct_copy.wado`).
+- [x] A needless `unchecked`: under `-f contract-checks`, a marked call whose
+  contract check the optimizer removed, while the call's own code survives
+  (`remarks::needless_unchecked_calls`, `remark_unchecked_redundant.wado`).
+  `lower::contract_checks` spans each report a marked call's copy calls as that
+  call, so the walk tells whose check survives.
+- [x] A needless `unchecked` judged on the facts a shipping build has. Under
+  `-f contract-checks` the optimizer may remove one marked call's check with a
+  fact another marked call's check established, which a shipping build skips:
+  `unchecked xs[i] + unchecked xs[i + 1]` under `if i + 1 < xs.len()` removes
+  the second's lower bound with the first's check. So the compile is run again
+  with only the calls it found checked, the other marked calls left unchecked
+  as a shipping build leaves them, until the set holds (`lib::Reverify`). Only
+  a compile that logs remarks and finds a candidate pays for it.
 
 Next:
 
@@ -236,3 +249,7 @@ Trade-offs and boundaries:
 - The _Actionable_ test asks every remark for a clear source change, but the
   Decision gates a remark on why and where alone, so a survivor no source change
   removes is still reported. Which of the two rules holds is open.
+- Two marked calls whose checks the optimizer removes only with each other's
+  facts stay checked together in every compile `lib::Reverify` runs, so both
+  get the needless-`unchecked` remark, while a shipping build without either
+  marker keeps one of the two checks.

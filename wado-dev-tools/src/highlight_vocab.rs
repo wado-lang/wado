@@ -20,7 +20,7 @@
 //!    `::`, `?`, `..`, `...`) stay uncoloured on both sides.
 //! 5. Every keyword the parser accepts as a name is a name in `Wado.g4` too:
 //!    `NAME_KEYWORDS` under `identifier`, and every keyword — contextual ones
-//!    included — under `memberName`, which is where a `.name` goes. It is
+//!    included — under `memberKeyword`, which is where a member's name goes. It is
 //!    one-directional: the grammar accepts more words as names than the parser
 //!    does, and `check-grammar` owns that half.
 
@@ -247,7 +247,7 @@ pub fn check() -> Vec<Drift> {
     let member_names: Vec<&str> = keywords.iter().map(|(text, _)| *text).collect();
     for (rule, words) in [
         ("identifier", NAME_KEYWORDS),
-        ("memberName", &member_names[..]),
+        ("memberKeyword", &member_names[..]),
     ] {
         let accepted = rule_literals(grammar, rule);
         for text in words {

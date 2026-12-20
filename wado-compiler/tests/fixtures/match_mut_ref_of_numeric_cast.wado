@@ -1,0 +1,12 @@
+// A numeric cast makes a new value, so `&mut` of one lends a temporary: a
+// write through it leaves the variable cast from as it was.
+
+test {
+    let mut n: i32 = 0;
+    match &mut (n as i64) {
+        x => {
+            *x = 5;
+        },
+    }
+    assert n == 0;
+}

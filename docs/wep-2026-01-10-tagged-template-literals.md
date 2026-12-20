@@ -378,7 +378,7 @@ Each distinct template shape instantiates the tag once, so sites that differ
 only in their text share one instantiation, and an unoptimized build compiles
 the tag once per shape. Where the optimizer specializes, it clones that
 instantiation per distinct text, as inlining a builder at each site would,
-within `param_spec`'s cap on clones.
+within `param_specialize`'s cap on clones.
 
 ### Compile-time evaluation
 
@@ -520,10 +520,12 @@ introduces a mechanism; each item names the existing one it extends.
   non-path receiver is a syntax error naming the rule; a gap falls through to
   the ordinary unexpected-token error.
 - `unparse` prints the tag then the template with nothing between, in both
-  printers. `Wado.g4` adds `taggedTemplate : (tagOwner '::')* tagName templateString` to `primary` and `primaryNoStruct`; the grammar cannot see
-  the gap, so the whitespace case is a `compile_error` fixture under
+  printers. `Wado.g4` adds `taggedTemplate` to `primary` and
+  `primaryNoStruct`: a path headed by an identifier or `Self` and ending in a
+  member (`tagMember`), or a bare `tagName`, then the template. The grammar
+  cannot see the gap, so the whitespace case is a `compile_error` fixture under
   `check-grammar`'s second invariant. `Wado.highlights.scm` captures `tagName`
-  as `@function`, and the LSP's call heuristic reads an adjacent template as a
+  and `tagMember` as `@function`, and the LSP's call heuristic reads an adjacent template as a
   call, so both sides colour the tag alike.
 
 ### Annotate (`elaborator/tagged_template.rs`)
@@ -613,12 +615,12 @@ serial advances on read, so a template nested inside a hole mints its own
   fixpoint, `$hole_get`, `$hole_ref` and `$template_segment` after
   monomorphization beside `$field_get`. The roadmap's generic template shapes item says why.
 
-### Optimizer (`optimize/param_spec.rs`, `optimize/multi_value_param.rs`)
+### Optimizer (`optimize/param_specialize.rs`, `optimize/multi_value_param.rs`)
 
 A segment reaches the tag as a field of its argument, so folding it takes three
 things the optimizer gains here.
 
-- `param_spec` keys a clone on a closed literal (`String { repr: packed"…", used: n }`) as on a scalar, and on the fields of a struct passed by value to
+- `param_specialize` keys a clone on a closed literal (`String { repr: packed"…", used: n }`) as on a scalar, and on the fields of a struct passed by value to
   a parameter the body never rebinds. A read of a bound slot becomes a fresh
   copy of the literal, as the literal at the call builds a fresh object. A
   callee reading its parameter through `let r = &p`, which inlining a `&self`
@@ -764,9 +766,9 @@ The items below closed that, in this order.
     `String::with_capacity` of it.
   - A `String` hole with no specifier is a plain append. `String::format` reaches it
     through `Display::fmt` and `Formatter::pad`, which fold to the same append
-    once `param_spec` specializes `pad` on the `Formatter`'s constant fields.
+    once `param_specialize` specializes `pad` on the `Formatter`'s constant fields.
     `$hole_fmt` hands the formatter on as `&mut Formatter { … }`, so
-    `param_spec` roots a reference local bound to a struct literal as it roots
+    `param_specialize` roots a reference local bound to a struct literal as it roots
     a struct local.
   - The radix renderer (`${i:#x}`) is spliced into the site. Its call sits in
     a `break` value in `$hole_fmt`, and `inline` rescans every splice it makes,

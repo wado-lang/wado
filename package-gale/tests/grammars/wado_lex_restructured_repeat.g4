@@ -43,5 +43,5 @@ E : 'e' ~('b')+ { lx.count = pos - start } 'c' ;
 // first `'c'`: a replay that dropped it would end the loop two chars early and
 // run the action at a cursor the match never stopped at.
 G : 'g' .*? { pos > start + 2 }? 'c' { lx.count = pos - start - 2 } ;
-M : 'm' { if lx.count == 2 { lx.set_type(TK_N) } } ;
+M : 'm' { if lx.count == 2 { lx.set_type(TokenKind::N) } } ;
 N : 'n' ;

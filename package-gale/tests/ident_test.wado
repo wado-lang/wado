@@ -6,12 +6,12 @@ test "escape_ident matches the vocabulary case-sensitively" {
 }
 
 test "literal_const_name keeps the literal's case" {
-    assert literal_const_name("self") == "TK_LIT_self";
-    assert literal_const_name("Self") == "TK_LIT_Self";
+    assert literal_const_name("self") == "TokenKind::LIT_self";
+    assert literal_const_name("Self") == "TokenKind::LIT_Self";
     assert literal_const_name("lt") != literal_const_name("<");
 }
 
 test "literal_const_name spells the quotes and the backslash as words" {
-    assert literal_const_name("\\") == "TK_LIT_BSLASH";
-    assert literal_const_name("\"'") == "TK_LIT_DQUOTESQUOTE";
+    assert literal_const_name("\\") == "TokenKind::LIT_BSLASH";
+    assert literal_const_name("\"'") == "TokenKind::LIT_DQUOTESQUOTE";
 }

@@ -5,7 +5,7 @@
 // The experts of the first <cpu experts> layers stay on the CPU, as llama.cpp's
 // `--n-cpu-moe` keeps them.
 //
-//   llama_cpp <model.gguf> <backends dir> <generate.json> <gpu layers> <threads> <cpu experts>
+//   llama_cpp <model.gguf> <backends dir> <generate.json> <gpu layers> <threads> <cpu experts> <benchmark>
 //
 // `mise run gemma3-270m` and `mise run gpt-oss-20b` build and run it.
 
@@ -59,9 +59,10 @@ static void quiet(ggml_log_level level, const char* text, void*) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 7) {
+    if (argc != 8) {
         std::fprintf(stderr,
-                     "usage: %s <model.gguf> <backends dir> <generate.json> <gpu layers> <threads> <cpu experts>\n",
+                     "usage: %s <model.gguf> <backends dir> <generate.json> <gpu layers> <threads> <cpu experts> "
+                     "<benchmark>\n",
                      argv[0]);
         return 1;
     }
@@ -101,7 +102,7 @@ int main(int argc, char** argv) {
     }
     const int32_t vocab = llama_vocab_n_tokens(llama_model_get_vocab(model));
     llama_batch_ext* batch = llama_batch_ext_init(ctx);
-    harness::time([&] { return continued(ctx, batch, vocab, ids); });
+    harness::time(argv[7], [&] { return continued(ctx, batch, vocab, ids); });
 
     llama_batch_ext_free(batch);
     llama_free(ctx);

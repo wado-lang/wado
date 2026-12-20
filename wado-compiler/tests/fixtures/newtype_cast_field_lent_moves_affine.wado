@@ -1,0 +1,37 @@
+// A cast is a value, so lending a field of a cast of an affine newtype moves
+// the whole variable into a temporary: the write lands there, and the
+// variable is gone.
+
+affine struct Tok {
+    v: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+affine struct Holder {
+    t: Tok,
+    n: i32,
+}
+
+type H = Holder;
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+fn take(h: H) -> i32 {
+    return h.n;
+}
+
+export fn run() {
+    let h: H = { t: Tok { v: 1 }, n: 0 };
+    bump(&mut (h as Holder).n);
+    take(h);
+}
+
+__DATA__
+{
+    "compile_error": ":31:10: analysis error: affine value `h` used after it was moved (moved at 30:16)"
+}

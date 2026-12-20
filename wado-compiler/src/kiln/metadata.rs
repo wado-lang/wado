@@ -30,12 +30,9 @@ pub struct Metadata {
     /// The `invoked_as` the generator was handed, which its output may name.
     #[serde(default)]
     pub invoked_as: String,
-    /// Hex-encoded SHA-256 of the generator's source closure (entry
-    /// `.wado` plus every transitively imported `.wado`). When the
-    /// stored value differs from the provider's current hash the
-    /// cache must miss. An empty string is recorded for providers that
-    /// cannot compute one (currently the spec-form path), which means
-    /// cache validation falls back to the file-hash checks alone.
+    /// The identity of the generator that wrote the outputs
+    /// (`ResolvedGenerator::source_hash`): another generator misses the
+    /// cache.
     #[serde(default)]
     pub generator_source_hash: String,
     pub primary: FileHash,

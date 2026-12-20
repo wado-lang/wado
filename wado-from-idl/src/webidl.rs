@@ -980,7 +980,7 @@ fn overload_names(
             .collect();
         if named.len() == suffixes.len() {
             overloaded.push(Overloaded {
-                bare: name.map_or_else(|| "new".to_string(), to_wado_identifier),
+                bare: name.map_or_else(|| "new".to_string(), to_snake_case),
                 instance: !is_static,
                 names: named.clone(),
             });
@@ -1500,7 +1500,7 @@ impl Lowering<'_> {
                 .fields
                 .iter()
                 .map(|field| WadoField {
-                    name: to_wado_identifier(&field.host_name),
+                    name: to_snake_case(&field.host_name),
                     doc_comment: None,
                     cm_attr: to_kebab_case(&field.host_name),
                     default: matches!(field.ty, WadoType::Option(_)).then(|| "null".to_string()),
@@ -1694,7 +1694,7 @@ impl Lowering<'_> {
                 readonly,
                 special,
             } => {
-                let getter = to_wado_identifier(name);
+                let getter = to_snake_case(name);
                 if special == "static" {
                     let reason = Reason::new(Cause::StaticAttribute, "static attribute");
                     return vec![Err((getter, reason))];
@@ -1743,7 +1743,7 @@ impl Lowering<'_> {
                 let (wado_name, kebab) = match overload {
                     Some(overload) => (overload.to_string(), to_kebab_case(overload)),
                     None if name.is_empty() => (format!("({special})"), String::new()),
-                    None => (to_wado_identifier(name), to_kebab_case(name)),
+                    None => (to_snake_case(name), to_kebab_case(name)),
                 };
                 let (receiver, js) = match special.as_str() {
                     "" => (Some(self_param(iface)), JsMember::Call(name.clone())),
@@ -2127,7 +2127,7 @@ impl Lowering<'_> {
         };
         let global_type = to_upper_camel_case(name);
         let mut bindings = vec![(
-            accessor(to_wado_identifier(name), &to_kebab_case(name), &global_type),
+            accessor(to_snake_case(name), &to_kebab_case(name), &global_type),
             JsMember::Global.into(),
         )];
         let methods: IndexSet<&str> = resources[name]
@@ -2145,7 +2145,7 @@ impl Lowering<'_> {
                 && let Ok(WadoType::Named(ty)) = self.lower_type(idl_type, Flow::Out)
                 && ty != global_type
             {
-                let wado_name = to_wado_identifier(name);
+                let wado_name = to_snake_case(name);
                 if methods.contains(wado_name.as_str()) {
                     bindings.push((
                         accessor(wado_name, &to_kebab_case(name), &ty),

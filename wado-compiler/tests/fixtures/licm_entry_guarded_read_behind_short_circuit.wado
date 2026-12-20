@@ -1,0 +1,31 @@
+// The first element read of the loop sits on the right of `&&`, so it runs
+// only where the left side is true. Here it never is, and the index is past the
+// end: the read must stay where it is rather than run once ahead of the loop.
+
+use { println, Stdout } from "core:cli";
+
+struct Cell {
+    v: i32,
+}
+
+#[inline(never)]
+fn count_positive(xs: &List<Cell>, at: i32, flag: bool, n: i32) -> i32 {
+    let mut hits = 0;
+    for let k of 0..<n {
+        let ok = flag && (unchecked xs[at]).v > 0;
+        if ok {
+            hits += k;
+        }
+    }
+    return hits;
+}
+
+export fn run() with Stdout {
+    let xs: List<Cell> = [{ v: 1 }];
+    println(`${count_positive(&xs, builtin::black_box(5), builtin::black_box(false), 3)}`);
+}
+
+__DATA__
+{
+    "stdout": "0\n"
+}

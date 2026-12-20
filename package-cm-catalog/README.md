@@ -20,10 +20,10 @@ named types, and their nested compositions), plus the async handle types
 
 For `future`/`stream` two flavours appear:
 
-- **Consume/produce** — a bare `future<T>` reads the payload from its argument
-  and writes it into a fresh future, so the payload itself round-trips (not just
-  the handle). The test asserts the payload survives, not only the handle.
-- **Pass-through** — a handle returned unchanged, exercising lift/lower of the
+- Consume/produce: a bare `future<T>` reads the payload from its argument and
+  writes it into a fresh future, so the payload itself round-trips, not just
+  the handle.
+- Pass-through: a handle is returned unchanged, exercising lift/lower of the
   handle slot itself (`stream<u8>` and the aggregate-embedded handles).
 
 ### Value types
@@ -32,11 +32,11 @@ For `future`/`stream` two flavours appear:
 - Containers (`list`, `tuple`, `option`, all four `result` forms)
 - Named types (`record`, `variant`, `enum`, `flags`, newtype)
 - Nested compositions
-- `flags` inside `option` / `list` / `tuple` — the CM width (one byte at ≤8
-  labels) only shows up where the ABI reads a stride or an offset
+- `flags` inside `option` / `list` / `tuple`. Only a stride or an offset the
+  ABI reads shows the CM width, one byte at ≤8 labels.
 - A `variant` with no payload-bearing case, bare and inside
-  `option` / `list` / `tuple` — it lays out as its bare discriminant, and the
-  same stride-or-offset reads are what show that width
+  `option` / `list` / `tuple`. It lays out as its bare discriminant, and the
+  same stride-or-offset reads show that width.
 - `map<k, v>`: the same bytes as `list<tuple<k, v>>` under its own type
   constructor. One row per key shape that lowers differently (`string`, a
   scalar), a repeated-key round trip for the last-wins rule, and a `map` in an
@@ -48,9 +48,9 @@ For `future`/`stream` two flavours appear:
 - `string`
 - `record`
 - `option<_>`
-- `result<_, _>`, including the unit-Ok form — `future<result<_, string>>` has
+- `result<_, _>`, including the unit-Ok form. `future<result<_, string>>` has
   the shape of the WASI transmission future, and only a WASI error-code on the
-  Err side makes it one
+  Err side makes it one.
 - `list<_>`
 - `tuple<…>`
 - `variant` / `enum` / `flags` payloads

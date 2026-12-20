@@ -1,0 +1,220 @@
+// A default argument is filled the same way by every route that reaches the
+// function declaring it: each declaration kind below is called by each route
+// that can name it.
+
+trait Marked with () {}
+struct S { v: i32 }
+impl Marked for S {}
+
+fn free<T>(x: T, n: i32 = 1) -> i32 { return n; }
+fn free_made<T: Default>(x: T = T::default()) -> T { return x; }
+
+test "a free generic function" {
+    assert free(true) == 1;
+    assert free_made::<i32>() == 0;
+}
+
+struct Bx<T> { t: T }
+impl<T> Bx<T> {
+    fn s(n: i32 = 1) -> i32 { return n; }
+    fn i(&self, n: i32 = 1) -> i32 { return n; }
+    fn o(&self, o: Option<T> = null) -> bool { return o matches { null }; }
+}
+type Boxed = Bx<i32>;
+
+test "an inherent method of a generic type, and of a newtype over it" {
+    assert Bx::<i32>::s() == 1;
+    let b = Bx { t: 1 };
+    assert b.i() == 1;
+    assert b.o();
+    let n = Bx { t: 1 } as Boxed;
+    assert n.i() == 1;
+    assert Boxed::s() == 1;
+}
+
+struct Dx<T> { t: T }
+impl<T: Default> Dx<T> {
+    fn d(&self, x: T = T::default()) -> T { return x; }
+    fn me(&self, o: Option<Self> = null) -> bool { return o matches { null }; }
+}
+
+test "a default naming the impl's parameter or `Self`" {
+    let d = Dx { t: 3 };
+    assert d.d() == 0;
+    assert d.me();
+}
+
+trait Concrete<A> with () {
+    fn c_s(n: i32 = 1) -> i32;
+    fn c_i(&self, n: i32 = 1) -> i32;
+    fn c_z(&self, a: Option<A> = null) -> bool;
+    fn c_me(&self, o: Option<Self> = null) -> bool;
+    fn c_g<B>(&self, b: B, o: Option<B> = null, p: Option<A> = null) -> bool;
+    fn c_both(&self) -> i32 { return Self::c_s() + self.c_i(); }
+}
+impl Concrete<i64> for S {
+    fn c_s(n: i32) -> i32 { return n; }
+    fn c_i(&self, n: i32) -> i32 { return n; }
+    fn c_z(&self, a: Option<i64>) -> bool { return a matches { null }; }
+    fn c_me(&self, o: Option<S>) -> bool { return o matches { null }; }
+    fn c_g<B>(&self, b: B, o: Option<B>, p: Option<i64>) -> bool {
+        return o matches { null } && p matches { null };
+    }
+}
+fn concrete_static<T: Concrete<i64>>() -> i32 { return T::c_s(); }
+fn concrete_instance<T: Concrete<i64>>(t: &T) -> bool {
+    return t.c_i() == 1 && t.c_z() && t.c_me() && t.c_g(true);
+}
+
+test "a generic trait's method on a concrete impl, by every route" {
+    let s = S { v: 0 };
+    assert S::c_s() == 1;
+    assert Concrete::<i64, Self = S>::c_s() == 1;
+    assert s.c_i() == 1;
+    assert s.c_z();
+    assert s.c_me();
+    assert s.c_g(1);
+    assert concrete_static::<S>() == 1;
+    assert concrete_instance(&s);
+}
+
+test "a generic trait's default body calls its siblings on its own `Self`" {
+    assert S { v: 0 }.c_both() == 2;
+}
+
+struct W<X> { x: X }
+trait Generic<A> with () {
+    fn g_s(n: i32 = 1) -> i32;
+    fn g_i(&self, n: i32 = 1) -> i32;
+    fn g_z(&self, a: Option<A> = null) -> bool;
+}
+impl<X> Generic<X> for W<X> {
+    fn g_s(n: i32) -> i32 { return n; }
+    fn g_i(&self, n: i32) -> i32 { return n; }
+    fn g_z(&self, a: Option<X>) -> bool { return a matches { null }; }
+}
+fn generic_bound<T: Generic<i64>>(t: &T) -> i32 { return t.g_i() + T::g_s(); }
+
+test "a generic trait's method on a generic impl" {
+    let w = W { x: 1 as i64 };
+    assert W::<i64>::g_s() == 1;
+    assert w.g_i() == 1;
+    assert w.g_z();
+    assert generic_bound(&w) == 2;
+}
+
+trait Written<A> with () {
+    fn w_s(seed: Self, a: A, n: i32 = 1) -> i32;
+    fn w_i(&self, a: A, n: i32 = 1) -> i32;
+    fn w_z(&self, a: Option<A> = null) -> bool;
+}
+impl<A, T: Marked> Written<A> for T {
+    fn w_s(seed: T, a: A, n: i32) -> i32 { return n; }
+    fn w_i(&self, a: A, n: i32) -> i32 { return n; }
+    fn w_z(&self, a: Option<A>) -> bool { return a matches { null }; }
+}
+fn written_bound<T: Written<i64>>(t: &T) -> i32 { return t.w_i(2); }
+
+test "a blanket impl writing the trait's argument as its own parameter" {
+    let s = S { v: 0 };
+    assert S::w_s(s, 7) == 1;
+    assert s.w_i(7) == 1;
+    assert Written::<i64>::w_z(&s);
+    assert written_bound(&s) == 1;
+}
+
+trait Fixed<A> with () {
+    fn f_s(n: i32 = 1) -> i32;
+    fn f_i(&self, n: i32 = 1) -> i32;
+    fn f_z(&self, a: Option<A> = null) -> bool;
+}
+impl<T: Marked> Fixed<i32> for T {
+    fn f_s(n: i32) -> i32 { return n; }
+    fn f_i(&self, n: i32) -> i32 { return n; }
+    fn f_z(&self, a: Option<i32>) -> bool { return a matches { null }; }
+}
+fn fixed_bound<T: Fixed<i32>>(t: &T) -> i32 { return T::f_s() + t.f_i(); }
+
+test "a blanket impl writing the trait's argument as a concrete type" {
+    let s = S { v: 0 };
+    assert S::f_s() == 1;
+    assert s.f_i() == 1;
+    assert s.f_z();
+    assert fixed_bound(&s) == 2;
+}
+
+trait Inherited<A> with () {
+    fn h_s(n: i32 = 1) -> i32 { return n; }
+    fn h_i(&self, n: i32 = 1) -> i32 { return n; }
+    fn h_z(&self, a: Option<A> = null) -> bool { return a matches { null }; }
+    fn h_both(&self) -> i32 { return Self::h_s() + self.h_i(); }
+}
+impl Inherited<i64> for S {}
+impl<X> Inherited<X> for W<X> {}
+fn inherited_bound<T: Inherited<i64>>(t: &T) -> i32 { return T::h_s() + t.h_i(); }
+
+test "a trait's default method an impl inherits" {
+    let s = S { v: 0 };
+    assert S::h_s() == 1;
+    assert s.h_i() == 1;
+    assert s.h_z();
+    assert inherited_bound(&s) == 2;
+    assert Inherited::<i64, Self = S>::h_s() == 1;
+    assert W::<i64>::h_s() == 1;
+    assert W { x: 1 }.h_z();
+}
+
+test "an inherited default body calls its siblings on its own `Self`" {
+    assert S { v: 0 }.h_both() == 2;
+    assert W { x: 1 }.h_both() == 2;
+}
+
+struct Pk<..T> { t: [..T] }
+impl<..P> Pk<[..P]> {
+    fn s(n: i32 = 1) -> i32 { return n; }
+    fn i(&self, n: i32 = 1) -> i32 { return n; }
+}
+
+test "a method of an impl over a pack" {
+    let p = Pk { t: [1, "a"] };
+    assert p.i() == 1;
+    assert Pk::<[i32, String]>::s() == 1;
+}
+
+struct Fields<T> { x: Option<T> = null, n: i32 = 1 }
+
+test "a generic struct's field defaults" {
+    let p = Fields::<i32> {};
+    assert p.n == 1;
+    let q: Fields<String> = {};
+    assert q.x matches { null };
+}
+
+trait Fb<F: fn(i32) -> i32, A> with () {
+    fn fb(&self, a: A, n: i32 = 1) -> i32;
+    fn fb_go(&self, a: A) -> i32 { return self.fb(a); }
+}
+impl Fb<fn(i32) -> i32, i64> for S {
+    fn fb(&self, a: i64, n: i32) -> i32 { return n; }
+}
+fn fb_via<T: Fb<fn(i32) -> i32, i64>>(t: &T) -> i32 { return t.fb(3); }
+
+test "a trait whose fn-bound parameter precedes the one a default's frame reads" {
+    let s = S { v: 0 };
+    assert s.fb(3) == 1;
+    assert s.fb_go(3) == 1;
+    assert fb_via(&s) == 1;
+}
+
+interface Op {
+    fn go(n: i32 = 1) -> i32;
+}
+struct H {}
+impl Op for H {
+    fn go(&mut self, n: i32) -> i32 { resume n }
+}
+
+test "an interface operation" {
+    let mut h = H {};
+    with Op => &mut h do { assert Op::go() == 1; }
+}

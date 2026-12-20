@@ -72,12 +72,12 @@ pub fn compiles(source: String) -> bool with EvalHost {
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\njudge = { path = \"../judge\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:judge\" = { path = \"../judge\" }\n",
     )
     .unwrap();
     fs::write(
         app.join("main.wado"),
-        r#"use { compiles, EvalHost } from "judge";
+        r#"use { compiles, EvalHost } from "lib:judge";
 
 export fn run() with EvalHost {
     let _ = compiles("export fn run() {}");
@@ -90,6 +90,6 @@ export fn run() with EvalHost {
         .assert()
         .success()
         .stderr(contains(
-            "main.wado:1:33: warning: `judge` reaches `core:eval`, which runs only on",
+            "main.wado:1:33: warning: `lib:judge` reaches `core:eval`, which runs only on",
         ));
 }

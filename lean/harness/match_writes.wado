@@ -1,0 +1,35 @@
+//! A write through a binding of a `&mut` scrutinee. `wado lean --tests`
+//! translates the tests, and `lake build Translated` runs their guards.
+
+struct Named {
+    name: i32,
+}
+
+variant Element {
+    Ref(Named),
+    Wildcard,
+}
+
+fn rename(e: &mut Element) {
+    match e {
+        Ref(r) => {
+            r.name = 2;
+        },
+        _::Wildcard => (),
+    }
+}
+
+test "a write through a payload binding reaches the caller" {
+    let mut e = Element::Ref(Named { name: 1 });
+    let before = e;
+    rename(&mut e);
+    assert e matches { Ref(r) && r.name == 2 };
+    assert before matches { Ref(r) && r.name == 1 };
+}
+
+#[expect_trap]
+test "an expect_trap test traps" {
+    let mut e = Element::Wildcard;
+    rename(&mut e);
+    assert e matches { Ref(_) };
+}

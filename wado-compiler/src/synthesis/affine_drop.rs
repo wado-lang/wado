@@ -33,8 +33,9 @@ use crate::tir;
 use crate::tir::{
     FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId,
+    TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
+use crate::tir_place::{Step, field_root, hoist_place, mut_ref_detaches, slots_mut, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -97,6 +98,8 @@ struct Cx<'a> {
     /// parameters precede its body locals and are not listed.
     locals: &'a mut Vec<TirLocal>,
     local_base: u32,
+    /// Whether each slot below `local_base`, a closure's parameter, is `mut`.
+    params_mut: Vec<bool>,
     /// The function's local count, kept in step; a closure keeps none.
     local_count: Option<&'a mut u32>,
     /// The affine locals each open scope declared, outermost first.
@@ -119,6 +122,10 @@ struct Cx<'a> {
     /// The `self` of a `Drop::drop` body, which drops what it still holds field
     /// by field: dropping it whole would run `drop` again.
     drop_self: Option<u32>,
+    /// The locals of this frame a read moves out of. Reify hands on an operand
+    /// binding exactly where the source takes the operand's value, so a
+    /// binding among these holds the value, and any other reads its owner.
+    moved_locals: IndexSet<u32>,
 }
 
 /// The drop glue functions called so far, by name, each with the type it
@@ -667,6 +674,7 @@ fn build_drop_glue(
         affine_types,
         locals: &mut locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(&mut local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -676,6 +684,7 @@ fn build_drop_glue(
         glue,
         module: entry.clone(),
         drop_self: None,
+        moved_locals: IndexSet::default(),
     };
     let value = local_ref(0, "value", type_id);
     let stmts = match cx.affine_types.layout(type_id) {
@@ -740,6 +749,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         affine_types,
         locals,
         local_base: 0,
+        params_mut: Vec::new(),
         local_count: Some(local_count),
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -749,6 +759,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         glue,
         module: module_source.clone(),
         drop_self,
+        moved_locals: moved_locals(|v| v.visit_block(body)),
     };
     let yields = cx.yields(*return_type);
     elab_scope(body, owned, ScopeKind::Block, yields, &mut cx);
@@ -1051,12 +1062,13 @@ fn affine_fields(scrutinee: &TirExpr, fields: &[(u32, String, TypeId)], cx: &Cx)
         .iter()
         .filter(|(_, _, field_ty)| cx.carries_affine(*field_ty))
         .map(|(index, name, field_ty)| {
-            common::field_access(
+            field_access(
                 scrutinee.clone(),
                 *index,
                 name.clone(),
                 *field_ty,
                 synth_span(),
+                &cx.affine_types.tt.borrow(),
             )
         })
         .collect()
@@ -1072,13 +1084,15 @@ fn empty_place(place: TirExpr) -> TirStmt {
 /// emptied it. A slot at or past the length holds nothing.
 fn drop_list_slots(list: TirExpr, slots_ty: TypeId, elem: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
     let span = synth_span();
+    let tt = cx.affine_types.tt;
     let field = |seq: SeqField, type_id| {
-        common::field_access(
+        field_access(
             list.clone(),
             seq.index(),
             seq.field_name().to_string(),
             type_id,
             span,
+            &tt.borrow(),
         )
     };
     let (slots, slots_name) = cx.alloc_local(slots_ty, "slots");
@@ -1380,8 +1394,34 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             value,
             storage,
         } => {
-            let value = value.map(|value| elab_value_expr(value, cx));
-            if cx.carries_affine(type_id) {
+            // A binding reify made owns nothing of its own. Where the source
+            // takes the operand's value, the binding holds it as the
+            // temporary it was there, until the read hands it on; anywhere
+            // else it reads what owns the value.
+            let operand = value
+                .as_ref()
+                .is_some_and(|v| v.marks().operand && cx.carries_affine(type_id));
+            let handed_on = operand && cx.moved_locals.contains(&local_index);
+            let reads_owner = operand && !handed_on;
+            if handed_on {
+                let value = elab_value_expr(value.expect("an operand binding has its value"), cx);
+                let lifetime = if value.marks().extended {
+                    Lifetime::LetScope
+                } else {
+                    Lifetime::Owner
+                };
+                own_temporary(local_index, &name, type_id, lifetime, cx);
+                out.push(expr_stmt(assign(
+                    local_ref(local_index, &name, type_id),
+                    value,
+                )));
+                return;
+            }
+            let value = value.map(|mut value| {
+                elab_expr(&mut value, !reads_owner, cx);
+                value
+            });
+            if cx.carries_affine(type_id) && !reads_owner {
                 cx.declare(Live {
                     local: local_index,
                     name: name.clone(),
@@ -1607,7 +1647,8 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         // Casts and projections keep the surrounding ownership context:
         // `&(h as Fields)` must still see `h` as referenced.
         TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
@@ -1664,8 +1705,7 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
                 let (_, [arg]) = args.split_mut() else {
                     unreachable!("`builtin::drop` takes one value");
                 };
-                let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-                dropped = Some(std::mem::replace(&mut arg.expr, unit));
+                dropped = Some(arg.expr.take());
             }
         }
         TirExprKind::CmRawCall { args, .. } => {
@@ -1849,6 +1889,15 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         unreachable!("a builtin is called");
     };
     let name = func.intrinsic().expect("a builtin").to_string();
+    if let MovingBuiltin::Replace = builtin {
+        let detached = detached_projection(&args[0].expr, &cx.affine_types.tt.borrow()).cloned();
+        if let Some(place) = detached
+            && !cx.carries_affine(place.type_id)
+        {
+            *expr = replace_projection(place, args[1].expr.clone(), span, cx);
+            return;
+        }
+    }
     let mut stmts = Vec::new();
     let args: Vec<TirExpr> = std::mem::take(args)
         .into_vec()
@@ -1919,6 +1968,68 @@ fn elab_moving_builtin(expr: &mut TirExpr, builtin: MovingBuiltin, cx: &mut Cx) 
         type_id,
         span,
     );
+}
+
+/// The field `reference` is a detached `&mut` of, if it is one: a copy of the
+/// field, which a call argument stores back once the call returns. Bound to a
+/// local, it would have no such point.
+fn detached_projection<'e>(reference: &'e TirExpr, tt: &TypeTable) -> Option<&'e TirExpr> {
+    let TirExprKind::Unary {
+        op: TirUnaryOp::MutRef,
+        expr: place,
+    } = &reference.kind
+    else {
+        return None;
+    };
+    (matches!(
+        place.kind,
+        TirExprKind::FieldAccess { .. } | TirExprKind::Index { .. }
+    ) && mut_ref_detaches(tt, place))
+    .then_some(place)
+}
+
+/// `replace(&mut place, value)` as the copy in and out a call argument is:
+/// the place read, `value` evaluated, then stored to the place. The place is
+/// spelled twice, so its steps are hoisted first.
+fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut Cx) -> TirExpr {
+    let type_id = place.type_id;
+    let mut stmts = Vec::new();
+    let type_table = cx.affine_types.tt;
+    let slots_mut = slots_mut(&cx.params_mut, cx.locals);
+    hoist_place(
+        &type_table.borrow(),
+        &slots_mut,
+        &mut place,
+        &mut |step, storage| {
+            let step_type = step.type_id;
+            let (local, name) = cx.alloc_local(step_type, "place");
+            stmts.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.clone(),
+                    local_index: local,
+                    is_mut: false,
+                    type_id: step_type,
+                    value: Some(step.take()),
+                    storage,
+                },
+                synth_span(),
+            ));
+            *step = local_ref(local, &name, step_type);
+        },
+    );
+    let (old, old_name) = cx.alloc_local(type_id, "replaced");
+    let (new, new_name) = cx.alloc_local(type_id, "arg");
+    stmts.extend([
+        let_stmt(&old_name, old, type_id, place.clone()),
+        let_stmt(&new_name, new, type_id, value),
+        expr_stmt(assign(place, local_ref(new, &new_name, type_id))),
+        expr_stmt(local_ref(old, &old_name, type_id)),
+    ]);
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
 }
 
 /// `array_get_value(array, index)`: the slot's value, which stays in it.
@@ -2038,8 +2149,16 @@ fn replace_through(
             ..
         } => {
             for (index, name, field_ty) in fields {
+                let tt = cx.affine_types.tt;
                 let project = |of: &TirExpr| {
-                    common::field_access(of.clone(), index, name.clone(), field_ty, span)
+                    field_access(
+                        of.clone(),
+                        index,
+                        name.clone(),
+                        field_ty,
+                        span,
+                        &tt.borrow(),
+                    )
                 };
                 let (local, local_name) = cx.alloc_local(field_ty, "exchanged");
                 stmts.push(let_stmt(&local_name, local, field_ty, project(&place)));
@@ -2093,6 +2212,7 @@ fn elab_closure(
         affine_types: cx.affine_types,
         locals: body_locals,
         local_base: params.len() as u32,
+        params_mut: params.iter().map(|param| param.is_mut).collect(),
         local_count: None,
         scopes: Vec::new(),
         owners: Vec::new(),
@@ -2102,6 +2222,7 @@ fn elab_closure(
         glue: cx.glue,
         module: cx.module.clone(),
         drop_self: None,
+        moved_locals: moved_locals(|v| v.visit_expr(body)),
     };
     let yields = inner.yields(body.type_id);
     let mut block = into_block(body);
@@ -2112,18 +2233,15 @@ fn elab_closure(
 /// Whether `expr` names a place a move can empty: a local owning an affine
 /// value, or a field of one. A field read through a reference owns nothing.
 fn is_place(expr: &TirExpr, cx: &Cx) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. } => cx.carries_affine(expr.type_id),
-        TirExprKind::FieldAccess { expr, .. } => is_place(expr, cx),
-        _ => false,
-    }
+    let root = field_root(expr);
+    matches!(root.kind, TirExprKind::Local { .. }) && cx.carries_affine(root.type_id)
 }
 
 /// The reference `expr`, a field of an object that reference points to,
 /// reaches it through: a slot that object owns, though no move can empty it.
 /// `None` where `expr` is no such field.
 fn reference_under_field<'a>(expr: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut TirExpr> {
-    let TirExprKind::FieldAccess { expr: object, .. } = &mut expr.kind else {
+    let (Step::Field, object) = step_mut(expr)? else {
         return None;
     };
     reference_under_place(object, cx)
@@ -2134,12 +2252,9 @@ fn reference_under_place<'a>(object: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut
     if cx.affine_types.tt.borrow().is_reference(object.type_id) {
         return Some(object);
     }
-    match &mut object.kind {
-        TirExprKind::FieldAccess { expr: inner, .. } => reference_under_place(inner, cx),
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: reference,
-        } => Some(reference),
+    match step_mut(object)? {
+        (Step::Field, inner) => reference_under_place(inner, cx),
+        (Step::Deref, reference) => Some(reference),
         _ => None,
     }
 }
@@ -2247,6 +2362,31 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
     elab_expr(base, false, cx);
 }
 
+/// The locals of one frame that a read moves out of, whole or by a field, a
+/// closure's frame left out: its locals are numbered apart.
+fn moved_locals(walk: impl FnOnce(&mut MovedLocals)) -> IndexSet<u32> {
+    let mut moved = MovedLocals(IndexSet::default());
+    walk(&mut moved);
+    moved.0
+}
+
+struct MovedLocals(IndexSet<u32>);
+
+impl TirRefVisitor for MovedLocals {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Closure { .. } => return,
+            TirExprKind::Move { expr: moved } => {
+                if let TirExprKind::Local { index, .. } = &field_root(moved).kind {
+                    self.0.insert(*index);
+                }
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
+    }
+}
+
 /// Whether evaluating `expr` produces a fresh value rather than reading a
 /// place. Referencing such a value leaves it with no owner but the statement.
 /// A block ending in a place it does not move reads that place: synthesized
@@ -2269,6 +2409,8 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
             | TirExprKind::LabeledBlock { .. }
             | TirExprKind::If { .. }
             | TirExprKind::Match { .. }
+            | TirExprKind::Convert { .. }
+            | TirExprKind::Reinterpret { .. }
     )
 }
 
@@ -2304,10 +2446,18 @@ fn spill_temporary(expr: &mut TirExpr, lifetime: Lifetime, cx: &mut Cx) -> TirEx
 fn spill_as_local(expr: &TirExpr, lifetime: Lifetime, cx: &mut Cx) -> (u32, String) {
     let type_id = expr.type_id;
     let (local, name) = cx.alloc_local(type_id, "temp");
+    own_temporary(local, &name, type_id, lifetime, cx);
+    (local, name)
+}
+
+/// Make `local` hold a temporary living as long as `lifetime` says; the
+/// caller assigns it. It is declared empty ahead of its owner (see
+/// [`Cx::declarations`]).
+fn own_temporary(local: u32, name: &str, type_id: TypeId, lifetime: Lifetime, cx: &mut Cx) {
     cx.locals[(local - cx.local_base) as usize].is_mut = true;
     let empty = TirExpr::new(TirExprKind::Null, type_id, synth_span());
     cx.declarations
-        .push(let_mut_stmt(&name, local, type_id, empty));
+        .push(let_mut_stmt(name, local, type_id, empty));
     let owner = *cx
         .owners
         .last()
@@ -2333,11 +2483,10 @@ fn spill_as_local(expr: &TirExpr, lifetime: Lifetime, cx: &mut Cx) -> (u32, Stri
     };
     cx.scopes[scope].lives.push(Live {
         local,
-        name: name.clone(),
+        name: name.to_string(),
         type_id,
         origin,
     });
-    (local, name)
 }
 
 /// Elaborate the store `expr` of an affine value. What the place held drops
@@ -2361,16 +2510,14 @@ fn elab_store(expr: &mut TirExpr, cx: &mut Cx) {
         _ => return,
     };
     let mut target = (**target).clone();
-    let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-    let value = std::mem::replace(&mut **value, unit);
+    let value = value.take();
     let (local, name) = cx.alloc_local(type_id, "stored");
     let stored = local_ref(local, &name, type_id);
     let mut stmts = vec![let_stmt(&name, local, type_id, value)];
     // The store reads the place for its drop as well as writing it, so a
     // reference reaching it is read once, as a store through `*r` reads `r`.
     if let Some(reference) = reference_under_field(&mut target, cx) {
-        let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-        *reference = read_once(std::mem::replace(reference, unit), &mut stmts, cx);
+        *reference = read_once(reference.take(), &mut stmts, cx);
     }
     let is_object = cx.affine_types.is_object(type_id);
     match through {
@@ -2508,7 +2655,7 @@ fn elab_expansion(expr: &mut TirExpr, cx: &mut Cx) {
 fn wrap_in_block(expr: &mut TirExpr, build: impl FnOnce(TirExpr) -> Vec<TirStmt>) {
     let type_id = expr.type_id;
     let span = expr.span;
-    let value = std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+    let value = expr.take();
     *expr = TirExpr::new(
         TirExprKind::Block(TirBlock::new(build(value), span)),
         type_id,

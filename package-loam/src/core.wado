@@ -1,0 +1,743 @@
+//! The core operations stage 0 writes each ONNX node in, which every analysis
+//! after it reads. See The Core IR in `docs/design.md`.
+
+use { Applied, Graph, Known, Located, Origin } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
+use { Condition, Poly } from "./poly.wado";
+use { Axis, Shape } from "./shape.wado";
+use { Extent } from "./extent.wado";
+use { Geometry } from "./window.wado";
+use { Binary, Comparison } from "./runtime/hlo.wado";
+use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
+
+/// A core operation, each carrying its attributes typed.
+pub variant CoreOp {
+    /// An operation the build computes as one call of the backend's, its one
+    /// result the call's value.
+    Computed(ComputedOp),
+    /// A tensor the build holds.
+    Constant(Known),
+    /// The operand's extents along `span`, which the build knows, symbolic or
+    /// not.
+    ShapeOf(Span),
+    /// Attention over a cache: the attended queries, then the present key and
+    /// value, each named `""` where it is not computed. onnxruntime's
+    /// `GroupQueryAttention` is one, and so is an attention a graph spells in
+    /// parts, which `spell_attentions` finds. `AttentionOperands` reads its
+    /// operands.
+    Attention(AttentionOptions),
+    If(Branches<CoreOp>),
+}
+
+/// A core operation the run computes: what is left of a `CoreOp` once stage 0
+/// holds each fold as a constant (`with_folds_held`).
+pub variant RunOp {
+    Computed(ComputedOp),
+    Attention(AttentionOptions),
+    If(Branches<RunOp>),
+}
+
+/// A core operation the build computes as one call, each carrying its
+/// attributes typed.
+pub variant ComputedOp {
+    Unary(UnaryOp),
+    /// Numpy's broadcast aligns the two operands at their ends.
+    Binary(Binary),
+    /// A bool of each pair, broadcast as `Binary` is.
+    Compare(Comparison),
+    /// Each element from the second operand where the first holds true, and
+    /// from the third elsewhere, the three broadcast as `Binary`'s two are.
+    Select,
+    /// Each element converted to the element type. To the operand's own, it is
+    /// the operand.
+    Convert(ElementKind),
+    Reduce(Reduction),
+    /// The index along `axis` of each lane's first greatest element, an i64.
+    ArgMax(Ranking),
+    Softmax(SoftmaxLane),
+    /// From the first operand, by the third, short of the second, each one
+    /// number the build knows.
+    Range,
+    /// A tensor of the extents the operand lists, each element the one the
+    /// `Known` holds.
+    Fill(Known),
+    /// The operand's elements in order, under these extents.
+    Reshape(List<Extent>),
+    /// The operand with unit axes added or dropped: each result axis is the
+    /// operand's at the index it names, or a new one of extent 1.
+    Carry(List<Option<i32>>),
+    /// The first operand broadcast to the extents the second lists, aligned at
+    /// their ends.
+    Expand,
+    /// The operand's axes in the order the permutation names.
+    Transpose(List<i32>),
+    /// The operands joined along the axis, every other axis theirs alike.
+    Concat(i32),
+    /// The first operand's slices along the axis that the second's indices
+    /// name, each counted from the end where negative.
+    Gather(i32),
+    /// The operand narrowed along each cut's axis, every other axis whole.
+    Slice(List<Cut>),
+    /// One part a `Split` cuts its operand's axis into.
+    Part(PartRun),
+    /// The matrix product numpy's `matmul` computes: the batch axes broadcast,
+    /// and a vector operand read as one row or one column.
+    MatMul(RightMatrix),
+    /// The product of two matrices, each transposed where its flag says,
+    /// scaled, plus a third operand broadcast to it and scaled, where given.
+    /// One operation rather than its parts, so a half-precision one rounds
+    /// once.
+    Gemm(GemmOptions),
+    /// The first operand's spatial axes, past its first two, convolved with
+    /// the second's, plus a third along the output's channels where given.
+    Conv(ConvWindow),
+    /// The greatest element of each window the geometry slides over the
+    /// operand's spatial axes, past its first two.
+    MaxPool(Geometry),
+    /// onnxruntime's `MatMulNBits`: the first operand by the packed weight's
+    /// rows.
+    PackedMatMul(PackedProduct),
+    /// onnxruntime's `GatherBlockQuantized`: the packed table's rows the
+    /// second operand's indices name.
+    PackedGather(Quantization),
+    /// onnxruntime's `QMoE`: each token through the experts its router picks.
+    Experts(ExpertMixture),
+}
+
+/// What an attention computes beyond its operands.
+pub struct AttentionOptions {
+    pub heads: i32,
+    pub kv_heads: i32,
+    /// One head's elements.
+    pub width: i32,
+    /// What the scores are divided by where `divides`, or multiplied by: 1/√width
+    /// where none is given.
+    pub scale: Option<f32>,
+    pub divides: bool = false,
+    /// Where above 0, each score `x` becomes `softcap · tanh(x / softcap)`.
+    pub softcap: f32 = 0.0,
+    /// Where above 0, a position reads only the `window` positions ending at itself.
+    pub window: i32 = -1,
+    pub causal: bool,
+    /// The score of a position the causal mask hides, where it is not -∞.
+    pub hidden: Option<f32> = null,
+}
+
+/// The tensors an attention reads, by what each is to it.
+pub struct AttentionOperands {
+    /// `[batch, sequence, heads × width]`.
+    pub query: String,
+    /// `[batch, sequence, key heads × width]`, as is the value.
+    pub key: String,
+    pub value: String,
+    /// The past key and value, `[batch, key heads, positions, width]`, which
+    /// the new positions follow.
+    pub past: Option<[String, String]> = null,
+    /// The positions each row's keys reach, one short of its length.
+    pub sequence_lengths: Option<String> = null,
+    /// The past's positions and the sequence's.
+    pub total_length: Option<String> = null,
+    /// The cos and sin caches the query and key rotate by.
+    pub rotary: Option<[String, String]> = null,
+    /// A score added at each position.
+    pub bias: Option<String> = null,
+    /// A logit per query head that joins each softmax's denominator.
+    pub head_sink: Option<String> = null,
+}
+
+impl AttentionOperands {
+    /// An attention's `operands`, which `listed` wrote.
+    pub fn of(operands: &List<String>) -> AttentionOperands {
+        assert operands.len() == ATTENTION_SLOTS;
+        let has = |slot: i32| operands[slot] != "";
+        let given = |slot: i32| if has(slot) { Option::Some(operands[slot]) } else { null };
+        let pair = |slot: i32| -> Option<[String, String]> {
+            assert has(slot) == has(slot + 1);
+            return if has(slot) { Option::Some([operands[slot], operands[slot + 1]]) } else { null };
+        };
+        return AttentionOperands {
+            query: operands[0],
+            key: operands[1],
+            value: operands[2],
+            past: pair(PAST),
+            sequence_lengths: given(SEQUENCE_LENGTHS),
+            total_length: given(TOTAL_LENGTH),
+            rotary: pair(ROTARY),
+            bias: given(BIAS),
+            head_sink: given(HEAD_SINK),
+        };
+    }
+
+    /// The operands as an attention's node holds them, `""` for each absent.
+    pub fn listed(&self) -> List<String> {
+        let [past_key, past_value] = self.past.unwrap_or(["", ""]);
+        let [cos, sin] = self.rotary.unwrap_or(["", ""]);
+        let absent = |t: &Option<String>| t.unwrap_or("");
+        let listed = [
+            self.query,
+            self.key,
+            self.value,
+            past_key,
+            past_value,
+            absent(&self.sequence_lengths),
+            absent(&self.total_length),
+            cos,
+            sin,
+            absent(&self.bias),
+            absent(&self.head_sink),
+        ] as List<String>;
+        assert listed.len() == ATTENTION_SLOTS;
+        return listed;
+    }
+}
+
+/// Where an attention's node holds each operand past the query, key and value.
+global PAST: i32 = 3;
+global SEQUENCE_LENGTHS: i32 = 5;
+global TOTAL_LENGTH: i32 = 6;
+global ROTARY: i32 = 7;
+global BIAS: i32 = 9;
+global HEAD_SINK: i32 = 10;
+global ATTENTION_SLOTS: i32 = 11;
+
+/// How a packed weight holds its values: each of `bits`, each run of `block`
+/// sharing a scale and a zero point.
+pub struct Quantization {
+    pub bits: i32,
+    pub block: i32,
+}
+
+/// A `MatMulNBits`'s packing, and its weight's `k` columns and `n` rows.
+pub struct PackedProduct {
+    pub q: Quantization,
+    pub k: i32,
+    pub n: i32,
+}
+
+/// What a `QMoE` computes beyond its operands, off its attributes.
+pub struct ExpertOptions {
+    pub k: i32,
+    pub normalized: bool,
+    pub alpha: f32,
+    pub beta: f32,
+    pub limit: f32,
+}
+
+/// A `QMoE`'s options, and how its experts' weights are packed.
+pub struct ExpertMixture {
+    pub options: ExpertOptions,
+    pub q: Quantization,
+}
+
+/// Where a packed weight's parts sit among its operation's operands, in
+/// onnxruntime's order, which a refusal names them by.
+pub struct PackedWeight {
+    pub packed: i32,
+    pub scales: i32,
+    pub zero_points: i32,
+}
+
+/// A `MatMulNBits`'s weight. Its input is operand 0.
+pub global PRODUCT_WEIGHT: PackedWeight = PackedWeight { packed: 1, scales: 2, zero_points: 3 };
+
+/// The `g_idx` a `MatMulNBits` is refused for.
+pub global PRODUCT_G_IDX: i32 = 4;
+
+/// The bias a `MatMulNBits` adds.
+pub global PRODUCT_BIAS: i32 = 5;
+
+/// A `GatherBlockQuantized`'s table.
+pub global GATHERED_TABLE: PackedWeight = PackedWeight { packed: 0, scales: 2, zero_points: 3 };
+
+/// The indices a `GatherBlockQuantized` takes rows of its table at.
+pub global GATHERED_INDICES: i32 = 1;
+
+/// One projection of a `QMoE`'s experts: its packed weight and its bias.
+pub struct ExpertProjection {
+    pub weight: PackedWeight,
+    pub bias: i32,
+}
+
+/// The projection of a `QMoE` giving each expert's gate and up values. Its
+/// input is operand 0 and its router operand 1.
+pub global EXPERTS_UP: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 2, scales: 3, zero_points: 11 },
+    bias: 4,
+};
+
+/// The projection of a `QMoE` giving each expert's output.
+pub global EXPERTS_DOWN: ExpertProjection = ExpertProjection {
+    weight: PackedWeight { packed: 5, scales: 6, zero_points: 12 },
+    bias: 7,
+};
+
+/// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
+pub fn expert_operands() -> List<i32> {
+    let mut all: List<i32> = [];
+    for let p of [EXPERTS_UP, EXPERTS_DOWN] {
+        all.extend(&([p.weight.packed, p.weight.scales, p.bias, p.weight.zero_points] as List<i32>));
+    }
+    return all;
+}
+
+/// A `Conv`'s window, and the groups its channels split into.
+pub struct ConvWindow {
+    pub window: Geometry,
+    pub group: i32,
+}
+
+/// How a `MatMul` reads its right operand.
+pub enum RightMatrix {
+    AsGiven,
+    /// A weight matrix of rank 2 holding the product's columns as its rows:
+    /// the operand is its transpose, which the product reads by the weight as
+    /// stored.
+    Transposed,
+}
+
+impl RightMatrix {
+    /// The axis of a right operand of `rank` the product contracts.
+    pub fn contracted(&self, rank: i32) -> i32 {
+        return match self {
+            _::AsGiven => i32::max(rank - 2, 0),
+            _::Transposed => 1,
+        };
+    }
+}
+
+/// `Gemm`'s scalars and whether it transposes each matrix.
+pub struct GemmOptions {
+    pub alpha: f32,
+    pub beta: f32,
+    pub trans_a: bool,
+    pub trans_b: bool,
+}
+
+impl GemmOptions {
+    /// The axis of the left matrix the product contracts.
+    pub fn contracted_a(&self) -> i32 {
+        return if self.trans_a { 0 } else { 1 };
+    }
+
+    /// The axis of the right matrix the product contracts.
+    pub fn contracted_b(&self) -> i32 {
+        return if self.trans_b { 1 } else { 0 };
+    }
+}
+
+/// One axis a `Slice` narrows: where it starts, the extent it keeps, and the
+/// step from one kept position to the next.
+pub struct Cut {
+    pub axis: i32,
+    /// At least -1, which only a backward cut of an empty axis starts at, and
+    /// it keeps nothing.
+    pub start: Poly,
+    pub extent: Extent,
+    pub step: i64,
+}
+
+/// The positions of `axis` from `start`, `length` of them, where the parts
+/// before it end.
+pub struct PartRun {
+    pub axis: i32,
+    pub start: Poly,
+    pub length: Poly,
+}
+
+/// The axes from `start` up to `end`, resolved against the operand's rank.
+pub struct Span {
+    pub start: i32,
+    pub end: i32,
+}
+
+/// What a reduction folds each lane of `axes` to, every axis resolved against
+/// the operand's rank. `keep` keeps each at extent 1 where the result would
+/// drop it.
+pub struct Reduction {
+    pub reducer: Reducer,
+    pub axes: List<i32>,
+    pub keep: bool,
+}
+
+impl Reduction {
+    /// `x` reduced: each reduced axis dropped, or where `keep`, at extent 1.
+    pub fn shape(&self, x: &Shape, keep: bool) -> Shape {
+        let mut axes: List<Axis> = [];
+        for let [i, axis] of x.axes.into_iter().enumerate() {
+            if !self.axes.contains(&i) {
+                axes.push(axis);
+            } else if keep {
+                axes.push(Axis { ..axis, extent: Extent::Static(1) });
+            }
+        }
+        return Shape { axes };
+    }
+
+    /// How many elements of `x` each result element folds.
+    pub fn count(&self, x: &Shape) -> Poly {
+        let mut count = Poly::constant(1);
+        for let d of self.axes {
+            count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
+        }
+        return count;
+    }
+}
+
+pub enum Reducer {
+    Sum,
+    Mean,
+    Max,
+    Min,
+    Prod,
+}
+
+impl Reducer {
+    /// The backend's fold, from its identity: what a lane with no element
+    /// reduces to, and what padding past a valid length is read as. An integer
+    /// folds from the identity as its element holds it, so ±∞ is its least or
+    /// greatest value. A mean folds as a sum.
+    pub fn fold(&self) -> [Binary, f32] {
+        return match self {
+            _::Sum | _::Mean => [Binary::Add, 0.0],
+            _::Max => [Binary::Maximum, f32::NEG_INFINITY],
+            _::Min => [Binary::Minimum, f32::INFINITY],
+            _::Prod => [Binary::Multiply, 1.0],
+        };
+    }
+}
+
+/// The axis `ArgMax` ranks along, resolved against the operand's rank, which
+/// `keep` keeps at extent 1 where the result would drop it.
+pub struct Ranking {
+    pub axis: i32,
+    pub keep: bool,
+}
+
+/// The lane `Softmax` normalizes: `axis` alone, or where `flattened`, every
+/// axis from `axis` on as one.
+pub struct SoftmaxLane {
+    pub axis: i32,
+    pub flattened: bool,
+}
+
+impl SoftmaxLane {
+    /// The axes the lane spans, in an operand of `rank`.
+    pub fn axes(&self, rank: i32) -> List<i32> {
+        if self.flattened {
+            return (self.axis..<rank).into_iter().collect();
+        }
+        return [self.axis];
+    }
+}
+
+/// An `If`'s two graphs, checked, in operations of `Op`.
+pub struct Branches<Op> {
+    pub then_branch: Graph<CoreNode<Op>>,
+    pub else_branch: Graph<CoreNode<Op>>,
+}
+
+/// What a `CoreNode` holds: stage 0's `CoreOp`, or the `RunOp` the run computes.
+pub trait NodeOp with () {
+    /// The tensors the operation's branches read from the graph around it.
+    fn branch_reads(&self) -> List<String>;
+}
+
+impl NodeOp for CoreOp {
+    fn branch_reads(&self) -> List<String> {
+        return match self {
+            If(b) => b.outer_reads(),
+            Computed(_) | Constant(_) | ShapeOf(_) | Attention(_) => [],
+        };
+    }
+}
+
+impl NodeOp for RunOp {
+    fn branch_reads(&self) -> List<String> {
+        return match self {
+            If(b) => b.outer_reads(),
+            Computed(_) | Attention(_) => [],
+        };
+    }
+}
+
+impl<Op: NodeOp> Branches<Op> {
+    /// What either branch reads from the graph around it.
+    fn outer_reads(&self) -> List<String> {
+        let mut read = self.then_branch.outer_reads();
+        read.extend(&self.else_branch.outer_reads());
+        return read;
+    }
+}
+
+impl Display for CoreOp {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Computed(c) => c.fmt(f),
+            Constant(_) => f.write_str("Constant"),
+            ShapeOf(_) => f.write_str("ShapeOf"),
+            Attention(_) => f.write_str("Attention"),
+            If(_) => f.write_str("If"),
+        }
+    }
+}
+
+impl Display for RunOp {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Computed(c) => c.fmt(f),
+            Attention(_) => f.write_str("Attention"),
+            If(_) => f.write_str("If"),
+        }
+    }
+}
+
+impl Display for ComputedOp {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Unary(k) => f.write_str(`${k}`),
+            Binary(k) => f.write_str(`${k}`),
+            Compare(d) => f.write_str(`Compare${d}`),
+            _::Select => f.write_str("Select"),
+            Convert(e) => f.write_str(`Convert<${e}>`),
+            Reduce(r) => f.write_str(`Reduce${r.reducer}`),
+            ArgMax(_) => f.write_str("ArgMax"),
+            Softmax(_) => f.write_str("Softmax"),
+            _::Range => f.write_str("Range"),
+            Fill(_) => f.write_str("Fill"),
+            Reshape(_) => f.write_str("Reshape"),
+            Carry(_) => f.write_str("Carry"),
+            _::Expand => f.write_str("Expand"),
+            Transpose(_) => f.write_str("Transpose"),
+            Concat(_) => f.write_str("Concat"),
+            Gather(_) => f.write_str("Gather"),
+            Slice(_) => f.write_str("Slice"),
+            Part(_) => f.write_str("Part"),
+            MatMul(_::AsGiven) => f.write_str("MatMul"),
+            MatMul(_::Transposed) => f.write_str("MatMul<transposed>"),
+            Gemm(_) => f.write_str("Gemm"),
+            Conv(_) => f.write_str("Conv"),
+            MaxPool(_) => f.write_str("MaxPool"),
+            PackedMatMul(_) => f.write_str("PackedMatMul"),
+            PackedGather(_) => f.write_str("PackedGather"),
+            Experts(_) => f.write_str("Experts"),
+        }
+    }
+}
+
+/// One core operation: what it reads, what it writes, and the ONNX node it was
+/// written for, which a refusal names. Stage 0 writes a `CoreOp`; the graph it
+/// checks holds `RunOp`s.
+pub struct CoreNode<Op = RunOp> {
+    pub op: Op,
+    pub operands: List<String>,
+    pub results: List<String>,
+    pub origin: Origin,
+    /// What the operation relies on and the build cannot prove, as checking it
+    /// found. Every check of the graph owes it again, and an operation that
+    /// replaces it owes it in its place.
+    pub owed: List<Condition> = [],
+}
+
+impl<Op> Located for CoreNode<Op> {
+    fn origin(&self) -> Origin {
+        return self.origin;
+    }
+}
+
+impl<Op> CoreNode<Op> {
+    /// The operation computing `op` in place of its own.
+    pub fn with_op<To>(&self, op: To) -> CoreNode<To> {
+        return CoreNode { op, operands: self.operands, results: self.results, origin: self.origin, owed: self.owed };
+    }
+
+    /// Whether the operation was given operand `index`, as `Node::has_operand`
+    /// reads one.
+    pub fn has_operand(&self, index: i32) -> bool {
+        return index < self.operands.len() && self.operands[index] != "";
+    }
+
+    /// The operation as a message places something at it: its first result
+    /// and the operator it was written for, which tell one operation from
+    /// another of the same node.
+    pub fn site(&self) -> String {
+        return `${self.results[0]} = ${self.origin.op}`;
+    }
+}
+
+impl<Op: NodeOp> CoreNode<Op> {
+    /// Every tensor the operation reads: its operands, and what each branch
+    /// reads from the graph around it.
+    pub fn reads(&self) -> List<String> {
+        let mut read = self.operands;
+        read.extend(&self.op.branch_reads());
+        return read;
+    }
+}
+
+/// What the analyses read of an operation beyond its attributes.
+pub struct OpFacts {
+    /// Whether it computes each element from its operands' at that position,
+    /// which numpy's broadcast aligns at their ends.
+    pub elementwise: bool = false,
+    /// The operands it reads as the build knows them rather than by their
+    /// elements, as a range reads its bounds and an attention its sequence
+    /// lengths.
+    pub known_operands: KnownOperands = KnownOperands::These([]),
+    /// The axis of its first operand it gathers along, where it gathers the
+    /// slices its second operand's indices name.
+    pub gather_axis: Option<i32> = null,
+}
+
+/// Which operands an operation reads as the build knows them.
+pub variant KnownOperands {
+    Every,
+    These(List<i32>),
+}
+
+impl OpFacts {
+    /// Whether the operation reads its operand `index`'s elements.
+    pub fn reads_elements(&self, index: i32) -> bool {
+        return match &self.known_operands {
+            _::Every => false,
+            These(known) => !known.contains(&index),
+        };
+    }
+}
+
+impl RunOp {
+    /// What the analyses read of the operation.
+    pub fn facts(&self) -> OpFacts {
+        return match self {
+            Computed(c) => c.facts(),
+            Attention(_) => ATTENTION_FACTS,
+            If(_) => OpFacts {},
+        };
+    }
+}
+
+/// An attention reads its lengths as the build knows them.
+pub global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) };
+
+/// The elements an operation computes in.
+pub enum Computes {
+    Floats,
+    /// A float, or a signed integer, whose arithmetic wraps.
+    Numbers,
+    /// An integer's bits, or a bool's truth.
+    Bits,
+    /// Any, as equality compares.
+    Anything,
+}
+
+impl Computes {
+    pub fn admits(&self, element: ElementKind) -> bool {
+        return match self {
+            _::Floats => element.is_float(),
+            _::Numbers => element.is_float() || element.is_signed_integer(),
+            _::Bits => !element.is_float(),
+            _::Anything => true,
+        };
+    }
+}
+
+/// What an operation computing in it is said to compute in.
+impl Display for Computes {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            _::Floats => "a float",
+            _::Numbers => "a float or a signed integer",
+            _::Bits => "an integer or a bool",
+            _::Anything => unreachable(),
+        });
+    }
+}
+
+impl ComputedOp {
+    /// What both operands of an arithmetic or a comparison compute in, one
+    /// element alike. `Power`'s exponent may be of another type.
+    pub fn paired_in(&self) -> Option<Computes> {
+        return match self {
+            Binary(k) => Option::Some(match k {
+                _::Power => Computes::Floats,
+                _::And | _::Or | _::Xor => Computes::Bits,
+                _ => Computes::Numbers,
+            }),
+            Compare(direction) => Option::Some(
+                if direction matches { _::Eq | _::Ne } { Computes::Anything } else { Computes::Numbers },
+            ),
+            _ => null,
+        };
+    }
+
+    /// One row per operation, so a new one states every fact in one place.
+    pub fn facts(&self) -> OpFacts {
+        return match self {
+            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) => OpFacts { elementwise: true },
+            _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
+            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
+            Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
+            PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
+            Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | MaxPool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
+        };
+    }
+}
+
+impl<Op: NodeOp> Applied for CoreNode<Op> {
+    fn reads(&self) -> List<String> {
+        return CoreNode::<Op>::reads(self);
+    }
+
+    fn writes(&self) -> List<String> {
+        return self.results;
+    }
+}
+
+/// The core operation an ONNX operator applying one operator to each element
+/// is, or `None` for any other.
+pub fn elementwise_op(op: OnnxOp) -> Option<ComputedOp> {
+    return Option::Some(match op {
+        _::Add => ComputedOp::Binary(Binary::Add),
+        _::Sub => ComputedOp::Binary(Binary::Subtract),
+        _::Mul => ComputedOp::Binary(Binary::Multiply),
+        _::Div => ComputedOp::Binary(Binary::Divide),
+        _::Pow => ComputedOp::Binary(Binary::Power),
+        _::Max => ComputedOp::Binary(Binary::Maximum),
+        _::Min => ComputedOp::Binary(Binary::Minimum),
+        // Only `Mod`'s function body writes one, always with `fmod = 1`.
+        _::Mod => ComputedOp::Binary(Binary::Remainder),
+        _::And | _::BitwiseAnd => ComputedOp::Binary(Binary::And),
+        _::Or | _::BitwiseOr => ComputedOp::Binary(Binary::Or),
+        _::Xor | _::BitwiseXor => ComputedOp::Binary(Binary::Xor),
+        _::Equal => ComputedOp::Compare(Comparison::Eq),
+        _::Greater => ComputedOp::Compare(Comparison::Gt),
+        _::GreaterOrEqual => ComputedOp::Compare(Comparison::Ge),
+        _::Less => ComputedOp::Compare(Comparison::Lt),
+        _::LessOrEqual => ComputedOp::Compare(Comparison::Le),
+        _::Relu => ComputedOp::Unary(UnaryOp::Relu),
+        _::Sigmoid => ComputedOp::Unary(UnaryOp::Sigmoid),
+        _::Tanh => ComputedOp::Unary(UnaryOp::Tanh),
+        _::Erf => ComputedOp::Unary(UnaryOp::Erf),
+        _::Exp => ComputedOp::Unary(UnaryOp::Exp),
+        _::Log => ComputedOp::Unary(UnaryOp::Log),
+        _::Sqrt => ComputedOp::Unary(UnaryOp::Sqrt),
+        _::Neg => ComputedOp::Unary(UnaryOp::Neg),
+        _::Abs => ComputedOp::Unary(UnaryOp::Abs),
+        _::Floor => ComputedOp::Unary(UnaryOp::Floor),
+        _::Ceil => ComputedOp::Unary(UnaryOp::Ceil),
+        _::Round => ComputedOp::Unary(UnaryOp::Round),
+        _::Sin => ComputedOp::Unary(UnaryOp::Sin),
+        _::Cos => ComputedOp::Unary(UnaryOp::Cos),
+        _::Tan => ComputedOp::Unary(UnaryOp::Tan),
+        _::Asin => ComputedOp::Unary(UnaryOp::Asin),
+        _::Acos => ComputedOp::Unary(UnaryOp::Acos),
+        _::Atan => ComputedOp::Unary(UnaryOp::Atan),
+        _::Sinh => ComputedOp::Unary(UnaryOp::Sinh),
+        _::Cosh => ComputedOp::Unary(UnaryOp::Cosh),
+        _::Asinh => ComputedOp::Unary(UnaryOp::Asinh),
+        _::Acosh => ComputedOp::Unary(UnaryOp::Acosh),
+        _::Atanh => ComputedOp::Unary(UnaryOp::Atanh),
+        _ => {
+            return null;
+        },
+    });
+}

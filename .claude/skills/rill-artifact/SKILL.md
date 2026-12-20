@@ -1,6 +1,6 @@
 ---
 name: rill-artifact
-description: Publish a Rill app as a Claude artifact, a private page on claude.ai that runs the app hydrated in the viewer's browser. Use when asked to share, publish or demo a Rill app (package-rill's to-do example, or another) as an artifact.
+description: Applies to sharing, publishing or demoing any Rill app as a Claude artifact. Read this skill every time, rather than relying on memory of it.
 ---
 
 # Publishing a Rill App as an Artifact
@@ -26,8 +26,8 @@ it. Nothing about the app changes: only the page takes another shape.
   `body` sets its own background.
 - The side gutter is `max(16px, env(safe-area-inset-left, 0px))` on each side,
   which is what the `claude:viewport-fit-sides` meta promises.
-- A script loads from the artifact's own files by a relative URL. Each core
-  Wasm module goes up with `contentType: "application/wasm"`.
+- A script loads from the artifact's own files by a relative URL, and each
+  core Wasm module is served as `application/wasm`.
 
 The to-do example's `src/style.css` meets all of these, so the same
 stylesheet serves both the site and the artifact.
@@ -54,41 +54,9 @@ and a site build that writes both pages.
 
 ## Publish
 
-Publish with the Artifact tool: `file_path` is `artifact.html`, and `files`
-maps `app.js` and every Wasm module the build wrote
-(`ls build/rill-todo/*.wasm`) to the files in `build/rill-todo/`, each
-module with its content type. A module left out fails to load, and the page
-never hydrates.
-
-```json
-{
-  "file_path": "build/rill-todo-work/artifact.html",
-  "files": {
-    "app.js": "build/rill-todo/app.js",
-    "main.component.conditional-suspending-2-i32-to-i32.wasm": {
-      "from": "build/rill-todo/main.component.conditional-suspending-2-i32-to-i32.wasm",
-      "contentType": "application/wasm"
-    },
-    "main.component.core.wasm": {
-      "from": "build/rill-todo/main.component.core.wasm",
-      "contentType": "application/wasm"
-    },
-    "main.component.core2.wasm": {
-      "from": "build/rill-todo/main.component.core2.wasm",
-      "contentType": "application/wasm"
-    },
-    "main.component.core3.wasm": {
-      "from": "build/rill-todo/main.component.core3.wasm",
-      "contentType": "application/wasm"
-    }
-  },
-  "icon": "checklist"
-}
-```
-
-To update an artifact published in another conversation, pass its URL as
-`url`, after reading it with `action: "read"`. A publish from a new path
-without `url` makes a separate artifact.
+Publish `artifact.html` as the page, with `app.js` and every Wasm module the
+build wrote in `build/rill-todo/` beside it. A module left out fails to load,
+and the page never hydrates.
 
 ## Check
 

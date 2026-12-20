@@ -1,0 +1,40 @@
+// A comparison chain's temporaries drop as its statement ends, in the reverse
+// of the order they were made, as a single comparison's do.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, other: &Tok) -> bool {
+        return self.n == other.n;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, other: &Tok) -> Ordering {
+        return self.n.cmp(&other.n);
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+export fn run() {
+    let chained = make(1) < make(2) < make(3);
+    log_stdout(`chain ${chained}`);
+    let single = make(4) < make(5);
+    log_stdout(`single ${single}`);
+}
+
+__DATA__
+{"stdout": "drop 3\ndrop 2\ndrop 1\nchain true\ndrop 5\ndrop 4\nsingle true\n"}

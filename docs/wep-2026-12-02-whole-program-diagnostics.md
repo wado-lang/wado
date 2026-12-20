@@ -27,12 +27,27 @@ without a `test` block runs nothing, so it is compiled at `-O0` and its
 component is discarded. The optimizer then removes only dead items, the least
 any level removes, so the level costs no diagnostic.
 
+A generic body is judged once, as its template is written, whether or not the
+program instantiates it. A dispatch through a bound is read as the trait
+declares it: each impl the author wrote is judged as its own declaration. What
+an impl the author did not write brings in, once a type argument selects it, is
+charged to the function that writes that type argument. An instance is not
+judged apart from its template, so an error in a generic body is reported once,
+at its declaration.
+
 ## Known gaps
 
-- A generic body is judged once per instance the program makes of it, so one
-  never instantiated is judged only as far as its declared bounds allow.
+- A diagnostic whose answer depends on the type arguments is judged per
+  instance, so a generic body never instantiated escapes it:
+  `outranked_disagreement`, a `#[cm]` call's payload, a literal pattern over a
+  newtype, `stale_reference`, and a detached `&mut` written back. So does an
+  import an impl the author did not write brings in where the type argument
+  that selects it is built over the parameters of the generic function writing
+  it, and nothing instantiates that function.
+- Expanding recursion whose cycle passes through a dispatch on a bound is found
+  only once an instance asks for a type argument past a fixed size, so it
+  escapes where nothing instantiates the functions on that cycle.
 - Some errors are found only once the program is optimized: a trait bound the
-  earlier checks let through, a `#[cm]` member no import binds, and those about
-  the imports a component plans (`unportable_import`, an import only the test
-  world links, a Kiln generator's forbidden imports). Code the optimizer
+  earlier checks let through, a `#[cm]` member no import binds, and
+  `unportable_import`, about the imports a component plans. Code the optimizer
   removes escapes them.

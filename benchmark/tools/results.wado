@@ -1,0 +1,143 @@
+//! The records the benchmark tasks append to a run's results file (`wado.sh`
+//! names it), grouped into series: one row of a table, across runs.
+
+use { format_rate } from "core:benchmark";
+use { HashMap } from "core:collections";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { from_string } from "core:json";
+
+/// One phase of one implementation, as one run measured it.
+pub struct Row {
+    pub benchmark: String,
+    pub phase: String,
+    pub iterations: i32,
+    pub elapsed_ns: u64,
+    pub work_per_iter: f64,
+    pub unit: String,
+    #[wire(name = "impl")]
+    pub implementation: String,
+    /// A Wado row, which the README sets in bold.
+    pub wado: bool,
+}
+
+impl Row {
+    /// Every iteration does the same fixed work, so the shortest time is the
+    /// highest true throughput.
+    pub fn ms(&self) -> f64 {
+        return self.elapsed_ns as f64 / self.iterations as f64 / 1_000_000.0;
+    }
+
+    pub fn rate(&self) -> String {
+        return format_rate(self.work_per_iter * self.iterations as f64, self.elapsed_ns, self.unit);
+    }
+
+    pub fn label(&self) -> String {
+        let mut parts: List<String> = [self.benchmark, self.implementation];
+        if !self.phase.is_empty() {
+            parts.push(self.phase);
+        }
+        return parts.join(" / ");
+    }
+}
+
+/// One table row across runs: `rows[i]` came from the run `runs[i]`, counted
+/// from 1 in the order the files were given.
+pub struct Series {
+    pub rows: List<Row>,
+    pub runs: List<i32>,
+}
+
+impl Series {
+    pub fn first(&self) -> &Row {
+        return &self.rows[0];
+    }
+
+    /// The fastest run's index into `rows`.
+    pub fn best(&self) -> i32 {
+        let mut at = 0;
+        for let i of 1..<self.rows.len() {
+            if self.rows[i].ms() < self.rows[at].ms() {
+                at = i;
+            }
+        }
+        return at;
+    }
+
+    pub fn min_ms(&self) -> f64 {
+        return self.rows[self.best()].ms();
+    }
+
+    pub fn max_ms(&self) -> f64 {
+        let mut ms = self.rows[0].ms();
+        for let r of &self.rows {
+            ms = f64::max(ms, r.ms());
+        }
+        return ms;
+    }
+}
+
+/// Each series' index in `series`, by its first row's label.
+pub fn by_label(series: &List<Series>) -> HashMap<String, i32> {
+    let mut at = HashMap::<String, i32>::new();
+    for let [i, s] of series.into_iter().enumerate() {
+        at[s.first().label()] = i;
+    }
+    return at;
+}
+
+/// One row's two arms, each a series over the same runs.
+pub struct Comparison {
+    /// A speedup of `head` over `base`: positive is faster.
+    pub delta: f64,
+    /// Both arms hold more than one run. A row a run skipped leaves a
+    /// one-sample arm, whose range is a point that cannot overlap.
+    pub sampled: bool,
+    /// The arms' [min, max] ranges are disjoint.
+    pub real: bool,
+}
+
+impl Comparison {
+    pub fn of(base: &Series, head: &Series) -> Comparison {
+        let sampled = base.rows.len() > 1 && head.rows.len() > 1;
+        return Comparison {
+            delta: (base.min_ms() / head.min_ms() - 1.0) * 100.0,
+            sampled,
+            real: sampled && (head.min_ms() > base.max_ms() || base.min_ms() > head.max_ms()),
+        };
+    }
+}
+
+/// An improvement as `+%` and a regression as `-%`.
+pub fn percent(delta: f64) -> String {
+    return if delta >= 0.0 { `+${delta:.1}%` } else { `${delta:.1}%` };
+}
+
+/// Every record of every file, grouped by (benchmark, implementation, phase)
+/// in first-seen order, so a benchmark one run skipped still lines up.
+pub fn group(paths: &List<String>) -> List<Series> with Preopens {
+    let mut series: List<Series> = [];
+    let mut at = HashMap::<String, i32>::new();
+    for let [i, path] of paths.into_iter().enumerate() {
+        let text = fs::read_to_string(path).unwrap();
+        for let line of text.lines() {
+            if line.is_empty() {
+                continue;
+            }
+            let row = from_string::<Row, _>(line).unwrap();
+            let key = `${row.benchmark}\n${row.implementation}\n${row.phase}`;
+            if let Some(s) = at.get(key) {
+                assert series[s].runs[series[s].runs.len() - 1] != i + 1, `${path} holds ${row.label()} twice: one file is one run`;
+                series[s].rows.push(row);
+                series[s].runs.push(i + 1);
+            } else {
+                at[key] = series.len();
+                series.push(Series {
+                    rows: [row],
+                    runs: [i + 1],
+                });
+            }
+        }
+    }
+    return series;
+}

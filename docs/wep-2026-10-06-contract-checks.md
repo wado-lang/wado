@@ -278,6 +278,41 @@ marked call would spell `unchecked s.as_bytes()[i]` at every byte scan.
 build. A build under `-f contract-checks` still checks a marked call. The word
 was kept despite that because it continues the `_unchecked` names it replaces.
 
+### No `proven` marker
+
+There is no marker for a call whose contract the compiler proves. It was
+considered and not adopted.
+
+`proven xs[i]` would have compiled only where the compiler shows every clause
+true at the call, and then no build would check it. That makes the proof a
+promise, so the optimizer cannot be what keeps it: whether the optimizer
+removes a check depends on the optimization level and on its passes' budgets,
+and a diagnostic judges the source as written
+([Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)).
+The frontend would need a prover of its own, beside the optimizer, and the
+specification would have to state what it can show.
+
+The marker would also cost more than it saves. Nothing would bound where it is
+written: it costs nothing at run time over an unmarked call the optimizer
+already decides, so a writer marks every call that compiles. Each mark then
+turns a later edit to the guard behind it into a compile error, and the marks
+no longer tell a reader which calls the code's speed depends on. Marks that a
+tool writes and keeps up to date, as a lockfile is, move that cost to a step
+that runs after every edit.
+
+What the marker was for is served without it:
+
+- A check a guard decides costs nothing at `-O2` with or without a marker,
+  since the optimizer removes it.
+- Under `-f contract-checks`, an `unchecked` call whose check the optimizer
+  removes anyway gets a remark, so a marker that removes nothing shows.
+- A build that checks contracts, `wado test` among them, still checks every
+  marked call.
+
+A contract that a type discharges, as
+[Refined Types](./wep-2026-10-25-refined-types.md) proposes, needs no marker at
+all.
+
 ### Who states a trait method's contract
 
 A trait method's clauses are written on the trait's declaration, a signature
@@ -421,14 +456,17 @@ API waits for a program outside the standard library that needs one.
    holds the body, and the function itself checks the clauses and forwards to
    the twin. A trait method's impl gets the holder call as its one clause, so
    the holder needs no twin. A function value and an export reach the
-   function itself. After monomorphization, ahead of the plan,
-   `lower/contract_checks.rs` expands each direct call into a call to the
-   twin whose last argument evaluates the clauses once every argument is
-   evaluated, so the call stays the place an index names. An argument that is a
-   place stays in the call, its subscripts bound. Another is bound where it is
-   evaluated: the last argument's by a `let` in its own block, which the clauses
-   after it share, an earlier one's by assignment to a local of the function. A
-   `let` there would scope the local out of the clauses' reach. Where the last
+   function itself. After the write-backs, which lend a detached `&mut`
+   through a temp, and ahead of the plan, `lower/contract_checks.rs` expands
+   each direct call into a call to the twin whose last argument evaluates the
+   clauses once every argument is evaluated, so the call stays the place an
+   index names. A place the callee borrows stays in the call, its parts bound,
+   and the clauses spell it again, as a store back does. The last argument,
+   where it is a place, stays in the call too. Every other argument
+   is bound where it is evaluated: the last argument's by a `let` in its own
+   block, which the clauses after it share, an earlier one's by assignment to
+   a local of the function. A `let` there would scope the local out of the
+   clauses' reach. Where the last
    parameter borrows, or no twin follows a trait's clauses, the arguments are
    bound ahead instead, and the clauses then the call form a block. A copy
    reports its call's position through the `$contract_site` intrinsic, which

@@ -163,9 +163,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     let wado_source = generated.source;
 
     // Kiln entry module name mirrors Gale's CLI convention: snake-case
-    // the grammar name. Reuses `to_snake_case` so the filename
-    // stays in lockstep with the identifiers the generated parser emits.
-    // Consumers import the generated module via the
+    // the grammar name. Consumers import the generated module via the
     // `use { X } from "./path/to/grammar.g4"` redirect that the Kiln
     // pipeline installs.
     let entry_name = to_snake_case(&grammar.name);

@@ -158,9 +158,11 @@ until that step.
 A composite is a node that names a computation and carries its decomposition
 into the operations above, as StableHLO's `composite` does. A device that has a
 kernel for the composite runs that kernel, and any other device runs the
-decomposition. `Cpu` always runs the decomposition, so every kernel is held to
-it. In `Graph` a composite is a method whose default body is the
-decomposition, which a device with a kernel overrides.
+decomposition. In `Graph` a composite is a method whose default body is the
+decomposition, which a device with a kernel overrides. `PjrtBackend` runs
+every decomposition. `Cpu` runs each one except `quantized_product` and
+`quantized_gather`, which it computes a row of the weight at a time, rounded as
+the decomposition rounds.
 
 A computation is a composite only where its fastest kernel computes in an order
 that no fusion of its parts' kernels reaches. Where fusion reaches the fastest
@@ -477,18 +479,8 @@ and a program for each shape class it has met. The caller owns it, and
 
 ## Plan
 
-1. [x] The graph.
-2. [x] Capacities and valid lengths.
-3. [x] `wado-run-pjrt` and the StableHLO writer.
-4. [x] The WebGPU compiler.
-5. [x] Attention matched from its parts.
-6. [x] The loop on the device.
-7. [x] Slots. Finished when the tokens per second at several numbers of slots
-   are recorded on the CPU plugin and on `WebGpuBackend`, each request's
-   tokens unchanged from its run alone.
-8. [ ] A TPU. Finished when Gemma 3 picks onnxruntime's tokens on a TPU VM, and
-   its time per token at one slot and at many is recorded beside
-   `optimal_seconds`.
+- A TPU. Finished when Gemma 3 picks onnxruntime's tokens on a TPU VM, and its
+  time per token at one slot and at many is recorded beside `optimal_seconds`.
 
 ## Measurements
 

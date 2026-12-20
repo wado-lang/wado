@@ -14,11 +14,11 @@ use crate::lower::cast::widen_half;
 use crate::name::{range_local_name, widened_half_local_name};
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
-use crate::synthesis::common::{bare_cast, builtin_call};
+use crate::synthesis::common::builtin_call;
 use crate::tir::{
     FloatBound, FloatBoundKind, InstancePattern, LetStorage, PatternLiteral, RangeBound,
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirPattern,
-    TirStmt, TirStmtKind, TypeId, TypeParamId,
+    TirStmt, TirStmtKind, TypeId, TypeParamId, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -123,10 +123,14 @@ pub(super) fn range_bound(
     resolutions: &Resolutions,
 ) -> Option<Result<RangeBound, Unnamed>> {
     match pattern {
-        Pattern::Literal(Literal::Number(repr)) => Some(number_bound(repr)),
-        Pattern::Literal(lit @ (Literal::Byte(_) | Literal::Char(_))) => {
-            Some(pattern_literal(lit).map(RangeBound::Discrete))
-        }
+        Pattern::Literal {
+            value: Literal::Number(repr),
+            ..
+        } => Some(number_bound(repr)),
+        Pattern::Literal {
+            value: lit @ (Literal::Byte(_) | Literal::Char(_)),
+            ..
+        } => Some(pattern_literal(lit).map(RangeBound::Discrete)),
         _ => primitive_limit(pattern, resolutions).map(Ok),
     }
 }
@@ -427,13 +431,13 @@ fn float_range_narrow(
                 (value, TypeTable::F32, "f32", Some(widen))
             }
             (Some(PrimitiveType::F32), None) => (
-                bare_cast(scrutinee, TypeTable::F32, span),
+                reinterpret(scrutinee, TypeTable::F32, span),
                 TypeTable::F32,
                 "f32",
                 None,
             ),
             (Some(PrimitiveType::F64), None) => (
-                bare_cast(scrutinee, TypeTable::F64, span),
+                reinterpret(scrutinee, TypeTable::F64, span),
                 TypeTable::F64,
                 "f64",
                 None,
@@ -718,7 +722,9 @@ pub(super) fn constant_pattern_site(pattern: &Pattern) -> (AstId, Span) {
         Pattern::Ident { id, span, .. } => (*id, *span),
         Pattern::Variant { name_id, span, .. } => (*name_id, *span),
         Pattern::Equal { operand, .. } => constant_pattern_site(operand),
-        _ => unreachable!("only a name names a constant"),
+        // A string literal converted to the scrutinee's type.
+        Pattern::Literal { id, span, .. } => (*id, *span),
+        _ => unreachable!("only a name or a literal names a constant"),
     }
 }
 
@@ -895,6 +901,17 @@ fn limit_bits(owner: PrimitiveType, name: &str) -> (FloatFormat, u64) {
         .limit(name)
         .expect("a limit bound names one of its type's limits");
     (format, bits)
+}
+
+/// The type a string-literal pattern on `scrutinee` converts its literal to
+/// and tests with its `Eq`: the scrutinee's own, as `==` would. A type
+/// parameter answers by its bounds. `None` where the literal stays a `String`:
+/// on one, or on a type not yet known, which an earlier report answers for.
+pub(super) fn string_pattern_target(type_table: &TypeTable, scrutinee: TypeId) -> Option<TypeId> {
+    let target = type_table.peel_refs(scrutinee);
+    let known = settles_literal_patterns(type_table, target)
+        || matches!(type_table.get(target), ResolvedType::TypeParam { .. });
+    (known && !type_table.is_string(target)).then_some(target)
 }
 
 /// Whether a literal pattern on `scrutinee` can be judged yet. An unsettled
@@ -1086,6 +1103,12 @@ pub(crate) fn parse_i128_literal(repr: &str) -> Result<i128, String> {
 /// The digits of a number literal that defaults to an integer.
 pub(super) fn integer_digits(repr: &str) -> Option<&str> {
     (!defaults_to_float(repr)).then_some(repr)
+}
+
+/// The element a subscript literal names: its value, whatever radix or digit
+/// separators spell it.
+pub(crate) fn literal_subscript(repr: &str) -> Option<usize> {
+    usize::try_from(parse_u128_literal(integer_digits(repr)?).ok()?).ok()
 }
 
 /// The parameter whose trait bounds a type carries, where it carries any: a

@@ -1,7 +1,8 @@
 //! How a device's compiler groups a recorded pass into kernels. A value fuses
 //! into the kernel all its readers are in, a fold along the last axis joins the
 //! row it folds, and a view of a value the kernel computes moves nothing. A node
-//! that reads no argument is computed once, when the pass is compiled. See
+//! that reads no argument is computed once, when the pass is compiled, and a
+//! value a run is given, an argument or what a loop carries, is no launch. See
 //! `package-loam/docs/webgpu.md`.
 
 use { HashMap, HashSet } from "core:collections";
@@ -16,7 +17,8 @@ pub struct Plan {
 }
 
 pub variant Launch {
-    /// A node the device computes as its `Graph` adds it.
+    /// A node the device computes as its `Graph` adds it, which no kernel
+    /// holds and the run is not given.
     Node(i32),
     Kernel(Kernel),
     /// Product kernels of one left matrix, each by a parameter and writing the
@@ -170,9 +172,9 @@ fn splat(values: &List<f32>) -> Option<f32> {
     return if values.into_iter().all(|v| v.to_bits() == first.to_bits()) { Option::Some(first) } else { null };
 }
 
-/// The launches of `recorded`'s body. `splats` holds each node that reads no
-/// argument, which no launch computes, by its one value where it has one,
-/// which a kernel folds in.
+/// The launches of `recorded`'s body. No launch computes a node a run is
+/// given (`Operation::is_given`), nor one `splats` holds: each node that reads
+/// no argument, by its one value where it has one, which a kernel folds in.
 pub fn planned(recorded: &Recorded, splats: &HashMap<i32, Option<f32>>) -> Plan {
     return planned_region(recorded, &recorded.body, splats);
 }
@@ -366,16 +368,17 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
     }
     let mut launches: List<Launch> = [];
     for let id of region.nodes {
-        if splats.contains_key(id) {
+        let op = &recorded.nodes[id].op;
+        if splats.contains_key(id) || op.is_given() {
             continue;
         }
-        if let Case([first, second]) = &recorded.nodes[id].op {
+        if let Case([first, second]) = op {
             launches.push(Launch::Case([
                 id,
                 planned_region(recorded, first, splats),
                 planned_region(recorded, second, splats),
             ]));
-        } else if let Repeat(repeat) = &recorded.nodes[id].op {
+        } else if let Repeat(repeat) = op {
             launches.push(Launch::Repeat([id, planned_region(recorded, &repeat.body, splats)]));
         } else if let Some(g) = group_of.get(id) {
             if groups[g].root == id {
@@ -711,8 +714,8 @@ fn shared_group(readers: &HashMap<i32, List<i32>>, group_of: &HashMap<i32, i32>,
     return shared;
 }
 
-/// Whether a kernel computes `node`: an elementwise step, a view, or a sum or
-/// a maximum along the last axis, over elements a device holds as f32.
+/// Whether a kernel computes `node`: an elementwise step, a view, or a row
+/// fold along the last axis, over elements a device holds as f32.
 fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
@@ -725,13 +728,7 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
         Reduce([op, init, dims]) => {
             let x = &recorded.nodes[node.operands[0]].extents;
             let last = x.len() - 1;
-            *dims == [last] as List<i32>
-                && x[last] != 1
-                && match op {
-                    _::Add => init.to_bits() == 0,
-                    _::Maximum => *init == f32::NEG_INFINITY,
-                    _ => false,
-                };
+            *dims == [last] as List<i32> && x[last] != 1 && row_op(*op, *init) matches { Some(_) };
         },
         // The epilogue reads a value per row of the product's own rows, which
         // are the result's last axis where its right operand leaves one free.
@@ -1012,8 +1009,8 @@ impl Built {
             _::Reshape | BroadcastInDim(_) => {
                 return x;
             },
-            Reduce([_::Add, _, _]) => Step::Fold([RowOp::Sum, x]),
-            Reduce(_) => Step::Fold([RowOp::Max, x]),
+            // `fusable` admits only a reduce a row fold computes.
+            Reduce([op, init, _]) => Step::Fold([row_op(*op, *init).unwrap(), x]),
             _ => unreachable(),
         };
         let at = self.op.shared(step);
@@ -1054,11 +1051,25 @@ pub fn unary_of(op: Unary) -> Expr {
 fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
     let u = match op {
         _::Abs => UnaryOp::Abs,
+        _::Acos => UnaryOp::Acos,
+        _::Acosh => UnaryOp::Acosh,
+        _::Asin => UnaryOp::Asin,
+        _::Asinh => UnaryOp::Asinh,
+        _::Atan => UnaryOp::Atan,
+        _::Atanh => UnaryOp::Atanh,
+        _::Ceil => UnaryOp::Ceil,
+        _::Cosh => UnaryOp::Cosh,
+        _::Cosine => UnaryOp::Cos,
         _::Erf => UnaryOp::Erf,
         _::Exponential => UnaryOp::Exp,
+        _::Floor => UnaryOp::Floor,
         _::Log => UnaryOp::Log,
         _::Logistic => UnaryOp::Sigmoid,
         _::Negate => UnaryOp::Neg,
+        _::RoundNearestEven => UnaryOp::Round,
+        _::Sine => UnaryOp::Sin,
+        _::Sinh => UnaryOp::Sinh,
+        _::Tan => UnaryOp::Tan,
         _::Rsqrt => {
             let root = e.shared(Step::Unary([UnaryOp::Sqrt, x]));
             let one = e.shared(Step::Constant(1.0));
@@ -1070,15 +1081,34 @@ fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
     return e.shared(Step::Unary([u, x]));
 }
 
+/// The row fold a kernel computes for a `reduce` by `op` from `init`, or
+/// `None` where `init` is not the start [`RowOp`] folds from.
+pub fn row_op(op: Binary, init: f32) -> Option<RowOp> {
+    return match op {
+        _::Add && init.to_bits() == 0 => Option::Some(RowOp::Sum),
+        _::Maximum && init == f32::NEG_INFINITY => Option::Some(RowOp::Max),
+        _::Minimum && init == f32::INFINITY => Option::Some(RowOp::Min),
+        _::Multiply && init == 1.0 => Option::Some(RowOp::Prod),
+        _ => null,
+    };
+}
+
+/// `op` over what a device holds: a float, or a bool as 1.0 and 0.0, which is
+/// the only element of its bitwise ones a device holds.
 pub fn binary_op(op: Binary) -> BinaryOp {
     return match op {
         _::Add => BinaryOp::Add,
+        _::And => BinaryOp::Mul,
         _::Divide => BinaryOp::Div,
         _::Maximum => BinaryOp::Maximum,
         _::Minimum => BinaryOp::Minimum,
         _::Multiply => BinaryOp::Mul,
+        _::Or => BinaryOp::Maximum,
         _::Power => BinaryOp::Pow,
+        _::Remainder => BinaryOp::Rem,
         _::Subtract => BinaryOp::Sub,
+        _::Xor => BinaryOp::Ne,
+        _::ShiftLeft | _::ShiftRightArithmetic => unreachable(),
     };
 }
 

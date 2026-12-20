@@ -11,16 +11,20 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
   parser framework. Each subcommand parses its own options and owns its usage
   and help text in its own module. `run` shares its parser with the runners,
   in `wado_host::runner`.
-- Shared knobs are declared once in `wado_host::options`, in three families.
+- Shared knobs are declared once in `wado_host::options`, in four families.
   `knobs.rs` holds what applies them to `wado`'s own types.
   `CompileKnobs` / `CompileKnobOpt` carry what the compiler is told: `-O`,
-  `--log-level`, `--allocator`, `-f`, `--no-cache`. `RuntimeKnobs` /
+  `--log-level`, `--allocator`, `-f`, `--no-cache`, `--max-generator-rounds`.
+  `RuntimeKnobs` /
   `RuntimeKnobOpt` carry what the wasmtime engine is built with: `--collector`,
   `--gc-heap-initial`, `--max-memory`, `--function-alignment`,
   `--no-spectre-mitigation`, `--report-fuel`,
   `--deny-process`, `--process-read`, `--process-trace`. `HostKnobs` /
-  `HostKnobOpt` carry how the `wado` process itself runs: `--retain-memory`,
-  which `main` installs before the subcommand runs.
+  `HostKnobOpt` carry how the `wado` process itself runs: `--retain-memory`.
+  `GraphKnobs` / `GraphKnobOpt` carry what reading the dependency graph may
+  change and reach: `--locked`, `--offline`, `--frozen`, which every writer of
+  a lock and every fetch asks `graph_access` about. `main` installs both
+  before the subcommand runs.
   A subcommand lists the subset it accepts and holds one field per family it
   uses. It declares no field, parse arm, or spec of its own for a shared knob,
   and a new one is added in `wado_host::options` only.
@@ -54,4 +58,4 @@ The modules a subcommand is named after hold that subcommand. The rest:
 - `discover.rs`, `test_report.rs` — source file discovery (shared by `test`, `format`, and `query`) and the progress digest. A directory argument goes through `files_in_dir` and a project-wide walk through `discover_tree`; a file named directly is taken as given, filters and all. The subcommand supplies only a `Filters` callback: `filters_at` naming its manifest section, or `no_filters` where a package's excludes must not apply (`query references` spans them). Directory expansion has no second implementation to drift from.
 - `external.rs` — the `wado-<name>` files on `PATH` that `wado --list` names and `wado help <name>` runs. `PATH` only, and never an entry that is empty or relative, which the OS search would read as the current directory. See [WEP: External Subcommands](../docs/wep-2026-09-19-external-subcommands.md).
 - `run_cache.rs` — what one CLI run resolves once and holds fixed: AOT generator components, generator resolutions, and a watch over the sources it read. `wado test` shares one across every fixture, so a mid-run edit cannot split the run and is named in the failure at the end. A `scoped` view of it also records what one compile read.
-- `input_cache.rs`, `fingerprint.rs` — what a compile produced, keyed by the compiler and the run's options and checked against the files and environment variables it read. `wado test` keeps a pass in one (`test_cache.rs`) and `run` / `serve` a component (`build.rs`); `core:eval`'s outcome cache shares the fingerprint. A file in no package caches in the user cache (`cache::derived_dir`), never beside itself.
+- `input_cache.rs`, `fingerprint.rs` — what a compile produced, keyed by the compiler and the run's options and checked against the files and environment variables it read. `wado test` keeps a pass in one (`test_cache.rs`) and `run` / `serve` a component (`build.rs`); `core:eval`'s outcome cache shares the fingerprint. Where it caches is the build's owner (`cache::BuildOwner`): the package whose lock pins the build, which under `wado tool <key>` is the consumer. A file in no package caches in the user cache, never beside itself.

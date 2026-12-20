@@ -12,17 +12,20 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use wado_compiler::hashmap::IndexSet;
 use wado_compiler::remote::Integrity;
 use wado_compiler::{
     CompilerHost, DependencyIndex, DependencyManifest, Diagnostic, ModuleDir, PackageDir, Severity,
     SourceError, SourceReader,
 };
+use wado_manifest::DevDependencies;
 
 pub mod discovery;
 pub mod prefetch;
 
 use discovery::{
-    DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, relative_path, slash_separated,
+    DependencyEntry, Disk, PackageFiles, RootLock, absolute, normalize_path, relative_path,
+    slash_separated,
 };
 
 /// Read the stdlib `wado-compiler` was built beside and hand it over, so a dev
@@ -59,6 +62,9 @@ fn non_empty(path: PathBuf) -> PathBuf {
 pub struct FilesystemCompilerHost {
     base_path: PathBuf,
     diagnostics: Arc<Mutex<Vec<Diagnostic>>>,
+    /// Whether a build through this host imports its package's
+    /// dev-dependencies.
+    dev: DevDependencies,
 }
 
 impl FilesystemCompilerHost {
@@ -68,7 +74,22 @@ impl FilesystemCompilerHost {
         Self {
             base_path: non_empty(base_path),
             diagnostics: Arc::new(Mutex::new(Vec::new())),
+            dev: DevDependencies::Excluded,
         }
+    }
+
+    /// This host, importing its package's dev-dependencies where `dev` says.
+    #[must_use]
+    pub fn with_dev_dependencies(mut self, dev: DevDependencies) -> Self {
+        self.dev = dev;
+        self
+    }
+
+    /// Whether a build through this host imports its package's
+    /// dev-dependencies.
+    #[must_use]
+    pub fn dev_dependencies(&self) -> DevDependencies {
+        self.dev
     }
 
     /// A sibling host that loads sources relative to `base_path` but shares
@@ -81,7 +102,15 @@ impl FilesystemCompilerHost {
         Self {
             base_path: non_empty(base_path),
             diagnostics: Arc::clone(&self.diagnostics),
+            dev: self.dev,
         }
+    }
+
+    /// The file `path` names from the base, folded as text: a `..` the loader
+    /// kept climbs the spelling, not a symlink's target.
+    #[must_use]
+    pub fn file(&self, path: &str) -> PathBuf {
+        normalize_path(&self.base_path.join(path))
     }
 
     pub fn base_path(&self) -> &Path {
@@ -117,19 +146,15 @@ impl FilesystemCompilerHost {
     }
 
     /// [`CompilerHost::module_dir`], reading the package's files through
-    /// `files`. The directory is the module's as the OS resolves it, `..` after
-    /// a symlink included, since that is the directory
-    /// [`CompilerHost::load_source`] reads from. A directory that does not
-    /// exist lies in no package, and the load of the module reports it.
+    /// `files`, the directory folded as text. A directory that does not exist
+    /// lies in no package, and the load of the module reports it.
     pub fn module_dir_with(&self, path: &str, files: &dyn PackageFiles) -> ModuleDir {
-        let file = self.base_path.join(path);
-        let parent = file.parent().expect("a module path names a file");
-        let (Ok(dir), Ok(base)) = (
-            std::fs::canonicalize(parent),
-            std::fs::canonicalize(&self.base_path),
-        ) else {
+        let file = self.file(path);
+        let dir = absolute(file.parent().expect("a module path names a file"));
+        if !dir.is_dir() {
             return ModuleDir::unpackaged(path);
-        };
+        }
+        let base = absolute(&self.base_path);
         let package = discovery::nearest_manifest_dir(&dir, files).map(|root| {
             let inside = dir
                 .strip_prefix(&root)
@@ -152,16 +177,31 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn dependency_index_with(&self, files: &dyn PackageFiles) -> DependencyIndex {
         match discovery::nearest_manifest_dir(&self.base_path, files) {
-            Some(dir) => manifest_index(&dir, &self.base_path, files),
+            Some(dir) => {
+                let lock = RootLock::of(&dir, files);
+                manifest_index(&dir, self.dev, &self.base_path, &lock, files)
+            }
             None => DependencyIndex::default(),
         }
     }
 
     /// [`CompilerHost::package_index`], reading the package's files through
-    /// `files`.
+    /// `files`. `lock`, the build's, pins it, and its dev-dependencies are its
+    /// own development's, which this build is not.
     #[must_use]
-    pub fn package_index_with(&self, root: &str, files: &dyn PackageFiles) -> DependencyIndex {
-        manifest_index(Path::new(root), &self.base_path, files)
+    pub fn package_index_with(
+        &self,
+        root: &str,
+        lock: &RootLock,
+        files: &dyn PackageFiles,
+    ) -> DependencyIndex {
+        manifest_index(
+            Path::new(root),
+            DevDependencies::Excluded,
+            &self.base_path,
+            lock,
+            files,
+        )
     }
 }
 
@@ -274,7 +314,7 @@ impl CompilerHost for FilesystemCompilerHost {
         path: &str,
         _: Option<Integrity>,
     ) -> Result<Arc<dyn SourceReader>, SourceError> {
-        Ok(Arc::new(FileReader::open(self.base_path.join(path))?))
+        Ok(Arc::new(FileReader::open(self.file(path))?))
     }
 
     async fn load_source_prefix(
@@ -282,12 +322,12 @@ impl CompilerHost for FilesystemCompilerHost {
         path: &str,
         extent: Option<u64>,
     ) -> Result<Vec<u8>, SourceError> {
-        let full_path = self.base_path.join(path);
+        let full_path = self.file(path);
         read_prefix(&full_path, extent).map_err(|e| io_error(&full_path, &e))
     }
 
     async fn source_exists(&self, path: &str) -> bool {
-        self.base_path.join(path).is_file()
+        self.file(path).is_file()
     }
 
     fn emit_diagnostic(&self, diagnostic: Diagnostic) {
@@ -299,7 +339,13 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn package_index(&self, root: &str) -> DependencyIndex {
-        self.package_index_with(root, &Disk)
+        self.package_index_with(root, &RootLock::enclosing(&self.base_path, &Disk), &Disk)
+    }
+
+    /// No inline source is acquired here, so the modules in no package
+    /// resolve nothing.
+    fn unpackaged_index(&self) -> DependencyIndex {
+        DependencyIndex::default()
     }
 
     fn serves_core(&self) -> bool {
@@ -320,11 +366,7 @@ impl CompilerHost for FilesystemCompilerHost {
 fn is_in_dev_stdlib_core(dir: &Path) -> bool {
     use wado_compiler::stdlib::DEV_STDLIB_ROOT;
 
-    let core = Path::new(DEV_STDLIB_ROOT).join("core");
-    match (std::fs::canonicalize(dir), std::fs::canonicalize(core)) {
-        (Ok(dir), Ok(core)) => dir.starts_with(core),
-        _ => false,
-    }
+    absolute(dir).starts_with(absolute(&Path::new(DEV_STDLIB_ROOT).join("core")))
 }
 
 /// A `dist` or `wasm32` build embeds the stdlib, so it runs none of its tests.
@@ -333,48 +375,32 @@ fn is_in_dev_stdlib_core(_dir: &Path) -> bool {
     false
 }
 
-/// Build the compiler's dependency index from a manifest's `[dependencies]`,
-/// and each source dependency's own, at any depth.
+/// Build the compiler's dependency index from the dependencies a build of the
+/// package of `manifest` imports, as `dev` says, and each source dependency's
+/// own, at any depth, pinned by `lock`.
 ///
 /// Source entries are re-expressed relative to `base` — the base `load_source`
 /// joins against — so `use { … } from "<name>"` resolves to them.
 #[must_use]
 pub fn dependency_index_from(
     manifest: &wado_manifest::Manifest,
+    dev: DevDependencies,
     manifest_dir: &Path,
     base: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> DependencyIndex {
-    let (mut index, entries) = package_index(manifest, manifest_dir, base, files);
-    index_packages(&mut index, entries, base, files);
+    let (mut index, entries) = package_index(manifest, dev, manifest_dir, base, lock, files);
+    index_packages(&mut index, entries, base, lock, files);
     index
 }
 
 /// The key `index.resolved` names the source dependency whose entry module is
 /// `entry` by: its path relative to `base`, the base `load_source` joins against.
-/// Both are taken as the OS reaches them, since that is how `load_source` reads
-/// the key back: a `..` climbs a symlink's target, not its spelling. Every
-/// index then names one package by one key, however it was reached.
+/// Both are folded as text, so every index names one package by one key.
 #[must_use]
 pub fn dependency_key(entry: &Path, base: &Path) -> String {
-    relative_path(&physical(base), &physical(entry))
-}
-
-/// `path` as the OS reaches it: its deepest existing ancestor with symlinks
-/// resolved, and the rest of it appended. A path nothing of which resolves (as
-/// on a host with no filesystem) is taken lexically.
-#[must_use]
-pub fn physical(path: &Path) -> PathBuf {
-    let path = absolutize(path);
-    for ancestor in path.ancestors() {
-        if let Ok(real) = std::fs::canonicalize(ancestor) {
-            let rest = path
-                .strip_prefix(ancestor)
-                .expect("an ancestor prefixes its path");
-            return normalize_path(&real.join(rest));
-        }
-    }
-    normalize_path(&path)
+    relative_path(&absolute(base), &absolute(entry))
 }
 
 /// Add to `index.packages` the package of each source dependency entry module
@@ -383,9 +409,10 @@ pub fn index_packages(
     index: &mut DependencyIndex,
     entries: Vec<PathBuf>,
     base: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) {
-    let mut walk = PackageWalk::new(entries, base, files);
+    let mut walk = PackageWalk::new(entries, base, lock, files);
     while let Some(package) = walk.next(index) {
         walk.index(index, package);
     }
@@ -397,6 +424,7 @@ pub fn index_packages(
 pub struct PackageWalk<'a> {
     pending: VecDeque<PathBuf>,
     base: PathBuf,
+    lock: &'a RootLock,
     files: &'a dyn PackageFiles,
 }
 
@@ -409,12 +437,18 @@ pub struct WalkedPackage {
 
 impl<'a> PackageWalk<'a> {
     /// A walk from the dependency entry modules `entries`, keyed from `base`,
-    /// reading each package's files through `files`.
+    /// pinned by `lock` and reading each package's files through `files`.
     #[must_use]
-    pub fn new(entries: Vec<PathBuf>, base: &Path, files: &'a dyn PackageFiles) -> Self {
+    pub fn new(
+        entries: Vec<PathBuf>,
+        base: &Path,
+        lock: &'a RootLock,
+        files: &'a dyn PackageFiles,
+    ) -> Self {
         Self {
             pending: entries.into(),
             base: base.to_path_buf(),
+            lock,
             files,
         }
     }
@@ -449,24 +483,37 @@ impl<'a> PackageWalk<'a> {
         index: &'i mut DependencyIndex,
         package: WalkedPackage,
     ) -> &'i mut DependencyIndex {
-        let (own, reached) =
-            package_index(&package.manifest, &package.root, &self.base, self.files);
+        let (own, reached) = package_index(
+            &package.manifest,
+            DevDependencies::Excluded,
+            &package.root,
+            &self.base,
+            self.lock,
+            self.files,
+        );
         self.pending.extend(reached);
         index.packages.entry(package.lib).or_insert(own)
     }
 }
 
 /// One package's index, without `packages`, and the absolute entry module of
-/// each of its source dependencies, keyed from `base`.
+/// each of its source dependencies, keyed from `base`. Its dev-dependencies are
+/// indexed where `dev` imports them, and named as excluded elsewhere.
 #[must_use]
 pub fn package_index(
     manifest: &wado_manifest::Manifest,
+    dev: DevDependencies,
     manifest_dir: &Path,
     base: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> (DependencyIndex, Vec<PathBuf>) {
-    let root = normalize_path(&absolutize(manifest_dir));
+    let root = absolute(manifest_dir);
     let exports = manifest.package.iter().flat_map(|p| &p.exports);
+    let excluded_dev = match dev {
+        DevDependencies::Imported => IndexSet::default(),
+        DevDependencies::Excluded => manifest.dev_only().map(|(key, _)| key.clone()).collect(),
+    };
     let mut index = DependencyIndex {
         manifest: Some(DependencyManifest {
             path: manifest_path(manifest_dir),
@@ -475,10 +522,11 @@ pub fn package_index(
         exports: exports
             .map(|entry| (entry.clone(), dependency_key(&root.join(entry), base)))
             .collect(),
+        excluded_dev,
         ..DependencyIndex::default()
     };
     let mut entries = Vec::new();
-    for (name, entry) in discovery::resolve_all(manifest, manifest_dir, files) {
+    for (name, entry) in discovery::resolve_all(manifest, dev, manifest_dir, lock, files) {
         match entry {
             Ok(DependencyEntry::Source(path)) => {
                 index.resolved.insert(name, dependency_key(&path, base));
@@ -495,10 +543,17 @@ pub fn package_index(
     (index, entries)
 }
 
-/// The index of the package whose `wado.toml` is in `dir`, keyed from `base`.
-fn manifest_index(dir: &Path, base: &Path, files: &dyn PackageFiles) -> DependencyIndex {
+/// The index of the package whose `wado.toml` is in `dir`, importing what
+/// `dev` says, keyed from `base` and pinned by `lock`.
+fn manifest_index(
+    dir: &Path,
+    dev: DevDependencies,
+    base: &Path,
+    lock: &RootLock,
+    files: &dyn PackageFiles,
+) -> DependencyIndex {
     match read_manifest(dir, files) {
-        Ok(manifest) => dependency_index_from(&manifest, dir, base, files),
+        Ok(manifest) => dependency_index_from(&manifest, dev, dir, base, lock, files),
         Err(error) => unreadable_manifest(dir, error),
     }
 }
@@ -525,7 +580,7 @@ fn read_manifest(dir: &Path, files: &dyn PackageFiles) -> Result<wado_manifest::
 
 /// The absolute path of the `wado.toml` in `dir`, as diagnostics name it.
 fn manifest_path(dir: &Path) -> String {
-    normalize_path(&absolutize(dir))
+    absolute(dir)
         .join(wado_manifest::MANIFEST_FILENAME)
         .display()
         .to_string()

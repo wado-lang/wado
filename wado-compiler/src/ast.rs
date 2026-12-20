@@ -14,6 +14,7 @@ use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{UNIT_TYPE_NAME, repeated_element};
+use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
 /// Identity of one `AstId` allocation space — one per parse. Each top-level
@@ -393,7 +394,8 @@ impl Module {
     }
 
     /// Span of every token this module's parse read against its lexical class:
-    /// an identifier read as a keyword, or a keyword read as a name.
+    /// an identifier read as a keyword, or a keyword read as a name. `self` and
+    /// `Self` count as keywords, so one naming a member is among them.
     pub fn contextual_keywords(&self) -> &[Span] {
         &self.contextual_keywords
     }
@@ -1247,7 +1249,9 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
             }
             other => unreachable!("the parser makes an `==` operand a path, not {other:?}"),
         },
-        Pattern::Literal(_) | Pattern::Wildcard | Pattern::Error(_) => {}
+        // A literal converted through `From` dispatches at its own id.
+        Pattern::Literal { id, span, .. } => v.visit_id(*id, *span),
+        Pattern::Wildcard | Pattern::Error(_) => {}
     }
 }
 
@@ -1363,6 +1367,33 @@ impl Module {
     /// Returns the inner attributes.
     pub fn inner_attributes(&self) -> &[InnerAttribute] {
         &self.inner_attributes
+    }
+
+    /// The functions it declares at its top level.
+    pub fn functions(&self) -> impl Iterator<Item = &Function> {
+        self.items.iter().filter_map(|item| {
+            let Item::Function(func) = item else {
+                return None;
+            };
+            Some(func)
+        })
+    }
+
+    /// The `use` declarations at its top level.
+    pub fn use_decls(&self) -> impl Iterator<Item = &UseDecl> {
+        self.items.iter().filter_map(|item| {
+            let Item::Use(use_decl) = item else {
+                return None;
+            };
+            Some(use_decl)
+        })
+    }
+
+    /// Whether it names its own world: a function of it maps to a world export
+    /// by `export(World::name)`.
+    #[must_use]
+    pub fn names_its_world(&self) -> bool {
+        self.functions().any(|func| !func.export_targets.is_empty())
     }
 
     /// Returns true if the module has the `#![no_prelude]` attribute.
@@ -2689,7 +2720,7 @@ impl ImportAttributes {
     pub const TYPE: &str = "type";
 
     /// Every other key a clause may carry, each taking a string.
-    pub const STRING_KEYS: [&str; 9] = [
+    pub const STRING_KEYS: [&str; 10] = [
         Self::TYPE,
         "provider",
         "git",
@@ -2698,8 +2729,25 @@ impl ImportAttributes {
         "registry",
         "package",
         "version",
+        Self::PATH,
         Self::INTEGRITY,
     ];
+
+    /// The keys giving a dependency's source inline, as a `[dependencies]`
+    /// value gives it.
+    pub const SOURCE_KEYS: [&str; 7] = [
+        "git",
+        "ref",
+        "directory",
+        "registry",
+        "package",
+        "version",
+        Self::PATH,
+    ];
+
+    /// The key naming a dependency's directory, relative to the module that
+    /// writes it.
+    pub const PATH: &str = "path";
 
     /// The key pinning a remote file to the digest of its content.
     pub const INTEGRITY: &str = "integrity";
@@ -2754,6 +2802,13 @@ impl ImportAttributes {
         self.get_str("directory")
     }
 
+    /// Inline path source: a dependency's directory, relative to the module
+    /// writing the clause (`with { path: "../greet" }`).
+    #[must_use]
+    pub fn path(&self) -> Option<String> {
+        self.get_str(Self::PATH)
+    }
+
     #[must_use]
     pub fn type_hint(&self) -> Option<String> {
         self.get_str(Self::TYPE)
@@ -2772,11 +2827,28 @@ impl ImportAttributes {
         !self.is_generated() && self.type_hint().is_none()
     }
 
+    /// Whether the clause gives a dependency's source inline.
+    #[must_use]
+    pub fn gives_source(&self) -> bool {
+        Self::SOURCE_KEYS
+            .iter()
+            .any(|key| self.entries.contains_key(*key))
+    }
+
     /// Whether the clause names a Kiln generator (`with { generator: … }`),
     /// whatever its value.
     #[must_use]
     pub fn is_generated(&self) -> bool {
         self.entries.contains_key(Self::GENERATOR)
+    }
+
+    /// The generator's `module`, where it names one by a relative path.
+    #[must_use]
+    pub fn generator_path(&self) -> Option<&str> {
+        let generator = self.get(Self::GENERATOR)?.as_object()?;
+        attr_value(generator, "module")
+            .and_then(AttrValue::as_str)
+            .filter(|module| is_cwd_relative(module))
     }
 
     /// Inline provider source (`with { provider: "./ext.wado" }`): a Wado file
@@ -2883,6 +2955,17 @@ pub struct UseDecl {
     /// Optional import attributes
     pub attributes: Option<ImportAttributes>,
     pub span: Span,
+}
+
+impl UseDecl {
+    /// Whether its `with` names a Kiln generator, the only `use` that reads
+    /// what the generator writes.
+    #[must_use]
+    pub fn names_generator(&self) -> bool {
+        self.attributes
+            .as_ref()
+            .is_some_and(ImportAttributes::is_generated)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -3505,14 +3588,12 @@ pub struct RangeExpr {
 }
 
 impl Expr {
-    /// The binding a field and index chain roots at: `x` of `x.f[i]`. `None`
-    /// where it roots in a temporary.
-    pub fn place_root_ident(&self) -> Option<&IdentExpr> {
+    /// The operand of every cast this expression starts with: `x` of
+    /// `(x as T) as U`.
+    pub fn past_casts(&self) -> &Expr {
         match self {
-            Expr::Ident(id) => Some(id),
-            Expr::FieldAccess(fa) => fa.expr.place_root_ident(),
-            Expr::Index(idx) => idx.expr.place_root_ident(),
-            _ => None,
+            Expr::Cast(cast) => cast.expr.past_casts(),
+            _ => self,
         }
     }
 
@@ -3523,17 +3604,6 @@ impl Expr {
             Expr::Assign(assign) => assign.places(),
             Expr::CompoundAssign(compound) => std::slice::from_ref(&compound.target),
             _ => &[],
-        }
-    }
-
-    /// What a field, index and unary chain starts from: `r` of `(*r).f[i]`,
-    /// or the expression itself where it is no such chain.
-    pub fn place_root(&self) -> &Expr {
-        match self {
-            Expr::FieldAccess(fa) => fa.expr.place_root(),
-            Expr::Index(idx) => idx.expr.place_root(),
-            Expr::Unary(u) => u.expr.place_root(),
-            _ => self,
         }
     }
 
@@ -4279,7 +4349,13 @@ pub enum Pattern {
         name: String,
         span: Span,
     },
-    Literal(Literal),
+    /// Literal pattern: `42`, `"text"`, `null`. `id` keys what a literal that
+    /// reaches the scrutinee's type through `From` dispatches to.
+    Literal {
+        id: AstId,
+        value: Literal,
+        span: Span,
+    },
     Wildcard,
     Tuple(Vec<Pattern>, /* has_rest */ bool),
     /// Variant pattern: `Some(x)` or `None`
@@ -4367,7 +4443,7 @@ impl Pattern {
                 span: *span,
                 is_mut: true,
             }),
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }
@@ -4649,10 +4725,20 @@ impl Type {
     /// Whether `name` is spelled anywhere in this type.
     #[must_use]
     pub fn mentions(&self, name: &str) -> bool {
+        self.names(name, Projections::Counted)
+    }
+
+    /// Whether `name` is spelled anywhere in this type. Under
+    /// [`Projections::Exempt`], `name` as the root of a projection
+    /// `name::Assoc` does not count, though the projection's arguments do.
+    #[must_use]
+    pub fn names(&self, name: &str, projections: Projections) -> bool {
         self.any(&mut |ty| match ty {
             Type::Named(n) => n.name == name,
             Type::Generic(g) => g.name == name,
-            Type::NamespacedGeneric(g) => g.namespace == name || g.name == name,
+            Type::NamespacedGeneric(g) => {
+                g.name == name || g.namespace == name && matches!(projections, Projections::Counted)
+            }
             Type::TypePackSpread(spread) => spread.name == name,
             Type::Function(_)
             | Type::Tuple(_)
@@ -4862,7 +4948,7 @@ pub struct AssocTypeBound {
 }
 
 /// A single trait bound on a generic parameter.
-/// Simple: `Ord`; with the trait's own arguments: `Eq<String>`; with
+/// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
 /// `fn(...)` / `fn mut(...)` closure-type bound: `<F: fn(i32) -> i32>` —
 /// surface syntax for the internal `Fn` / `FnMut` traits; the parsed function
@@ -4879,7 +4965,7 @@ pub struct TraitBound {
     pub name: String,
     /// Where `name` is written; `span` covers the namespace too.
     pub name_span: Span,
-    /// The trait's own arguments, positionally (`String` in `Eq<String>`). A
+    /// The trait's own arguments, positionally (`String` in `Add<String>`). A
     /// position the bound leaves out takes the trait's declared default.
     pub type_args: Vec<Type>,
     pub assoc_types: Vec<AssocTypeBound>,
@@ -4911,17 +4997,43 @@ impl TraitBound {
         }
     }
 
+    /// Whether a trait argument the bound writes mentions one of `names`.
+    pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
+        let mut mentioned = Vec::new();
+        for arg in &self.type_args {
+            arg.mentioned_names(&mut mentioned);
+        }
+        mentioned
+            .iter()
+            .any(|m| names.iter().any(|name| name.as_ref() == m))
+    }
+
     /// Whether any type the bound writes is rooted at `Self`, so reading it
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.
     pub fn writes_self(&self) -> bool {
-        let in_signature = self.fn_signature.as_ref().is_some_and(|sig| {
-            sig.return_type.mentions("Self") || sig.params.iter().any(|ty| ty.mentions("Self"))
-        });
-        in_signature
-            || self.type_args.iter().any(|ty| ty.mentions("Self"))
-            || self.assoc_types.iter().any(|c| c.ty.mentions("Self"))
+        self.names_self(Projections::Counted)
     }
+
+    /// Whether any type the bound writes names `Self`, as [`Type::names`]
+    /// finds it under `projections`.
+    pub fn names_self(&self, projections: Projections) -> bool {
+        let names = |ty: &Type| ty.names("Self", projections);
+        let in_signature = self
+            .fn_signature
+            .as_ref()
+            .is_some_and(|sig| names(&sig.return_type) || sig.params.iter().any(names));
+        in_signature
+            || self.type_args.iter().any(names)
+            || self.assoc_types.iter().any(|c| names(&c.ty))
+    }
+}
+
+/// Whether a projection `T::Assoc` counts as naming its root `T`.
+#[derive(Clone, Copy)]
+pub enum Projections {
+    Counted,
+    Exempt,
 }
 
 /// The most type parameters one list declares, a signature's repeat packs
@@ -5002,29 +5114,20 @@ impl GenericParam {
         !(self.is_effect && self.name == EFFECT_HOLE) && repeated_element(&self.name).is_none()
     }
 
-    /// Whether this param carries an `fn`-signature bound (`<F: fn(...)>`).
-    /// Such params are erased before codegen, so they occupy no positional
-    /// monomorphization slot.
-    pub fn has_fn_bound(&self) -> bool {
-        self.bounds.iter().any(|b| !b.names_a_trait())
+    /// The closure type bounding this param (`<F: fn(...)>`), the upper bound
+    /// its argument's own function type fits under. A pack takes none.
+    pub fn fn_bound(&self) -> Option<&FunctionType> {
+        if self.is_pack {
+            return None;
+        }
+        self.bounds.iter().find_map(|b| b.fn_signature.as_deref())
     }
 
     /// Whether this param occupies a dense, positional slot — the "real" type
     /// params monomorphization substitutes by index. Excludes effect params
-    /// (`effect E`) and `fn`-bound params (`<F: fn(...)>`), whose bound already
-    /// fixes them to a concrete function type. A *pack* consumes a slot
-    /// whatever it is bounded by, which is what registers it: both places that
-    /// assign slots resolve a pack's shape before they look at its bounds.
-    /// Single source for the projection rule shared by the annotate walk and
-    /// reify.
+    /// (`effect E`), which are no type. Single source for the projection rule
+    /// shared by the annotate walk and reify.
     pub fn is_real_type_param(&self) -> bool {
-        !self.is_effect && (self.is_pack || !self.has_fn_bound())
-    }
-
-    /// Whether this parameter of an `impl` head takes an argument position.
-    /// A `fn`-bound one can still be a target argument — `Holder<F>` puts `F`
-    /// at position 0 — so only an effect parameter, which is no type, is out.
-    pub fn fills_impl_slot(&self) -> bool {
         !self.is_effect
     }
 }
@@ -5341,6 +5444,18 @@ pub const EFFECT_HOLE: &str = WILDCARD;
 /// The params the source spells, skipping the one `with _` mints.
 pub fn written_params(params: &[GenericParam]) -> impl Iterator<Item = &GenericParam> {
     params.iter().filter(|p| p.is_written())
+}
+
+/// Whether `count` arguments, written flat, are a whole argument list for
+/// `params`: one per parameter, a pack taking any run of them.
+#[must_use]
+pub fn takes_written_args(params: &[GenericParam], count: usize) -> bool {
+    let written: Vec<&GenericParam> = written_params(params).collect();
+    if written.iter().any(|p| p.is_pack) {
+        count + 1 >= written.len()
+    } else {
+        count == written.len()
+    }
 }
 
 /// Trait declaration: `trait Foo { type Output; fn method(&self) -> Self::Output; }`

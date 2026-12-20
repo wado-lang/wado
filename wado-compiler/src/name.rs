@@ -16,6 +16,7 @@ use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
 use crate::syntax::{CONTEXTUAL_KEYWORDS, KEYWORDS, NAME_KEYWORDS};
+use crate::token::Span;
 use heck::{ToKebabCase, ToSnakeCase, ToUpperCamelCase};
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -185,11 +186,20 @@ pub fn contract_holder_name(method: &str) -> String {
 
 const CONTRACT_HOLDER_PREFIX: &str = "$contract$";
 
-/// The name of the function holding the parameter defaults `function`
-/// declares.
-pub fn defaults_holder_name(function: &str) -> String {
-    format!("$defaults${function}")
+/// The name of the function holding the default written at `at` in the
+/// declaration named `owner`. The declaration's module holds it, where no two
+/// defaults are written at one place.
+pub fn default_holder_name(owner: &str, at: &Span) -> String {
+    format!("{DEFAULT_HOLDER_PREFIX}{owner}${}_{}", at.line, at.column)
 }
+
+const DEFAULT_HOLDER_PREFIX: &str = "$default$";
+
+/// The names a default's holder takes the site's file, line and function
+/// under, after the parameters the default names.
+pub const DEFAULT_SITE_FILE: &str = "$site_file";
+pub const DEFAULT_SITE_LINE: &str = "$site_line";
+pub const DEFAULT_SITE_FUNCTION: &str = "$site_function";
 
 /// Whether `function_name` names a trait's `contract` clause holder.
 pub fn is_contract_holder(function_name: &str) -> bool {
@@ -224,11 +234,23 @@ pub fn is_effect_default(name: &str) -> bool {
 /// call-site name a defaulted argument captures. A default implementation's
 /// storage name is an internal detail, so it renders as the operation it
 /// implements (`Log::event`), and a Kiln generator's own function as the
-/// `generate` its author wrote; every other name passes through unchanged.
+/// `generate` its author wrote. Where no function encloses the code, it names
+/// the item that does: a field default's holder names its struct (`Stamp`),
+/// and the initializer of a global declared in `module` names the global
+/// (`G`). Every other name passes through unchanged.
 #[must_use]
-pub fn display_function_name(name: &str) -> String {
+pub fn display_function_name(name: &str, module: &ModuleSource) -> String {
     if name == KILN_ADAPTER_GENERATE {
         return KILN_GENERATE.to_string();
+    }
+    if let Some(global) = name.strip_prefix(&global_name(module, "")) {
+        return global.to_string();
+    }
+    if let Some(rest) = name.strip_prefix(DEFAULT_HOLDER_PREFIX) {
+        let (owner, at) = (rest.split_once('$'))
+            .expect("a default holder's name ends in the place of its default");
+        let closures = at.find("::").map_or("", |from| &at[from..]);
+        return format!("{owner}{closures}");
     }
     let Some(rest) = name.strip_prefix(EFFECT_DEFAULT_PREFIX) else {
         return name.to_string();
@@ -360,11 +382,11 @@ fn as_declared(name: &str) -> String {
     out
 }
 
-/// The name of a `param_spec` clone: the original's name plus the clone's
-/// ordinal among that callee's specializations. Unique package-wide, since the
-/// original's name already is.
-pub fn param_spec_name(original: &str, ordinal: usize) -> String {
-    format!("{original}$spec{ordinal}")
+/// The name of a `param_specialize` clone: the original's name plus the
+/// clone's ordinal among that callee's specializations. Unique package-wide,
+/// since the original's name already is.
+pub fn param_specialized_name(original: &str, ordinal: usize) -> String {
+    format!("{original}$specialized{ordinal}")
 }
 
 /// `{base}{marker}[a,b]`: a transformation's suffix, its arguments grouped so
@@ -608,29 +630,15 @@ pub fn template_shape_name(digest: &[u8; 32]) -> String {
     format!("$tmpl${}", short_digest(digest))
 }
 
-/// Field name of the discriminant slot on a variant's base struct (the tag
-/// every case subtype inherits). Single source of truth for the WIR variant
-/// GC representation: the builder (`wir_build/types.rs`, `pattern_match.rs`,
-/// `translate.rs`), the multi-value SROA (`sroa_variant_return.rs`), the codegen
-/// field map (`codegen/emit.rs`), and the `nullable_ref` lowering all key on
-/// this exact name, so a literal drift would produce invalid Wasm. Builder-side
-/// call sites should adopt this constant (and [`variant_payload_field`] /
-/// [`is_variant_payload_field`]) so the convention cannot silently diverge.
+/// The name a variant's discriminant field is printed under. A field is read
+/// and written by its index (`WirFieldIdx::VARIANT_DISCRIMINANT`), never by
+/// this name.
 pub const VARIANT_DISCRIMINANT_FIELD: &str = "discriminant";
 
-/// Field name of the `index`-th payload slot on a variant case subtype
-/// (`payload_0`, `payload_1`, ...). Paired with [`VARIANT_DISCRIMINANT_FIELD`]
-/// as the canonical variant-field naming; see that constant's note.
+/// The name the `index`-th payload field of a variant case is printed under.
+/// It is reached by `WirFieldIdx::variant_payload`, never by this name.
 pub fn variant_payload_field(index: usize) -> String {
     format!("payload_{index}")
-}
-
-/// Whether `field_name` is a variant case payload slot (see
-/// [`variant_payload_field`]). Matches the `payload_` prefix; the multi-value
-/// SROA's `case{N}_payload_{M}` slots carry a `case` prefix and so are
-/// deliberately not matched.
-pub fn is_variant_payload_field(field_name: &str) -> bool {
-    field_name.starts_with("payload_")
 }
 
 /// Whether the CM interface or function `fq` is WASI's, which the host answers,
@@ -1211,6 +1219,12 @@ pub fn fused_block_label(label: &str) -> String {
     format!("{INTERNAL_PREFIX}fused_{label}")
 }
 
+/// The label of a block whose exits hand over the value an `if` merged.
+#[must_use]
+pub fn merged_cases_label() -> String {
+    format!("{INTERNAL_PREFIX}merged")
+}
+
 /// The label of a `match` that labeled block `label`'s exits are threaded into.
 #[must_use]
 pub fn threaded_block_label(label: &str) -> String {
@@ -1262,6 +1276,12 @@ pub const MODULE_INIT_FUNCTION: &str = "$initialize_module";
 #[must_use]
 pub fn worker_entry_global(index: usize) -> String {
     format!("{INTERNAL_PREFIX}worker_entry{INTERNAL_PREFIX}{index}")
+}
+
+/// The definition `wado lean` lifts the `serial`th loop body of `function` to.
+#[must_use]
+pub fn lean_loop_body(function: &str, serial: impl fmt::Display) -> String {
+    format!("{function}{INTERNAL_PREFIX}loop_{serial}")
 }
 
 /// The function holding one global's initializer. Lowering splices these into
@@ -1320,8 +1340,10 @@ pub const CONST_OBJ_GLOBAL_PREFIX: &str = "$const_obj_";
 /// falls back to compact `array.new_data` instead of bloating `-Os` builds.
 pub const INLINE_REF_EAGER_MAX_BYTES: usize = 64;
 
-/// An IDL identifier as the `snake_case` name Wado declares it under: a keyword
-/// the parser does not take as a name (`match`, `resume`) gets a trailing `_`.
+/// An IDL identifier as the `snake_case` name Wado declares a function or
+/// parameter under: a keyword the parser does not take as a name (`match`,
+/// `resume`) gets a trailing `_`. A member's name is the plain `snake_case`,
+/// since a keyword may name a member.
 #[must_use]
 pub fn wado_identifier(idl_name: &str) -> String {
     let snake = idl_name.to_snake_case();
@@ -1345,13 +1367,13 @@ pub fn global_name(module_source: &ModuleSource, name: impl fmt::Display) -> Str
     format!("global:{module_source}::{name}")
 }
 
-/// The global holding the one shared object of a payload-less variant case:
-/// `variant` is the variant's WIR type name, `case` the case's discriminant.
+/// The global holding one shared constant object: `ty` is the object's WIR
+/// type name, `serial` the module's count of such objects before it.
 #[must_use]
-pub fn unit_case_global_name(variant: &str, case: i32) -> String {
+pub fn shared_object_global_name(ty: &str, serial: usize) -> String {
     global_name(
         &ModuleSource::builtin(),
-        format!("{INTERNAL_PREFIX}unit_case{INTERNAL_PREFIX}{variant}{INTERNAL_PREFIX}{case}"),
+        format!("{INTERNAL_PREFIX}shared{INTERNAL_PREFIX}{ty}{INTERNAL_PREFIX}{serial}"),
     )
 }
 
@@ -1464,7 +1486,31 @@ pub fn test_function_name(meta: &TestMetadata, test_index: usize, name: Option<&
 /// prefix encodes.
 #[must_use]
 pub fn is_test_function(name: &str) -> bool {
-    name.starts_with(TEST_PREFIX)
+    test_expectation(name).is_some()
+}
+
+/// How a test block's run must end, as its name encodes it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TestExpectation {
+    Pass,
+    /// `#[expect_trap]`.
+    Trap,
+    /// `#[TODO]`: no outcome is required.
+    Todo,
+}
+
+/// What [`test_function_name`] encoded in `name`, or `None` where it built no
+/// such name.
+#[must_use]
+pub fn test_expectation(name: &str) -> Option<TestExpectation> {
+    let rest = name.strip_prefix(TEST_PREFIX)?;
+    Some(if rest.starts_with("_todo") {
+        TestExpectation::Todo
+    } else if rest.starts_with("_trap") {
+        TestExpectation::Trap
+    } else {
+        TestExpectation::Pass
+    })
 }
 
 #[cfg(test)]
@@ -1491,6 +1537,26 @@ mod tests {
         assert_eq!(to_cm_name("HTTPServer"), "http-server");
         assert_eq!(to_cm_name("parse2html"), "parse2html");
         assert_eq!(to_cm_name("a_1"), "a-1");
+    }
+
+    #[test]
+    fn a_closure_body_is_its_call_cloned_in_either_order() {
+        let mut interner = ModuleSourceInterner::new();
+        let entry = interner.entry_point("main.wado");
+        let body = |method: String| LocalMethodName {
+            method_name: method,
+            ..closure_call_method_info(&entry, 0)
+        };
+        let dropped = reshaped_name("$call", &[], &["self", "x"], ReturnShape::Kept);
+        let specialized = param_specialized_name("$call", 0);
+        for method in [
+            param_specialized_name(&dropped, 0),
+            reshaped_name(&specialized, &[], &["y"], ReturnShape::Kept),
+        ] {
+            assert!(body(method.clone()).is_closure_body(), "{method}");
+            assert!(!body(method).is_closure_call());
+        }
+        assert!(body("$call".into()).is_closure_call());
     }
 
     #[test]
@@ -1537,7 +1603,7 @@ mod tests {
         assert_eq!(
             named(
                 &interner.local("./src (old)/my lib.wado"),
-                "follow<core:prelude/string.wado/String>$spec0"
+                "follow<core:prelude/string.wado/String>$specialized0"
             ),
             "follow<String>"
         );
@@ -1588,7 +1654,7 @@ mod tests {
         let method = LocalMethodName::with_method_type_args(
             FqTypeName::builtin("Box"),
             None,
-            "transform$spec0".into(),
+            "transform$specialized0".into(),
             vec![FqTypeName::builtin("i64")],
         );
         assert_eq!(

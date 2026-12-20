@@ -1,25 +1,23 @@
 //! Cleanup and normalization pass for WIR.
 //!
-//! Removes dead locals, nops, redundant `ref.as_non_null`, and dead code after
-//! an instruction that always diverges. Leaves unnarrowed what an instruction
+//! Removes nops, redundant `ref.as_non_null`, and dead code after an
+//! instruction that always diverges, and unwraps a block nothing branches to
+//! and a sequence of one instruction. Leaves unnarrowed what an instruction
 //! traps on when null, which turns a non-null read of a nullable slot into a
-//! nullable one. Called multiple
-//! times throughout the pipeline as an interpass utility rather than a
-//! standalone optimization.
+//! nullable one. Called multiple times throughout the pipeline as an interpass
+//! utility rather than a standalone optimization.
 
 use crate::hashmap::IndexSet;
 use crate::parallel::Executor;
 use crate::wir::{WirInstr, WirLocals, WirPackage};
-use crate::wir_visitor::{WirMutVisitor, WirRefVisitor};
+use crate::wir_visitor::WirMutVisitor;
 
 use super::util::{for_each_null_trapping_operand, is_side_effect_free, own_traps};
 
 pub(super) fn cleanup(module: &mut WirPackage, exec: &Executor) {
     let nonnull_calls = nonnull_result_functions(module);
     exec.for_each_mut(&mut module.functions, |func| {
-        if let Some(body) = &mut func.body {
-            clean_body(body, &nonnull_calls);
-        }
+        clean_body(&mut func.body, &func.locals, &nonnull_calls);
     });
 }
 
@@ -41,13 +39,14 @@ pub(super) fn nonnull_result_functions(module: &WirPackage) -> IndexSet<u32> {
         .collect()
 }
 
-pub(super) fn clean_body(body: &mut Vec<WirInstr>, nonnull_calls: &IndexSet<u32>) {
-    // Remove DeclareLocal for locals that are never used (no LocalGet/LocalSet/LocalTee).
-    eliminate_dead_locals(body);
-    let locals = WirLocals::scan(body);
+pub(super) fn clean_body(
+    body: &mut Vec<WirInstr>,
+    locals: &WirLocals,
+    nonnull_calls: &IndexSet<u32>,
+) {
     CleanupVisitor {
         nonnull_calls,
-        locals: &locals,
+        locals,
     }
     .visit_body(body);
 }
@@ -68,49 +67,6 @@ pub(super) fn cleanup_global_inits(module: &mut WirPackage) {
     }
 }
 
-/// Remove `DeclareLocal` instructions for locals that are never referenced
-/// by any `LocalGet`, `LocalSet`, `LocalTee`, or `MultiValueLocalBind`.
-fn eliminate_dead_locals(body: &mut [WirInstr]) {
-    let mut used: IndexSet<String> = IndexSet::default();
-    let mut collector = CollectLocalUses { used: &mut used };
-    for instr in body.iter() {
-        collector.visit_instr(instr);
-    }
-    let mut noper = NopUnusedDeclareLocals { used: &used };
-    for instr in body.iter_mut() {
-        noper.visit_instr(instr);
-    }
-}
-
-struct CollectLocalUses<'a> {
-    used: &'a mut IndexSet<String>,
-}
-
-impl WirRefVisitor for CollectLocalUses<'_> {
-    fn visit_instr(&mut self, instr: &WirInstr) {
-        for name in instr.local_read().into_iter().chain(instr.local_writes()) {
-            self.used.insert(name.to_string());
-        }
-        self.walk_instr(instr);
-    }
-}
-
-struct NopUnusedDeclareLocals<'a> {
-    used: &'a IndexSet<String>,
-}
-
-impl WirMutVisitor for NopUnusedDeclareLocals<'_> {
-    fn visit_instr(&mut self, instr: &mut WirInstr) {
-        if let WirInstr::DeclareLocal { name, .. } = instr
-            && !self.used.contains(name.as_str())
-        {
-            *instr = WirInstr::Nop;
-            return;
-        }
-        self.walk_instr(instr);
-    }
-}
-
 struct CleanupVisitor<'a> {
     nonnull_calls: &'a IndexSet<u32>,
     locals: &'a WirLocals,
@@ -128,7 +84,25 @@ impl CleanupVisitor<'_> {
 impl WirMutVisitor for CleanupVisitor<'_> {
     fn visit_body(&mut self, body: &mut Vec<WirInstr>) {
         self.walk_body(body);
-        body.retain(|i| !matches!(i, WirInstr::Nop));
+        // A block nothing branches to is its body, spliced in where it stood;
+        // its own `visit_body` already dropped its `Nop`s. `visit_instr`
+        // already took one producing a value to a `Seq`.
+        let mut kept = Vec::with_capacity(body.len());
+        for instr in std::mem::take(body) {
+            match instr {
+                WirInstr::Block {
+                    result: None,
+                    body: mut inner,
+                    ..
+                } if !inner.iter().any(|i| i.branches_to(0)) => {
+                    WirInstr::lower_branches_past(&mut inner);
+                    kept.append(&mut inner);
+                }
+                WirInstr::Nop => {}
+                other => kept.push(other),
+            }
+        }
+        *body = kept;
         if let Some(pos) = body.iter().position(WirInstr::always_diverges) {
             // Validation takes the end of a block or an `if` as reachable, so
             // past one that diverges an `unreachable` stays for the stack the
@@ -144,6 +118,25 @@ impl WirMutVisitor for CleanupVisitor<'_> {
 
     fn visit_instr(&mut self, instr: &mut WirInstr) {
         self.walk_instr(instr);
+        // A value block nothing branches to is the sequence of its body.
+        if let WirInstr::Block {
+            result: Some(_),
+            body,
+            ..
+        } = instr
+            && !body.iter().any(|i| i.branches_to(0))
+        {
+            let mut items = std::mem::take(body);
+            WirInstr::lower_branches_past(&mut items);
+            *instr = WirInstr::Seq(items);
+        }
+        // A sequence its `Nop`s left with one instruction is that instruction,
+        // the form every fold matches.
+        if let WirInstr::Seq(items) = instr
+            && let [_] = items.as_slice()
+        {
+            *instr = items.pop().expect("one item");
+        }
         if let WirInstr::RefAsNonNull(inner) = instr
             && self.is_nonnull(inner)
         {
@@ -191,8 +184,8 @@ fn is_narrowed(object: &WirInstr, locals: &WirLocals) -> bool {
     match object {
         WirInstr::RefAsNonNull(_) => true,
         WirInstr::Seq(items) => items.last().is_some_and(|v| is_narrowed(v, locals)),
-        WirInstr::LocalTee { name, value } => {
-            locals.is_nullable_ref(name) && is_narrowed(value, locals)
+        WirInstr::LocalTee { local, value } => {
+            locals.is_nullable_ref(*local) && is_narrowed(value, locals)
         }
         WirInstr::GlobalGet { result_ty, .. } | WirInstr::ArrayGet { result_ty, .. } => {
             result_ty.is_nonnull_ref()
@@ -213,7 +206,7 @@ fn relax_nonnull(object: &mut WirInstr, locals: &WirLocals) {
                 relax_nonnull(value, locals);
             }
         }
-        WirInstr::LocalTee { name, value } if locals.is_nullable_ref(name) => {
+        WirInstr::LocalTee { local, value } if locals.is_nullable_ref(*local) => {
             relax_nonnull(value, locals);
         }
         WirInstr::GlobalGet { result_ty, .. } | WirInstr::ArrayGet { result_ty, .. } => {
@@ -265,34 +258,40 @@ mod tests {
     #[test]
     fn a_store_takes_its_array_unnarrowed() {
         let mut body = store_into(global_read(), WirInstr::I32Const(1));
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         assert!(!stored_array(&body).is_nonnull_result(), "{body:?}");
     }
 
-    fn tee_into(nullable: bool) -> Vec<WirInstr> {
-        let mut body = vec![WirInstr::DeclareLocal {
-            name: "t".into(),
-            ty: WirType::Ref {
+    fn clean(body: &mut Vec<WirInstr>) {
+        clean_body(body, &WirLocals::default(), &IndexSet::default());
+    }
+
+    /// A body teeing a non-null read into the local `t`, nullable or not.
+    fn tee_into(nullable: bool) -> (Vec<WirInstr>, WirLocals) {
+        let mut locals = WirLocals::default();
+        let t = locals.add(
+            "t",
+            WirType::Ref {
                 type_id: array_ty(),
                 nullable,
             },
-        }];
+        );
         let tee = WirInstr::LocalTee {
-            name: "t".into(),
+            local: t,
             value: Box::new(global_read()),
         };
-        body.extend(store_into(
+        let body = store_into(
             tee,
             WirInstr::LocalGet {
-                name: "t".into(),
+                local: t,
                 result_ty: WirType::I32,
             },
-        ));
-        body
+        );
+        (body, locals)
     }
 
     fn teed_read(body: &[WirInstr]) -> &WirInstr {
-        let [_, WirInstr::ArraySet { array, .. }] = body else {
+        let [WirInstr::ArraySet { array, .. }] = body else {
             panic!("{body:?}");
         };
         let WirInstr::LocalTee { value, .. } = array.as_ref() else {
@@ -303,15 +302,15 @@ mod tests {
 
     #[test]
     fn a_tee_into_a_nullable_local_passes_the_narrowing_on() {
-        let mut body = tee_into(true);
-        clean_body(&mut body, &IndexSet::default());
+        let (mut body, locals) = tee_into(true);
+        clean_body(&mut body, &locals, &IndexSet::default());
         assert!(!teed_read(&body).is_nonnull_result(), "{body:?}");
     }
 
     #[test]
     fn a_tee_into_a_non_null_local_keeps_the_narrowing() {
-        let mut body = tee_into(false);
-        clean_body(&mut body, &IndexSet::default());
+        let (mut body, locals) = tee_into(false);
+        clean_body(&mut body, &locals, &IndexSet::default());
         assert!(teed_read(&body).is_nonnull_result(), "{body:?}");
     }
 
@@ -325,7 +324,7 @@ mod tests {
     #[test]
     fn a_store_whose_value_has_an_effect_keeps_the_narrowing() {
         let mut body = store_into(global_read(), effect());
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         assert!(stored_array(&body).is_nonnull_result(), "{body:?}");
     }
 
@@ -336,7 +335,7 @@ mod tests {
             func_ref: Box::new(WirInstr::RefAsNonNull(Box::new(global_read()))),
             args: vec![effect()],
         }];
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         let [WirInstr::CallRef { func_ref, .. }] = body.as_slice() else {
             panic!("{body:?}");
         };
@@ -347,10 +346,10 @@ mod tests {
     fn a_call_keeps_its_narrowing_unless_its_callee_returns_non_null() {
         let narrowed_call = || vec![WirInstr::RefAsNonNull(Box::new(effect()))];
         let mut body = narrowed_call();
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         assert_matches!(body.as_slice(), [WirInstr::RefAsNonNull(_)]);
         let mut body = narrowed_call();
-        clean_body(&mut body, &IndexSet::from_iter([0]));
+        clean_body(&mut body, &WirLocals::default(), &IndexSet::from_iter([0]));
         assert_matches!(body.as_slice(), [WirInstr::Call { .. }]);
     }
 
@@ -371,7 +370,7 @@ mod tests {
             },
             return_seven(),
         ];
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         assert_matches!(
             body.as_slice(),
             [WirInstr::If { .. }, WirInstr::Return { .. }]
@@ -393,10 +392,60 @@ mod tests {
             },
             return_seven(),
         ];
-        clean_body(&mut body, &IndexSet::default());
+        clean(&mut body);
         assert_matches!(
             body.as_slice(),
             [WirInstr::Block { .. }, WirInstr::Return { .. }]
+        );
+    }
+
+    /// A loop whose body holds `block { br_if <depth> }`: depth 0 targets the
+    /// block, depth 1 the loop.
+    fn loop_around_block(depth: u32) -> Vec<WirInstr> {
+        vec![WirInstr::Loop {
+            label: None,
+            body: vec![WirInstr::Block {
+                label: None,
+                result: None,
+                body: vec![WirInstr::BrIf {
+                    depth,
+                    condition: Box::new(effect()),
+                }],
+            }],
+        }]
+    }
+
+    #[test]
+    fn a_block_nothing_branches_to_is_spliced_and_branches_past_it_lowered() {
+        let mut body = loop_around_block(1);
+        clean(&mut body);
+        let [WirInstr::Loop { body: inner, .. }] = body.as_slice() else {
+            panic!("{body:?}");
+        };
+        assert_matches!(inner.as_slice(), [WirInstr::BrIf { depth: 0, .. }]);
+    }
+
+    #[test]
+    fn a_block_a_branch_targets_stays() {
+        let mut body = loop_around_block(0);
+        clean(&mut body);
+        let [WirInstr::Loop { body: inner, .. }] = body.as_slice() else {
+            panic!("{body:?}");
+        };
+        assert_matches!(inner.as_slice(), [WirInstr::Block { .. }]);
+    }
+
+    #[test]
+    fn a_value_block_nothing_branches_to_is_its_sequence() {
+        let mut body = vec![WirInstr::Drop(Box::new(WirInstr::Block {
+            label: None,
+            result: Some(WirType::I32),
+            body: vec![effect(), WirInstr::I32Const(7)],
+        }))];
+        clean(&mut body);
+        assert_matches!(
+            body.as_slice(),
+            [WirInstr::Drop(value)] if matches!(value.as_ref(), WirInstr::Seq(items) if items.len() == 2)
         );
     }
 }

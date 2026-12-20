@@ -1,7 +1,8 @@
 // What every C++ arm shares with generate.wado: the prompt, the step count,
-// the warmup and timed runs, and the lines `core:benchmark` prints, which
-// `benchmark/logs.ts` reads.
+// the warmup and timed runs, and the record `core:benchmark` prints.
 #pragma once
+
+#include "../../benchmark/record.h"
 
 #include <chrono>
 #include <cstdint>
@@ -57,22 +58,18 @@ Token greatest(const float* logits, Token vocab) {
     return best;
 }
 
-inline void print_throughput(double elapsed_ns) {
-    const double rate = STEPS * ITERATIONS / (elapsed_ns / 1e9);
-    const double per_ms = elapsed_ns / ITERATIONS / 1e6;
-    std::printf("generate: %.2f tokens/s   (%.3f ms/iter, %d iter)\n", rate, per_ms, ITERATIONS);
-}
-
 // Runs `continued`, which generates STEPS tokens, WARMUP times untimed and
-// ITERATIONS times timed, and prints the throughput and the last run's tokens.
+// ITERATIONS times timed, and prints the record of `benchmark` and the last
+// run's tokens.
 template <class Continued>
-void time(Continued continued) {
+void time(const char* benchmark, Continued continued) {
     for (int i = 0; i < WARMUP; i++) continued();
     const auto started = std::chrono::steady_clock::now();
     auto generated = continued();
     for (int i = 1; i < ITERATIONS; i++) generated = continued();
     const auto elapsed = std::chrono::steady_clock::now() - started;
-    print_throughput(static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
+    report(benchmark, "generate", STEPS, ITERATIONS,
+           std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(), "tokens");
     std::printf("generated = [");
     for (std::size_t i = 0; i < generated.size(); i++) {
         std::printf(i ? ", %lld" : "%lld", static_cast<long long>(generated[i]));

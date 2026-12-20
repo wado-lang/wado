@@ -30,6 +30,7 @@ mod drop_value;
 mod drve;
 mod elide_box_local;
 mod elide_local;
+mod entry_guarded_hoist;
 mod extract;
 mod field_facts;
 mod field_scalarize;
@@ -49,8 +50,9 @@ mod match_to_switch;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
-mod param_spec;
+mod param_specialize;
 mod peephole;
+mod range_comparison;
 mod ref_elim;
 mod scalar_forward;
 mod select_lowering;
@@ -78,7 +80,7 @@ use crate::hashmap::IndexSet;
 #[cfg(debug_assertions)]
 use crate::nir::NirUnaryOp;
 #[cfg(debug_assertions)]
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, PatKind, StmtKind};
+use crate::nir_arena::{ExprId, ExprKind, NodeRef};
 #[cfg(debug_assertions)]
 use crate::nir_value_graph::ValueKind;
 #[cfg(debug_assertions)]
@@ -138,7 +140,7 @@ struct OptConfig {
     /// threshold would otherwise admit, or `None` to leave it unbounded. See
     /// [`inline::InlineBudget`].
     inline_growth: Option<u32>,
-    /// The clones `param_spec` may mint over the whole run.
+    /// The clones `param_specialize` may mint over the whole run.
     specializations: usize,
     /// Whether exhausting `iterations` is a defect rather than a budget — true
     /// for the caps `-O2`/`-Os` and `-O3` size so the loop converges under them.
@@ -212,7 +214,7 @@ impl OptConfig {
                 hot: inline_hot_callsite_threshold.unwrap_or(plain * 5),
             },
             inline_growth,
-            specializations: specializations.unwrap_or(param_spec::MAX_TOTAL_SPECIALIZATIONS),
+            specializations: specializations.unwrap_or(param_specialize::MAX_TOTAL_SPECIALIZATIONS),
             cap_is_defect: level != OptLevel::O1 && iterations.is_none(),
         })
     }
@@ -353,6 +355,11 @@ fn shape_for_wir(
     // reshapes conditions out of matcher form.
     run_pass("nir/loop_version_bce", project, profiler, |p| {
         loop_version_bce::version_loops(p, descriptors, exec, &mut heap_effects, &mut bindings)
+    });
+    // After versioning, whose fast arm no longer checks an index ahead of the
+    // element read this moves.
+    run_pass("nir/entry_guarded_hoist", project, profiler, |p| {
+        entry_guarded_hoist::hoist_entry_guarded_reads(p, exec, &mut heap_effects)
     });
     // After every bounds-check eliminator, which read the signed halves.
     run_pass("nir/unsigned_range_check", project, profiler, |p| {
@@ -678,19 +685,7 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
             continue;
         }
         let mut bound: IndexSet<u32> = func.params.iter().map(|p| p.local_index).collect();
-        body.for_each_reachable_node(|node| match node {
-            NodeRef::Stmt(s) => {
-                if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
-                    bound.insert(*local_index);
-                }
-            }
-            NodeRef::Pat(p) => {
-                if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
-                    bound.insert(*local_index);
-                }
-            }
-            NodeRef::Expr(_) | NodeRef::Block(_) => {}
-        });
+        body.for_each_reachable_node(|node| bound.extend(body.bound_local(node)));
         for idx in &read {
             assert!(
                 bound.contains(idx),
@@ -704,11 +699,12 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
 
 pub mod pass_dump {
     use std::cell::RefCell;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{Arc, Mutex, OnceLock};
 
     use super::NirPackage;
     use crate::hashmap::{IndexMap, IndexSet};
     use crate::nir_unparse::unparse_nir_package;
+    use crate::parallel::lock;
     use crate::trace;
     use crate::wir::WirPackage;
     use crate::wir_unparse::unparse_wir;
@@ -759,28 +755,45 @@ pub mod pass_dump {
         LIST.get_or_init(|| trace::parse_env_list(std::env::var("WADO_SKIP_PASS").ok().as_deref()))
     }
 
+    /// What one compile skips, and how many times it has run each pass, which
+    /// an `@<n>` entry counts from the compile's start.
+    #[derive(Clone, Default)]
+    pub struct Skips {
+        passes: Vec<String>,
+        counts: Arc<Mutex<IndexMap<String, u32>>>,
+    }
+
     thread_local! {
-        static SKIPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        static SKIPPED: RefCell<Skips> = RefCell::default();
     }
 
     /// While it lives, the passes and decisions
     /// [`crate::OptOverrides::skip_passes`] names are skipped on this thread,
     /// and on the threads [`crate::parallel::Executor`] fans its work out to,
     /// since a decision can be made inside a visit. A compile nested inside
-    /// another (a Kiln generator's) skips its own list, and the outer one's
-    /// comes back when it ends.
+    /// another (a Kiln generator's) skips its own list and counts its own
+    /// passes, and the outer one's come back when it ends.
     pub struct SkipScope {
-        outer: Vec<String>,
+        outer: Skips,
     }
 
     impl SkipScope {
+        /// A compile's scope, skipping `passes`.
         pub fn enter(passes: &[String]) -> Self {
-            let outer = SKIPPED.replace(passes.to_vec());
+            Self::resume(&Skips {
+                passes: passes.to_vec(),
+                counts: Arc::default(),
+            })
+        }
+
+        /// The scope `current` returned on another thread, its counts shared.
+        pub fn resume(skips: &Skips) -> Self {
+            let outer = SKIPPED.replace(skips.clone());
             Self { outer }
         }
 
-        /// What this thread skips, for a visit on another thread to enter.
-        pub fn current() -> Vec<String> {
+        /// What this thread skips, for a visit on another thread to resume.
+        pub fn current() -> Skips {
             SKIPPED.with_borrow(Clone::clone)
         }
     }
@@ -809,32 +822,29 @@ pub mod pass_dump {
     }
 
     fn skips_by_name(name: &str) -> bool {
-        SKIPPED.with_borrow(|skipped| skipped.iter().any(|s| s == name))
+        SKIPPED.with_borrow(|skips| skips.passes.iter().any(|s| s == name))
             || skip_list().iter().any(|s| s == name)
     }
 
-    /// Returns true if the compile skips `name`, or if `name` matches one of the
-    /// comma-separated entries in the `WADO_SKIP_PASS` env var. Each entry is
-    /// matched against the bare pass name (e.g., `nir/ref_elim`) and against
-    /// `<pass>@<n>` where `<n>` is the 1-based occurrence number — letting
-    /// bisection target a specific iteration (e.g., `nir/ref_elim@2`).
+    /// Whether the compile skips `name`, by its own list or by the
+    /// comma-separated `WADO_SKIP_PASS`. An entry is the bare pass name
+    /// (`nir/ref_elim`) or `<pass>@<n>`, the `<n>`th run of the pass in this
+    /// compile, counted from 1, so bisection can target one iteration.
     pub fn should_skip_pass(name: &str) -> bool {
-        if SKIPPED.with_borrow(|skipped| skipped.iter().any(|s| s == name)) {
-            return true;
-        }
-        static COUNTS: OnceLock<Mutex<IndexMap<String, u32>>> = OnceLock::new();
-        let list = skip_list();
-        if list.is_empty() {
-            return false;
-        }
-        let mut counts = COUNTS
-            .get_or_init(|| Mutex::new(IndexMap::default()))
-            .lock()
-            .unwrap();
-        let n = counts.entry(name.to_string()).or_insert(0);
-        *n += 1;
-        let scoped = format!("{name}@{n}");
-        list.iter().any(|s| s == name || s == &scoped)
+        SKIPPED.with_borrow(|skips| {
+            if skips.passes.is_empty() && skip_list().is_empty() {
+                return false;
+            }
+            let mut counts = lock(&skips.counts);
+            let n = counts.entry(name.to_string()).or_insert(0);
+            *n += 1;
+            let nth = format!("{name}@{n}");
+            skips
+                .passes
+                .iter()
+                .chain(skip_list())
+                .any(|s| *s == name || *s == nth)
+        })
     }
 
     fn matches(name: &str, phase: Phase) -> bool {
@@ -866,6 +876,21 @@ pub mod pass_dump {
             trace::write(&format!("=== WIR {label} {name} ==="));
             trace::write(&unparse_wir(module));
             trace::write(&format!("=== end WIR {label} {name} ==="));
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{SkipScope, should_skip_pass};
+
+        #[test]
+        fn an_occurrence_counts_from_the_start_of_its_compile() {
+            for _ in 0..2 {
+                let _scope = SkipScope::enter(&["p@2".to_string()]);
+                assert!(!should_skip_pass("p"));
+                assert!(should_skip_pass("p"));
+                assert!(!should_skip_pass("p"));
+            }
         }
     }
 }
@@ -901,7 +926,8 @@ fn run_optimization_passes(
     let mut heap_effects = HeapEffectsCache::default();
     let mut mod_ref_summaries = SummaryCache::default();
     let mut sroa_param_state = SroaParamState::default();
-    let mut param_spec_state = param_spec::ParamSpecState::new(config.specializations);
+    let mut specialization_state =
+        param_specialize::SpecializationState::new(config.specializations);
     // Held across the loop: the budget anchors on the unit as the loop found it,
     // so what the rounds add together stays bounded. See `InlineBudget`.
     let mut inline_budget = inline::InlineBudget::new(config.inline_growth);
@@ -909,8 +935,8 @@ fn run_optimization_passes(
     // functions still held, which is when a hold can no longer pay.
     let mut inline_holds = inline::InlineHolds::default();
     let mut inline_scans = inline::InlineScans::default();
-    // The walks behind the reachable set `nir/inline` and `nir/param_spec`
-    // read their call sites over.
+    // The walks behind the reachable set `nir/inline` and
+    // `nir/param_specialize` read their call sites over.
     let mut reachability = ReachabilityCache::default();
     // Dense `Match` → `Switch` in global initializer bodies. Functions are
     // lowered by `MatchToSwitchRule` inside the unified peephole session; the
@@ -934,11 +960,12 @@ fn run_optimization_passes(
         // the original every call of which now reaches a clone — is otherwise
         // carried to the DCE after the loop, and every pass walks it each round
         // until then. On a Gale test that is a third of the bodies. A clone a
-        // later call may be pointed at again is a root, as `param_spec` keeps it.
+        // later call may be pointed at again is a root, as `param_specialize`
+        // keeps it.
         // The first round follows the DCE before the loop, which left nothing.
         if i > 1 {
             run_pass("nir/drop_unreachable", project, profiler, |p| {
-                let cached = param_spec_state.cached_clones(p);
+                let cached = specialization_state.cached_clones(p);
                 let reachable = dce::reachable_function_positions(
                     p,
                     descriptor_cache,
@@ -1108,16 +1135,20 @@ fn run_optimization_passes(
             // round no function changed before: a per-function skip would trust a
             // summary taken before a callee gained a write, an unsound substitution
             // (see its module doc).
-            gated!("nir/param_spec", GatedPass::ParamSpec, |p, g| {
-                param_spec::specialize_const_params(
-                    p,
-                    &mut param_spec_state,
-                    g,
-                    descriptor_cache,
-                    &mut reachability,
-                    &mut heap_effects,
-                )
-            });
+            gated!(
+                "nir/param_specialize",
+                GatedPass::ParamSpecialize,
+                |p, g| {
+                    param_specialize::specialize_const_params(
+                        p,
+                        &mut specialization_state,
+                        g,
+                        descriptor_cache,
+                        &mut reachability,
+                        &mut heap_effects,
+                    )
+                }
+            );
             gated!("nir/licm", GatedPass::Licm, |p, g| {
                 apply_licm(p, g, &mut heap_effects)
             });
@@ -1140,7 +1171,7 @@ fn run_optimization_passes(
     if let Some(report) = inline_budget.report() {
         profiler.debug(&report);
     }
-    project.specialization_cap = param_spec_state.cap_hit();
+    project.specialization_cap = specialization_state.cap_hit();
     if !iter_changed.is_empty() {
         let held = inline_holds
             .unreleased()

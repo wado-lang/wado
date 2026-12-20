@@ -163,10 +163,13 @@ Combines two CRC-32 checksums into one for concatenated data.
 
 ### `pub fn compress_bound(source_len: i32) -> i32`
 
+- `contract source_len >= 0`
+
 Returns the maximum compressed size for a given source length.
 
 Uses the larger of the stored-block worst case and the classic
-`compressBound` formula to match zlib-rs/zlib-ng behavior.
+`compressBound` formula to match zlib-rs/zlib-ng behavior. Where that
+passes `i32::MAX` it returns `i32::MAX`, the most any output can hold.
 
 ### `pub fn decode<B: AsByteSlice>(input: B, format: Format, max_output: i32 = i32::MAX) -> Result<Decoded, ZlibError>`
 
@@ -192,9 +195,11 @@ Compresses data using DEFLATE with fixed Huffman codes and LZ77 matching.
 
 ### `pub fn compress(input: &ByteList, format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY, header: &GzipHeader = &GzipHeader::new()) -> ByteList`
 
+- `contract 0 <= level <= 9`
+
 Compresses `input` as one stream of `format`.
 
-`level` is 0-9 (0 = stored, 1 = fastest, 9 = best compression).
+`level` 0 stores, 1 is fastest, and 9 compresses best.
 `strategy` is one of `Z_DEFAULT_STRATEGY`, `Z_FILTERED`, `Z_HUFFMAN_ONLY`,
 `Z_RLE`, or `Z_FIXED`. For `Format::Gzip`, `header` sets MTIME, the file
 name, the comment and the other optional fields; the default sets none, and
@@ -321,6 +326,8 @@ _Fields are private._
 
 #### `pub fn new(format: Format, level: i32 = Z_DEFAULT_COMPRESSION, strategy: i32 = Z_DEFAULT_STRATEGY) -> DeflateStream`
 
+- `contract 0 <= level <= 9`
+
 Creates a stream emitting `format`.
 
 #### `pub fn set_header(&mut self, header: &GzipHeader)`
@@ -330,13 +337,14 @@ stream's format is `Format::Gzip`; the other formats have none.
 
 #### `pub fn params(&mut self, level: i32, strategy: i32)`
 
+- `contract 0 <= level <= 9`
+
 Changes the compression level and strategy for subsequent input. The
 new values take effect when `finish` or `compress` is called.
 
 #### `pub fn bound(&self, source_len: i32) -> i32`
 
-Returns an upper bound on the compressed size for `source_len` input
-bytes (delegates to `compress_bound`).
+Returns `compress_bound(source_len)`.
 
 #### `pub fn pending(&self) -> i32`
 

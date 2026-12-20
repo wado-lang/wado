@@ -1,7 +1,8 @@
 //! An expert the host computes from the stored weights matches the one the
-//! decomposition computes, within what a device's product is held to.
+//! decomposition computes, within what its 8-bit activations allow.
 
 use { A, C, experts_case, mixing } from "../../src/runtime/graph_cases.wado";
+use { LinearArray } from "core:linear";
 use { i32x4 } from "core:simd";
 use { Responder } from "core:message";
 use {
@@ -15,7 +16,7 @@ use {
 use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
-use { Cpu, Element, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { Cpu, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
 test "the host computes each expert as the decomposition does, its scales and biases f32 or f16" {
@@ -59,15 +60,7 @@ fn computes_as_decomposed<E: Element>() {
         kind: down_experts[1].kind,
         shape: ProjectionShape { rows: c.down.0.extents[1], blocks: 1, blob: c.down.0.extents[2], zero_bytes: 0 },
     };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
+    let experts = experts_at(0);
     let x = cpu.upload(&c.x);
     for let e of 0..<4 {
         let mut logits = List::<f32>::filled(4, -f32::INFINITY);
@@ -86,10 +79,176 @@ fn computes_as_decomposed<E: Element>() {
         ]));
         let got = expert_row(&up, &down, e, &c.x.data, &experts);
         let largest = alone.data.into_iter().map(|v| f32::abs(v)).max().unwrap();
+        // The host quantizes the activations to 8 bits a block, as llama.cpp's
+        // CPU products do: each value within 1/254 of its block's largest,
+        // past the 1e-4 a device's product is held to.
         for let i of 0..<got.len() {
-            assert f32::abs(got[i] - alone.data[i]) <= 1e-4 * largest;
+            assert f32::abs(got[i] - alone.data[i]) <= 1e-2 * largest;
         }
     }
+}
+
+test "a block's zero point takes off what the center does of values shifted by it" {
+    let up = shifted(128, 1);
+    let down = shifted(64, 2);
+    let mut held: List<List<HostExperts>> = [[], []];
+    for let i of 0..<4 {
+        held[0].push(HostExperts::of(&up[i]));
+        held[1].push(HostExperts::of(&down[i]));
+    }
+    let projection = |at: i32, zero_pointed: bool| {
+        let h = &held[at];
+        return HostProjection {
+            packed: if zero_pointed { h[0].bytes() } else { h[2].bytes() },
+            scales: h[3].bytes(),
+            bias: null,
+            zero_points: if zero_pointed { Option::Some(h[1].bytes()) } else { null },
+            kind: ElementKind::F16,
+            shape: ProjectionShape { rows: if at == 0 { 128 } else { 64 }, blocks: 2, blob: 16, zero_bytes: 1 },
+        };
+    };
+    let experts = experts_at(0);
+    let x: List<f32> = (0..<64).into_iter().map(|i| (i * 7 % 11) as f32 * 0.1 - 0.5).collect();
+    for let e of 0..<2 {
+        let pointed = expert_row(&projection(0, true), &projection(1, true), e, &x, &experts);
+        let centered = expert_row(&projection(0, false), &projection(1, false), e, &x, &experts);
+        // A block's sum is an exact integer before it converts, so the two
+        // agree bit for bit.
+        for let i of 0..<pointed.len() {
+            assert pointed[i].to_bits() == centered[i].to_bits();
+        }
+    }
+}
+
+/// Two experts of a projection of `rows` rows of two blocks, made up from
+/// `seed`: its packed values, its zero points, the values shifted so that the
+/// center takes off what each zero point does, and its scales.
+fn shifted(rows: i32, seed: i32) -> List<HostWeight> {
+    let n = 2 * rows;
+    let mut packed = LinearArray::<u8>::filled(32 * n, 0);
+    let mut centered = LinearArray::<u8>::filled(32 * n, 0);
+    let mut zeros = LinearArray::<u8>::filled(n, 0);
+    let mut scales = LinearArray::<u8>::filled(4 * n, 0);
+    for let r of 0..<n {
+        let z: List<i32> = [5 + (r * 3 + seed) % 7, 5 + (r * 5 + seed) % 7];
+        zeros[r] = (z[0] | z[1] << 4) as u8;
+        for let b of 0..<2 {
+            scales.store_at::<u16>(2 * (2 * r + b), ((0.01 * (1 + (r + b) % 5) as f32) as f16).to_bits());
+            for let i of 0..<16 {
+                let [low, high] = [4 + (r + i + seed) % 8, 4 + (r * 7 + i * 3 + b) % 8];
+                let at = 16 * (2 * r + b) + i;
+                packed[at] = (low | high << 4) as u8;
+                centered[at] = (low - z[b] + 8 | high - z[b] + 8 << 4) as u8;
+            }
+        }
+    }
+    return [
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], packed),
+        HostWeight::stored(ElementKind::U8, [2, rows, 1], zeros),
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], centered),
+        HostWeight::stored(ElementKind::F16, [2, rows, 2], scales),
+    ];
+}
+
+test "an expert of many blocks computes as its dequantized weights do" {
+    let [width, inner] = [192, 128];
+    let up = made_up(2 * inner, width / 32, 3);
+    let down = made_up(width, inner / 32, 5);
+    let held: List<HostExperts> = [
+        HostExperts::of(&up[0]),
+        HostExperts::of(&up[1]),
+        HostExperts::of(&down[0]),
+        HostExperts::of(&down[1]),
+    ];
+    let projection = |at: i32, rows: i32, blocks: i32| HostProjection {
+        packed: held[at].bytes(),
+        scales: held[at + 1].bytes(),
+        bias: null,
+        zero_points: null,
+        kind: ElementKind::F16,
+        shape: ProjectionShape { rows, blocks, blob: 16, zero_bytes: 0 },
+    };
+    let experts = experts_at(0);
+    let x: List<f32> = (0..<width).into_iter().map(|i| (i * 5 % 13) as f32 * 0.1 - 0.6).collect();
+    for let e of 0..<2 {
+        let got = expert_row(&projection(0, 2 * inner, width / 32), &projection(2, width, inner / 32), e, &x, &experts);
+        let h = dequantized_product(&up, e, &x);
+        let mut gated: List<f32> = [];
+        for let i of 0..<inner {
+            let gate = f32::min(h[2 * i], experts.limit);
+            let value = f32::clamp(h[2 * i + 1], -experts.limit, experts.limit);
+            gated.push(gate / (1.0 + f32::exp(-gate * experts.alpha)) * (value + experts.beta));
+        }
+        let expected = dequantized_product(&down, e, &gated);
+        let largest = expected.into_iter().map(|v| f32::abs(v)).max().unwrap();
+        for let i of 0..<got.len() {
+            assert f32::abs(got[i] - expected[i]) <= 1e-2 * largest;
+        }
+    }
+}
+
+/// Experts picked 2 at a time, 4-bit in blocks of 32, at host step `step`.
+fn experts_at(step: i32) -> Experts {
+    return Experts {
+        k: 2,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step,
+    };
+}
+
+/// Each of `got`'s values has the bits of `expected`'s.
+fn assert_same_bits(got: &List<List<f32>>, expected: &List<List<f32>>) {
+    assert got.len() == expected.len();
+    for let i of 0..<got.len() {
+        assert got[i].len() == expected[i].len();
+        for let j of 0..<got[i].len() {
+            assert got[i][j].to_bits() == expected[i][j].to_bits();
+        }
+    }
+}
+
+/// Two experts of `rows` rows of `blocks` blocks, made up from `seed`: their
+/// packed values and their f16 scales, each differing by row and block.
+fn made_up(rows: i32, blocks: i32, seed: i32) -> List<HostWeight> {
+    let n = 2 * rows * blocks;
+    let mut packed = LinearArray::<u8>::filled(16 * n, 0);
+    let mut scales = LinearArray::<u8>::filled(2 * n, 0);
+    for let at of 0..<n {
+        scales.store_at::<u16>(2 * at, ((0.002 * (1 + (at * 3 + seed) % 11) as f32) as f16).to_bits());
+        for let i of 0..<16 {
+            packed[16 * at + i] = ((at * 7 + i * 3 + seed) % 16 | (at + i * 5) % 16 << 4) as u8;
+        }
+    }
+    return [
+        HostWeight::stored(ElementKind::U8, [2, rows, blocks, 16], packed),
+        HostWeight::stored(ElementKind::F16, [2, rows, blocks], scales),
+    ];
+}
+
+/// Expert `e` of `weight`, made by `made_up`, dequantized, times `x`.
+fn dequantized_product(weight: &List<HostWeight>, e: i32, x: &List<f32>) -> List<f32> {
+    let [rows, blocks] = [weight[0].extents[1], weight[0].extents[2]];
+    let packed = weight[0].bytes();
+    let scales = weight[1].bytes();
+    let mut out: List<f32> = [];
+    for let r of 0..<rows {
+        let mut sum: f32 = 0.0;
+        for let b of 0..<blocks {
+            let at = (e * rows + r) * blocks + b;
+            let scale = f16::from_bits(scales.load_at::<u16>(2 * at)) as f32;
+            for let i of 0..<16 {
+                let byte = packed.load_at::<u8>(16 * at + i) as i32;
+                sum += ((byte & 15) - 8) as f32 * scale * x[32 * b + 2 * i];
+                sum += ((byte >> 4) - 8) as f32 * scale * x[32 * b + 2 * i + 1];
+            }
+        }
+        out.push(sum);
+    }
+    return out;
 }
 
 /// The six weights of the experts' case, its scales and biases f16.
@@ -128,15 +287,7 @@ test "workers compute the experts bit for bit as one core does, however many" {
     let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
     let down_at = ProjectionPlaces { packed: 3, scales: 4, bias: Option::Some(5), zero_points: null, end: 6 };
     let shape = |w: &HostWeight| ProjectionShape { rows: w.extents[1], blocks: 1, blob: w.extents[2], zero_bytes: 0 };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 3,
-    };
+    let experts = experts_at(3);
     let rows: List<List<f32>> = [c.x.data, c.x.data.into_iter().map(|v| 0.5 - v).collect(), c.x.data];
     let picks: List<i32> = [1, 3, 2];
     let layer = HostLayer { pool: 7, step: experts.step };
@@ -172,14 +323,39 @@ test "workers compute the experts bit for bit as one core does, however many" {
             &rows,
             &picks,
         );
-        assert got.len() == expected.len();
-        for let i of 0..<got.len() {
-            assert got[i].len() == expected[i].len();
-            for let j of 0..<got[i].len() {
-                assert got[i][j].to_bits() == expected[i][j].to_bits();
-            }
-        }
+        assert_same_bits(&got, &expected);
     }
+}
+
+test "workers compute as one core does from shares larger than one read" {
+    // The one worker's share of `up` packs 2.06 MiB and of `down` 1.03 MiB,
+    // neither a whole number of the 1 MiB reads a worker takes a buffer in.
+    let [width, inner] = [1024, 1056];
+    let mut weights = made_up(2 * inner, width / 32, 3);
+    for let w of made_up(width, inner / 32, 5) {
+        weights.push(w);
+    }
+    let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: null, zero_points: null, end: 2 };
+    let down_at = ProjectionPlaces { packed: 2, scales: 3, bias: null, zero_points: null, end: 4 };
+    let up_shape = ProjectionShape { rows: 2 * inner, blocks: width / 32, blob: 16, zero_bytes: 0 };
+    let down_shape = ProjectionShape { rows: width, blocks: inner / 32, blob: 16, zero_bytes: 0 };
+    let experts = experts_at(0);
+    let x: List<f32> = (0..<width).into_iter().map(|i| (i * 5 % 13) as f32 * 0.1 - 0.6).collect();
+    let rows: List<List<f32>> = [x, x.into_iter().map(|v| 0.5 - v).collect()];
+    let picks: List<i32> = [1, 0];
+    let layer = HostLayer { pool: 0, step: 0 };
+    let mut alone = ExpertsOnHost::new();
+    for let place of 0..<weights.len() {
+        alone.held(layer, place, &weights[place]);
+    }
+    let expected = alone.outputs(layer, &up_at, &down_at, up_shape, down_shape, &experts, &rows, &picks);
+    let mut spread = ExpertsOnHost::new();
+    spread.spread(1);
+    for let place of 0..<weights.len() {
+        spread.held(layer, place, &weights[place]);
+    }
+    let got = spread.outputs(layer, &up_at, &down_at, up_shape, down_shape, &experts, &rows, &picks);
+    assert_same_bits(&got, &expected);
 }
 
 test "the host widens every f16 to the f32 it stands for" {

@@ -38,12 +38,10 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
 const DURATION = /^\d+(\.\d+)?[smhd]?$/;
 const BREAKS_WORD = " \t\n\r;&|()<>";
 
-/** Nested shell source, and where it sits in the top-level command; null where
- * the text is not a span of it (a `bash -c` payload, `eval`, a heredoc). */
-type Source = { text: string; offset: number | null };
-type Word = { value: string; subs: Source[]; end: number };
+/** `subs`: the shell source its substitutions nest. */
+type Word = { value: string; subs: string[]; end: number };
 /** An argument word: the text it resolves to, and the source that spells it. */
-export type Arg = { value: string; raw: string; start: number | null };
+export type Arg = { value: string; raw: string };
 /** `redirects`: the files the command's redirections name, which are no argument. */
 export type Command = { name: string; args: Arg[]; redirects: Arg[] };
 type Heredoc = { delimiter: string; stripsTabs: boolean; expands: boolean; script: boolean };
@@ -93,21 +91,21 @@ function delimited(src: string, start: number, close: string): [string, number] 
 }
 
 /** Index past the `$(…)` or `` `…` `` substitution at `at`, or -1 if none is there. */
-function readSubstitution(src: string, at: number, subs: Source[]): number {
+function readSubstitution(src: string, at: number, subs: string[]): number {
   if (src[at] === "$" && src[at + 1] === "(") {
     const [text, end] = balanced(src, at + 2, "(", ")");
-    subs.push({ text, offset: at + 2 });
+    subs.push(text);
     return end;
   }
   if (src[at] === "`") {
     const [text, end] = delimited(src, at + 1, "`");
-    subs.push({ text, offset: at + 1 });
+    subs.push(text);
     return end;
   }
   return -1;
 }
 
-function doubleQuoted(src: string, start: number, subs: Source[]): [string, number] {
+function doubleQuoted(src: string, start: number, subs: string[]): [string, number] {
   let value = "";
   let i = start;
   while (i < src.length) {
@@ -130,7 +128,7 @@ function doubleQuoted(src: string, start: number, subs: Source[]): [string, numb
 
 /** One word, resolved to the text the shell would run, plus the sources it nests. */
 function readWord(src: string, start: number): Word {
-  const subs: Source[] = [];
+  const subs: string[] = [];
   let value = "";
   let i = start;
   while (i < src.length) {
@@ -197,8 +195,8 @@ function readHeredoc(src: string, start: number, heredoc: Heredoc): [string, num
 }
 
 /** The substitutions an unquoted heredoc body expands, which the shell runs. */
-function expansions(body: string): Source[] {
-  const subs: Source[] = [];
+function expansions(body: string): string[] {
+  const subs: string[] = [];
   let i = 0;
   while (i < body.length) {
     if (body[i] === "\\") {
@@ -218,18 +216,15 @@ const skipBlanks = (src: string, i: number) => {
 
 const basename = (word: string) => word.slice(word.lastIndexOf("/") + 1);
 
-const unplaced = (text: string): Source => ({ text, offset: null });
-
 /** Every command name the source would run, including nested sources. */
 export function commandNames(src: string): string[] {
   return commands(src).map(({ name }) => name);
 }
 
-/** Every command the source would run, including nested sources. `base` is where
- * `src` sits in the top-level command, placing each argument's `start`. */
-export function commands(src: string, base: number | null = 0): Command[] {
+/** Every command the source would run, including nested sources. */
+export function commands(src: string): Command[] {
   const found: Command[] = [];
-  const nested: Source[] = [];
+  const nested: string[] = [];
   const heredocs: Heredoc[] = [];
   let current: Command | null = null;
   // A redirection may come before the command word it feeds.
@@ -259,8 +254,8 @@ export function commands(src: string, base: number | null = 0): Command[] {
       while (heredocs.length > 0) {
         const heredoc = heredocs.shift()!;
         const [body, end] = readHeredoc(src, i, heredoc);
-        if (heredoc.script) nested.push(unplaced(body));
-        else if (heredoc.expands) nested.push(...expansions(body).map(({ text }) => unplaced(text)));
+        if (heredoc.script) nested.push(body);
+        else if (heredoc.expands) nested.push(...expansions(body));
         i = end;
       }
       startCommand();
@@ -285,18 +280,12 @@ export function commands(src: string, base: number | null = 0): Command[] {
       nested.push(...word.subs);
       const ioNumber = /^\d+$/.test(word.value) && (src[i] === "<" || src[i] === ">");
       if (word.value !== "" && !ioNumber) {
-        classify({
-          value: word.value,
-          raw: src.slice(start, word.end),
-          start: base === null ? null : base + start,
-        });
+        classify({ value: word.value, raw: src.slice(start, word.end) });
       }
     }
   }
 
-  for (const { text, offset } of nested) {
-    found.push(...commands(text, base === null || offset === null ? null : base + offset));
-  }
+  for (const text of nested) found.push(...commands(text));
   return found;
 
   /** `{` opens a group only as a word of its own; `{}` is find's placeholder. */
@@ -307,7 +296,7 @@ export function commands(src: string, base: number | null = 0): Command[] {
   function readRedirection(at: number): number {
     if (src[at + 1] === "(") {
       const [text, end] = balanced(src, at + 2, "(", ")");
-      nested.push({ text, offset: at + 2 });
+      nested.push(text);
       return end;
     }
     if (opensHeredoc(src, at)) {
@@ -320,18 +309,14 @@ export function commands(src: string, base: number | null = 0): Command[] {
     const targetStart = skipBlanks(src, i);
     const target = readWord(src, targetStart);
     nested.push(...target.subs);
-    redirects.push({
-      value: target.value,
-      raw: src.slice(targetStart, target.end),
-      start: base === null ? null : base + targetStart,
-    });
+    redirects.push({ value: target.value, raw: src.slice(targetStart, target.end) });
     return target.end;
   }
 
   function classify(arg: Arg): void {
     const { value } = arg;
     if (nestNext) {
-      nested.push(unplaced(value));
+      nested.push(value);
       nestNext = false;
       // What that payload starts is what a following redirection feeds.
       previous = basename(readWord(value, skipBlanks(value, 0)).value);
@@ -366,7 +351,7 @@ export function commands(src: string, base: number | null = 0): Command[] {
       current?.args.push(arg);
       if (EXEC_FLAGS.has(value)) startCommand();
       else if (SHELL_FLAG.test(value) && SHELLS.has(previous)) nestNext = true;
-      else if (previous === "eval") nested.push(unplaced(value));
+      else if (previous === "eval") nested.push(value);
     }
   }
 }

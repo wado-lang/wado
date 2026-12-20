@@ -4,6 +4,10 @@
 //! A system call no shell utility makes is tried by this test binary itself,
 //! re-executed under the sandbox: [`probe`] performs the act its environment
 //! names and exits with what came of it.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead, and so do these expectations"
+)]
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;

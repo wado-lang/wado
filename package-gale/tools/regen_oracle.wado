@@ -23,6 +23,7 @@ use { args, env, eprint, eprintln, exit, Stdout, Stderr, Environment, Exit } fro
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Command, Process } from "core:process";
+use { Command as CliCommand } from "wasi:cli";
 use { Random } from "wasi:random";
 use { SystemClock } from "wasi:clocks";
 use {
@@ -181,14 +182,14 @@ fn pinned_cases(
 }
 
 fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preopens, Random, Stderr, Environment) {
-    let cases_path = fs::join("package-gale", target.cases);
+    let cases_path = `package-gale/${target.cases}`;
     let cases = match fs::read_to_string(&cases_path) {
         Ok(text) => text,
         Err(e) => {
             return Err(`${e}`);
         },
     };
-    let request = parse_request([fs::join(TESTS, `grammars/${target.grammar}`), target.start])?;
+    let request = parse_request([`${TESTS}/grammars/${target.grammar}`, target.start])?;
     let recognizer = Recognizer::new(jar, &request);
     let tests = pinned_cases(&recognizer, target, &cases);
     let _ = discard(&recognizer, false);
@@ -196,7 +197,7 @@ fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preope
 
     let module = target.module;
     let unwrap = if target.verifies { ".unwrap()" } else { "" };
-    let out = fs::join(TESTS, `driver_cst_${target.key}_oracle_test.wado`);
+    let out = `${TESTS}/driver_cst_${target.key}_oracle_test.wado`;
     let text = wado`#![generated(by = "package-gale/tools/regen_oracle.wado")]
 // Do not edit by hand — re-run tools/regen_oracle.wado ${target.key} to regenerate.
 // Generated against ANTLR4 ${jar.version} (the published jar, run as a black box).
@@ -234,7 +235,7 @@ ${tests}`;
     return Ok(());
 }
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
+export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let arguments = args();
     let wanted = if arguments.is_empty() { "all" } else { arguments[0] };
     let mut chosen: List<Target> = [];

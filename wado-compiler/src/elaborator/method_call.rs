@@ -18,24 +18,25 @@ use crate::tir::{
     FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TupleSlot, TypeArgMap, TypeId,
 };
 use crate::token::Span;
+use crate::trait_solver::param_runs;
 use crate::type_table::TypeTable;
 
-use super::call::{CallSolve, bind_nearer};
+use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
-use super::expr::IndexAccess;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, settled_impl_args};
+use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
+use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::scope::{BoundsOf, ParamRef, ScopedBound};
-use super::sem::types::{CalleeParams, StaticMethodDispatch, impl_self_layers};
+use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
 use super::synth::ArgClass;
 use super::trait_query::{OnBoundTrait, SelfBinding};
-use super::typecheck::Settles;
+use super::typecheck::{Dereference, Settles};
 use super::types::{FunctionContext, MethodInfo, MethodOwner, TraitLookup, TypeError};
 use super::tysys::TypeSystem;
 use super::{AbstractSelection, Elaborator, WrittenHead, util};
@@ -48,6 +49,7 @@ use crate::elaborator::trait_env::BlanketReceiver;
 use crate::elaborator::types::{ImplMemberKind, RequiredTrait};
 use crate::name::FqTraitName;
 use crate::resolve::Resolution;
+use crate::source_place::Write;
 use crate::synthesis::template::{blanket_impl_args, ref_blanket_instance};
 use crate::unparse::unparse_type_into;
 
@@ -190,7 +192,6 @@ pub(super) struct MethodCallOutcome {
 /// trait-qualified static path, which file their own record.
 pub(super) struct DispatchedMethod {
     pub self_kind: ast::SelfKind,
-    pub is_ref_impl: bool,
     pub func: FunctionRef,
     /// The declaration dispatch chose. `None` for a builtin or an
     /// auto-derived method, which no declaration backs.
@@ -309,20 +310,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             owning_trait,
             trait_args,
             ..
-        } = tt.get(ty)
+        } = tt.get(ty).clone()
         else {
             return Vec::new();
         };
+        // Grouping a pack's run mints its tuple in the table.
+        drop(tt);
+        let declaring = self.declaring_space(owning_trait, &assoc_name, trait_args.as_deref());
+        let tt = self.tysys.type_table.borrow();
         let decl = self
             .tysys
             .trait_env
-            .assoc_type_decl(owning_trait, assoc_name)
+            .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
-        let written_self = Some(SelfBinding {
-            type_id: *param_id,
-            declaring_trait: Some(*owning_trait),
-        });
-        let declaring = self.declaring_space(*owning_trait, assoc_name, trait_args.as_deref());
+        let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
         space.extend(
@@ -332,7 +333,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .zip(args.iter().copied()),
         );
         let sig = tt
-            .assoc_type_sig(*owning_trait, assoc_name)
+            .assoc_type_sig(owning_trait, &assoc_name)
             .expect("a projection's signature is built before a method is looked up on it");
         // `sig.bounds` was read off these, one per bound naming a trait.
         let written: Vec<&ast::TraitBound> = decl
@@ -395,18 +396,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        // Check for IndexMut desugaring: container[i].method() where method needs &mut self
-        // We need to detect this BEFORE resolving the receiver, because resolve_index
-        // would otherwise generate Index::index instead of IndexMut::index_mut
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && let Some(result) =
-                self.try_resolve_index_mut_method_call(index_expr, method_call, ctx, expected_type)
-        {
-            return result;
-        }
-
-        let mut dispatch = None;
-        let type_id = self.resolve_projection(
+        let subscripts: Vec<AstId> = receiver_subscripts_of(&method_call.receiver)
+            .iter()
+            .map(|index| index.id)
+            .collect();
+        let ctx = &mut ctx.marking_receiver(&subscripts);
+        self.resolve_projection(
             &method_call.receiver,
             ctx,
             expected_type,
@@ -415,7 +410,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
             |this, receiver, ctx| {
                 let type_args: Vec<TypeId> = this.resolve_turbofish_args(&method_call.type_args);
-                let outcome = this.resolve_method_call_with(
+                this.resolve_method_call_with(
                     MethodCallInput {
                         receiver,
                         receiver_ast: Some(&method_call.receiver),
@@ -430,28 +425,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         required_trait: None,
                     },
                     ctx,
-                );
-                dispatch = outcome.dispatch;
-                outcome.type_id
+                )
+                .type_id
             },
-        );
-
-        // A `&mut self` method mutates the element `xs[i]` names, so the
-        // receiver has to be that element. The desugar above owns every element
-        // a `&mut` writes through; for the rest a by-value copy would take the
-        // mutation and be thrown away. Record the aliasing subscript instead,
-        // which is the reference `&mut xs[i]` takes, and leave the write-back pass
-        // to write it back or refuse it.
-        if let ast::Expr::Index(index_expr) = &method_call.receiver
-            && dispatch.is_some_and(|dispatch| {
-                dispatch.self_kind == ast::SelfKind::MutRef && !dispatch.is_ref_impl
-            })
-            && self.index_element_denies_ref_mut(index_expr, ctx)
-        {
-            self.resolve_index_access(index_expr, ctx, IndexAccess::Mutable);
-        }
-
-        type_id
+        )
     }
 
     /// The `&mut T` a receiver that is a `Shared<T>`, a newtype over one or a
@@ -923,6 +900,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return MethodCallOutcome::no_dispatch(error);
         };
 
+        // Whether the receiver is read or written is the method's to say, so it
+        // is settled here, before the arguments. A `&mut self` method writes
+        // it, so a subscript the receiver place passes through is the `&mut`
+        // subscript an assignment takes: a copy would take the mutation and
+        // throw it away. The indexing traits a container implements at one key
+        // agree on the element, so the place written is of the type the
+        // method was found on.
+        if let Some(place) = receiver_ast {
+            if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
+                self.resolve_written(Write::Receiver(place), ctx);
+            } else if self.refuse_unread_receiver(place, ctx) {
+                let error = self.resolve_args_without_callee(args_ast, ctx);
+                return MethodCallOutcome::no_dispatch(error);
+            }
+        }
+
         // An `#[unavailable]` reserves a name, not a signature, so checking the
         // arguments against its parameters would report on a shape that means
         // nothing.
@@ -1027,10 +1020,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: method_name,
                 span,
                 type_args: &type_args,
-                self_binding: Some(SelfBinding {
-                    type_id: self.tysys.get_base_type(receiver),
-                    declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-                }),
+                self_binding: Some(self.tysys.base_self_binding(
+                    receiver,
+                    trait_name.as_ref().and_then(FqTraitName::canonical),
+                )),
                 impl_args: &impl_args,
             },
             expected_at_base.map(|expected| ExpectedReturn {
@@ -1056,10 +1049,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .cloned()
             .zip(param_defaults.iter().cloned())
             .collect();
-        // Runs only where a value default names one of the method's own slots.
-        // `Iterator::collect` would otherwise resolve `= List<Self::Item>` here,
-        // before the receiver's associated types are registered.
-        let mut default_type_bindings = impl_type_bindings;
         // The selected impl's own target: a `&A` impl's `Self` is the
         // reference it matched over the base type, which a receiver read
         // through more references than that does not spell.
@@ -1071,11 +1060,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .make_ref_of(kind, base_type_id),
             None => base_type_id,
         };
-        let self_binding = SelfBinding {
-            type_id: self_type,
-            declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-        };
-        if !method_type_param_ids.is_empty() && defaults.iter().any(|(_, d)| d.is_some()) {
+        let self_binding = SelfBinding::of_static(
+            self_type,
+            trait_name.as_ref().and_then(FqTraitName::canonical),
+        );
+        // Solved only where the call leaves a default out. `Iterator::collect`
+        // would otherwise resolve `= List<Self::Item>` here, before the
+        // receiver's associated types are registered.
+        let mut known = Vec::new();
+        if !method_type_param_ids.is_empty() && omits_a_default(args.len(), &defaults) {
             let inst = inst
                 .as_ref()
                 .expect("a method with slots instantiates them");
@@ -1083,7 +1076,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // receiver's arguments meet.
             let param_types = self.instantiate_types(&solve_params, inst);
             let solve_args = InheritedFrame::solved_at(inherited, &self.tysys, &args);
-            let mut known = self.solve_call_in_context(CallSolve {
+            known = self.solve_call_in_context(CallSolve {
                 slots: &inst.vars,
                 param_types: &param_types,
                 args: &solve_args,
@@ -1101,35 +1094,41 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &mut known,
                 &reached,
             );
-            let own = self.value_default_slot_bindings(
-                &method_own_params,
-                &method_type_param_ids,
-                self_binding,
-                known,
-                defaults_module.clone(),
-            );
-            bind_nearer(&mut default_type_bindings, own);
         }
         let default_expected = match &inst {
             Some(inst) => self.instantiate_types(&expected_param_types, inst),
             None => expected_param_types.clone(),
         };
-        self.fill_trailing_defaults(
-            &mut args,
-            &default_expected,
-            &defaults,
-            Some(callee_module.clone()),
-            Some(self_binding),
-            &default_type_bindings,
-            defaults_site.or(call_id),
-            ctx,
-            |_, _, _, _| {},
-        );
+        // A call no source spells and no caller files, such as a for-of's
+        // `into_iter()`, has no site to fill a default at, so its every
+        // parameter is required.
+        let site = defaults_site.or(call_id);
+        if let Some(id) = site {
+            self.fill_trailing_defaults(
+                &mut args,
+                &default_expected,
+                &defaults,
+                callee_module.clone(),
+                DefaultCallee::Method {
+                    receiver: self_binding,
+                    frame: SettledFrame {
+                        impl_bindings: impl_type_bindings,
+                        trait_args: trait_args.clone(),
+                    },
+                    own: OwnSlots {
+                        params: &method_own_params,
+                        ids: &method_type_param_ids,
+                        known,
+                    },
+                },
+                DefaultsAt { id, span },
+            );
+        }
 
         // Arity, once the declared defaults have filled what they can. A
-        // defaulted parameter is optional and the rest are required; the
-        // receiver is neither, so `args` and `expected_param_types` count the
-        // same list.
+        // defaulted parameter a spelled call leaves out is optional and the
+        // rest are required; the receiver is neither, so `args` and
+        // `expected_param_types` count the same list.
         //
         // Here rather than beside the per-argument check below, which waits for
         // inference: a call of the wrong length has no operand list to infer
@@ -1137,11 +1136,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // guards it because the recovery `MethodInfo` above declares no
         // parameters, and "expected 0 arguments" is not "no method of that
         // name".
-        let optional = param_defaults.iter().filter(|d| d.is_some()).count();
+        let optional = match site {
+            Some(_) => param_defaults.iter().filter(|d| d.is_some()).count(),
+            None => 0,
+        };
         let required = expected_param_types.len().saturating_sub(optional);
         if method_found && (args.len() < required || args.len() > expected_param_types.len()) {
-            // A qualified call writes the receiver among its arguments.
-            let receiver_written = usize::from(defaults_site.is_some());
+            // A qualified call writes the receiver among its arguments; a
+            // for-of writes none.
+            let receiver_written = usize::from(defaults_site.is_some() && receiver_ast.is_some());
             let _ = self.emit(TypeError::ArgumentCountMismatch {
                 expected: expected_param_types.len() + receiver_written,
                 found: args.len() + receiver_written,
@@ -1194,7 +1197,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 decl_return_type: return_type,
                 expected_return_type: expected_at_base,
                 self_binding,
-                declaring_module: Some(callee_module.clone()),
+                declaring_module: Some(callee_module),
                 impl_args: &impl_args,
                 inst: inst.as_ref(),
                 span,
@@ -1306,9 +1309,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_reference_to_decl(method_id, def, span);
         }
         // Record the dispatch decision so reify can emit the same TIR without
-        // re-running trait lookup or mangling. Only a qualified caller, which
-        // files the call under its own site, reads the signature facts back,
-        // so an ordinary call skips the clones.
+        // re-running trait lookup or mangling. Only a caller that files the
+        // call under its own site, a qualified call or a for-of, reads the
+        // signature facts back, so an ordinary call skips the clones.
         let signature = (method_found && defaults_site.is_some()).then(|| MethodSignatureFacts {
             param_is_mut: param_is_mut.clone(),
             param_names: param_names.clone(),
@@ -1319,6 +1322,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults_module: defaults_module.clone(),
         });
         let dispatch = if method_found {
+            // The receiver, a reference, where that `self` is read out of what
+            // it points to: the method is the referent's, not one of an impl
+            // written for the reference.
+            let self_out_of_reference = (consumes_self
+                && !is_ref_impl
+                && self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .represented_ref_kind(written_receiver)
+                    .is_some())
+            .then_some(written_receiver);
+            let self_copied_out = self_out_of_reference.and_then(|receiver| {
+                let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
+                let copies = kinds.contains(&RefKind::Mut)
+                    && !self
+                        .tysys
+                        .is_affine(referent, &self.annotate_ctx.trait_ctx.affine_params());
+                copies.then(|| SelfCopiedOut {
+                    method: method_name.to_string(),
+                    receiver,
+                    at: receiver_ast.map_or(span, ast::Expr::span),
+                })
+            });
             self.record_method_dispatch(
                 call_id,
                 dispatched_method_def,
@@ -1328,19 +1355,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),
-                callee_module,
                 return_type,
                 method_type_args,
-                consumes_self,
-                (consumes_self
-                    && !is_ref_impl
-                    && self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .represented_ref_kind(written_receiver)
-                        .is_some())
-                .then_some(written_receiver),
+                self_copied_out,
             );
             if waits_for_selection {
                 self.wait_for_selection(PendingCall {
@@ -1364,7 +1381,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // from leaking into the returned dispatch.
             Some(DispatchedMethod {
                 self_kind,
-                is_ref_impl,
                 func,
                 method_def: dispatched_method_def,
             })
@@ -1616,7 +1632,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
             (Some(def), Some(block)) => Some(TemplateId::in_block(def, block)),
-            (Some(_), None) => None,
+            // A resource's own method, which no impl block holds.
+            (Some(def), None) => Some(self.tysys.signatures.declared_template(def)),
             (None, _) => trait_impl_module_source
                 .clone()
                 .map(|module| TemplateId::derived(module, &method_info)),
@@ -1722,7 +1739,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .flatten()
             .min_by_key(|(order, _, _)| *order)
         else {
-            return QualifiedAnswer::Static;
+            // A derived `eq` / `cmp` has no block, and takes a receiver.
+            return kind(self.tysys.auto_derive_by_method(method_name).is_some());
         };
         let kinds: IndexSet<bool> = blocks
             .iter()
@@ -1860,7 +1878,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return trait_args;
         }
         let written: Vec<&ast::GenericParam> = ast::written_params(trait_params).collect();
-        let names: Vec<String> = holding.iter().map(|&i| written[i].name.clone()).collect();
+        let pack = written.iter().position(|p| p.is_pack);
+        let runs = param_runs(trait_args.len(), written.len(), pack);
+        let param_at = |i: usize| {
+            let param = runs.iter().position(|run| run.contains(&i));
+            written[param.expect("a written argument fills a parameter")]
+        };
+        let names: Vec<String> = holding.iter().map(|&i| param_at(i).name.clone()).collect();
         let message = TypeError::cannot_infer_message(
             &names,
             &format!("trait `{head}`"),
@@ -1950,20 +1974,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference.
+    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
+    /// reference receiver only, so a spelled type reaches the impls written
+    /// for a reference to it and none of those.
     fn ordered_impls(
         &self,
         ty: TypeId,
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.solver.as_ref()?.borrow();
+        let bridge = self.tysys.built_solver()?;
         let module = self.frame_module();
         nearest_link(
             [None, Some(false), Some(true)]
                 .into_iter()
                 .filter_map(|through_ref| {
-                    bridge.nearest_impls(
+                    let (link, mut blocks) = bridge.nearest_impls(
                         &self.tysys,
                         &self.annotate_ctx,
                         module,
@@ -1971,7 +1997,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         through_ref,
                         method_name,
                         reach,
-                    )
+                    )?;
+                    blocks.retain(|block| {
+                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
+                    });
+                    (!blocks.is_empty()).then_some((link, blocks))
                 })
                 .collect(),
         )
@@ -2168,9 +2198,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
-            && self.tysys.solver.as_ref().is_some_and(|bridge| {
+            && self.tysys.built_solver().is_some_and(|bridge| {
                 bridge
-                    .borrow()
                     .answering_link(
                         &self.tysys,
                         &self.annotate_ctx,
@@ -2288,6 +2317,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self.receiver_display(spelled),
                 found: self.tysys.type_id_to_string(pointee),
+                dereference: Dereference::UNKNOWN,
                 span: receiver_ast.span(),
             });
             return self.resolve_args_without_callee(rest, ctx);
@@ -2570,7 +2600,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_arity = ast::written_params(&trait_params).count();
         // The turbofish is the trait's argument list, all of it or none;
         // `Self = T` beside it binds the receiver.
-        let writes_trait_args = trait_arity != 0 && trait_arity == head.args.len();
+        let writes_trait_args = trait_arity != 0
+            && !head.args.is_empty()
+            && ast::takes_written_args(&trait_params, head.args.len());
         let takes_receiver = self.is_trait_instance_method_at(head.site, &static_call.method);
         let self_type = static_call.self_type.as_ref();
         if self_type.is_some() && !head.args.is_empty() && !writes_trait_args {
@@ -2788,11 +2820,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             "a reference key is asked with the reference it keys"
         );
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
-        let table = self.tysys.type_table.borrow();
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)
                 && shaped.is_none_or(|receiver| {
-                    table.binds_type_params(&[table.impl_target_whole(*key)], &[receiver])
+                    self.tysys
+                        .impl_reaches_whole(&self.annotate_ctx, *key, receiver)
                 })
         });
         keys

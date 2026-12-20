@@ -707,13 +707,27 @@ fn wir_scope_names_one_function_whatever_the_order() {
     assert_eq!(body("export"), Some("a;"));
     assert_eq!(body("missing"), None);
     assert_eq!(body("fn"), None);
+    let spliced = "fn \"m/a.wado/$cm_export__run\"() {\n    a;\n}\n";
+    assert_eq!(
+        scope_to_function(spliced, "m/a.wado/run").map(|b| b.lines().nth(1).unwrap().trim()),
+        Some("a;")
+    );
 }
 
 /// The body of the function in `wir` that `scope` names, from its `fn` line to
 /// the `}` closing it, or `None` when no name matches. A name ending in `scope`
 /// names it, else one merely containing it; either must be the only such name,
 /// since the order functions are emitted in is not the fixture's to rely on.
+/// An export the inliner spliced into its CM export binding is that binding.
 fn scope_to_function<'a>(wir: &'a str, scope: &str) -> Option<&'a str> {
+    function_named(wir, scope).or_else(|| {
+        let (module, name) = scope.trim_end_matches('"').rsplit_once('/')?;
+        let binding = wado_compiler::name::cm_export_func_name(name);
+        function_named(wir, &format!("{module}/{binding}"))
+    })
+}
+
+fn function_named<'a>(wir: &'a str, scope: &str) -> Option<&'a str> {
     let mut bodies: Vec<(&str, &str)> = Vec::new();
     let mut start = None;
     let mut offset = 0;

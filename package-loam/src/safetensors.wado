@@ -4,32 +4,41 @@
 use { from_string, to_string, to_string_pretty } from "core:json";
 use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
-use fs from "core:fs";
-use { Graph, ValueInfo, element_of, static_extents } from "./graph.wado";
+use { Named, kind_of_dtype } from "./element.wado";
+use { Graph, ValueInfo, static_extents } from "./graph.wado";
 use { Checkpoint, Expected, HeaderEntry, LoadError, METADATA_KEY, header_of } from "./runtime/checkpoint.wado";
 use { element_count } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
 
+/// The name after the last `/` of `path`, which an index names a shard by. A
+/// generator's input may be spelled as a URL, which a `core:fs` `Path` refuses.
+internal fn file_name_of(path: &String) -> String {
+    return match path.rsplit_once("/") {
+        Some([_, name]) => name.to_string(),
+        null => *path,
+    };
+}
+
 /// The initializer `vi`, whose axes stage 0 gave as `shape`, as a checkpoint
 /// must hold it.
 pub fn expected(vi: &ValueInfo, shape: &Shape) -> Expected {
-    let element = element_of(&vi.dtype).unwrap();
+    let element = kind_of_dtype(&vi.dtype).unwrap();
     // ONNX states an initializer's extents as integers, and both readers hold to it.
     let extents = static_extents(&vi.rank).unwrap();
     return Expected {
         tensor: vi.name,
-        dtype: element.stored,
+        dtype: element.stored(),
         axes: shape.names(),
         elements: element_count(&extents),
         extents,
-        width: element.width,
+        width: element.width(),
     };
 }
 
 /// Whether `checkpoint` holds every initializer the graph carries no data for,
 /// as the build compiles it.
-pub fn check_checkpoint(
-    graph: &Graph,
+pub fn check_checkpoint<N>(
+    graph: &Graph<N>,
     shapes: &HashMap<String, Shape>,
     checkpoint: &Checkpoint,
 ) -> Result<(), LoadError> {
@@ -56,8 +65,8 @@ pub struct ShardRefusal {
 /// Whether `shards` hold every initializer the graph carries no data for, each
 /// in the shard `placed` names, as the build compiles it. `index` is the index
 /// read from `index_path`, and `placed` what `placement` answers from it.
-pub fn check_shards(
-    graph: &Graph,
+pub fn check_shards<N>(
+    graph: &Graph<N>,
     shapes: &HashMap<String, Shape>,
     index_path: &String,
     index: &HashMap<String, String>,
@@ -73,7 +82,7 @@ pub fn check_shards(
     for let shard of shards {
         // An index names a shard by its file name. A path that was read names
         // a file, so it has one.
-        let name = fs::file_name(&shard.path).unwrap().to_string();
+        let name = file_name_of(&shard.path);
         if !named.contains(name) {
             return Result::Err(ShardRefusal { path: shard.path, reason: "the index names no shard of this file name" });
         }
@@ -103,7 +112,7 @@ pub fn check_shards(
 }
 
 /// The shard `index` places each initializer the graph carries no data for in.
-pub fn placement(graph: &Graph, index: &HashMap<String, String>) -> Result<HashMap<String, String>, LoadError> {
+pub fn placement<N>(graph: &Graph<N>, index: &HashMap<String, String>) -> Result<HashMap<String, String>, LoadError> {
     let mut placed = HashMap::<String, String>::new();
     for let vi of &graph.initializers {
         if vi.data matches { Some(_) } {
@@ -209,13 +218,18 @@ pub struct StoredTensor {
 /// `graph` with every weight it carries moved out, and those weights as a
 /// checkpoint holds them, under the graph's names. A weight named `METADATA_KEY`
 /// has no checkpoint entry, so it stays in the graph.
-pub fn split_weights(graph: Graph) -> [Graph, List<StoredTensor>] {
+pub fn split_weights<N>(graph: Graph<N>) -> [Graph<N>, List<StoredTensor>] {
     let mut kept: List<ValueInfo> = [];
     let mut stored: List<StoredTensor> = [];
     for let vi of graph.initializers {
         if let Some(data) = vi.data && vi.name != METADATA_KEY {
             let shape: List<i64> = static_extents(&vi.rank).unwrap().into_iter().map(|e| e as i64).collect();
-            stored.push(StoredTensor { name: vi.name, dtype: element_of(&vi.dtype).unwrap().stored, shape, data });
+            stored.push(StoredTensor {
+                name: vi.name,
+                dtype: kind_of_dtype(&vi.dtype).unwrap().stored(),
+                shape,
+                data,
+            });
             kept.push(ValueInfo { ..vi, data: null });
         } else {
             kept.push(vi);

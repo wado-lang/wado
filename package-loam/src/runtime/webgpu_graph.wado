@@ -18,6 +18,7 @@ use {
     GpuComputePassEncoder,
 } from "wasi:webgpu";
 use {
+    AttentionInputs,
     Backend,
     Binary,
     Comparison,
@@ -26,6 +27,7 @@ use {
     GatherDims,
     Graph,
     Quantized,
+    QuantizedWeight,
     ScatterDims,
     Slots,
     Unary,
@@ -57,6 +59,7 @@ use {
     Epilogue,
     Expr,
     Holds,
+    KeptWeight,
     Prologue,
     RowOp,
     Tensor,
@@ -71,6 +74,7 @@ use {
     Pair,
     Plan,
     binary_op,
+    row_op,
     compared_op,
     planned,
     replanned,
@@ -82,7 +86,6 @@ use {
     Any,
     Operation,
     ProjectionNode,
-    ProjectionPlaces,
     QuantizedNode,
     Recorded,
     RecordedNode,
@@ -93,11 +96,14 @@ use {
     bools,
     carried_starts,
     constants,
+    extents_of_any,
     kept_any,
+    kind_of,
 } from "./recorded.wado";
 use {
     DeviceTensor,
     ExpertPool,
+    ExpertRows,
     Placed,
     PlacedRead,
     WebGpuBackend,
@@ -111,16 +117,22 @@ use {
     Held,
     Hidden,
     Picked,
+    Pool,
     Projection,
-    ProjectionShape,
     Routing,
     decomposed_mixture,
+    decomposed_routing,
     runs_by_picks,
 } from "./experts.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer, computes_on_host } from "./cpu_experts.wado";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
+
+/// The words of the least buffer a pass gives up as soon as nothing reads it
+/// further. A step's are smaller, and giving them up hands them to other
+/// kernels in a different order each step, so each makes new bind groups.
+global RELEASED_MIDWAY_WORDS: i32 = 262_144;
 
 /// A pass recorded once per shape class and planned into kernels, which each
 /// call launches, and the values of the nodes that read no argument, kept on
@@ -180,7 +192,10 @@ impl Backend for WebGpuBackend {
         let mut kept = HashMap::<i32, Any<WebGpuBackend>>::new();
         for let id of plan.reads(&recorded) {
             if let Some(value) = folded.get(id) && !kept.contains_key(id) {
-                kept[id] = kept_any(self, &value);
+                kept[id] = match splats[id] {
+                    Some(splat) => kept_splat(self, splat, &value),
+                    null => kept_any(self, &value),
+                };
             }
         }
         let mut replays = HashMap::<i32, Replay>::new();
@@ -276,12 +291,15 @@ impl Backend for WebGpuBackend {
                 start += rows;
             }
         }
+        let gathered = gathered_on_host(&recorded, first, count);
         for let at of 0..<count {
             if kept[at] matches { Some(_) } {
                 continue;
             }
             let w = load(at)?;
-            kept[at] = Option::Some(if let Some(axis) = contracted[at] {
+            kept[at] = Option::Some(if gathered[at] {
+                kept_on_host(w.kind, self.cpu.kept_weight(w));
+            } else if let Some(axis) = contracted[at] {
                 let [kind, inner, outer] = [w.kind, w.extents[axis], w.extents[1 - axis]];
                 let one: List<HostWeight> = [w];
                 let matrix = self.kept_matrix(inner, outer, &one, |ps, r, c| contracted_at(&ps[0], axis, r, c));
@@ -299,19 +317,16 @@ impl Backend for WebGpuBackend {
         arguments: &List<Any<WebGpuBackend>>,
         weights: &List<Any<WebGpuBackend>>,
     ) -> List<Any<WebGpuBackend>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let first = self.next_pass_slot();
         let mut state = Run::<WebGpuBackend>::new(&program.recorded, arguments, weights, &program.constants);
         let results = launched(self, &mut state, program, &program.plan);
-        let mut returned: List<i32> = [];
-        for let r of &results {
-            if let Some(d) = on_device(r) {
-                returned.push(d.slot);
-            }
-        }
-        let moved = self.ran_program(program.serial, &returned);
-        return results.into_iter().map(|r| match on_device(&r) {
+        let moved = self.ran_program(program.serial, &device_slots(&results));
+        let given: List<Any<WebGpuBackend>> = results.into_iter().map(|r| match on_device(&r) {
             Some(d) && moved.contains_key(d.slot) => at_slot(&r, moved[d.slot]),
             _ => r,
         }).collect();
+        self.released_after(first, &device_slots(&given));
+        return given;
     }
 
     fn pool(
@@ -331,8 +346,38 @@ impl Backend for WebGpuBackend {
         return self.max_binding() / slot_layout(kind, element_count(slot)).0;
     }
 
+    fn free_bytes(&mut self) -> Option<i64> with (GpuDevice, GpuQueue, GpuBuffer) {
+        return Option::Some(self.probed_free_bytes());
+    }
+
     fn written(&mut self, pool: &mut Any<WebGpuBackend>, slot: i32, row: HostWeight) with (GpuQueue, GpuBuffer) {
-        self.written_slot(on_device(pool).unwrap(), slot, &row);
+        let pool = *on_device(pool).unwrap();
+        self.written_slot(&pool, slot, &row);
+    }
+
+    fn reading(
+        &mut self,
+        values: &List<Any<WebGpuBackend>>,
+    ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let mut views: List<DeviceTensor> = [];
+        for let v of values {
+            if let Some(d) = on_device(v) {
+                views.push(*d);
+            }
+        }
+        self.read_together(&views);
+    }
+
+    fn released(&mut self, dead: &List<Any<WebGpuBackend>>, live: &List<Any<WebGpuBackend>>) {
+        let mut held = HashSet::<i32>::new();
+        for let slot of device_slots(live) {
+            held.insert(slot);
+        }
+        for let slot of device_slots(dead) {
+            if !held.contains(slot) {
+                self.released_slot(slot, RELEASED_MIDWAY_WORDS);
+            }
+        }
     }
 
     fn experts_on_host(&mut self, quantized: &Quantized) -> Option<&mut ExpertsOnHost> {
@@ -356,6 +401,7 @@ impl Graph for WebGpuBackend {
         return match t {
             Host(h) => Placed::Host(Tensor { data: h.data, extents: h.extents }),
             Device(d) => Placed::Device(*d),
+            Kept(k) => Placed::Kept(*k),
         };
     }
 
@@ -404,11 +450,11 @@ impl Graph for WebGpuBackend {
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // On the device an `i64` is the index it holds as an f32, and those
         // four stay one: a product might not, and a quotient would not truncate.
-        // A `u8` wraps, which an f32 does not.
+        // A `u8` wraps, which an f32 does not. A bool is held as an f32 exactly.
         let index_reckoning = !E::kind() matches { _::U8 }
             && op matches { _::Add | _::Subtract | _::Minimum | _::Maximum }
             && held_as_f32(a, b);
-        if !E::is_float() && !index_reckoning {
+        if !E::exact_in_f32() && !index_reckoning {
             return hosted(self.cpu.binary(op, &self.on_cpu(a), &self.on_cpu(b)));
         }
         let operands = [
@@ -561,11 +607,7 @@ impl Graph for WebGpuBackend {
         if !E::is_float() {
             return hosted(self.cpu.reduce(&self.on_cpu(x), op, init, dims));
         }
-        let fold = match op {
-            _::Add && init.to_bits() == 0 => Option::Some(operand(0).row_sum(null)),
-            _::Maximum && init == f32::NEG_INFINITY => Option::Some(operand(0).row(RowOp::Max)),
-            _ => null,
-        };
+        let fold = row_op(op, init).map(|kind: RowOp| operand(0).row(kind));
         let view = self.device_view(x);
         if let Some(e) = fold && let Some(kept) = self.reduced(&view, &dims, &e.stored_as(E::kind())) {
             return Placed::Device(self.reshaped(&kept, &reduced_extents(&view.extents, &dims)));
@@ -601,6 +643,10 @@ impl Graph for WebGpuBackend {
         indices: &Placed<i64, I>,
         dims: &GatherDims,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        if let Kept(k) = data {
+            let index = self.host(indices);
+            return hosted(self.cpu.gather(&CpuTensor::<E, D>::Kept(*k), &CpuTensor::Value(index), dims));
+        }
         let extents = self.extents_of(data);
         if let Device(by) = indices
             && E::exact_in_f32()
@@ -730,19 +776,10 @@ impl Graph for WebGpuBackend {
     /// kernels compute what the decomposition does.
     fn group_query_attention<E: Float, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
         &mut self,
-        q: &Placed<E, [B, S, Q]>,
-        k: &Placed<E, [B, S, K]>,
-        v: &Placed<E, [B, S, K]>,
-        past_k: &Placed<E, [B, H, P, D]>,
-        past_v: &Placed<E, [B, H, P, D]>,
-        past_length: Option<&Placed<i64, [Slots]>>,
-        reach: Option<&Placed<i64, [Slots]>>,
-        cos: Option<&Placed<E, [Pos, Half]>>,
-        sin: Option<&Placed<E, [Pos, Half]>>,
-        bias: Option<&Placed<E, [BB, BH, BS, T]>>,
-        sinks: Option<&Placed<E, [SH]>>,
+        inputs: &AttentionInputs<WebGpuBackend, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Placed<E, [B, S, Q]>, Placed<E, [B, H, T, D]>, Placed<E, [B, H, T, D]>] with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
         let shared = past_length matches { Some(_) };
         kernels: {
             if shared && !options.causal {
@@ -756,12 +793,12 @@ impl Graph for WebGpuBackend {
             for let row of 0..<rows {
                 assert !shared || valid[row] + fresh <= positions, "a shared past holds the new positions after its valid ones";
             }
-            let rotary = match [cos, sin] {
-                [Some(c), Some(s)] => Option::Some([
-                    self.device_view(c),
-                    self.device_view(s),
+            let turned = match rotary {
+                Some(r) => Option::Some([
+                    self.device_view(r.cos),
+                    self.device_view(r.sin),
                 ]),
-                _ => null,
+                null => null,
             };
             let [held_k, held_v] = [
                 self.device_view(past_k),
@@ -785,7 +822,7 @@ impl Graph for WebGpuBackend {
                 &valid,
                 &attended,
                 shared,
-                &rotary,
+                &turned,
                 &biased,
                 &sunk,
                 options,
@@ -801,17 +838,7 @@ impl Graph for WebGpuBackend {
         }
         return decomposed_attention::<WebGpuBackend, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
             self,
-            q,
-            k,
-            v,
-            past_k,
-            past_v,
-            past_length,
-            reach,
-            cos,
-            sin,
-            bias,
-            sinks,
+            inputs,
             options,
         );
     }
@@ -821,9 +848,7 @@ impl Graph for WebGpuBackend {
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &Placed<E, In>,
-        packed: &Placed<u8, [N, Blocks, Blob]>,
-        scales: &Placed<E, [N, Blocks]>,
-        zero_points: Option<&Placed<u8, [N, Z]>>,
+        weight: &QuantizedWeight<WebGpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // Held once, for the kernel and for the decomposition where it declines.
@@ -832,9 +857,9 @@ impl Graph for WebGpuBackend {
         let last = extents.len() - 1;
         let operands = with_zero_points(self, [
             as_rows(self, &self.device_view(a)),
-            self.device_view(packed),
-            self.device_view(scales),
-        ], zero_points);
+            self.device_view(weight.packed),
+            self.device_view(weight.scales),
+        ], weight.zero_points);
         let half = HalfFloat::of(E::kind());
         let stored = Epilogue::<PlacedRead<Untyped>> { operands: [], op: operand(0).stored_as(E::kind()) };
         if let Some(out) = self.quantized_product_kernel(
@@ -848,48 +873,32 @@ impl Graph for WebGpuBackend {
             extents[last] = out.extents[1];
             return Placed::Device(self.reshaped(&out, &extents));
         }
-        return decomposed_product::<WebGpuBackend, E, In, N, Blocks, Blob, Z, Out>(
-            self,
-            a,
-            packed,
-            scales,
-            zero_points,
-            quantized,
-        );
+        return decomposed_product::<WebGpuBackend, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
     }
 
     /// The backend's kernel over the packed table, and the decomposition where
     /// it cannot run it.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
-        packed: &Placed<u8, [R, P]>,
+        table: &QuantizedWeight<WebGpuBackend, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &Placed<i64, I>,
-        scales: &Placed<E, [R, Blocks]>,
-        zero_points: Option<&Placed<u8, [R, Z]>>,
         quantized: &Quantized,
     ) -> Placed<E, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         // The kernel reads each index as an f32.
         if within_index_bound(indices) {
             let mut extents = self.extents_of(indices);
             let operands = with_zero_points(self, [
-                self.device_view(packed),
+                self.device_view(table.packed),
                 self.reshaped(&self.device_view(indices), &([element_count(&extents)] as List<i32>)),
-                self.device_view(scales),
-            ], zero_points);
+                self.device_view(table.scales),
+            ], table.zero_points);
             let half = HalfFloat::of(E::kind());
             if let Some(out) = self.quantized_gather_kernel(&operands, quantized.bits, quantized.block, half) {
                 extents.push(out.extents[1]);
                 return Placed::Device(self.reshaped(&out, &extents));
             }
         }
-        return decomposed_gather::<WebGpuBackend, E, R, P, I, Blocks, Z, Out>(
-            self,
-            packed,
-            indices,
-            scales,
-            zero_points,
-            quantized,
-        );
+        return decomposed_gather::<WebGpuBackend, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
     }
 
     /// The backend's kernels for a step's form, two for each pick, and the
@@ -908,11 +917,38 @@ impl Graph for WebGpuBackend {
         }
         return decomposed_mixture::<WebGpuBackend, E>(self, rows, routing, held, ffn, experts);
     }
+
+    /// The backend's routing kernel, and the decomposition where it does not
+    /// bind.
+    fn routing(
+        &mut self,
+        logits: &Placed<f32, [Picked, Pool]>,
+        k: i32,
+        normalized: bool,
+    ) -> Routing<WebGpuBackend> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let view = self.device_view(logits);
+        let Some([gates, picks, weights]) = self.routing_kernel(&view, k, normalized) else {
+            return decomposed_routing::<WebGpuBackend>(self, logits, k, normalized);
+        };
+        return Routing {
+            gates: Placed::Device(gates),
+            picks: Placed::Device(picks),
+            weights: Placed::Device(weights),
+        };
+    }
 }
 
-/// Each token's row through its picks, each pick's two products read where
-/// its pool holds the expert, the second summing the picks in order: the
-/// decomposition's `by_picks`. `None` where a product does not bind.
+/// Each token's row through its picks, the picks' two products each in one
+/// dispatch whose rows read their experts where the pools hold them, then
+/// the picks summed: the decomposition's `by_picks`.
+///
+/// Every token's sum comes out whole, from four conditions. The host computes
+/// only in a step of one token of experts `computes_on_host` accepts, which is
+/// what `HeldExperts::fetched` asks. Only such a step leaves a pick without a
+/// slot. A product may not bind. The decomposition reads every pick's slot.
+/// So where the host computes, it takes every pick of a token whose products
+/// do not bind; elsewhere every pick has a slot, and such a token answers
+/// `None` for the decomposition to run.
 fn by_picks<E: Float>(
     g: &mut WebGpuBackend,
     rows: &Placed<f32, [Picked, Hidden]>,
@@ -921,77 +957,107 @@ fn by_picks<E: Float>(
     ffn: &[Projection<WebGpuBackend, E>, Projection<WebGpuBackend, E>],
     experts: &Experts,
 ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, Responder) {
-    let picks = g.host(&routing.picks).data;
     let slots = g.host(&held.slots).data;
     let k = experts.k;
-    let slot_of = |pick: i32| slots[picks[pick] as i32] as i32;
     let tokens = g.extents_of(rows)[0];
-    let on_host = (0..<tokens * k).into_iter().any(|pick| slot_of(pick) < 0);
-    // What the host reads is read back before the device's products are
-    // queued, so that the host computes its picks while the device runs them.
-    let mut host_rows: List<f32> = [];
-    let mut host_weights: List<f32> = [];
-    if on_host {
-        host_rows = g.host(rows).data;
-        host_weights = g.host(&routing.weights).data;
-    }
-    let x = g.device_view(rows);
-    let weights = g.device_view(&routing.weights);
+    // Where each expert is in its own slot, a product reads its pick as its
+    // slot; otherwise its expert's slot in `held.slots`, among its parameters.
     let [up, down] = [
         expert_pool(g, &ffn.0),
         expert_pool(g, &ffn.1),
     ];
+    // `up`'s packed weight is the layer's first pool, as `HeldExperts` hands
+    // `host_layer`.
+    let layer = HostLayer { pool: up.packed.slot, step: experts.step };
+    let own = (0..<slots.len()).into_iter().all(|e| slots[e] == e as i64);
+    let device_picks = g.device_view(&routing.picks);
+    let rows_of = |t: i32| -> ExpertRows {
+        let token_picks = DeviceTensor {
+            ..device_picks,
+            offset: device_picks.offset + t * device_picks.strides[0],
+            extents: [k],
+            strides: [device_picks.strides[1]],
+        };
+        return if own { ExpertRows::Picks(token_picks) } else { ExpertRows::Mapped([token_picks, slots]) };
+    };
+    let x = g.device_view(rows);
+    let weights = g.device_view(&routing.weights);
+    // Where an expert has no slot, the host computes the picks of it, which
+    // the device's products leave zero; and the host step may have left the
+    // picks for this to read. The host computes only in a step of one token,
+    // and only experts it holds, as `HeldExperts::fetched` asks; any other
+    // step fills a slot for every pick, so the decomposition runs it where
+    // the products do not bind. What the host reads is copied out before the
+    // products are queued, so that it waits for the routing alone.
+    let on_host = tokens == 1 && computes_on_host(&experts.quantized) && slots.into_iter().any(|s| s < 0);
+    let queued = if on_host || g.experts_on_host.awaits(layer) {
+        Option::Some(g.read_queued(&[device_picks, x, weights]));
+    } else {
+        null;
+    };
+    let hidden = x.extents[1];
     let mut totals: List<Option<DeviceTensor>> = [];
     for let t of 0..<tokens {
+        let at = rows_of(t);
+        // The token's row, once for each of its picks.
         let row = DeviceTensor {
             ..x,
             offset: x.offset + t * x.strides[0],
-            extents: [1, x.extents[1]],
+            extents: [k, x.extents[1]],
+            strides: [0, x.strides[1]],
         };
-        let mut total: Option<DeviceTensor> = null;
-        for let j of 0..<k {
-            let slot = slot_of(t * k + j);
-            if slot < 0 {
-                continue;
-            }
-            let Some(inner) = g.gated_up(&row, &up, slot, experts) else {
-                assert !on_host, "the host's picks have no slot to fall back on";
-                return null;
-            };
-            let weight = DeviceTensor {
-                ..weights,
-                offset: weights.offset + t * weights.strides[0] + j * weights.strides[1],
-                extents: [1, 1],
-            };
-            let Some(sum) = g.weighed_down(&inner, &down, slot, &weight, optional(&total), &experts.quantized) else {
-                assert !on_host, "the host's picks have no slot to fall back on";
-                return null;
-            };
-            total = Option::Some(sum);
-        }
+        let picked_weights = DeviceTensor {
+            ..weights,
+            offset: weights.offset + t * weights.strides[0],
+            extents: [k, 1],
+            strides: [weights.strides[1], 0],
+        };
+        let total = match g.gated_up(&row, &up, &at, experts) {
+            Some(inner) => match g.weighed_down(&inner, &down, &at, &picked_weights, &experts.quantized) {
+                Some(weighed) => g.reduced(&weighed, &[0], &operand(0).row_sum(null)),
+                null => null,
+            },
+            null => null,
+        };
         totals.push(total);
     }
-    if on_host {
-        g.flush();
+    let Some(queued) = queued else {
+        return mixed_tokens(g, totals);
+    };
+    g.flush();
+    g.read_waited(queued);
+    let picks = g.host(&routing.picks).data;
+    let host_rows = g.host(rows).data;
+    let host_weights = g.host(&routing.weights).data;
+    // The picks the host computes, each by its place among the tokens': those
+    // without a slot, and every one of a token whose products did not bind,
+    // which the decomposition cannot run for want of their slots.
+    let mut computed_picks: List<i32> = [];
+    let mut picked_rows: List<List<f32>> = [];
+    let mut chosen: List<i32> = [];
+    for let pick of 0..<tokens * k {
+        let expert = picks[pick] as i32;
+        let t = pick / k;
+        if (slots[expert] < 0 || totals[t] matches { null }) && host_weights[pick] > 0.0 {
+            computed_picks.push(pick);
+            picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
+            chosen.push(expert);
+        }
+    }
+    g.experts_on_host.seen(layer, &picks);
+    if !computed_picks.is_empty() {
         let up_at = ProjectionNode::of(&ffn.0).places(0);
         let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
-        let hidden = x.extents[1];
-        // The picks the host computes, each by its place among the tokens'.
-        let mut computed_picks: List<i32> = [];
-        let mut rows: List<List<f32>> = [];
-        let mut chosen: List<i32> = [];
-        for let pick of 0..<tokens * k {
-            if slot_of(pick) < 0 && host_weights[pick] > 0.0 {
-                let t = pick / k;
-                computed_picks.push(pick);
-                rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
-                chosen.push(picks[pick] as i32);
-            }
-        }
-        // `up`'s packed weight is the layer's first pool, as `HeldExperts`
-        // hands `host_layer`.
-        let layer = HostLayer { pool: up.packed.slot, step: experts.step };
-        let outs = g.experts_on_host.outputs(layer, &up_at, &down_at, up.shape, down.shape, experts, &rows, &chosen);
+        let outs = g.experts_on_host.outputs(
+            layer,
+            &up_at,
+            &down_at,
+            up.shape,
+            down.shape,
+            experts,
+            &picked_rows,
+            &chosen,
+        );
         let mut next = 0;
         for let t of 0..<tokens {
             let mut sum = List::<f32>::filled(hidden, 0.0);
@@ -1006,15 +1072,27 @@ fn by_picks<E: Float>(
                 data: sum,
                 extents: [1, hidden],
             });
-            totals[t] = Option::Some(g.device_view(&match &totals[t] {
-                Some(d) => g.binary(Binary::Add, &Placed::<f32, [Picked, Hidden]>::Device(*d), &computed),
+            totals[t] = Option::Some(g.device_view(&match totals[t] {
+                Some(d) => g.binary(Binary::Add, &Placed::<f32, [Picked, Hidden]>::Device(d), &computed),
                 null => computed,
             }));
         }
     }
+    return mixed_tokens(g, totals);
+}
+
+/// Each token's mixture of `totals` in order as one tensor, or `None` where
+/// one did not bind.
+fn mixed_tokens(
+    g: &mut WebGpuBackend,
+    totals: List<Option<DeviceTensor>>,
+) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let mut mixed: Option<Placed<f32, [Picked, Hidden]>> = null;
     for let total of totals {
-        let done = Placed::<f32, [Picked, Hidden]>::Device(total.unwrap());
+        let Some(total) = total else {
+            return null;
+        };
+        let done = Placed::<f32, [Picked, Hidden]>::Device(total);
         mixed = Option::Some(match &mixed {
             Some(before) => g.concatenate(before, &done, 0),
             null => done,
@@ -1107,6 +1185,49 @@ internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List
         }
     }
     return axes;
+}
+
+/// Whether each weight from `first` on is read only as the table of gathers
+/// whose indices the arguments alone give. The host holds such indices, so it
+/// reads the rows they take, and the device's memory goes to the weights its
+/// kernels read.
+fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
+    let mut from_arguments: List<bool> = [];
+    for let node of &recorded.nodes {
+        from_arguments.push(match node.op {
+            Parameter(p) => p < first,
+            Constant(_) => true,
+            _::Convert | _::Reshape | BroadcastInDim(_) | Binary(_) | Compare(_) | _::Select => {
+                node.operands.into_iter().all(|o| from_arguments[o]);
+            },
+            _ => false,
+        });
+    }
+    let mut gathered = List::<bool>::filled(count, false);
+    for let [id, node] of recorded.nodes.into_iter().enumerate() {
+        if let Parameter(p) = node.op && first <= p < first + count && !recorded.body.results.contains(&id) {
+            gathered[p - first] = recorded.nodes
+                .into_iter()
+                .all(
+                    |n| !n.operands.contains(&id)
+                        || n.op matches { Gather(_) } && n.operands[0] == id && from_arguments[n.operands[1]],
+                );
+        }
+    }
+    return gathered;
+}
+
+/// The weight `k` names, of `kind`, kept on the host.
+fn kept_on_host(kind: ElementKind, k: KeptWeight) -> Any<WebGpuBackend> {
+    return match kind {
+        _::F32 => Any::F32(Placed::Kept(k)),
+        _::F16 => Any::F16(Placed::Kept(k)),
+        _::BF16 => Any::BF16(Placed::Kept(k)),
+        _::U8 => Any::U8(Placed::Kept(k)),
+        _::I64 => Any::I64(Placed::Kept(k)),
+        _::I32 => Any::I32(Placed::Kept(k)),
+        _::Bool => Any::Bool(Placed::Kept(k)),
+    };
 }
 
 /// What `Cpu` computed, which is never a weight it keeps.
@@ -1230,9 +1351,22 @@ fn weight_rows(
     return runs;
 }
 
-/// `parts`, weights of one kind whose extents differ along the first axis
-/// alone, as one: their rows one after another, or alternating between the
-/// two where `paired`.
+/// `value`, of `splat` in every element, as `g` keeps it: what it keeps of an
+/// earlier one of the same element and extents.
+fn kept_splat(
+    g: &mut WebGpuBackend,
+    splat: f32,
+    value: &Any<Cpu>,
+) -> Any<WebGpuBackend> with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let key = `${kind_of(value)} ${splat.to_bits()} ${extents_of_any(&g.cpu, value):?}`;
+    if let Some(kept) = g.kept_splats.get(key) {
+        return kept;
+    }
+    let kept = kept_any(g, value);
+    g.kept_splats[key] = kept;
+    return kept;
+}
+
 /// `w` on the device: a float or bool one in f32 words, a `u8` one four bytes
 /// to a word, and an `i64` one as `kept_any` keeps it.
 fn kept_plain(g: &mut WebGpuBackend, w: &HostWeight) -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuBuffer) {
@@ -1241,7 +1375,7 @@ fn kept_plain(g: &mut WebGpuBackend, w: &HostWeight) -> Any<WebGpuBackend> with 
         g.write_linear(bytes.slot, 0, w.bytes());
         return Any::U8(Placed::Device(bytes));
     }
-    if w.kind matches { _::I64 | _::I32 } {
+    if w.kind.is_signed_integer() {
         return kept_any(g, &w.decoded());
     }
     return of_kind(g, w.kind, Placed::Device(g.kept_values(w)));
@@ -1286,9 +1420,7 @@ fn rows_laid<Er>(
 
 fn contracted_axis(recorded: &Recorded, weight: i32) -> Option<i32> {
     let extents = &recorded.nodes[weight].extents;
-    if extents.len() != 2
-        || !recorded.nodes[weight].kind matches { _::F32 | _::F16 | _::BF16 }
-        || recorded.body.results.contains(&weight) {
+    if extents.len() != 2 || !recorded.nodes[weight].kind.is_float() || recorded.body.results.contains(&weight) {
         return null;
     }
     let mut axis: Option<i32> = null;
@@ -1365,6 +1497,7 @@ fn dotted(
     return match product {
         Device(d) => Placed::Device(g.reshaped(&d, &extents)),
         Host(h) => hosted(g.cpu.reshape(&CpuTensor::Value(h), extents)),
+        Kept(_) => unreachable(),
     };
 }
 
@@ -1663,7 +1796,17 @@ fn on_device(value: &Any<WebGpuBackend>) -> Option<&DeviceTensor> {
     };
 }
 
-/// `value`, a view on the device, of the buffer at `slot`.
+/// The slots of the buffers the values of `values` on the device are in.
+fn device_slots(values: &List<Any<WebGpuBackend>>) -> List<i32> {
+    let mut slots: List<i32> = [];
+    for let v of values {
+        if let Some(d) = on_device(v) {
+            slots.push(d.slot);
+        }
+    }
+    return slots;
+}
+
 fn at_slot(value: &Any<WebGpuBackend>, slot: i32) -> Any<WebGpuBackend> {
     return viewing(value, DeviceTensor { ..*on_device(value).unwrap(), slot });
 }
@@ -1948,9 +2091,11 @@ fn quantized_apart<E: Float>(
     };
     let product = g.quantized_product::<E, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
         &Placed::<E, Untyped>::Device(operands[0]),
-        &Placed::<u8, [Untyped, Untyped, Untyped]>::Device(operands[1]),
-        &Placed::<E, [Untyped, Untyped]>::Device(operands[2]),
-        optional(&zero_points),
+        &QuantizedWeight {
+            packed: &Placed::<u8, [Untyped, Untyped, Untyped]>::Device(operands[1]),
+            scales: &Placed::<E, [Untyped, Untyped]>::Device(operands[2]),
+            zero_points: optional(&zero_points),
+        },
         &q.quantized,
     );
     return g.device_view(&product);
@@ -2291,6 +2436,7 @@ fn as_element<E: Element, Axes>(g: &mut WebGpuBackend, t: Placed<f32, Axes>) -> 
     return match t {
         Device(d) => Placed::Device(d),
         Host(h) => hosted(g.cpu.convert(&CpuTensor::Value(h))),
+        Kept(_) => unreachable(),
     };
 }
 

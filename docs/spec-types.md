@@ -1,8 +1,8 @@
 # Types
 
-This chapter covers the types a program declares values of: the primitives,
-strings, tuples, lists, the never type, newtypes, structs, enums, variants and
-flags, and how type arguments are inferred. Traits over these types are in
+Every value has a type: a primitive, a string, a tuple, a list, the never type,
+a newtype, or a struct, enum, variant or flags type a program declares. A call
+infers the type arguments it leaves out. Traits over these types are in
 [Traits](./spec-traits.md).
 
 ## Prelude Types
@@ -360,9 +360,8 @@ and both ends are character boundaries, so a call outside it traps.
 with a range that fails either check is a
 [contract violation](./spec-overview.md#behavior-classes), and the behavior is
 unconstrained: the view breaks its own invariant, and it may read bytes outside
-the view it was taken from. A view refers to its
-string's bytes as a [slice](#slice-semantics) does, with the same snapshot and
-aliasing behavior.
+the view it was taken from. A view refers to its string's bytes as a
+[slice](#slice-semantics) does, with the same snapshot and aliasing behavior.
 
 `StrSlice` carries the search and split methods (`contains`, `starts_with`,
 `find`, `split`, `split_once`, the trims, the `strip_*` family), and `String`'s
@@ -424,11 +423,12 @@ let empty: [] = [];   // Empty tuple (rarely used)
 assert `${unit:?}` == "()" && `${empty:?}` == "[]";
 ```
 
-They take separate `impl`s, so a method defined on one is not found on the other.
+They take separate `impl`s, so a method defined on one is not found on the
+other.
 
-`[]` cannot cross a component boundary. It has no Component Model representation:
-a `tuple` carries at least one type, and `()` is the type that carries none. An
-export naming one is rejected at compile time.
+`[]` cannot cross a component boundary. It has no Component Model
+representation: a `tuple` carries at least one type, and `()` is the type that
+carries none. An export naming one is rejected at compile time.
 
 ## Lists
 
@@ -849,7 +849,9 @@ test {
 }
 ```
 
-A newtype implements every trait its base implements. It satisfies a bound
+A newtype implements every trait its base implements, and a reference to a
+newtype implements what the same reference to its base implements: an impl
+written for `&Wrap<A>` answers `&N` where `type N = Wrap<i32>`. It satisfies a bound
 the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
@@ -927,6 +929,11 @@ A cast to a reference takes a reference and converts its referent the same way:
 `&Meters as &f64`. `&mut T` may narrow to `&T`, never the reverse. A cast to
 anything else reads through its operand's references and converts what they
 point at, so `(&x) as i64` converts `x`.
+
+A cast is a value, as in Rust. `&mut (c as i32)` lends a temporary, an
+assignment into one is an error, and a field taken out of one moves the whole
+operand. A cast of a reference whose referents share a base type keeps the
+reference, so `&mut c as &mut i32` lends `c` itself.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
 
@@ -1059,8 +1066,8 @@ assert carol.age == user.age;
 ```
 
 A literal's field values are evaluated once each, in the order the source
-writes them, not the order the struct declares them.
-`P { y: f(), x: g() }` calls `f` before `g`.
+writes them, not the order the struct declares them. `P { y: f(), x: g() }`
+calls `f` before `g`.
 
 A leading `..base` is a functional update. It fills every field the literal
 does not list from the struct value `base`. The listed fields override it, and
@@ -1073,18 +1080,18 @@ let u2 = User { ..user, age: 31 };  // every field from `user`, age replaced
 assert u2.name == "Alice" && u2.age == 31;
 ```
 
-The spread is leading and single: a field written before it would be overwritten
-and unused, so `User { age: 31, ..user }`, a second spread, and a bare
-`User { ..user }` (a plain copy) are all errors. A `..base` cannot read a field
-that is not reachable at the use site, so it never exposes a private field across
-a module boundary.
+The spread is leading and single: a field written before it would be
+overwritten and unused, so `User { age: 31, ..user }`, a second spread, and a
+bare `User { ..user }` (a plain copy) are all errors. A `..base` cannot read a
+field that is not reachable at the use site, so it never exposes a private
+field across a module boundary.
 
 `base` must have the literal's own type, which an implicit literal takes from
-its expected type (`let u: User = { ..user, age: 31 }`). Its type arguments take
-part in inference like an explicit field. An override cannot change one, so with
-`b: Box<i32>`, `Box { ..b, value: "s" }` is a type mismatch. The members are
-evaluated once each, in source order, so `base` comes first. An override may
-repeat the value `base` already holds.
+its expected type (`let u: User = { ..user, age: 31 }`). Its type arguments
+take part in inference like an explicit field. An override cannot change one,
+so with `b: Box<i32>`, `Box { ..b, value: "s" }` is a type mismatch. The
+members are evaluated once each, in source order, so `base` comes first. An
+override may repeat the value `base` already holds.
 
 Rationale: [WEP: Literal Spread](./wep-2026-07-03-literal-spread.md).
 
@@ -1133,11 +1140,11 @@ No `impl` can name an anonymous struct, so it takes derived traits
 
 #### Composition
 
-An anonymous literal may compose spread bases: `{ ..a, ..b, field: v }`
-builds an anonymous struct whose fields are the union of the bases' and explicit
+An anonymous literal may compose spread bases: `{ ..a, ..b, field: v }` builds
+an anonymous struct whose fields are the union of the bases' and explicit
 fields. Members apply in source order, and the last contributor of a name wins,
-its type included. Every member is evaluated once, in source order. Each base is
-a struct value, and a spread of anything else is an error.
+its type included. Every member is evaluated once, in source order. Each base
+is a struct value, and a spread of anything else is an error.
 
 Unlike a named struct's leading-single `..base`, composition allows spreads in
 any position and more than one. One rule limits them: a member every one of
@@ -1156,9 +1163,9 @@ assert event.user_id == 1 && event.level == "warn";
 
 Composition applies where no nominal type is expected. An expected struct type
 makes the literal a named one, with the named struct's rule
-([Struct Construction](#struct-construction)), and an expected map
-type makes it a key-value literal ([`..base` Spread](./spec-literals.md#base-spread)).
-A key-value spread with no map type expected is an error.
+([Struct Construction](#struct-construction)), and an expected map type makes
+it a key-value literal ([`..base` Spread](./spec-literals.md#base-spread)). A
+key-value spread with no map type expected is an error.
 
 Rationale: [WEP: Literal Spread](./wep-2026-07-03-literal-spread.md).
 
@@ -1335,7 +1342,9 @@ variant Nested<T> {
 A generic function is refused the same way where it calls itself, directly or
 through other calls, at an argument built over its own parameter:
 `walk::<String>` would need `walk::<&String>`, which would need
-`walk::<&&String>`, without end.
+`walk::<&&String>`, without end. It is refused as written, whether or not
+anything instantiates it. Of functions calling each other, the one writing the larger
+argument is refused.
 
 <!-- {"fixture":"expanding_recursion_function_refused.wado"} -->
 
@@ -1426,9 +1435,9 @@ there. It waits the same way behind a reference, a tuple, a call that hands its
 argument back, or a constant tuple subscript. An operator on such a value is
 checked against the type the literal settles to, so with `big: i128`,
 `pick(Box { value: big }, -wrap(1).value)` negates an `i128`. A default that
-reads the parameter is walked once it is settled, so `pick(Box { value: x }, f(1))` for
-`fn f<T: Default>(a: T, b: T = T::default())` is `u64` throughout, and a field
-default of a struct literal waits the same way. A `..base` settles its struct's
+reads the parameter is walked once it is settled, so
+`pick(Box { value: x }, f(1))` for `fn f<T: Default>(a: T, b: T = T::default())`
+is `u64` throughout, and a field default of a struct literal waits the same way. A `..base` settles its struct's
 parameters as an annotation does. A struct literal waits only where the fields
 it writes mention every parameter of its struct. Where they leave one out, the
 literal settles where it stands, as it would outside a call.

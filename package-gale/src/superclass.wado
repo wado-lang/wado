@@ -239,7 +239,7 @@ fn literal_arg_type<S: AsStrSlice>(text: S) -> Option<String> {
     if is_string_literal(text) || is_template_literal(text) {
         return Option::Some("String");
     }
-    if text == "true" || text == "false" {
+    if text.as_str_slice() matches { "true" | "false" } {
         return Option::Some("bool");
     }
     let digits = text.as_str_slice();

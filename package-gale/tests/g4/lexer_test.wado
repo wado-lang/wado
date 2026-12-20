@@ -63,6 +63,12 @@ test "identifiers" {
     assert_token(&tokens[3], G4Token::Identifier, "WS");
 }
 
+test "a name starts with no '_', as ANTLR4's NameStartChar admits none" {
+    let tokens = tokenize("_match");
+    assert_token(&tokens[0], G4Token::UnexpectedChar, "_");
+    assert_token(&tokens[1], G4Token::Identifier, "match");
+}
+
 test "string literals" {
     let tokens = tokenize("'+' 'true' '\\n'");
     assert_token(&tokens[0], G4Token::StringLit, "+");

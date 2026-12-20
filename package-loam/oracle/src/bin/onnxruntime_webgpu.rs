@@ -3,7 +3,10 @@
 //! reads back only the next token, which the graph picks
 //! ([`loam_oracle::edit::picking`]), and keeps the cache on the device.
 //!
-//!     onnxruntime_webgpu <example> [export]
+//!     onnxruntime_webgpu <benchmark> <example> [export]
+//!
+//! `<benchmark>` names the table the record goes to, which only the caller
+//! knows: one example's exports may share a table or each have one.
 
 use std::time::Instant;
 
@@ -16,10 +19,10 @@ const WARMUP: usize = 1;
 const ITERATIONS: usize = 3;
 
 fn main() {
+    const USAGE: &str = "usage: onnxruntime_webgpu <benchmark> <example> [export]";
     let mut args = std::env::args().skip(1);
-    let name = args
-        .next()
-        .expect("usage: onnxruntime_webgpu <example> [export]");
+    let benchmark = args.next().expect(USAGE);
+    let name = args.next().expect(USAGE);
     let export = args.next();
     let d = decoder(&name, export.as_deref());
     let ids = recorded_ids(&name, PROMPT);
@@ -61,12 +64,11 @@ fn main() {
     for _ in 0..ITERATIONS {
         generated = continued();
     }
-    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-    #[allow(clippy::cast_precision_loss)]
-    let rate = (STEPS * ITERATIONS) as f64 / (elapsed / 1000.0);
-    #[allow(clippy::cast_precision_loss)]
-    let per_iteration = elapsed / ITERATIONS as f64;
-    println!("generate: {rate:.2} tokens/s   ({per_iteration:.3} ms/iter, {ITERATIONS} iter)");
+    let elapsed_ns = started.elapsed().as_nanos();
+    println!(
+        "{{\"benchmark\":\"{benchmark}\",\"phase\":\"generate\",\"iterations\":{ITERATIONS},\
+         \"elapsed_ns\":{elapsed_ns},\"work_per_iter\":{STEPS},\"unit\":\"tokens\"}}"
+    );
     let words: Vec<String> = generated.iter().map(ToString::to_string).collect();
     println!("generated = [{}]", words.join(", "));
 }

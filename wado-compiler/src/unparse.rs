@@ -2749,7 +2749,7 @@ impl<'a> Unparser<'a> {
                 self.output.push_str("mut ");
                 self.output.push_str(name);
             }
-            Pattern::Literal(lit) => self.unparse_literal(lit),
+            Pattern::Literal { value, .. } => self.unparse_literal(value),
             Pattern::Wildcard => self.output.push('_'),
             Pattern::Tuple(patterns, has_rest) => {
                 self.output.push('[');
@@ -5257,13 +5257,18 @@ impl<'a> TirUnparser<'a> {
                 self.output.push_str(" = ");
                 self.unparse_expr(value);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
                 self.unparse_expr(inner);
                 self.output.push_str(" as ");
                 self.output.push_str(&self.type_spelling(*target_type));
+            }
+            TirExprKind::Reinterpret { expr: inner } => {
+                self.unparse_expr(inner);
+                self.output.push_str(" as ");
+                self.output.push_str(&self.type_spelling(expr.type_id));
             }
             // A move is how the source reads the place, so it has no spelling.
             TirExprKind::Move { expr: inner } => self.unparse_expr(inner),

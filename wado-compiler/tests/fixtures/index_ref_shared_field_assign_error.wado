@@ -1,7 +1,6 @@
-// A container offering only `IndexRef` hands out `&Output`, so a write through
-// the element is a write through a shared reference. The direct target
-// (`h[0] = v`) was refused; the projected one (`h[0].n = v`) took the same
-// `&Output` and wrote through it.
+// A container offering only `IndexRef` and no `IndexAssign` has nothing to
+// store a written element back with, so a write through it (`h[0].n = v`) is
+// refused.
 
 struct Cell {
     n: i32,
@@ -26,5 +25,5 @@ export fn run() {
 
 __DATA__
 {
-    "compile_error": "cannot assign through immutable reference"
+    "compile_error": ":23:5: analysis error: cannot write through an element of 'Holder': it has no IndexRefMut, and no IndexAssign to store the copy back"
 }

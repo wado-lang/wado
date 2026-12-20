@@ -1,5 +1,7 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
+use { ElementKind, UnaryOp } from "../src/runtime/tensor.wado";
+use { AttentionOperands, ComputedOp, CoreNode } from "../src/core.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -15,8 +17,8 @@ use {
     OutputCountConflict,
     Refusal,
     infer,
-    softmax_lane,
 } from "../src/infer.wado";
+use { softmax_lane } from "../src/decompose.wado";
 use { read } from "../src/onnx_text.wado";
 use { Poly } from "../src/poly.wado";
 use { AxisConflict } from "../src/shape.wado";
@@ -43,8 +45,8 @@ test "every error stage 0 reports is an Error" {
 /// `Y`'s axes after stage 0, as `name=extent` pairs, or the build error.
 fn y_axes(source: String) -> Result<String, String> {
     let graph = read(&source).unwrap();
-    return match infer(&graph) {
-        Ok(Checked { shapes, .. }) => {
+    return match infer(graph) {
+        Ok({ checked: Checked { shapes, .. }, .. }) => {
             let axes: List<String> = shapes["Y"].axes.into_iter().map(|a| `${a.name}=${a.extent}`).collect();
             Result::Ok(axes.join(","));
         },
@@ -56,7 +58,7 @@ fn y_axes(source: String) -> Result<String, String> {
 fn shapes_of(source: String) -> HashMap<String, List<String>> {
     let graph = read(&source).unwrap();
     let mut names = HashMap::<String, List<String>>::new();
-    for let [tensor, shape] of infer(&graph).unwrap().shapes.entries() {
+    for let [tensor, shape] of infer(graph).unwrap().checked.shapes.entries() {
         names[*tensor] = shape.names();
     }
     return names;
@@ -64,7 +66,7 @@ fn shapes_of(source: String) -> HashMap<String, List<String>> {
 
 /// The error stage 0 stops the build of `source` with.
 fn refused(source: String) -> String {
-    return `${infer(&read(&source).unwrap()).unwrap_err()}`;
+    return `${infer(read(&source).unwrap()).unwrap_err()}`;
 }
 
 fn mlp(hidden_in_w2: i32) -> String {
@@ -89,7 +91,7 @@ test "an extent mismatch between the layers names the axis where it first reache
 
 test "a symbolic batch axis flows through both layers" {
     let graph = read(&mlp(64)).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["H"].axes[0].extent.agrees(&Extent::symbol(&"N"));
     assert shapes["Y"].axes[0].extent.agrees(&Extent::symbol(&"N"));
 }
@@ -107,13 +109,13 @@ test "a dim_param on two inputs is one axis, though no operation meets them" {
             Z = Relu(B)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[0].name == "N";
     assert shapes["Z"].axes[0].name == "N";
 
     let mut bound = graph;
     bind_dims(&mut bound, &({ N: 1 } as HashMap<String, i32>)).unwrap();
-    let fixed = infer(&bound).unwrap().shapes;
+    let fixed = infer(bound).unwrap().checked.shapes;
     assert `${fixed["Y"].axes[0].name}=${fixed["Y"].axes[0].extent}` == "N=1";
     assert fixed["Z"].axes[0].name == "N";
 }
@@ -191,7 +193,7 @@ test "a dim_param naming one of the module's own names takes another" {
 
 test "each axis's name says where it came from" {
     let graph = read(&mlp(64)).unwrap();
-    let names = infer(&graph).unwrap().axis_names;
+    let names = infer(graph).unwrap().sources.named;
     let said: List<String> = names.into_iter().map(|n| `${n.name}: ${n.source}`).collect();
     assert said == ["N: dim_param N at X", "X1: minted from X[1]", "Y1: minted from Y[1]", "W11: minted from W1[1]"] as List<String>;
 }
@@ -213,13 +215,13 @@ test "an unknown dimension's length is a symbol of where it was declared" {
             Y = MatMul(X, W)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[0].extent.agrees(&Extent::symbol(&"X[0]"));
 }
 
 test "an operator given too few operands stops the build rather than trapping" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Add(X)
+        Y = Add(X, "")
     }`;
     assert refused(source) == "Y = Add: reads 2 operands and was given 1";
 }
@@ -227,7 +229,7 @@ test "an operator given too few operands stops the build rather than trapping" {
 test "a node the build folds, given too few operands, stops the build rather than trapping" {
     let source = `g (float[2] X) => (float[2] Y) {
         S = Shape(X)
-        G = Gather(S)
+        G = Gather(S, "")
         Y = Relu(X)
     }`;
     assert y_axes(source).unwrap_err() == "G = Gather: reads 2 operands and was given 1";
@@ -298,10 +300,12 @@ test "a folded tensor of one element keeps its rank" {
 }
 
 test "a node naming several outputs stops the build rather than trapping" {
-    let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y, Z = Relu(X)
+    let source = `agraph (float[1, 1, 2, 2] X) => (float[1, 1, 1, 1] Y) {
+        Y, I = MaxPool <kernel_shape = [2, 2]> (X)
     }`;
-    assert refused(source) == "Y = Relu: produces one output and names 2";
+    assert refused(source) == "Y = MaxPool: produces one output and names 2";
+    let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
+    assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
@@ -327,7 +331,7 @@ test "Split with no sizes cuts equal parts, the last taking what remains" {
         Q, Y, V = Split<axis = -1>(X)
     }`;
     let graph = read(&source).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[2].extent.agrees(&Extent::Static(8));
     assert shapes["V"].axes[2].extent.agrees(&Extent::Static(7));
 }
@@ -374,6 +378,70 @@ test "GroupQueryAttention's sequence lengths are checked against its shapes" {
     assert ok == Result::Ok("Q0=1,Q1=1,Q2=8"), `${ok:?}`;
     let e = y_axes(attention("1", "9223372036854775807")).unwrap_err();
     assert e == "Y = com.microsoft.GroupQueryAttention: seqlens_k must be one short of the total, and it is not";
+}
+
+test "a GroupQueryAttention bias of one row broadcasts over the sequence" {
+    let source = `g (float[1, 2, 8] Q, float[1, 2, 8] K, float[1, 2, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV, float[1, 1, 1, 5] B)
+        => (float[1, 2, 8] Y) {
+        L = Constant<value_ints = [4]>()
+        T = Constant<value_ints = [5]>()
+        Y, PY, VY = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T, "", "", "", B)
+    }`;
+    let axes = y_axes(source);
+    assert axes == Result::Ok("Q0=1,Q1=2,Q2=8"), `${axes:?}`;
+}
+
+/// A `GroupQueryAttention` of two positions over a past of three, its inputs
+/// past the key and value `rest`, under `attrs`.
+fn grouped_attention(rest: String, attrs: String = "") -> String {
+    return `g (float[1, 2, 8] Q, float[1, 2, 8] K, float[1, 2, 8] V, float[1, 1, 3, 8] PK, float[1, 1, 3, 8] PV,
+        float[1, 1, 1, 5] B, float[8, 4] C, float[8, 4] S, int64[1, 2] P, float[1, 1, 5] B3)
+        => (float[1, 2, 8] Y) {
+        L = Constant<value_ints = [4]>()
+        T = Constant<value_ints = [5]>()
+        Y, PY, VY = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1${attrs}>(Q, K, V, ${rest})
+    }`;
+}
+
+/// The attention `source` computes, by what each operand is to it.
+fn attention_operands(source: String) -> AttentionOperands {
+    let { graph, .. } = infer(read(&source).unwrap()).unwrap();
+    let attentions: List<CoreNode> = graph.nodes.into_iter().filter(|n| n.op matches { Attention(_) }).collect();
+    assert attentions.len() == 1;
+    return AttentionOperands::of(&attentions[0].operands);
+}
+
+test "a GroupQueryAttention's operands are read by what each is to the attention" {
+    let a = attention_operands(grouped_attention(`PK, PV, L, T, "", "", "", B`));
+    assert [a.query, a.key, a.value] == ["Q", "K", "V"];
+    assert a.past == Option::Some(["PK", "PV"]);
+    assert a.sequence_lengths == Option::Some("L") && a.total_length == Option::Some("T");
+    assert a.rotary == null && a.head_sink == null;
+    assert a.bias == Option::Some("B");
+}
+
+test "a GroupQueryAttention rotates by its caches only where do_rotary asks" {
+    let given = `PK, PV, L, T, C, S`;
+    assert attention_operands(grouped_attention(given)).rotary == null;
+    let rotated = attention_operands(grouped_attention(given, ", do_rotary = 1"));
+    assert rotated.rotary == Option::Some(["C", "S"]);
+}
+
+test "a GroupQueryAttention names its own inputs where it refuses one" {
+    assert refused(grouped_attention(`PK, PV, L, T, "", "", P`)) == "Y = com.microsoft.GroupQueryAttention: position ids, cache scales and norm weights are not supported";
+    assert refused(grouped_attention(`PK, PV, L, T, "", "", "", B3`)) == "Y = com.microsoft.GroupQueryAttention: operand 10 has rank 3 and the operator reads rank 4";
+}
+
+test "a GroupQueryAttention reads a past stage 0 folds" {
+    let source = `g (float[1, 1, 8] Q, float[1, 1, 8] K, float[1, 1, 8] V) => (float[1, 1, 8] Y) {
+        PK = Constant<value = float[1, 1, 1, 8] {1, 2, 3, 4, 5, 6, 7, 8}>()
+        PV = Constant<value = float[1, 1, 1, 8] {1, 2, 3, 4, 5, 6, 7, 8}>()
+        L = Constant<value_ints = [1]>()
+        T = Constant<value_ints = [2]>()
+        Y, PY, VY = com.microsoft.GroupQueryAttention<num_heads = 1, kv_num_heads = 1>(Q, K, V, PK, PV, L, T)
+    }`;
+    let axes = y_axes(source);
+    assert axes == Result::Ok("Q0=1,Q1=1,Q2=8"), `${axes:?}`;
 }
 
 test "GroupQueryAttention's heads times the head are counted past i32" {
@@ -424,7 +492,7 @@ test "QMoE gives each token back its hidden width" {
 
 test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from their packing" {
     let alpha = y_axes(experts("uint8[4, 64, 16] W1", ", activation_beta = 1.0")).unwrap_err();
-    assert alpha == "Y = com.microsoft.QMoE: activation_alpha is absent, and onnxruntime documents no default";
+    assert alpha == "Y = com.microsoft.QMoE: attribute activation_alpha is absent and the operator reads it";
     let fusion = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("swiglu_fusion = 1", "swiglu_fusion = 2")).unwrap_err();
     assert fusion == "Y = com.microsoft.QMoE: swiglu_fusion is not 1, which alone is supported";
     let k = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("k = 2", "k = 5")).unwrap_err();
@@ -438,6 +506,15 @@ test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from
         ),
     ).unwrap_err();
     assert gate == "Y = com.microsoft.QMoE: operand 8 is given, and separate gate weights, router weights and scales of other formats are not supported";
+}
+
+test "QMoE routes by a softmax over the experts, unscaled, and refuses any other routing" {
+    let routed = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`));
+    assert routed(", routing_type = \"softmax\", routed_scaling_factor = 1.0").unwrap() == "T=T,X1=32";
+    let sigmoid = routed(", routing_type = \"sigmoid\"").unwrap_err();
+    assert sigmoid == "Y = com.microsoft.QMoE: routing_type sigmoid is not supported";
+    let scaled = routed(", routed_scaling_factor = 2.5").unwrap_err();
+    assert scaled == "Y = com.microsoft.QMoE: routed_scaling_factor 2.5 is not supported";
 }
 
 test "MatMulNBits packs 2, 4 or 8 bits in blocks of a power of two from 16" {
@@ -503,7 +580,7 @@ test "Concat sums the axis it joins, on an axis of its own" {
         Y = Concat<axis = -2>(P, N)
     }`;
     let graph = read(&source).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[1].name != shapes["P"].axes[1].name;
     assert shapes["Y"].axes[1].extent.agrees(&Extent::Symbolic(Poly::symbol(&"T").try_add(&Poly::constant(1)).unwrap()));
 }
@@ -570,7 +647,7 @@ test "a declared symbolic name need not be the length the nodes produced" {
             Y = Relu(X)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[0].extent.agrees(&Extent::symbol(&"X[0]"));
     assert shapes["Y"].axes[0].name == shapes["X"].axes[0].name;
 }
@@ -581,7 +658,7 @@ test "a declared static extent settles an axis the nodes left symbolic" {
             Y = Relu(X)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[0].extent.agrees(&Extent::Static(8));
     // Only the declared output is settled; the input keeps what it stated.
     assert shapes["X"].axes[0].extent.agrees(&Extent::symbol(&"N"));
@@ -593,7 +670,7 @@ test "a declared `?` claims nothing about the produced extent" {
             Y = Relu(X)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[0].extent.agrees(&Extent::symbol(&"N"));
 }
 
@@ -620,8 +697,65 @@ test "Gemm without its C operand is the product alone" {
             Y = Gemm(A, B)
         }`,
     ).unwrap();
-    let shapes = infer(&graph).unwrap().shapes;
+    let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[1].extent.agrees(&Extent::Static(4));
+}
+
+test "a Gemm bias that would widen the product stops the build" {
+    let source = `agraph (float[1, 3] A, float[3, 1] B, float[2, 1] C) => (float[2, 1] Y) {
+        Y = Gemm(A, B, C)
+    }`;
+    assert refused(source) == "Y = Gemm: operand 2 would widen what it is broadcast to, which takes its shape";
+}
+
+test "a Gemm bias of extent 1 or none stretches to the product" {
+    for let c of ["float[1, 1] C", "float C"] {
+        let source = `agraph (float[2, 3] A, float[3, 4] B, ${c}) => (float[2, 4] Y) {
+            Y = Gemm(A, B, C)
+        }`;
+        assert y_axes(source).is_ok();
+    }
+}
+
+test "an operand a function broadcasts to its first one must not widen it" {
+    for let call of ["PRelu(X, S)", "LayerNormalization(X, S)", "RMSNormalization(X, S)"] {
+        let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1, 8] X, float[2, 8] S) => (float[2, 8] Y) {
+            Y = ${call}
+        }`;
+        assert y_axes(source).unwrap_err().contains("operand 1 would widen what it is broadcast to");
+    }
+}
+
+test "an undefined operand of a function that broadcasts it is reported as undefined" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[2, 8] X) => (float[2, 8] Y) {
+        Y = PRelu(X, Missing)
+    }`;
+    assert y_axes(source).unwrap_err().contains("Missing");
+}
+
+test "an operand broadcast unidirectionally meets its target where the run settles their extents equal" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[N] X, float[8] M) => (float[N] Y) <int64[1] Z = {0}> {
+        S = Shape(X)
+        A = Slice(M, Z, S)
+        Y = PRelu(A, X)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "an operand broadcast to an extent of 1 owes being 1 where only the run settles its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[K] S) => (float[1] Y) {
+        Y = PRelu(X, S)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "an operand broadcast to an extent of 1 owes being 1 where the run derives its extent" {
+    let source = `<ir_version: 10, opset_import: ["" : 23]> g (float[1] X, float[N] M, float[K] L) => (float[1] Y) <int64[1] Z = {0}> {
+        E = Shape(L)
+        A = Slice(M, Z, E)
+        Y = PRelu(X, A)
+    }`;
+    assert y_axes(source).is_ok();
 }
 
 test "a Gemm operand that is not a matrix stops the build" {
@@ -685,9 +819,9 @@ test "Softmax before opset 13 normalizing past one axis keeps its operand's shap
     assert y_axes(source).unwrap() == "X0=2,X1=4,X2=8";
 }
 
-test "Softmax before opset 13 normalizes from axis 1 on, and along the last axis is the one-axis Softmax" {
+test "Softmax before opset 13 normalizes from its axis on, and along the last axis is the one-axis Softmax" {
     let softmax = |axis: Option<String>| Node {
-        op: "Softmax",
+        op: _::Softmax,
         outputs: ["Y"],
         inputs: ["X"],
         attrs: match axis {
@@ -702,12 +836,21 @@ test "Softmax before opset 13 normalizes from axis 1 on, and along the last axis
         },
     };
     let old = Option::Some(11 as i64);
-    let fallback = softmax_lane(&softmax(null), 3, old).unwrap();
-    assert fallback.axis == 1 && fallback.flattened;
+    let first = softmax_lane(&softmax(Option::Some("1")), 3, old).unwrap();
+    assert first.axis == 1 && first.flattened;
     let last = softmax_lane(&softmax(Option::Some("2")), 3, old).unwrap();
     assert last.axis == 2 && !last.flattened;
     let current = softmax_lane(&softmax(null), 3, Option::Some(13 as i64)).unwrap();
     assert current.axis == 2 && !current.flattened;
+}
+
+test "an operation's facts state how it reads each operand" {
+    let expand = ComputedOp::Expand.facts();
+    assert expand.reads_elements(0) && !expand.reads_elements(1);
+    assert !ComputedOp::Range.facts().reads_elements(0);
+    assert ComputedOp::Gather(2).facts().gather_axis == Option::Some(2);
+    assert ComputedOp::Unary(UnaryOp::Relu).facts().elementwise;
+    assert !ComputedOp::Transpose([1, 0]).facts().elementwise;
 }
 
 test "arithmetic before opset 7 aligns B at A's axis and stretches it over the axes after" {
@@ -720,6 +863,15 @@ test "arithmetic before opset 7 aligns B at A's axis and stretches it over the a
     assert y_axes(source).unwrap() == "X0=2,X1=4,X2=8";
 }
 
+test "known arithmetic before opset 7 folds with B aligned at the axis" {
+    let source = `<ir_version: 3, opset_import: ["" : 6]>
+    g () => (int64[2, 3] S) <int64[2, 3] A = {1, 2, 3, 4, 5, 6}, int64[2] B = {10, 20}> {
+        S = Add <broadcast = 1, axis = 0> (A, B)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.known["S"].elements == Elements::Ints([11, 12, 13, 24, 25, 26]);
+}
+
 test "arithmetic before opset 7 aligning B past A's last axis stops the build" {
     let source = `<ir_version: 3, opset_import: ["" : 6]>
     g (float[2, 4, 8] X, float[4, 8] B) => (float[2, 4, 8] Y) {
@@ -729,7 +881,7 @@ test "arithmetic before opset 7 aligning B past A's last axis stops the build" {
 }
 
 test "a reduction that keeps its axes leaves each at extent 1 under its name" {
-    let source = `g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
         Y = ReduceMean <axes = [-1]> (X)
     }`;
     assert y_axes(source).unwrap() == "X0=2,X1=4,X2=1";
@@ -751,10 +903,100 @@ test "a reduction naming no axes reduces every axis" {
 }
 
 test "a reduction axis outside the operand stops the build" {
-    let source = `g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
         Y = ReduceMean <axes = [3]> (X)
     }`;
     assert y_axes(source).unwrap_err() == "Y = ReduceMean: axis 3 is outside rank 3";
+}
+
+test "a function short of the operands its body reads stops the build" {
+    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
+    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
+}
+
+test "a SkipSimplifiedLayerNormalization naming a training's output stops the build" {
+    let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Y, float[2] M) {
+        Y, M = com.microsoft.SkipSimplifiedLayerNormalization(X, S, G)
+    }`;
+    assert refused(source) == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
+}
+
+test "a decomposition reads an attribute that only an absent output would use" {
+    let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
+        "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
+    }`;
+    infer(read(&source).unwrap()).unwrap();
+}
+
+test "a function is checked as its body, which stage 0 writes in place of the node" {
+    let graph = read(&`agraph (float[2, 3] X) => (float[2, 3] Y) { Y = LeakyRelu(X) }`).unwrap();
+    assert graph.nodes.len() == 1;
+    let body = infer(graph).unwrap().graph;
+    assert body.nodes.len() > 1;
+    assert body.nodes[body.nodes.len() - 1].results == ["Y"];
+}
+
+/// Whether `op` over an operand of `integer` checks to `Y` of the same element
+/// with the operand cast only to int64, so its arithmetic stays exact.
+fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
+    let graph = read(
+        &`<ir_version: 7, opset_import: ["" : 13]> g (${integer}[2, 3] X, ${integer}[3] S) => (${integer}[?, ?] Y) {
+        Y = ${op}(${operands})
+    }`,
+    ).unwrap();
+    let { graph, checked, .. } = infer(graph).unwrap();
+    let converts_x = |n: &CoreNode| n.op matches { Computed(Convert(_)) } && n.operands.contains_str("X");
+    return checked.elements["Y"] == checked.elements["X"]
+        && graph.nodes.into_iter().all(|n| !converts_x(&n) || n.op matches { Computed(Convert(_::I64)) });
+}
+
+test "an integer body meets a folded int32 operand, which is held in i64" {
+    let source = `<ir_version: 7, opset_import: ["" : 16]> g (int32[2, 3] X) => (int32[2, 3] Y) <int32[3] S = {1, 2, 3}> {
+        Y = PRelu(X, S)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "a folded int32 indexes a gather, as ONNX admits int32 indices" {
+    let source = `g (float[3, 2] X) => (float[1, 2] Y) <int32[1] I = {0}> {
+        Y = Gather(X, I)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
+test "a decomposition of an operator that admits integers computes an integer in its own element" {
+    for let integer of ["int64", "int32"] {
+        assert exact_over_integers("ReduceSumSquare", "X", integer);
+        assert exact_over_integers("ReduceL1", "X", integer);
+        assert exact_over_integers("ReduceL2", "X", integer);
+        assert exact_over_integers("ReduceLogSum", "X", integer);
+        assert exact_over_integers("PRelu", "X, S", integer);
+    }
+}
+
+test "a global pool of an operand with no spatial axis stops the build" {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4] X) => (float[2, 4] Y) {
+        Y = GlobalAveragePool(X)
+    }`;
+    assert y_axes(source).unwrap_err().contains("axis 2 is outside rank 2");
+}
+
+test "a normalization axis outside the operand stops the build" {
+    for let axis of [3, -4] {
+        let source = `<ir_version: 7, opset_import: ["" : 17]> g (float[2, 4, 8] X, float[8] S) => (float[2, 4, 8] Y) {
+            Y = LayerNormalization <axis = ${axis}> (X, S)
+        }`;
+        assert y_axes(source).unwrap_err().contains(`axis ${axis} is outside rank 3`);
+    }
+}
+
+test "a normalization stashed in an element other than a float stops the build" {
+    for let stash of [2, 7] {
+        let source = `<ir_version: 7, opset_import: ["" : 17]> g (float[2, 8] X, float[8] S) => (float[2, 8] Y) {
+            Y = LayerNormalization <stash_type = ${stash}> (X, S)
+        }`;
+        assert y_axes(source).unwrap_err().contains(`stash_type is element type ${stash}, which is not a float`);
+    }
 }
 
 test "ArgMax taking the last of equal greatest elements stops the build" {
@@ -762,6 +1004,23 @@ test "ArgMax taking the last of equal greatest elements stops the build" {
         Y = ArgMax <axis = 1, select_last_index = 1> (X)
     }`;
     assert y_axes(source).unwrap_err() == "Y = ArgMax: attribute select_last_index is set, and the kernels take the first index";
+}
+
+test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
+    // 0, 1 and 0.5 as halves.
+    let ranged = |element: String, values: [String, String, String], stash: String| {
+        let source = `g (float[1] X) => (${element}[2] Y) {
+            S = Constant <value = ${element} {${values.0}}> ()
+            L = Constant <value = ${element} {${values.1}}> ()
+            D = Constant <value = ${element} {${values.2}}> ()
+            Y = Range <stash_type = ${stash}> (S, L, D)
+        }`;
+        return infer(read(&source).unwrap()).map(|_| ()).map_err(|e| `${e}`);
+    };
+    let halves: [String, String, String] = ["0", "15360", "14336"];
+    assert ranged("float16", halves, "1").is_ok();
+    assert ranged("float16", halves, "0").unwrap_err() == "Y = Range: stash_type 0 steps in the half, which is not supported";
+    assert ranged("float", ["0.0", "1.0", "0.5"], "0").is_ok();
 }
 
 test "ArgMax of an i64 operand stops the build" {
@@ -825,11 +1084,19 @@ global MASK: String = `g (int64[1, 4] M) => (float[1, 1, 1, 4] Y) <int64[2] T = 
 
 test "an int64 input keeps its element until Cast makes it a float" {
     let graph = read(&MASK).unwrap();
-    let checked = infer(&graph).unwrap();
-    assert checked.primitives["R"] == "i64";
-    assert checked.primitives["V"] == "i64";
-    assert checked.primitives["Y"] == "f32";
+    let checked = infer(graph).unwrap().checked;
+    assert checked.elements["R"] == ElementKind::I64;
+    assert checked.elements["V"] == ElementKind::I64;
+    assert checked.elements["Y"] == ElementKind::F32;
     assert y_axes(MASK).unwrap() == "M0=1,Y1=1,Y2=1,M1=4";
+}
+
+test "a Concat without an axis stops the build, folded or not" {
+    let runtime = `g (float[2] X) => (float[4] Y) { Y = Concat(X, X) }`;
+    let folded = `g (float[2] X) => (int64[2] Y) { C = Constant<value_ints = [1]>() Y = Concat(C, C) }`;
+    for let source of [runtime, folded] {
+        assert y_axes(source).unwrap_err() == "Y = Concat: attribute axis is absent and the operator reads it";
+    }
 }
 
 test "a Cast without `to` stops the build, folded or not" {
@@ -846,9 +1113,9 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
         Y = ReduceSum<keepdims = 1>(S)
         Z = Mul(N, N)
     }`;
-    let checked = infer(&read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "i64";
-    assert checked.primitives["Z"] == "i32";
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.elements["Y"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::I32;
 }
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
@@ -869,11 +1136,11 @@ test "a kernel computes in its operands' float, and Cast names another" {
         Z = Relu(B)
         H = Cast<to = 10>(Z)
     }`;
-    let checked = infer(&read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "f16";
-    assert checked.primitives["I"] == "i64";
-    assert checked.primitives["Z"] == "bf16";
-    assert checked.primitives["H"] == "f16";
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.elements["Y"] == ElementKind::F16;
+    assert checked.elements["I"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::BF16;
+    assert checked.elements["H"] == ElementKind::F16;
 }
 
 test "operands of two floats stop the build" {
@@ -917,7 +1184,7 @@ test "Gather indexing with floats stops the build" {
     let source = `g (float[4] I) => (float[4, 8] Y) <float[16, 8] W> {
         Y = Gather(W, I)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = Gather: operand I is f32, and Gather indexes with i64";
+    assert y_axes(source).unwrap_err() == "Y = Gather: operand I is f32, and Gather indexes with i64 or i32";
 }
 
 test "an output declared as an element other than the one computed stops the build" {
@@ -1072,7 +1339,7 @@ test "a Range over a symbolic start counts a span the build knows, however it di
         W = Range(L, S, Two)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.shapes["Y"].axes[0].extent.agrees(&Extent::Static(2));
     assert checked.shapes["W"].axes[0].extent.agrees(&Extent::Static(0));
     assert checked.owed.is_empty();
@@ -1083,7 +1350,7 @@ test "Slice bounds past either end of a symbolic axis keep it whole and owe noth
         Y = Slice(X, B, E)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     assert checked.shapes["Y"].axes[0].name == checked.shapes["X"].axes[0].name;
 }
@@ -1095,7 +1362,7 @@ test "a symbolic Slice bound past the end for every input clamps there and owes 
         Y = Slice(X, Z, E)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     assert checked.shapes["Y"].axes[0].name == checked.shapes["X"].axes[0].name;
 }
@@ -1112,7 +1379,7 @@ test "an output declared static where the nodes left a symbol owes the two equal
         Y = Relu(X)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.shapes["Y"].axes[0].extent.agrees(&Extent::Static(8));
     assert owed_by(source) == [
         "Y: axis N must be 8, as the graph declares (N - 8 >= 0)",
@@ -1130,7 +1397,7 @@ test "an output declared static that no symbol value produces stops the build" {
 }
 
 test "a symbolic integer cast to int32 wraps as the run does, where an extent cannot show it fits" {
-    let source = `g (float[N] X) => (int64[?] Y) <int64[1] Z = {0}, int64[1] Big = {100000}, int64[1] One = {1}> {
+    let source = `g (float[N] X) => (int32[?] Y) <int32[1] Z = {0}, int64[1] Big = {100000}, int32[1] One = {1}> {
         S = Shape(X)
         W = Cast<to = 6>(S)
         P = Mul(S, Big)
@@ -1140,7 +1407,7 @@ test "a symbolic integer cast to int32 wraps as the run does, where an extent ca
     assert owed_by(source).is_empty();
     assert y_axes(source).unwrap() == "Y0=max(wrap32(100000 * N), 0)";
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.known["W"].elements == Elements::integers([Poly::symbol(&"N")]);
 }
 
@@ -1164,7 +1431,7 @@ test "a ConstantOfShape value the build cannot read, or not of one element, stop
 }
 
 test "an attribute an operator reads as numbers, holding a tensor, stops the build" {
-    let source = `g (float[1, 3] X) => (float[3] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 11]> g (float[1, 3] X) => (float[3] Y) {
         Y = Squeeze <axes = int64[1] {0}> (X)
     }`;
     assert y_axes(source).unwrap_err() == "Y = Squeeze: attribute axes holds a tensor, and the operator reads numbers";
@@ -1320,7 +1587,7 @@ test "a symbolic integer some input could carry past i64 stops the build, since 
         S = Shape(X)
         Y = Mul(S, Big)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = Mul: N Mul 5000000000000000000 leaves i64";
+    assert y_axes(source).unwrap_err() == "Y = Mul: N Multiply 5000000000000000000 leaves i64";
 }
 
 test "a Reshape target whose symbolic extents multiply past i64 stops the build rather than trapping" {
@@ -1337,7 +1604,7 @@ test "a Reshape target whose symbolic extents multiply past i64 stops the build 
 /// What the inputs owe a graph, as `reason (slack >= 0)`.
 fn owed_by(source: String) -> List<String> {
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     return checked.owed.into_iter().map(|c| `${c.reason} (${c.slack} >= 0)`).collect();
 }
 
@@ -1375,13 +1642,28 @@ test "a Reshape -1 beside a symbolic extent owes that the rest do not multiply t
     ] as List<String>;
 }
 
+test "a known int32 stays int32 through Identity and a CastLike to one" {
+    let source = `g (float[1] X) => (int64[1] Y, int64[1] Z) <int32[1] A = {50000}> {
+        I = Identity(A)
+        M = Mul(I, I)
+        Y = Cast<to = 7>(M)
+        L = CastLike(X, A)
+        K = CastLike(M, I)
+        Z = Cast<to = 7>(K)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.known["Y"].elements == Elements::Ints([-1794967296]);
+    assert checked.known["Z"].elements == Elements::Ints([-1794967296]);
+    assert checked.elements["L"] == ElementKind::I32;
+}
+
 test "int32 arithmetic the build folds keeps the low 32 bits, as the run's int32 does" {
     let source = `g (float[1] X) => (int64[1] Y) <int32[1] A = {50000}> {
         M = Mul(A, A)
         Y = Cast<to = 7>(M)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.known["Y"].elements == Elements::Ints([-1794967296]);
 }
 
@@ -1393,7 +1675,7 @@ test "symbolic int32 arithmetic wraps as the run does, as a Cast to int32 does" 
         Y = Cast<to = 7>(P)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     let Symbolic(values) = checked.known["Y"].elements else {
         unreachable();
@@ -1441,7 +1723,7 @@ test "an If's output axis is new where its branches give it two axes" {
 
 test "each branch keeps the tensors it computes, apart from the other's" {
     let graph = read(&branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     let [then_branch, else_branch] = checked.branches["Y"];
     assert then_branch.shapes.contains_key("H") && then_branch.shapes.contains_key("A");
     assert else_branch.shapes.contains_key("B") && !else_branch.shapes.contains_key("A");
@@ -1483,7 +1765,7 @@ test "what a branch owes is owed only where it runs" {
         Y = If <then_branch = t () => (float[N, 4] A) { A = Add(X, Z) }, else_branch = e () => (float[N, 4] B) { B = Relu(X) }> (C)
     }`;
     let graph = read(&source).unwrap();
-    let checked = infer(&graph).unwrap();
+    let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     let [then_branch, else_branch] = checked.branches["Y"];
     assert then_branch.owed.len() == 2;
@@ -1553,4 +1835,74 @@ test "a spelled length over names the inputs bind stays arithmetic" {
         Y = Relu(X)
     }`;
     assert y_axes(source).unwrap() == "X0=n + 1,X1=4";
+}
+
+test "a refusal names a node by its first named output" {
+    let node = Node {
+        op: _::LayerNormalization,
+        outputs: ["", "Mean"],
+        inputs: [],
+        attrs: [],
+    };
+    assert Refusal::of(&node, "r").node == "Mean";
+}
+
+test "a function body's elementwise operation is refused as the node the body was written for" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (int64[2, 3] X) => (int64[2, 3] Y) {
+        Y = Softplus(X)
+    }`;
+    assert refused(source) == "Y = Softplus: operand Y/Cast_0 is i64, and Softplus computes in a float";
+}
+
+test "an int32 the run computes meets an int32 the build folds as one element" {
+    let source = `g (int64[1] X) => (int64[1] F) <int32[1] K = {3}> {
+        Y = Cast<to = 6>(X)
+        Z = Add(Y, K)
+        F = Cast<to = 7>(Z)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.elements["K"] == ElementKind::I32;
+    assert checked.elements["Z"] == ElementKind::I32;
+}
+
+test "Dropout that trains is refused, since training draws random numbers" {
+    let legacy = `<ir_version: 3, opset_import: ["" : 6]> g (float[2] X) => (float[2] Y) {
+        Y = Dropout(X)
+    }`;
+    assert refused(legacy) == "Y = Dropout: is_test is 0, so it trains, which draws random numbers";
+    let unknown = `<ir_version: 8, opset_import: ["" : 13]> g (float[2] X, bool T) => (float[2] Y) <float R = {0.5}> {
+        Y = Dropout(X, R, T)
+    }`;
+    assert refused(unknown) == "Y = Dropout: training_mode is not known false at build time, and training draws random numbers";
+}
+
+test "Dropout's mask is computed from opset 10 on alone" {
+    let source = `<ir_version: 3, opset_import: ["" : 7]> g (float[2] X) => (float[2] Y) {
+        Y, M = Dropout(X)
+    }`;
+    assert refused(source) == "Y = Dropout: its mask is computed from opset 10 on alone";
+}
+
+test "a bitwise operator over floats is refused" {
+    let not = `<ir_version: 8, opset_import: ["" : 18]> g (float[2] X) => (float[2] Y) {
+        Y = BitwiseNot(X)
+    }`;
+    assert refused(not) == "Y = BitwiseNot: operand X is f32, and BitwiseNot reads an integer's bits";
+    let and = `<ir_version: 8, opset_import: ["" : 18]> g (float[2] X) => (float[2] Y) {
+        Y = BitwiseAnd(X, X)
+    }`;
+    assert refused(and) == "Y = BitwiseAnd: operand X is f32, and BitwiseAnd computes in an integer or a bool";
+    let shift = `<ir_version: 8, opset_import: ["" : 11]> g (float[2] X) => (float[2] Y) {
+        Y = BitShift<direction = "LEFT">(X, X)
+    }`;
+    assert refused(shift) == "Y = BitShift: operand X is f32, and BitShift reads an integer's bits";
+}
+
+test "an integer Mod the build knows folds into the shape it computes" {
+    let source = `<ir_version: 8, opset_import: ["" : 13]> g (float[6] X) => (float[2, 3] Y) <int64[1] A = {-4}, int64[1] B = {3}, int64[1] C = {3}> {
+        M = Mod(A, B)
+        S = Concat<axis = 0>(M, C)
+        Y = Reshape(X, S)
+    }`;
+    assert y_axes(source).unwrap() == "Y0=2,Y1=3";
 }

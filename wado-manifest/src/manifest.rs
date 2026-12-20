@@ -1,17 +1,19 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::dependency::key_coordinate;
 use crate::validate;
 use crate::version::VersionSpecifier;
-use wado_path_pattern::{PathPattern, PathPatternError};
+use crate::workspace::{InvalidMember, member_dir};
 
 /// A parsed `wado.toml` manifest.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Manifest {
     pub package: Option<Package>,
     /// The `[world]` table: CM world FQ name (e.g. `"wasi:cli/command"`,
@@ -105,7 +107,38 @@ pub struct WorldEntry {
     pub unknown_fields: Vec<String>,
 }
 
+/// Whether a build of a package imports its `[dev-dependencies]`: `wado test`,
+/// `wado tool` and the analysis commands do, and a build or run of what the
+/// package ships does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum DevDependencies {
+    Imported,
+    #[default]
+    Excluded,
+}
+
 impl Manifest {
+    /// The dependencies a build of this package imports by name: its
+    /// `[dependencies]`, then each of its `[dev-dependencies]` they do not
+    /// declare where `dev` imports them. A dependency's own build imports none
+    /// of its dev-dependencies.
+    pub fn imported(&self, dev: DevDependencies) -> impl Iterator<Item = (&String, &Dependency)> {
+        let dev_only = match dev {
+            DevDependencies::Imported => Some(self.dev_only()),
+            DevDependencies::Excluded => None,
+        };
+        self.dependencies
+            .iter()
+            .chain(dev_only.into_iter().flatten())
+    }
+
+    /// The `[dev-dependencies]` that `[dependencies]` does not also declare.
+    pub fn dev_only(&self) -> impl Iterator<Item = (&String, &Dependency)> {
+        self.dev_dependencies
+            .iter()
+            .filter(|(key, _)| !self.dependencies.contains_key(*key))
+    }
+
     /// Entry-point source path for the given CM world FQ name, if declared in
     /// the `[world]` table.
     #[must_use]
@@ -113,50 +146,9 @@ impl Manifest {
         self.world.get(world_fq).map(|w| w.entry.as_str())
     }
 
-    /// Deterministic `sha256:` hash of `[dependencies]` + `[dev-dependencies]` +
-    /// `[build-dependencies]` for lock staleness. Sources are normalized so equal
-    /// manifests hash equally.
-    #[must_use]
-    pub fn deps_hash(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let mut hasher = Sha256::new();
-        for (label, deps) in [
-            ("deps", &self.dependencies),
-            ("dev", &self.dev_dependencies),
-            ("build", &self.build_dependencies),
-        ] {
-            let mut keys: Vec<&String> = deps.keys().collect();
-            keys.sort();
-            for key in keys {
-                hasher.update(label.as_bytes());
-                hasher.update(b"\0");
-                hasher.update(key.as_bytes());
-                hasher.update(b"\0");
-                hasher.update(source_fingerprint(&deps[key].source).as_bytes());
-                hasher.update(b"\n");
-            }
-        }
-        let digest = hasher.finalize();
-        let mut out = String::with_capacity(7 + 64);
-        out.push_str("sha256:");
-        for byte in digest {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-        }
-        out
-    }
-
     #[must_use]
     pub fn warnings(&self) -> Vec<ManifestWarning> {
-        let keys = self
-            .dependencies
-            .keys()
-            .chain(self.dev_dependencies.keys())
-            .chain(self.build_dependencies.keys());
-        let mut warnings: Vec<ManifestWarning> = keys
-            .filter(|k| !k.contains(':'))
-            .map(|k| ManifestWarning::BareDependencyKey { key: k.clone() })
-            .collect();
+        let mut warnings = Vec::new();
         for field in &self.unknown_sections {
             warnings.push(ManifestWarning::UnknownField {
                 section: None,
@@ -191,8 +183,6 @@ impl Manifest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestWarning {
-    /// Bare key (no `:`); deprecated in favor of `ns:pkg` / `lib:nick` (WEP).
-    BareDependencyKey { key: String },
     /// Unknown key not recognized by the schema. `section` is the table it
     /// appeared in (`None` for a top-level key/section).
     UnknownField {
@@ -204,11 +194,6 @@ pub enum ManifestWarning {
 impl std::fmt::Display for ManifestWarning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ManifestWarning::BareDependencyKey { key } => write!(
-                f,
-                "dependency key {key:?} is a bare name (deprecated); use a coordinate \
-                 like \"ns:{key}\" or a \"lib:{key}\" indirection",
-            ),
             ManifestWarning::UnknownField {
                 section: Some(section),
                 field,
@@ -397,6 +382,29 @@ pub enum GitPin {
     Ref(String),
 }
 
+impl GitPin {
+    /// Whether two packages built together may declare one git package by
+    /// `self` and by `other`: two `version` requirements both hold, and a
+    /// `ref` agrees only with itself, whatever commit either names.
+    #[must_use]
+    pub fn agrees_with(&self, other: &GitPin) -> bool {
+        match (self, other) {
+            (GitPin::Version(_), GitPin::Version(_)) => true,
+            (GitPin::Ref(a), GitPin::Ref(b)) => a == b,
+            (GitPin::Version(_), GitPin::Ref(_)) | (GitPin::Ref(_), GitPin::Version(_)) => false,
+        }
+    }
+}
+
+impl fmt::Display for GitPin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GitPin::Version(v) => write!(f, "version {v:?}"),
+            GitPin::Ref(r) => write!(f, "ref {r:?}"),
+        }
+    }
+}
+
 impl FromStr for Manifest {
     type Err = ManifestError;
 
@@ -431,6 +439,8 @@ pub enum ManifestError {
     GitVersionRefConflict { dep_name: String },
     /// A git dependency's `directory` is absolute or climbs out with `..`.
     GitDirectoryOutsideRepository { dep_name: String, directory: String },
+    /// A git dependency's `directory` separates with `\`.
+    GitDirectoryBackslash { dep_name: String, directory: String },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
     /// Invalid version string.
@@ -456,17 +466,18 @@ pub enum ManifestError {
     WorkspaceInvalidLicense { value: String, reason: String },
     /// `wado-workspace.toml` has a `[package]`, or a `wado.toml` beside it.
     PackageInWorkspace,
+    /// A manifest file is there but cannot be read.
+    Unreadable { path: String, reason: String },
     /// `wado.toml` has a `[workspace]`, which belongs in `wado-workspace.toml`.
     WorkspaceInManifest,
     /// A `[world]` value is neither an entry-path string nor a valid table.
     InvalidWorldEntry { world: String, reason: String },
     /// A `[package].exports` entry names no file the package can offer.
     InvalidExport { entry: String, reason: &'static str },
-    /// A path pattern in the manifest does not parse.
-    InvalidPathPattern {
-        field: &'static str,
-        pattern: String,
-        source: PathPatternError,
+    /// A `[workspace].members` entry names no directory below the workspace.
+    InvalidWorkspaceMember {
+        member: String,
+        source: InvalidMember,
     },
 }
 
@@ -498,6 +509,15 @@ impl fmt::Display for ManifestError {
                 write!(
                     f,
                     "dependency {dep_name:?}: `directory` {directory:?} must name a directory inside the repository"
+                )
+            }
+            ManifestError::GitDirectoryBackslash {
+                dep_name,
+                directory,
+            } => {
+                write!(
+                    f,
+                    "dependency {dep_name:?}: `directory` {directory:?} must separate with `/`"
                 )
             }
             ManifestError::BareVersion { dep_name, version } => {
@@ -546,6 +566,7 @@ impl fmt::Display for ManifestError {
                 "a workspace is not a package: wado-workspace.toml has no [package] \
                  and no wado.toml beside it; put the package in a member directory"
             ),
+            ManifestError::Unreadable { path, reason } => write!(f, "{path}: {reason}"),
             ManifestError::WorkspaceInManifest => write!(
                 f,
                 "[workspace] does not belong in wado.toml; \
@@ -557,11 +578,9 @@ impl fmt::Display for ManifestError {
             ManifestError::InvalidExport { entry, reason } => {
                 write!(f, "[package].exports entry {entry:?} {reason}")
             }
-            ManifestError::InvalidPathPattern {
-                field,
-                pattern,
-                source,
-            } => write!(f, "{field} {pattern:?}: {source}"),
+            ManifestError::InvalidWorkspaceMember { member, source } => {
+                write!(f, "[workspace].members {member:?}: {source}")
+            }
         }
     }
 }
@@ -781,21 +800,20 @@ pub fn resolve_member(member_toml: &str, workspace_toml: &str) -> Result<Manifes
 /// Read `[workspace].members` from a `wado-workspace.toml` without full
 /// validation, so finding which workspace governs a member does not depend on
 /// the workspace file being valid; [`resolve_member`] reports what is wrong
-/// with it. Returns `None` when there is no `[workspace].members`.
+/// with it. Returns each member's directory, or `None` when `[workspace].members`
+/// is missing or an entry names no directory: such a workspace governs every
+/// directory under it, so the member's resolution reports the entry.
 #[must_use]
-pub fn read_workspace_members(content: &str) -> Option<Vec<String>> {
+pub fn read_workspace_members(content: &str) -> Option<Vec<PathBuf>> {
     let table: toml::Table = toml::from_str(content).ok()?;
-    let members = table
+    table
         .get("workspace")?
         .as_table()?
         .get("members")?
-        .as_array()?;
-    Some(
-        members
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect(),
-    )
+        .as_array()?
+        .iter()
+        .map(|v| member_dir(v.as_str()?).ok())
+        .collect()
 }
 
 fn inherit_workspace_package(
@@ -891,10 +909,9 @@ fn convert_workspace(raw: RawWorkspace) -> Result<Workspace, ManifestError> {
         section: "workspace".to_string(),
         field: "members".to_string(),
     })?;
-    for pattern in &members {
-        PathPattern::parse(pattern).map_err(|source| ManifestError::InvalidPathPattern {
-            field: "[workspace].members",
-            pattern: pattern.clone(),
+    for member in &members {
+        member_dir(member).map_err(|source| ManifestError::InvalidWorkspaceMember {
+            member: member.clone(),
             source,
         })?;
     }
@@ -933,93 +950,82 @@ fn convert_deps(
 }
 
 fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestError> {
-    // Count primary source types
-    let has_git = raw.git.is_some();
-    let has_package = raw.package.is_some();
-    let has_path = raw.path.is_some();
-    let has_workspace = raw.workspace == Some(true);
+    validate::validate_dep_key(name)?;
+    let conflict = |message: &str| ManifestError::ConflictingSource {
+        dep_name: name.to_string(),
+        message: message.to_string(),
+    };
 
-    // `directory` selects a subdirectory of a git repository; it is meaningless
-    // without a git source (a bare `path` already points at the directory).
-    if raw.directory.is_some() && !has_git {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "`directory` is only valid with a `git` source".to_string(),
-        });
-    }
-
-    // `workspace = true` is exclusive
-    if has_workspace {
-        if has_git || has_package || has_path {
-            return Err(ManifestError::ConflictingSource {
-                dep_name: name.to_string(),
-                message: "`workspace = true` cannot be combined with other source types"
-                    .to_string(),
-            });
-        }
+    if raw.workspace == Some(true) {
+        let RawDependency {
+            git: None,
+            version: None,
+            git_ref: None,
+            directory: None,
+            registry: None,
+            package: None,
+            path: None,
+            workspace: _,
+        } = raw
+        else {
+            return Err(conflict("`workspace = true` takes no other field"));
+        };
         return Ok(Dependency {
             source: DependencySource::Workspace,
         });
     }
+    if raw.package.is_some() && key_coordinate(name).is_some() {
+        return Err(conflict(
+            "a coordinate key is its own package, so it takes no `package`; a `lib:` key does",
+        ));
+    }
+    if raw.git.is_some() {
+        if raw.package.is_some() {
+            return Err(conflict("cannot have both `git` and `package` sources"));
+        }
+        if raw.registry.is_some() {
+            return Err(conflict("`registry` is only valid with a registry source"));
+        }
+    } else {
+        if raw.directory.is_some() {
+            return Err(conflict("`directory` is only valid with a `git` source"));
+        }
+        if raw.git_ref.is_some() {
+            return Err(conflict("`ref` is only valid with a `git` source"));
+        }
+    }
 
-    // Path can be combined with git or registry for publishing
-    if has_path {
-        let publish_source = if has_git {
-            Some(Box::new(build_git_source(name, &raw)?))
-        } else if has_package {
-            let package = raw.package.clone().expect("has_package checked");
-            Some(Box::new(build_registry_source(name, package, &raw)?))
-        } else {
-            None
+    // A path source builds from the directory; a git or registry source beside
+    // it is what publishing replaces it with.
+    let remote = if raw.git.is_some() {
+        Some(build_git_source(name, &raw)?)
+    } else if raw.package.is_some() || raw.version.is_some() || raw.registry.is_some() {
+        let package = match (&raw.package, key_coordinate(name)) {
+            (Some(package), _) => package.clone(),
+            (None, Some(coordinate)) => coordinate.to_string(),
+            (None, None) => {
+                return Err(conflict(
+                    "a `lib:` key with a registry source needs a `package = \"ns:pkg\"` field",
+                ));
+            }
         };
-        return Ok(Dependency {
-            source: DependencySource::Path {
-                path: raw.path.unwrap(),
-                publish_source,
-            },
-        });
-    }
-
-    if has_git && has_package {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "cannot have both `git` and `package` sources".to_string(),
-        });
-    }
-
-    if has_git {
-        return Ok(Dependency {
-            source: build_git_source(name, &raw)?,
-        });
-    }
-
-    if has_package {
-        return Ok(Dependency {
-            source: build_registry_source(name, raw.package.clone().expect("has_package"), &raw)?,
-        });
-    }
-
-    // Open coordinate: the key is its own registry identity, `package` omitted.
-    if is_open_coordinate(name) {
-        return Ok(Dependency {
-            source: build_registry_source(name, name.to_string(), &raw)?,
-        });
-    }
-
-    // Registry-shaped but the identity is unknown (non-coordinate key, no `package`).
-    if raw.registry.is_some() || raw.version.is_some() {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "registry dependency needs a coordinate key `ns:pkg` or a `package = \"ns:pkg\"` field"
-                .to_string(),
-        });
-    }
-
-    Err(ManifestError::ConflictingSource {
-        dep_name: name.to_string(),
-        message: "dependency must specify one of: `git`, `package`, `path`, or `workspace = true`"
-            .to_string(),
-    })
+        Some(build_registry_source(name, package, &raw)?)
+    } else {
+        None
+    };
+    let source = match (raw.path, remote) {
+        (Some(path), publish_source) => DependencySource::Path {
+            path,
+            publish_source: publish_source.map(Box::new),
+        },
+        (None, Some(source)) => source,
+        (None, None) => {
+            return Err(conflict(
+                "dependency must specify one of: `git`, `path`, `version`, or `workspace = true`",
+            ));
+        }
+    };
+    Ok(Dependency { source })
 }
 
 /// The URL a registry alias names. An omitted alias means `default`.
@@ -1029,56 +1035,6 @@ pub fn registry_url<'a>(
     alias: Option<&str>,
 ) -> Option<&'a String> {
     registries.get(alias.unwrap_or("default"))
-}
-
-// Normalized rendering for `deps_hash`: an omitted registry renders as `default`.
-fn source_fingerprint(source: &DependencySource) -> String {
-    match source {
-        DependencySource::Registry {
-            registry,
-            package,
-            version,
-        } => format!(
-            "registry|{}|{package}|{version}",
-            registry.as_deref().unwrap_or("default")
-        ),
-        DependencySource::Git {
-            url,
-            pin,
-            directory,
-        } => {
-            let dir = directory.as_deref().unwrap_or("");
-            match pin {
-                GitPin::Version(v) => format!("git|{url}|version|{v}|dir={dir}"),
-                GitPin::Ref(r) => format!("git|{url}|ref|{r}|dir={dir}"),
-            }
-        }
-        DependencySource::Path {
-            path,
-            publish_source,
-        } => {
-            let pubsrc = publish_source
-                .as_deref()
-                .map(source_fingerprint)
-                .unwrap_or_default();
-            format!("path|{path}|{pubsrc}")
-        }
-        DependencySource::Workspace => "workspace".to_string(),
-    }
-}
-
-// An open coordinate `ns:pkg` (two non-empty, non-reserved segments) is its own
-// registry identity, so `package` may be omitted.
-fn is_open_coordinate(key: &str) -> bool {
-    match key.split_once(':') {
-        Some((ns, pkg)) => {
-            !ns.is_empty()
-                && !pkg.is_empty()
-                && !pkg.contains(':')
-                && !matches!(ns, "wasi" | "core" | "lib")
-        }
-        None => false,
-    }
 }
 
 fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource, ManifestError> {
@@ -1117,19 +1073,108 @@ fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource,
 }
 
 /// A git source's `directory` must stay inside the repository it is read
-/// against: relative on every OS, and never stepping out with `..`.
+/// against: separated by `/`, relative on every OS, and never stepping out
+/// with `..`.
 ///
 /// # Errors
-/// [`ManifestError::GitDirectoryOutsideRepository`] for any other `directory`.
+/// [`ManifestError::GitDirectoryBackslash`] for a `directory` holding a `\`,
+/// and [`ManifestError::GitDirectoryOutsideRepository`] for one outside the
+/// repository.
 pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), ManifestError> {
-    let absolute = directory.starts_with(['/', '\\']) || directory.as_bytes().get(1) == Some(&b':');
-    if absolute || directory.split(['/', '\\']).any(|segment| segment == "..") {
+    if directory.contains('\\') {
+        return Err(ManifestError::GitDirectoryBackslash {
+            dep_name: dep_name.to_string(),
+            directory: directory.to_string(),
+        });
+    }
+    if is_absolute(directory) || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),
         });
     }
     Ok(())
+}
+
+/// Whether `path` names a place on its own, a POSIX root or a Windows drive
+/// or share, rather than one relative to the manifest declaring it.
+pub(crate) fn is_absolute(path: &str) -> bool {
+    split_root(path).is_some()
+}
+
+/// What separates two segments of a path as the host OS reads one: Windows
+/// takes `\` as well, and elsewhere it is a byte of a name.
+const SEPARATORS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+
+/// The root `path` starts at, spelled with `/`, and the rest of it: `/` for a
+/// POSIX root, `C:/` for a drive, `//server/share/` for a Windows share, and
+/// `C:` for a drive's current directory. `None` for a relative path.
+fn split_root(path: &str) -> Option<(String, &str)> {
+    if cfg!(windows)
+        && let Some(share) = path
+            .strip_prefix(SEPARATORS)
+            .and_then(|rest| rest.strip_prefix(SEPARATORS))
+    {
+        let mut parts = share.splitn(3, SEPARATORS);
+        let server = parts.next().unwrap_or_default();
+        let name = parts.next().unwrap_or_default();
+        return Some((
+            format!("//{server}/{name}/"),
+            parts.next().unwrap_or_default(),
+        ));
+    }
+    if let Some(rest) = path.strip_prefix(SEPARATORS) {
+        return Some(("/".to_string(), rest));
+    }
+    let mut chars = path.chars();
+    if cfg!(windows)
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.next() == Some(':')
+    {
+        let (drive, rest) = path.split_at(2);
+        return Some(match rest.strip_prefix(SEPARATORS) {
+            Some(rest) => (format!("{drive}/"), rest),
+            None => (drive.to_string(), rest),
+        });
+    }
+    None
+}
+
+/// `path` joined onto the directory `base` (`""` for none), with `.` and each
+/// `name/..` folded out by text. An absolute `path` names itself. No separator
+/// is added after a `base` that ends in one, or after a bare drive, whose
+/// `C:shared` is under the drive's current directory.
+pub(crate) fn join_path(base: &str, path: &str) -> String {
+    if base.is_empty() || is_absolute(path) {
+        return fold_path(path);
+    }
+    let bare_drive = split_root(base).is_some_and(|(root, rest)| root == base && rest.is_empty());
+    let separator = if base.ends_with(SEPARATORS) || bare_drive {
+        ""
+    } else {
+        "/"
+    };
+    fold_path(&format!("{base}{separator}{path}"))
+}
+
+/// `path` with `.` and each `name/..` folded out by text, `/` between its
+/// segments. A `..` at a root stays there; one above a drive's current
+/// directory is kept, since what it names is not in the text.
+fn fold_path(path: &str) -> String {
+    let (root, rest) = split_root(path).unwrap_or((String::new(), path));
+    let at_root = root.ends_with('/');
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in rest.split(SEPARATORS) {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            ".." if at_root => {}
+            _ => segments.push(segment),
+        }
+    }
+    format!("{root}{}", segments.join("/"))
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1165,6 +1210,61 @@ fn build_registry_source(
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    // A path folds as the OS reads `base/path`, and no `..` climbs past a root.
+    #[test]
+    fn a_path_joins_and_folds_as_the_os_reads_it() {
+        let cases = [
+            ("pkgs/a", "../b", "pkgs/b"),
+            ("", "a/./b/../c", "a/c"),
+            ("a", "../../b", "../b"),
+            ("/repo/app", "../b", "/repo/b"),
+            ("/a", "../../x", "/x"),
+            ("/repo", "/other/x", "/other/x"),
+            ("/", "x", "/x"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        assert!(is_absolute("/x"));
+        assert!(!is_absolute("x/y"));
+    }
+
+    // Elsewhere `\` and `:` are bytes of a name, as the host reads them.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_backslash_and_a_drive_are_names_off_windows() {
+        assert_eq!(join_path("x", r"..\b"), r"x/..\b");
+        assert_eq!(join_path("x", "C:/../b"), "x/b");
+        for path in [r"\x", "C:/x", r"\\srv\share"] {
+            assert!(!is_absolute(path), "{path:?}");
+        }
+    }
+
+    // Windows reads `\` as a separator, and a drive or a share as a root.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_path_joins_and_folds_as_windows_reads_it() {
+        let cases = [
+            (r"C:\repo\app", "../b", "C:/repo/b"),
+            ("C:/a", "../../x", "C:/x"),
+            (r"C:\repo", r"D:\x\..\y", "D:/y"),
+            (r"\\srv\share\a", "../../x", "//srv/share/x"),
+            (r"\repo\app", r"..\b", "/repo/b"),
+            (r"C:\repo", "C:shared", "C:shared"),
+            (r"C:\repo", r"C:..\x\.\y", "C:../x/y"),
+            ("C:", "shared", "C:shared"),
+            ("C:/", "x", "C:/x"),
+            ("/", "x", "/x"),
+            (r"\", "x", "/x"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        for path in [r"\x", r"C:\x", r"\\srv\share"] {
+            assert!(is_absolute(path), "{path:?}");
+        }
+    }
 
     #[test]
     fn parse_minimal() {
@@ -1269,10 +1369,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", version = "^1.0.0" }
+"user:router" = { git = "https://github.com/user/router.git", version = "^1.0.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["router"];
+        let dep = &m.dependencies["user:router"];
         assert_matches!(
             &dep.source,
             DependencySource::Git {
@@ -1324,18 +1424,6 @@ version = "0.1.0"
     }
 
     #[test]
-    fn deps_hash_changes_with_git_directory() {
-        let mk = |dir: &str| -> Manifest {
-            format!(
-                "[package]\nnamespace=\"acme\"\nname=\"a\"\nversion=\"0.1.0\"\n\n[dependencies]\n\"org:foo\" = {{ git = \"https://x/r.git\", version = \"^1.0.0\", directory = \"{dir}\" }}\n"
-            )
-            .parse()
-            .unwrap()
-        };
-        assert_ne!(mk("packages/a").deps_hash(), mk("packages/b").deps_hash());
-    }
-
-    #[test]
     fn parse_open_coordinate_registry_dep() {
         let toml = r#"
 [package]
@@ -1365,7 +1453,61 @@ default = "https://wa.dev"
     }
 
     #[test]
-    fn bare_dependency_key_warns_but_parses() {
+    fn a_key_neither_an_open_coordinate_nor_an_alias_is_rejected() {
+        let entries = [
+            r#"router = { path = "../router" }"#,
+            r#"router = { version = "^1.0.0" }"#,
+            r#""core:json" = { path = "../json" }"#,
+            r#""wasi:io" = { path = "../io" }"#,
+        ];
+        for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            for entry in entries {
+                let toml = format!(
+                    r#"
+[package]
+namespace = "acme"
+name = "app"
+version = "0.1.0"
+
+[{section}]
+{entry}
+"#
+                );
+                assert_matches!(
+                    toml.parse::<Manifest>().unwrap_err(),
+                    ManifestError::InvalidName { ref field, .. } if field == "dependency key",
+                    "[{section}] {entry}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_field_the_source_does_not_take_is_rejected() {
+        let entries = [
+            r#""acme:geo" = { package = "evil:other", version = "^1.0.0" }"#,
+            r#""acme:geo" = { path = "../geo", package = "acme:geo", version = "^1.0.0" }"#,
+            r#""acme:geo" = { workspace = true, version = "^9.0.0" }"#,
+            r#""acme:geo" = { workspace = true, registry = "other" }"#,
+            r#""acme:geo" = { git = "https://example.com/g.git", ref = "main", registry = "other" }"#,
+            r#""acme:geo" = { version = "^1.0.0", ref = "main" }"#,
+            r#""lib:geo" = { path = "../geo", ref = "main" }"#,
+        ];
+        for entry in entries {
+            let toml = format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [registries]\ndefault = \"oci://ghcr.io/acme\"\n\n[dependencies]\n{entry}\n"
+            );
+            assert_matches!(
+                toml.parse::<Manifest>().unwrap_err(),
+                ManifestError::ConflictingSource { .. },
+                "{entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_coordinate_keys_path_publishes_as_that_coordinate() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1373,66 +1515,38 @@ name = "app"
 version = "0.1.0"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", ref = "main" }
-"mizchi:brotli" = { version = "^0.2.0" }
-"lib:shared" = { path = "../shared" }
-
-[registries]
-default = "https://wa.dev"
+"acme:geo" = { path = "../geo", version = "^1.0.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let warnings = m.warnings();
-        assert_eq!(warnings.len(), 1, "got {warnings:?}");
+        let DependencySource::Path {
+            publish_source: Some(publish),
+            ..
+        } = &m.dependencies["acme:geo"].source
+        else {
+            panic!("{:?}", m.dependencies["acme:geo"].source);
+        };
         assert_matches!(
-            &warnings[0],
-            ManifestWarning::BareDependencyKey { key } if key == "router"
+            publish.as_ref(),
+            DependencySource::Registry { package, version, .. }
+                if package == "acme:geo" && version == "^1.0.0"
         );
     }
 
     #[test]
-    fn deps_hash_normalizes_default_registry() {
-        let implicit = r#"
+    fn dependency_key_with_three_segments_rejected() {
+        let toml = r#"
 [package]
 namespace = "acme"
 name = "app"
 version = "0.1.0"
 
-[registries]
-default = "oci://ghcr.io/acme"
-
 [dependencies]
-"ns:pkg" = { version = "^1.0.0" }
-"#
-        .parse::<Manifest>()
-        .unwrap();
-        let explicit = r#"
-[package]
-namespace = "acme"
-name = "app"
-version = "0.1.0"
-
-[registries]
-default = "oci://ghcr.io/acme"
-
-[dependencies]
-"ns:pkg" = { registry = "default", package = "ns:pkg", version = "^1.0.0" }
-"#
-        .parse::<Manifest>()
-        .unwrap();
-        assert_eq!(implicit.deps_hash(), explicit.deps_hash());
-        assert!(implicit.deps_hash().starts_with("sha256:"));
-    }
-
-    #[test]
-    fn deps_hash_changes_with_version() {
-        let mk = |ver: &str| -> Manifest {
-            format!(
-                "[package]\nnamespace=\"acme\"\nname=\"a\"\nversion=\"0.1.0\"\n\n[registries]\ndefault=\"oci://ghcr.io/acme\"\n\n[dependencies]\n\"ns:pkg\" = {{ version = \"{ver}\" }}\n"
-            )
-            .parse()
-            .unwrap()
-        };
-        assert_ne!(mk("^1.0.0").deps_hash(), mk("^2.0.0").deps_hash());
+"acme:router:x" = { path = "../router" }
+"#;
+        assert_matches!(
+            toml.parse::<Manifest>().unwrap_err(),
+            ManifestError::InvalidName { ref value, .. } if value == "acme:router:x"
+        );
     }
 
     #[test]
@@ -1499,7 +1613,7 @@ default = "oci://ghcr.io/acme"
     }
 
     #[test]
-    fn registry_shaped_bare_key_reports_helpful_error() {
+    fn an_alias_with_a_registry_source_needs_a_package() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1510,12 +1624,12 @@ version = "0.1.0"
 default = "oci://ghcr.io/acme"
 
 [dependencies]
-foo = { version = "^1.0.0" }
+"lib:foo" = { version = "^1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(
             &err,
-            ManifestError::ConflictingSource { message, .. } if message.contains("coordinate key")
+            ManifestError::ConflictingSource { message, .. } if message.contains("`package = \"ns:pkg\"`")
         );
     }
 
@@ -1546,10 +1660,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://github.com/user/router.git", ref = "main" }
+"user:router" = { git = "https://github.com/user/router.git", ref = "main" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["router"];
+        let dep = &m.dependencies["user:router"];
         assert_matches!(
             &dep.source,
             DependencySource::Git {
@@ -1571,7 +1685,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
+"lib:router" = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitVersionRefConflict { .. });
@@ -1583,11 +1697,22 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
             let toml = format!(
                 "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
                  [dependencies]\n\
-                 router = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
+                 \"lib:router\" = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
             );
             let err = toml.parse::<Manifest>().unwrap_err();
             assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
         }
+    }
+
+    // One directory has one spelling, so it has one package identity: Windows
+    // reads `\` as `/`, and Unix reads it as part of a name.
+    #[test]
+    fn git_directory_separated_by_a_backslash_rejected() {
+        let toml = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\
+             \"lib:router\" = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
+        let err = toml.parse::<Manifest>().unwrap_err();
+        assert_matches!(err, ManifestError::GitDirectoryBackslash { .. });
     }
 
     #[test]
@@ -1602,7 +1727,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-regex = { package = "docs:regex", version = "1.0.0" }
+"lib:regex" = { package = "docs:regex", version = "1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::InvalidVersion { .. });
@@ -1620,10 +1745,10 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-shared = { path = "../shared", package = "myorg:shared", version = "^0.1.0" }
+"lib:shared" = { path = "../shared", package = "myorg:shared", version = "^0.1.0" }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        let dep = &m.dependencies["shared"];
+        let dep = &m.dependencies["lib:shared"];
         match &dep.source {
             DependencySource::Path {
                 path,
@@ -1743,10 +1868,13 @@ version = "0.1.0"
 lib = "src/lib.wado"
 
 [dependencies]
-json = { workspace = true }
+"acme:json" = { workspace = true }
 "#;
         let m = toml.parse::<Manifest>().unwrap();
-        assert_matches!(m.dependencies["json"].source, DependencySource::Workspace);
+        assert_matches!(
+            m.dependencies["acme:json"].source,
+            DependencySource::Workspace
+        );
     }
 
     #[test]
@@ -1972,7 +2100,7 @@ license = "Definitely Not A License"
 
     const ROOT_WS: &str = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.2.0"
@@ -2022,7 +2150,7 @@ lib = "src/lib.wado"
 
     #[test]
     fn a_member_with_a_workspace_table_points_to_the_workspace_file() {
-        let member = "[package]\nname = \"core\"\n\n[workspace]\nmembers = [\"*\"]\n";
+        let member = "[package]\nname = \"core\"\n\n[workspace]\nmembers = [\"a\"]\n";
         assert_matches!(
             resolve_member(member, ROOT_WS),
             Err(ManifestError::WorkspaceInManifest)
@@ -2061,7 +2189,7 @@ license-file = "LICENSE-CUSTOM"
     fn member_missing_version_without_workspace_version_errors() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 repository = "https://github.com/org/monorepo"
@@ -2075,7 +2203,7 @@ repository = "https://github.com/org/monorepo"
     fn member_resolution_surfaces_root_workspace_package_typo() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2099,7 +2227,7 @@ licence = "MIT"
     fn workspace_package_conflicting_license_attributed_to_workspace() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2117,7 +2245,7 @@ license-file = "LICENSE"
     fn workspace_package_invalid_spdx_rejected() {
         let root = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -2127,16 +2255,16 @@ license = "Not A License"
         assert_matches!(err, ManifestError::WorkspaceInvalidLicense { .. });
     }
 
-    // A malformed `members` pattern would govern nothing, and the member it
+    // A member that names no directory would govern nothing, and the package it
     // meant would silently fall outside the workspace.
     #[test]
-    fn a_malformed_members_pattern_is_rejected() {
-        let err = "[workspace]\nmembers = [\"packages/a**\"]\n"
+    fn a_members_pattern_is_rejected() {
+        let err = "[workspace]\nmembers = [\"packages/*\"]\n"
             .parse::<WorkspaceManifest>()
             .unwrap_err();
         assert_eq!(
             err.to_string(),
-            "[workspace].members \"packages/a**\": `**` must be a whole component, not part of `a**`"
+            "[workspace].members \"packages/*\": a member is a directory, not a pattern: list each one"
         );
     }
 
@@ -2144,7 +2272,7 @@ license = "Not A License"
     fn unknown_workspace_package_field_warns() {
         let toml = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"

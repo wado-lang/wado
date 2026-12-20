@@ -10,9 +10,9 @@ use crate::component_model::{
     CANONICAL_ERROR_CODE_INTERFACE, CmFunctionInfo, ERROR_CODE_WADO_NAME, cm_decl_in_interface,
 };
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir_package::NirPackage;
+use crate::nir_package::{NestedDependency, NirPackage};
 use crate::synthesis::cm_binding::types::kebab_to_pascal;
-use crate::wir::{ImportEntry, ImportKind};
+use crate::wir::{ImportEntry, ImportKind, ImportProvider};
 use crate::wir_build::component_plan::CmExportType;
 
 /// Resolve the categorized import plan for `project` from `used_wasi_functions`,
@@ -33,10 +33,13 @@ pub fn resolve_import_plan(
     // wins and the getter push is deduped away. The remaining shapes
     // (function-bearing, resource-source, pure getter) are mutually exclusive by
     // construction.
+    let nested_dependencies = project.nested_dependencies();
+    let nested = NirPackage::nested_imports(&nested_dependencies);
     let mut seen: IndexSet<String> = IndexSet::default();
     let mut push = |entries: &mut Vec<ImportEntry>, fq: String, kind: ImportKind| {
         if seen.insert(fq.clone()) {
             entries.push(ImportEntry {
+                provider: provider_of(project, &nested, &fq, kind),
                 fq,
                 kind,
                 provides: IndexSet::default(),
@@ -135,11 +138,7 @@ pub fn resolve_import_plan(
         let uses_external_resources = here
             .iter()
             .any(|(source, _)| source != &interface_info.path);
-        let kind = if registry.is_component_interface(&interface_info.path) {
-            // Imported like a host interface, but the dependency is composed in
-            // at codegen (wasm-compose) rather than provided by the host.
-            ImportKind::Component
-        } else if uses_external_resources {
+        let kind = if uses_external_resources {
             ImportKind::ResourceUsingInterface
         } else {
             ImportKind::FunctionInterface
@@ -213,7 +212,7 @@ pub fn resolve_import_plan(
 
     // Phase 4: world-level function imports (Phase 9). Composed away by
     // `wasm-compose`, so they drop out of `imported_cm_interface_fqs`.
-    for func in registry.world_import_functions() {
+    for (_, func) in registry.world_import_functions() {
         push(
             &mut entries,
             func.cm_identifier(),
@@ -225,8 +224,33 @@ pub fn resolve_import_plan(
     // exporting the types reached and imported before its readers, so a reader
     // aliases the one type its declaring interface exports, as a WIT `use`
     // reads.
-    let reached = provide_reached_types(project, &mut entries, &export_named_types);
+    let reached = provide_reached_types(
+        project,
+        &mut entries,
+        &export_named_types,
+        &nested_dependencies,
+        &nested,
+    );
     emission_order(entries, &reached)
+}
+
+/// Who supplies `fq`, imported as `kind`: the one place a dependency's
+/// interface is told from the host's, whatever its shape.
+fn provider_of(
+    project: &NirPackage,
+    nested: &IndexSet<&str>,
+    fq: &str,
+    kind: ImportKind,
+) -> ImportProvider {
+    if nested.contains(fq) {
+        ImportProvider::Nested
+    } else if kind == ImportKind::WorldFunction
+        || project.cm_interface_registry.is_component_interface(fq)
+    {
+        ImportProvider::Component
+    } else {
+        ImportProvider::Host
+    }
 }
 
 /// Record on each interface the value types other imports and `exported`
@@ -238,21 +262,21 @@ fn provide_reached_types(
     project: &NirPackage,
     entries: &mut Vec<ImportEntry>,
     exported: &IndexSet<(String, String)>,
+    nested_dependencies: &[NestedDependency<'_>],
+    nested: &IndexSet<&str>,
 ) -> IndexMap<String, IndexSet<String>> {
     let registry = &project.cm_interface_registry;
-    let nested_dependencies = project.nested_dependencies();
-    let nested = NirPackage::nested_imports(&nested_dependencies);
     let mut reached: IndexMap<String, IndexSet<String>> = IndexMap::default();
     let mut worklist: Vec<(String, Vec<Type>)> = entries
         .iter()
-        .filter(|entry| !nested.contains(entry.fq.as_str()))
+        .filter(|entry| entry.provider != ImportProvider::Nested)
         .map(|entry| (entry.fq.clone(), instance_types(project, entry)))
         .collect();
     // A world export names its types through the interface declaring each, as
     // a WIT `use` reads, so that interface is imported to provide them.
     for (source, name) in exported {
         if registry.value_type_kind(source, name).is_some() {
-            provide(project, entries, &mut worklist, source, name);
+            provide(project, nested, entries, &mut worklist, source, name);
         }
     }
     loop {
@@ -266,7 +290,7 @@ fn provide_reached_types(
                     .or_default()
                     .insert(source.clone());
                 if registry.value_type_kind(&source, &name).is_some() {
-                    provide(project, entries, &mut worklist, &source, &name);
+                    provide(project, nested, entries, &mut worklist, &source, &name);
                 }
             }
         }
@@ -290,7 +314,7 @@ fn provide_reached_types(
             })
             .collect();
         for (fq, name) in &shared {
-            provide(project, entries, &mut worklist, fq, name);
+            provide(project, nested, entries, &mut worklist, fq, name);
         }
         if worklist.is_empty() {
             return reached;
@@ -302,6 +326,7 @@ fn provide_reached_types(
 /// no entry imports it yet, and queue what that type reaches in turn.
 fn provide(
     project: &NirPackage,
+    nested: &IndexSet<&str>,
     entries: &mut Vec<ImportEntry>,
     worklist: &mut Vec<(String, Vec<Type>)>,
     source: &str,
@@ -314,6 +339,7 @@ fn provide(
             let entry = ImportEntry {
                 fq: source.to_string(),
                 kind: ImportKind::TypeSource,
+                provider: provider_of(project, nested, source, ImportKind::TypeSource),
                 provides: IndexSet::default(),
             };
             worklist.push((source.to_string(), instance_types(project, &entry)));
@@ -353,7 +379,6 @@ fn instance_types(project: &NirPackage, entry: &ImportEntry) -> Vec<Type> {
     };
     match entry.kind {
         ImportKind::FunctionInterface
-        | ImportKind::Component
         | ImportKind::ResourceUsingInterface
         | ImportKind::ResourceGetter => {
             let interface = interface();
@@ -437,7 +462,7 @@ fn place(
 fn emission_phase(kind: ImportKind) -> u8 {
     match kind {
         ImportKind::SharedTypes => 0,
-        ImportKind::FunctionInterface | ImportKind::Component => 1,
+        ImportKind::FunctionInterface => 1,
         ImportKind::ResourceDefiningInterface => 2,
         ImportKind::TypeSource => 3,
         ImportKind::ResourceGetter => 4,
@@ -470,34 +495,29 @@ fn collect_export_named_types(ty: &CmExportType, out: &mut IndexSet<(String, Str
 /// The flat sorted FQ list of interfaces the *composed* artifact imports, for
 /// the WIT producer's world import refs and the import-plan faithfulness check.
 ///
-/// An `ImportKind::Component` entry's interface is composed away, so it is
+/// An interface a dependency provides is composed or nested away, so it is
 /// substituted with the dependency's own host-leaf import FQs (empty for a pure
-/// dependency), less those the program's handlers answer; the list then
-/// mirrors the composed binary, not the pre-composition core.
+/// dependency or a world function), less those the program's handlers answer;
+/// the list then mirrors the composed binary, not the pre-composition core.
 #[must_use]
 pub fn imported_cm_interface_fqs(project: &NirPackage, plan: &[ImportEntry]) -> Vec<String> {
     let registry = &project.cm_interface_registry;
     let answered = project.component_plan.answered_interfaces();
-    let nested_dependencies = project.nested_dependencies();
-    let nested = NirPackage::nested_imports(&nested_dependencies);
     let mut out: IndexSet<String> = IndexSet::default();
     for entry in plan {
-        match entry.kind {
-            ImportKind::Component => {
-                let is_nested = nested.contains(entry.fq.as_str());
-                for fq in registry.host_leaf_imports_for(&entry.fq) {
-                    let defined = answered.contains(fq.as_str())
-                        || (is_nested && !registry.declares_functions(fq));
-                    if !defined {
-                        out.insert(fq.clone());
-                    }
-                }
-            }
-            // Composed away by `wasm-compose`; a pure dependency function
-            // contributes no surviving import.
-            ImportKind::WorldFunction => {}
-            _ => {
+        let is_nested = match entry.provider {
+            ImportProvider::Host => {
                 out.insert(entry.fq.clone());
+                continue;
+            }
+            ImportProvider::Component => false,
+            ImportProvider::Nested => true,
+        };
+        for fq in registry.host_leaf_imports_for(&entry.fq) {
+            let defined =
+                answered.contains(fq.as_str()) || (is_nested && !registry.declares_functions(fq));
+            if !defined {
+                out.insert(fq.clone());
             }
         }
     }

@@ -184,6 +184,23 @@ pub fn is_open_row(row: &[EffectRef]) -> bool {
     row.iter().any(|e| e.is_param() || e.is_var())
 }
 
+/// Whether a function type's head and row fit where a function type's are
+/// expected, as a subtype's: a `fn` fits where a `fn mut` is, and a row fits
+/// where one covering it is. A row an effect parameter or variable leaves
+/// open is the effect check's to resolve.
+#[must_use]
+pub fn fn_head_fits(
+    (actual_mut, actual_row): (bool, &[EffectRef]),
+    (expected_mut, expected_row): (bool, &[EffectRef]),
+) -> bool {
+    (!actual_mut || expected_mut)
+        && (is_open_row(expected_row)
+            || actual_row.iter().any(EffectRef::is_var)
+            || actual_row
+                .iter()
+                .all(|effect| expected_row.contains(effect)))
+}
+
 /// A type parameter or pack: the declaration binding it, and its slot there.
 /// The one key a parameter is told apart and substituted by, so an enclosing
 /// function's `T` and a callee's own `T` at one slot are two parameters.
@@ -543,10 +560,7 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
         _ => None,
     };
     let span = field.value.span;
-    let value = std::mem::replace(
-        &mut field.value,
-        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
-    );
+    let value = field.value.take();
     field.value = TirExpr::new(
         TirExprKind::Unary {
             op: TirUnaryOp::Ref,
@@ -558,33 +572,46 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
-/// `expr` dereferenced until `layers` references remain over its pointee,
-/// folding `*&e` to `e`: how a receiver reaches the impl of its pointee through
-/// however many references hold it.
+/// `expr` dereferenced until `layers` references remain over its pointee: how
+/// a receiver reaches the impl of its pointee through however many references
+/// hold it.
 pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
     while type_table.ref_depth(expr.type_id) > layers {
         let pointee = type_table
             .ref_pointee(expr.type_id)
             .expect("a type with a reference layer points at something");
-        expr = match expr.kind {
+        let span = expr.span;
+        expr = TirExpr::new(
             TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: taken,
-            } => *taken,
-            kind => {
-                let span = expr.span;
-                TirExpr::new(
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: Box::new(TirExpr { kind, ..expr }),
-                    },
-                    pointee,
-                    span,
-                )
-            }
-        };
+                op: TirUnaryOp::Deref,
+                expr: Box::new(expr),
+            },
+            pointee,
+            span,
+        );
     }
     expr
+}
+
+/// `base.<field_index>`: a step out of the struct or tuple itself, so every
+/// reference `base` holds it through is dereferenced.
+pub fn field_access(
+    base: TirExpr,
+    field_index: u32,
+    field_name: impl Into<String>,
+    field_type: TypeId,
+    span: Span,
+    type_table: &TypeTable,
+) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::FieldAccess {
+            expr: Box::new(deref_to_layers(base, 0, type_table)),
+            field_index,
+            field_name: field_name.into(),
+        },
+        field_type,
+        span,
+    )
 }
 
 /// `expr` holding as many references over its pointee as `target` does: a layer
@@ -626,14 +653,7 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
             unreachable!("the caller passes a newtype over a reference");
         };
         let span = expr.span;
-        expr = TirExpr::new(
-            TirExprKind::Cast {
-                expr: Box::new(expr),
-                target_type: base_type,
-            },
-            base_type,
-            span,
-        );
+        expr = reinterpret(expr, base_type, span);
     }
     expr
 }
@@ -645,14 +665,7 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
         return expr;
     };
     let span = expr.span;
-    TirExpr::new(
-        TirExprKind::Cast {
-            expr: Box::new(expr),
-            target_type: reference,
-        },
-        reference,
-        span,
-    )
+    reinterpret(expr, reference, span)
 }
 
 /// `expr` read through every cell its references reach: each becomes the
@@ -921,6 +934,9 @@ pub struct TraitFrame {
     pub params: Vec<Option<TypeId>>,
     /// The default each of [`Self::params`] declares, in this frame.
     pub defaults: Vec<Option<TypeId>>,
+    /// The position among [`Self::params`] of the pack, which a reference
+    /// writes as a run of arguments rather than one.
+    pub pack: Option<usize>,
 }
 
 /// What a trait declares of one of its associated types, resolved once in the
@@ -979,31 +995,58 @@ pub struct TirExpr {
     marks: MarkCell,
 }
 
-/// An [`ExprMarks`] packed into one atomic byte.
+/// An [`ExprMarks`] packed into one atomic word.
 #[derive(Default)]
-struct MarkCell(std::sync::atomic::AtomicU8);
+struct MarkCell(std::sync::atomic::AtomicU16);
 
 impl MarkCell {
-    const IN_PLACE: u8 = 1;
-    const MOVES: u8 = 2;
-    const WRITTEN: u8 = 4;
-    const EXTENDED: u8 = 8;
+    const IN_PLACE: u16 = 1;
+    const MOVES: u16 = 2;
+    const WRITTEN: u16 = 4;
+    const EXTENDED: u16 = 8;
+    const OPERAND: u16 = 16;
+    const KEPT: u16 = 32;
+    const TAKEN: u16 = 64;
+    const ELEMENT: u16 = 128;
+    const FOLDED_LITERAL: u16 = 256;
+    const CAPTURE_BOX: u16 = 512;
+    const FORWARDED: u16 = 1024;
+    const REPORTED: u16 = 2048;
+    const ELEMENT_STORE: u16 = 4096;
 
-    fn unpack(bits: u8) -> ExprMarks {
+    fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
             in_place: bits & Self::IN_PLACE != 0,
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
+            operand: bits & Self::OPERAND != 0,
+            kept: bits & Self::KEPT != 0,
+            taken: bits & Self::TAKEN != 0,
+            element: bits & Self::ELEMENT != 0,
+            folded_literal: bits & Self::FOLDED_LITERAL != 0,
+            capture_box: bits & Self::CAPTURE_BOX != 0,
+            forwarded: bits & Self::FORWARDED != 0,
+            reported: bits & Self::REPORTED != 0,
+            element_store: bits & Self::ELEMENT_STORE != 0,
         }
     }
 
-    fn pack(marks: ExprMarks) -> u8 {
+    fn pack(marks: ExprMarks) -> u16 {
         [
             (marks.in_place, Self::IN_PLACE),
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
+            (marks.operand, Self::OPERAND),
+            (marks.kept, Self::KEPT),
+            (marks.taken, Self::TAKEN),
+            (marks.element, Self::ELEMENT),
+            (marks.folded_literal, Self::FOLDED_LITERAL),
+            (marks.capture_box, Self::CAPTURE_BOX),
+            (marks.forwarded, Self::FORWARDED),
+            (marks.reported, Self::REPORTED),
+            (marks.element_store, Self::ELEMENT_STORE),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1057,9 +1100,43 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
-    /// which drops as the `let`'s scope ends rather than its statement.
+    /// A temporary a `let` keeps borrowed, which drops as the `let`'s scope
+    /// ends rather than its statement: Rust's temporary lifetime extension.
     pub extended: bool,
+    /// The value of a binding reify made to evaluate an operand once and in
+    /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
+    /// makes owns nothing").
+    pub operand: bool,
+    /// The initializer of a `let` the source wrote, which keeps a temporary it
+    /// borrows until the `let`'s scope ends.
+    pub kept: bool,
+    /// A value taken whatever position it stands in, a `&mut` moved rather
+    /// than reborrowed: the initializer of a `let` binding one name with no
+    /// type stated, a tuple `for`'s element, a `for`'s iterable the loop takes
+    /// though its receiver may lend it, and a read of a binding reify made
+    /// that hands its value on.
+    pub taken: bool,
+    /// An element a subscript reads, which its container keeps: a place in
+    /// what it reads, never a temporary.
+    pub element: bool,
+    /// A labeled block reify folds a literal with a spread into, member by
+    /// member: its `let` and its calls' arguments hold the literal's members.
+    pub folded_literal: bool,
+    /// The `&mut` of a binding a closure captures mutably, which the closure
+    /// holds and reads the binding through: the binding itself to the move
+    /// check, as is the dereference of it a read in the closure spells.
+    pub capture_box: bool,
+    /// A field a functional update `..base` forwards from its base.
+    pub forwarded: bool,
+    /// A value a failing `assert` quotes in its report. The value may have
+    /// moved by then, and the report says so rather than reading it, so the
+    /// move check takes the read for no use.
+    pub reported: bool,
+    /// A call writing elements of its receiver in place: the `index_assign` a
+    /// subscript store `recv[i] = v` becomes, or the `index_swap` of
+    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
+    /// `&mut` use of the whole container.
+    pub element_store: bool,
 }
 
 impl TirExpr {
@@ -1070,6 +1147,12 @@ impl TirExpr {
             span,
             marks: MarkCell::default(),
         }
+    }
+
+    /// This expression, leaving a unit in its place.
+    pub fn take(&mut self) -> TirExpr {
+        let span = self.span;
+        std::mem::replace(self, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span))
     }
 
     #[must_use]
@@ -1087,6 +1170,15 @@ impl TirExpr {
         let marks = self.marks();
         *self = with;
         self.marks.set(marks);
+    }
+
+    /// Whether `self`, an element of a tuple literal, splices in the fields of
+    /// a tuple holding a pack, which monomorphization expands.
+    pub fn splices_pack(&self) -> bool {
+        matches!(
+            self.kind,
+            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
+        )
     }
 
     /// The place `self` moves out of, or `self` where it moves nothing.
@@ -1219,6 +1311,16 @@ impl TirExprKind {
         }
     }
 
+    /// The written declaration [`Self::reached_function`] reaches, where the
+    /// producer selected one.
+    pub(crate) fn reached_def(&self) -> Option<DefId> {
+        match self {
+            TirExprKind::Call { func, .. } => func.template.as_ref()?.def(),
+            TirExprKind::FuncRef { template, .. } => template.as_deref()?.def(),
+            _ => None,
+        }
+    }
+
     /// The function this calls, or names as a value: one used as a value is
     /// called through it, so it is reached as a call is.
     pub(crate) fn reached_function(&self) -> Option<(&ModuleSource, &String)> {
@@ -1342,15 +1444,23 @@ pub enum TirExprKind {
         target: Box<TirExpr>,
         value: Box<TirExpr>,
     },
-    Cast {
+    /// `expr` converted to `target_type`: a value of its own, made from the
+    /// operand's.
+    Convert {
         expr: Box<TirExpr>,
         target_type: TypeId,
     },
+    /// `expr` read as the node's type, which shares its representation
+    /// ([`TypeTable::reinterprets`]). A reinterpretation of a place is that
+    /// place.
+    Reinterpret {
+        expr: Box<TirExpr>,
+    },
     /// The affine value of the place `expr` names, moved out of it: the place
-    /// is empty afterwards (WEP: Affine Types). Reify marks the places
-    /// `ownership::Modes::moves` names, and synthesis marks those it moves
-    /// itself. Drop elaboration takes ownership here and nowhere else, then
-    /// removes the node.
+    /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
+    /// the places a body takes, reify the bindings of its own it reads once,
+    /// and synthesis those it moves itself. Drop elaboration takes ownership
+    /// here and nowhere else, then removes the node.
     Move {
         expr: Box<TirExpr>,
     },
@@ -1455,10 +1565,6 @@ pub enum TirExprKind {
         call_expr: Box<TirExpr>,
         /// The `TypePack` type ID (index into type table, pre-substitution)
         pack_type_id: TypeId,
-        /// The tuple the pack stands for, on a node whose own site settled it:
-        /// a parameter default spliced into a caller nothing instantiates.
-        /// `None` where the enclosing function's instantiation settles it.
-        settled_pack: Option<TypeId>,
     },
 
     /// Deferred `[for let v of tuple { expr }]` over a pack-typed tuple.
@@ -1726,6 +1832,7 @@ pub enum TirPattern {
         bindings: Vec<TirPattern>,
         /// Payload type for the matched variant case (unit for no-payload cases)
         payload_type: TypeId,
+        span: Span,
     },
     /// Enum case pattern (enums are simple i32 discriminants with no payload)
     Enum {
@@ -1738,6 +1845,7 @@ pub enum TirPattern {
         struct_type: TypeId,
         fields: Vec<TirStructPatternField>,
         has_rest: bool,
+        span: Span,
     },
     /// Or pattern: matches if any alternative matches
     Or(Vec<TirPattern>),
@@ -2023,6 +2131,21 @@ impl TirBlock {
     }
 }
 
+/// `value` after `stmts`, as a block of `value`'s type, or `value` alone when
+/// there are none.
+pub fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {
+    if stmts.is_empty() {
+        return value;
+    }
+    let (span, type_id) = (value.span, value.type_id);
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        type_id,
+        span,
+    )
+}
+
 /// `target = value;`
 pub fn assign_stmt(target: TirExpr, value: TirExpr, span: Span) -> TirStmt {
     TirStmt::new(
@@ -2072,23 +2195,21 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                 .iter()
                 .enumerate()
                 .map(|(row, (row_type, cells))| {
-                    let row_access = TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(receiver.clone()),
-                            field_index: row as u32,
-                            field_name: row.to_string(),
-                        },
+                    let row_access = field_access(
+                        receiver.clone(),
+                        row as u32,
+                        row.to_string(),
                         *row_type,
                         span,
+                        type_table,
                     );
-                    let cell = TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(row_access),
-                            field_index: col as u32,
-                            field_name: col.to_string(),
-                        },
+                    let cell = field_access(
+                        row_access,
+                        col as u32,
+                        col.to_string(),
                         cells[col],
                         span,
+                        type_table,
                     );
                     // A receiver held by value hands each cell on, once.
                     if by_value { cell.moved() } else { cell }
@@ -2534,6 +2655,8 @@ pub enum TemplateId {
     /// An interface's operation. A call of one instantiates no body: dispatch
     /// routes it to a handler.
     Operation { def: DefId },
+    /// The holder of the default `of` declares at `index`.
+    Default { of: DefId, index: u32 },
 }
 
 impl TemplateId {
@@ -2550,16 +2673,17 @@ impl TemplateId {
     pub fn block(&self) -> Option<DefId> {
         match self {
             Self::Declared { block, .. } | Self::Unchecked { block, .. } => *block,
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
     /// The written declaration whose body answers, its `unchecked` twin's
-    /// included; `None` for a synthesized body and for an operation.
+    /// included; `None` for a synthesized body, an operation and a default's
+    /// holder.
     pub fn def(&self) -> Option<DefId> {
         match self {
             Self::Declared { def, .. } | Self::Unchecked { def, .. } => Some(*def),
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Default { .. } => None,
         }
     }
 
@@ -2567,7 +2691,10 @@ impl TemplateId {
     pub fn operation(&self) -> Option<DefId> {
         match self {
             Self::Operation { def } => Some(*def),
-            Self::Declared { .. } | Self::Unchecked { .. } | Self::Synthesized { .. } => None,
+            Self::Declared { .. }
+            | Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -2578,6 +2705,7 @@ impl TemplateId {
                 defs.module(block.unwrap_or(*def)).clone()
             }
             Self::Synthesized { module, .. } => module.clone(),
+            Self::Default { of, .. } => defs.module(*of).clone(),
             Self::Operation { .. } => panic!("an operation emits no body: {self:?}"),
         }
     }
@@ -2589,7 +2717,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             },
-            Self::Unchecked { .. } | Self::Synthesized { .. } | Self::Operation { .. } => {
+            Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => {
                 panic!("only a declaration has an unchecked twin: {self:?}")
             }
         }
@@ -2602,7 +2733,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             }),
-            Self::Declared { .. } | Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Declared { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Default { .. } => None,
         }
     }
 
@@ -2716,7 +2850,9 @@ pub fn is_constant_initializer(expr: &TirExpr, type_table: &TypeTable) -> bool {
         | TirExprKind::CharLiteral(_)
         | TirExprKind::Unit
         | TirExprKind::Null => true,
-        TirExprKind::Cast { expr: inner, .. } => is_constant_initializer(inner, type_table),
+        TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+            is_constant_initializer(inner, type_table)
+        }
         TirExprKind::Unary { op, expr: inner } => {
             matches!(op, TirUnaryOp::Neg) && is_constant_initializer(inner, type_table)
         }
@@ -2966,12 +3102,11 @@ pub enum FunctionKind {
     UncheckedTwin { of: DefId },
     /// `F$contract_report{k}`: reports a failed `contract` clause, then traps.
     ContractReport,
-    /// The parameter defaults of the function `of` declares, each reified once
-    /// as a statement of a body taking its parameters, as the declaration's
-    /// walk resolved it. Its generic frame is `of`'s signature, so it declares
-    /// none. Checks read it; nothing calls it, and the prune after them drops
-    /// it.
-    DefaultsHolder { of: DefId },
+    /// The holder of the default `of` declares for its parameter or field
+    /// `index`: the default, reified once as the declaration's walk typed it,
+    /// generic over the declaration's type parameters. A site omitting the
+    /// argument calls it.
+    DefaultHolder { of: DefId, index: u32 },
     /// The default body of the trait method `of` declares, reified in the
     /// trait's frame with `Self` abstract, from the walk that judges it for
     /// every impl. Checks read it; nothing calls it, and the prune after them
@@ -3529,20 +3664,29 @@ pub struct LocalFrame {
 }
 
 impl LocalFrame {
-    /// Append `other`, renumbering its locals to follow this frame's.
-    pub fn absorb(&mut self, other: LocalFrame, shift: impl FnOnce(u32)) {
+    /// Append `other`, renumbering its locals to follow this frame's, and
+    /// return how far they moved: what a body reified in `other` shifts by.
+    pub fn absorb(&mut self, other: LocalFrame) -> u32 {
         let count = u32::try_from(other.locals.len()).expect("local count fits in u32");
         assert!(
             other.address_taken.iter().all(|&i| i < count),
             "an address-taken index names a local of its own frame"
         );
         let offset = u32::try_from(self.locals.len()).expect("local count fits in u32");
-        if offset > 0 && !other.locals.is_empty() {
-            shift(offset);
-        }
         self.locals.extend(other.locals);
         self.address_taken
             .extend(other.address_taken.into_iter().map(|i| i + offset));
+        offset
+    }
+}
+
+/// Locals of which nothing takes the address.
+impl From<Vec<TirLocal>> for LocalFrame {
+    fn from(locals: Vec<TirLocal>) -> Self {
+        Self {
+            locals,
+            address_taken: IndexSet::default(),
+        }
     }
 }
 
@@ -3699,17 +3843,36 @@ impl TirFunction {
             || !self.impl_effect_params.is_empty()
     }
 
+    /// The identity a call of this template records; `None` where this
+    /// function is emitted as written.
+    pub fn as_template(&self) -> Option<TemplateId> {
+        self.is_template().then(|| {
+            self.template_id()
+                .unwrap_or_else(|| panic!("`{}` is an instance, not a template", self.name))
+        })
+    }
+
     /// The identity a call of this function records: its declaration and block,
     /// or the name synthesis gave it. `None` for an instance.
     pub fn template_id(&self) -> Option<TemplateId> {
         if self.monomorph_info.is_some() {
             return None;
         }
-        if let FunctionKind::UncheckedTwin { of } = self.kind {
-            return Some(TemplateId::Unchecked {
-                def: of,
-                block: self.impl_origin,
-            });
+        match self.kind {
+            FunctionKind::UncheckedTwin { of } => {
+                return Some(TemplateId::Unchecked {
+                    def: of,
+                    block: self.impl_origin,
+                });
+            }
+            FunctionKind::DefaultHolder { of, index } => {
+                return Some(TemplateId::Default { of, index });
+            }
+            FunctionKind::Regular
+            | FunctionKind::ValueCopy { .. }
+            | FunctionKind::ContractReport
+            | FunctionKind::TraitDefault { .. }
+            | FunctionKind::FnCanonicalDispatch { .. } => {}
         }
         Some(match self.def_id {
             Some(def) => TemplateId::Declared {
@@ -3968,8 +4131,8 @@ pub struct TirField {
     /// (never matched by name) and `positional_at` enumerates it. Name-only and
     /// sequence-only formats ignore it; `core:args` binds it to a bare token.
     pub serde_positional: bool,
-    /// Resolved default expression for `struct S { x: T = expr }`.
-    /// Inserted by the elaborator when the field is omitted in a struct literal.
+    /// The default of `struct S { x: T = expr }`, as a call of its holder in
+    /// the struct's frame: what a derived impl evaluates for it.
     pub default_expr: Option<Box<TirExpr>>,
     pub doc: Option<String>,
 }
@@ -4495,5 +4658,121 @@ impl TirProgram {
             main_module,
             dependencies: Vec::new(),
         }
+    }
+}
+
+/// `place = value`: a `GlobalVarSet` where `place` reads a global.
+pub fn assign(place: TirExpr, value: TirExpr, span: Span) -> TirExpr {
+    let kind = match place.kind {
+        TirExprKind::GlobalVarGet {
+            module_source,
+            name,
+        } => TirExprKind::GlobalVarSet {
+            module_source,
+            name,
+            value: Box::new(value),
+        },
+        _ => TirExprKind::Assign {
+            target: Box::new(place),
+            value: Box::new(value),
+        },
+    };
+    TirExpr::new(kind, TypeTable::UNIT, span)
+}
+
+/// `expr` read as `to`, a type of the same representation: `expr` itself
+/// where it already has the type.
+pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    if expr.type_id == to {
+        return expr;
+    }
+    TirExpr::new(
+        TirExprKind::Reinterpret {
+            expr: Box::new(expr),
+        },
+        to,
+        span,
+    )
+}
+
+/// Calls `visit` with the local and the type of each binding `pattern` makes.
+pub(crate) fn for_each_binding(pattern: &TirPattern, visit: &mut impl FnMut(u32, TypeId)) {
+    for_each_binding_in(pattern, (), &|(), _| (), &mut |local, ty, ()| {
+        visit(local, ty);
+    });
+}
+
+/// Where a sub-pattern stands in the pattern holding it.
+#[derive(Clone, Copy)]
+pub(crate) enum PatternPart {
+    /// Element `.0` of a tuple pattern.
+    Element(usize),
+    /// A variant case's payload, of the type it carries.
+    Payload(TypeId),
+    /// Field `field_index` of a struct pattern over `struct_type`.
+    Field {
+        struct_type: TypeId,
+        field_index: u32,
+    },
+}
+
+/// [`for_each_binding`], visiting each binding with what `part` derives for
+/// it: `at` for `pattern` itself, and for a sub-pattern what `part` makes of
+/// its holder's and where it stands. An `or` pattern's alternatives stand
+/// where it does.
+pub(crate) fn for_each_binding_in<C: Copy>(
+    pattern: &TirPattern,
+    at: C,
+    part: &impl Fn(C, PatternPart) -> C,
+    visit: &mut impl FnMut(u32, TypeId, C),
+) {
+    if let Some((index, ty)) = pattern.declared_local() {
+        visit(index, ty, at);
+    }
+    match pattern {
+        TirPattern::Tuple(elements, _) => {
+            for (index, element) in elements.iter().enumerate() {
+                for_each_binding_in(element, part(at, PatternPart::Element(index)), part, visit);
+            }
+        }
+        TirPattern::Or(alternatives) => {
+            for alternative in alternatives {
+                for_each_binding_in(alternative, at, part, visit);
+            }
+        }
+        TirPattern::Variant {
+            bindings,
+            payload_type,
+            ..
+        } => {
+            for binding in bindings {
+                let payload = part(at, PatternPart::Payload(*payload_type));
+                for_each_binding_in(binding, payload, part, visit);
+            }
+        }
+        TirPattern::Struct {
+            struct_type,
+            fields,
+            ..
+        } => {
+            for field in fields {
+                let at = part(
+                    at,
+                    PatternPart::Field {
+                        struct_type: *struct_type,
+                        field_index: field.field_index,
+                    },
+                );
+                for_each_binding_in(&field.pattern, at, part, visit);
+            }
+        }
+        TirPattern::Wildcard
+        | TirPattern::Binding { .. }
+        | TirPattern::Literal(_)
+        | TirPattern::Enum { .. }
+        | TirPattern::ConstantValue { .. }
+        | TirPattern::Range { .. }
+        | TirPattern::Narrow { .. }
+        | TirPattern::PerInstance { .. } => {}
     }
 }

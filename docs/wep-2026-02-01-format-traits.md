@@ -142,7 +142,7 @@ row already names reads it.
 | `LowerExp` / `UpperExp` | `${:#e}` | None                                   |
 
 A flag rather than a second trait per specifier costs one branch on a field the
-template synthesiser writes as a literal, so `optimize::param_spec` clones the
+template synthesiser writes as a literal, so `optimize::param_specialize` clones the
 callee on it and constant folding drops the arm not taken. Below `-O2` no such
 clone happens and both arms remain.
 

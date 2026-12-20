@@ -565,6 +565,17 @@ test "gzip compression levels" {
     assert decompress(&c9, Format::Gzip).unwrap() == data;
 }
 
+// RFC 1952 section 2.3.1.2: a compressor "may set all the other fields in the
+// fixed-length part of the header to default values (255 for OS, 0 for all
+// others)".
+
+test "gzip writes XFL as 0 at every level" {
+    let data = b"Hello, gzip!";
+    for let level of [Z_BEST_SPEED, Z_DEFAULT_COMPRESSION, Z_BEST_COMPRESSION] {
+        assert compress(&data, Format::Gzip, level)[8] == 0;
+    }
+}
+
 test "gzip large data" {
     let data = make_pattern_data(5000);
     let compressed = compress(&data, Format::Gzip);
@@ -682,6 +693,16 @@ test "compress_bound values" {
     assert compress_bound(0) > 0;
     assert compress_bound(100) > 100;
     assert compress_bound(65535) > 65535;
+}
+
+test "compress_bound holds at i32::MAX past what an i32 counts" {
+    assert compress_bound(1_900_000_000) == i32::MAX;
+    assert compress_bound(i32::MAX) == i32::MAX;
+}
+
+#[expect_trap]
+test "compress_bound refuses a negative length" {
+    compress_bound(builtin::black_box(-1));
 }
 
 test "compress_bound is an upper bound" {
@@ -1506,6 +1527,27 @@ test "DeflateStream refuses compress after compress" {
     let mut stream = DeflateStream::new(Format::Zlib);
     stream.compress(&make_pattern_data(1));
     stream.compress(&make_pattern_data(1));
+}
+
+#[expect_trap]
+test "compress refuses a level past 9" {
+    compress(&make_pattern_data(1), Format::Raw, builtin::black_box(10));
+}
+
+#[expect_trap]
+test "compress refuses a negative level" {
+    compress(&make_pattern_data(1), Format::Zlib, builtin::black_box(-1));
+}
+
+#[expect_trap]
+test "DeflateStream refuses a level past 9" {
+    DeflateStream::new(Format::Zlib, builtin::black_box(10));
+}
+
+#[expect_trap]
+test "DeflateStream params refuses a negative level" {
+    let mut stream = DeflateStream::new(Format::Zlib);
+    stream.params(builtin::black_box(-1), Z_DEFAULT_STRATEGY);
 }
 
 // A sync flush ends with an empty stored block, whose LEN and NLEN are

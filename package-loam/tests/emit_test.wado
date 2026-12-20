@@ -1,6 +1,9 @@
+use { HashMap } from "core:collections";
 use { Decode, EmitError, NameCollision, Placement, UnmappedDtype, emit, rows_judged } from "../src/emit.wado";
-use { infer } from "../src/infer.wado";
+use { infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
+use { Spelling, check } from "../src/compile.wado";
+use { RowLowering, RowScope } from "../src/rows.wado";
 use { keep_last } from "../src/specialize.wado";
 
 /// The package spec the generated module imports the runtime from.
@@ -10,8 +13,8 @@ global RUNTIME: String = "wado-lang:loam";
 global CHECKPOINT: Placement = Placement::File("model.safetensors");
 
 fn generate(source: String) -> Result<String, EmitError> {
-    let graph = read(&source).unwrap();
-    return emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT);
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
+    return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
 test "a length the run would compute past i64 for some input stops the build" {
@@ -20,6 +23,16 @@ test "a length the run would compute past i64 for some input stops the build" {
     }`;
     let e = generate(source).unwrap_err();
     assert `${e}` == "3 * M * N: the run computes this in i64, and some input carries it past";
+}
+
+test "two folded tensors holding one value under one set of axes are spelled once" {
+    let source = `g (float[N] X) => (float[N] Y, float[N] Z) {
+        A = Constant <value = float {7.25}> ()
+        B = Constant <value = float {7.25}> ()
+        Y = Mul(X, A)
+        Z = Add(X, B)
+    }`;
+    assert generate(source).unwrap().split("7.25").count() == 2;
 }
 
 test "two names that sanitize to one identifier stop the build" {
@@ -77,18 +90,40 @@ test "an element type the kernels cannot compute in names itself" {
 /// Why each row of `source`'s batch shares the lengths, by the node refusing
 /// its own, where one does.
 fn shared_rows(source: String) -> String {
-    let graph = read(&source).unwrap();
-    let Err(Shared(refusal)) = rows_judged(&graph, &infer(&graph).unwrap()) else {
+    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
+    let Err(Shared(refusal)) = rows_judged(&graph, &checked) else {
         return "";
     };
     return `${refusal}`;
 }
 
 test "the rows share their lengths where a node takes one length for every row" {
-    let source = `g (float[B, N] X) => (float[B] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[B, N] X) => (float[B] Y) {
         Y = ReduceMean <axes = [-1], keepdims = 0> (X)
     }`;
     assert shared_rows(source) == "refused at Y = ReduceMean: it averages over a valid length, which takes one for every row";
+}
+
+/// How `build` writes each node `scope` and its branches plan.
+fn every_lowering(scope: &RowScope) -> List<RowLowering> {
+    let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
+    for let [then_plan, else_plan] of scope.branches.values() {
+        lowered.extend(&every_lowering(then_plan));
+        lowered.extend(&every_lowering(else_plan));
+    }
+    return lowered;
+}
+
+test "the rows judged say how build writes each node reading what each row's lengths computed" {
+    let model = check(&"model.onnx", Spelling::Proto, #include_bytes("./models/tiny-gpt2/merged/model.onnx"), &{}).unwrap();
+    let Ok(Some(rows)) = rows_judged(&model.graph, &model.checked) else {
+        panic("each row of the batch holds lengths of its own");
+    };
+    assert rows.axis.name == "BatchSize";
+    let lowered = every_lowering(&rows.scope);
+    assert lowered.into_iter().any(|l| l matches { _::Range });
+    assert lowered.into_iter().any(|l| l matches { Lifted(_) });
+    assert lowered.into_iter().any(|l| l matches { Folded(_) });
 }
 
 test "the rows share their lengths where a node reads how many rows the batch holds" {
@@ -162,24 +197,27 @@ test "the rows share their lengths where the pass returns what each row's length
 global DECODER: String = #include_str("./conformance/decoder.onnxtext").replace("[B, ", "[1, ");
 
 /// Why `source` takes no `decode` of these tensors, the output named in `last`
-/// where one is, or the module where it does.
+/// where one is, or the module where it does, its cache the pairs `cache`
+/// names.
 fn decoded(
     ids: String,
     mask: String,
     logits: String,
     last: Option<String> = null,
     source: String = DECODER,
+    cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-    let mut graph = read(&source).unwrap();
+    let mut c = infer(read(&source).unwrap()).unwrap();
     if let Some(output) = last {
-        keep_last(&mut graph, &infer(&graph).unwrap(), &output, 1).unwrap();
+        keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
+        c = reinfer(c.graph).unwrap();
     }
-    return emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }));
+    return emit(&c.graph, &c.checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }), cache);
 }
 
 /// `decoded` of `source`, an edit of `DECODER`, by its usual tensors.
-fn decoded_from(source: String) -> Result<String, EmitError> {
-    return decoded("input_ids", "attention_mask", "logits", Option::Some("logits"), source);
+fn decoded_from(source: String, cache: Option<HashMap<String, String>> = null) -> Result<String, EmitError> {
+    return decoded("input_ids", "attention_mask", "logits", Option::Some("logits"), source, cache);
 }
 
 fn refused_for(result: Result<String, EmitError>, reason: String) -> bool {
@@ -230,13 +268,37 @@ test "decode refuses a past whose extent a pass changes uncounted" {
     );
 }
 
+/// `DECODER` with its cache under names no exporter's convention pairs.
+global RENAMED: String = DECODER
+    .replace("past_key", "k_in")
+    .replace("past_value", "v_in")
+    .replace("present_key", "k_out")
+    .replace("present_value", "v_out");
+
+test "the cache is the pairs the option names, in place of the convention" {
+    assert refused_for(decoded_from(RENAMED), "no cache");
+    let named = { k_in: "k_out", v_in: "v_out" } as HashMap<String, String>;
+    assert decoded_from(RENAMED, Option::Some(named)).unwrap().contains("pub struct Cache");
+    assert refused_for(decoded_from(DECODER, Option::Some(HashMap::<String, String>::new())), "no cache");
+}
+
+test "a pair the cache option names that is no past and present stops the build" {
+    let not_input = { k: "k_out", v_in: "v_out" } as HashMap<String, String>;
+    assert `${decoded_from(RENAMED, Option::Some(not_input)).unwrap_err()}` == "cache: k is no input";
+    let not_output = { k_in: "k", v_in: "v_out" } as HashMap<String, String>;
+    assert `${decoded_from(RENAMED, Option::Some(not_output)).unwrap_err()}` == "cache: k is no output";
+    let shared = { k_in: "k_out", v_in: "k_out" } as HashMap<String, String>;
+    assert `${decoded_from(RENAMED, Option::Some(shared)).unwrap_err()}` == "cache: k_out pairs with two pasts";
+}
+
 test "decode refuses a graph with no cache" {
     let graph = read(
         &"<ir_version: 8, opset_import: [ \"\" : 17 ]>\nplain (int64[1, N] ids) => (float[1, N] Y)\n{\n    Y = Cast<to = 1>(ids)\n}\n",
     ).unwrap();
     let decode = Decode { ids: "ids", mask: "ids", logits: "Y" };
+    let { graph, checked, .. } = infer(graph).unwrap();
     assert refused_for(
-        emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT, Option::Some(decode)),
+        emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(decode)),
         "no cache",
     );
 }

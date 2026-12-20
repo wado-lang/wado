@@ -16,7 +16,8 @@ under its root. A file in no package records into `pgo/<stem>.pgo` in its own
 directory. A run that leaves out a test file of a package it reaches is an
 error, since it would overwrite the profile with part of the workloads. So
 `--filter`, `--test-name` and `--exclude` are errors with `--pgo`, as is a path
-argument naming part of a package. So are `--coverage` and `--no-run`.
+argument naming part of a package. `--coverage` and `--no-run` are errors with
+it too.
 
 The profile is written only when the run passes with no pending `#[TODO]`, ran
 a workload, and saw no source file change while it ran. Otherwise the run
@@ -50,20 +51,22 @@ of one package:
 
 Each `fn` line gives a function's hash and its name. A closure is named after
 the function it is written in, `pick::{closure}`. No name holds a source line,
-so an edit above a function leaves the function's entry as it was. The hash
-covers
-the function's source text from its name to the end of its body, a CRLF read as
-LF, and its regions' kinds and positions relative to it. It also covers where
-the function is declared. For a method, that is the head of its `impl`, written
-out as `impl<T: Eq> Eq for &T`, or the trait, interface or resource it is
-declared in. For a closure, it is the hash of the function the closure is
-written in, the line the closure starts at relative to that function's start,
-and its column. The lines after it give how often each of the function's
-regions ran, the regions numbered from zero within the function. A region not
-listed never ran. A count keeps only its eight most significant bits, the
-precision of a `bf16`: one below 256 is exact, and a larger one is rounded down
-to a step of a 128th to a 256th of itself. A count that moves within its step
-leaves the profile as it was.
+so an edit above a function leaves the function's entry as it was.
+
+The hash covers the function's source text from its name to the end of its
+body, a CRLF read as LF, and its regions' kinds and positions relative to it.
+It also covers where the function is declared. For a method, that is the head
+of its `impl`, written out as `impl<T: Eq> Eq for &T`, or the trait, interface
+or resource it is declared in. For a closure, it is the hash of the function
+the closure is written in, the line the closure starts at relative to that
+function's start, and its column.
+
+The lines after a `fn` line give how often each of the function's regions ran,
+the regions numbered from zero within the function. A region not listed never
+ran. A count keeps only its eight most significant bits, the precision of a
+`bf16`: one below 256 is exact, and a larger one is rounded down to a step of a
+128th to a 256th of itself. A count that moves within its step leaves the
+profile as it was.
 
 Functions of one hash share one set of counts, the sum of what each of them
 ran, as a generic function's instances do. Each module lists such a function

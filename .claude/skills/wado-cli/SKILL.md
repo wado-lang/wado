@@ -1,6 +1,6 @@
 ---
 name: wado-cli
-description: How to drive the `wado` command — create a package or workspace (`wado new`, `wado workspace`), and compile, run, test, serve, format, and publish a Wado program, target a Wasm world, pick an allocator, grant directories, and inspect the compiler with dump and query. Read before invoking the `wado` binary.
+description: Applies to every invocation of the `wado` binary. Read this skill every time, rather than relying on memory of it.
 ---
 
 # The `wado` CLI
@@ -9,38 +9,37 @@ description: How to drive the `wado` command — create a package or workspace (
 states the allocator modes and their per-world defaults, the optimization
 levels, every `dump` phase, and every `query` kind. Run it rather than guessing.
 
-Inside the wado repository, `wado` means `cargo run --bin wado --`.
-
 ## Commands
 
 ```
 Usage: wado <command> [options]
 
 Commands:
-  init [options]                            Create a package in the current directory
-  new <dir> [options]                       Create a directory and a package in it
-  workspace <init | new | add> [options]    Create a workspace, or add a package to its members
-  update [options]                          Resolve dependencies and write wado.lock
-  fetch [options]                           Download the project's registry dependencies
-  clean [options]                           Evict derived cache state (git worktrees)
-  build [options]                           Build the project's worlds from wado.toml
-  exe [options] [file.wado]                 Link a Wado CLI program into a native executable
-  compile [options] <file.wado>             Compile a single Wado source file
-  check [options] [file.wado | dir]         Verify a source file and its Kiln generators
-  run [options] [file.wado]                 Compile and run a Wado CLI program
-  serve [options] [file.wado]               Compile and serve a Wado HTTP service
-  test [options] [files or dirs...]         Run tests in Wado source files
-  format [options] <file.wado>...           Format a Wado source file
-  doc [options] <file.wado | module>...     Generate or search the API reference of modules
-  spec [options] [<name>[#section]]         Read or search the bundled language specification
-  dump [options] <file.wado>...             Dump compiler internal state
-  lean [options] <file.wado> <function>...  Translate functions into Lean definitions
-  wit [options] [file.wado | dir]           Emit the WIT contract for a Wado program
-  syntax [options]                          Generate syntax definition files
-  lsp [options]                             Start the language server (LSP over stdio)
-  query <kind> [options] <file.wado>        Query language service information
-  publish [options]                         Check whether the package can be published
-  help [command]                            Show a command's help, builtin or external
+  init [options]                                     Create a package in the current directory
+  new <dir> [options]                                Create a directory and a package in it
+  workspace <init | new | add> [options]             Create a workspace, or add a package to its members
+  update [options]                                   Resolve dependencies and write wado.lock
+  fetch [options]                                    Download the project's dependencies and build-dependencies
+  clean [options]                                    Evict derived cache state (git worktrees)
+  build [options]                                    Build the project's worlds from wado.toml
+  exe [options] [file.wado]                          Link a Wado CLI program into a native executable
+  compile [options] <file.wado>                      Compile a single Wado source file
+  check [options] [file.wado | dir]                  Verify a source file and its Kiln generators
+  run [options] [file.wado]                          Compile and run a Wado CLI program
+  serve [options] [file.wado]                        Compile and serve a Wado HTTP service
+  test [options] [files or dirs...]                  Run tests in Wado source files
+  tool [options] <dependency | file.wado> [-- args]  Run a dependency's CLI, or a file with dev-dependencies
+  format [options] <file.wado>...                    Format a Wado source file
+  doc [options] <file.wado | module>...              Generate or search the API reference of modules
+  spec [options] [<name>[#section]]                  Read or search the bundled language specification
+  dump [options] <file.wado>...                      Dump compiler internal state
+  lean [options] <file.wado> <function>...           Translate functions into Lean definitions
+  wit [options] [file.wado | dir]                    Emit the WIT contract for a Wado program
+  syntax [options]                                   Generate syntax definition files
+  lsp [options]                                      Start the language server (LSP over stdio)
+  query <kind> [options] <file.wado>                 Query language service information
+  publish [options]                                  Check whether the package can be published
+  help [command]                                     Show a command's help, builtin or external
 
 Global options:
   --help     Show this help message
@@ -143,13 +142,17 @@ generators and resolves dependencies exactly as `compile` / `run` do, writing
 what the generators produce and fetching what the cache lacks.
 
 With no file it checks every world `wado.toml` declares, exactly the targets
-`wado build` builds. Naming a directory checks that directory's project the same
+`wado build` builds, and each generator a clause names by path. Last come the
+package's other members, its tests among them, as one compile, which holds a
+module whose `export(World::name)` names its world to that world. A member that
+exports a function and that nothing gives a world fails the check. Naming a directory checks that directory's project the same
 way, so a workspace member needs no `cd`. It runs at `O0` since it throws the
 component away, so it reports everything a build would and skips the
 optimization loop, which is most of a large build's time.
 
 Naming a file checks that file alone, against the world whose `[world]` entry
-names it and otherwise the library world, which requires no entry point. So a
+names it, else the worlds its `export(World::name)` names, and otherwise the
+library world, which requires no entry point. So a
 library module checks as itself; `--world <name>` opts into a world's contract.
 
 Lints skip `#![generated]` modules; `--lint-generated` reports there too, and
@@ -181,6 +184,18 @@ open TCP and UDP sockets and resolve names, as a native tool can. A guest that
 performs none of `wasi:sockets`' effects imports none of them. To keep a service
 off the network, confine the `wado serve` process itself.
 
+## Tool
+
+```sh
+wado tool acme:fmt -- --check src   # a path or git dependency's wasi:cli/command entry
+wado tool tools/gen.wado            # a file, run with the dev-dependencies imported
+```
+
+A key runs at the version `wado.lock` pins, from `[dependencies]` or
+`[dev-dependencies]`. Dev-dependencies are imported by `test`, `tool`, `check`,
+`query`, `dump`, `lean` and the language server; `run`, `build` and the other
+commands that build what the package ships refuse a `use` of one.
+
 ## Test
 
 `wado test` discovers and runs `test` blocks (compiled against the `test` world,
@@ -194,12 +209,19 @@ wado test --profile guest file.wado # guest profile over that file's tests
 wado test --coverage=lcov,json      # also report what ran, into build/coverage/
 wado test --pgo                     # record the #[workload] tests into pgo/default.pgo
 wado test --no-cache                # also rerun the files that passed before
+wado test --explain-cache           # say on stderr why each file missed or was not stored
 ```
 
 A file that passed, or that runs no test, is skipped while nothing it read has
 changed: the summary names it on a `cached:` line. A file whose tests perform an
 effect beyond writing to stdout or stderr and drawing insecure randomness (a
 clock, secure randomness, a file) always runs.
+
+A run also reads the package's `*.md` files. Every `wado` block of a package's
+`README.md` quotes a file the run compiles, named in a
+`<!-- {"source": "./path.wado"} -->` comment before it; a sketch is a `text`
+block. [Markdown Examples](../../../docs/spec-testing.md#markdown-examples)
+states the rule.
 
 `--coverage` prints a per-file summary after the run. `coverage.json` names,
 for each region, the tests that ran it. `wado dump --coverage-plan file.wado`
@@ -274,11 +296,15 @@ wado dump -O2 --inline-decisions next file.wado  # what the inliner decided, and
 global they read, into Lean definitions over `lean/Wado/Prelude.lean`. It
 compiles for the test world unless `--world` says otherwise, and translates
 the `freelist` allocator unless `--allocator` says otherwise. It refuses, naming
-the function, what it cannot keep sound, such as a `&mut` place a call also
-reaches through another argument.
+the function, what it cannot keep sound.
+
+`--tests` translates the file's test blocks too, all but the `#[TODO]` ones.
+After each, a `#guard` checks that the block runs to its end, or traps if it is
+`#[expect_trap]`. `lake env lean` on the output runs the guards.
 
 ```sh
-wado lean wado-compiler/lib/core/zlib.wado crc32 -o lean/Translated/Zlib.lean
+wado lean wado-compiler/lib/core/zlib.wado crc32 -o scratchpad/Crc32.lean
+wado lean --tests wado-compiler/tests/fixtures/value_copy_nested_write_through_payload.wado -o scratchpad/Fx.lean
 ```
 
 ## Query
@@ -302,15 +328,14 @@ wado query inlay-hints file.wado                                  # hints, splic
 
 `inlay-hints` takes a file, not a symbol, and prints every line that carries a
 hint with the labels spliced in at the anchors an editor would render them at
-(`let x‹: i32› = add(‹a: ›1, ‹b: ›2);`). That is how to check anchor placement —
-against `example/`, say — without reading positions off a list. `--json` prints
+(`let x‹: i32› = add(‹a: ›1, ‹b: ›2);`). That is how to check anchor placement
+without reading positions off a list. `--json` prints
 the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 
 `scip` takes a directory (default `.`) and writes a
 [SCIP](https://github.com/scip-code/scip) index of every `.wado` file under it,
 each analyzed as its own entry, to `--output` (default `index.scip`).
-`--exclude <pattern>`, a path pattern (`docs/spec-packages.md` § Path
-Patterns), repeatable and relative to that directory, leaves files out:
+`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to that directory, leaves files out:
 
 ```sh
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
@@ -358,12 +383,8 @@ package skips `**/generated/**` and `**/build/**` plus its own `[format] exclude
 hand-authored layouts that are part of the test.
 
 A directory argument is walked from the package that encloses it, so the
-patterns match as authored whichever subdirectory you name. `wado format --apply wado-compiler/tests` formats nothing and reports that directory as empty.
-
-**Caution:** naming a file bypasses the filters. The golden-fixture scripts
-rewrite excluded fixtures that way, so `wado format --apply wado-compiler/tests/fixtures/x.wado` reformats it too, silently discarding a
-layout the test depends on. When the syntax is updated, make sure to add tests
-to `wado-compiler/tests/format.rs`.
+patterns match as authored whichever subdirectory you name. Naming a file
+bypasses the filters.
 
 What the formatter decides — width, wrapping, comment placement — is in
 `docs/formatter.md`.
@@ -387,10 +408,10 @@ wado workspace add pkgs/geo           # a package already there joins `members`
 
 The name is the directory's unless `--name` gives one. Under a workspace, the
 package leaves out what `[workspace.package]` sets, and a directory `members`
-misses joins it, one entry per line. A directory git ignores stays out, so
-`scratchpad/` makes a package of its own, which needs `--namespace`. A
+does not name joins it, one entry per line. A directory git ignores stays out,
+so `scratchpad/` makes a package of its own, which needs `--namespace`. A
 workspace that itself sits in ignored space takes every new package, since git
-reads no ignore rule inside it, and one `members` already covers stays a member.
+reads no ignore rule inside it, and one `members` already names stays a member.
 
 In this repository a package's directory is `package-<name>`, so pass the name:
 `wado new package-foo --name foo` adds `package-foo` to the root workspace.

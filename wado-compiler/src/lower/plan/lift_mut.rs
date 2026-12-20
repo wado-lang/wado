@@ -12,7 +12,6 @@ use crate::tir::{
 };
 use crate::tir_visitor::{TirOptVisitor, opt_walk_expr, opt_walk_stmt, remap_local_reads};
 use crate::token::Span;
-use crate::type_table::TypeTable;
 
 /// Idempotent: a second walk finds no `mut` bindings to lift.
 pub fn lift_mut_match_bindings(project: &mut FlatPackage) {
@@ -186,8 +185,7 @@ fn fresh_local_name(index: u32) -> String {
 
 fn prepend_stmts(expr: &mut TirExpr, prefix: Vec<TirStmt>) {
     let span = expr.span;
-    let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-    let original = std::mem::replace(expr, placeholder);
+    let original = expr.take();
     let type_id = original.type_id;
     let mut stmts = prefix;
     stmts.push(TirStmt::new(TirStmtKind::Expr(original), span));

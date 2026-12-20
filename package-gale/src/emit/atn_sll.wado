@@ -1,4 +1,4 @@
-#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../../tests/**", "../../tools/**")]
+#![internal("./*.wado", "../codegen.wado", "../lexer_dump.wado", "../parser_plan.wado", "../../tests/**", "../../tools/**")]
 //! A decision's lookahead DFA, explored while the parser is generated: the
 //! stack-free half of ALL(*) prediction, settled ahead of time.
 //!
@@ -36,7 +36,9 @@ use {
 } from "../runtime/atn.wado";
 use { HashMap } from "core:collections";
 use { CodeWriter, FnSpec, GlobalSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
-use { constant_patterns, formatter } from "./gen_util.wado";
+use { constant_patterns, follow_admits_call, formatter } from "./gen_util.wado";
+use { FOLLOW_PARAM } from "../ident.wado";
+use { FollowGate } from "./follow_gate.wado";
 use { TokenVocabulary } from "../gir/token_vocabulary.wado";
 
 /// How many tokens a DFA reads before it leaves the decision to the simulator.
@@ -104,6 +106,20 @@ internal variant SllNode {
     Ask,
     /// The next token picks the edge; a token no edge names asks.
     Branch(List<SllEdge>),
+    /// Where the parse started at a rule `eof_anchored_rules` marks, the node
+    /// given; elsewhere the simulator decides.
+    Anchored(i32),
+}
+
+impl SllNode {
+    /// The nodes this one may go on to.
+    fn successors(&self) -> List<i32> {
+        return match self {
+            Branch(edges) => edges.iter_ref().map(|e| e.to).collect(),
+            Anchored(to) => [*to],
+            Alt(_) | _::Ask => [],
+        };
+    }
 }
 
 /// The tokens that lead to node `to`. A `group` edge holds one opener, and
@@ -340,6 +356,9 @@ internal struct SllExplorer {
     guarded: bool,
     /// The bracket pairs a DFA steps over.
     groups: AtnGroups,
+    /// Whether a parse may start at a rule `eof_anchored_rules` marks, so a
+    /// DFA may go on past a group by dropping what completes the parse.
+    anchoring: bool,
     /// Per chain, its top frame and the chain below it.
     chain_ret: List<i32>,
     chain_rpr: List<i32>,
@@ -360,7 +379,7 @@ impl SllExplorer {
     /// An explorer whose DFAs settle only on alternatives no predicate guards
     /// where `guarded`, and otherwise read every predicate as holding, stepping
     /// over the groups of `groups`.
-    pub fn new(atn: &Atn, eof: i32, guarded: bool, groups: &AtnGroups) -> SllExplorer {
+    pub fn new(atn: &Atn, eof: i32, guarded: bool, groups: &AtnGroups, anchoring: bool = false) -> SllExplorer {
         let mut consuming: List<bool> = [];
         let mut stop_rule: List<i32> = [];
         let mut tr_start: List<i32> = [];
@@ -401,6 +420,7 @@ impl SllExplorer {
             tr_label,
             guarded,
             groups: *groups,
+            anchoring,
             chain_ret: [-1],
             chain_rpr: [0],
             chain_parent: [-1],
@@ -795,24 +815,29 @@ impl SllExplorer {
         return Option::Some(lowest);
     }
 
-    /// The DFA of decision `decision`, which only asks where its alternatives
-    /// outnumber the indices below `SKIPPED`.
-    pub fn explore(&mut self, decision: i32) -> SllDfa {
-        let entry = &self.atn.states[self.atn.decision_state[decision]];
-        assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
-        let asking = SllDfa {
-            nodes: [SllNode::Ask],
-            kinds: self.atn.num_tokens,
-        };
-        if entry.transitions.len() > SKIPPED {
-            return asking;
+    /// Decision `decision`'s start closure, on a fresh budget; `null` where its
+    /// alternatives outnumber the indices below `SKIPPED` or the budget runs out.
+    fn decision_start(&mut self, decision: i32) -> Option<List<i64>> {
+        if self.atn.states[self.atn.decision_state[decision]].transitions.len() > SKIPPED {
+            return null;
         }
         if self.stacks_full() {
             self.drop_stacks();
         }
         self.budget = SLL_DECISION_BUDGET;
-        let Some(start) = self.start_closure(self.atn.decision_state[decision]) else {
-            return asking;
+        return self.start_closure(self.atn.decision_state[decision]);
+    }
+
+    /// The DFA of decision `decision`, which only asks where its alternatives
+    /// outnumber the indices below `SKIPPED`.
+    pub fn explore(&mut self, decision: i32) -> SllDfa {
+        let entry = &self.atn.states[self.atn.decision_state[decision]];
+        assert entry.transitions.len() > 1, "a decision the parser asks must offer alternatives";
+        let Some(start) = self.decision_start(decision) else {
+            return SllDfa {
+                nodes: [SllNode::Ask],
+                kinds: self.atn.num_tokens,
+            };
         };
         let [start, step] = relabeled(start);
         let mut b = DfaBuild::new(start, step);
@@ -820,6 +845,43 @@ impl SllExplorer {
             self.branch(&mut b, n);
         }
         return SllDfa { nodes: prune_asking(b.resolved_nodes()), kinds: self.atn.num_tokens };
+    }
+
+    /// Per alternative, the first tokens it alone reads inside the decision's
+    /// rule while another alternative reads them only past the rule's end. Where
+    /// the caller's continuation cannot start with such a token, the others die
+    /// on it, so the alternative stands without the simulator.
+    pub fn follow_gates(&mut self, decision: i32) -> List<FollowGate> {
+        let Some(start) = self.decision_start(decision) else {
+            return [];
+        };
+        let mut gates: List<FollowGate> = [];
+        for let [token, moved] of self.moves(&start) {
+            let mut inside = -1;
+            let mut alone = true;
+            let mut escapes = false;
+            for let key of &moved {
+                if bottom_of(*key / ALT_BITS) != SLL_NO_CALLER {
+                    escapes = true;
+                } else if inside < 0 || inside == alt_of(*key) {
+                    inside = alt_of(*key);
+                } else {
+                    alone = false;
+                }
+            }
+            if inside < 0 || !alone || !escapes {
+                continue;
+            }
+            let Some(at) = gates.iter_ref().position(|g| g.alt == inside) else {
+                gates.push(FollowGate {
+                    alt: inside,
+                    tokens: [token],
+                });
+                continue;
+            };
+            gates[at].tokens.push(token);
+        }
+        return gates;
     }
 
     /// Settle node `n`, or give it the edges the tokens after it take. A node
@@ -855,7 +917,11 @@ impl SllExplorer {
             return;
         }
         if holds_unchecked_completion(&b.configs[n]) {
-            b.nodes[n] = SllNode::Branch([]);
+            b.nodes[n] = if self.anchoring && let Some(to) = b.add_uncompleted(n) {
+                SllNode::Anchored(to);
+            } else {
+                SllNode::Branch([]);
+            };
             return;
         }
         let d = b.depth[n] + 1;
@@ -908,7 +974,8 @@ impl SllExplorer {
 /// group. A completed configuration never moves, so every edge would drop it;
 /// read token by token, the group's content might have ruled out every other
 /// configuration before it completed, and another configuration of its
-/// alternative says nothing of that content, so only the simulator may drop it.
+/// alternative says nothing of that content, so only the simulator may drop it,
+/// or a parse that cannot have completed (`SllNode::Anchored`).
 fn holds_unchecked_completion(configs: &List<i64>) -> bool {
     return configs.iter_ref().any(|key| config_of(*key).state == SLL_END && is_skipped(*key));
 }
@@ -969,20 +1036,36 @@ impl DfaBuild {
         return Option::Some(self.configs.len() - 1);
     }
 
+    /// The node holding node `n`'s configurations but those that completed the
+    /// parse, which a parse that reads end of input on every path never does
+    /// short of it; `null` where the DFA is full.
+    fn add_uncompleted(&mut self, n: i32) -> Option<i32> {
+        let [held, step] = relabeled(self.configs[n].iter_value().filter(|k| config_of(k).state != SLL_END).collect());
+        if let Some(known) = self.node_at.get(held) {
+            return Option::Some(known);
+        }
+        let id = self.add_node(held, self.depth[n], step, true)?;
+        self.node_at[held] = id;
+        return Option::Some(id);
+    }
+
     /// The nodes, every edge to an alias led to the node it stands for.
     fn resolved_nodes(&self) -> List<SllNode> {
-        let mut out = self.nodes;
-        for let mut n = 0; n < out.len(); n += 1 {
-            if let Branch(edges) = &out[n] {
-                out[n] = SllNode::Branch(redirected(edges, &|to: i32| if self.alias[to] >= 0 {
-                    self.alias[to];
-                } else {
-                    to;
-                }));
-            }
-        }
-        return out;
+        return self.nodes.iter_ref().map(|n| redirected_node(n, &|to: i32| if self.alias[to] >= 0 {
+            self.alias[to];
+        } else {
+            to;
+        })).collect();
     }
+}
+
+/// `node` going on to `target(to)` in place of each node `to` it goes on to.
+fn redirected_node(node: &SllNode, target: &fn(i32) -> i32) -> SllNode {
+    return match node {
+        Branch(edges) => SllNode::Branch(redirected(edges, target)),
+        Anchored(to) => SllNode::Anchored(target(*to)),
+        Alt(_) | _::Ask => *node,
+    };
 }
 
 fn rule_follows(atn: &Atn) -> List<List<i32>> {
@@ -1040,7 +1123,7 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
     while changed {
         changed = false;
         for let n of 0..<nodes.len() {
-            if !decides[n] && nodes[n] matches { Branch(edges) && edges.iter_ref().any(|e| decides[e.to]) } {
+            if !decides[n] && nodes[n].successors().iter_ref().any(|to| decides[*to]) {
                 decides[n] = true;
                 changed = true;
             }
@@ -1071,6 +1154,8 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
                 }
             }
             out[n] = SllNode::Branch(kept);
+        } else if let Anchored(to) = &nodes[n] && let Alt(a) = &nodes[*to] {
+            out[n] = SllNode::Anchored(node_of_alt[*a]);
         }
     }
     return out;
@@ -1109,7 +1194,7 @@ impl SllForest {
     }
 
     fn add_params(&self, f: &mut FnSpec) {
-        f.add_param({ name: "tokens", type: "&Array<i32>" });
+        f.add_param({ name: "tokens", type: "&Array<TokenKind>" });
         if self.grouped {
             f.add_param({ name: "ends", type: "&Array<i32>" });
         }
@@ -1119,7 +1204,7 @@ impl SllForest {
     /// Whether `node` is a branch more than one place reads, which is emitted
     /// once, as a function.
     pub fn shared(&self, node: i32) -> bool {
-        return self.readers[node] > 1 && self.nodes[node] matches { Branch(_) };
+        return self.readers[node] > 1 && self.nodes[node] matches { Branch(_) | Anchored(_) };
     }
 
     /// Add `dfa`, and return the node its start is. A node on a loop is kept
@@ -1142,11 +1227,7 @@ impl SllForest {
         }
         self.loops += loops;
         for let n of order {
-            let node = if let Branch(edges) = &dfa.nodes[n] {
-                SllNode::Branch(redirected(edges, &|to: i32| node_of[to]));
-            } else {
-                dfa.nodes[n];
-            };
+            let node = redirected_node(&dfa.nodes[n], &|to: i32| node_of[to]);
             if looped[n] {
                 self.count_readers(&node);
                 self.nodes[node_of[n]] = node;
@@ -1171,10 +1252,17 @@ impl SllForest {
     /// closer stands, which only a function taking the position can, so it
     /// counts as two.
     fn count_readers(&mut self, node: &SllNode) {
-        if let Branch(edges) = node {
-            for let e of edges {
-                self.readers[e.to] += if e.group { 2 } else { 1 };
-            }
+        match node {
+            Branch(edges) => {
+                for let e of edges {
+                    self.readers[e.to] += if e.group { 2 } else { 1 };
+                }
+            },
+            Anchored(to) => {
+                self.readers[*to] += 1;
+            },
+            Alt(_) | _::Ask => {
+            },
         }
     }
 }
@@ -1184,16 +1272,7 @@ impl SllForest {
 /// edge to itself (Tarjan's algorithm).
 fn loops_of(nodes: &List<SllNode>) -> [List<i32>, i32] {
     let count = nodes.len();
-    let mut targets: List<List<i32>> = [];
-    for let n of nodes {
-        let mut to: List<i32> = [];
-        if let Branch(edges) = n {
-            for let e of edges {
-                to.push(e.to);
-            }
-        }
-        targets.push(to);
-    }
+    let targets: List<List<i32>> = nodes.iter_ref().map(|n| n.successors()).collect();
     let mut index = List::<i32>::filled(count, -1);
     let mut low = List::<i32>::filled(count, 0);
     let mut on_stack = List::<bool>::filled(count, false);
@@ -1257,6 +1336,7 @@ fn loops_of(nodes: &List<SllNode>) -> [List<i32>, i32] {
 
 /// The nodes reached from node 0, each after every node its edges lead to.
 fn successors_first(nodes: &List<SllNode>) -> List<i32> {
+    let targets: List<List<i32>> = nodes.iter_ref().map(|n| n.successors()).collect();
     let mut order: List<i32> = [];
     let mut visited = List::<bool>::filled(nodes.len(), false);
     let mut stack: List<[i32, i32]> = [
@@ -1264,11 +1344,7 @@ fn successors_first(nodes: &List<SllNode>) -> List<i32> {
     ];
     visited[0] = true;
     while let Some([n, next]) = stack.last() {
-        let to = if let Branch(edges) = &nodes[n] && next < edges.len() {
-            edges[next].to;
-        } else {
-            -1;
-        };
+        let to = if next < targets[n].len() { targets[n][next] } else { -1 };
         if to >= 0 {
             stack[stack.len() - 1] = [n, next + 1];
             if !visited[to] {
@@ -1295,6 +1371,10 @@ internal fn sll_decide_fn_name(decision: i32) -> String {
 internal fn sll_gated_fn_name(decision: i32) -> String {
     return `atn_gated_${decision}`;
 }
+
+/// The global holding whether the parse started at a rule
+/// `eof_anchored_rules` marks, which an `Anchored` node reads.
+internal global ATN_ANCHORED: String = "ATN_ANCHORED";
 
 /// Under `prediction: "verify"`, what a gated DFA's pick goes through: the pick,
 /// checked against the simulator's verdict where the DFA made one.
@@ -1361,22 +1441,39 @@ internal fn atn_verified_call<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3:
 }
 
 /// Emit `sll_decide_fn_name(decision)`, which reads the DFA `forest` holds
-/// from node `start`.
+/// from node `start`, then hands the tokens of `gates` to the caller's
+/// continuation before it asks the simulator.
 internal fn gen_sll_decide_fn(
     w: &mut CodeWriter,
     decision: i32,
     start: i32,
     forest: &SllForest,
+    gates: &List<FollowGate>,
     vocabulary: &TokenVocabulary,
 ) {
     let mut f = FnSpec::new(sll_decide_fn_name(decision));
     f.add_param({ name: "atn", type: "&mut AtnPredictor" });
     forest.add_params(&mut f);
     f.add_param({ name: "min_prec", type: "i32" });
+    if !gates.is_empty() {
+        f.add_param({ name: FOLLOW_PARAM, type: "i64" });
+    }
     f.set_return_type("i32");
     f.emit(w, |w| {
         gen_sll_node(w, forest, start, 0, -1, vocabulary);
-        w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TK_EOF, min_prec);`);
+        if !gates.is_empty() {
+            w.begin("if pos < tokens.len()");
+            w.begin("match tokens[pos]");
+            for let g of gates {
+                w.begin(`${constant_patterns(&vocabulary.token_names_of(&g.tokens))} =>`);
+                w.line(`if !${follow_admits_call("tokens", "pos")} { return ${g.alt}; }`);
+                w.end_with(",");
+            }
+            w.line("_ => {},");
+            w.end_with(";");
+            w.end();
+        }
+        w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TokenKind::EOF, min_prec);`);
     });
     w.blank();
 }
@@ -1408,7 +1505,7 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
             let mut f = FnSpec::new(sll_node_fn_name(n));
             forest.add_params(&mut f);
             f.set_return_type("i32").emit(w, |w| {
-                gen_sll_branch(w, forest, n, 0, -1, vocabulary);
+                gen_sll_body(w, forest, n, 0, -1, vocabulary);
                 w.line("return -1;");
             });
             w.blank();
@@ -1425,7 +1522,7 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
             for let n of 0..<forest.nodes.len() {
                 if forest.loop_of[n] == l {
                     w.begin(`if at_node == ${n}`);
-                    gen_sll_branch(w, forest, n, 0, l, vocabulary);
+                    gen_sll_body(w, forest, n, 0, l, vocabulary);
                     w.line("return -1;");
                     w.end();
                 }
@@ -1589,7 +1686,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "decision", type: "i32" })
         .add_param({ name: "picker", type: "i32" })
         .add_param({ name: "atn", type: "&mut AtnPredictor" })
-        .add_param({ name: "tokens", type: "&Array<i32>" })
+        .add_param({ name: "tokens", type: "&Array<TokenKind>" })
         .add_param({ name: "pos", type: "i32" })
         .add_param({ name: "min_prec", type: "i32" })
         .add_param({ name: "alt", type: "i32" })
@@ -1597,7 +1694,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .emit(
             w,
             |w| {
-                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, tokens, pos, TK_EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, atn_unasked)";
+                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn.stack, tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, atn_unasked)";
                 w.line(`return ${ATN_VERIFIED_AGAINST}(decision, picker, pos, ${walk}, alt);`);
             },
         );
@@ -1677,14 +1774,32 @@ fn gen_sll_node(
         Alt(a) => w.line(`return ${*a};`),
         _::Ask => {
         },
-        Branch(_) => {
+        Branch(_) | Anchored(_) => {
             if forest.shared(node) {
                 gen_sll_call(w, forest, node, token_pos(depth), within);
             } else {
-                gen_sll_branch(w, forest, node, depth, within, vocabulary);
+                gen_sll_body(w, forest, node, depth, within, vocabulary);
             }
         },
     }
+}
+
+/// What `node` reads and returns, as `gen_sll_node` would inline it.
+fn gen_sll_body(
+    w: &mut CodeWriter,
+    forest: &SllForest,
+    node: i32,
+    depth: i32,
+    within: i32,
+    vocabulary: &TokenVocabulary,
+) {
+    if let Anchored(to) = &forest.nodes[node] {
+        w.begin(`if ${ATN_ANCHORED}`);
+        gen_sll_node(w, forest, *to, depth, within, vocabulary);
+        w.end();
+        return;
+    }
+    gen_sll_branch(w, forest, node, depth, within, vocabulary);
 }
 
 /// The read of shared node `node` from `pos`, and the return of the

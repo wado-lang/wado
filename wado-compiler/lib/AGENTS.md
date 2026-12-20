@@ -39,9 +39,9 @@ facade puts each test beside the file that implements it, which is why
 `collections/treeset_test.wado`.
 
 A language feature is tested from an e2e fixture, even where the prelude
-implements it. The same holds for a prelude item the compiler knows by name,
-such as a trait an operator calls. The rest of the prelude is ordinary library
-code, tested from `<module>_test.wado` like any other module.
+implements it. The same holds for a prelude item the compiler knows by name. The
+rest of the prelude is ordinary library code, tested from `<module>_test.wado`
+like any other module.
 
 The stdlib tests aim at 100% coverage of the stdlib, whatever the fixtures
 cover. `mise run test-stdlib-coverage` holds the stdlib to

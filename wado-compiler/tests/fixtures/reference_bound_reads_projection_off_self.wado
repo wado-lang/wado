@@ -1,0 +1,54 @@
+// An associated type read through the bound is the answering impl's, so a
+// method giving one of `Self`'s, or bounding its own parameter by one, lets a
+// reference stand in for its referent.
+trait Make<I> with () {
+    fn make(item: I) -> Self;
+}
+
+struct Boxed<I> {
+    v: I,
+}
+
+impl<I> Make<I> for Boxed<I> {
+    fn make(item: I) -> Boxed<I> {
+        return Boxed { v: item };
+    }
+}
+
+trait Source with () {
+    type Item;
+
+    fn first(&self) -> Self::Item;
+
+    fn gathered<C: Make<Self::Item>>(&self) -> C;
+}
+
+struct Numbers {
+    n: i32,
+}
+
+impl Source for Numbers {
+    type Item = i32;
+
+    fn first(&self) -> i32 {
+        return self.n;
+    }
+
+    fn gathered<C: Make<i32>>(&self) -> C {
+        return C::make(self.n);
+    }
+}
+
+fn first_of<T: Source>(s: T) -> T::Item {
+    return s.first();
+}
+
+fn gathered_of<T: Source>(s: T) -> Boxed<T::Item> {
+    return s.gathered::<Boxed<T::Item>>();
+}
+
+test {
+    let numbers = Numbers { n: 7 };
+    assert first_of(&numbers) == 7;
+    assert gathered_of(&numbers).v == 7;
+}

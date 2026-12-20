@@ -18,4 +18,9 @@ disallowed-methods = [
     { path = "wado_compiler::symbol::SymbolTable::lookup_in_module", reason = "resolve the reference site instead of a spelling" },
     { path = "wado_compiler::analyze::Analyzer::lookup_in_module", reason = "resolve the reference site instead of a spelling" },
     { path = "wado_compiler::type_table::TypeTable::cm_decl_in", reason = "resolve the CM name once at the boundary" },
+    # A path is text, folded by `wado_lsp::host::discovery::absolute`. Where a
+    # link must be followed (a sandbox grant, an escape check, a walk's cycle
+    # guard), the caller carries an `expect` naming why.
+    { path = "std::fs::canonicalize", reason = "fold the path as text with `absolute`" },
+    { path = "std::path::Path::canonicalize", reason = "fold the path as text with `absolute`" },
 ]

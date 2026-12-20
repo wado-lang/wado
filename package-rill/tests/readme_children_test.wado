@@ -1,0 +1,15 @@
+use { Signal, build, each, element, show, signal } from "wado-lang:rill";
+use { SurfaceDom } from "wado-lang:web";
+
+test {
+    let mut dom = SurfaceDom::new();
+    with &mut dom do {
+        let items: Signal<List<String>> = signal(["a", "b"]);
+        let list = element("ul").children([
+            element("li").children(["first"]),
+            each(|| items.get(), |item: String| element("li").children([item])),
+            show(|| items.get().is_empty(), || element("li").children(["Nothing yet."])),
+        ]);
+        assert build(list).text_content() == Option::Some("firstab");
+    };
+}

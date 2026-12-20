@@ -8,9 +8,11 @@ use crate::ast::{
     AssignExpr, AssignTarget, AstId, AstVisitor, BinaryOp, Expr, FieldAccessExpr, Function,
     IdentExpr, Item, Literal, Module, Pattern, UnaryOp, walk_expr, walk_function, walk_pattern,
 };
+use crate::elaborator::util;
 use crate::escape::string_value;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
+use crate::source_place;
 use crate::token::Span;
 
 pub(super) enum Reading<'a> {
@@ -285,9 +287,11 @@ fn same_literal(a: &Literal, b: &Literal) -> bool {
         (Literal::String(a, a_quote), Literal::String(b, b_quote)) => {
             string_value(a, *a_quote) == string_value(b, *b_quote)
         }
-        (Literal::Number(a), Literal::Number(b))
-        | (Literal::Byte(a), Literal::Byte(b))
-        | (Literal::Char(a), Literal::Char(b)) => a == b,
+        (Literal::Number(a), Literal::Number(b)) => {
+            a == b
+                || util::literal_subscript(a).is_some_and(|a| util::literal_subscript(b) == Some(a))
+        }
+        (Literal::Byte(a), Literal::Byte(b)) | (Literal::Char(a), Literal::Char(b)) => a == b,
         (Literal::Bool(a), Literal::Bool(b)) => a == b,
         _ => false,
     }
@@ -391,7 +395,7 @@ fn collect_idents<'a>(expr: &'a Expr, out: &mut Vec<&'a IdentExpr>) {
 
 /// The local a place expression starts from.
 fn root_local(place: &Expr) -> Option<&str> {
-    match place.place_root() {
+    match source_place::root(place) {
         Expr::Ident(ident) if ident.segments.is_empty() => Some(&ident.name),
         _ => None,
     }

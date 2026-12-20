@@ -3,24 +3,11 @@
 //! alike. A budget at load sets the slots, and which layers share a pool.
 
 use { HashMap, HashSet } from "core:collections";
-use { Graph, Node, QMOE } from "./graph.wado";
-use {
-    Checked,
-    QMOE_DOWN,
-    QMOE_DOWN_ZERO_POINTS,
-    QMOE_UP,
-    QMOE_UP_ZERO_POINTS,
-    Quantization,
-    quantization,
-} from "./infer.wado";
+use { CoreNode, Quantization, expert_operands } from "./core.wado";
+use { Graph } from "./graph.wado";
+use { Checked } from "./infer.wado";
 use { branches_of } from "./lowering.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
-
-/// The operands of a `QMoE` indexed by expert, in the order a pool holds them.
-global EXPERT_OPERANDS: List<i32> = [
-    QMOE_UP, QMOE_UP + 1, QMOE_UP + 2, QMOE_UP_ZERO_POINTS, QMOE_DOWN, QMOE_DOWN + 1, QMOE_DOWN + 2,
-    QMOE_DOWN_ZERO_POINTS,
-];
 
 /// The layers of one layout: each layer's expert weights in pool order, the
 /// host step that fetches each layer's experts, the marker naming the pools'
@@ -63,7 +50,7 @@ impl ExpertPlan {
     /// The pools of `graph`, each slot marker minted in `taken`. A `QMoE` is
     /// pooled where each expert weight it reads is an initializer nothing else
     /// reads, whether the graph carries it or a checkpoint holds it.
-    internal fn of(graph: &Graph, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
+    internal fn of(graph: &Graph<CoreNode>, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
         let elsewhere = read_twice(graph, checked);
         let mut initializers = HashSet::<String>::new();
         for let vi of &graph.initializers {
@@ -75,25 +62,20 @@ impl ExpertPlan {
             pooled: HashSet::new(),
         };
         let mut layouts: List<String> = [];
-        for let node of &graph.nodes {
-            if node.op != QMOE {
+        for let operation of &graph.nodes {
+            let Computed(Experts(m)) = &operation.op else {
                 continue;
-            }
-            let weights: List<String> = EXPERT_OPERANDS
+            };
+            let weights: List<String> = expert_operands()
                 .into_iter()
-                .filter(|i| node.has_operand(i))
-                .map(
-                    |i| node.inputs[i],
-                )
+                .filter(|i| operation.has_operand(i))
+                .map(|i| operation.operands[i])
                 .collect();
             if !weights.into_iter().all(|w| initializers.contains(w) && !elsewhere.contains(w)) {
                 continue;
             }
-            // Inference refused a `QMoE` whose quantization it cannot read.
-            let Ok(quantized) = quantization(node) else {
-                unreachable();
-            };
-            let layout = `${layout_of(node, checked)} ${quantized.bits}/${quantized.block}`;
+            let quantized = m.q;
+            let layout = `${layout_of(operation, checked)} ${quantized.bits}/${quantized.block}`;
             let at = match layouts.into_iter().position(|l| l == layout) {
                 Some(at) => at,
                 null => {
@@ -105,7 +87,7 @@ impl ExpertPlan {
             };
             let step = plan.placed.len();
             let group = &mut plan.groups[at];
-            plan.placed[node.outputs[0]] = [at, group.layers.len()];
+            plan.placed[operation.results[0]] = [at, group.layers.len()];
             group.layers.push(weights);
             group.steps.push(step);
             for let w of weights {
@@ -153,12 +135,12 @@ impl ExpertPlan {
 
 /// What makes two `QMoE`s share pools: each expert weight's element and
 /// extents, in pool order.
-fn layout_of(node: &Node, checked: &Checked) -> String {
+fn layout_of(operation: &CoreNode, checked: &Checked) -> String {
     let mut parts: List<String> = [];
-    for let i of EXPERT_OPERANDS {
-        if node.has_operand(i) {
-            let t = node.inputs[i];
-            parts.push(`${i}:${checked.primitives[t]}:${checked.shapes[t].polys():?}`);
+    for let i of expert_operands() {
+        if operation.has_operand(i) {
+            let t = operation.operands[i];
+            parts.push(`${i}:${checked.elements[t]}:${checked.shapes[t].polys():?}`);
         }
     }
     return parts.join(" ");
@@ -166,11 +148,11 @@ fn layout_of(node: &Node, checked: &Checked) -> String {
 
 /// The tensors read but once by one operand of `graph`'s own nodes: those two
 /// operands read, a branch reads, or the graph returns.
-fn read_twice(graph: &Graph, checked: &Checked) -> HashSet<String> {
+fn read_twice(graph: &Graph<CoreNode>, checked: &Checked) -> HashSet<String> {
     let mut seen = HashSet::<String>::new();
     let mut twice = HashSet::<String>::new();
-    for let node of &graph.nodes {
-        for let t of node.inputs {
+    for let operation of &graph.nodes {
+        for let t of operation.operands {
             if !t.is_empty() && !seen.insert(t) {
                 twice.insert(t);
             }
@@ -183,8 +165,8 @@ fn read_twice(graph: &Graph, checked: &Checked) -> HashSet<String> {
         for let t of read_twice(&branch, &scope) {
             twice.insert(t);
         }
-        for let node of &branch.nodes {
-            for let t of node.inputs {
+        for let operation of &branch.nodes {
+            for let t of operation.operands {
                 twice.insert(t);
             }
         }

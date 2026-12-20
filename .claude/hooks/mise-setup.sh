@@ -11,6 +11,12 @@ log() {
     echo "$LOG_PREFIX $1" >&2
 }
 
+# `cmd | tail` must report cmd's failure (issue #1083). Set here rather than by a
+# PreToolUse rewrite: auto mode refuses a command a hook changed.
+if [ -n "$CLAUDE_ENV_FILE" ]; then
+    echo "set -o pipefail" >> "$CLAUDE_ENV_FILE"
+fi
+
 # A local session has mise installed already; it only needs mise.toml's
 # environment, `tools/bin` among it, on every Bash command.
 if [ "$CLAUDE_CODE_REMOTE" != "true" ]; then

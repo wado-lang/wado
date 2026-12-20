@@ -16,6 +16,7 @@ use crate::semantics::Semantics;
 use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
+use crate::tir_place::{Step, local_index, past_deref, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -128,42 +129,87 @@ pub fn stale_reference_diagnostics(
     out
 }
 
-/// A place a `&` was taken of: a local and the fields under it.
+/// A place a `&` was taken of: a local, the field and dereference steps from
+/// it, and the index of each field step among them.
 #[derive(Clone, PartialEq, Eq)]
 struct Place {
     local: u32,
+    steps: Vec<Step>,
     fields: Vec<u32>,
 }
 
 impl Place {
-    /// The place `expr` names, with its spelling.
-    fn of(expr: &TirExpr) -> Option<(Self, String)> {
-        match &expr.kind {
-            TirExprKind::Local { index, name } => Some((
-                Self {
-                    local: *index,
-                    fields: Vec::new(),
-                },
-                name.clone(),
-            )),
-            TirExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name,
-            } => {
-                let (mut place, spelled) = Self::of(expr)?;
+    /// The place `expr` names, where it is a local under fields and
+    /// dereferences.
+    fn of(expr: &TirExpr) -> Option<Self> {
+        let Some((step, base)) = step(expr) else {
+            return local_index(expr).map(|local| Self {
+                local,
+                steps: Vec::new(),
+                fields: Vec::new(),
+            });
+        };
+        let mut place = Self::of(base)?;
+        match (step, &expr.kind) {
+            (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 place.fields.push(*field_index);
-                Some((place, format!("{spelled}.{field_name}")))
             }
-            _ => None,
+            (Step::Deref, _) => {}
+            _ => return None,
         }
+        place.steps.push(step);
+        Some(place)
     }
 
-    /// Whether an assignment to `self` replaces what `other` names, or a part
-    /// of it.
-    fn overlaps(&self, other: &Self) -> bool {
-        self.local == other.local && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
+    /// What an assignment to `self` does to the storage `other` named when it
+    /// was taken. An assignment replaces only what its target holds in itself:
+    /// a dereference past the paths' common part leaves that storage.
+    fn effect_on(&self, other: &Self) -> Effect {
+        if self.local != other.local
+            || !one_extends_other(&self.steps, &other.steps)
+            || !one_extends_other(&self.fields, &other.fields)
+        {
+            return Effect::None;
+        }
+        let common = self.steps.len().min(other.steps.len());
+        if other.steps[common..].contains(&Step::Deref) {
+            Effect::Rebinds
+        } else if self.steps[common..].contains(&Step::Deref) {
+            Effect::None
+        } else {
+            Effect::Replaces
+        }
     }
+}
+
+fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// How the source spells the place `expr` names: a field read through a
+/// reference without the `*`.
+fn spelling(expr: &TirExpr) -> String {
+    match (step(expr), &expr.kind) {
+        (None, TirExprKind::Local { name, .. }) => name.clone(),
+        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
+            format!("{}.{field_name}", spelling(past_deref(base)))
+        }
+        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference)),
+        _ => unreachable!("`Place::of` named the place"),
+    }
+}
+
+/// What an assignment does to the storage a place named when it was taken.
+enum Effect {
+    /// It writes no storage the place named, or writes behind a reference the
+    /// copy holds too.
+    None,
+    /// It replaces the storage the assignment's target holds in itself.
+    Replaces,
+    /// It replaces a reference the place was reached through, which the
+    /// target holds: what the reference reached is untouched, and the
+    /// place's spelling now names other storage.
+    Rebinds,
 }
 
 /// A `&` a local holds: the place it copied and the type it copied.
@@ -237,7 +283,7 @@ impl Walk<'_> {
         else {
             return;
         };
-        let Some((place, spelled)) = Place::of(inner) else {
+        let Some(place) = Place::of(inner) else {
             return;
         };
         if self.is_source_local(holder)
@@ -248,7 +294,7 @@ impl Walk<'_> {
                 holder,
                 Taken {
                     place,
-                    spelled,
+                    spelled: spelling(inner),
                     copied: inner.type_id,
                 },
             );
@@ -258,15 +304,25 @@ impl Walk<'_> {
     /// Mark the references an assignment to `target` leaves behind, and take
     /// what a local assigned a `&` now holds.
     fn assign(&mut self, target: &TirExpr, value: &TirExpr, span: Span) {
-        let Some((written, _)) = Place::of(target) else {
+        let Some(written) = Place::of(target) else {
             return;
         };
+        let mut rebound = Vec::new();
         for (&holder, taken) in &self.refs {
-            if written.overlaps(&taken.place) {
-                self.stale.entry(holder).or_insert(span);
+            match written.effect_on(&taken.place) {
+                Effect::None => {}
+                Effect::Replaces => {
+                    self.stale.entry(holder).or_insert(span);
+                }
+                Effect::Rebinds => rebound.push(holder),
             }
         }
-        if written.fields.is_empty() {
+        for holder in rebound {
+            if !self.stale.contains_key(&holder) {
+                self.refs.swap_remove(&holder);
+            }
+        }
+        if written.steps.is_empty() {
             self.take(written.local, value);
         }
     }

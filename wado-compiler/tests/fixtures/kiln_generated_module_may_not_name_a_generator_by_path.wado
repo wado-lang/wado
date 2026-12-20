@@ -1,0 +1,12 @@
+// A generated module may write a generator clause only for a generator the
+// consumer declares under [build-dependencies], never one named by a path.
+
+use { hello } from "./sub/kiln/generated_imports/path_generator.source"
+    with { generator: { module: "./sub/kiln/passthrough_generator.wado" } };
+
+test {
+    assert hello() == 1;
+}
+
+__DATA__
+{"compile_error": "generated code may not name a generator by a path"}

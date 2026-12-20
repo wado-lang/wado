@@ -422,7 +422,7 @@ impl Editor {
     fn key_matches(&self, m: &Member, key: &String) -> bool {
         let raw = self.src.slice(m.start + 1, m.key_end - 1);
         if !raw.contains_char('\\') {
-            return raw == *key;
+            return raw == key.as_str_slice();
         }
         let decoded: Result<String, DeserializeError> = json::from_string(self.src.slice(m.start, m.key_end));
         return decoded matches { Ok(k) && k == *key };
