@@ -300,7 +300,7 @@ struct QueryEnv {
     uri: String,
 }
 
-fn parse_notation(
+pub(crate) fn parse_notation(
     notation: &str,
 ) -> Result<wado_compiler::symbol_notation::SymbolNotation, CliExit> {
     let parsed = wado_compiler::symbol_notation::parse(notation)
@@ -358,9 +358,9 @@ fn open_entry(
     engine
 }
 
-/// Run the generators declared in the notation's target module and return a
-/// redirect index keyed the way the loader sees that module when the synthetic
-/// entry imports it.
+/// Run the generators declared in the target `module` and return a redirect
+/// index keyed the way the loader sees that module when the synthetic entry
+/// imports it.
 ///
 /// The kiln `with` clause lives in the *target* module, not the synthetic
 /// entry. When the synthetic `EntryPoint` imports `./main.wado`, the loader
@@ -373,7 +373,7 @@ fn open_entry(
 /// / a dependency name) or the pipeline could not run, so the query degrades
 /// to consume-only. An invalid manifest governing the module is an error.
 async fn symbol_invocations(
-    parsed: &wado_compiler::symbol_notation::SymbolNotation,
+    module: &str,
     env: &QueryEnv,
 ) -> Result<Option<InvocationIndex>, CliExit> {
     // `module_key` is the loader's `decl_file` for the target when the
@@ -383,7 +383,7 @@ async fn symbol_invocations(
     // string can't corrupt the generator's relative input resolution. A module
     // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
     // consume-only.
-    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module);
+    let module_key = wado_compiler::module_path::normalize_module_path(module);
     let target_abs = absolute(&env.base_dir.join(&module_key));
     if !target_abs.is_file() {
         return Ok(None);
@@ -415,7 +415,7 @@ async fn symbol_invocations(
 async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed, &env).await?;
+    let invocations = symbol_invocations(&parsed.module, &env).await?;
     let engine = open_entry(&env.uri, std::slice::from_ref(&parsed.module), invocations);
     Ok(SymbolQuery {
         parsed,
@@ -431,7 +431,7 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
 async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed, &env).await?;
+    let invocations = symbol_invocations(&parsed.module, &env).await?;
     let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
@@ -439,6 +439,26 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
         host: env.host,
         uri: env.uri,
     })
+}
+
+/// Every `.wado` under `base`, analyzed as one, for an edit that reaches
+/// wherever the target `module` is used: the engine, its host and the URI of
+/// its synthetic entry. Unlike a query, which answers for what analyzes, an
+/// edit refuses a workspace that leaves a file out, since what that file
+/// names would go unedited.
+pub(crate) async fn open_package_for_edit(
+    base: &str,
+    module: &str,
+) -> Result<(wado_lsp::Engine, FilesystemCompilerHost, String), CliExit> {
+    let env = query_env(base).await?;
+    let invocations = symbol_invocations(module, &env).await?;
+    let (engine, dropped) = open_workspace(&env, Some(module), invocations).await?;
+    if !dropped.is_empty() {
+        return Err(CliExit::error(
+            "the files above do not analyze, and an edit would miss what they name",
+        ));
+    }
+    Ok((engine, env.host, env.uri))
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every `.wado`
