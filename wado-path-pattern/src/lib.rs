@@ -8,7 +8,7 @@ mod language;
 pub mod wado_path;
 
 pub use language::path_outside;
-pub use wado_path::WadoPath;
+pub use wado_path::{Subpath, SubpathError, WadoPath};
 
 use std::fmt;
 
@@ -94,12 +94,11 @@ impl PathPattern {
         Ok(Self { components })
     }
 
-    /// Whether `path` matches the whole pattern. A path starting with `..`
-    /// lies outside what the pattern is relative to, and matches nothing.
+    /// Whether `path`, read from the base the pattern is relative to, matches
+    /// the whole pattern.
     #[must_use]
-    pub fn matches(&self, path: &WadoPath) -> bool {
-        path.names()
-            .is_some_and(|names| match_components(&self.components, &names))
+    pub fn matches(&self, path: &Subpath) -> bool {
+        match_components(&self.components, &path.names())
     }
 
     /// The pattern matching exactly the path `names` spells, a `*` in a name
@@ -196,14 +195,13 @@ fn match_starred<P, N>(
     pattern[p..].iter().all(is_star)
 }
 
-/// An absolute path's root is the empty name, which no segment matches.
 fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
     match_starred(
         pattern,
         names,
         |c| matches!(c, PatternComponent::AnyDepth),
         |c, name| match c {
-            PatternComponent::Segment(pieces) => !name.is_empty() && match_segment(pieces, name),
+            PatternComponent::Segment(pieces) => match_segment(pieces, name),
             PatternComponent::AnyDepth => unreachable!("a star is never asked to accept"),
         },
     )
@@ -226,14 +224,12 @@ mod tests {
     fn matches(pattern: &str, path: &str) -> bool {
         PathPattern::parse(pattern)
             .expect("the pattern must parse")
-            .matches(&WadoPath::parse(path).expect("the path must fold"))
+            .matches(&Subpath::parse(path).expect("the path must lie below its base"))
     }
 
     #[derive(serde::Deserialize)]
     struct SharedCases {
         matches: Vec<MatchCase>,
-        rooted_matches: Vec<MatchCase>,
-        outside_matches: Vec<MatchCase>,
         malformed: Vec<String>,
     }
 
@@ -250,12 +246,7 @@ mod tests {
             "../../wado-compiler/lib/core/fs/path_pattern_cases.json"
         ))
         .expect("the shared cases must parse");
-        for case in cases
-            .matches
-            .into_iter()
-            .chain(cases.rooted_matches)
-            .chain(cases.outside_matches)
-        {
+        for case in cases.matches {
             assert_eq!(
                 matches(&case.pattern, &case.path),
                 case.matches,
@@ -384,7 +375,7 @@ mod tests {
 
     #[test]
     fn a_literal_pattern_names_one_path_whatever_it_holds() {
-        let names = |path: &'static str| WadoPath::parse(path).unwrap();
+        let names = |path: &'static str| Subpath::parse(path).unwrap();
         let starred = PathPattern::literal(&["a*", "b.wado"]);
         assert!(starred.matches(&names("a*/b.wado")));
         assert!(!starred.matches(&names("ax/b.wado")));

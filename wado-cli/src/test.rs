@@ -18,7 +18,7 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_manifest::DevDependencies;
-use wado_path_pattern::{PathPattern, WadoPath};
+use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 
@@ -448,7 +448,7 @@ fn resolve_paths(
         } else {
             // `--exclude` applies to explicit args too: the flag is documented
             // as "drop files whose path matches".
-            if excludes.matches_path(p) {
+            if excludes.matches(&discover::filter_subpath(p)?) {
                 continue;
             }
             if p.extension().is_some_and(|ext| ext == "md") {
@@ -652,10 +652,14 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             .collect::<Result<_, _>>()?;
         for run in &mut package_runs {
             for list in [&mut run.paths, &mut run.markdown] {
-                list.retain(|path| {
-                    WadoPath::parse(path)
-                        .is_ok_and(|path| patterns.iter().any(|pat| pat.matches(&path)))
-                });
+                let mut kept = Vec::with_capacity(list.len());
+                for path in list.drain(..) {
+                    let subpath = discover::filter_subpath(Path::new(&path))?;
+                    if patterns.iter().any(|pat| pat.matches(&subpath)) {
+                        kept.push(path);
+                    }
+                }
+                *list = kept;
             }
         }
     }

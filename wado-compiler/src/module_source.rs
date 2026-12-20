@@ -23,7 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::WadoPath;
+use wado_path_pattern::{Subpath, WadoPath};
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -407,16 +407,15 @@ impl ModuleSourceInterner {
     /// its name is spelled from. `None` for a module that is no such file: a
     /// generated, remote or Wasm module, or one outside that directory or
     /// tree.
-    pub fn package_path(&self, source: &ModuleSource) -> Option<String> {
+    pub fn package_path(&self, source: &ModuleSource) -> Option<Subpath> {
         let in_tree = |name: &str| {
             let file = match name.strip_suffix(".wado") {
                 Some(_) => name.to_string(),
                 None => format!("{name}.wado"),
             };
-            WadoPath::parse(&file)
-                .expect("a stdlib module's name folds")
-                .into_string()
+            Subpath::parse(&file).expect("a stdlib module's name lies in its tree")
         };
+        let folded = |path: &str| WadoPath::parse(path).expect("the host writes paths that fold");
         match source {
             ModuleSource::Core { name } => Some(in_tree(name)),
             ModuleSource::Binding { interface, .. } => Some(in_tree(interface)),
@@ -428,20 +427,16 @@ impl ModuleSourceInterner {
                 let Some(package) = &dir.package else {
                     // The modules in no package share the scope a package
                     // would give them, rooted where their names are.
-                    let path =
-                        relative_from(&self.build_root, &join_dir(&dir.path, file_name(&file)));
-                    return (!path.starts_with("../")).then_some(path);
+                    return folded(&join_dir(&dir.path, file_name(&file)))
+                        .subpath_of(&folded(&self.build_root));
                 };
-                let path = join_dir(&package.dir, file_name(&file));
+                let path = folded(&join_dir(&package.dir, file_name(&file)));
                 if source.package_id() != PackageId::Core {
-                    return Some(path);
+                    return Some(
+                        Subpath::try_from(path).expect("a package's directory lies in it"),
+                    );
                 }
-                let core_dir = WadoPath::parse(STDLIB_TEST_CORE_DIR).expect("the core dir folds");
-                WadoPath::parse(&path)
-                    .expect("the host writes paths that fold")
-                    .relative_to(&core_dir)
-                    .map(WadoPath::into_string)
-                    .filter(|rest| rest.starts_with("./"))
+                path.subpath_of(&folded(STDLIB_TEST_CORE_DIR))
             }
             ModuleSource::Redirected { .. }
             | ModuleSource::Remote { .. }

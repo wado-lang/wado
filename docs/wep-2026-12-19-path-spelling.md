@@ -58,9 +58,17 @@ function that read path text: `join`, `parent`, `file_name`, `file_stem` and
 still takes text, and folds it first.
 
 The toolchain's path type is `WadoPath`, in `wado-path-pattern`, named apart
-from Rust's `std::path::Path`. It holds the folded spelling too, and its
-`PathPattern::matches` takes one. `WadoPath::of_host` is the one entry point
-for a path the operating system gives.
+from Rust's `std::path::Path`. It holds the folded spelling too, and may be
+rooted or lead with `..`. `WadoPath::of_host` is the one entry point for a path
+the operating system gives. `Subpath` is the toolchain's `core:fs` `Path`: a
+`WadoPath` below its base, neither rooted nor leading with `..`. The toolchain's
+`PathPattern::matches` takes a `Subpath`, so a path outside the base is refused
+where it becomes one, as `Path::parse` refuses it.
+
+`wado`'s `--exclude` and `--filter` match a file from its package's root, or
+from the working directory where no package holds it. A file under neither is
+an error. The package root is the base because a pattern then means the same
+from whichever directory the user runs `wado`.
 
 A directory listing can hold a name the spelling would not keep as one name,
 such as `C:x` at the preopen. A walk yields such an entry as an error and goes

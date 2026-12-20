@@ -145,21 +145,15 @@ impl WadoPath {
         Some(Self(relative_text(&out)))
     }
 
-    /// Whether `path` is this directory or lies below it.
-    pub fn contains(&self, path: &WadoPath) -> bool {
-        path.relative_to(self)
-            .is_some_and(|rest| rest.0 == "." || rest.0.starts_with("./"))
+    /// This path read from the directory `base`, where it is `base` or lies
+    /// below it.
+    pub fn subpath_of(&self, base: &WadoPath) -> Option<Subpath> {
+        Subpath::try_from(self.relative_to(base)?).ok()
     }
 
-    /// The names a path pattern is matched against: a rooted path's root as an
-    /// empty first name, then each name. `None` for a path starting with `..`,
-    /// which lies outside what a pattern is relative to.
-    pub(crate) fn names(&self) -> Option<Vec<&str>> {
-        let (root, names) = self.root_and_names();
-        if names.first() == Some(&"..") {
-            return None;
-        }
-        Some(root.map(|_| "").into_iter().chain(names).collect())
+    /// Whether `path` is this directory or lies below it.
+    pub fn contains(&self, path: &WadoPath) -> bool {
+        path.subpath_of(self).is_some()
     }
 
     /// The root without its closing `/`, or `None` for a relative path; and
@@ -174,6 +168,75 @@ impl WadoPath {
 impl fmt::Display for WadoPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// Why a path is no [`Subpath`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubpathError {
+    /// The text names no path.
+    Path(PathError),
+    /// `/a` or `C:/a`: it names its own root rather than a place below a base.
+    Rooted,
+    /// `../a`: it climbs out of its base.
+    Outside,
+}
+
+impl fmt::Display for SubpathError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SubpathError::Path(reason) => reason.fmt(f),
+            SubpathError::Rooted => write!(f, "a path below a base must not be rooted"),
+            SubpathError::Outside => write!(f, "a path below a base must not climb out of it"),
+        }
+    }
+}
+
+impl std::error::Error for SubpathError {}
+
+impl From<PathError> for SubpathError {
+    fn from(reason: PathError) -> Self {
+        SubpathError::Path(reason)
+    }
+}
+
+/// A folded path that is its base or lies below it: neither rooted nor
+/// starting with `..`. It is what a path pattern is matched against, and what
+/// `core:fs`'s `Path` is under its preopen.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Subpath(WadoPath);
+
+impl Subpath {
+    /// `text` folded, refused where the fold leaves it rooted or climbing.
+    pub fn parse(text: &str) -> Result<Self, SubpathError> {
+        Self::try_from(WadoPath::parse(text)?)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    /// The names below the base, in order; none for the base itself.
+    pub fn names(&self) -> Vec<&str> {
+        self.0.root_and_names().1
+    }
+}
+
+impl TryFrom<WadoPath> for Subpath {
+    type Error = SubpathError;
+
+    fn try_from(path: WadoPath) -> Result<Self, SubpathError> {
+        match path.root_and_names() {
+            (Some(_), _) => Err(SubpathError::Rooted),
+            (None, names) if names.first() == Some(&"..") => Err(SubpathError::Outside),
+            (None, _) => Ok(Self(path)),
+        }
+    }
+}
+
+impl fmt::Display for Subpath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }
 
@@ -260,9 +323,12 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct Case {
         path: String,
+        fs: Option<String>,
         toolchain: Option<String>,
     }
 
+    /// A `WadoPath` folds as the toolchain column says, and a `Subpath` as
+    /// `core:fs`'s `Path` does.
     #[test]
     fn the_shared_cases_fold_as_written() {
         let cases: Cases =
@@ -270,7 +336,25 @@ mod tests {
                 .expect("the shared cases must parse");
         for case in cases.folds {
             assert_eq!(fold(&case.path).ok(), case.toolchain, "{:?}", case.path);
+            let subpath = Subpath::parse(&case.path).ok();
+            assert_eq!(
+                subpath.as_ref().map(Subpath::as_str),
+                case.fs.as_deref(),
+                "{:?}",
+                case.path
+            );
         }
+    }
+
+    #[test]
+    fn a_subpath_says_why_it_is_refused() {
+        assert_eq!(Subpath::parse("/a"), Err(SubpathError::Rooted));
+        assert_eq!(Subpath::parse("C:/a"), Err(SubpathError::Rooted));
+        assert_eq!(Subpath::parse("a/../.."), Err(SubpathError::Outside));
+        assert_eq!(
+            Subpath::parse("C:a"),
+            Err(SubpathError::Path(PathError::DriveRelative))
+        );
     }
 
     #[test]

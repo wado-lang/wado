@@ -10,7 +10,7 @@ use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
-use wado_path_pattern::{PathPattern, PathPatternError, WadoPath};
+use wado_path_pattern::{PathPattern, PathPatternError, Subpath, WadoPath};
 
 use crate::args::CliExit;
 use crate::git;
@@ -74,10 +74,18 @@ impl<R: GlobRole> GlobSet<R> {
         })
     }
 
-    /// True when `path`, a host path, matches any pattern. A path the fold
-    /// refuses matches none.
+    /// True when `path` matches any pattern.
+    pub fn matches(&self, path: &Subpath) -> bool {
+        self.patterns.iter().any(|p| p.matches(path))
+    }
+
+    /// True when `path`, a host path below the base the patterns are written
+    /// against, matches any pattern. A name the fold refuses, a file `C:x` at
+    /// the base, matches none.
     pub fn matches_path(&self, path: &Path) -> bool {
-        WadoPath::of_host(path).is_ok_and(|path| self.patterns.iter().any(|p| p.matches(&path)))
+        WadoPath::of_host(path).is_ok_and(|path| {
+            self.matches(&Subpath::try_from(path).expect("the path lies below the base"))
+        })
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -465,6 +473,29 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
 /// `C:x` at the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
     WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
+}
+
+/// `file` read from the base `--filter` and `--exclude` are written against:
+/// its package's root, or the working directory where no package holds it.
+pub fn filter_subpath(file: &Path) -> Result<Subpath, CliExit> {
+    let file = absolute(file);
+    let dir = file.parent().expect("a file lies in a directory");
+    let base = match project_manifest::package_root(dir, &Disk) {
+        Some(root) => absolute(&root),
+        None => std::env::current_dir()
+            .map_err(|e| CliExit::error(format!("cannot read the working directory: {e}")))?,
+    };
+    let folded = |path: &Path| {
+        WadoPath::of_host(path)
+            .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))
+    };
+    folded(&file)?.subpath_of(&folded(&base)?).ok_or_else(|| {
+        CliExit::error(format!(
+            "{}: a filter matches a file from its package's root, or from the working \
+             directory where no package holds it, and this file lies under neither",
+            file.display()
+        ))
+    })
 }
 
 /// `arg`, a path the user named, in the one form every later step reads:
@@ -1337,6 +1368,22 @@ mod tests {
         assert!(!excludes.matches_path(Path::new("skip.wado")));
         let (excludes, _) = section_filters(root).unwrap();
         assert!(excludes.matches_path(Path::new("skip.wado")));
+    }
+
+    // A filter reads a file from its package's root, whatever directory the
+    // user named it from.
+    #[test]
+    fn a_filter_matches_a_file_from_its_package_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write_manifest(root, "");
+        let file = root.join("src/a/b_test.wado");
+        touch(&file);
+
+        let subpath = filter_subpath(&file).unwrap();
+        assert_eq!(subpath.as_str(), "./src/a/b_test.wado");
+        let pattern = PathPattern::parse("src/**/*_test.wado").unwrap();
+        assert!(pattern.matches(&subpath));
     }
 
     // A `..` cancels the name before it as text, past a symbolic link too, so

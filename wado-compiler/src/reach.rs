@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use wado_path_pattern::{PathPattern, WadoPath, path_outside};
+use wado_path_pattern::{PathPattern, Subpath, path_outside};
 
 use crate::ast::{AstId, AttrArg, InnerAttribute, Item, Module, PathScope, StrLit, Visibility};
 use crate::attribute::INTERNAL;
@@ -34,16 +34,11 @@ pub struct PathSet {
     written: String,
 }
 
-/// `path`, a module's path in its package, which names it from the package's
-/// root.
-pub fn package_path(path: &str) -> WadoPath {
-    WadoPath::parse(path).unwrap_or_else(|e| unreachable!("the package path {path:?} folds: {e}"))
-}
-
 impl PathSet {
-    fn matches(&self, path: &str) -> bool {
-        let path = package_path(path);
-        self.patterns.iter().any(|pattern| pattern.matches(&path))
+    /// Whether the set admits the module at `path` in its package.
+    #[must_use]
+    pub fn matches(&self, path: &Subpath) -> bool {
+        self.patterns.iter().any(|pattern| pattern.matches(path))
     }
 
     #[must_use]
@@ -103,7 +98,7 @@ impl Reach {
 /// and `#![internal(…)]` resolved to.
 #[derive(Debug, Default)]
 pub struct Reaches {
-    paths: IndexMap<ModuleSource, String>,
+    paths: IndexMap<ModuleSource, Subpath>,
     scopes: IndexMap<AstId, Arc<PathSet>>,
     bounds: IndexMap<ModuleSource, Arc<PathSet>>,
     /// Each comparison of sets already made: every item's signature asks the
@@ -134,7 +129,7 @@ impl Reaches {
             let mut report = |diagnostic| diagnostics.push((source.clone(), diagnostic));
             for (id, scope) in module.path_scopes() {
                 let (set, complete) = resolve(
-                    path.as_deref(),
+                    path.as_ref(),
                     scope.written(),
                     scope_paths(scope),
                     &mut report,
@@ -146,7 +141,7 @@ impl Reaches {
             }
             if let Some(attr) = bound_attribute(module) {
                 let (set, complete) = resolve(
-                    path.as_deref(),
+                    path.as_ref(),
                     bound_written(attr),
                     bound_paths(attr),
                     &mut report,
@@ -189,8 +184,8 @@ impl Reaches {
 
     /// `module`'s path inside its package, if it is a file of one.
     #[must_use]
-    pub fn path(&self, module: &ModuleSource) -> Option<&str> {
-        self.paths.get(module).map(String::as_str)
+    pub fn path(&self, module: &ModuleSource) -> Option<&Subpath> {
+        self.paths.get(module)
     }
 
     /// What the `internal(…)` keyed `id` resolved to.
@@ -376,13 +371,8 @@ fn patterns(sets: &[Arc<PathSet>]) -> Vec<&[PathPattern]> {
     sets.iter().map(|set| set.patterns.as_slice()).collect()
 }
 
-fn literal(path: &str) -> PathPattern {
-    PathPattern::literal(&names_of(path))
-}
-
-/// The names of a module's path in its package, which starts with `./`.
-fn names_of(path: &str) -> Vec<&str> {
-    path.split('/').filter(|name| *name != ".").collect()
+fn literal(path: &Subpath) -> PathPattern {
+    PathPattern::literal(&path.names())
 }
 
 fn scope_paths(scope: &PathScope) -> Vec<(&str, Span)> {
@@ -444,7 +434,7 @@ fn bound_paths(attr: &InnerAttribute) -> Vec<(&str, Span)> {
 /// path that resolves to nothing is reported and left out, so the set still
 /// admits the file.
 fn resolve(
-    declaring: Option<&str>,
+    declaring: Option<&Subpath>,
     written: String,
     paths: Vec<(&str, Span)>,
     report: &mut impl FnMut(Diagnostic),
@@ -497,8 +487,8 @@ fn resolve(
 /// `written`, relative to the module at `declaring`, as a pattern over the
 /// paths of the package's modules: its leading `./` and `../` name the
 /// directory it starts from, and the rest is a path pattern below it.
-fn resolve_path(declaring: &str, written: &str) -> Result<PathPattern, String> {
-    let mut dir = names_of(declaring);
+fn resolve_path(declaring: &Subpath, written: &str) -> Result<PathPattern, String> {
+    let mut dir = declaring.names();
     dir.pop();
     let mut rest = written;
     let mut anchored = false;
@@ -566,15 +556,19 @@ fn claims_beyond_bound(module: &Module) -> Vec<(Span, &'static str)> {
 mod tests {
     use super::*;
 
+    fn sub(path: &str) -> Subpath {
+        Subpath::parse(path).unwrap()
+    }
+
     #[test]
     fn a_path_starts_from_its_file_s_directory() {
-        let p = resolve_path("src/lower.wado", "./g4/**").unwrap();
-        assert!(p.matches(&package_path("src/g4/a.wado")));
-        assert!(!p.matches(&package_path("g4/a.wado")));
-        let up = resolve_path("src/emit/x.wado", "../ir.wado").unwrap();
-        assert!(up.matches(&package_path("src/ir.wado")));
-        let tests = resolve_path("src/ir.wado", "../tests/**").unwrap();
-        assert!(tests.matches(&package_path("tests/a/b_test.wado")));
+        let p = resolve_path(&sub("src/lower.wado"), "./g4/**").unwrap();
+        assert!(p.matches(&sub("src/g4/a.wado")));
+        assert!(!p.matches(&sub("g4/a.wado")));
+        let up = resolve_path(&sub("src/emit/x.wado"), "../ir.wado").unwrap();
+        assert!(up.matches(&sub("src/ir.wado")));
+        let tests = resolve_path(&sub("src/ir.wado"), "../tests/**").unwrap();
+        assert!(tests.matches(&sub("tests/a/b_test.wado")));
     }
 
     /// `a.wado`, `src/b.wado` and `src/c.wado` of one package, and the sets
@@ -592,15 +586,19 @@ mod tests {
             let [a, b, c] = ["./a.wado", "./src/b.wado", "./src/c.wado"].map(|p| interner.local(p));
             let mut reaches = Reaches::default();
             for (source, path) in [(&a, "a.wado"), (&b, "src/b.wado"), (&c, "src/c.wado")] {
-                reaches.paths.insert(source.clone(), path.to_string());
+                reaches.paths.insert(source.clone(), sub(path));
             }
             Self { reaches, a, b, c }
         }
 
         /// What `a.wado`'s `internal(paths…)` admits.
         fn within(&self, paths: &[&str]) -> Reach {
-            let mut patterns = vec![literal("a.wado")];
-            patterns.extend(paths.iter().map(|p| resolve_path("a.wado", p).unwrap()));
+            let mut patterns = vec![literal(&sub("a.wado"))];
+            patterns.extend(
+                paths
+                    .iter()
+                    .map(|p| resolve_path(&sub("a.wado"), p).unwrap()),
+            );
             Reach::Within {
                 package: self.a.package_id(),
                 sets: vec![Arc::new(PathSet {
@@ -673,11 +671,11 @@ mod tests {
 
     #[test]
     fn a_path_must_be_relative_and_stay_in_the_package() {
-        let refused = |declaring, written| resolve_path(declaring, written).unwrap_err();
+        let refused = |declaring, written| resolve_path(&sub(declaring), written).unwrap_err();
         assert!(refused("ir.wado", "g4/**").contains("must start with"));
         assert!(refused("ir.wado", "/abs.wado").contains("must start with"));
         assert!(refused("src/ir.wado", "../../x.wado").contains("climbs out"));
         assert!(refused("ir.wado", "./a/../b.wado").contains("`..`"));
-        assert!(resolve_path("ir.wado", "./").is_err());
+        assert!(resolve_path(&sub("ir.wado"), "./").is_err());
     }
 }
