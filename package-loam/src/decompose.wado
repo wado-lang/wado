@@ -18,7 +18,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Known, Node, Origin, absent, is_lowered } from "./graph.wado";
+use { AttrError, Known, Node, Origin, absent } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -67,12 +67,12 @@ use { Geometry, ints, window_over } from "./window.wado";
 /// Whether `node` is one Loam reads, with the outputs it may name and the
 /// operands it needs.
 internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
-    // The reader checks a node against its operator's form only for an
-    // operator listed as lowered, so one missing from the list is not lowered.
-    if !is_lowered(node.op) {
+    // A function's node arrives as its body, so any other operator is not
+    // lowered, and the reader checked it against no form.
+    let Some(needed) = required_operands(node.op) else {
         builtin::cold_path();
         return Result::Err(InferError::UnknownOperator(node.op));
-    }
+    };
     let several = node.op == OnnxOp::Split
         || node.op == OnnxOp::If
         || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
@@ -85,17 +85,15 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
         }));
     }
     fresh(node, &node.outputs, &node.inputs, scope)?;
-    if let Some(needed) = required_operands(node.op) {
-        let given = node.leading_operands();
-        if given < needed {
-            builtin::cold_path();
-            return Result::Err(InferError::OperandCount(OperandCountConflict {
-                node: node.name(),
-                op: node.op,
-                given,
-                needed,
-            }));
-        }
+    let given = node.leading_operands();
+    if given < needed {
+        builtin::cold_path();
+        return Result::Err(InferError::OperandCount(OperandCountConflict {
+            node: node.name(),
+            op: node.op,
+            given,
+            needed,
+        }));
     }
     return Result::Ok(());
 }
@@ -822,8 +820,25 @@ fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     return Result::Ok(perm);
 }
 
-/// How many leading operands `op` cannot do without, or `None` for an operator
-/// Loam does not know. One an older opset wrote as an attribute is not counted.
+/// The operators the analyses read, which a function body is written in: those
+/// `required_operands` counts.
+internal global CORE: List<OnnxOp> = core_operators();
+
+fn core_operators() -> List<OnnxOp> {
+    let mut ops: List<OnnxOp> = [];
+    let mut i = 0;
+    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
+        if required_operands(op) matches { Some(_) } {
+            ops.push(op);
+        }
+        i += 1;
+    }
+    return ops;
+}
+
+/// How many leading operands core operator `op` cannot do without, or `None`
+/// where `op` is not one. One an older opset wrote as an attribute is not
+/// counted.
 fn required_operands(op: OnnxOp) -> Option<i32> {
     if let Some(core) = elementwise_op(op) {
         return Option::Some(if core matches { Unary(_) } { 1 } else { 2 });

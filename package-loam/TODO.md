@@ -13,11 +13,7 @@ item leaves this file, and `design.md` states what it built.
 These gaps come before the roadmap. Each is in how Loam is changed, not in what
 it runs.
 
-- An operator Loam lowers is listed three times: in `CORE`, in
-  `required_operands`, and in `schema_test.wado`'s `READ`. Only `READ` is
-  checked, against `LOWERED`, so `required_operands` can miss an operator and
-  no test fails.
-- Adding an operator touches the list of core operators, the decomposition, the
+- Adding an operator touches its operand count, the decomposition, the
   element check, the row judgement, the emitter and each backend. Nothing names
   these parts together, so each change finds them by reading.
 - `Graph::reduce` takes the value it folds from as an f32, which holds no
