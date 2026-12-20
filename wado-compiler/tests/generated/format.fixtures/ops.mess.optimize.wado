@@ -7,6 +7,10 @@
 
 global mut heap_offset: u32 = 8;
 
+export fn "$cm_export__run"() {
+    cm_raw_call task-return(0);
+}
+
 fn memory_bytes() -> u64 {
     return ("core:builtin::memory_size"() as u64 * 65536);
 }
@@ -300,10 +304,6 @@ pub fn i64_clz(x: i64) -> i64;
 pub fn unreachable() -> !;
 
 pub fn cold_path();
-
-export fn "$cm_export__run"() {
-    cm_raw_call task-return(0);
-}
 
 fn array_fill();
 

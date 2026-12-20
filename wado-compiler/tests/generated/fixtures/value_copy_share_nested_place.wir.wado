@@ -18,9 +18,9 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
 
-type "functype//value_copy_share_nested_place.wado/$cm_export__run" = fn();  // TypeId(5)
+type "functype//./value_copy_share_nested_place.wado/$cm_export__run" = fn();  // TypeId(5)
 
-type "functype//value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(6)
+type "functype//./value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(6)
 
 type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(7)
 
@@ -32,7 +32,7 @@ import fn mem/realloc from "mem/realloc";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "value_copy_share_nested_place.wado/$cm_export__run"() {
+fn "./value_copy_share_nested_place.wado/$cm_export__run"() {
     let $array_clone_i_4: i32;
     let $sroa_$sroa_$sroa_t_inner_28_tags_32_repr_33: ref "Array<core:prelude/string.wado/String>";
     let $array_clone_dst_2: ref "Array<core:prelude/string.wado/String>";
@@ -47,7 +47,7 @@ fn "value_copy_share_nested_place.wado/$cm_export__run"() {
             builtin::array_set<ref "core:prelude/string.wado//String">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null(local.tee $array_clone_elem_5(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_$sroa_$sroa_t_inner_28_tags_32_repr_33, $array_clone_i_4))) -> ref null "core:prelude/string.wado//String" {
                 $array_clone_elem_5;
             } else {
-                "value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String"(ref.as_non_null($array_clone_elem_5));
+                "./value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String"(ref.as_non_null($array_clone_elem_5));
             }));
             $array_clone_i_4 = $array_clone_i_4 + 1;
             continue l0;
@@ -58,8 +58,16 @@ fn "value_copy_share_nested_place.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
+<<<<<<< HEAD
 fn "value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String"(v) {
     let $load_1: i32;
+||||||| 3954394ce620
+fn "value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String"(v) {
+    let $av_1: i32;
+=======
+fn "./value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String"(v) {
+    let $av_1: i32;
+>>>>>>> origin/main
     let $array_clone_src_1: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
     $load_1 = v.used;
@@ -77,4 +85,4 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/
     self.repr = new_repr;
 }
 
-export fn "value_copy_share_nested_place.wado/$cm_export__run" as "run"
+export fn "./value_copy_share_nested_place.wado/$cm_export__run" as "run"

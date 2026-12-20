@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_hfs_closure_captured_write.wado/run" = fn();  // TypeId(10)
+type "functype//./opt_hfs_closure_captured_write.wado/run" = fn();  // TypeId(10)
 
-type "functype//opt_hfs_closure_captured_write.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./opt_hfs_closure_captured_write.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -49,7 +49,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
-type "functype//opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,8 +64,16 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
+<<<<<<< HEAD
 fn "opt_hfs_closure_captured_write.wado/run"() with Stdout {
     let $sroa_step_value_160: i32;
+||||||| 3954394ce620
+fn "opt_hfs_closure_captured_write.wado/run"() with Stdout {
+    let $sroa_step_value_159: i32;
+=======
+fn "./opt_hfs_closure_captured_write.wado/run"() with Stdout {
+    let $sroa_step_value_159: i32;
+>>>>>>> origin/main
     let i: i32;
     let sum: i32;
     let tens: i32;
@@ -188,7 +196,13 @@ fn "opt_hfs_closure_captured_write.wado/run"() with Stdout {
     };
     $sroa_step_value_160 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     sum = builtin::i32_wrap_i64(x >> 32_i64);
+<<<<<<< HEAD
     $sroa_step_value_160 = "opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_step_value_160);
+||||||| 3954394ce620
+    $sroa_step_value_159 = "opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_step_value_159);
+=======
+    $sroa_step_value_159 = "./opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_step_value_159);
+>>>>>>> origin/main
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee i(out_17.used) + 1)), 0, out_17.repr, 0, i);
     builtin::array_set<u8>(arr, i, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(sum, arr, i + 1));
@@ -196,12 +210,12 @@ fn "opt_hfs_closure_captured_write.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_step_value_160);
 }
 
-fn "opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_hfs_closure_captured_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_hfs_closure_captured_write.wado/$cm_export__run"() {
-    "opt_hfs_closure_captured_write.wado/run"();
+fn "./opt_hfs_closure_captured_write.wado/$cm_export__run"() {
+    "./opt_hfs_closure_captured_write.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -310,4 +324,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "opt_hfs_closure_captured_write.wado/$cm_export__run" as "run"
+export fn "./opt_hfs_closure_captured_write.wado/$cm_export__run" as "run"

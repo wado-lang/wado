@@ -25,7 +25,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//serde_generic_trait_method.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./serde_generic_trait_method.wado/$cm_export__run" = fn();  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -47,7 +47,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
-type "functype//serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+type "functype//./serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -62,14 +62,14 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:serde_generic_trait_method.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111);
-global global:serde_generic_trait_method.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(52, 50);
+global global:./serde_generic_trait_method.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111);
+global global:./serde_generic_trait_method.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(52, 50);
 
-fn "serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "serde_generic_trait_method.wado/$cm_export__run"() {
+fn "./serde_generic_trait_method.wado/$cm_export__run"() {
     let $sroa_$sroa_buf_data_60_repr_91: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let $sroa_$pattern_temp_0_0_13: i32;
@@ -81,7 +81,7 @@ fn "serde_generic_trait_method.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_95(struct.new "core:prelude/string.wado//String" { repr: $sroa_$sroa_buf_data_60_repr_91, used: 0 }), 2);
         $sroa_$sroa_buf_data_60_repr_91 = $sroa_write_back_95.repr;
     }
-    builtin::array_copy<u8>($sroa_$sroa_buf_data_60_repr_91, 0, global:serde_generic_trait_method.wado::$const_obj_1, 0, 2);
+    builtin::array_copy<u8>($sroa_$sroa_buf_data_60_repr_91, 0, global:./serde_generic_trait_method.wado::$const_obj_1, 0, 2);
     if @unlikely(3 > builtin::array_len($sroa_$sroa_buf_data_60_repr_91)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_95(struct.new "core:prelude/string.wado//String" { repr: $sroa_$sroa_buf_data_60_repr_91, used: 2 }), 3);
@@ -93,10 +93,10 @@ fn "serde_generic_trait_method.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_95(struct.new "core:prelude/string.wado//String" { repr: $sroa_$sroa_buf_data_60_repr_91, used: 3 }), 8);
         $sroa_$sroa_buf_data_60_repr_91 = $sroa_write_back_95.repr;
     }
-    builtin::array_copy<u8>($sroa_$sroa_buf_data_60_repr_91, 3, global:serde_generic_trait_method.wado::$const_obj_0, 0, 5);
+    builtin::array_copy<u8>($sroa_$sroa_buf_data_60_repr_91, 3, global:./serde_generic_trait_method.wado::$const_obj_0, 0, 5);
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./serde_generic_trait_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(9)), 0, $sroa_$sroa_buf_data_60_repr_91, 0, 8);
     builtin::array_set<u8>(new_repr, 8, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr);
@@ -204,4 +204,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "serde_generic_trait_method.wado/$cm_export__run" as "run"
+export fn "./serde_generic_trait_method.wado/$cm_export__run" as "run"

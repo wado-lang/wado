@@ -109,7 +109,12 @@ struct core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement> {  /
     mut used: i32,
 }
 
-struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(16)
+struct core:prelude/async.wado//StartedWrite<u8> {  // TypeId(16)
+    mut buffer: ref null "core:prelude/async.wado//CopyBuffer",
+    mut data: ref "core:prelude/list.wado//List<u8>",
+}
+
+struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(17)
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
     mut lift: ref "canonical//CanonicalClosure_3",
@@ -117,7 +122,7 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),was
     mut promise: ref null extern,
 }
 
-struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(17)
+struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(18)
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
     mut lift: ref "canonical//CanonicalClosure_2",
@@ -125,7 +130,7 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:f
     mut promise: ref null extern,
 }
 
-struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(18)
+struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(19)
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
     mut lift: ref "canonical//CanonicalClosure_1",
@@ -133,18 +138,13 @@ struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:f
     mut promise: ref null extern,
 }
 
-struct core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> {  // TypeId(19)
-    mut repr: ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>",
+struct core:prelude/list.wado//List<u8> {  // TypeId(20)
+    mut repr: ref Array<u8>,
     mut used: i32,
 }
 
-struct core:prelude/async.wado//StartedWrite<u8> {  // TypeId(20)
-    mut buffer: ref null "core:prelude/async.wado//CopyBuffer",
-    mut data: ref "core:prelude/list.wado//List<u8>",
-}
-
-struct core:prelude/list.wado//List<u8> {  // TypeId(21)
-    mut repr: ref Array<u8>,
+struct core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]> {  // TypeId(21)
+    mut repr: ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>",
     mut used: i32,
 }
 
@@ -168,21 +168,21 @@ struct core:prelude/list.wado//List<core:prelude/async.wado/Subtask> {  // TypeI
     mut used: i32,
 }
 
-struct wasi_filesystem_advise_sync.wado//$Closure_1 {}  // TypeId(26)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_0 {}  // TypeId(26)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_2 {}  // TypeId(27)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_1 {}  // TypeId(27)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_3 {}  // TypeId(28)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_2 {}  // TypeId(28)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_4 {}  // TypeId(29)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_3 {}  // TypeId(29)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_5 {}  // TypeId(30)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_4 {}  // TypeId(30)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_6 {}  // TypeId(31)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_5 {}  // TypeId(31)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_7 {}  // TypeId(32)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_6 {}  // TypeId(32)
 
-struct wasi_filesystem_advise_sync.wado//$Closure_8 {}  // TypeId(33)
+struct ./wasi_filesystem_advise_sync.wado//$Closure_7 {}  // TypeId(33)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(34)
 
@@ -426,51 +426,183 @@ type "functype//wasi/$wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = 
 
 type "functype//wasi/$wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32, i32, i32, i32) -> i32;  // TypeId(91)
 
-type "functype//wasi_filesystem_advise_sync.wado/run" = fn();  // TypeId(92)
+type "functype//./wasi_filesystem_advise_sync.wado/run" = fn();  // TypeId(92)
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories" = fn() -> ref null "core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>";  // TypeId(93)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" = fn(ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>", i32);  // TypeId(93)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" = fn(ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>", i32);  // TypeId(93)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(94)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories" = fn() -> ref null "core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>";  // TypeId(94)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories" = fn() -> ref null "core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>";  // TypeId(94)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(95)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(95)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(95)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(96)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(96)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(96)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32);  // TypeId(97)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(97)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(ref null "core:prelude//$Resource") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(97)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(98)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32);  // TypeId(98)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32);  // TypeId(98)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(99)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(99)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at" = fn(i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(99)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(100)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(100)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(100)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(101)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(101)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(101)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(102)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(102)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(102)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32);  // TypeId(103)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(103)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(103)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(104)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32);  // TypeId(104)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32);  // TypeId(104)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_export__run" = fn();  // TypeId(105)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(105)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(105)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" = fn(ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>");  // TypeId(106)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_export__run" = fn();  // TypeId(106)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_export__run" = fn();  // TypeId(106)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$initialize_modules$cold0" = fn();  // TypeId(107)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" = fn(ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>");  // TypeId(107)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" = fn(ref null "Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>");  // TypeId(107)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(108)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$initialize_modules$cold0" = fn();  // TypeId(108)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$initialize_modules$cold0" = fn();  // TypeId(108)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(109)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(109)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(109)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(110)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(110)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(110)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(111)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(111)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(111)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(112)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(112)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(112)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(113)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(113)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0" = fn(ref null "core:prelude//$Resource", i64, i64, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(113)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(114)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(114)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0" = fn(ref null "core:prelude//$Resource", i32, ref "core:prelude/string.wado//String", i32, i32) -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>";  // TypeId(114)
+>>>>>>> origin/main
 
 type "functype//core:prelude/async.wado/settled_copy" = fn(i32, i32) -> i32;  // TypeId(115)
 
@@ -522,7 +654,13 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(139)
 
+<<<<<<< HEAD
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::split_off$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(140)
+||||||| 3954394ce620
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(140)
+=======
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(140)
+>>>>>>> origin/main
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Subtask>::remove$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(141)
 
@@ -530,7 +668,13 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(143)
 
+<<<<<<< HEAD
 type "functype//core:prelude/async.wado/$initialize_module" = fn();  // TypeId(144)
+||||||| 3954394ce620
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(144)
+=======
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(144)
+>>>>>>> origin/main
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(145)
 
@@ -646,9 +790,21 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/CopySettlement>") -> [ref "Array<core:prelude/async.wado/CopySettlement>", i32];  // TypeId(201)
 
+<<<<<<< HEAD
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(202)
+||||||| 3954394ce620
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(202)
+=======
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/CopySettlement>") -> [ref "Array<core:prelude/async.wado/CopySettlement>", i32];  // TypeId(202)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>");  // TypeId(203)
+||||||| 3954394ce620
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/CopySettlement>") -> [ref "Array<core:prelude/async.wado/CopySettlement>", i32];  // TypeId(203)
+=======
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(203)
+>>>>>>> origin/main
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>");  // TypeId(204)
 
@@ -662,21 +818,69 @@ type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wad
 
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]" = fn(i32);  // TypeId(209)
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(210)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]" = fn(i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(210)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_0::$call$dae[self]" = fn(i32) -> ref null "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(210)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(211)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]" = fn(i32);  // TypeId(211)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]" = fn(i32);  // TypeId(211)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(212)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(212)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]" = fn(i32) -> ref "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>";  // TypeId(212)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(213)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(213)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(213)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(214)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(214)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(214)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_8::$call$dae[self]" = fn(i32);  // TypeId(215)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(215)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(215)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(216)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(216)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]" = fn(i32) -> ref null "wasi:filesystem/types.wado//ErrorCode";  // TypeId(216)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(217)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_8::$call$dae[self]" = fn(i32);  // TypeId(217)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]" = fn(i32);  // TypeId(217)
+>>>>>>> origin/main
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(218)
 
@@ -704,9 +908,33 @@ type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.
 
 type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream" = fn(ref null "core:prelude//$Resource", i32, i64) -> i32;  // TypeId(230)
 
+<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(231)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(231)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream" = fn(ref null "core:prelude//$Resource", i32, i64) -> i32;  // TypeId(231)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(232)
+||||||| 3954394ce620
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(232)
+
+type "functype//wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream" = fn(ref null "core:prelude//$Resource", i32, i64) -> i32;  // TypeId(233)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(234)
+
+type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(235)
+=======
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(232)
+
+type "functype//./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(233)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(234)
+
+type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(235)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -736,30 +964,30 @@ import fn wasi/subtask-drop from "wasi/subtask-drop";
 
 global mut global:core:prelude/async.wado::SETTLED_COPIES: ref null "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>" = ref.null none;
 global mut global:core:prelude/async.wado::DELIVERED: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>" = ref.null none;
-global mut global:wasi_filesystem_advise_sync.wado::$modules_initialized: bool = 0;
-global global:wasi_filesystem_advise_sync.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(97, 108, 108, 32, 97, 100, 118, 105, 115, 101, 47, 115, 121, 110, 99, 32, 116, 101, 115, 116, 115, 32, 112, 97, 115, 115, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(102, 97, 105, 108, 101, 100, 32, 116, 111, 32, 99, 114, 101, 97, 116, 101, 32, 115, 121, 110, 99, 95, 116, 101, 115, 116, 46, 116, 120, 116);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(115, 121, 110, 99, 95, 116, 101, 115, 116, 46, 116, 120, 116), used: 13 };
-global global:wasi_filesystem_advise_sync.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 58, 32, 102, 97, 105, 108, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 58, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 95, 100, 97, 116, 97, 58, 32, 102, 97, 105, 108, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 95, 100, 97, 116, 97, 58, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_8: ref Array<u8> = array.new_fixed<u8>(102, 97, 105, 108, 101, 100, 32, 116, 111, 32, 111, 112, 101, 110, 32, 104, 101, 108, 108, 111, 46, 116, 120, 116, 32, 102, 111, 114, 32, 97, 100, 118, 105, 115, 101, 32, 116, 101, 115, 116);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_9: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 78, 111, 114, 109, 97, 108, 32, 102, 97, 105, 108, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 78, 111, 114, 109, 97, 108, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 82, 97, 110, 100, 111, 109, 32, 102, 97, 105, 108, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 82, 97, 110, 100, 111, 109, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 83, 101, 113, 117, 101, 110, 116, 105, 97, 108, 32, 102, 97, 105, 108, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 83, 101, 113, 117, 101, 110, 116, 105, 97, 108, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
-global global:wasi_filesystem_advise_sync.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 101, 108, 108, 111, 46, 116, 120, 116), used: 9 };
-global global:wasi_filesystem_advise_sync.wado::$const_obj_16: ref Array<u8> = array.new_fixed<u8>(110, 111, 32, 112, 114, 101, 111, 112, 101, 110, 101, 100, 32, 100, 105, 114, 101, 99, 116, 111, 114, 105, 101, 115, 32, 97, 118, 97, 105, 108, 97, 98, 108, 101);
+global mut global:./wasi_filesystem_advise_sync.wado::$modules_initialized: bool = 0;
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(97, 108, 108, 32, 97, 100, 118, 105, 115, 101, 47, 115, 121, 110, 99, 32, 116, 101, 115, 116, 115, 32, 112, 97, 115, 115, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(102, 97, 105, 108, 101, 100, 32, 116, 111, 32, 99, 114, 101, 97, 116, 101, 32, 115, 121, 110, 99, 95, 116, 101, 115, 116, 46, 116, 120, 116);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(115, 121, 110, 99, 95, 116, 101, 115, 116, 46, 116, 120, 116), used: 13 };
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 58, 32, 102, 97, 105, 108, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 58, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 95, 100, 97, 116, 97, 58, 32, 102, 97, 105, 108, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(115, 121, 110, 99, 95, 100, 97, 116, 97, 58, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_8: ref Array<u8> = array.new_fixed<u8>(102, 97, 105, 108, 101, 100, 32, 116, 111, 32, 111, 112, 101, 110, 32, 104, 101, 108, 108, 111, 46, 116, 120, 116, 32, 102, 111, 114, 32, 97, 100, 118, 105, 115, 101, 32, 116, 101, 115, 116);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_9: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 78, 111, 114, 109, 97, 108, 32, 102, 97, 105, 108, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 78, 111, 114, 109, 97, 108, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 82, 97, 110, 100, 111, 109, 32, 102, 97, 105, 108, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 82, 97, 110, 100, 111, 109, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 83, 101, 113, 117, 101, 110, 116, 105, 97, 108, 32, 102, 97, 105, 108, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(97, 100, 118, 105, 115, 101, 58, 32, 83, 101, 113, 117, 101, 110, 116, 105, 97, 108, 32, 115, 117, 99, 99, 101, 101, 100, 101, 100);
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 101, 108, 108, 111, 46, 116, 120, 116), used: 9 };
+global global:./wasi_filesystem_advise_sync.wado::$const_obj_16: ref Array<u8> = array.new_fixed<u8>(110, 111, 32, 112, 114, 101, 111, 112, 101, 110, 101, 100, 32, 100, 105, 114, 101, 99, 116, 111, 114, 105, 101, 115, 32, 97, 118, 97, 105, 108, 97, 98, 108, 101);
 global global:core:prelude/numeric.wado::$const_obj_17: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>" { 0 };
-global global:core:builtin::$shared$canonical//CanonicalClosure_2$3: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_2") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_3$4: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_5" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_4") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_3$5: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_6" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_5") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$3: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_2") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_3$4: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_4") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_3$5: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_5" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_5") };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//ErrorCode$6: ref "wasi:filesystem/types.wado//ErrorCode" = struct.new "wasi:filesystem/types.wado//ErrorCode" { 0 };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//ErrorCode$7: ref "wasi:filesystem/types.wado//ErrorCode" = struct.new "wasi:filesystem/types.wado//ErrorCode" { 1 };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//ErrorCode$8: ref "wasi:filesystem/types.wado//ErrorCode" = struct.new "wasi:filesystem/types.wado//ErrorCode" { 2 };
@@ -804,15 +1032,23 @@ global global:core:builtin::$shared$wasi:filesystem/types.wado//DescriptorType$4
 global global:core:builtin::$shared$wasi:filesystem/types.wado//DescriptorType$47: ref "wasi:filesystem/types.wado//DescriptorType" = struct.new "wasi:filesystem/types.wado//DescriptorType" { 5 };
 global global:core:builtin::$shared$wasi:filesystem/types.wado//DescriptorType$48: ref "wasi:filesystem/types.wado//DescriptorType" = struct.new "wasi:filesystem/types.wado//DescriptorType" { 6 };
 global global:core:builtin::$shared$wasi:clocks/system_clock.wado//Instant$49: ref "wasi:clocks/system_clock.wado//Instant" = struct.new "wasi:clocks/system_clock.wado//Instant" {};
-global global:core:builtin::$shared$canonical//CanonicalClosure_3$50: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_7" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_6") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$51: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_8" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_7") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$52: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$53: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_1") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_3$54: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "wasi_filesystem_advise_sync.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_3") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_3$50: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_6" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_6") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$51: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_7" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_7") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$52: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$53: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_3$54: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./wasi_filesystem_advise_sync.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_3") };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$55: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { 0 };
 
+<<<<<<< HEAD
 fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     let $sroa_$pattern_temp_0_0_13_53: i32;
+||||||| 3954394ce620
+fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
+    let $load_0: i32;
+=======
+fn "./wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
+    let $load_0: i32;
+>>>>>>> origin/main
     let $sroa_$pattern_temp_0_1_14_54: i32;
     let $cm_handle_6: i32;
     let file: ref null "core:prelude//$Resource";
@@ -841,20 +1077,37 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     let $drop_v_9: ref null "core:prelude/async.wado//ArgBuffer";
     let $indirect_call_24: ref null "canonical//CanonicalClosure_0";
     $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:wasi_filesystem_advise_sync.wado::$modules_initialized);
+        break_if $inline__initialize_modules_0 @likely(global:./wasi_filesystem_advise_sync.wado::$modules_initialized);
         cold_path;
-        "wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"();
+        "./wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"();
     };
+<<<<<<< HEAD
     if local.tee dirs("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"()).used == 0 {
         $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+||||||| 3954394ce620
+    if local.tee $load_0(local.tee dirs("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"()).used) == 0 {
+        $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+=======
+    if local.tee $load_0(local.tee dirs("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"()).used) == 0 {
+        $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+>>>>>>> origin/main
         $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
         $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
         builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(35)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_16, 0, 34);
+||||||| 3954394ce620
+        $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(35)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_16, 0, 34);
+=======
+        $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(35)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_16, 0, 34);
+>>>>>>> origin/main
         builtin::array_set<u8>(new_repr_59, 34, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_54, new_repr_59);
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         if ref.is_null(dirs) == 0 {
+<<<<<<< HEAD
             $slots_1_70 = dirs.repr;
             $sroa_$pattern_temp_0_0_13_53 = dirs.used;
             $sroa_$pattern_temp_0_1_14_54 = 0;
@@ -877,26 +1130,57 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
                     continue l3;
                 };
             };
+||||||| 3954394ce620
+            "wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(dirs.repr, dirs.used);
+=======
+            "./wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(dirs.repr, dirs.used);
+>>>>>>> origin/main
         }
         return;
     }
     $load_5_74 = local.tee $slot_4_73("core:prelude/list.wado/core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>::remove$unchecked"(dirs, if @unlikely(0 >= local.tee $sroa_$pattern_temp_0_0_13_53(dirs.used)) {
         cold_path;
+<<<<<<< HEAD
         "core:prelude/list.wado/core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>::remove$contract_report0"(0, $sroa_$pattern_temp_0_0_13_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("wasi_filesystem_advise_sync.wado:19"), used: 35 });
+||||||| 3954394ce620
+        "core:prelude/list.wado/core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>::remove$contract_report0"(0, $load_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("wasi_filesystem_advise_sync.wado:19"), used: 35 });
+=======
+        "core:prelude/list.wado/core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>::remove$contract_report0"(0, $load_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./wasi_filesystem_advise_sync.wado:19"), used: 37 });
+>>>>>>> origin/main
         unreachable;
     }; 0)).0;
     $slot_4_73.0 = ref.null none;
     if ref.is_null($slot_4_73) == 0 {
         $slot_4_73.0 = ref.null none;
     }
+<<<<<<< HEAD
     if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee read_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0"($load_5_74, 0, global:wasi_filesystem_advise_sync.wado::$const_obj_15, 0, 1)))) {
+||||||| 3954394ce620
+    if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee read_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0"($moved_19, 0, global:wasi_filesystem_advise_sync.wado::$const_obj_15, 0, 1)))) {
+=======
+    if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee read_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0"($moved_19, 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_15, 0, 1)))) {
+>>>>>>> origin/main
         file = ref.cast "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(read_result).payload_0;
         read_result = ref.null none;
+<<<<<<< HEAD
         $replaced_3_95 = local.tee self_92(local.tee self_75("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat"(file)).subtask).value;
         self_92.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
         if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_95) {
             subtask_77 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_95).payload_0;
             "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::insert"(local.tee set(struct.new "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask>" { raw: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">(), used: 0 } }), subtask_77);
+||||||| 3954394ce620
+        $replaced_3_89 = local.tee self_86(local.tee self_69("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat"(file)).subtask).value;
+        self_86.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
+        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_89) {
+            subtask_71 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_89).payload_0;
+            "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::insert"(local.tee set(struct.new "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask>" { raw: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">(), used: 0 } }), subtask_71);
+=======
+        $replaced_3_89 = local.tee self_86(local.tee self_69("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat"(file)).subtask).value;
+        self_86.value = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0;
+        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_89) {
+            subtask_71 = ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some"($replaced_3_89).payload_0;
+            "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::insert"(local.tee set(struct.new "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask>" { raw: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">(), used: 0 } }), subtask_71);
+>>>>>>> origin/main
             "core:prelude/async.wado/drop_resolved"("core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait"(set).member);
             if ref.is_null(set) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop"(set.raw, set.members, set.ready);
@@ -1024,49 +1308,119 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
             ref.cast "core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>::Ok"($block_v_9).payload_0.size;
         } else {
             14_i64;
+<<<<<<< HEAD
         })), 1))) {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_126("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_126 >> 32_i64);
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_14, 0, 28);
+||||||| 3954394ce620
+        });
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0"(file, 0_i64, $cm_pair_7_47, 1))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_14, 0, 28);
+=======
+        });
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0"(file, 0_i64, $cm_pair_7_47, 1))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_14, 0, 28);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 28, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         } else {
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_126("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_126 >> 32_i64);
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(26)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_13, 0, 25);
+||||||| 3954394ce620
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(26)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_13, 0, 25);
+=======
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(26)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_13, 0, 25);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 25, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         }
+<<<<<<< HEAD
         if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0"(file, 0_i64, $cm_pair_7_47, 2))) {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_126("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_126 >> 32_i64);
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_12, 0, 24);
+||||||| 3954394ce620
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0"(file, 0_i64, $cm_pair_7_47, 2))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_12, 0, 24);
+=======
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0"(file, 0_i64, $cm_pair_7_47, 2))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_12, 0, 24);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 24, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         } else {
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_126("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_126 >> 32_i64);
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_11, 0, 21);
+||||||| 3954394ce620
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_11, 0, 21);
+=======
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_120("wasi/stream-new"()));
+            $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_120 >> 32_i64);
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_11, 0, 21);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 21, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized4$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         }
+<<<<<<< HEAD
         if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0"(file, 0_i64, $cm_pair_7_47, 0))) {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+||||||| 3954394ce620
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0"(file, 0_i64, $cm_pair_7_47, 0))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+=======
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0"(file, 0_i64, $cm_pair_7_47, 0))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+>>>>>>> origin/main
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_10, 0, 24);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_10, 0, 24);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(25)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_10, 0, 24);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 24, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1074,8 +1428,16 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
         } else {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_9, 0, 21);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_9, 0, 21);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(22)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_9, 0, 21);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 21, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized4$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1093,27 +1455,69 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     } else {
         $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
         $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
         builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(41)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_8, 0, 40);
+||||||| 3954394ce620
+        $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(41)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_8, 0, 40);
+=======
+        $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(41)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_8, 0, 40);
+>>>>>>> origin/main
         builtin::array_set<u8>(new_repr_59, 40, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized5$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
     }
+<<<<<<< HEAD
     if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee write_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0"($load_5_74, 0, global:wasi_filesystem_advise_sync.wado::$const_obj_2, 9, 3)))) {
+||||||| 3954394ce620
+    if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee write_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0"($moved_19, 0, global:wasi_filesystem_advise_sync.wado::$const_obj_2, 9, 3)))) {
+=======
+    if ref.test "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(local.tee write_result("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0"($moved_19, 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_2, 9, 3)))) {
+>>>>>>> origin/main
         file = ref.cast "core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>::Ok"(write_result).payload_0;
         write_result = ref.null none;
         $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
         $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"(file, $sroa_$pattern_temp_0_0_13_53, 0_i64);
         drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0"($sroa_$pattern_temp_0_1_14_54, array.new_fixed<u8>(116, 101, 115, 116), 4));
+||||||| 3954394ce620
+        $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"(file, $load_0, 0_i64);
+        new_repr_59 = array.new_fixed<u8>(116, 101, 115, 116);
+        drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0"($sroa_$pattern_temp_0_1_14_54, new_repr_59, 4));
+=======
+        $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"(file, $load_0, 0_i64);
+        new_repr_59 = array.new_fixed<u8>(116, 101, 115, 116);
+        drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$specialized0"($sroa_$pattern_temp_0_1_14_54, new_repr_59, 4));
+>>>>>>> origin/main
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
+<<<<<<< HEAD
         "wasi/future-drop-readable:transmission-wasi:filesystem/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"(file))) {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+||||||| 3954394ce620
+        "wasi/future-drop-readable:transmission-wasi:filesystem/types.wado#ErrorCode"($load_0);
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"(file))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+=======
+        "wasi/future-drop-readable:transmission-wasi:filesystem/types.wado#ErrorCode"($load_0);
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"(file))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+>>>>>>> origin/main
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(21)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_6, 0, 20);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(21)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_6, 0, 20);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(21)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_6, 0, 20);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 20, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized6$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1121,18 +1525,42 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
         } else {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(18)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_5, 0, 17);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(18)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_5, 0, 17);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(18)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_5, 0, 17);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 17, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized7$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         }
+<<<<<<< HEAD
         if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync"(file))) {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+||||||| 3954394ce620
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync"(file))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+=======
+        if ref.is_null("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync"(file))) {
+            $load_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
+>>>>>>> origin/main
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(16)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_4, 0, 15);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(16)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_4, 0, 15);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(16)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_4, 0, 15);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 15, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized8$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1140,14 +1568,28 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
         } else {
             $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
             builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(13)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_3, 0, 12);
+||||||| 3954394ce620
+            $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(13)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_3, 0, 12);
+=======
+            $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+            builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(13)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_3, 0, 12);
+>>>>>>> origin/main
             builtin::array_set<u8>(new_repr_59, 12, 10);
             drop("core:rt/cm_stream_write_raw_all_u8$specialized9$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_53);
         }
+<<<<<<< HEAD
         drop("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0"($load_5_74, global:wasi_filesystem_advise_sync.wado::$const_obj_2)));
+||||||| 3954394ce620
+        drop("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0"($moved_19, global:wasi_filesystem_advise_sync.wado::$const_obj_2)));
+=======
+        drop("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>::wait"("./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0"($moved_19, global:./wasi_filesystem_advise_sync.wado::$const_obj_2)));
+>>>>>>> origin/main
         if ref.is_null(file) == 0 {
             if ref.is_null(file.backing) == 0 {
             } else {
@@ -1160,8 +1602,16 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     } else {
         $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
         $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
         builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(31)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_1, 0, 30);
+||||||| 3954394ce620
+        $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(31)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_1, 0, 30);
+=======
+        $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($load_0);
+        builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(31)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_1, 0, 30);
+>>>>>>> origin/main
         builtin::array_set<u8>(new_repr_59, 30, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized10$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
         "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1169,8 +1619,16 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     }
     $sroa_$pattern_temp_0_0_13_53 = builtin::i32_wrap_i64(local.tee $cm_pair_7_47("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_54 = builtin::i32_wrap_i64($cm_pair_7_47 >> 32_i64);
+<<<<<<< HEAD
     $sroa_$pattern_temp_0_0_13_53 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_53);
     builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_0, 0, 28);
+||||||| 3954394ce620
+    $load_0 = "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+    builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:wasi_filesystem_advise_sync.wado::$const_obj_0, 0, 28);
+=======
+    $load_0 = "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_0);
+    builtin::array_copy<u8>(local.tee new_repr_59(builtin::array_new<u8>(29)), 0, global:./wasi_filesystem_advise_sync.wado::$const_obj_0, 0, 28);
+>>>>>>> origin/main
     builtin::array_set<u8>(new_repr_59, 28, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_14_54, new_repr_59));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_54);
@@ -1209,6 +1667,7 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
         }
     }
     if ref.is_null(dirs) == 0 {
+<<<<<<< HEAD
         $slots_1_70 = dirs.repr;
         $sroa_$pattern_temp_0_0_13_53 = dirs.used;
         $sroa_$pattern_temp_0_1_14_54 = 0;
@@ -1224,6 +1683,51 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
                             $load_5_74.backing = ref.null eq;
                             "wasi/resource-drop:wasi:filesystem/types.wado#Descriptor"($cm_handle_6);
                         }
+||||||| 3954394ce620
+        "wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(dirs.repr, dirs.used);
+    }
+}
+
+fn "wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($mv$value$repr, $mv$value$used) {
+    let $index_3: i32;
+    let $cm_handle_2: i32;
+    let $load_1: ref null "core:prelude//$Resource";
+    let $slot_4: ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]";
+    $index_3 = 0;
+    b60: block {
+        l61: loop {
+            break_if b60 $index_3 >= $mv$value$used;
+            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]">($mv$value$repr, $index_3))) == 0 {
+                if ref.is_null(local.tee $load_1($slot_4.0)) == 0 {
+                    if ref.is_null($load_1.backing) == 0 {
+                    } else {
+                        $cm_handle_2 = $load_1.value;
+                        $load_1.value = 0;
+                        $load_1.backing = ref.null eq;
+                        "wasi/resource-drop:wasi:filesystem/types.wado#Descriptor"($cm_handle_2);
+=======
+        "./wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(dirs.repr, dirs.used);
+    }
+}
+
+fn "./wasi_filesystem_advise_sync.wado/$drop$core:prelude/list.wado/List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($mv$value$repr, $mv$value$used) {
+    let $index_3: i32;
+    let $cm_handle_2: i32;
+    let $load_1: ref null "core:prelude//$Resource";
+    let $slot_4: ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]";
+    $index_3 = 0;
+    b60: block {
+        l61: loop {
+            break_if b60 $index_3 >= $mv$value$used;
+            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]">($mv$value$repr, $index_3))) == 0 {
+                if ref.is_null(local.tee $load_1($slot_4.0)) == 0 {
+                    if ref.is_null($load_1.backing) == 0 {
+                    } else {
+                        $cm_handle_2 = $load_1.value;
+                        $load_1.value = 0;
+                        $load_1.backing = ref.null eq;
+                        "wasi/resource-drop:wasi:filesystem/types.wado#Descriptor"($cm_handle_2);
+>>>>>>> origin/main
                     }
                     $slot_4_73.0 = ref.null none;
                 }
@@ -1234,15 +1738,7 @@ fn "wasi_filesystem_advise_sync.wado/run"() with Stdout, Stderr, Preopens {
     }
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
-    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
-}
-
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"() with Preopens {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0#get-directories"() with Preopens {
     let $elem_addr: i32;
     let $sroa_$result_used_36: i32;
     let $i: i32;
@@ -1303,7 +1799,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/preopens@0.3.0
     return struct.new "core:prelude/list.wado//List<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>" { repr: $sroa_$result_repr_35, used: $sroa_$result_used_36 };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat"(self) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.stat"(self) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -1318,14 +1814,14 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 112, align: 8 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$3, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"(self, data, offset) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"(self, data, offset) with Descriptor {
     let $cm_handle_2: i32;
     return if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
     }, $cm_handle_2 = self.value, , "wasi/$wasi:filesystem/types@0.3.0#[method]descriptor.write-via-stream"($cm_handle_2, data, offset);
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"(self) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"(self) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -1340,7 +1836,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$4, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync"(self) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.sync"(self) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -1355,7 +1851,15 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$5, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($args) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
+    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
+}
+
+fn "./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($args) {
     let $free_ptr: i32;
     let $free_len: i32;
     $free_ptr = builtin::load_i32($args + 8);
@@ -1365,7 +1869,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3
     drop("mem/realloc"($args, 20, 4, 0));
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($outptr) {
     let $local_3: i32;
     let $local_6: ref null "core:prelude/string.wado//String";
     let $local_9: ref "core:prelude/string.wado//String";
@@ -1462,7 +1966,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat"($outptr) {
     let $local_3: i32;
     let $local_8: i32;
     let $local_13: ref null "wasi:clocks/system_clock.wado//Instant";
@@ -1616,7 +2120,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise"($outptr) {
     let $local_3: i32;
     let $local_6: ref null "core:prelude/string.wado//String";
     let $local_9: ref "core:prelude/string.wado//String";
@@ -1711,7 +2215,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"($outptr) {
     let $local_3: i32;
     let $local_6: ref null "core:prelude/string.wado//String";
     let $local_9: ref "core:prelude/string.wado//String";
@@ -1806,7 +2310,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync"($outptr) {
     let $local_3: i32;
     let $local_6: ref null "core:prelude/string.wado//String";
     let $local_9: ref "core:prelude/string.wado//String";
@@ -1901,7 +2405,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($args) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($args) {
     let $arg_slot_1: i32;
     let $arg_slot_2: i32;
     $arg_slot_1 = builtin::load_i32($args);
@@ -1911,7 +2415,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3
     drop("mem/realloc"($args, 16, 8, 0));
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($outptr) {
+fn "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($outptr) {
     let $local_3: i32;
     let $local_6: ref null "core:prelude/string.wado//String";
     let $local_9: ref "core:prelude/string.wado//String";
@@ -2006,17 +2510,17 @@ fn "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[meth
     });
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_export__run"() {
+fn "./wasi_filesystem_advise_sync.wado/$cm_export__run"() {
     $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:wasi_filesystem_advise_sync.wado::$modules_initialized);
+        break_if $inline__initialize_modules_0 @likely(global:./wasi_filesystem_advise_sync.wado::$modules_initialized);
         cold_path;
-        "wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"();
+        "./wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"();
     };
-    "wasi_filesystem_advise_sync.wado/run"();
+    "./wasi_filesystem_advise_sync.wado/run"();
     "wasi/task-return"(0);
 }
 
-fn "wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(value) {
+fn "./wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"(value) {
     let $index_2: i32;
     let $end_1: i32;
     let $cm_handle_2: i32;
@@ -2045,12 +2549,12 @@ fn "wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Des
     };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"() {
+fn "./wasi_filesystem_advise_sync.wado/$initialize_modules$cold0"() {
     "core:prelude/async.wado/$initialize_module"();
-    global:wasi_filesystem_advise_sync.wado::$modules_initialized = 1;
+    global:./wasi_filesystem_advise_sync.wado::$modules_initialized = 1;
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0"(self, path) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at$specialized0"(self, path) with Descriptor {
     let $path_owned_0: i32;
     let ptr_13: i32;
     let $path_owned_1: i32;
@@ -2075,7 +2579,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: ptr_13, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$50, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ArgBuffer" { ptr: $args, release: global:core:builtin::$shared$canonical//CanonicalClosure_0$51 } } }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0"(self, path_flags, path, open_flags, flags) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized0$specialized0"(self, path_flags, path, open_flags, flags) with Descriptor {
     let $params_buf: i32;
     let ptr_14: i32;
     let $subtask_handle: i32;
@@ -2101,7 +2605,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: ptr_14, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_1$52, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ArgBuffer" { ptr: $params_buf, release: global:core:builtin::$shared$canonical//CanonicalClosure_0$53 } } }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0"(self, offset, length, advice) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized0$specialized0"(self, offset, length, advice) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -2116,7 +2620,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$54, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0"(self, offset, length, advice) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized1$specialized0"(self, offset, length, advice) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -2131,7 +2635,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$54, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0"(self, offset, length, advice) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.advise$specialized2$specialized0"(self, offset, length, advice) with Descriptor {
     let $async_outptr: i32;
     let $subtask_handle: i32;
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
@@ -2146,7 +2650,7 @@ fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[m
     return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $async_outptr, size: 20, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_3$54, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$2 }, promise: ref.null noextern };
 }
 
-fn "wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0"(self, path_flags, path, open_flags, flags) with Descriptor {
+fn "./wasi_filesystem_advise_sync.wado/$cm_binding__wasi:filesystem/types@0.3.0#[method]descriptor.open-at$specialized1$specialized0"(self, path_flags, path, open_flags, flags) with Descriptor {
     let $params_buf: i32;
     let ptr_14: i32;
     let $subtask_handle: i32;
@@ -2742,7 +3246,7 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0"(index, $v_1, $site) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(index, $v_1, $site) {
     "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::remove failed at "), used: 35 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::remove failed at "), used: 35 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
@@ -2753,7 +3257,7 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(index, $v_1, $site) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::remove$contract_report0"(index, $v_1, $site) {
     "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::remove failed at "), used: 35 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::remove failed at "), used: 35 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
@@ -2786,7 +3290,7 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
     "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
@@ -2797,7 +3301,7 @@ self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { 
     unreachable;
 }
 
-fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index, $v_1, $site) {
     "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:prelude/list.wado//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of List::index_value failed at "), used: 40 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
@@ -4254,8 +4758,16 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<[wasi:filesystem/types.wa
     } else {
         builtin::array_fill<ref null "tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String]">($arg_6, 0, ref.null none, $arg_8);
     }
+<<<<<<< HEAD
     if ref.is_null(local.tee $arg_6(self.repr)) == 0 {
         "wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($arg_6);
+||||||| 3954394ce620
+    if ref.is_null($load_0) == 0 {
+        "wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($load_0);
+=======
+    if ref.is_null($load_0) == 0 {
+        "./wasi_filesystem_advise_sync.wado/$drop$Array<[wasi:filesystem/types.wado/Descriptor,core:prelude/string.wado/String]>"($load_0);
+>>>>>>> origin/main
     }
     self.repr = new_repr;
 }
@@ -4495,12 +5007,36 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
     self.repr = new_repr;
 }
 
+<<<<<<< HEAD
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
     return elements, builtin::array_len(elements);
+||||||| 3954394ce620
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
+    let used: i32;
+    used = builtin::array_len(elements);
+    return elements, used;
+=======
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
+    let used: i32;
+    used = builtin::array_len(elements);
+    return elements, used;
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
     return elements, builtin::array_len(elements);
+||||||| 3954394ce620
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
+    let used: i32;
+    used = builtin::array_len(elements);
+    return elements, used;
+=======
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from"(elements) {
+    let used: i32;
+    used = builtin::array_len(elements);
+    return elements, used;
+>>>>>>> origin/main
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(self, content) {
@@ -4714,36 +5250,36 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     }
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_0::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]"($args) {
-    "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($args);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]"($args) {
+    "./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.open-at"($args);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.stat"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.advise"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync-data"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.sync"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]"($outptr) {
-    return "wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($outptr);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]"($outptr) {
+    return "./wasi_filesystem_advise_sync.wado/$cm_lift__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($outptr);
 }
 
-fn "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_8::$call$dae[self]"($args) {
-    "wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($args);
+fn "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]"($args) {
+    "./wasi_filesystem_advise_sync.wado/$cm_release_args__wasi:filesystem/types@0.3.0#[method]descriptor.unlink-file-at"($args);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, c, n) {
@@ -4807,36 +5343,36 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_0"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_0"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_0::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_1"($env, $p_0) {
-    "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_1"($env, $p_0) {
+    "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_1::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_2"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_2"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_2::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_3"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_3"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_3::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_4"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_4"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_4::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_5"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_5"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_5::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_6"($env, $p_0) {
-    return "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_6"($env, $p_0) {
+    return "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_6::$call$dae[self]"($p_0);
 }
 
-fn "closure/wasi_filesystem_advise_sync.wado/$closure_wrapper_7"($env, $p_0) {
-    "wasi_filesystem_advise_sync.wado/wasi_filesystem_advise_sync.wado/$Closure_8::$call$dae[self]"($p_0);
+fn "closure/./wasi_filesystem_advise_sync.wado/$closure_wrapper_7"($env, $p_0) {
+    "./wasi_filesystem_advise_sync.wado/./wasi_filesystem_advise_sync.wado/$Closure_7::$call$dae[self]"($p_0);
 }
 
-export fn "wasi_filesystem_advise_sync.wado/$cm_export__run" as "run"
+export fn "./wasi_filesystem_advise_sync.wado/$cm_export__run" as "run"

@@ -1,47 +1,14 @@
-//! `wado test`'s `core:fuel` host: what each test store reports through it,
-//! and `build/fuel.json`, the run's report of it under `--report-fuel`.
+//! `build/fuel.json`, the run's report of what each test measured through
+//! `core:fuel` under `--report-fuel`.
 
 use std::path::Path;
 
 use serde::Serialize;
-use wasmtime::StoreContextMut;
-use wasmtime::component::Linker;
+use wado_host::test_host::FuelRegion;
 
 use crate::args::CliExit;
 use crate::compile::build_dir;
-use crate::runtime::{WasiState, fuel_spent};
 use crate::test::TestResult;
-
-/// A region a test measured with `core:fuel`'s `measure`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FuelRegion {
-    pub label: String,
-    pub fuel: u64,
-}
-
-/// Link `core:fuel` into a test linker. The host functions read the store's
-/// fuel, which a bindgen `Host` cannot reach, so they are wrapped by hand; the
-/// linker checks them against the component's import at instantiation.
-///
-/// # Errors
-///
-/// Returns an error if the linker already defines the interface.
-pub fn add_to_linker(linker: &mut Linker<WasiState>) -> wasmtime::Result<()> {
-    let mut host = linker.instance("core:fuel/fuel-host@0.1.0")?;
-    host.func_wrap("spent", |store: StoreContextMut<'_, WasiState>, (): ()| {
-        Ok((fuel_spent(&store),))
-    })?;
-    host.func_wrap(
-        "report",
-        |mut store: StoreContextMut<'_, WasiState>, (label, fuel): (String, u64)| {
-            store
-                .data_mut()
-                .fuel_regions()
-                .push(FuelRegion { label, fuel });
-            Ok(())
-        },
-    )
-}
 
 /// One metered test in `build/fuel.json`.
 #[derive(Serialize)]

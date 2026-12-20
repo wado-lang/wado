@@ -61,7 +61,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//result_unwrap_err_on_ok_message.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./result_unwrap_err_on_ok_message.wado/$cm_export__run" = fn();  // TypeId(15)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
@@ -172,10 +172,26 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+<<<<<<< HEAD
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+||||||| 3954394ce620
+global global:result_unwrap_err_on_ok_message.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 97, 108, 108, 101, 100, 32, 82, 101, 115, 117, 108, 116, 58, 58, 117, 110, 119, 114, 97, 112, 95, 101, 114, 114, 40, 41, 32, 111, 110, 32, 97, 110, 32, 79, 107, 32, 118, 97, 108, 117, 101), used: 42 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+=======
+global global:./result_unwrap_err_on_ok_message.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 97, 108, 108, 101, 100, 32, 82, 101, 115, 117, 108, 116, 58, 58, 117, 110, 119, 114, 97, 112, 95, 101, 114, 114, 40, 41, 32, 111, 110, 32, 97, 110, 32, 79, 107, 32, 118, 97, 108, 117, 101), used: 42 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 fn "result_unwrap_err_on_ok_message.wado/$cm_export__run"() {
     "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<i32>$dae[value]"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap_err() on an Ok value"), used: 42 });
+||||||| 3954394ce620
+fn "result_unwrap_err_on_ok_message.wado/$cm_export__run"() {
+    "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<i32>$dae[value]"(global:result_unwrap_err_on_ok_message.wado::$const_obj_0);
+=======
+fn "./result_unwrap_err_on_ok_message.wado/$cm_export__run"() {
+    "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<i32>$dae[value]"(global:./result_unwrap_err_on_ok_message.wado::$const_obj_0);
+>>>>>>> origin/main
     unreachable;
 }
 
@@ -810,4 +826,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "result_unwrap_err_on_ok_message.wado/$cm_export__run" as "run"
+export fn "./result_unwrap_err_on_ok_message.wado/$cm_export__run" as "run"

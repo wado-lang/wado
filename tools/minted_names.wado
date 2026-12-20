@@ -10,12 +10,14 @@ use { eprintln, exit, Stderr, Exit } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
-global SRC: String = "wado-compiler/src";
+global SOURCES: String = "wado-compiler/src/**/*.rs";
 global NAME_RS: String = "wado-compiler/src/name.rs";
-global NAME_DIR: String = "wado-compiler/src/name/";
+global NAME_DIR: String = "wado-compiler/src/name/**";
 
 export fn run() with (Preopens, Stderr, Exit) {
-    let mut walk = match fs::walk_dir(&SRC) {
+    let name_rs = fs::PathPattern::parse(&NAME_RS).unwrap();
+    let name_dir = fs::PathPattern::parse(&NAME_DIR).unwrap();
+    let mut walk = match fs::glob(SOURCES) {
         Ok(walk) => walk,
         Err(e) => fail(`${e}`),
     };
@@ -25,9 +27,7 @@ export fn run() with (Preopens, Stderr, Exit) {
             Ok(entry) => entry,
             Err(e) => fail(`${e}`),
         };
-        if !entry.path.ends_with(".rs")
-            || entry.path.as_str_slice() == NAME_RS.as_str_slice()
-            || entry.path.starts_with(&NAME_DIR) {
+        if name_rs.matches(&entry.path) || name_dir.matches(&entry.path) {
             continue;
         }
         let text = match fs::read_to_string(&entry.path) {

@@ -32,9 +32,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//for_of_shares_list_read_after.wado/run" = fn();  // TypeId(12)
+type "functype//./for_of_shares_list_read_after.wado/run" = fn();  // TypeId(12)
 
-type "functype//for_of_shares_list_read_after.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./for_of_shares_list_read_after.wado/$cm_export__run" = fn();  // TypeId(13)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
 
@@ -60,7 +60,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
 
-type "functype//for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//./for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -75,11 +75,19 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:for_of_shares_list_read_after.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-global global:for_of_shares_list_read_after.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
+global global:./for_of_shares_list_read_after.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:./for_of_shares_list_read_after.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
 
+<<<<<<< HEAD
 fn "for_of_shares_list_read_after.wado/run"() with Stdout {
     let $sroa_$iter_0_index_233: i32;
+||||||| 3954394ce620
+fn "for_of_shares_list_read_after.wado/run"() with Stdout {
+    let $sroa_$iter_0_index_232: i32;
+=======
+fn "./for_of_shares_list_read_after.wado/run"() with Stdout {
+    let $sroa_$iter_0_index_232: i32;
+>>>>>>> origin/main
     let sum: i32;
     let item: i32;
     let end_11: i32;
@@ -90,7 +98,7 @@ fn "for_of_shares_list_read_after.wado/run"() with Stdout {
     let $sroa_write_back_983: ref "core:prelude/string.wado//String";
     let $sroa_$iter_0_repr_232: ref Array<i32>;
     let xs: ref "core:prelude/list.wado//List<i32>";
-    xs = black_box(global:for_of_shares_list_read_after.wado::$const_obj_1);
+    xs = black_box(global:./for_of_shares_list_read_after.wado::$const_obj_1);
     sum = 0;
     end_11 = xs.used;
     $sroa_$iter_0_repr_232 = xs.repr;
@@ -147,6 +155,7 @@ fn "for_of_shares_list_read_after.wado/run"() with Stdout {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_983(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_980, used: $sroa_$iter_0_index_233 }), sum);
         $sroa_out_repr_980 = $sroa_write_back_983.repr;
     }
+<<<<<<< HEAD
     item = $sroa_$iter_0_index_233;
     $sroa_$iter_0_index_233 = sum;
     builtin::array_copy<u8>($sroa_out_repr_980, item, global:for_of_shares_list_read_after.wado::$const_obj_0, 0, 1);
@@ -154,6 +163,23 @@ fn "for_of_shares_list_read_after.wado/run"() with Stdout {
     end_11 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_80(select i64(x_80 < 0_i64, 0_i64 - local.tee x_80(builtin::i64_extend_i32_s(end_11)), x_80)));
     if item {
         if @unlikely(local.tee sum(sum + 1) > builtin::array_len($sroa_out_repr_980)) {
+||||||| 3954394ce620
+    item = $sroa_$iter_0_index_232;
+    $sroa_$iter_0_index_232 = sum;
+    builtin::array_copy<u8>($sroa_out_repr_977, item, global:for_of_shares_list_read_after.wado::$const_obj_0, 0, 1);
+    sum = $load_0 < 0;
+    $load_0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_80(x_80 = builtin::i64_extend_i32_s($load_0); select i64(x_80 < 0_i64, 0_i64 - x_80, x_80)));
+    if sum {
+        if @unlikely(local.tee sum($sroa_$iter_0_index_232 + 1) > builtin::array_len($sroa_out_repr_977)) {
+=======
+    item = $sroa_$iter_0_index_232;
+    $sroa_$iter_0_index_232 = sum;
+    builtin::array_copy<u8>($sroa_out_repr_977, item, global:./for_of_shares_list_read_after.wado::$const_obj_0, 0, 1);
+    sum = $load_0 < 0;
+    $load_0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_80(x_80 = builtin::i64_extend_i32_s($load_0); select i64(x_80 < 0_i64, 0_i64 - x_80, x_80)));
+    if sum {
+        if @unlikely(local.tee sum($sroa_$iter_0_index_232 + 1) > builtin::array_len($sroa_out_repr_977)) {
+>>>>>>> origin/main
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_983(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_980, used: $sroa_$iter_0_index_233 }), sum);
             $sroa_out_repr_980 = $sroa_write_back_983.repr;
@@ -175,21 +201,39 @@ fn "for_of_shares_list_read_after.wado/run"() with Stdout {
         break $inline_core_prelude_string_wado_String__internal_push_view_66;
     };
     sum = builtin::i32_wrap_i64(local.tee x_80("wasi/stream-new"()));
+<<<<<<< HEAD
     end_11 = builtin::i32_wrap_i64(x_80 >> 32_i64);
     sum = "for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_$iter_0_index_233 + 1)), 0, $sroa_out_repr_980, 0, $sroa_$iter_0_index_233);
     builtin::array_set<u8>(new_repr, $sroa_$iter_0_index_233, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(end_11, new_repr, $sroa_$iter_0_index_233 + 1));
     "wasi/stream-drop-writable"(end_11);
+||||||| 3954394ce620
+    $load_0 = builtin::i32_wrap_i64(x_80 >> 32_i64);
+    sum = "for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_$iter_0_index_232 + 1)), 0, $sroa_out_repr_977, 0, $sroa_$iter_0_index_232);
+    builtin::array_set<u8>(new_repr, $sroa_$iter_0_index_232, 10);
+    $sroa_$iter_0_index_232 = $sroa_$iter_0_index_232 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"($load_0, new_repr, $sroa_$iter_0_index_232));
+    "wasi/stream-drop-writable"($load_0);
+=======
+    $load_0 = builtin::i32_wrap_i64(x_80 >> 32_i64);
+    sum = "./for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_$iter_0_index_232 + 1)), 0, $sroa_out_repr_977, 0, $sroa_$iter_0_index_232);
+    builtin::array_set<u8>(new_repr, $sroa_$iter_0_index_232, 10);
+    $sroa_$iter_0_index_232 = $sroa_$iter_0_index_232 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"($load_0, new_repr, $sroa_$iter_0_index_232));
+    "wasi/stream-drop-writable"($load_0);
+>>>>>>> origin/main
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
 }
 
-fn "for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./for_of_shares_list_read_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "for_of_shares_list_read_after.wado/$cm_export__run"() {
-    "for_of_shares_list_read_after.wado/run"();
+fn "./for_of_shares_list_read_after.wado/$cm_export__run"() {
+    "./for_of_shares_list_read_after.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -380,4 +424,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "for_of_shares_list_read_after.wado/$cm_export__run" as "run"
+export fn "./for_of_shares_list_read_after.wado/$cm_export__run" as "run"

@@ -71,9 +71,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(15)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
-type "functype//array_bounds_elim_last_element_stale.wado/last_after_pop" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(17)
+type "functype//./array_bounds_elim_last_element_stale.wado/last_after_pop" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(17)
 
-type "functype//array_bounds_elim_last_element_stale.wado/$cm_export__run" = fn();  // TypeId(18)
+type "functype//./array_bounds_elim_last_element_stale.wado/$cm_export__run" = fn();  // TypeId(18)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
@@ -186,8 +186,16 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
+<<<<<<< HEAD
 fn "array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
     let self_6: i32;
+||||||| 3954394ce620
+fn "array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
+    let $av_17: i32;
+=======
+fn "./array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
+    let $av_17: i32;
+>>>>>>> origin/main
     let idx: i32;
     idx = local.tee self_6(arr.used) - 1;
     $inline_core_prelude_list_wado_List_i32___pop_1: block {
@@ -198,14 +206,20 @@ fn "array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
     };
     if @unlikely(idx >=u local.tee self_6(arr.used)) {
         cold_path;
+<<<<<<< HEAD
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(idx, self_6, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_last_element_stale.wado:9"), used: 43 });
+||||||| 3954394ce620
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(idx, $av_17, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_last_element_stale.wado:9"), used: 43 });
+=======
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(idx, $av_17, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_last_element_stale.wado:9"), used: 45 });
+>>>>>>> origin/main
         unreachable;
     }
     return builtin::array_get_value<i32>(arr.repr, idx);
 }
 
-fn "array_bounds_elim_last_element_stale.wado/$cm_export__run"() {
-    drop("array_bounds_elim_last_element_stale.wado/last_after_pop"(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20), used: 2 }));
+fn "./array_bounds_elim_last_element_stale.wado/$cm_export__run"() {
+    drop("./array_bounds_elim_last_element_stale.wado/last_after_pop"(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20), used: 2 }));
     "wasi/task-return"(0);
 }
 
@@ -850,4 +864,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "array_bounds_elim_last_element_stale.wado/$cm_export__run" as "run"
+export fn "./array_bounds_elim_last_element_stale.wado/$cm_export__run" as "run"

@@ -7,8 +7,8 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-struct core:prelude/list.wado//List<&cm_list_of_borrows_param.wado/Item> {  // TypeId(1)
-    mut repr: ref "Array<&cm_list_of_borrows_param.wado/Item>",
+struct core:prelude/list.wado//List<&./cm_list_of_borrows_param.wado/Item> {  // TypeId(1)
+    mut repr: ref "Array<&./cm_list_of_borrows_param.wado/Item>",
     mut used: i32,
 }
 
@@ -16,7 +16,7 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(3)
 
-array Array<&cm_list_of_borrows_param.wado/Item> (mut ref null "core:prelude//$Resource");  // TypeId(4)
+array Array<&./cm_list_of_borrows_param.wado/Item> (mut ref null "core:prelude//$Resource");  // TypeId(4)
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(5)
 
@@ -36,11 +36,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-item" = fn() -> i32;  // TypeId(12
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#submit" = fn(i32, i32);  // TypeId(13)
 
-type "functype//cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item" = fn() -> ref null "core:prelude//$Resource";  // TypeId(14)
+type "functype//./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item" = fn() -> ref null "core:prelude//$Resource";  // TypeId(14)
 
-type "functype//cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit" = fn(ref "core:prelude/list.wado//List<&cm_list_of_borrows_param.wado/Item>");  // TypeId(15)
+type "functype//./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit" = fn(ref "core:prelude/list.wado//List<&./cm_list_of_borrows_param.wado/Item>");  // TypeId(15)
 
-type "functype//cm_list_of_borrows_param.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./cm_list_of_borrows_param.wado/$cm_export__run" = fn();  // TypeId(16)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
@@ -64,7 +64,7 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(27)
 
-type "functype//wasi/resource-drop:cm_list_of_borrows_param.wado#Item" = fn(i32);  // TypeId(28)
+type "functype//wasi/resource-drop:./cm_list_of_borrows_param.wado#Item" = fn(i32);  // TypeId(28)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
 
@@ -86,23 +86,33 @@ import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stde
 import fn wasi/$wasi:demo/gfx@0.1.0#get-item from "wasi/$wasi:demo/gfx@0.1.0#get-item";
 import fn wasi/$wasi:demo/gfx@0.1.0#submit from "wasi/$wasi:demo/gfx@0.1.0#submit";
 import memory (1) from "mem/memory";
-import fn wasi/resource-drop:cm_list_of_borrows_param.wado#Item from "wasi/resource-drop:cm_list_of_borrows_param.wado#Item";
+import fn wasi/resource-drop:./cm_list_of_borrows_param.wado#Item from "wasi/resource-drop:./cm_list_of_borrows_param.wado#Item";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
+fn "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-item"(), backing: ref.null eq };
 }
 
-fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(items) with Api {
+fn "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(items) with Api {
     let $items_i: i32;
     let $items_base: i32;
     let self_14: i32;
     let $items_elem: ref null "core:prelude//$Resource";
+<<<<<<< HEAD
     let $licm_repr_24: ref "Array<&cm_list_of_borrows_param.wado/Item>";
     if @unlikely(536870911 <u local.tee self_14(items.used)) {
+||||||| 3954394ce620
+    let $licm_repr_25: ref "Array<&cm_list_of_borrows_param.wado/Item>";
+    self_14 = items.used;
+    if @unlikely(536870911 <u self_14) {
+=======
+    let $licm_repr_25: ref "Array<&./cm_list_of_borrows_param.wado/Item>";
+    self_14 = items.used;
+    if @unlikely(536870911 <u self_14) {
+>>>>>>> origin/main
         cold_path;
         "core:rt/panic"(array.new_data<u8>("a buffer's length is negative or past what linear memory can address"), 68);
         unreachable;
@@ -145,17 +155,17 @@ fn "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(items
     }
 }
 
-fn "cm_list_of_borrows_param.wado/$cm_export__run"() {
+fn "./cm_list_of_borrows_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
     let $cm_handle_2: i32;
-    "cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(struct.new "core:prelude/list.wado//List<&cm_list_of_borrows_param.wado/Item>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(local.tee a("cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"())), used: 1 });
+    "./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#submit"(struct.new "core:prelude/list.wado//List<&./cm_list_of_borrows_param.wado/Item>" { repr: array.new_fixed<ref null "core:prelude//$Resource">(local.tee a("./cm_list_of_borrows_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"())), used: 1 });
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {
             $cm_handle_2 = a.value;
             a.value = 0;
             a.backing = ref.null eq;
-            "wasi/resource-drop:cm_list_of_borrows_param.wado#Item"($cm_handle_2);
+            "wasi/resource-drop:./cm_list_of_borrows_param.wado#Item"($cm_handle_2);
         }
     }
     "wasi/task-return"(0);
@@ -298,4 +308,4 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "cm_list_of_borrows_param.wado/$cm_export__run" as "run"
+export fn "./cm_list_of_borrows_param.wado/$cm_export__run" as "run"

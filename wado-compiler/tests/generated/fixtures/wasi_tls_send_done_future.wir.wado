@@ -34,7 +34,7 @@ type "functype//wasi/$wasi:tls/client@0.3.0-draft#[constructor]connector" = fn()
 
 type "functype//wasi/$wasi:tls/client@0.3.0-draft#[method]connector.send" = fn(i32, i32, i32);  // TypeId(12)
 
-type "functype//wasi_tls_send_done_future.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./wasi_tls_send_done_future.wado/$cm_export__run" = fn();  // TypeId(13)
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(14)
 
@@ -56,11 +56,11 @@ type "functype//wasi/resource-drop:wasi:tls/client.wado#Connector" = fn(i32);  /
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
-type "functype//wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector" = fn() -> i32;  // TypeId(24)
 
-type "functype//wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector" = fn() -> i32;  // TypeId(25)
+type "functype//./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(25)
 
-type "functype//wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send" = fn(i32, i32) -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";  // TypeId(26)
+type "functype//./wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -80,17 +80,13 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/resource-drop:wasi:tls/client.wado#Connector from "wasi/resource-drop:wasi:tls/client.wado#Connector";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:wasi_tls_send_done_future.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 101, 110, 100, 32, 102, 117, 116, 117, 114, 101, 32, 100, 114, 111, 112, 112, 101, 100);
+global global:./wasi_tls_send_done_future.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 101, 110, 100, 32, 102, 117, 116, 117, 114, 101, 32, 100, 114, 111, 112, 112, 101, 100);
 
-fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector"() with Connector {
+fn "./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector"() with Connector {
     return "wasi/$wasi:tls/client@0.3.0-draft#[constructor]connector"();
 }
 
-fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send"(self, cleartext) with Connector {
+fn "./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send"(self, cleartext) with Connector {
     let $outptr: i32;
     let $lifted_result_3: ref null "core:prelude//$Resource";
     let $lifted_result_4: ref null "core:prelude//$Resource";
@@ -101,7 +97,11 @@ fn "wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[met
     return struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]" { 0: $lifted_result_3, 1: $lifted_result_4 };
 }
 
-fn "wasi_tls_send_done_future.wado/$cm_export__run"() {
+fn "./wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./wasi_tls_send_done_future.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_12: i32;
     let $sroa_$pattern_temp_0_1_13: i32;
     let conn: i32;
@@ -110,10 +110,10 @@ fn "wasi_tls_send_done_future.wado/$cm_export__run"() {
     let $cm_pair_9: i64;
     let new_repr: ref Array<u8>;
     let $pattern_temp_1: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:tls/types.wado/Error>>]";
-    conn = "wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector"();
+    conn = "./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[constructor]connector"();
     $sroa_$pattern_temp_0_0_12 = builtin::i32_wrap_i64(local.tee $cm_pair_9("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_13 = builtin::i32_wrap_i64($cm_pair_9 >> 32_i64);
-    tls_rx = local.tee $pattern_temp_1("wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send"(conn, $sroa_$pattern_temp_0_0_12)).0;
+    tls_rx = local.tee $pattern_temp_1("./wasi_tls_send_done_future.wado/$cm_binding__wasi:tls/client@0.3.0-draft#[method]connector.send"(conn, $sroa_$pattern_temp_0_0_12)).0;
     send_done = $pattern_temp_1.1;
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_13);
     if ref.is_null(tls_rx.backing) == 0 {
@@ -132,8 +132,8 @@ fn "wasi_tls_send_done_future.wado/$cm_export__run"() {
     }
     $sroa_$pattern_temp_0_0_12 = builtin::i32_wrap_i64(local.tee $cm_pair_9("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_13 = builtin::i32_wrap_i64($cm_pair_9 >> 32_i64);
-    $sroa_$pattern_temp_0_0_12 = "wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(20)), 0, global:wasi_tls_send_done_future.wado::$const_obj_0, 0, 19);
+    $sroa_$pattern_temp_0_0_12 = "./wasi_tls_send_done_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(20)), 0, global:./wasi_tls_send_done_future.wado::$const_obj_0, 0, 19);
     builtin::array_set<u8>(new_repr, 19, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_13, new_repr);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_13);
@@ -223,4 +223,4 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
     };
 }
 
-export fn "wasi_tls_send_done_future.wado/$cm_export__run" as "run"
+export fn "./wasi_tls_send_done_future.wado/$cm_export__run" as "run"

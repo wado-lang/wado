@@ -25,15 +25,15 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message" = fn();  // TypeId(10)
+type "functype//./test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message" = fn();  // TypeId(10)
 
-type "functype//test_expect_trap.wado/$cm_export__$test_trap_1_unreachable" = fn();  // TypeId(11)
+type "functype//./test_expect_trap.wado/$cm_export__$test_trap_1_unreachable" = fn();  // TypeId(11)
 
-type "functype//test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure" = fn();  // TypeId(12)
+type "functype//./test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure" = fn();  // TypeId(12)
 
-type "functype//test_expect_trap.wado/$cm_export__$test_trap_3" = fn();  // TypeId(13)
+type "functype//./test_expect_trap.wado/$cm_export__$test_trap_3" = fn();  // TypeId(13)
 
-type "functype//test_expect_trap.wado/$test_trap_2_assert_failure$cold0" = fn();  // TypeId(14)
+type "functype//./test_expect_trap.wado/$test_trap_2_assert_failure$cold0" = fn();  // TypeId(14)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(15)
 
@@ -80,39 +80,39 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global mut global:test_expect_trap.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:./test_expect_trap.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
 
-fn "test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message"() {
+fn "./test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message"() {
     cold_path;
     "core:rt/panic"(array.new_data<u8>("intentional panic"), 17);
     unreachable;
 }
 
-fn "test_expect_trap.wado/$cm_export__$test_trap_1_unreachable"() {
+fn "./test_expect_trap.wado/$cm_export__$test_trap_1_unreachable"() {
     cold_path;
     "core:rt/unreachable"();
     unreachable;
 }
 
-fn "test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure"() {
-    "test_expect_trap.wado/$test_trap_2_assert_failure$cold0"();
+fn "./test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure"() {
+    "./test_expect_trap.wado/$test_trap_2_assert_failure$cold0"();
     unreachable;
 }
 
-fn "test_expect_trap.wado/$cm_export__$test_trap_3"() {
+fn "./test_expect_trap.wado/$cm_export__$test_trap_3"() {
     cold_path;
     "core:rt/panic"(array.new_data<u8>("unnamed trap test"), 17);
     unreachable;
 }
 
-fn "test_expect_trap.wado/$test_trap_2_assert_failure$cold0"() {
+fn "./test_expect_trap.wado/$test_trap_2_assert_failure$cold0"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if ref.is_null(global:test_expect_trap.wado::$const_obj_0) {
-        global:test_expect_trap.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_trap_2_assert_failure at test_expect_trap.wado:19: this assertion should fail
+    if ref.is_null(global:./test_expect_trap.wado::$const_obj_0) {
+        global:./test_expect_trap.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_trap_2_assert_failure at ./test_expect_trap.wado:19: this assertion should fail
 condition: 1 == 2
-"), used: 122 };
+"), used: 124 };
     }
-    "core:rt/panic"(local.tee $mv_arg_1(global:test_expect_trap.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1(global:./test_expect_trap.wado::$const_obj_0).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -253,7 +253,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message" as "$test_trap_0_panics_with_message"
-export fn "test_expect_trap.wado/$cm_export__$test_trap_1_unreachable" as "$test_trap_1_unreachable"
-export fn "test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure" as "$test_trap_2_assert_failure"
-export fn "test_expect_trap.wado/$cm_export__$test_trap_3" as "$test_trap_3"
+export fn "./test_expect_trap.wado/$cm_export__$test_trap_0_panics_with_message" as "$test_trap_0_panics_with_message"
+export fn "./test_expect_trap.wado/$cm_export__$test_trap_1_unreachable" as "$test_trap_1_unreachable"
+export fn "./test_expect_trap.wado/$cm_export__$test_trap_2_assert_failure" as "$test_trap_2_assert_failure"
+export fn "./test_expect_trap.wado/$cm_export__$test_trap_3" as "$test_trap_3"

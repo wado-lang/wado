@@ -38,9 +38,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//hfs_aliased_local_whole_read.wado/run" = fn();  // TypeId(13)
+type "functype//./hfs_aliased_local_whole_read.wado/run" = fn();  // TypeId(13)
 
-type "functype//hfs_aliased_local_whole_read.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./hfs_aliased_local_whole_read.wado/$cm_export__run" = fn();  // TypeId(14)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
 
@@ -58,7 +58,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[bool,i32,core:prelude/string.wado/String]>::grow" = fn(ref "core:prelude/list.wado//List<[bool,i32,core:prelude/string.wado/String]>");  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0" = fn(bool, i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0" = fn(bool, i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(23)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
@@ -68,7 +68,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//./hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -85,10 +85,22 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
+<<<<<<< HEAD
 fn "hfs_aliased_local_whole_read.wado/run"() with Stdout {
     let $sroa_$iter_0_index_72: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $mv$message_41$used: i32;
+||||||| 3954394ce620
+fn "hfs_aliased_local_whole_read.wado/run"() with Stdout {
+    let $mv_field_1: bool;
+    let $mv_field_2: i32;
+    let $sroa_$iter_0_index_71: i32;
+=======
+fn "./hfs_aliased_local_whole_read.wado/run"() with Stdout {
+    let $mv_field_1: bool;
+    let $mv_field_2: i32;
+    let $sroa_$iter_0_index_71: i32;
+>>>>>>> origin/main
     let $sroa_$pattern_temp_0_1_14: i32;
     let $cse_74: i32;
     let $sroa_arr_repr_33: ref "Array<[bool,i32,core:prelude/string.wado/String]>";
@@ -114,16 +126,42 @@ fn "hfs_aliased_local_whole_read.wado/run"() with Stdout {
     $sroa_$iter_0_index_72 = 0;
     b2: block {
         l3: loop {
+<<<<<<< HEAD
             break_if b2 $sroa_$iter_0_index_72 >= 3;
             item = builtin::array_get_value<ref "tuple//[bool, i32, core:prelude/string.wado/String]">($sroa_arr_repr_33, $sroa_$iter_0_index_72);
             $sroa_$iter_0_index_72 = $sroa_$iter_0_index_72 + 1;
             multivalue_bind [$mv$message_41$repr, $mv$message_41$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"(item.0, item.1, item.2);
             $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+||||||| 3954394ce620
+            break_if b2 $sroa_$iter_0_index_71 >= 3;
+            item = builtin::array_get_value<ref "tuple//[bool, i32, core:prelude/string.wado/String]">($sroa_arr_repr_33, $sroa_$iter_0_index_71);
+            $sroa_$iter_0_index_71 = $sroa_$iter_0_index_71 + 1;
+            multivalue_bind [$mv$message_40$repr, $mv_field_1] = ($mv_field_1 = item.0; $mv_field_2 = item.1; $mv_field_3 = item.2; "core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv_field_1, $mv_field_2, $mv_field_3));
+            $mv_field_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+=======
+            break_if b2 $sroa_$iter_0_index_71 >= 3;
+            item = builtin::array_get_value<ref "tuple//[bool, i32, core:prelude/string.wado/String]">($sroa_arr_repr_33, $sroa_$iter_0_index_71);
+            $sroa_$iter_0_index_71 = $sroa_$iter_0_index_71 + 1;
+            multivalue_bind [$mv$message_40$repr, $mv_field_1] = ($mv_field_1 = item.0; $mv_field_2 = item.1; $mv_field_3 = item.2; "core:prelude/string.wado/core:prelude/string.wado/String::format<./hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv_field_1, $mv_field_2, $mv_field_3));
+            $mv_field_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+>>>>>>> origin/main
             $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+<<<<<<< HEAD
             $sroa_$pattern_temp_0_0_13 = "hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
             builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_74($mv$message_41$used + 1))), 0, $mv$message_41$repr, 0, $mv$message_41$used);
             builtin::array_set<u8>(new_repr, $mv$message_41$used, 10);
             "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_74);
+||||||| 3954394ce620
+            $mv_field_2 = "hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_field_2);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_73($mv_field_1 + 1))), 0, $mv$message_40$repr, 0, $mv_field_1);
+            builtin::array_set<u8>(new_repr, $mv_field_1, 10);
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_73);
+=======
+            $mv_field_2 = "./hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_field_2);
+            builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_73($mv_field_1 + 1))), 0, $mv$message_40$repr, 0, $mv_field_1);
+            builtin::array_set<u8>(new_repr, $mv_field_1, 10);
+            "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_73);
+>>>>>>> origin/main
             "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
             continue l3;
@@ -131,12 +169,12 @@ fn "hfs_aliased_local_whole_read.wado/run"() with Stdout {
     };
 }
 
-fn "hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./hfs_aliased_local_whole_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "hfs_aliased_local_whole_read.wado/$cm_export__run"() {
-    "hfs_aliased_local_whole_read.wado/run"();
+fn "./hfs_aliased_local_whole_read.wado/$cm_export__run"() {
+    "./hfs_aliased_local_whole_read.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -255,8 +293,16 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<[bool,i32,core:prelude/st
     self.repr = new_repr;
 }
 
+<<<<<<< HEAD
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1, $mv$t$h2) {
     let $sroa_out_used_1433: i32;
+||||||| 3954394ce620
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1, $mv$t$h2) {
+    let $sroa_out_used_1437: i32;
+=======
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./hfs_aliased_local_whole_read.wado/$tmpl$0e1382ba309cbce3,[bool,i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1, $mv$t$h2) {
+    let $sroa_out_used_1437: i32;
+>>>>>>> origin/main
     let start_150: i32;
     let tens: i32;
     let x_175: i64;
@@ -422,4 +468,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<hfs_aliased
     return $sroa_out_repr_1432, $sroa_out_used_1433;
 }
 
-export fn "hfs_aliased_local_whole_read.wado/$cm_export__run" as "run"
+export fn "./hfs_aliased_local_whole_read.wado/$cm_export__run" as "run"

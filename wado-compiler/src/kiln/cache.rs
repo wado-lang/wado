@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn generator_identity_for_local_uses_path() {
         let m = GeneratorModule::LocalPath(InvocationPath::normalize("./tools/gen"));
-        assert_eq!(generator_identity(&m), "local:tools/gen");
+        assert_eq!(generator_identity(&m), "local:./tools/gen");
     }
 
     #[test]
@@ -420,9 +420,9 @@ mod tests {
 
     #[test]
     fn file_hash_stores_normalized_path() {
-        let p = InvocationPath::normalize("./schema.proto");
+        let p = InvocationPath::normalize("schema.proto");
         let fh = file_hash(&p, b"syntax = \"proto3\";");
-        assert_eq!(fh.path, "schema.proto");
+        assert_eq!(fh.path, "./schema.proto");
     }
 
     #[test]
@@ -433,7 +433,7 @@ mod tests {
         let direct = content_hash(bytes);
         assert_eq!(direct, via_file_hash);
         let via_from_content = FileHash::from_content(&p, direct);
-        assert_eq!(via_from_content.path, "schema.proto");
+        assert_eq!(via_from_content.path, "./schema.proto");
         assert_eq!(via_from_content.hash, direct);
     }
 

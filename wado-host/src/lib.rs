@@ -25,6 +25,7 @@ pub mod streams;
 #[cfg(feature = "toolchain")]
 pub mod stub_host;
 pub mod sync;
+pub mod test_host;
 pub mod ticker;
 pub mod timezone;
 pub mod tls_trust;

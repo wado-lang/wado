@@ -4,7 +4,7 @@
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(0)
 
-type "functype//self_comparison_lint_module_allow.wado/$cm_export__run" = fn();  // TypeId(1)
+type "functype//./self_comparison_lint_module_allow.wado/$cm_export__run" = fn();  // TypeId(1)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(2)
 
@@ -12,9 +12,19 @@ import fn mem/realloc from "mem/realloc";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
+<<<<<<< HEAD
 fn "self_comparison_lint_module_allow.wado/$cm_export__run"() {
     drop(black_box(3));
+||||||| 3954394ce620
+fn "self_comparison_lint_module_allow.wado/$cm_export__run"() {
+    let a: i32;
+    drop(local.tee a(black_box(3)) == a);
+=======
+fn "./self_comparison_lint_module_allow.wado/$cm_export__run"() {
+    let a: i32;
+    drop(local.tee a(black_box(3)) == a);
+>>>>>>> origin/main
     "wasi/task-return"(0);
 }
 
-export fn "self_comparison_lint_module_allow.wado/$cm_export__run" as "run"
+export fn "./self_comparison_lint_module_allow.wado/$cm_export__run" as "run"

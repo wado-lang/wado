@@ -4,17 +4,17 @@
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(0)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps" = fn();  // TypeId(1)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps" = fn();  // TypeId(1)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps" = fn();  // TypeId(2)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps" = fn();  // TypeId(2)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps" = fn();  // TypeId(3)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps" = fn();  // TypeId(3)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0" = fn();  // TypeId(4)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0" = fn();  // TypeId(4)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps" = fn();  // TypeId(5)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps" = fn();  // TypeId(5)
 
-type "functype//spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754" = fn();  // TypeId(6)
+type "functype//./spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754" = fn();  // TypeId(6)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(7)
 
@@ -22,36 +22,44 @@ import fn mem/realloc from "mem/realloc";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps"() {
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps"() {
     "wasi/task-return"(0);
 }
 
-fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps"() {
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps"() {
     drop(10 / 0);
     "wasi/task-return"(0);
 }
 
+<<<<<<< HEAD
 fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps"() {
     drop(((-128 << 24) / -1) / 16777216);
+||||||| 3954394ce620
+fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps"() {
+    drop(builtin::i32_extend8_s(((-128 << 24) / -1) / 16777216));
+=======
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps"() {
+    drop(builtin::i32_extend8_s(((-128 << 24) / -1) / 16777216));
+>>>>>>> origin/main
     "wasi/task-return"(0);
 }
 
-fn "spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0"() {
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0"() {
     "wasi/task-return"(0);
 }
 
-fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps"() {
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps"() {
     drop(10_i64 %u 0_i64);
     "wasi/task-return"(0);
 }
 
-fn "spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754"() {
+fn "./spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754"() {
     "wasi/task-return"(0);
 }
 
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps" as "$test_0_integer_arithmetic_wraps"
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps" as "$test_trap_1_integer_division_by_zero_traps"
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps" as "$test_trap_2_signed_min____1_traps"
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0" as "$test_3_signed_min____1_is_0"
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps" as "$test_trap_4_integer_remainder_by_zero_traps"
-export fn "spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754" as "$test_5_float_division_by_zero_follows_ieee_754"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_0_integer_arithmetic_wraps" as "$test_0_integer_arithmetic_wraps"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_1_integer_division_by_zero_traps" as "$test_trap_1_integer_division_by_zero_traps"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_2_signed_min____1_traps" as "$test_trap_2_signed_min____1_traps"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_3_signed_min____1_is_0" as "$test_3_signed_min____1_is_0"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_trap_4_integer_remainder_by_zero_traps" as "$test_trap_4_integer_remainder_by_zero_traps"
+export fn "./spec_lexical_arithmetic.wado/$cm_export__$test_5_float_division_by_zero_follows_ieee_754" as "$test_5_float_division_by_zero_follows_ieee_754"

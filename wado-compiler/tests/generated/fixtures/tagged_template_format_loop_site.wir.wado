@@ -25,7 +25,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//tagged_template_format_loop_site.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./tagged_template_format_loop_site.wado/$cm_export__run" = fn();  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -39,7 +39,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
 
@@ -49,7 +49,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
-type "functype//tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,16 +64,16 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:tagged_template_format_loop_site.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
+global global:./tagged_template_format_loop_site.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
 global global:core:prelude/string.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(48, 120);
 global global:core:prelude/string.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(32, 101, 110, 100);
 global global:core:prelude/string.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(104, 61);
 
-fn "tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "tagged_template_format_loop_site.wado/$cm_export__run"() {
+fn "./tagged_template_format_loop_site.wado/$cm_export__run"() {
     let sum: i32;
     let n: i32;
     let $sroa_$iter_0_next_14: i32;
@@ -84,14 +84,14 @@ fn "tagged_template_format_loop_site.wado/$cm_export__run"() {
         l2: loop {
             break_if b1 $sroa_$iter_0_next_14 >= n;
             $sroa_$iter_0_next_14 = local.tee current($sroa_$iter_0_next_14) + 1;
-            sum = sum + multivalue_bind [$mv_repr_1, sum] = "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]"(current); sum;
+            sum = sum + multivalue_bind [$mv_repr_1, sum] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]"(current); sum;
             continue l2;
         };
     }; sum == 184 {
         n = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
         sum = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-        n = "tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n);
-        builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(3)), 0, global:tagged_template_format_loop_site.wado::$const_obj_0, 0, 2);
+        n = "./tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n);
+        builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(3)), 0, global:./tagged_template_format_loop_site.wado::$const_obj_0, 0, 2);
         builtin::array_set<u8>($mv_repr_1, 2, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(sum, $mv_repr_1);
         "wasi/stream-drop-writable"(sum);
@@ -199,7 +199,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./tagged_template_format_loop_site.wado/$tmpl$14737082fca00a98,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let q: i32;
     let digit: i32;
     let $sroa_out_repr_283: ref Array<u8>;
@@ -243,4 +243,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
     return $sroa_out_repr_283, q;
 }
 
-export fn "tagged_template_format_loop_site.wado/$cm_export__run" as "run"
+export fn "./tagged_template_format_loop_site.wado/$cm_export__run" as "run"

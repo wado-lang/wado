@@ -134,7 +134,7 @@ pub fn rename(e: &mut Element) {{
     );
     let lean = translate(&source, &["rename"]).unwrap();
     assert!(
-        lean.contains("    e := «entry.wado/Element».Ref (r)\n"),
+        lean.contains("    e := «./entry.wado/Element».Ref (r)\n"),
         "{lean}"
     );
 }
@@ -287,7 +287,7 @@ pub fn twice() {
 }
 "#;
     let error = translate(source, &["twice"]).unwrap_err();
-    assert_eq!(error.function, "entry.wado/twice");
+    assert_eq!(error.function, "./entry.wado/twice");
     assert!(error.message.contains("lends `p`"), "{error}");
 }
 
@@ -839,7 +839,7 @@ struct P { x: i32 }
 pub fn run() -> i32 { let a = builtin::array_new::<P>(1); return builtin::array_get_value(&a, 0).x; }
 "#;
     let lean = translate(source, &["run"]).unwrap();
-    assert!(lean.contains("(Array (Option «entry.wado/P»))"), "{lean}");
+    assert!(lean.contains("(Array (Option «./entry.wado/P»))"), "{lean}");
 }
 
 #[test]
@@ -1026,7 +1026,7 @@ pub fn f(n: i32, x: i32) -> i32 {
 }
 "#;
     let lean = translate(source, &["f"]).unwrap();
-    let set = "Wado.global_set (α := Int32) \"entry.wado/count\"";
+    let set = "Wado.global_set (α := Int32) \"./entry.wado/count\"";
     assert!(
         lean.contains(&format!(".Some (_) =>\n    {set} ((← (Wado.global_get")),
         "{lean}"
@@ -1047,11 +1047,11 @@ pub fn bump() -> i32 { count += 1; return count; }
 "#;
     let lean = translate(source, &["bump"]).unwrap();
     assert!(
-        lean.contains("Wado.global_set (α := Int32) \"entry.wado/count\""),
+        lean.contains("Wado.global_set (α := Int32) \"./entry.wado/count\""),
         "{lean}"
     );
     assert!(
-        lean.contains("(Wado.global_get \"entry.wado/count\" count)"),
+        lean.contains("(Wado.global_get \"./entry.wado/count\" count)"),
         "{lean}"
     );
 }
@@ -1076,7 +1076,7 @@ pub fn set() { g = 1; }
     let lean = translate(source, &["set"]).unwrap();
     assert!(
         lean.contains(
-            "def init : Wado.M Unit := do\n  Wado.global_set (α := Int32) \"entry.wado/g\" (← g)\n"
+            "def init : Wado.M Unit := do\n  Wado.global_set (α := Int32) \"./entry.wado/g\" (← g)\n"
         ),
         "{lean}"
     );

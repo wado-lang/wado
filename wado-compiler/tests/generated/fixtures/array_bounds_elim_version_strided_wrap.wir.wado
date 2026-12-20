@@ -66,7 +66,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(14)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(15)
 
-type "functype//array_bounds_elim_version_strided_wrap.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./array_bounds_elim_version_strided_wrap.wado/$cm_export__run" = fn();  // TypeId(16)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(17)
 
@@ -177,10 +177,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 11, 12, 13, 14, 15, 16, 17);
+global global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 11, 12, 13, 14, 15, 16, 17);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
-fn "array_bounds_elim_version_strided_wrap.wado/$cm_export__run"() {
+fn "./array_bounds_elim_version_strided_wrap.wado/$cm_export__run"() {
     let from: i32;
     let stride: i32;
     let to: i32;
@@ -191,10 +191,30 @@ fn "array_bounds_elim_version_strided_wrap.wado/$cm_export__run"() {
         b1: block {
             l2: loop {
                 break_if b1 (builtin::i64_extend_i32_s(from) + 3_i64) >= builtin::i64_extend_i32_s(to);
+<<<<<<< HEAD
                 drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, (from * stride) + 3));
                 drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, (local.tee from(from + 1) * stride) + 3));
                 drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, (local.tee from(from + 1) * stride) + 3));
                 drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, (local.tee from(from + 1) * stride) + 3));
+||||||| 3954394ce620
+                $contract_arg_0 = (from * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+=======
+                $contract_arg_0 = (from * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                $contract_arg_0 = (local.tee from(from + 1) * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+>>>>>>> origin/main
                 from = from + 1;
                 continue l2;
             };
@@ -202,7 +222,15 @@ fn "array_bounds_elim_version_strided_wrap.wado/$cm_export__run"() {
         b3: block {
             l4: loop {
                 break_if b3 from >= to;
+<<<<<<< HEAD
                 drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, (from * stride) + 3));
+||||||| 3954394ce620
+                $contract_arg_0 = (from * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+=======
+                $contract_arg_0 = (from * stride) + 3;
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+>>>>>>> origin/main
                 from = from + 1;
                 continue l4;
             };
@@ -213,10 +241,10 @@ fn "array_bounds_elim_version_strided_wrap.wado/$cm_export__run"() {
                 break_if b5 from >= to;
                 if @unlikely(local.tee $contract_arg_0((from * stride) + 3) >=u 8) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_version_strided_wrap.wado:12"), used: 46 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_version_strided_wrap.wado:12"), used: 48 });
                     unreachable;
                 }
-                drop(builtin::array_get_value<i32>(global:array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
+                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_strided_wrap.wado::$const_obj_0, $contract_arg_0));
                 from = from + 1;
                 continue l6;
             };
@@ -866,4 +894,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "array_bounds_elim_version_strided_wrap.wado/$cm_export__run" as "run"
+export fn "./array_bounds_elim_version_strided_wrap.wado/$cm_export__run" as "run"

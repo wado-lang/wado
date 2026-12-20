@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//match_const_global_switch.wado/run" = fn();  // TypeId(10)
+type "functype//./match_const_global_switch.wado/run" = fn();  // TypeId(10)
 
-type "functype//match_const_global_switch.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./match_const_global_switch.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -49,7 +49,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
-type "functype//match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,7 +64,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "match_const_global_switch.wado/run"() with Stdout {
+fn "./match_const_global_switch.wado/run"() with Stdout {
     let hits: i32;
     let i: i32;
     let start_194: i32;
@@ -186,20 +186,34 @@ fn "match_const_global_switch.wado/run"() with Stdout {
     };
     hits = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x >> 32_i64);
+<<<<<<< HEAD
     hits = "match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(hits);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_194(out_17.used) + 1)), 0, out_17.repr, 0, start_194);
     builtin::array_set<u8>(arr, start_194, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(i, arr, start_194 + 1));
+||||||| 3954394ce620
+    hits = "match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(hits);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_184(out_17.used) + 1)), 0, out_17.repr, 0, start_184);
+    builtin::array_set<u8>(arr, start_184, 10);
+    start_184 = start_184 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr, start_184));
+=======
+    hits = "./match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(hits);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_184(out_17.used) + 1)), 0, out_17.repr, 0, start_184);
+    builtin::array_set<u8>(arr, start_184, 10);
+    start_184 = start_184 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"(i, arr, start_184));
+>>>>>>> origin/main
     "wasi/stream-drop-writable"(i);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(hits);
 }
 
-fn "match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./match_const_global_switch.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "match_const_global_switch.wado/$cm_export__run"() {
-    "match_const_global_switch.wado/run"();
+fn "./match_const_global_switch.wado/$cm_export__run"() {
+    "./match_const_global_switch.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -308,4 +322,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "match_const_global_switch.wado/$cm_export__run" as "run"
+export fn "./match_const_global_switch.wado/$cm_export__run" as "run"

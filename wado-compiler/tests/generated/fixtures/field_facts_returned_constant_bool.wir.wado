@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//field_facts_returned_constant_bool.wado/cfg" = fn() -> [bool, i32];  // TypeId(10)
+type "functype//./field_facts_returned_constant_bool.wado/cfg" = fn() -> [bool, i32];  // TypeId(10)
 
-type "functype//field_facts_returned_constant_bool.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./field_facts_returned_constant_bool.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -41,7 +41,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(18)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -68,26 +68,26 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:core:prelude/string.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(108, 101, 118, 101, 108, 32);
 
-fn "field_facts_returned_constant_bool.wado/cfg"() {
+fn "./field_facts_returned_constant_bool.wado/cfg"() {
     return 0, black_box(1);
 }
 
-fn "field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "field_facts_returned_constant_bool.wado/$cm_export__run"() {
+fn "./field_facts_returned_constant_bool.wado/$cm_export__run"() {
     let $mv$c$debug: bool;
     let $mv$c$level: i32;
     let $sroa_$pattern_temp_0_1_14_44: i32;
     let new_repr_49: ref Array<u8>;
     let $mv$message_30$repr: ref Array<u8>;
     let $cm_pair_7_37: i64;
-    multivalue_bind [$mv$c$debug, $mv$c$level] = "field_facts_returned_constant_bool.wado/cfg"();
-    multivalue_bind [$mv$message_30$repr, $mv$c$debug] = "core:prelude/string.wado/core:prelude/string.wado/String::format<field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($mv$c$level);
+    multivalue_bind [$mv$c$debug, $mv$c$level] = "./field_facts_returned_constant_bool.wado/cfg"();
+    multivalue_bind [$mv$message_30$repr, $mv$c$debug] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($mv$c$level);
     $mv$c$level = builtin::i32_wrap_i64(local.tee $cm_pair_7_37("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_44 = builtin::i32_wrap_i64($cm_pair_7_37 >> 32_i64);
-    $mv$c$level = "field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$c$level);
+    $mv$c$level = "./field_facts_returned_constant_bool.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$c$level);
     builtin::array_copy<u8>(local.tee new_repr_49(builtin::array_new<u8>($mv$c$debug + 1)), 0, $mv$message_30$repr, 0, $mv$c$debug);
     builtin::array_set<u8>(new_repr_49, $mv$c$debug, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_44, new_repr_49, $mv$c$debug + 1));
@@ -201,7 +201,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./field_facts_returned_constant_bool.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -308,4 +308,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<field_facts
     return $sroa_out_repr_307, $sroa_out_used_308;
 }
 
-export fn "field_facts_returned_constant_bool.wado/$cm_export__run" as "run"
+export fn "./field_facts_returned_constant_bool.wado/$cm_export__run" as "run"

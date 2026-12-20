@@ -25,11 +25,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//param_specialize_forwarded_chain.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./param_specialize_forwarded_chain.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(11)
+type "functype//./param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(11)
 
-type "functype//param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(12)
+type "functype//./param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,25 +66,33 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:param_specialize_forwarded_chain.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 100), used: 2 };
-global global:param_specialize_forwarded_chain.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 };
+global global:./param_specialize_forwarded_chain.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 100), used: 2 };
+global global:./param_specialize_forwarded_chain.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 };
 
-fn "param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
+<<<<<<< HEAD
 fn "param_specialize_forwarded_chain.wado/$cm_export__run"() {
+||||||| 3954394ce620
+fn "param_specialize_forwarded_chain.wado/$cm_export__run"() {
+    let self_24: i32;
+=======
+fn "./param_specialize_forwarded_chain.wado/$cm_export__run"() {
+    let self_24: i32;
+>>>>>>> origin/main
     let $sroa_$pattern_temp_0_0_13: i32;
     let self_24: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let out: ref "core:prelude/string.wado//String";
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    "param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(32), used: 0 }), global:param_specialize_forwarded_chain.wado::$const_obj_1);
-    "param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, global:param_specialize_forwarded_chain.wado::$const_obj_0);
+    "./param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(32), used: 0 }), global:./param_specialize_forwarded_chain.wado::$const_obj_1);
+    "./param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, global:./param_specialize_forwarded_chain.wado::$const_obj_0);
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./param_specialize_forwarded_chain.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee self_24(out.used) + 1)), 0, out.repr, 0, self_24);
     builtin::array_set<u8>(new_repr, self_24, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, self_24 + 1));
@@ -93,7 +101,7 @@ fn "param_specialize_forwarded_chain.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, word) {
+fn "./param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, word) {
     let new_used_7: i32;
     let start_8: i32;
     if @unlikely(local.tee new_used_7(out.used + 1) > builtin::array_len(out.repr)) {
@@ -103,7 +111,7 @@ fn "param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, word)
     start_8 = out.used;
     out.used = new_used_7;
     builtin::array_set<u8>(out.repr, start_8, 91);
-    "param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]"(out, word);
+    "./param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]"(out, word);
     if @unlikely(local.tee new_used_7(out.used + 1) > builtin::array_len(out.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used_7);
@@ -113,8 +121,14 @@ fn "param_specialize_forwarded_chain.wado/outer$specialized0$dae[st]"(out, word)
     builtin::array_set<u8>(out.repr, start_8, 93);
 }
 
+<<<<<<< HEAD
 fn "param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]"(out, word) {
     let $hfs_used_80: i32;
+||||||| 3954394ce620
+fn "param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]"(out, word) {
+=======
+fn "./param_specialize_forwarded_chain.wado/inner$specialized0$dae[st]"(out, word) {
+>>>>>>> origin/main
     let i: i32;
     let new_used_41: i32;
     let b: u8;
@@ -253,4 +267,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "param_specialize_forwarded_chain.wado/$cm_export__run" as "run"
+export fn "./param_specialize_forwarded_chain.wado/$cm_export__run" as "run"

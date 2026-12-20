@@ -28,11 +28,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#settle" = fn(i32, i32);  // TypeId(5)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#finish" = fn(i32);  // TypeId(6)
 
-type "functype//cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref "core:prelude/option.wado//Result<u32,u32>");  // TypeId(7)
+type "functype//./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle" = fn(ref "core:prelude/option.wado//Result<u32,u32>");  // TypeId(7)
 
-type "functype//cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish" = fn(ref "core:prelude/option.wado//Result<(),()>");  // TypeId(8)
+type "functype//./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish" = fn(ref "core:prelude/option.wado//Result<(),()>");  // TypeId(8)
 
-type "functype//cm_result_param.wado/$cm_export__run" = fn();  // TypeId(9)
+type "functype//./cm_result_param.wado/$cm_export__run" = fn();  // TypeId(9)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(10)
 
@@ -42,11 +42,11 @@ import fn wasi/$wasi:demo/gfx@0.1.0#finish from "wasi/$wasi:demo/gfx@0.1.0#finis
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:cm_result_param.wado::$const_obj_0: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
-global global:cm_result_param.wado::$const_obj_1: ref "core:prelude/option.wado//Result<u32,u32>" = struct.new "core:prelude/option.wado//Result<u32,u32>::Err" { discriminant: 1, payload_0: 2 };
-global global:cm_result_param.wado::$const_obj_2: ref "core:prelude/option.wado//Result<u32,u32>" = struct.new "core:prelude/option.wado//Result<u32,u32>::Ok" { discriminant: 0, payload_0: 1 };
+global global:./cm_result_param.wado::$const_obj_0: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
+global global:./cm_result_param.wado::$const_obj_1: ref "core:prelude/option.wado//Result<u32,u32>" = struct.new "core:prelude/option.wado//Result<u32,u32>::Err" { discriminant: 1, payload_0: 2 };
+global global:./cm_result_param.wado::$const_obj_2: ref "core:prelude/option.wado//Result<u32,u32>" = struct.new "core:prelude/option.wado//Result<u32,u32>::Ok" { discriminant: 0, payload_0: 1 };
 
-fn "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with Api {
+fn "./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with Api {
     let $outcome_p_0: i32;
     let $outcome_disc: i32;
     $outcome_disc = outcome.discriminant;
@@ -58,15 +58,15 @@ fn "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with 
     "wasi/$wasi:demo/gfx@0.1.0#settle"($outcome_disc, $outcome_p_0);
 }
 
-fn "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(outcome) with Api {
+fn "./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(outcome) with Api {
     "wasi/$wasi:demo/gfx@0.1.0#finish"(outcome.discriminant);
 }
 
-fn "cm_result_param.wado/$cm_export__run"() {
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:cm_result_param.wado::$const_obj_2);
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:cm_result_param.wado::$const_obj_1);
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(global:cm_result_param.wado::$const_obj_0);
+fn "./cm_result_param.wado/$cm_export__run"() {
+    "./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_result_param.wado::$const_obj_2);
+    "./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:./cm_result_param.wado::$const_obj_1);
+    "./cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(global:./cm_result_param.wado::$const_obj_0);
     "wasi/task-return"(0);
 }
 
-export fn "cm_result_param.wado/$cm_export__run" as "run"
+export fn "./cm_result_param.wado/$cm_export__run" as "run"

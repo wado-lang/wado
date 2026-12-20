@@ -61,7 +61,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//string_insert_str_panic_boundary.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./string_insert_str_panic_boundary.wado/$cm_export__run" = fn();  // TypeId(15)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
@@ -170,17 +170,31 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:string_insert_str_panic_boundary.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(88);
+global global:./string_insert_str_panic_boundary.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(88);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
+<<<<<<< HEAD
 fn "string_insert_str_panic_boundary.wado/$cm_export__run"() {
     let $sroa_s_repr_52: ref Array<u8>;
+||||||| 3954394ce620
+fn "string_insert_str_panic_boundary.wado/$cm_export__run"() {
+    let $sroa_s_repr_51: ref Array<u8>;
+=======
+fn "./string_insert_str_panic_boundary.wado/$cm_export__run"() {
+    let $sroa_s_repr_51: ref Array<u8>;
+>>>>>>> origin/main
     let new_repr: ref Array<u8>;
     let value: i64;
     let capacity_34: i32;
     if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_52(array.new_data<u8>("日本語")), 2) & 192) == 128) {
         cold_path;
+<<<<<<< HEAD
         "core:prelude/string.wado/core:prelude/string.wado/String::insert_str<core:prelude/string.wado/String>$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_52, used: 9 }, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_str_panic_boundary.wado:4"), used: 39 });
+||||||| 3954394ce620
+        "core:prelude/string.wado/core:prelude/string.wado/String::insert_str<core:prelude/string.wado/String>$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_51, used: 9 }, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("string_insert_str_panic_boundary.wado:4"), used: 39 });
+=======
+        "core:prelude/string.wado/core:prelude/string.wado/String::insert_str<core:prelude/string.wado/String>$contract_report0"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_51, used: 9 }, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./string_insert_str_panic_boundary.wado:4"), used: 41 });
+>>>>>>> origin/main
         unreachable;
     }
     if 10 > builtin::array_len($sroa_s_repr_52) {
@@ -190,8 +204,16 @@ fn "string_insert_str_panic_boundary.wado/$cm_export__run"() {
             $sroa_s_repr_52 = new_repr;
         };
     }
+<<<<<<< HEAD
     builtin::array_copy<u8>($sroa_s_repr_52, 3, $sroa_s_repr_52, 2, 7);
     builtin::array_copy<u8>($sroa_s_repr_52, 2, global:string_insert_str_panic_boundary.wado::$const_obj_0, 0, 1);
+||||||| 3954394ce620
+    builtin::array_copy<u8>($sroa_s_repr_51, 3, $sroa_s_repr_51, 2, 7);
+    builtin::array_copy<u8>($sroa_s_repr_51, 2, global:string_insert_str_panic_boundary.wado::$const_obj_0, 0, 1);
+=======
+    builtin::array_copy<u8>($sroa_s_repr_51, 3, $sroa_s_repr_51, 2, 7);
+    builtin::array_copy<u8>($sroa_s_repr_51, 2, global:./string_insert_str_panic_boundary.wado::$const_obj_0, 0, 1);
+>>>>>>> origin/main
     "wasi/task-return"(0);
 }
 
@@ -835,4 +857,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "string_insert_str_panic_boundary.wado/$cm_export__run" as "run"
+export fn "./string_insert_str_panic_boundary.wado/$cm_export__run" as "run"

@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]" = fn() -> i32;  // TypeId(10)
+type "functype//./bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]" = fn() -> i32;  // TypeId(10)
 
-type "functype//bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -41,7 +41,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(18)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,18 +66,18 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:bug_elide_box_local_init_writes_earlier_read.wado::G: i32 = 0;
+global mut global:./bug_elide_box_local_init_writes_earlier_read.wado::G: i32 = 0;
 
-fn "bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]"() {
-    global:bug_elide_box_local_init_writes_earlier_read.wado::G = global:bug_elide_box_local_init_writes_earlier_read.wado::G + 10;
+fn "./bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]"() {
+    global:./bug_elide_box_local_init_writes_earlier_read.wado::G = global:./bug_elide_box_local_init_writes_earlier_read.wado::G + 10;
     return 1;
 }
 
-fn "bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run"() {
+fn "./bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run"() {
     let x: i32;
     let $sroa_b_v_5: i32;
     let $sroa_$pattern_temp_0_1_14_21: i32;
@@ -91,20 +91,20 @@ fn "bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run"() {
     } else {
         2;
     });
-    multivalue_bind [$mv$message_7$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(x + $sroa_b_v_5);
+    multivalue_bind [$mv$message_7$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(x + $sroa_b_v_5);
     $sroa_b_v_5 = builtin::i32_wrap_i64(local.tee $cm_pair_7_14("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_21 = builtin::i32_wrap_i64($cm_pair_7_14 >> 32_i64);
-    $sroa_b_v_5 = "bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_b_v_5);
+    $sroa_b_v_5 = "./bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_b_v_5);
     builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>(x + 1)), 0, $mv$message_7$repr, 0, x);
     builtin::array_set<u8>(new_repr_26, x, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_21, new_repr_26, x + 1));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_21);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_b_v_5);
-    x = "bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]"();
-    multivalue_bind [$mv$message_7$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(global:bug_elide_box_local_init_writes_earlier_read.wado::G + x);
+    x = "./bug_elide_box_local_init_writes_earlier_read.wado/bump$dae[n]"();
+    multivalue_bind [$mv$message_7$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(global:./bug_elide_box_local_init_writes_earlier_read.wado::G + x);
     $sroa_b_v_5 = builtin::i32_wrap_i64(local.tee $cm_pair_7_14("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_21 = builtin::i32_wrap_i64($cm_pair_7_14 >> 32_i64);
-    $sroa_b_v_5 = "bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_b_v_5);
+    $sroa_b_v_5 = "./bug_elide_box_local_init_writes_earlier_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_b_v_5);
     builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>(x + 1)), 0, $mv$message_7$repr, 0, x);
     builtin::array_set<u8>(new_repr_26, x, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_21, new_repr_26, x + 1));
@@ -218,7 +218,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_elide_box_local_init_writes_earlier_read.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -327,4 +327,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_elide_b
     return $sroa_out_repr_307, $sroa_out_used_308;
 }
 
-export fn "bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run" as "run"
+export fn "./bug_elide_box_local_init_writes_earlier_read.wado/$cm_export__run" as "run"

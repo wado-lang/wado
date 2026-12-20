@@ -44,8 +44,8 @@ fn tap_counts_each_markdown_file_as_a_test_point() {
         .assert()
         .failure()
         .stdout(predicate::str::contains("1..5\n"))
-        .stdout(predicate::str::contains("\nok - NOTES.md\n"))
-        .stdout(predicate::str::contains("\nnot ok - README.md\n"))
+        .stdout(predicate::str::contains("\nok - ./NOTES.md\n"))
+        .stdout(predicate::str::contains("\nnot ok - ./README.md\n"))
         .stdout(predicate::str::contains("README.md:3: a `wado` block"));
 }
 

@@ -25,11 +25,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//pgo_hot_loop_callee_spliced.wado/fields" = fn(i32, i32, i32, i32) -> i32;  // TypeId(10)
+type "functype//./pgo_hot_loop_callee_spliced.wado/fields" = fn(i32, i32, i32, i32) -> i32;  // TypeId(10)
 
-type "functype//pgo_hot_loop_callee_spliced.wado/driver" = fn(i32) -> i32;  // TypeId(11)
+type "functype//./pgo_hot_loop_callee_spliced.wado/driver" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//pgo_hot_loop_callee_spliced.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./pgo_hot_loop_callee_spliced.wado/$cm_export__run" = fn();  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,7 +66,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "pgo_hot_loop_callee_spliced.wado/fields"(a, b, c, n) {
+fn "./pgo_hot_loop_callee_spliced.wado/fields"(a, b, c, n) {
     let s_5: i32;
     return (((s_5 = local.tee s_5(((local.tee s_5(((local.tee s_5(((local.tee s_5(((local.tee s_5(((local.tee s_5((a * 11) + black_box(2)) ^ (s_5 >> 11)) * 7) + black_box(1)) ^ (s_5 >> 13)) * 5) + black_box(9)) ^ (s_5 >> 2)) * 3) + black_box(4)) ^ (s_5 >> 9)) * 19) + black_box(6)) ^ (s_5 >> 6)) * 23) + black_box(8)) ^ (s_5 >> 4); b0: block {
         l1: loop {
@@ -103,7 +103,7 @@ fn "pgo_hot_loop_callee_spliced.wado/fields"(a, b, c, n) {
     }; a;
 }
 
-fn "pgo_hot_loop_callee_spliced.wado/driver"(n) {
+fn "./pgo_hot_loop_callee_spliced.wado/driver"(n) {
     let s: i32;
     let $load_6: i32;
     let $sroa_$iter_0_next_15: i32;
@@ -111,19 +111,29 @@ fn "pgo_hot_loop_callee_spliced.wado/driver"(n) {
     $sroa_$iter_0_next_15 = 0;
     b10: block {
         l11: loop {
+<<<<<<< HEAD
             break_if b10 local.tee $load_6($sroa_$iter_0_next_15) >= n;
             s = s + "pgo_hot_loop_callee_spliced.wado/fields"($load_6, local.tee $sroa_$iter_0_next_15($load_6 + 1), $load_6 + 2, black_box(4));
+||||||| 3954394ce620
+            break_if b10 $sroa_$iter_0_next_13 >= n;
+            $sroa_$iter_0_next_13 = local.tee $cse_15(local.tee current($sroa_$iter_0_next_13) + 1);
+            s = s + "pgo_hot_loop_callee_spliced.wado/fields"(current, $cse_15, current + 2, black_box(4));
+=======
+            break_if b10 $sroa_$iter_0_next_13 >= n;
+            $sroa_$iter_0_next_13 = local.tee $cse_15(local.tee current($sroa_$iter_0_next_13) + 1);
+            s = s + "./pgo_hot_loop_callee_spliced.wado/fields"(current, $cse_15, current + 2, black_box(4));
+>>>>>>> origin/main
             continue l11;
         };
     };
     return s;
 }
 
-fn "pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "pgo_hot_loop_callee_spliced.wado/$cm_export__run"() {
+fn "./pgo_hot_loop_callee_spliced.wado/$cm_export__run"() {
     let $sroa_t_h0_129: i32;
     let is_negative_80: bool;
     let $sroa_out_used_526: i32;
@@ -133,12 +143,28 @@ fn "pgo_hot_loop_callee_spliced.wado/$cm_export__run"() {
     let q: u64;
     let $sroa_out_repr_525: ref Array<u8>;
     let new_repr: ref Array<u8>;
+<<<<<<< HEAD
     let $sroa_write_back_528: ref "core:prelude/string.wado//String";
     $sroa_t_h0_129 = "pgo_hot_loop_callee_spliced.wado/driver"(black_box(10000));
     $sroa_out_repr_525 = builtin::array_new<u8>(16);
     $sroa_out_used_526 = 0;
     $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
+||||||| 3954394ce620
+    let $sroa_write_back_527: ref "core:prelude/string.wado//String";
+    $sroa_t_h0_129 = "pgo_hot_loop_callee_spliced.wado/driver"(black_box(10000));
+    $sroa_out_repr_524 = builtin::array_new<u8>(16);
+    $sroa_out_used_525 = 0;
+    $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
+=======
+    let $sroa_write_back_527: ref "core:prelude/string.wado//String";
+    $sroa_t_h0_129 = "./pgo_hot_loop_callee_spliced.wado/driver"(black_box(10000));
+    $sroa_out_repr_524 = builtin::array_new<u8>(16);
+    $sroa_out_used_525 = 0;
+    $inline_core_prelude_string_wado_String__format___pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format___pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
+>>>>>>> origin/main
     };
     is_negative_80 = $sroa_t_h0_129 < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s($sroa_t_h0_129)), x);
@@ -229,15 +255,29 @@ fn "pgo_hot_loop_callee_spliced.wado/$cm_export__run"() {
     if $sroa_t_h0_129 > start_241 {
         builtin::array_set<u8>($sroa_out_repr_525, start_241, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format___pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format___pgo_hot_loop_callee_spliced_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     $sroa_t_h0_129 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_80 = builtin::i32_wrap_i64(x >> 32_i64);
+<<<<<<< HEAD
     $sroa_t_h0_129 = "pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_129);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_526 + 1)), 0, $sroa_out_repr_525, 0, $sroa_out_used_526);
     builtin::array_set<u8>(new_repr, $sroa_out_used_526, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_80, new_repr, $sroa_out_used_526 + 1));
+||||||| 3954394ce620
+    $sroa_t_h0_129 = "pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_129);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_525 + 1)), 0, $sroa_out_repr_524, 0, $sroa_out_used_525);
+    builtin::array_set<u8>(new_repr, $sroa_out_used_525, 10);
+    $sroa_out_used_525 = $sroa_out_used_525 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_80, new_repr, $sroa_out_used_525));
+=======
+    $sroa_t_h0_129 = "./pgo_hot_loop_callee_spliced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_129);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_525 + 1)), 0, $sroa_out_repr_524, 0, $sroa_out_used_525);
+    builtin::array_set<u8>(new_repr, $sroa_out_used_525, 10);
+    $sroa_out_used_525 = $sroa_out_used_525 + 1;
+    drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_80, new_repr, $sroa_out_used_525));
+>>>>>>> origin/main
     "wasi/stream-drop-writable"(is_negative_80);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_129);
     "wasi/task-return"(0);
@@ -348,4 +388,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "pgo_hot_loop_callee_spliced.wado/$cm_export__run" as "run"
+export fn "./pgo_hot_loop_callee_spliced.wado/$cm_export__run" as "run"

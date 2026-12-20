@@ -25,13 +25,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_multi_value_param_local_name_collision.wado/make" = fn(i32) -> [i32, i32];  // TypeId(10)
+type "functype//./opt_multi_value_param_local_name_collision.wado/make" = fn(i32) -> [i32, i32];  // TypeId(10)
 
-type "functype//opt_multi_value_param_local_name_collision.wado/bound" = fn(i32) -> i32;  // TypeId(11)
+type "functype//./opt_multi_value_param_local_name_collision.wado/bound" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//opt_multi_value_param_local_name_collision.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//./opt_multi_value_param_local_name_collision.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]" = fn(i32) -> i32;  // TypeId(13)
+type "functype//./opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]" = fn(i32) -> i32;  // TypeId(13)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
 
@@ -45,7 +45,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
@@ -55,7 +55,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
-type "functype//opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//./opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -70,40 +70,40 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_multi_value_param_local_name_collision.wado/make"(x) {
+fn "./opt_multi_value_param_local_name_collision.wado/make"(x) {
     return x, x * 2;
 }
 
-fn "opt_multi_value_param_local_name_collision.wado/bound"(x) {
+fn "./opt_multi_value_param_local_name_collision.wado/bound"(x) {
     let $mv$q$b: i32;
-    multivalue_bind [x, $mv$q$b] = "opt_multi_value_param_local_name_collision.wado/make"(x);
+    multivalue_bind [x, $mv$q$b] = "./opt_multi_value_param_local_name_collision.wado/make"(x);
     return (x + $mv$q$b) + 7;
 }
 
-fn "opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_multi_value_param_local_name_collision.wado/$cm_export__run"() {
+fn "./opt_multi_value_param_local_name_collision.wado/$cm_export__run"() {
     let $mv$message_0$used: i32;
     let $sroa_$pattern_temp_0_0_13_13: i32;
     let $sroa_$pattern_temp_0_1_14_14: i32;
     let new_repr_19: ref Array<u8>;
     let $mv$message_0$repr: ref Array<u8>;
     let $cm_pair_7_7: i64;
-    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]"(black_box(1)));
+    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]"(black_box(1)));
     $sroa_$pattern_temp_0_0_13_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_14 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_13 = "opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
+    $sroa_$pattern_temp_0_0_13_13 = "./opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
     builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>($mv$message_0$used + 1)), 0, $mv$message_0$repr, 0, $mv$message_0$used);
     builtin::array_set<u8>(new_repr_19, $mv$message_0$used, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_14, new_repr_19, $mv$message_0$used + 1));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_14);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_13);
-    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("opt_multi_value_param_local_name_collision.wado/bound"(black_box(5)));
+    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./opt_multi_value_param_local_name_collision.wado/bound"(black_box(5)));
     $sroa_$pattern_temp_0_0_13_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_14 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_13 = "opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
+    $sroa_$pattern_temp_0_0_13_13 = "./opt_multi_value_param_local_name_collision.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
     builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>($mv$message_0$used + 1)), 0, $mv$message_0$repr, 0, $mv$message_0$used);
     builtin::array_set<u8>(new_repr_19, $mv$message_0$used, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_14, new_repr_19, $mv$message_0$used + 1));
@@ -112,7 +112,7 @@ fn "opt_multi_value_param_local_name_collision.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]"(p) {
+fn "./opt_multi_value_param_local_name_collision.wado/take$specialized0$sroa[p.a]"(p) {
     return ((p + 2) + 100) + 200;
 }
 
@@ -221,7 +221,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_multi_value_param_local_name_collision.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -330,4 +330,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_v
     return $sroa_out_repr_485, $sroa_out_used_486;
 }
 
-export fn "opt_multi_value_param_local_name_collision.wado/$cm_export__run" as "run"
+export fn "./opt_multi_value_param_local_name_collision.wado/$cm_export__run" as "run"

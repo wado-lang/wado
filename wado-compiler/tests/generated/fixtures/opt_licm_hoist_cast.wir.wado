@@ -25,7 +25,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_licm_hoist_cast.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./opt_licm_hoist_cast.wado/$cm_export__run" = fn();  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -43,7 +43,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(19)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
@@ -53,7 +53,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
-type "functype//opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//./opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -68,11 +68,11 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
+fn "./opt_licm_hoist_cast.wado/$cm_export__run"() {
     let n_0: i32;
     let i_2: i32;
     let s_3: i32;
@@ -84,7 +84,7 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     let $mv$message_16$repr: ref Array<u8>;
     let new_repr_35: ref Array<u8>;
     let x_1: f64;
-    multivalue_bind [$mv$message_16$repr, n_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n_0 = black_box(0); x_1 = black_box(1000000000000000000000000000000); i_2 = 0; s_3 = 0; $licm_arith_12 = builtin::i32_trunc_sat_f64_s(x_1); b0: block {
+    multivalue_bind [$mv$message_16$repr, n_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n_0 = black_box(0); x_1 = black_box(1000000000000000000000000000000); i_2 = 0; s_3 = 0; $licm_arith_12 = builtin::i32_trunc_sat_f64_s(x_1); b0: block {
         l1: loop {
             break_if b0 i_2 >= n_0;
             s_3 = s_3 + $licm_arith_12;
@@ -94,13 +94,13 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     }; s_3);
     i_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     s_3 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    i_2 = "opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
+    i_2 = "./opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
     builtin::array_copy<u8>(local.tee new_repr_35(builtin::array_new<u8>(n_0 + 1)), 0, $mv$message_16$repr, 0, n_0);
     builtin::array_set<u8>(new_repr_35, n_0, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(s_3, new_repr_35, n_0 + 1));
     "wasi/stream-drop-writable"(s_3);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_2);
-    multivalue_bind [$mv$message_16$repr, n_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n_0 = black_box(2); x_1 = black_box(1000000000000000000000000000000); i_2 = 0; s_3 = 0; $licm_arith_12 = builtin::i32_trunc_sat_f64_s(x_1); b2: block {
+    multivalue_bind [$mv$message_16$repr, n_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n_0 = black_box(2); x_1 = black_box(1000000000000000000000000000000); i_2 = 0; s_3 = 0; $licm_arith_12 = builtin::i32_trunc_sat_f64_s(x_1); b2: block {
         l3: loop {
             break_if b2 i_2 >= n_0;
             s_3 = s_3 + $licm_arith_12;
@@ -110,7 +110,7 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     }; s_3);
     i_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     s_3 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    i_2 = "opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
+    i_2 = "./opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
     builtin::array_copy<u8>(local.tee new_repr_35(builtin::array_new<u8>(n_0 + 1)), 0, $mv$message_16$repr, 0, n_0);
     builtin::array_set<u8>(new_repr_35, n_0, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(s_3, new_repr_35, n_0 + 1));
@@ -131,8 +131,8 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
         };
     };
     out_94 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__format_opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    $inline_core_prelude_string_wado_String__format___opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format___opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     n_0 = s_10 < 0_i64;
     i_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_7_23(select i64(s_10 < 0_i64, 0_i64 - s_10, s_10)));
@@ -153,12 +153,12 @@ fn "opt_licm_hoist_cast.wado/$cm_export__run"() {
     s_3 = out_94.used;
     out_94.used = n_0;
     "core:prelude/numeric.wado/write_decimal_digits"(out_94.repr, s_3, $cm_pair_7_23, i_2);
-    $inline_core_prelude_string_wado_String__format_opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format___opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format___opt_licm_hoist_cast_wado__tmpl_ada6efcb41a2657d__i64___specialized0_7__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     n_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     i_2 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    n_0 = "opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_0);
+    n_0 = "./opt_licm_hoist_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_0);
     builtin::array_copy<u8>(local.tee $mv$message_16$repr(builtin::array_new<u8>(local.tee s_3(out_94.used) + 1)), 0, out_94.repr, 0, s_3);
     builtin::array_set<u8>($mv$message_16$repr, s_3, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(i_2, $mv$message_16$repr, s_3 + 1));
@@ -354,8 +354,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
+<<<<<<< HEAD
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let $sroa_out_used_476: i32;
+||||||| 3954394ce620
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+    let $sroa_out_used_475: i32;
+=======
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_licm_hoist_cast.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+    let $sroa_out_used_475: i32;
+>>>>>>> origin/main
     let is_negative_65: bool;
     let start_198: i32;
     let $sroa_out_repr_475: ref Array<u8>;
@@ -387,4 +395,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_ho
     return $sroa_out_repr_475, $sroa_out_used_476;
 }
 
-export fn "opt_licm_hoist_cast.wado/$cm_export__run" as "run"
+export fn "./opt_licm_hoist_cast.wado/$cm_export__run" as "run"

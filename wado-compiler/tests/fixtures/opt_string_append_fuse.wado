@@ -64,11 +64,21 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "[true]\"key\":<a long constant hoisted to a global and copied back in><a long constant hoisted to a global and copied back in>\nab<ab<>\n",
-    "wir_scope": "opt_string_append_fuse.wado/run",
+    "wir_scope": "./opt_string_append_fuse.wado/run",
     "wir_pass": {"O2": ["nir/peephole/const_ascii_push"]},
     "wir_expect:O2": [
         "local.tee new_used_{}($sroa_buf_used_{} + 56) > ",
+<<<<<<< HEAD
         "builtin::array_copy<u8>($sroa_buf_repr_{}, start_{} + 1, global:opt_string_append_fuse.wado::$const_obj_{}, 0, 54);",
         "builtin::array_set<u8>($sroa_buf_repr_{}, start_{} + 55, 62);"
+||||||| 3954394ce620
+        "builtin::array_copy<u8>($sroa_buf_repr_{}, start_{} + 1, global:opt_string_append_fuse.wado::$const_obj_{}, 0, 54);",
+        "builtin::array_set<u8>($sroa_buf_repr_{}, start_{} + 55, 62);",
+        "builtin::array_copy<u8>($sroa_buf_repr_{}, 3, $sroa_buf_repr_{}, 0, 3);"
+=======
+        "builtin::array_copy<u8>($sroa_buf_repr_{}, start_{} + 1, global:./opt_string_append_fuse.wado::$const_obj_{}, 0, 54);",
+        "builtin::array_set<u8>($sroa_buf_repr_{}, start_{} + 55, 62);",
+        "builtin::array_copy<u8>($sroa_buf_repr_{}, 3, $sroa_buf_repr_{}, 0, 3);"
+>>>>>>> origin/main
     ]
 }

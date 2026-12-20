@@ -181,12 +181,12 @@ fn text(status: StatusCode, message: String) -> Reply {
 }
 
 test "a target names a file under the served directory" {
-    assert file_path("/") == Option::Some("index.html");
-    assert file_path("/build/app.js?v=2") == Option::Some("build/app.js");
-    assert file_path("/docs/") == Option::Some("docs/index.html");
-    assert file_path("/docs") == Option::Some("docs");
-    assert file_path("/a%20b.txt") == Option::Some("a b.txt");
-    assert file_path("/a/./b/../c.css") == Option::Some("a/c.css");
+    assert file_path("/") == Option::Some("./index.html");
+    assert file_path("/build/app.js?v=2") == Option::Some("./build/app.js");
+    assert file_path("/docs/") == Option::Some("./docs/index.html");
+    assert file_path("/docs") == Option::Some("./docs");
+    assert file_path("/a%20b.txt") == Option::Some("./a b.txt");
+    assert file_path("/a/./b/../c.css") == Option::Some("./a/c.css");
 }
 
 test "a target that climbs out of the served directory names nothing" {

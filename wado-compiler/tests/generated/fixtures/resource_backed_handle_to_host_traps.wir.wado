@@ -7,13 +7,13 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-struct core:prelude/string.wado//String {  // TypeId(1)
-    mut repr: ref Array<u8>,
-    mut used: i32,
+struct ./resource_backed_handle_to_host_traps.wado//Names {  // TypeId(1)
+    mut names: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>",
 }
 
-struct resource_backed_handle_to_host_traps.wado//Names {  // TypeId(2)
-    mut names: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>",
+struct core:prelude/string.wado//String {  // TypeId(2)
+    mut repr: ref Array<u8>,
+    mut used: i32,
 }
 
 struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeId(3)
@@ -43,9 +43,9 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:http/types@0.3.0#[method]fields.has" = fn(i32, i32, i32) -> i32;  // TypeId(14)
 
-type "functype//resource_backed_handle_to_host_traps.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./resource_backed_handle_to_host_traps.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> bool;  // TypeId(16)
+type "functype//./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> bool;  // TypeId(16)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
@@ -69,7 +69,7 @@ type "functype//wasi/resource-drop:wasi:http/types.wado#Fields" = fn(i32);  // T
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -86,35 +86,35 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/resource-drop:wasi:http/types.wado#Fields from "wasi/resource-drop:wasi:http/types.wado#Fields";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:resource_backed_handle_to_host_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101);
-global global:resource_backed_handle_to_host_traps.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 111, 115, 116), used: 4 };
-global global:resource_backed_handle_to_host_traps.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(98, 101, 102, 111, 114, 101);
-global global:resource_backed_handle_to_host_traps.wado::$const_obj_3: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 };
+global global:./resource_backed_handle_to_host_traps.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(117, 110, 114, 101, 97, 99, 104, 97, 98, 108, 101);
+global global:./resource_backed_handle_to_host_traps.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 111, 115, 116), used: 4 };
+global global:./resource_backed_handle_to_host_traps.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(98, 101, 102, 111, 114, 101);
+global global:./resource_backed_handle_to_host_traps.wado::$const_obj_3: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 };
 
-fn "resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "resource_backed_handle_to_host_traps.wado/$cm_export__run"() {
+fn "./resource_backed_handle_to_host_traps.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_17: i32;
     let $sroa_$pattern_temp_0_1_14_18: i32;
     let f: ref null "core:prelude//$Resource";
     let new_repr_23: ref Array<u8>;
     let $cm_pair_7_11: i64;
-    f = struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "resource_backed_handle_to_host_traps.wado//Names" { names: global:resource_backed_handle_to_host_traps.wado::$const_obj_3 } };
+    f = struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "./resource_backed_handle_to_host_traps.wado//Names" { names: global:./resource_backed_handle_to_host_traps.wado::$const_obj_3 } };
     $sroa_$pattern_temp_0_0_13_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7_11("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_18 = builtin::i32_wrap_i64($cm_pair_7_11 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_17 = "resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
-    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(7)), 0, global:resource_backed_handle_to_host_traps.wado::$const_obj_2, 0, 6);
+    $sroa_$pattern_temp_0_0_13_17 = "./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
+    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(7)), 0, global:./resource_backed_handle_to_host_traps.wado::$const_obj_2, 0, 6);
     builtin::array_set<u8>(new_repr_23, 6, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_18, new_repr_23);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_18);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_17);
-    drop("resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(f, global:resource_backed_handle_to_host_traps.wado::$const_obj_1));
+    drop("./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(f, global:./resource_backed_handle_to_host_traps.wado::$const_obj_1));
     $sroa_$pattern_temp_0_0_13_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7_11("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_18 = builtin::i32_wrap_i64($cm_pair_7_11 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_17 = "resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
-    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(12)), 0, global:resource_backed_handle_to_host_traps.wado::$const_obj_0, 0, 11);
+    $sroa_$pattern_temp_0_0_13_17 = "./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
+    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(12)), 0, global:./resource_backed_handle_to_host_traps.wado::$const_obj_0, 0, 11);
     builtin::array_set<u8>(new_repr_23, 11, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_18, new_repr_23);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_18);
@@ -131,7 +131,7 @@ fn "resource_backed_handle_to_host_traps.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(self, name) with Fields {
+fn "./resource_backed_handle_to_host_traps.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(self, name) with Fields {
     let ptr_11: i32;
     let $name_owned_1: i32;
     let $raw_result: bool;
@@ -338,4 +338,4 @@ fn "core:rt/gc_array_to_memory$specialized2$specialized0$dae[src_start,len]"(arr
     };
 }
 
-export fn "resource_backed_handle_to_host_traps.wado/$cm_export__run" as "run"
+export fn "./resource_backed_handle_to_host_traps.wado/$cm_export__run" as "run"

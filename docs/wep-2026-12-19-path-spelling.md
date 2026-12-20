@@ -47,6 +47,10 @@ only the host knows the drive's current directory; the host entry makes such a
 path absolute. Two paths under different roots are never spelled relative to
 each other.
 
+A folded relative path that starts with a name starts with `./`, so it is also
+the specifier a `use` writes for it. No step turns a folded path into a
+specifier: the two are one text.
+
 `core:fs` has one public path type, `Path`, which holds the folded spelling.
 `PathPattern::matches` takes a `Path`. A `Path` method replaces each free
 function that read path text: `join`, `parent`, `file_name`, `file_stem` and
@@ -56,20 +60,3 @@ still takes text, and folds it first.
 A directory listing can hold a name the spelling would not keep as one name,
 such as `C:x` at the preopen. A walk yields such an entry as an error and goes
 on.
-
-## Roadmap
-
-1. The toolchain folds by `paths.json`: `wado-compiler`'s `path`,
-   `wado-manifest` and `wado-lsp` share one fold, tested against the cases, and
-   `\` separates nowhere in it.
-2. One host entry turns a host path into a spelling, holding the Windows
-   conversions. Every path the CLI and the host take from the operating system
-   passes through it.
-3. `wado-cli`'s `discover::resolve_spelling` folds a path the user named by
-   text, as `core:fs` does, rather than asking the filesystem.
-
-## Known gaps
-
-The toolchain still separates on `\` on Windows hosts, keeps an explicit
-leading `./`, and resolves a user-named path holding `..` on the filesystem,
-until the roadmap is done.

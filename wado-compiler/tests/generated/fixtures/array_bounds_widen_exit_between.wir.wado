@@ -75,13 +75,13 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//array_bounds_widen_exit_between.wado/die" = fn();  // TypeId(19)
+type "functype//./array_bounds_widen_exit_between.wado/die" = fn();  // TypeId(19)
 
-type "functype//array_bounds_widen_exit_between.wado/read" = fn(ref Array<i32>, i32, i32, bool) -> i32;  // TypeId(20)
+type "functype//./array_bounds_widen_exit_between.wado/read" = fn(ref Array<i32>, i32, i32, bool) -> i32;  // TypeId(20)
 
-type "functype//array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code" = fn(i32);  // TypeId(21)
+type "functype//./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code" = fn(i32);  // TypeId(21)
 
-type "functype//array_bounds_widen_exit_between.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//./array_bounds_widen_exit_between.wado/$cm_export__run" = fn();  // TypeId(22)
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(23)
 
@@ -183,7 +183,21 @@ type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(71)
 
 type "functype//array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(72)
 
+<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$specialized0$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(73)
+||||||| 3954394ce620
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(73)
+
+type "functype//array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(74)
+
+type "functype//core:rt/write_string_to_stream$specialized0$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(75)
+=======
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(73)
+
+type "functype//./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(74)
+
+type "functype//core:rt/write_string_to_stream$specialized0$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(75)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -200,10 +214,10 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 
-global global:array_bounds_widen_exit_between.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 };
+global global:./array_bounds_widen_exit_between.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 };
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
-fn "array_bounds_widen_exit_between.wado/die"() with Stdout, Exit {
+fn "./array_bounds_widen_exit_between.wado/die"() with Stdout, Exit {
     cold_path;
     "core:cli/println"(array.new_fixed<u8>(100, 111, 110, 101), 4);
     cold_path;
@@ -211,37 +225,59 @@ fn "array_bounds_widen_exit_between.wado/die"() with Stdout, Exit {
     unreachable;
 }
 
-fn "array_bounds_widen_exit_between.wado/read"($mv$xs$repr, $mv$xs$used, i, stop) with Stdout, Exit {
+fn "./array_bounds_widen_exit_between.wado/read"($mv$xs$repr, $mv$xs$used, i, stop) with Stdout, Exit {
     let a: i32;
     if @unlikely(i >=u $mv$xs$used) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$xs$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_widen_exit_between.wado:14"), used: 39 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$xs$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_widen_exit_between.wado:14"), used: 41 });
         unreachable;
     }
     a = builtin::array_get_value<i32>($mv$xs$repr, i);
     if @unlikely(stop) {
         cold_path;
-        "array_bounds_widen_exit_between.wado/die"();
+        "./array_bounds_widen_exit_between.wado/die"();
         unreachable;
     }
     return a + if @unlikely(local.tee i(i + 1) >= $mv$xs$used) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$xs$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_widen_exit_between.wado:18"), used: 39 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$xs$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_widen_exit_between.wado:18"), used: 41 });
         unreachable;
     }; builtin::array_get_value<i32>($mv$xs$repr, i);
 }
 
-fn "array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code"(status_code) with Exit {
+fn "./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code"(status_code) with Exit {
     "wasi/$wasi:cli/exit@0.3.0#exit-with-code"(status_code);
 }
 
+<<<<<<< HEAD
 fn "array_bounds_widen_exit_between.wado/$cm_export__run"() {
+||||||| 3954394ce620
+fn "array_bounds_widen_exit_between.wado/$cm_export__run"() {
+    let $arg_spill_2: i32;
+    let $arg_spill_3: bool;
+=======
+fn "./array_bounds_widen_exit_between.wado/$cm_export__run"() {
+    let $arg_spill_2: i32;
+    let $arg_spill_3: bool;
+>>>>>>> origin/main
     let xs: ref "core:prelude/list.wado//List<i32>";
+<<<<<<< HEAD
     drop("array_bounds_widen_exit_between.wado/read"(local.tee xs(black_box(global:array_bounds_widen_exit_between.wado::$const_obj_0)).repr, xs.used, black_box(0), black_box(1)));
+||||||| 3954394ce620
+    xs = black_box(global:array_bounds_widen_exit_between.wado::$const_obj_0);
+    $arg_spill_2 = black_box(0);
+    $arg_spill_3 = black_box(1);
+    drop("array_bounds_widen_exit_between.wado/read"(xs.repr, xs.used, $arg_spill_2, $arg_spill_3));
+=======
+    xs = black_box(global:./array_bounds_widen_exit_between.wado::$const_obj_0);
+    $arg_spill_2 = black_box(0);
+    $arg_spill_3 = black_box(1);
+    drop("./array_bounds_widen_exit_between.wado/read"(xs.repr, xs.used, $arg_spill_2, $arg_spill_3));
+>>>>>>> origin/main
     "wasi/task-return"(0);
 }
 
@@ -251,13 +287,13 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_9 = "array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_9);
+    $sroa_$pattern_temp_0_0_9 = "./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_9);
     "core:rt/write_string_to_stream$specialized0$dae[add_newline]"($sroa_$pattern_temp_0_1_10, $mv$message$repr, $mv$message$used);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
 }
 
 fn "core:cli/exit$dae[code]"() with Exit {
-    "array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code"(0);
+    "./array_bounds_widen_exit_between.wado/$cm_binding__wasi:cli/exit@0.3.0#exit-with-code"(0);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -901,4 +937,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-export fn "array_bounds_widen_exit_between.wado/$cm_export__run" as "run"
+export fn "./array_bounds_widen_exit_between.wado/$cm_export__run" as "run"

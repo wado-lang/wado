@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//licm_reloadable_hoist.wado/escape_quotes" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(10)
+type "functype//./licm_reloadable_hoist.wado/escape_quotes" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(10)
 
-type "functype//licm_reloadable_hoist.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./licm_reloadable_hoist.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -49,7 +49,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
-type "functype//licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,11 +64,17 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:licm_reloadable_hoist.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(91, 81, 93);
-global global:licm_reloadable_hoist.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 34, 98, 34, 99, 34, 100), used: 7 };
+global global:./licm_reloadable_hoist.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(91, 81, 93);
+global global:./licm_reloadable_hoist.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 34, 98, 34, 99, 34, 100), used: 7 };
 
+<<<<<<< HEAD
 fn "licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
     let $hfs_used_31: i32;
+||||||| 3954394ce620
+fn "licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
+=======
+fn "./licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
+>>>>>>> origin/main
     let i: i32;
     let new_used: i32;
     let self_5: i32;
@@ -94,9 +100,19 @@ fn "licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
                     $licm_repr_29 = s.repr;
                     $licm_repr_30 = buf.repr;
                 }
+<<<<<<< HEAD
                 start_27 = $hfs_used_31;
                 $hfs_used_31 = new_used;
                 builtin::array_copy<u8>($licm_repr_30, start_27, global:licm_reloadable_hoist.wado::$const_obj_0, 0, 3);
+||||||| 3954394ce620
+                start_27 = buf.used;
+                buf.used = new_used;
+                builtin::array_copy<u8>($licm_repr_30, start_27, global:licm_reloadable_hoist.wado::$const_obj_0, 0, 3);
+=======
+                start_27 = buf.used;
+                buf.used = new_used;
+                builtin::array_copy<u8>($licm_repr_30, start_27, global:./licm_reloadable_hoist.wado::$const_obj_0, 0, 3);
+>>>>>>> origin/main
             }
             i = i + 1;
             continue l1;
@@ -104,21 +120,39 @@ fn "licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
     };
 }
 
-fn "licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
+<<<<<<< HEAD
 fn "licm_reloadable_hoist.wado/$cm_export__run"() {
+||||||| 3954394ce620
+fn "licm_reloadable_hoist.wado/$cm_export__run"() {
+    let self_23: i32;
+=======
+fn "./licm_reloadable_hoist.wado/$cm_export__run"() {
+    let self_23: i32;
+>>>>>>> origin/main
     let $sroa_$pattern_temp_0_0_13: i32;
     let self_23: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let out: ref "core:prelude/string.wado//String";
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
+<<<<<<< HEAD
     "licm_reloadable_hoist.wado/escape_quotes"(local.tee out(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }), black_box(global:licm_reloadable_hoist.wado::$const_obj_1));
+||||||| 3954394ce620
+    out = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+    src = black_box(global:licm_reloadable_hoist.wado::$const_obj_1);
+    "licm_reloadable_hoist.wado/escape_quotes"(out, src);
+=======
+    out = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+    src = black_box(global:./licm_reloadable_hoist.wado::$const_obj_1);
+    "./licm_reloadable_hoist.wado/escape_quotes"(out, src);
+>>>>>>> origin/main
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./licm_reloadable_hoist.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee self_23(out.used) + 1)), 0, out.repr, 0, self_23);
     builtin::array_set<u8>(new_repr, self_23, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, self_23 + 1));
@@ -232,4 +266,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "licm_reloadable_hoist.wado/$cm_export__run" as "run"
+export fn "./licm_reloadable_hoist.wado/$cm_export__run" as "run"

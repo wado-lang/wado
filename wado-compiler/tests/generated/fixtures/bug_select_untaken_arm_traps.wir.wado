@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//bug_select_untaken_arm_traps.wado/untaken_arm_traps" = fn() -> i32;  // TypeId(10)
+type "functype//./bug_select_untaken_arm_traps.wado/untaken_arm_traps" = fn() -> i32;  // TypeId(10)
 
-type "functype//bug_select_untaken_arm_traps.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./bug_select_untaken_arm_traps.wado/$cm_export__run" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -45,7 +45,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
@@ -55,7 +55,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
-type "functype//bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//./bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -70,18 +70,18 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:bug_select_untaken_arm_traps.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
-global global:bug_select_untaken_arm_traps.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(55);
+global mut global:./bug_select_untaken_arm_traps.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global global:./bug_select_untaken_arm_traps.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(55);
 
-fn "bug_select_untaken_arm_traps.wado/untaken_arm_traps"() {
+fn "./bug_select_untaken_arm_traps.wado/untaken_arm_traps"() {
     return select i32(1, 7, 100 / 0);
 }
 
-fn "bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "bug_select_untaken_arm_traps.wado/$cm_export__run"() {
+fn "./bug_select_untaken_arm_traps.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_13: i32;
     let $sroa_$pattern_temp_0_1_14_14: i32;
     let self_59: i32;
@@ -89,20 +89,20 @@ fn "bug_select_untaken_arm_traps.wado/$cm_export__run"() {
     let $cm_pair_7_7: i64;
     $sroa_$pattern_temp_0_0_13_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_14 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_13 = "bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
-    builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>(2)), 0, global:bug_select_untaken_arm_traps.wado::$const_obj_1, 0, 1);
+    $sroa_$pattern_temp_0_0_13_13 = "./bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
+    builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>(2)), 0, global:./bug_select_untaken_arm_traps.wado::$const_obj_1, 0, 1);
     builtin::array_set<u8>(new_repr_19, 1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14_14, new_repr_19);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_14);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_13);
-    if ref.is_null(global:bug_select_untaken_arm_traps.wado::$const_obj_0) {
-        multivalue_bind [new_repr_19, $sroa_$pattern_temp_0_0_13_13] = "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"("bug_select_untaken_arm_traps.wado/untaken_arm_traps"());
-        global:bug_select_untaken_arm_traps.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: new_repr_19, used: $sroa_$pattern_temp_0_0_13_13 };
+    if ref.is_null(global:./bug_select_untaken_arm_traps.wado::$const_obj_0) {
+        multivalue_bind [new_repr_19, $sroa_$pattern_temp_0_0_13_13] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"("./bug_select_untaken_arm_traps.wado/untaken_arm_traps"());
+        global:./bug_select_untaken_arm_traps.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: new_repr_19, used: $sroa_$pattern_temp_0_0_13_13 };
     }
     $sroa_$pattern_temp_0_0_13_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_14 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_13 = "bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
-    builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>(local.tee self_59(global:bug_select_untaken_arm_traps.wado::$const_obj_0.used) + 1)), 0, global:bug_select_untaken_arm_traps.wado::$const_obj_0.repr, 0, self_59);
+    $sroa_$pattern_temp_0_0_13_13 = "./bug_select_untaken_arm_traps.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_13);
+    builtin::array_copy<u8>(local.tee new_repr_19(builtin::array_new<u8>(local.tee self_59(global:./bug_select_untaken_arm_traps.wado::$const_obj_0.used) + 1)), 0, global:./bug_select_untaken_arm_traps.wado::$const_obj_0.repr, 0, self_59);
     builtin::array_set<u8>(new_repr_19, self_59, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_14, new_repr_19, self_59 + 1));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_14);
@@ -289,7 +289,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_untaken_arm_traps.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -398,4 +398,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_
     return $sroa_out_repr_307, $sroa_out_used_308;
 }
 
-export fn "bug_select_untaken_arm_traps.wado/$cm_export__run" as "run"
+export fn "./bug_select_untaken_arm_traps.wado/$cm_export__run" as "run"

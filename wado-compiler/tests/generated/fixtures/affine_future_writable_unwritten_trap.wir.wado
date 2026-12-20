@@ -50,11 +50,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(14)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(15)
 
-type "functype//affine_future_writable_unwritten_trap.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./affine_future_writable_unwritten_trap.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//affine_future_writable_unwritten_trap.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(17)
+type "functype//./affine_future_writable_unwritten_trap.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(17)
 
-type "functype//affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]" = fn(ref Array<u8>) -> ref null "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]";  // TypeId(18)
+type "functype//./affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]" = fn(ref Array<u8>) -> ref null "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]";  // TypeId(18)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
@@ -113,15 +113,15 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:affine_future_writable_unwritten_trap.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(120);
+global global:./affine_future_writable_unwritten_trap.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(120);
 global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" { 0 };
 
-fn "affine_future_writable_unwritten_trap.wado/$cm_export__run"() {
+fn "./affine_future_writable_unwritten_trap.wado/$cm_export__run"() {
     let $drop_v_1: ref null "core:prelude//$Resource";
     let $match_scrut_0: i32;
     let $discarded_0: ref null "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]";
-    if local.tee $match_scrut_0(local.tee $discarded_0("affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]"(global:affine_future_writable_unwritten_trap.wado::$const_obj_0)).0) == 0 {
+    if local.tee $match_scrut_0(local.tee $discarded_0("./affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]"(global:./affine_future_writable_unwritten_trap.wado::$const_obj_0)).0) == 0 {
         if ref.is_null(local.tee $drop_v_1(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>::Some"($discarded_0.1).payload_0).backing) == 0 {
         } else {
             $match_scrut_0 = $drop_v_1.value;
@@ -136,7 +136,7 @@ fn "affine_future_writable_unwritten_trap.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"(handle, value) {
+fn "./affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
     builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
     if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
@@ -168,7 +168,7 @@ fn "affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"(handle, val
     return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0;
 }
 
-fn "affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]"(text) with Future {
+fn "./affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0$sroa[text.repr]"(text) with Future {
     let i: i32;
     let $sroa_$pattern_temp_0_1_27: i32;
     let $sroa_$pattern_temp_0_0_26: ref null "core:prelude//$Resource";
@@ -182,7 +182,7 @@ fn "affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0
         b10: block {
             l11: loop {
                 break_if b10 i >= 1;
-                if builtin::array_get_value<u8>(text, i) != builtin::array_get_value<u8>(global:affine_future_writable_unwritten_trap.wado::$const_obj_0, i) {
+                if builtin::array_get_value<u8>(text, i) != builtin::array_get_value<u8>(global:./affine_future_writable_unwritten_trap.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_1: 0;
                 }
                 i = i + 1;
@@ -210,7 +210,7 @@ fn "affine_future_writable_unwritten_trap.wado/produce$sroa[return]$specialized0
         }
         return $drop_spill_6;
     }
-    drop("affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_27, 1));
+    drop("./affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_27, 1));
     return struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 0, 1: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>::Some" { discriminant: 1, payload_0: $sroa_$pattern_temp_0_0_26 }, 2: ref.null none };
 }
 
@@ -351,4 +351,4 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "affine_future_writable_unwritten_trap.wado/$cm_export__run" as "run"
+export fn "./affine_future_writable_unwritten_trap.wado/$cm_export__run" as "run"

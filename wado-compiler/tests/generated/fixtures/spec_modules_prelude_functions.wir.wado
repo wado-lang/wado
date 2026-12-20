@@ -25,13 +25,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//spec_modules_prelude_functions.wado/$cm_export__$test_0" = fn();  // TypeId(10)
+type "functype//./spec_modules_prelude_functions.wado/$cm_export__$test_0" = fn();  // TypeId(10)
 
-type "functype//spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic" = fn();  // TypeId(11)
+type "functype//./spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic" = fn();  // TypeId(11)
 
-type "functype//spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable" = fn();  // TypeId(12)
+type "functype//./spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable" = fn();  // TypeId(12)
 
-type "functype//spec_modules_prelude_functions.wado/half$cold0$dae[n]" = fn();  // TypeId(13)
+type "functype//./spec_modules_prelude_functions.wado/half$cold0$dae[n]" = fn();  // TypeId(13)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(14)
 
@@ -78,25 +78,25 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:spec_modules_prelude_functions.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(111, 100, 100), used: 3 };
+global global:./spec_modules_prelude_functions.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(111, 100, 100), used: 3 };
 
-fn "spec_modules_prelude_functions.wado/$cm_export__$test_0"() {
+fn "./spec_modules_prelude_functions.wado/$cm_export__$test_0"() {
     "wasi/task-return"(0);
 }
 
-fn "spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic"() {
-    "spec_modules_prelude_functions.wado/half$cold0$dae[n]"();
+fn "./spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic"() {
+    "./spec_modules_prelude_functions.wado/half$cold0$dae[n]"();
     unreachable;
 }
 
-fn "spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable"() {
+fn "./spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable"() {
     "core:rt/unreachable"();
     unreachable;
 }
 
-fn "spec_modules_prelude_functions.wado/half$cold0$dae[n]"() {
+fn "./spec_modules_prelude_functions.wado/half$cold0$dae[n]"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1(global:spec_modules_prelude_functions.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1(global:./spec_modules_prelude_functions.wado::$const_obj_0).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -237,6 +237,6 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "spec_modules_prelude_functions.wado/$cm_export__$test_0" as "$test_0"
-export fn "spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic" as "$test_trap_1_panic"
-export fn "spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable" as "$test_trap_2_unreachable"
+export fn "./spec_modules_prelude_functions.wado/$cm_export__$test_0" as "$test_0"
+export fn "./spec_modules_prelude_functions.wado/$cm_export__$test_trap_1_panic" as "$test_trap_1_panic"
+export fn "./spec_modules_prelude_functions.wado/$cm_export__$test_trap_2_unreachable" as "$test_trap_2_unreachable"
