@@ -1544,7 +1544,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Synthesis registers these after elaboration, so a call site needing one
     /// — projecting a pack out of `T: ReflectFlags<Members = [..M]>` — finds
     /// nothing in the registry and must compute it.
-    pub(super) fn concrete_reflect_assoc_type(
+    fn concrete_reflect_assoc_type(
         &self,
         subject: TypeId,
         trait_: DefId,
@@ -1636,6 +1636,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         }
         Some(self.scalar_concrete_members_ty(spec, subject))
+    }
+
+    /// `owner`'s `assoc` under `trait_`, a reflection kind's computed at
+    /// `owner` as spelled, and any other's read by `registered`. The
+    /// registry keys an instance with an early-solved row by its solved row,
+    /// so it may hold another spelling of a reflection kind's answer.
+    pub(super) fn concrete_assoc_type(
+        &mut self,
+        owner: TypeId,
+        trait_: DefId,
+        assoc: &str,
+        registered: impl FnOnce(&mut Self) -> Option<TypeId>,
+    ) -> Option<TypeId> {
+        self.concrete_reflect_assoc_type(owner, trait_, assoc)
+            .or_else(|| registered(self))
     }
 
     /// Register the associated types of reflection kind `trait_` for the
