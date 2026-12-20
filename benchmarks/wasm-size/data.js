@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797761464096,
+  "lastUpdate": 1797767365389,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97385,6 +97385,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f9299bf60616bdde093e9778b260061be96b7547"
         },
         "date": 1797761463364,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19e2b72506b7bd74a12a3a7ff673ac0b8dfcd564",
+          "message": "Merge pull request #3164 from wado-lang/gfx/festive-brahmagupta-xqr339\n\nfeat!: mark a call whose contract the caller keeps `vouched`",
+          "timestamp": "2026-12-20T20:34:03+09:00",
+          "tree_id": "f68c993344bdb27ebda6c4f5c24d9e8164c5491c",
+          "url": "https://github.com/wado-lang/wado/commit/19e2b72506b7bd74a12a3a7ff673ac0b8dfcd564"
+        },
+        "date": 1797767365119,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
