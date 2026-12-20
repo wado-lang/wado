@@ -22,6 +22,14 @@ fn fmt_alt_ref(f: &fn(i32) -> i32) -> String {
     return `${*f:#?}`;
 }
 
+fn fmt_ref(f: &fn(i32) -> i32) -> String {
+    return `${f:?}`;
+}
+
+test "a reference to a fn renders as `&` and the fn" {
+    assert fmt_ref(&double) == "&|i32| -> i32";
+}
+
 test "bare fn-ref :? signature" {
     assert fmt_def(double) == "|i32| -> i32";
 }

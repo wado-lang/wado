@@ -4181,7 +4181,12 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             if !is_inspect {
                 return;
             }
-            let receiver_type = self.tt.peel_spelled_refs(args[0].expr.type_id);
+            // `inspect` takes `&self`: the call is the fn type's only where
+            // `self` is one `&` over it, and `&fn` inspects through `&T`'s.
+            let receiver_type = self
+                .tt
+                .spelled_ref_pointee(args[0].expr.type_id)
+                .expect("`inspect` takes `&self`");
             let resolved = self.tt.get(receiver_type);
             let ResolvedType::Function {
                 params,
