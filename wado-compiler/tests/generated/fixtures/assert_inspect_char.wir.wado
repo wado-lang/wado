@@ -347,13 +347,12 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
                 builtin::array_set<u8>(f.repr, start_53, self);
                 break $inline_core_prelude_string_wado_String__push_17;
             }
-            if @unlikely((f.used + 4) > builtin::array_len(f.repr)) {
+            if @unlikely((local.tee new_used_52(f.used) + 4) > builtin::array_len(f.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, f.used + 4);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_52 + 4);
             }
-            f.used = f.used + $inline_encode_char_0: block -> i32 {
+            f.used = local.tee new_used_52(f.used) + $inline_encode_char_0: block -> i32 {
                 repr = f.repr;
-                new_used_52 = f.used;
                 if self <u 2048 {
                     builtin::array_set<u8>(repr, new_used_52, 192 | (self >>u 6));
                     builtin::array_set<u8>(repr, new_used_52 + 1, 128 | (self & 63));

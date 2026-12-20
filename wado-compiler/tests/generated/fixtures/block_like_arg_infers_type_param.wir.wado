@@ -902,8 +902,9 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
     $inline_core_prelude_string_wado_String__push_1: block {
         break $inline_core_prelude_string_wado_String__push_1;
     };
+    new_used_13 = f.used;
     if self == 39 {
-        if @unlikely(local.tee self(f.used + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee self(new_used_13 + 1) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }
@@ -924,7 +925,7 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
             break $inline_core_prelude_string_wado_String__push_19;
         };
     } else if self == 92 {
-        if @unlikely(local.tee self(f.used + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee self(new_used_13 + 1) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }
@@ -945,7 +946,7 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
             break $inline_core_prelude_string_wado_String__push_37;
         };
     } else if self == 10 {
-        if @unlikely(local.tee self(f.used + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee self(new_used_13 + 1) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }
@@ -966,7 +967,7 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
             break $inline_core_prelude_string_wado_String__push_55;
         };
     } else if self == 13 {
-        if @unlikely(local.tee self(f.used + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee self(new_used_13 + 1) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }
@@ -987,7 +988,7 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
             break $inline_core_prelude_string_wado_String__push_73;
         };
     } else if self == 9 {
-        if @unlikely(local.tee self(f.used + 1) > builtin::array_len(f.repr)) {
+        if @unlikely(local.tee self(new_used_13 + 1) > builtin::array_len(f.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, self);
         }
@@ -1010,7 +1011,7 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
     } else {
         $inline_core_prelude_string_wado_String__push_100: block {
             if self <u 128 {
-                if @unlikely(local.tee new_used_13(f.used + 1) > builtin::array_len(f.repr)) {
+                if @unlikely(local.tee new_used_13(new_used_13 + 1) > builtin::array_len(f.repr)) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_13);
                 }
@@ -1019,13 +1020,12 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
                 builtin::array_set<u8>(f.repr, start_14, self);
                 break $inline_core_prelude_string_wado_String__push_100;
             }
-            if @unlikely((f.used + 4) > builtin::array_len(f.repr)) {
+            if @unlikely((local.tee new_used_13(f.used) + 4) > builtin::array_len(f.repr)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, f.used + 4);
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_13 + 4);
             }
-            f.used = f.used + $inline_encode_char_0: block -> i32 {
+            f.used = local.tee new_used_13(f.used) + $inline_encode_char_0: block -> i32 {
                 repr = f.repr;
-                new_used_13 = f.used;
                 if self <u 2048 {
                     builtin::array_set<u8>(repr, new_used_13, 192 | (self >>u 6));
                     builtin::array_set<u8>(repr, new_used_13 + 1, 128 | (self & 63));
