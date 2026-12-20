@@ -374,6 +374,27 @@ step of every prompt, so a deviation above can exceed a pick's lead:
 | ------------------------------------------- | ------------- |
 | `mise run loam-oracle-generate gemma3-270m` | 0.03125       |
 
+## NaN
+
+What an operation computes from a NaN is host-defined, in the sense of Wado's
+[behavior classes](../../docs/spec-overview.md#behavior-classes). Loam writes
+no code to make a NaN compute alike on every backend, since that code would
+slow every run for a path a model in production does not take. So one
+generated module may compute differently from a NaN on each backend:
+
+| Backend         | What a NaN operand gives      | Fixed on one host              |
+| --------------- | ----------------------------- | ------------------------------ |
+| `Cpu`           | what IEEE 754 gives           | yes                            |
+| `PjrtBackend`   | what IEEE 754 gives           | yes                            |
+| `WebGpuBackend` | any value of the element type | no: each evaluation may differ |
+
+`Cpu` computes with Wado's IEEE 754 operations, such as `ieee754_max`, which
+gives a NaN where either operand is one. `PjrtBackend` computes StableHLO, whose
+`maximum` and `minimum` are IEEE 754's. WGSL lets an implementation assume that
+no NaN is present while a shader runs. Where one is, the result is an
+indeterminate value: an arbitrary value of the type, which may differ at each
+evaluation.
+
 ## Quantized Weights
 
 onnxruntime's `MatMulNBits` and `GatherBlockQuantized` read weights packed 2, 4
