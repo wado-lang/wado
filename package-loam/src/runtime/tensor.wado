@@ -1357,36 +1357,30 @@ fn value_at(v: &Slice<f32>, j: i32) -> f32 {
 
 /// `v`'s `n` elements folded by `op`.
 fn folded(op: Fold, v: &Slice<f32>, n: i32) -> f32 {
-    return match op {
+    let mut acc = op.identity();
+    match op {
         _::Sum => {
-            let mut sum: f32 = 0.0;
             for let j of 0..<n {
-                sum += value_at(v, j);
+                acc += value_at(v, j);
             }
-            sum;
         },
         _::Max => {
-            let mut max = -f32::INFINITY;
             for let j of 0..<n {
-                max = f32::ieee754_max(max, value_at(v, j));
+                acc = f32::ieee754_max(acc, value_at(v, j));
             }
-            max;
         },
         _::Min => {
-            let mut min = f32::INFINITY;
             for let j of 0..<n {
-                min = f32::ieee754_min(min, value_at(v, j));
+                acc = f32::ieee754_min(acc, value_at(v, j));
             }
-            min;
         },
         _::Prod => {
-            let mut product: f32 = 1.0;
             for let j of 0..<n {
-                product *= value_at(v, j);
+                acc *= value_at(v, j);
             }
-            product;
         },
-    };
+    }
+    return acc;
 }
 
 /// `a` where `c` is not zero and `b` where it is, element by element.
