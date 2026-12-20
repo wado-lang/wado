@@ -2746,12 +2746,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .into_iter()
                         .filter_map(|(item, method)| {
                             let trait_ = this.tysys.compiler_trait_def(item)?;
-                            this.trait_answering_link(
-                                iterable_type_id,
-                                None,
-                                method,
-                                Some(trait_),
-                            )
+                            this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
                         })
                         .min()
                 })
