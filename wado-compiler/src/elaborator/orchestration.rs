@@ -506,6 +506,33 @@ impl CircularNewtypes {
     }
 }
 
+/// The struct and variant declarations of `items` that `expanding` holds, as
+/// [`super::tysys::TypeSystem::expanding_decls`] answers, each with the error
+/// refusing it.
+pub(super) fn refused_expanding<'i>(
+    items: impl IntoIterator<Item = &'i Item>,
+    expanding: &IndexSet<DefId>,
+    def_at: impl Fn(AstId) -> DefId,
+) -> Vec<(DefId, TypeError)> {
+    items
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Struct(decl) => Some((decl.id, &decl.name, decl.span)),
+            Item::Variant(decl) => Some((decl.id, &decl.name, decl.span)),
+            _ => None,
+        })
+        .map(|(id, name, span)| (def_at(id), name, span))
+        .filter(|(def, _, _)| expanding.contains(def))
+        .map(|(def, name, span)| {
+            let error = TypeError::ExpandingRecursion {
+                name: name.clone(),
+                span,
+            };
+            (def, error)
+        })
+        .collect()
+}
+
 /// The shortest path from `start` through what each newtype names back to
 /// `start`, from `start` to the last newtype before it returns.
 fn cycle_through(named: &IndexMap<DefId, Vec<DefId>>, start: DefId) -> Option<Vec<DefId>> {
@@ -1931,21 +1958,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let Some(module) = modules.get(module_source) else {
                 continue;
             };
-            let refused: Vec<(DefId, String, Span)> = module
-                .items
-                .iter()
-                .filter_map(|item| match item {
-                    Item::Struct(decl) => Some((decl.id, &decl.name, decl.span)),
-                    Item::Variant(decl) => Some((decl.id, &decl.name, decl.span)),
-                    _ => None,
-                })
-                .map(|(id, name, span)| (state.tysys.def_at(id), name.clone(), span))
-                .filter(|(def, _, _)| expanding.contains(def))
-                .collect();
+            let refused = refused_expanding(&module.items, &expanding, |id| state.tysys.def_at(id));
             if refused.is_empty() {
                 continue;
             }
-            for (def, _, _) in &refused {
+            for (def, _) in &refused {
                 Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
                 Self::owned_semantics(state, module_source)
                     .decls
@@ -1960,8 +1977,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| {
                     elaborator.current_module_source = module_source.clone();
-                    for (_, name, span) in refused {
-                        let _ = elaborator.emit(TypeError::ExpandingRecursion { name, span });
+                    for (_, error) in refused {
+                        let _ = elaborator.emit(error);
                     }
                 },
             );

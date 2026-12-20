@@ -5970,21 +5970,22 @@ impl TypeTable {
 
     /// Create a newtype wrapping a base type
     pub fn make_newtype(&mut self, def: DefId, base_type: TypeId) -> TypeId {
-        self.intern(ResolvedType::Newtype {
-            def,
-            type_args: Vec::new(),
-            base_type,
-        })
+        self.make_newtype_instance(def, Vec::new(), base_type)
     }
 
     /// A generic newtype's instantiation: the declaration with what it was
-    /// applied to, so the head stays the one an `impl` header writes.
+    /// applied to, so the head stays the one an `impl` header writes. A
+    /// newtype over the error type is the error type, so its uses absorb what
+    /// the base's refusal already reported.
     pub fn make_newtype_instance(
         &mut self,
         def: DefId,
         type_args: Vec<TypeId>,
         base_type: TypeId,
     ) -> TypeId {
+        if base_type == Self::ERROR {
+            return Self::ERROR;
+        }
         self.intern(ResolvedType::Newtype {
             def,
             type_args,

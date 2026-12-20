@@ -20,7 +20,7 @@ use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_patter
 use super::held_mut_ref::Holder;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
-use super::orchestration::CircularNewtypes;
+use super::orchestration::{CircularNewtypes, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -190,19 +190,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
             let expanding = self.tysys.expanding_decls(|def| defs.contains(&def));
-            for item in &items {
-                let ast::Item::Struct(struct_decl) = item else {
-                    continue;
-                };
-                let def = self.tysys.def_at(struct_decl.id);
-                if expanding.contains(&def) {
-                    Rc::make_mut(&mut self.tysys.data).refuse_members(def);
-                    self.sem.decls.local.refuse_members(def);
-                    let _ = self.emit(TypeError::ExpandingRecursion {
-                        name: struct_decl.name.clone(),
-                        span: struct_decl.span,
-                    });
-                }
+            let refused =
+                refused_expanding(items.iter().copied(), &expanding, |id| self.tysys.def_at(id));
+            for (def, error) in refused {
+                Rc::make_mut(&mut self.tysys.data).refuse_members(def);
+                self.sem.decls.local.refuse_members(def);
+                let _ = self.emit(error);
             }
         }
         if self.tysys.solver_built {

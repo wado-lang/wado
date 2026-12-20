@@ -117,11 +117,7 @@ impl Monomorphizer {
                     return type_id;
                 }
                 let new_args = type_table.generic_type_args(new_base).unwrap_or_default();
-                type_table.intern(ResolvedType::Newtype {
-                    def,
-                    type_args: new_args,
-                    base_type: new_base,
-                })
+                type_table.make_newtype_instance(def, new_args, new_base)
             }
             // A pack among the elements splices what it stands for.
             ResolvedType::Tuple(elems) => {
