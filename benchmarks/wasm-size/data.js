@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797738326661,
+  "lastUpdate": 1797739330600,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97121,6 +97121,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bbb5dc7d1f7b03aa1650bc91b27fdc74b99d53ce"
         },
         "date": 1797738326203,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d90ed41e4b6aed86a20b3004e2ba6470582675a",
+          "message": "Merge pull request #3152 from wado-lang/claude/tuple-element-read-owners-1797714832\n\nfix(move-check): a read of a built tuple's element refers into that element alone",
+          "timestamp": "2026-12-20T12:33:26+09:00",
+          "tree_id": "5695a3bc1c939c8ee51baf5a84939a7a1b75ffac",
+          "url": "https://github.com/wado-lang/wado/commit/6d90ed41e4b6aed86a20b3004e2ba6470582675a"
+        },
+        "date": 1797739330163,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
