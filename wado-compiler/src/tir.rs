@@ -572,6 +572,58 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
+/// `left op right`, where `op` answers a `bool`.
+pub fn bool_op(op: TirBinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        TypeTable::BOOL,
+        span,
+    )
+}
+
+/// `{ stmts; value }`, where `value` is a `bool`.
+pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExpr {
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        TypeTable::BOOL,
+        span,
+    )
+}
+
+/// `expr` dereferenced through every reference its type is represented as, a
+/// newtype over one cast to it first: a value of [`TypeTable::matched_type`].
+pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_while(expr, type_table, |t| type_table.represented_referent(t))
+}
+
+/// `expr` dereferenced while `pointee` answers for its type, each newtype
+/// cast to the holder it is represented as first.
+fn deref_while(
+    mut expr: TirExpr,
+    type_table: &TypeTable,
+    pointee: impl Fn(TypeId) -> Option<TypeId>,
+) -> TirExpr {
+    while let Some(target) = pointee(expr.type_id) {
+        let span = expr.span;
+        let holder = type_table.representation_head(expr.type_id);
+        let held = reinterpret(expr, holder, span);
+        expr = TirExpr::new(
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: Box::new(held),
+            },
+            target,
+            span,
+        );
+    }
+    expr
+}
+
 /// `expr` dereferenced until `layers` references remain over its pointee: how
 /// a receiver reaches the impl of its pointee through however many references
 /// hold it.
@@ -593,8 +645,17 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
     expr
 }
 
+/// `expr` dereferenced through every reference and cell that holds what it
+/// reaches, a newtype over one cast to it first: the struct or tuple a field
+/// is read out of.
+pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_while(expr, type_table, |t| {
+        type_table.ref_pointee(type_table.representation_head(t))
+    })
+}
+
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
-/// reference `base` holds it through is dereferenced.
+/// reference and cell `base` holds it through is dereferenced.
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
@@ -605,7 +666,7 @@ pub fn field_access(
 ) -> TirExpr {
     TirExpr::new(
         TirExprKind::FieldAccess {
-            expr: Box::new(deref_to_layers(base, 0, type_table)),
+            expr: Box::new(deref_to_held(base, type_table)),
             field_index,
             field_name: field_name.into(),
         },
