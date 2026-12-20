@@ -150,23 +150,9 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(57)
 
-type "functype//const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(58)
+type "functype//./const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(58)
 
-<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(59)
-||||||| 3954394ce620
-type "functype//wasi/task-return" = fn(i32);  // TypeId(59)
-
-type "functype//const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(60)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(61)
-=======
-type "functype//wasi/task-return" = fn(i32);  // TypeId(59)
-
-type "functype//./const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(60)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(61)
->>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -256,13 +242,7 @@ fn "./const_global_dedup.wado/$cm_export__run"() {
     }
     s_17 = out_73.used;
     out_73.used = n_15;
-<<<<<<< HEAD
-    builtin::array_copy<u8>(out_73.repr, s_17, global:const_global_dedup.wado::$const_obj_0, 0, 1);
-||||||| 3954394ce620
-    builtin::array_copy<u8>(local.tee $load_8(out_73.repr), s_17, global:const_global_dedup.wado::$const_obj_0, 0, 1);
-=======
-    builtin::array_copy<u8>(local.tee $load_8(out_73.repr), s_17, global:./const_global_dedup.wado::$const_obj_0, 0, 1);
->>>>>>> origin/main
+    builtin::array_copy<u8>(out_73.repr, s_17, global:./const_global_dedup.wado::$const_obj_0, 0, 1);
     s_17 = i_18 < 0;
     i_18 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_126(select i64(x_126 < 0_i64, 0_i64 - local.tee x_126(builtin::i64_extend_i32_s(i_18)), x_126)));
     if s_17 {
@@ -287,24 +267,10 @@ fn "./const_global_dedup.wado/$cm_export__run"() {
     };
     n_15 = builtin::i32_wrap_i64(local.tee x_126("wasi/stream-new"()));
     s_17 = builtin::i32_wrap_i64(x_126 >> 32_i64);
-<<<<<<< HEAD
-    n_15 = "const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_15);
+    n_15 = "./const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_15);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee i_18(out_73.used) + 1)), 0, out_73.repr, 0, i_18);
     builtin::array_set<u8>(new_repr, i_18, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(s_17, new_repr, i_18 + 1));
-||||||| 3954394ce620
-    n_15 = "const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_15);
-    builtin::array_copy<u8>(local.tee $load_8(builtin::array_new<u8>(local.tee i_18(out_73.used) + 1)), 0, out_73.repr, 0, i_18);
-    builtin::array_set<u8>($load_8, i_18, 10);
-    i_18 = i_18 + 1;
-    drop("core:rt/cm_stream_write_raw_all_u8"(s_17, $load_8, i_18));
-=======
-    n_15 = "./const_global_dedup.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n_15);
-    builtin::array_copy<u8>(local.tee $load_8(builtin::array_new<u8>(local.tee i_18(out_73.used) + 1)), 0, out_73.repr, 0, i_18);
-    builtin::array_set<u8>($load_8, i_18, 10);
-    i_18 = i_18 + 1;
-    drop("core:rt/cm_stream_write_raw_all_u8"(s_17, $load_8, i_18));
->>>>>>> origin/main
     "wasi/stream-drop-writable"(s_17);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(n_15);
     "wasi/task-return"(0);

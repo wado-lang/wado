@@ -148,23 +148,9 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(56)
 
-type "functype//array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(57)
+type "functype//./array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(57)
 
-<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(58)
-||||||| 3954394ce620
-type "functype//wasi/task-return" = fn(i32);  // TypeId(58)
-
-type "functype//array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(59)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(60)
-=======
-type "functype//wasi/task-return" = fn(i32);  // TypeId(58)
-
-type "functype//./array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(59)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(60)
->>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -307,24 +293,10 @@ fn "./array_bounds_elim_oob_guard_var_mutated.wado/run"() with Stdout {
     };
     i = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     sum = builtin::i32_wrap_i64(x >> 32_i64);
-<<<<<<< HEAD
-    i = "array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
+    i = "./array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
     builtin::array_copy<u8>(local.tee arr_138(builtin::array_new<u8>(local.tee start_209(out_29.used) + 1)), 0, out_29.repr, 0, start_209);
     builtin::array_set<u8>(arr_138, start_209, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(sum, arr_138, start_209 + 1));
-||||||| 3954394ce620
-    i = "array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
-    builtin::array_copy<u8>(local.tee arr_138(builtin::array_new<u8>(local.tee start_198(out_29.used) + 1)), 0, out_29.repr, 0, start_198);
-    builtin::array_set<u8>(arr_138, start_198, 10);
-    start_198 = start_198 + 1;
-    drop("core:rt/cm_stream_write_raw_all_u8"(sum, arr_138, start_198));
-=======
-    i = "./array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
-    builtin::array_copy<u8>(local.tee arr_138(builtin::array_new<u8>(local.tee start_198(out_29.used) + 1)), 0, out_29.repr, 0, start_198);
-    builtin::array_set<u8>(arr_138, start_198, 10);
-    start_198 = start_198 + 1;
-    drop("core:rt/cm_stream_write_raw_all_u8"(sum, arr_138, start_198));
->>>>>>> origin/main
     "wasi/stream-drop-writable"(sum);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i);
 }

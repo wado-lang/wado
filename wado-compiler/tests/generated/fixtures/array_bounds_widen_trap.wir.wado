@@ -187,16 +187,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:./array_bounds_widen_trap.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
-<<<<<<< HEAD
-fn "array_bounds_widen_trap.wado/ascending"($mv$xs$repr, $mv$xs$used, i) {
-    if @unlikely(((0 <= i) & (i < ($mv$xs$used - 2))) == 0) {
-||||||| 3954394ce620
-fn "array_bounds_widen_trap.wado/ascending"($mv$xs$repr, $mv$xs$used, i) {
-    return (if @unlikely(((0 <= i) & (i < ($mv$xs$used - 2))) == 0) {
-=======
 fn "./array_bounds_widen_trap.wado/ascending"($mv$xs$repr, $mv$xs$used, i) {
-    return (if @unlikely(((0 <= i) & (i < ($mv$xs$used - 2))) == 0) {
->>>>>>> origin/main
+    if @unlikely(((0 <= i) & (i < ($mv$xs$used - 2))) == 0) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $mv$xs$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_widen_trap.wado:6"), used: 32 });
         unreachable;
@@ -206,19 +198,7 @@ fn "./array_bounds_widen_trap.wado/ascending"($mv$xs$repr, $mv$xs$used, i) {
 
 fn "./array_bounds_widen_trap.wado/$cm_export__run"() {
     let xs: ref "core:prelude/list.wado//List<i32>";
-<<<<<<< HEAD
-    drop("array_bounds_widen_trap.wado/ascending"(local.tee xs(black_box(global:array_bounds_widen_trap.wado::$const_obj_0)).repr, xs.used, black_box(1)));
-||||||| 3954394ce620
-    let $arg_spill_2: i32;
-    xs = black_box(global:array_bounds_widen_trap.wado::$const_obj_0);
-    $arg_spill_2 = black_box(1);
-    drop("array_bounds_widen_trap.wado/ascending"(xs.repr, xs.used, $arg_spill_2));
-=======
-    let $arg_spill_2: i32;
-    xs = black_box(global:./array_bounds_widen_trap.wado::$const_obj_0);
-    $arg_spill_2 = black_box(1);
-    drop("./array_bounds_widen_trap.wado/ascending"(xs.repr, xs.used, $arg_spill_2));
->>>>>>> origin/main
+    drop("./array_bounds_widen_trap.wado/ascending"(local.tee xs(black_box(global:./array_bounds_widen_trap.wado::$const_obj_0)).repr, xs.used, black_box(1)));
     "wasi/task-return"(0);
 }
 

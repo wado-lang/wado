@@ -97,40 +97,18 @@ fn "./wir_reuse_struct_load.wado/width_and_offset"(c) {
     let w: i32;
     let $load_3: i32;
     let $load_4: i32;
-<<<<<<< HEAD
-    let $load_2: ref "wir_reuse_struct_load.wado//Span";
+    let $load_2: ref "./wir_reuse_struct_load.wado//Span";
     w = local.tee $load_2(c.span).end - local.tee $load_3($load_2.start);
-||||||| 3954394ce620
-    let $load_0: ref "wir_reuse_struct_load.wado//Span";
-    w = local.tee $load_0(c.span).end - local.tee $load_2($load_0.start);
-=======
-    let $load_0: ref "./wir_reuse_struct_load.wado//Span";
-    w = local.tee $load_0(c.span).end - local.tee $load_2($load_0.start);
->>>>>>> origin/main
     c.pos = local.tee $load_4(c.pos + 1);
     return ((w * 100) + $load_3) + $load_4;
 }
 
 fn "./wir_reuse_struct_load.wado/shift"(c) {
     let a: i32;
-<<<<<<< HEAD
     let $load_3: i32;
-    let $load_2: ref "wir_reuse_struct_load.wado//Span";
+    let $load_2: ref "./wir_reuse_struct_load.wado//Span";
     local.tee $load_2(c.span).start = local.tee $load_3(local.tee a($load_2.start) + 5);
     return a + $load_3;
-||||||| 3954394ce620
-    let $load_2: i32;
-    let $load_0: ref "wir_reuse_struct_load.wado//Span";
-    a = local.tee $load_0(c.span).start;
-    $load_0.start = local.tee $load_2(a + 5);
-    return a + $load_2;
-=======
-    let $load_2: i32;
-    let $load_0: ref "./wir_reuse_struct_load.wado//Span";
-    a = local.tee $load_0(c.span).start;
-    $load_0.start = local.tee $load_2(a + 5);
-    return a + $load_2;
->>>>>>> origin/main
 }
 
 fn "./wir_reuse_struct_load.wado/stretch"(s, n) {
@@ -138,38 +116,15 @@ fn "./wir_reuse_struct_load.wado/stretch"(s, n) {
     return n;
 }
 
-<<<<<<< HEAD
-fn "wir_reuse_struct_load.wado/around_call"(c) {
-    c.pos = "wir_reuse_struct_load.wado/stretch"(c.span, c.span.end);
-    return c.pos + c.span.end;
-||||||| 3954394ce620
-fn "wir_reuse_struct_load.wado/around_call"(c) {
-    let $load_0: ref "wir_reuse_struct_load.wado//Span";
-    let $load_2: i32;
-    c.pos = local.tee $load_2("wir_reuse_struct_load.wado/stretch"(local.tee $load_0(c.span), $load_0.end));
-    return $load_2 + $load_0.end;
-=======
 fn "./wir_reuse_struct_load.wado/around_call"(c) {
-    let $load_0: ref "./wir_reuse_struct_load.wado//Span";
     let $load_2: i32;
-    c.pos = local.tee $load_2("./wir_reuse_struct_load.wado/stretch"(local.tee $load_0(c.span), $load_0.end));
-    return $load_2 + $load_0.end;
->>>>>>> origin/main
+    c.pos = local.tee $load_2("./wir_reuse_struct_load.wado/stretch"(c.span, c.span.end));
+    return $load_2 + c.span.end;
 }
 
-<<<<<<< HEAD
-fn "wir_reuse_struct_load.wado/guarded"(c, i) {
+fn "./wir_reuse_struct_load.wado/guarded"(c, i) {
     let a: i32;
     a = c.span.end;
-||||||| 3954394ce620
-fn "wir_reuse_struct_load.wado/guarded"(c, i) {
-    let $load_1: i32;
-    $load_1 = c.span.end;
-=======
-fn "./wir_reuse_struct_load.wado/guarded"(c, i) {
-    let $load_1: i32;
-    $load_1 = c.span.end;
->>>>>>> origin/main
     if @unlikely(i < 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("negative"), 8);

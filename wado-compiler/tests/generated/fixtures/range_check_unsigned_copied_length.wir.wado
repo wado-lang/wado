@@ -32,11 +32,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//range_check_unsigned_copied_length.wado/pick" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>", i32) -> i32;  // TypeId(12)
+type "functype//./range_check_unsigned_copied_length.wado/pick" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>", i32) -> i32;  // TypeId(12)
 
-type "functype//range_check_unsigned_copied_length.wado/run" = fn();  // TypeId(13)
+type "functype//./range_check_unsigned_copied_length.wado/run" = fn();  // TypeId(13)
 
-type "functype//range_check_unsigned_copied_length.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./range_check_unsigned_copied_length.wado/$cm_export__run" = fn();  // TypeId(14)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
 
@@ -54,7 +54,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(23)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
@@ -64,7 +64,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -79,10 +79,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:range_check_unsigned_copied_length.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(-1, 0, 2, 3);
-global global:range_check_unsigned_copied_length.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 };
+global global:./range_check_unsigned_copied_length.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(-1, 0, 2, 3);
+global global:./range_check_unsigned_copied_length.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 };
 
-fn "range_check_unsigned_copied_length.wado/pick"(out, xs, i) {
+fn "./range_check_unsigned_copied_length.wado/pick"(out, xs, i) {
     let self_6: i32;
     let got: i32;
     self_6 = xs.used;
@@ -101,7 +101,7 @@ fn "range_check_unsigned_copied_length.wado/pick"(out, xs, i) {
     return got + self_6;
 }
 
-fn "range_check_unsigned_copied_length.wado/run"() with Stdout {
+fn "./range_check_unsigned_copied_length.wado/run"() with Stdout {
     let item: i32;
     let $sroa_$iter_0_index_54: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
@@ -112,18 +112,18 @@ fn "range_check_unsigned_copied_length.wado/run"() with Stdout {
     let xs: ref "core:prelude/list.wado//List<i32>";
     let out: ref "core:prelude/list.wado//List<i32>";
     let $cm_pair_7: i64;
-    xs = black_box(global:range_check_unsigned_copied_length.wado::$const_obj_1);
+    xs = black_box(global:./range_check_unsigned_copied_length.wado::$const_obj_1);
     out = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
     $sroa_$iter_0_index_54 = 0;
     b3: block {
         l4: loop {
             break_if b3 $sroa_$iter_0_index_54 >= 4;
-            item = builtin::array_get_value<i32>(global:range_check_unsigned_copied_length.wado::$const_obj_0, $sroa_$iter_0_index_54);
+            item = builtin::array_get_value<i32>(global:./range_check_unsigned_copied_length.wado::$const_obj_0, $sroa_$iter_0_index_54);
             $sroa_$iter_0_index_54 = $sroa_$iter_0_index_54 + 1;
-            multivalue_bind [$mv$message_23$repr, item] = "core:prelude/string.wado/core:prelude/string.wado/String::format<range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("range_check_unsigned_copied_length.wado/pick"(out, xs, black_box(item)));
+            multivalue_bind [$mv$message_23$repr, item] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./range_check_unsigned_copied_length.wado/pick"(out, xs, black_box(item)));
             $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
             $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-            $sroa_$pattern_temp_0_0_13 = "range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+            $sroa_$pattern_temp_0_0_13 = "./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
             builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(local.tee $cse_56(item + 1))), 0, $mv$message_23$repr, 0, item);
             builtin::array_set<u8>(new_repr, item, 10);
             "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr, $cse_56);
@@ -134,12 +134,12 @@ fn "range_check_unsigned_copied_length.wado/run"() with Stdout {
     };
 }
 
-fn "range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./range_check_unsigned_copied_length.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "range_check_unsigned_copied_length.wado/$cm_export__run"() {
-    "range_check_unsigned_copied_length.wado/run"();
+fn "./range_check_unsigned_copied_length.wado/$cm_export__run"() {
+    "./range_check_unsigned_copied_length.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -258,7 +258,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     self.repr = new_repr;
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./range_check_unsigned_copied_length.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -367,4 +367,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<range_check
     return $sroa_out_repr_485, $sroa_out_used_486;
 }
 
-export fn "range_check_unsigned_copied_length.wado/$cm_export__run" as "run"
+export fn "./range_check_unsigned_copied_length.wado/$cm_export__run" as "run"

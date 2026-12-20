@@ -242,23 +242,9 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(81)
 
 type "functype//wasi/stream-cancel-read" = fn(i32) -> u32;  // TypeId(82)
 
-type "functype//stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(83)
+type "functype//./stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(83)
 
-<<<<<<< HEAD
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(84)
-||||||| 3954394ce620
-type "functype//wasi/stream-cancel-read" = fn(i32) -> u32;  // TypeId(84)
-
-type "functype//stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(85)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(86)
-=======
-type "functype//wasi/stream-cancel-read" = fn(i32) -> u32;  // TypeId(84)
-
-type "functype//./stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(85)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(86)
->>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-read from "wasi/stream-read";
@@ -334,22 +320,8 @@ fn "./stream_canonical_async_option.wado/$cm_export__run"() {
     if @unlikely(ref.is_null(stdin_stream_0.backing) == 0) {
         unreachable;
     }
-<<<<<<< HEAD
-    $replaced_3 = local.tee self_24(local.tee copy(struct.new "core:prelude/async.wado//ReadCopy<u8>" { copy: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]" { 0: stdin_stream_0, 1: struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: local.tee handle_36(stdin_stream_0.value), packed: "wasi/stream-read"(handle_36, local.tee $sroa_slot_27("mem/realloc"(0, 0, 1, 16)), 16), ptr: $sroa_slot_27, size: 16, align: 1 }, items: global:stream_canonical_async_option.wado::$const_obj_2 } } } } }).copy).value;
+    $replaced_3 = local.tee self_24(local.tee copy(struct.new "core:prelude/async.wado//ReadCopy<u8>" { copy: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]" { 0: stdin_stream_0, 1: struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: local.tee handle_36(stdin_stream_0.value), packed: "wasi/stream-read"(handle_36, local.tee $sroa_slot_27("mem/realloc"(0, 0, 1, 16)), 16), ptr: $sroa_slot_27, size: 16, align: 1 }, items: global:./stream_canonical_async_option.wado::$const_obj_2 } } } } }).copy).value;
     self_24.value = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>$0;
-||||||| 3954394ce620
-    handle_36 = stdin_stream_0.value;
-    $sroa_slot_27 = "mem/realloc"(0, 0, 1, 16);
-    packed = "wasi/stream-read"(handle_36, $sroa_slot_27, 16);
-    started_32 = struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle_36, packed: packed, ptr: $sroa_slot_27, size: 16, align: 1 }, items: global:stream_canonical_async_option.wado::$const_obj_2 };
-    copy = struct.new "core:prelude/async.wado//ReadCopy<u8>" { copy: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]" { 0: stdin_stream_0, 1: started_32 } } } };
-=======
-    handle_36 = stdin_stream_0.value;
-    $sroa_slot_27 = "mem/realloc"(0, 0, 1, 16);
-    packed = "wasi/stream-read"(handle_36, $sroa_slot_27, 16);
-    started_32 = struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle_36, packed: packed, ptr: $sroa_slot_27, size: 16, align: 1 }, items: global:./stream_canonical_async_option.wado::$const_obj_2 };
-    copy = struct.new "core:prelude/async.wado//ReadCopy<u8>" { copy: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]" { 0: stdin_stream_0, 1: started_32 } } } };
->>>>>>> origin/main
     stdin_stream_0 = local.tee $pattern_temp_0_18($inline_core_prelude_async_wado_ReadCopy_u8___finish_0__$inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_u8__core_prelude_async_wado_StartedRead_u8_____unwrap_0: block -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]" {
         if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some"($replaced_3) {
             break $inline_core_prelude_async_wado_ReadCopy_u8___finish_0__$inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_u8__core_prelude_async_wado_StartedRead_u8_____unwrap_0: ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some"($replaced_3).payload_0;
@@ -373,21 +345,9 @@ fn "./stream_canonical_async_option.wado/$cm_export__run"() {
     handle_36 = chunk_13.items.used;
     $sroa_out_repr_591 = builtin::array_new<u8>(27);
     $sroa_slot_27 = 5;
-<<<<<<< HEAD
-    builtin::array_copy<u8>($sroa_out_repr_591, 0, global:stream_canonical_async_option.wado::$const_obj_1, 0, 5);
+    builtin::array_copy<u8>($sroa_out_repr_591, 0, global:./stream_canonical_async_option.wado::$const_obj_1, 0, 5);
     is_negative_143 = handle_36 < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(handle_36)), x);
-||||||| 3954394ce620
-    builtin::array_copy<u8>($sroa_out_repr_590, 0, global:stream_canonical_async_option.wado::$const_obj_1, 0, 5);
-    packed = handle_36 < 0;
-    x = builtin::i64_extend_i32_s(handle_36);
-    x = select i64(x < 0_i64, 0_i64 - x, x);
-=======
-    builtin::array_copy<u8>($sroa_out_repr_590, 0, global:./stream_canonical_async_option.wado::$const_obj_1, 0, 5);
-    packed = handle_36 < 0;
-    x = builtin::i64_extend_i32_s(handle_36);
-    x = select i64(x < 0_i64, 0_i64 - x, x);
->>>>>>> origin/main
     handle_36 = $inline_count_digits_u64_0: block -> i32 {
         if x <u 100000_i64 {
             if x <u 100_i64 {
@@ -482,27 +442,11 @@ fn "./stream_canonical_async_option.wado/$cm_export__run"() {
     }
     is_negative_143 = $sroa_slot_27;
     $sroa_slot_27 = handle_36;
-<<<<<<< HEAD
-    builtin::array_copy<u8>($sroa_out_repr_591, is_negative_143, global:stream_canonical_async_option.wado::$const_obj_0, 0, 6);
-||||||| 3954394ce620
-    builtin::array_copy<u8>($sroa_out_repr_590, packed, global:stream_canonical_async_option.wado::$const_obj_0, 0, 6);
-=======
-    builtin::array_copy<u8>($sroa_out_repr_590, packed, global:./stream_canonical_async_option.wado::$const_obj_0, 0, 6);
->>>>>>> origin/main
+    builtin::array_copy<u8>($sroa_out_repr_591, is_negative_143, global:./stream_canonical_async_option.wado::$const_obj_0, 0, 6);
     handle_36 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
-<<<<<<< HEAD
     is_negative_143 = builtin::i32_wrap_i64(x >> 32_i64);
-    handle_36 = "stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(handle_36);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_slot_27 + 1)), 0, $sroa_out_repr_591, 0, $sroa_slot_27);
-||||||| 3954394ce620
-    packed = builtin::i32_wrap_i64(x >> 32_i64);
-    handle_36 = "stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(handle_36);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_slot_27 + 1)), 0, $sroa_out_repr_590, 0, $sroa_slot_27);
-=======
-    packed = builtin::i32_wrap_i64(x >> 32_i64);
     handle_36 = "./stream_canonical_async_option.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(handle_36);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_slot_27 + 1)), 0, $sroa_out_repr_590, 0, $sroa_slot_27);
->>>>>>> origin/main
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_slot_27 + 1)), 0, $sroa_out_repr_591, 0, $sroa_slot_27);
     builtin::array_set<u8>(new_repr, $sroa_slot_27, 10);
     drop("core:rt/cm_stream_write_raw_all_u8"(is_negative_143, new_repr, $sroa_slot_27 + 1));
     "wasi/stream-drop-writable"(is_negative_143);

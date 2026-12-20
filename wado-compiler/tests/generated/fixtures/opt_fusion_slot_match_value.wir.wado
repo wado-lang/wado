@@ -160,29 +160,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(58)
 
-<<<<<<< HEAD
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(59)
-||||||| 3954394ce620
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked" = fn(ref Array<u8>, i32, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(59)
-=======
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(59)
->>>>>>> origin/main
 
-<<<<<<< HEAD
-type "functype//opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]" = fn(ref "opt_fusion_slot_match_value.wado//Reader") -> [i32, bool, ref null "opt_fusion_slot_match_value.wado//Eof"];  // TypeId(60)
-||||||| 3954394ce620
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(60)
-=======
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked" = fn(ref Array<u8>, i32, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(60)
->>>>>>> origin/main
 
-<<<<<<< HEAD
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(61)
-||||||| 3954394ce620
-type "functype//opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]" = fn(ref "opt_fusion_slot_match_value.wado//Reader") -> [i32, bool, ref null "opt_fusion_slot_match_value.wado//Eof"];  // TypeId(61)
-=======
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(61)
->>>>>>> origin/main
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(62)
 
@@ -657,30 +639,30 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 }
 
 fn "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]"(self) {
-    let $load_0: i32;
-    let $load_2: i32;
+    let $load_20: i32;
+    let $load_23: i32;
     let $qm_e: ref "./opt_fusion_slot_match_value.wado//Eof";
-    let $load_1: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee $load_0(self.pos) >= local.tee $load_2(local.tee $load_1(self.input).used)) {
+    let $load_22: ref "core:prelude/list.wado//List<u8>";
+    if @unlikely(local.tee $load_20(self.pos) >= local.tee $load_23(local.tee $load_22(self.input).used)) {
         cold_path;
-        $qm_e = struct.new "./opt_fusion_slot_match_value.wado//Eof" { at: $load_0 };
+        $qm_e = struct.new "./opt_fusion_slot_match_value.wado//Eof" { at: $load_20 };
         cold_path;
         return 1, 0, $qm_e;
     }
-    if @unlikely($load_0 >=u $load_2) {
+    if @unlikely($load_20 >=u $load_23) {
         cold_path;
-        "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_0, $load_2);
+        "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_20, $load_23);
         unreachable;
     }
-    if local.tee $load_2(builtin::array_get_value<u8>($load_1.repr, $load_0)) == 244 {
-        self.pos = $load_0 + 1;
+    if local.tee $load_23(builtin::array_get_value<u8>($load_22.repr, $load_20)) == 244 {
+        self.pos = $load_20 + 1;
         return 0, 0, ref.null none;
-    } else if $load_2 == 245 {
-        self.pos = $load_0 + 1;
+    } else if $load_23 == 245 {
+        self.pos = $load_20 + 1;
         return 0, 1, ref.null none;
     } else {
     }
-    return 1, 0, struct.new "./opt_fusion_slot_match_value.wado//Eof" { at: $load_0 };
+    return 1, 0, struct.new "./opt_fusion_slot_match_value.wado//Eof" { at: self.pos };
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
@@ -805,64 +787,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
     return $mv$self$repr, $mv$self$end, $mv$self$start;
 }
 
-<<<<<<< HEAD
-fn "opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]"(self) {
-    let $load_20: i32;
-    let $load_23: i32;
-    let $qm_e: ref "opt_fusion_slot_match_value.wado//Eof";
-    let $load_22: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee $load_20(self.pos) >= local.tee $load_23(local.tee $load_22(self.input).used)) {
-        cold_path;
-        $qm_e = struct.new "opt_fusion_slot_match_value.wado//Eof" { at: $load_20 };
-        cold_path;
-        return 1, 0, $qm_e;
-    }
-    if @unlikely($load_20 >=u $load_23) {
-        cold_path;
-        "opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_20, $load_23);
-        unreachable;
-    }
-    if local.tee $load_23(builtin::array_get_value<u8>($load_22.repr, $load_20)) == 244 {
-        self.pos = $load_20 + 1;
-        return 0, 0, ref.null none;
-    } else if $load_23 == 245 {
-        self.pos = $load_20 + 1;
-        return 0, 1, ref.null none;
-    } else {
-    }
-    return 1, 0, struct.new "opt_fusion_slot_match_value.wado//Eof" { at: self.pos };
-}
-
-||||||| 3954394ce620
-fn "opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]"(self) {
-    let $load_0: i32;
-    let $load_2: i32;
-    let $qm_e: ref "opt_fusion_slot_match_value.wado//Eof";
-    let $load_1: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee $load_0(self.pos) >= local.tee $load_2(local.tee $load_1(self.input).used)) {
-        cold_path;
-        $qm_e = struct.new "opt_fusion_slot_match_value.wado//Eof" { at: $load_0 };
-        cold_path;
-        return 1, 0, $qm_e;
-    }
-    if @unlikely($load_0 >=u $load_2) {
-        cold_path;
-        "opt_fusion_slot_match_value.wado/opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_0, $load_2);
-        unreachable;
-    }
-    if local.tee $load_2(builtin::array_get_value<u8>($load_1.repr, $load_0)) == 244 {
-        self.pos = $load_0 + 1;
-        return 0, 0, ref.null none;
-    } else if $load_2 == 245 {
-        self.pos = $load_0 + 1;
-        return 0, 1, ref.null none;
-    } else {
-    }
-    return 1, 0, struct.new "opt_fusion_slot_match_value.wado//Eof" { at: $load_0 };
-}
-
-=======
->>>>>>> origin/main
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(t) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let $mv_arg_4: ref "core:prelude/string.wado//String";

@@ -222,25 +222,11 @@ type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = f
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(81)
 
-type "functype//stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(82)
+type "functype//./stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(82)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(83)
 
-<<<<<<< HEAD
 type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(84)
-||||||| 3954394ce620
-type "functype//stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(84)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(85)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(86)
-=======
-type "functype//./stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(84)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(85)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(86)
->>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -281,21 +267,9 @@ fn "./stream_cm_stderr_write.wado/$cm_export__run"() {
     };
     $sroa_$pattern_temp_0_0_12 = builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/stream-new"()));
     tx = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
-<<<<<<< HEAD
-    $sroa_$pattern_temp_0_0_12 = "stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
+    $sroa_$pattern_temp_0_0_12 = "./stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
     "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0"(tx, array.new_data<u8>("err msg
 "), 8);
-||||||| 3954394ce620
-    $sroa_$pattern_temp_0_0_12 = "stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
-    $mv_field_2 = array.new_data<u8>("err msg
-");
-    "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0"(tx, $mv_field_2, 8);
-=======
-    $sroa_$pattern_temp_0_0_12 = "./stream_cm_stderr_write.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_12);
-    $mv_field_2 = array.new_data<u8>("err msg
-");
-    "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0"(tx, $mv_field_2, 8);
->>>>>>> origin/main
     "wasi/stream-drop-writable"(tx);
     drop("./stream_cm_stderr_write.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"($sroa_$pattern_temp_0_0_12));
     "wasi/task-return"(0);
