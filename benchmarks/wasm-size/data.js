@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797771471493,
+  "lastUpdate": 1797775781168,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97517,6 +97517,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/73fee3b100e33bb11a9811082a337fa8d57bf0a2"
         },
         "date": 1797771470620,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f33b4b9af7d45522e1b76717caf4446685744b9b",
+          "message": "Merge pull request #3166 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(lean): check the gzip header core:zlib decodes against the spec",
+          "timestamp": "2026-12-20T22:41:52+09:00",
+          "tree_id": "308932c9154020e83205cd7e411c11d02e21a534",
+          "url": "https://github.com/wado-lang/wado/commit/f33b4b9af7d45522e1b76717caf4446685744b9b"
+        },
+        "date": 1797775780387,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
