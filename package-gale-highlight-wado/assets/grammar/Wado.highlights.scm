@@ -44,8 +44,9 @@
 "self" @constant.builtin
 
 ; `matches` lexes as a keyword but is a binary pattern-test operator, and
-; `vouched` a prefix one.
+; `vouched` a prefix one, as is the reserved `unchecked` it parses in place of.
 "matches" @operator
+"unchecked" @operator
 "vouched" @operator
 
 ; Identifiers the grammar can classify on its own, most specific first. An
