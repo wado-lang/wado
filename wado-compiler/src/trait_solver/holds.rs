@@ -3,7 +3,7 @@
 
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
 use super::program::{
-    AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
+    AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
     Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var, WrittenArgs,
 };
 use super::rank::{Selection, rank};
@@ -80,6 +80,19 @@ impl Holds {
         };
         self
     }
+
+    /// `self` with what `newtype` states itself under `trait_`
+    /// ([`Program::inherited_facts`]) in place of what it inherits.
+    fn restated_at(mut self, program: &Program, newtype: &SolverType, trait_: TraitDeclId) -> Self {
+        let SolverType::Decl(head, _) = newtype else {
+            unreachable!("a newtype is a declaration");
+        };
+        if let Some(fact) = program.inherited_facts.get(&(*head, trait_)) {
+            self.assoc = Member::of_fact(fact, newtype);
+            self.inherited = Inherited::Own;
+        }
+        self
+    }
 }
 
 /// An associated type as one impl binds it, in that impl's parameter space,
@@ -93,6 +106,26 @@ struct Member {
 }
 
 impl Member {
+    /// The associated types `fact` binds, at the declaration instance `ty`.
+    fn of_fact(fact: &Fact, ty: &SolverType) -> Vec<(AssocId, Self)> {
+        let matched = || -> Vec<Option<SolverType>> {
+            let SolverType::Decl(_, args) = ty else {
+                unreachable!("only a declaration's fact binds an associated type");
+            };
+            args.iter().cloned().map(Some).collect()
+        };
+        fact.assoc
+            .iter()
+            .map(|(assoc, binding)| {
+                let member = Member {
+                    binding: binding.clone(),
+                    matched: matched(),
+                };
+                (*assoc, member)
+            })
+            .collect()
+    }
+
     fn at(&self, args: &[SolverType]) -> Option<SolverType> {
         let own = self.matched.len();
         self.binding
@@ -583,7 +616,10 @@ impl<'a> Query<'a> {
             }
             return self
                 .holds_at(&asked, trait_, args, subject.or(Some(ty)))
-                .map(|held| held.inherited_by(&base, newtype, args));
+                .map(|held| {
+                    held.inherited_by(&base, newtype, args)
+                        .restated_at(program, newtype, trait_)
+                });
         }
         match pointee {
             Some(inner) => self.holds(inner, trait_, args),
@@ -636,29 +672,13 @@ impl<'a> Query<'a> {
         if let Some(head) = fact_head(program, ty)
             && let Some(fact) = program.facts.get(&(head, trait_))
         {
-            let matched = || -> Vec<Option<SolverType>> {
-                let SolverType::Decl(_, args) = ty else {
-                    unreachable!("only a declaration's fact binds an associated type");
-                };
-                args.iter().cloned().map(Some).collect()
-            };
             return Some(Verdict::Holds(Holds {
                 requests: vec![DerivationRequest {
                     ty: ty.clone(),
                     trait_,
                     structural: false,
                 }],
-                assoc: fact
-                    .assoc
-                    .iter()
-                    .map(|(assoc, binding)| {
-                        let member = Member {
-                            binding: binding.clone(),
-                            matched: matched(),
-                        };
-                        (*assoc, member)
-                    })
-                    .collect(),
+                assoc: Member::of_fact(fact, ty),
                 inherited: Inherited::Own,
             }));
         }

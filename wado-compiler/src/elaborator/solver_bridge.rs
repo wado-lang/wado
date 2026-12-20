@@ -2099,14 +2099,18 @@ impl SolverBridge {
             .collect();
         // `named` is the kind's other associated types: a struct's
         // `FieldInputs`, `Members` and `FieldSlots`, a kind's `Members`, a
-        // newtype's `Base`.
+        // newtype's `Base`. `inherited` states what a newtype answers for a
+        // kind it holds through its base ([`Program::inherited_facts`]).
         let mut state = |head: TypeDeclId,
                          kind: OnBoundTrait,
                          members: Option<SolverType>,
-                         named: Vec<(&str, SolverType)>| {
+                         named: Vec<(&str, SolverType)>,
+                         inherited: bool| {
             for &(trait_, stated) in &kinds {
                 if stated == OnBoundTrait::Reflect {
-                    program.facts.insert((head, trait_), Fact::default());
+                    if !inherited {
+                        program.facts.insert((head, trait_), Fact::default());
+                    }
                     continue;
                 }
                 if stated != kind {
@@ -2126,7 +2130,12 @@ impl SolverBridge {
                         .chain(named)
                         .collect(),
                 };
-                program.facts.insert((head, trait_), fact);
+                let facts = if inherited {
+                    &mut program.inherited_facts
+                } else {
+                    &mut program.facts
+                };
+                facts.insert((head, trait_), fact);
             }
         };
         // A declaration at its own parameters, the `Self` a member handle
@@ -2149,29 +2158,61 @@ impl SolverBridge {
             };
             Some(SolverType::Tuple(members.iter().map(one).collect()))
         };
+        // A payload kind's associated types other than its member channel, at
+        // `this` (the type reflected, the `Self` a handle names) over
+        // `members` (the payloads as declared).
+        let payload_named = |kind: OnBoundTrait,
+                             this: Option<SolverType>,
+                             members: &SolverType,
+                             closed: bool|
+         -> Vec<(&str, SolverType)> {
+            let mut named = Vec::new();
+            let handle = match kind {
+                OnBoundTrait::ReflectStruct => {
+                    let inputs = if closed {
+                        never.clone()
+                    } else {
+                        members.clone()
+                    };
+                    named.push((REFLECT_FIELD_INPUTS_ASSOC, inputs));
+                    let slots = over_each(CompilerItem::Option, None, members);
+                    named.extend(slots.map(|slots| (REFLECT_FIELD_SLOTS_ASSOC, slots)));
+                    CompilerItem::ReflectStructField
+                }
+                OnBoundTrait::ReflectVariant => CompilerItem::ReflectVariantCase,
+                _ => unreachable!("only a struct or a variant reflects payloads"),
+            };
+            let handles = this.and_then(|this| over_each(handle, Some(this), members));
+            named.extend(handles.map(|handles| (REFLECT_MEMBERS_ASSOC, handles)));
+            named
+        };
+        // Each declaration's payload kind, its payloads and whether it is
+        // closed, which a newtype over it reflects in its own name.
+        let mut payloads: IndexMap<TypeDeclId, (OnBoundTrait, SolverType, bool)> =
+            IndexMap::default();
         for (&def, info) in &data.struct_fields {
             if !eligible(def) {
                 continue;
             }
             let head = lowering.declared_type(def);
             let members = channel(&mut info.fields.iter().map(|(_, ty, _)| *ty));
-            let inputs = match info.closure(defs.reaches()) {
-                Some(_) => Some(never.clone()),
-                None => members.clone(),
-            };
-            let mut named: Vec<_> = inputs
-                .map(|inputs| (REFLECT_FIELD_INPUTS_ASSOC, inputs))
-                .into_iter()
-                .collect();
+            let closed = info.closure(defs.reaches()).is_some();
+            let named = members.as_ref().map_or_else(
+                || {
+                    closed
+                        .then(|| (REFLECT_FIELD_INPUTS_ASSOC, never.clone()))
+                        .into_iter()
+                        .collect()
+                },
+                |members| {
+                    let this = this(head, &info.type_param_type_ids);
+                    payload_named(OnBoundTrait::ReflectStruct, this, members, closed)
+                },
+            );
             if let Some(members) = &members {
-                let handles = this(head, &info.type_param_type_ids).and_then(|this| {
-                    over_each(CompilerItem::ReflectStructField, Some(this), members)
-                });
-                named.extend(handles.map(|handles| (REFLECT_MEMBERS_ASSOC, handles)));
-                let slots = over_each(CompilerItem::Option, None, members);
-                named.extend(slots.map(|slots| (REFLECT_FIELD_SLOTS_ASSOC, slots)));
+                payloads.insert(head, (OnBoundTrait::ReflectStruct, members.clone(), closed));
             }
-            state(head, OnBoundTrait::ReflectStruct, members, named);
+            state(head, OnBoundTrait::ReflectStruct, members, named, false);
         }
         // An anonymous struct's members are its one argument, the tuple of
         // them, and a template's `Holes` its first, the hole types. Every field
@@ -2183,21 +2224,26 @@ impl SolverBridge {
             };
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
-            state(head, kind, Some(members), inputs.into_iter().collect());
+            state(
+                head,
+                kind,
+                Some(members),
+                inputs.into_iter().collect(),
+                false,
+            );
         }
         for (&def, info) in &data.variant_cases {
             if eligible(def) {
                 let head = lowering.declared_type(def);
                 let members = channel(&mut info.cases.iter().map(|case| case.payload));
-                let handles = members.as_ref().and_then(|members| {
-                    let this = this(head, &info.type_param_type_ids)?;
-                    over_each(CompilerItem::ReflectVariantCase, Some(this), members)
+                let named = members.as_ref().map_or_else(Vec::new, |members| {
+                    let this = this(head, &info.type_param_type_ids);
+                    payload_named(OnBoundTrait::ReflectVariant, this, members, false)
                 });
-                let named = handles
-                    .map(|handles| (REFLECT_MEMBERS_ASSOC, handles))
-                    .into_iter()
-                    .collect();
-                state(head, OnBoundTrait::ReflectVariant, members, named);
+                if let Some(members) = &members {
+                    payloads.insert(head, (OnBoundTrait::ReflectVariant, members.clone(), false));
+                }
+                state(head, OnBoundTrait::ReflectVariant, members, named, false);
             }
         }
         // A payload-free kind's members are one handle per case or bit, each
@@ -2216,6 +2262,7 @@ impl SolverBridge {
                     OnBoundTrait::ReflectEnum,
                     None,
                     members.into_iter().collect(),
+                    false,
                 );
             }
         }
@@ -2228,24 +2275,57 @@ impl SolverBridge {
                     OnBoundTrait::ReflectFlags,
                     None,
                     members.into_iter().collect(),
+                    false,
                 );
             }
         }
-        let newtypes = newtype_decls(data, table)
-            .map(|(def, _)| def)
-            .chain(data.generic_newtypes.keys().copied());
-        for def in newtypes {
-            if eligible(def) {
-                let head = lowering.declared_type(def);
-                let base = bases
-                    .get(&head)
-                    .map(|base| (REFLECT_NEWTYPE_BASE, base.clone()));
-                state(
-                    head,
-                    OnBoundTrait::ReflectNewtype,
-                    None,
-                    base.into_iter().collect(),
-                );
+        let newtypes = newtype_decls(data, table).map(|(def, _)| (def, 0)).chain(
+            data.generic_newtypes
+                .iter()
+                .map(|(&def, info)| (def, info.type_params.len())),
+        );
+        for (def, params) in newtypes {
+            if !eligible(def) {
+                continue;
+            }
+            let head = lowering.declared_type(def);
+            let base = bases.get(&head);
+            state(
+                head,
+                OnBoundTrait::ReflectNewtype,
+                None,
+                base.map(|base| (REFLECT_NEWTYPE_BASE, base.clone()))
+                    .into_iter()
+                    .collect(),
+                false,
+            );
+            // A newtype holds the kind of the declaration down its chain
+            // through its base, and answers its associated types itself: a
+            // handle names the newtype, while a payload stays what the
+            // declaration wrote. Inheritance would name the newtype for every
+            // mention of the base (`type W = Node` over `next: Option<Node>`).
+            let mut level = base.cloned();
+            while let Some(SolverType::Decl(link, args)) = level {
+                let at_args = |index: u32| args.get(index as usize).cloned();
+                if let Some((kind, members, closed)) = payloads.get(&link) {
+                    let Some(members) = members.map_params(&at_args) else {
+                        break;
+                    };
+                    let own = SolverType::Decl(
+                        head,
+                        (0..params)
+                            .map(|i| {
+                                SolverType::Param(
+                                    u32::try_from(i).expect("fewer than 2^32 parameters"),
+                                )
+                            })
+                            .collect(),
+                    );
+                    let named = payload_named(*kind, Some(own), &members, *closed);
+                    state(head, *kind, Some(members), named, true);
+                    break;
+                }
+                level = bases.get(&link).and_then(|next| next.map_params(&at_args));
             }
         }
     }

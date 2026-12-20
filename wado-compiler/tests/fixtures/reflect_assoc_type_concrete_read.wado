@@ -55,3 +55,40 @@ test "a variant's Members" {
     assert m.0.name() == "Circle";
     assert m.1.name() == "Dot";
 }
+
+struct Node { v: i32, next: Option<Node> }
+
+type Wrapped = Node;
+
+type Boxed<T> = Pair<T>;
+
+fn types_of<T: ReflectStruct<FieldTypes = [..F]>, ..F>(t: T::FieldTypes) -> T::FieldTypes {
+    return t;
+}
+
+test "a newtype's FieldTypes keep the payloads its base declares" {
+    let none: Option<Node> = null;
+    let t = types_of::<Wrapped>([1, none]);
+    let next: Option<Node> = t.1;
+    assert next matches { null };
+}
+
+test "a newtype's FieldSlots keep the payloads its base declares" {
+    let s = slots::<Wrapped>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
+test "a newtype's Members name the newtype and keep the payloads" {
+    let m = members::<Wrapped>();
+    let w: Wrapped = { v: 1, next: null };
+    let next: Option<Node> = m.1.get(&w);
+    assert next matches { null };
+}
+
+test "a generic newtype's Members at its arguments" {
+    let m = members::<Boxed<String>>();
+    let b: Boxed<String> = { a: "x", b: 2 };
+    assert m.0.get(&b) == "x";
+    assert m.1.get(&b) == 2;
+}

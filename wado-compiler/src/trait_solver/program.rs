@@ -1011,6 +1011,11 @@ pub struct Program {
     /// The non-recursive ways a bound holds, keyed by the declaration and the
     /// trait they answer for.
     pub facts: IndexMap<(TypeDeclId, TraitDeclId), Fact>,
+    /// What a newtype's associated types are under a trait it holds through
+    /// its base, keyed by the newtype and the trait, in place of the base's
+    /// answer renamed: a reflection kind's handles name the newtype, while its
+    /// payloads stay what the declaration wrote.
+    pub inherited_facts: IndexMap<(TypeDeclId, TraitDeclId), Fact>,
     /// Each impl's `type X = …;` bindings, spelled with the impl's own
     /// parameters. What a [`Pin`] is checked against. A family's binding
     /// (`type Buf<E> = List<E>;`) spells its own parameters past the impl's:
