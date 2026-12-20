@@ -248,7 +248,8 @@ pub fn member(
     } else {
         bound_candidates(program, env, ty, trait_, args)
     };
-    if candidates.is_empty() && args.is_empty() && !open {
+    let at_any_args = candidates.is_empty() && args.is_empty() && !open;
+    if at_any_args {
         candidates = bound_candidates_at_any_args(program, env, ty, trait_);
     }
     // No impl answers a parameter's bound or a declaration's fact, which
@@ -262,9 +263,11 @@ pub fn member(
         | Selection::Duplicated(_)
         | Selection::Undecided(_) => return MemberRead::NoOneAnswer,
     };
+    // Only where nothing reaches the receiver at the defaults does the one
+    // impl's argument list stand in for them.
     let chosen_args;
     let args = match &selected {
-        Some(chosen) if args.is_empty() => {
+        Some(chosen) if at_any_args => {
             let written = if chosen.names_open_args() {
                 None
             } else {
@@ -409,11 +412,12 @@ struct Query<'a> {
     /// bound it from, rather than about a bound's subject.
     member_next: bool,
     /// A type this query answers about at the type itself, without inheriting
-    /// its newtype base's impls. Selection asks this way so that a blanket
-    /// whose bound only the base carries is a candidate at the base's level and
-    /// not at the newtype's — rank 1's question
-    /// (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays the same
-    /// through a chained blanket's bounds, so the restriction travels with it.
+    /// its newtype base's impls: the level an impl is tried at, set by
+    /// [`Self::answers_at_itself`]. A blanket whose bound only the base carries
+    /// then answers at the base's level and not at the newtype's — rank 1's
+    /// question (`docs/wep-2026-09-01-trait-resolution.md`). The subject stays
+    /// the same through a chained blanket's bounds, so the restriction travels
+    /// with it.
     at_itself: Option<SolverType>,
     /// The projections whose stated equality [`Self::normalized`] is reading.
     /// An equality that leads back to one of them states nothing for it:
@@ -687,7 +691,7 @@ impl<'a> Query<'a> {
             // A default reads `Self` as the type asked about, which a newtype
             // inheriting this impl is.
             let asked = program.args_at(trait_, args, subject.unwrap_or(ty));
-            answer = match self.impl_answers(id, def, ty, &asked, OpenArguments::Unbound) {
+            answer = match self.answers_at_itself(id, def, ty, &asked, OpenArguments::Unbound) {
                 // The bound's arguments are what the impl must answer at.
                 // Selection asks without this gate.
                 Verdict::Holds(answer) => {
@@ -701,6 +705,24 @@ impl<'a> Query<'a> {
                 break;
             }
         }
+        answer
+    }
+
+    /// [`Self::impl_answers`] at `ty`'s own level: a bound the impl puts on `ty`
+    /// holds only of `ty` itself, not of its newtype base, so a blanket whose
+    /// bound only the base carries counts at the base's level, where an impl
+    /// of the base outranks it. Selection and `holds` both try an impl so.
+    fn answers_at_itself(
+        &mut self,
+        id: ImplId,
+        def: &ImplDef,
+        ty: &SolverType,
+        asked: &[Option<SolverType>],
+        open: OpenArguments,
+    ) -> Verdict<Answer> {
+        let outer = self.at_itself.replace(ty.clone());
+        let answer = self.impl_answers(id, def, ty, asked, open);
+        self.at_itself = outer;
         answer
     }
 
@@ -1718,11 +1740,8 @@ struct Answer {
 }
 
 /// The trait arguments `def` applies to `ty` at. This is selection's question,
-/// and it differs from a bound's twice: it names the trait, so it accepts an
-/// impl at any argument list (WEP 2026-07-31); and it asks about `ty` at the
-/// type itself, so a blanket whose bound only `ty`'s newtype base carries does
-/// not apply here — the chain reaches that blanket at the base's own level,
-/// which is the depth rank 1 wants.
+/// and it differs from a bound's in naming the trait, so it accepts an impl at
+/// any argument list (WEP 2026-07-31).
 pub(super) fn impl_applies(
     program: &Program,
     env: &Env,
@@ -1731,12 +1750,9 @@ pub(super) fn impl_applies(
     ty: &SolverType,
     asked: &[Option<SolverType>],
 ) -> Verdict<Vec<SolverType>> {
-    Query {
-        at_itself: Some(ty.clone()),
-        ..Query::new(program, env)
-    }
-    .impl_answers(id, def, ty, asked, OpenArguments::OwedByTheCall)
-    .map(|answer| answer.trait_args)
+    Query::new(program, env)
+        .answers_at_itself(id, def, ty, asked, OpenArguments::OwedByTheCall)
+        .map(|answer| answer.trait_args)
 }
 
 /// Whether `def`'s target meets `ty` at every instance of `ty`'s variables, so

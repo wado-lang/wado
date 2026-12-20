@@ -968,9 +968,30 @@ impl Program {
         self.impl_def(id).covers_every_instance()
     }
 
+    /// Drops the trailing arguments `def` writes as its trait's defaults at its
+    /// target: `impl Rated<B> for B` is `impl Rated for B`, so every question
+    /// reads the two alike, a newtype inheriting either included.
+    fn drop_written_defaults(&self, trait_: TraitDeclId, def: &mut ImplDef) {
+        if self.traits.get(&trait_).is_none_or(|t| t.pack.is_some()) {
+            return;
+        }
+        while let Some(last) = def.trait_args.last() {
+            let at = def.trait_args.len() - 1;
+            let before = def.trait_args[..at].iter().cloned().map(Some).collect();
+            let filled = self.filled(trait_, before, &def.target);
+            if filled.get(at).and_then(Option::as_ref) != Some(last) {
+                break;
+            }
+            def.trait_args.pop();
+        }
+    }
+
     /// Add one impl at the id after the last.
-    pub fn push_impl(&mut self, def: ImplDef) -> ImplId {
+    pub fn push_impl(&mut self, mut def: ImplDef) -> ImplId {
         let id = self.next_impl_id();
+        if let Some(trait_) = def.trait_ {
+            self.drop_written_defaults(trait_, &mut def);
+        }
         let declared = |p: &SolverType| match p {
             SolverType::Param(index) | SolverType::Pack(index) => {
                 (*index as usize) < def.params.len()

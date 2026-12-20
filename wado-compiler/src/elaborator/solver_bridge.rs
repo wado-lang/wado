@@ -1289,6 +1289,9 @@ impl SolverBridge {
                 (def, params.map(|p| slots.of_name(&p.name)).collect())
             })
             .collect();
+        // Before the impls, which drop the arguments they write as the
+        // trait's defaults.
+        Self::state_traits(tysys, &mut lowering, &mut program);
         let derivation_sources = Self::derivation_sources(tysys);
         for (&def, &kind) in &derivation_sources {
             let header = &tysys.trait_env.impl_headers[&def];
@@ -1336,7 +1339,6 @@ impl SolverBridge {
         // Stated past coherence: as a blanket with no bound it would be
         // rejected, and the source cannot write it.
         Self::state_reflexive_from(tysys, &mut lowering, &mut program);
-        Self::state_traits(tysys, &mut lowering, &mut program);
         Self::state_scopes(tysys, modules, &mut lowering, &mut program);
         if let (Some(eq), Some(ord)) = (
             Self::derived_trait(tysys, &mut lowering, CompilerItem::Eq),

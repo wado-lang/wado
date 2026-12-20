@@ -151,6 +151,47 @@ test "an answer through a reference keeps the reference" {
     assert back.v == 8;
 }
 
+// A blanket counts at the link where its bounds hold. At `Bn` only `Bb` carries
+// `Marked`, so the blanket counts at `Bb`, where `Bb`'s own impl wins: a bound
+// on `Bn` reads the `O` the call does.
+
+struct Bb { v: i32 }
+
+trait Marked with () {
+    fn marked(&self) -> i32;
+}
+
+impl Marked for Bb {
+    fn marked(&self) -> i32 { return 1; }
+}
+
+trait Picked with () {
+    type O;
+    fn picked(&self) -> Self::O;
+}
+
+impl<T: Marked> Picked for T {
+    type O = T;
+    fn picked(&self) -> T { return *self; }
+}
+
+impl Picked for Bb {
+    type O = String;
+    fn picked(&self) -> String { return "own"; }
+}
+
+type Bn = Bb;
+
+fn picked_string<T: Picked<O = String>>(t: T) -> String {
+    return t.picked();
+}
+
+test "a blanket counts where its bounds hold" {
+    let n: Bn = { v: 1 };
+    assert n.picked() == "own";
+    assert picked_string(n) == "own";
+}
+
 // A question naming the base asks for the base's own answer: `N: Rated<B>`
 // reads `B`'s `type Score = B`, while `N: Rated` reads it at `N`.
 
@@ -177,6 +218,33 @@ test "a question naming the base keeps the base's answer" {
     assert score_at_base(n).v == 4;
     let s: N = score_at_self(n);
     assert (s as B).v == 4;
+}
+
+// An impl writing the trait's defaults is the impl leaving them, so a bare name
+// and a bound read it at the defaults alike: `Self::Score` in `impl Rn2` is
+// `Rn2` under `impl Rated<R2> for R2`.
+
+struct R2 { v: i32 }
+
+impl Rated<R2> for R2 {
+    type Score = R2;
+    fn score(&self) -> R2 { return *self; }
+}
+
+type Rn2 = R2;
+
+impl Rn2 {
+    fn rescored(&self) -> Self::Score {
+        return self.score();
+    }
+}
+
+test "a bare name reads the defaults an impl wrote" {
+    let n: Rn2 = { v: 6 };
+    let s: Rn2 = n.rescored();
+    assert (s as R2).v == 6;
+    let bound: Rn2 = score_at_self(n);
+    assert (bound as R2).v == 6;
 }
 
 // On a chain, only the link the impl is declared on becomes the receiver: an
