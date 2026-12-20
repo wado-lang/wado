@@ -1745,17 +1745,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && self.record_literal_conversion_at(element.id(), found_type, slot_type)
     }
 
-    /// Whether a link of `target`'s newtype chain has `From<literal_type>`:
-    /// what [`Self::record_literal_conversion_at`] converts a literal through,
-    /// asked before any impl is chosen. A type parameter answers by its
-    /// bounds, so this admits at least what the recording converts.
+    /// Whether a link of `target`'s newtype chain is a literal target with
+    /// `From<literal_type>`: what [`Self::record_literal_conversion_at`]
+    /// converts a literal through, asked before any impl is chosen.
     pub(super) fn literal_converts_to(&self, literal_type: TypeId, target: TypeId) -> bool {
         let from = self.tysys.type_table.borrow().from_trait_fq(literal_type);
         let mut link = Some(target);
         while let Some(current) = link {
-            if self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, current, &from)
+            if self.tysys.is_literal_target(current)
+                && self
+                    .tysys
+                    .type_implements_trait(&self.annotate_ctx, current, &from)
             {
                 return true;
             }
