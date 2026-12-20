@@ -1539,11 +1539,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// A reflect trait's associated type for a *concrete* subject, computed
-    /// the way the synthesized impl would.
-    ///
-    /// Synthesis registers these after elaboration, so a call site needing one
-    /// — projecting a pack out of `T: ReflectFlags<Members = [..M]>` — finds
-    /// nothing in the registry and must compute it.
+    /// the way the synthesized impl would. Synthesis runs after elaboration,
+    /// so this is what elaboration reads and registers.
     fn concrete_reflect_assoc_type(
         &self,
         subject: TypeId,
