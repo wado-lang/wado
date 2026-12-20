@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, Module,
-    SelfKind, UseDecl, Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, ItemBodies,
+    Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{
@@ -1035,6 +1035,67 @@ impl Semantics {
         self.declaration_of(b.trait_type.as_ref()?)
     }
 
+    /// The declarations that must share the name of the member `id`: a trait or
+    /// interface member, together with the member of that name in every loaded
+    /// `impl` of it. A member of an `impl` of a trait reaches the trait's
+    /// declaration and so every other `impl`. Anything else is its own family.
+    /// The trait's or interface's member comes first, where it is loaded.
+    #[must_use]
+    pub fn member_family(&self, id: AstId) -> Vec<AstId> {
+        let Some((name, item)) = self.member_and_item_at(id) else {
+            return vec![id];
+        };
+        let declaring = match item {
+            Item::Impl(b) => match self.implemented(b) {
+                Some(declaring) => declaring,
+                None => return vec![id],
+            },
+            Item::Trait(_) | Item::Interface(_) => item,
+            Item::Use(_)
+            | Item::Function(_)
+            | Item::Struct(_)
+            | Item::Enum(_)
+            | Item::Variant(_)
+            | Item::Flags(_)
+            | Item::Newtype(_)
+            | Item::TupleTypeDecl(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::Resource(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Error(_) => return vec![id],
+        };
+        let declaring_id = declaring.id();
+        let mut family: Vec<AstId> = member_named(declaring, name).into_iter().collect();
+        for module in self.modules.values() {
+            for item in &module.items {
+                if let Item::Impl(b) = item
+                    && self.implemented(b).is_some_and(|d| d.id() == declaring_id)
+                    && let Some(member) = member_named(item, name)
+                {
+                    family.push(member);
+                }
+            }
+        }
+        if !family.contains(&id) {
+            family.push(id);
+        }
+        family
+    }
+
+    /// The name of the method `id` declares, with the item holding it.
+    fn member_and_item_at(&self, id: AstId) -> Option<(&str, &Item)> {
+        let module = self.modules.get(self.module_of_id(id)?)?;
+        module.items.iter().find_map(|item| match item.bodies() {
+            ItemBodies::Functions(functions) => functions
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| (f.name.as_str(), item)),
+            ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
+        })
+    }
+
     /// The item declaring the head of `ty`: `Option` for `Option<T>`.
     #[must_use]
     pub fn declaration_of(&self, ty: &ast::Type) -> Option<&Item> {
@@ -2028,6 +2089,14 @@ fn register_user_cm_bindings<H: CompilerHost>(
         .map_or_else(|msg| refuse(Code::UnknownType, msg), |()| true)
 }
 
+/// The method `item` declares under `name`.
+fn member_named(item: &Item, name: &str) -> Option<AstId> {
+    match item.bodies() {
+        ItemBodies::Functions(functions) => functions.iter().find(|f| f.name == name).map(|f| f.id),
+        ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
+    }
+}
+
 /// True when `b` is an `impl` on `want_type` and — if `want_trait` is set —
 /// implements that trait. Both type names are compared by base name (generic
 /// arguments are not matched; see `resolve_member`). Shared by member
@@ -2103,6 +2172,44 @@ mod tests {
                 !sem.types.expression_types.is_empty() && !sem.bindings.references.is_empty()
             });
         assert!(stdlib_facts);
+    }
+
+    /// A trait's member, an interface's operation and an inherent method each
+    /// gather what must share their name, from any member of the family.
+    #[test]
+    fn a_member_family_spans_the_trait_and_its_impls() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "trait T { fn go(&self) -> i32; }
+             struct A {}
+             struct B {}
+             impl T for A { fn go(&self) -> i32 { return 1; } }
+             impl T for B { fn go(&self) -> i32 { return 2; } }
+             impl A { fn own(&self) -> i32 { return 3; } }
+             interface Tick { fn tick() -> i32; }
+             struct H {}
+             impl Tick for H { fn tick(&mut self) -> i32 { resume 1 } }",
+            &host,
+            Some("entry.wado"),
+        ));
+        let entry = &sem.modules[&sem.entry_module_source];
+        let ids_of = |name: &str| -> Vec<AstId> {
+            entry
+                .items
+                .iter()
+                .filter_map(|item| member_named(item, name))
+                .collect()
+        };
+        let go = ids_of("go");
+        assert_eq!(go.len(), 3);
+        for id in &go {
+            assert_eq!(sem.member_family(*id), go);
+        }
+        let tick = ids_of("tick");
+        assert_eq!(tick.len(), 2);
+        assert_eq!(sem.member_family(tick[1]), tick);
+        let own = ids_of("own");
+        assert_eq!(sem.member_family(own[0]), own);
     }
 
     /// A stdlib module served from the snapshot reads the snapshot's facts in
