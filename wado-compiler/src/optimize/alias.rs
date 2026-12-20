@@ -1291,12 +1291,19 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
                 }
             }
             // `&mut` to a place inside a local (`&mut x.f.g`) lends that
-            // local's storage, as `&mut x` does.
+            // local's storage, as `&mut x` does. A place reached through a
+            // reference (`&mut r.f`) lends the pointee, which the local only
+            // points at.
             ExprKind::Unary {
                 op: NirUnaryOp::MutRef,
                 expr: inner,
             } => {
-                if let Some(index) = inner.as_expr().and_then(|ie| storage_root(body, ie)) {
+                if let Some(ie) = inner.as_expr()
+                    && let Some(index) = local(ie).or_else(|| {
+                        storage_root(body, ie)
+                            .filter(|_| !body.place_crosses_reference(ie, type_table))
+                    })
+                {
                     out.insert(index);
                 }
             }
