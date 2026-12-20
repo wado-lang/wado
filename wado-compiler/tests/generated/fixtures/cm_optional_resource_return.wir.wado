@@ -52,8 +52,7 @@ fn "cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device
 fn "cm_optional_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
     let $outptr: i32;
     let $option_result: ref null "core:prelude/option.wado//Option<cm_optional_resource_return.wado/Adapter>";
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, $outptr);
+    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     self = builtin::load_u8($outptr);
     $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<cm_optional_resource_return.wado/Adapter>$0;
     if self != 0 {

@@ -85,8 +85,7 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<cm_resource
 fn "cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.adapter"(self) with Device {
     let $outptr: i32;
     let $option_result: ref null "core:prelude/option.wado//Option<cm_resource_defining_interfaces_share_a_package.wado/Adapter>";
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, $outptr);
+    "wasi/$wasi:demo/gfx@0.1.0#[method]device.adapter"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     self = builtin::load_u8($outptr);
     $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<cm_resource_defining_interfaces_share_a_package.wado/Adapter>$0;
     if self != 0 {
@@ -109,8 +108,7 @@ fn "cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/
 fn "cm_resource_defining_interfaces_share_a_package.wado/$cm_binding__wasi:demo/net@0.1.0#[method]socket.peer"(self) with Socket {
     let $outptr: i32;
     let $option_result: ref null "core:prelude/option.wado//Option<cm_resource_defining_interfaces_share_a_package.wado/Peer>";
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:demo/net@0.1.0#[method]socket.peer"(self, $outptr);
+    "wasi/$wasi:demo/net@0.1.0#[method]socket.peer"(self, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     self = builtin::load_u8($outptr);
     $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<cm_resource_defining_interfaces_share_a_package.wado/Peer>$1;
     if self != 0 {

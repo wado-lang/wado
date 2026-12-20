@@ -194,24 +194,10 @@ fn "opt_multi_value_one_field.wado/maybe"(v) {
     let q: u64;
     let arr: ref Array<u8>;
     if v > 0 {
-<<<<<<< HEAD
-        return local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(17), used: 0 }).used = 1; builtin::array_copy<u8>(out_4.repr, 0, global:opt_multi_value_one_field.wado::$const_obj_0, 0, 1); if @unlikely(local.tee new_used_169(1 + local.tee v("core:prelude/numeric.wado/count_digits_u64"(local.tee abs_val(builtin::i64_extend_i32_s(v))))) > 17) {
-||||||| 34ee9488b39
-        return local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(17), used: 0 }).used = 1; builtin::array_copy<u8>(out_4.repr, 0, global:opt_multi_value_one_field.wado::$const_obj_0, 0, 1); v = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_val(builtin::i64_extend_i32_s(v))); if @unlikely(local.tee new_used_159(1 + v) > 17) {
-=======
-        return local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(17), used: 0 }).used = 1, builtin::array_copy<u8>(out_4.repr, 0, global:opt_multi_value_one_field.wado::$const_obj_0, 0, 1), v = "core:prelude/numeric.wado/count_digits_u64"(local.tee abs_val(builtin::i64_extend_i32_s(v))), if @unlikely(local.tee new_used_159(1 + v) > 17) {
->>>>>>> origin/main
+        return local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(17), used: 0 }).used = 1, builtin::array_copy<u8>(out_4.repr, 0, global:opt_multi_value_one_field.wado::$const_obj_0, 0, 1), if @unlikely(local.tee new_used_169(1 + local.tee v("core:prelude/numeric.wado/count_digits_u64"(local.tee abs_val(builtin::i64_extend_i32_s(v))))) > 17) {
             cold_path;
-<<<<<<< HEAD
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, new_used_169);
-        }; start_170 = out_4.used; out_4.used = new_used_169; arr = out_4.repr; v = start_170 + v; b2: block {
-||||||| 34ee9488b39
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, new_used_159);
-        }; start_160 = out_4.used; out_4.used = new_used_159; arr = out_4.repr; v = start_160 + v; b2: block {
-=======
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_4, new_used_159);
-        }, start_160 = out_4.used, out_4.used = new_used_159, arr = out_4.repr, v = start_160 + v, b2: block {
->>>>>>> origin/main
+        }, start_170 = out_4.used, out_4.used = new_used_169, arr = out_4.repr, v = start_170 + v, b2: block {
             l3: loop {
                 break_if b2 (v - start_170) < 2;
                 tens = local.tee new_used_169(builtin::i32_wrap_i64(abs_val - (local.tee q(abs_val /u 100_i64) * 100_i64))) / 10;
@@ -221,19 +207,9 @@ fn "opt_multi_value_one_field.wado/maybe"(v) {
                 abs_val = q;
                 continue l3;
             };
-<<<<<<< HEAD
-        }; if v > start_170 {
+        }, if v > start_170 {
             builtin::array_set<u8>(arr, start_170, 48 + builtin::i32_wrap_i64(abs_val %u 10_i64));
-        }; $inline_core_prelude_string_wado_String__internal_push_view_40: block {
-||||||| 34ee9488b39
-        }; if v > start_160 {
-            builtin::array_set<u8>(arr, start_160, 48 + builtin::i32_wrap_i64(abs_val %u 10_i64));
-        }; $inline_core_prelude_string_wado_String__internal_push_view_40: block {
-=======
-        }, if v > start_160 {
-            builtin::array_set<u8>(arr, start_160, 48 + builtin::i32_wrap_i64(abs_val %u 10_i64));
         }, $inline_core_prelude_string_wado_String__internal_push_view_40: block {
->>>>>>> origin/main
             break $inline_core_prelude_string_wado_String__internal_push_view_40;
         }, out_4;
     }
@@ -498,34 +474,8 @@ fn "core:rt/write_string_to_stream$dae[add_newline]"(tx, $mv$message$repr, $mv$m
     let new_repr: ref Array<u8>;
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(new_repr, $mv$message$used, 10);
-<<<<<<< HEAD
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
-        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used + 1);
-    });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"(tx);
-    }
-||||||| 34ee9488b39
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
-        $mv$message$used = $mv$message$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used);
-    });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"(tx);
-    }
-=======
-    $mv$message$used = $mv$message$used + 1;
-    drop("core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used));
+    drop("core:rt/cm_stream_write_raw_all_u8"(tx, new_repr, $mv$message$used + 1));
     "wasi/stream-drop-writable"(tx);
->>>>>>> origin/main
 }
 
 fn "core:rt/log_stderr"($mv$message$repr, $mv$message$used) {
@@ -577,39 +527,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     }
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
-<<<<<<< HEAD
-    block {
-        l51: loop {
-            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
-            if ((local.tee written("core:prelude/async.wado/copy_result"(written)) != 0) | (delivered_6 <= 0)) | (local.tee taken(taken + delivered_6) >= $mv$data$end) {
-                drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
-                return written;
-            }
-            continue l51;
-        };
-||||||| 34ee9488b39
-    block {
-        l51: loop {
-            delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
-            written = "core:prelude/async.wado/copy_result"(written);
-            taken = taken + delivered_6;
-            if ((written != 0) | (delivered_6 <= 0)) | (taken >= $mv$data$end) {
-                drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
-                return written;
-            }
-            continue l51;
-        };
-=======
     l45: loop {
         delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
-        written = "core:prelude/async.wado/copy_result"(written);
-        taken = taken + delivered_6;
-        if ((written != 0) | (delivered_6 <= 0)) | (taken >= $mv$data$end) {
+        if ((local.tee written("core:prelude/async.wado/copy_result"(written)) != 0) | (delivered_6 <= 0)) | (local.tee taken(taken + delivered_6) >= $mv$data$end) {
             drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
             return written;
         }
         continue l45;
->>>>>>> origin/main
     };
 }
 
@@ -698,22 +622,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_multi_v
     $mv_arg_4 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((($mv_end_3 - $mv_start_2) + (multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 }.end + 16)) + (multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s1).repr, $mv_arg_4.used); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 }.end + 16)), used: 0 };
     "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s0).repr, $mv_arg_12.used); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 }, $mv_arg_4);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_4);
-<<<<<<< HEAD
     "opt_multi_value_one_field.wado/$hole_fmt$opt_multi_value_one_field.wado/$tmpl$4432d2d1cbeba55c"(t.h0, t.h1, 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0);
-    "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(block -> ref "core:prelude/string.wado//StrSlice" {
-        multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s1).repr, $mv_arg_12.used);
-        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 };
-    }, $mv_arg_4);
-||||||| 34ee9488b39
-    "opt_multi_value_one_field.wado/$hole_fmt$opt_multi_value_one_field.wado/$tmpl$4432d2d1cbeba55c"(local.tee $mv_start_2(t.h0), local.tee $mv_end_3(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0);
-    "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(block -> ref "core:prelude/string.wado//StrSlice" {
-        multivalue_bind [$mv_repr_1, $mv_start_18, $mv_end_19] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s1).repr, $mv_arg_12.used);
-        struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_18, end: $mv_end_19 };
-    }, $mv_arg_4);
-=======
-    "opt_multi_value_one_field.wado/$hole_fmt$opt_multi_value_one_field.wado/$tmpl$4432d2d1cbeba55c"(local.tee $mv_start_2(t.h0), local.tee $mv_end_3(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0);
-    "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(multivalue_bind [$mv_repr_1, $mv_start_18, $mv_end_19] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s1).repr, $mv_arg_12.used); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_18, end: $mv_end_19 }, $mv_arg_4);
->>>>>>> origin/main
+    "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_12(t.s1).repr, $mv_arg_12.used); struct.new "core:prelude/string.wado//StrSlice" { repr: $mv_repr_1, start: $mv_start_2, end: $mv_end_3 }, $mv_arg_4);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_4);
     "opt_multi_value_one_field.wado/$hole_fmt$opt_multi_value_one_field.wado/$tmpl$4432d2d1cbeba55c"(t.h0, t.h1, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_opt_multi_value_one_field_wado__tmpl_4432d2d1cbeba55c_i32___fmt_7_0);
     multivalue_bind [$mv_repr_1, $mv_start_2, $mv_end_3] = "opt_multi_value_one_field.wado/opt_multi_value_one_field.wado/$tmpl$4432d2d1cbeba55c^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
@@ -729,36 +639,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
-<<<<<<< HEAD
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b64: block {
-        l65: loop {
-||||||| 34ee9488b39
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
-    b64: block {
-        l65: loop {
-=======
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
     b52: block {
         l53: loop {
->>>>>>> origin/main
             if i >= n {
-<<<<<<< HEAD
                 self.used = $hfs_used_35;
-                break b64;
-||||||| 34ee9488b39
-                self.used = $hfs_used_33;
-                break b64;
-=======
-                self.used = $hfs_used_33;
                 break b52;
->>>>>>> origin/main
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -797,24 +685,10 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$dae[alt_prefix]"(f, self < 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     arr = f.buf.repr;
     self = is_negative + self;
-<<<<<<< HEAD
-    b70: block {
-        l71: loop {
-            break_if b70 (self - is_negative) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-||||||| 34ee9488b39
-    b70: block {
-        l71: loop {
-            break_if b70 (self - is_negative) < 2;
-            q = x /u 100_i64;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
-=======
     b58: block {
         l59: loop {
             break_if b58 (self - is_negative) < 2;
-            q = x /u 100_i64;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
->>>>>>> origin/main
+            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, self - 2, 48 + tens);
             self = self - 2;
