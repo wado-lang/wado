@@ -16,6 +16,12 @@
 //! be exactly the old ones, moved by the edit. A name the new one captures, or
 //! one that shadows it, fails that check, so a rename that succeeds changes
 //! the meaning of no name.
+//!
+//! A name can also show outside the source: in what a format serializes, in
+//! `${…:?}` and `${…}` output, and in what the component exports. The plan
+//! notes each such name the rename changes ([`RenameNotice`]). A field or case
+//! can keep its wire name instead, through the `#[wire(name)]` the rename then
+//! adds ([`WireNames::Keep`]).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -23,7 +29,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use wado_compiler::ast::{AstId, AstIdSpace, AstVisitor, Expr, Pattern, walk_expr, walk_pattern};
+use wado_compiler::ast::{
+    AstId, AstIdSpace, AstVisitor, Attribute, EnumCase, EnumDecl, Expr, FlagsDecl, FlagsVariant,
+    Function, Item, Module, NamePolicy, Pattern, StructDecl, StructField, VariantCase, VariantDecl,
+    walk_expr, walk_function, walk_item, walk_pattern,
+};
+use wado_compiler::attribute;
 use wado_compiler::lexer::is_valid_ident;
 use wado_compiler::module_source::ModuleSource;
 use wado_compiler::remote::Integrity;
@@ -83,6 +94,60 @@ pub struct RenamePlan {
     pub new_name: String,
     /// Sorted by URI.
     pub files: Vec<FileRename>,
+    /// What the rename changes beyond the source.
+    pub notices: Vec<RenameNotice>,
+}
+
+/// What a renamed member's wire name does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireNames {
+    /// It follows the new name.
+    Follow,
+    /// It stays the old one: the rename adds `#[wire(name = "…")]` where the
+    /// member admits one.
+    Keep,
+}
+
+/// A name the program shows outside its source that the rename changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenameNotice {
+    /// The renamed declaration, as `Type` or `Type::member`.
+    pub declaration: String,
+    pub change: NameChange,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameChange {
+    /// A format that serializes the member writes `new` where it wrote `old`.
+    /// `keepable`: a `#[wire(name)]` can keep `old`, as [`WireNames::Keep`]
+    /// does.
+    WireName {
+        old: String,
+        new: String,
+        keepable: bool,
+    },
+    /// `${…:?}` spells the new name.
+    Inspect,
+    /// `${…}` prints the new name: an enum case.
+    Display,
+    /// The component exports it under the new name.
+    Export,
+}
+
+impl fmt::Display for RenameNotice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let declaration = &self.declaration;
+        match &self.change {
+            NameChange::WireName { old, new, .. } => {
+                write!(f, "`{declaration}` serializes as `{new}`, not `{old}`")
+            }
+            NameChange::Inspect => write!(f, "`${{…:?}}` spells `{declaration}` by its new name"),
+            NameChange::Display => write!(f, "`${{…}}` prints `{declaration}` by its new name"),
+            NameChange::Export => {
+                write!(f, "the component exports `{declaration}` by its new name")
+            }
+        }
+    }
 }
 
 /// Why a rename was refused.
@@ -187,6 +252,7 @@ pub(crate) struct Draft {
     occurrences: Vec<Occurrence>,
     texts: IndexMap<ModuleSource, String>,
     edits: IndexMap<ModuleSource, Vec<PlannedEdit>>,
+    notices: Vec<RenameNotice>,
 }
 
 impl Draft {
@@ -206,6 +272,7 @@ impl Draft {
             old_name: self.old_name,
             new_name: self.new_name,
             files,
+            notices: self.notices,
         }
     }
 }
@@ -281,6 +348,7 @@ pub(crate) fn draft(
     sem: &Semantics,
     def: AstId,
     new_name: &str,
+    wire: WireNames,
     text_of: impl Fn(&ModuleSource) -> Option<String>,
 ) -> Result<Draft, RenameError> {
     if !is_valid_ident(new_name) {
@@ -348,6 +416,33 @@ pub(crate) fn draft(
     if !declared {
         return Err(RenameError::NoSymbol);
     }
+    let mut notices = Vec::new();
+    let module = sem
+        .module_of_id(def)
+        .expect("a declaration the draft edits lies in a module");
+    if let Some(declared) = Declared::find(&sem.modules[module], def) {
+        let Exposure {
+            declaration,
+            wire: wire_change,
+            shown,
+        } = declared.exposure(&old_name, new_name);
+        let wire_change = match (wire, wire_change, declared.wire_anchor()) {
+            (WireNames::Keep, Some(NameChange::WireName { old, .. }), Some(at)) => {
+                keep_wire_name(&mut edits, module, &texts[module], at, &old);
+                None
+            }
+            (_, change, _) => change,
+        };
+        notices.extend(
+            wire_change
+                .into_iter()
+                .chain(shown)
+                .map(|change| RenameNotice {
+                    declaration: declaration.clone(),
+                    change,
+                }),
+        );
+    }
     Ok(Draft {
         def,
         old_name,
@@ -355,6 +450,7 @@ pub(crate) fn draft(
         occurrences,
         texts,
         edits,
+        notices,
     })
 }
 
@@ -689,6 +785,241 @@ impl<H: CompilerHost> CompilerHost for Overlay<'_, H> {
     }
 }
 
+/// A declaration that shows its name outside the source, with what holds it.
+enum Declared<'a> {
+    /// A struct, enum, variant, flags or newtype.
+    Type {
+        name: &'a str,
+        is_export: bool,
+        attrs: &'a [Attribute],
+    },
+    Field(&'a StructDecl, &'a StructField),
+    EnumCase(&'a EnumDecl, &'a EnumCase),
+    VariantCase(&'a VariantDecl, &'a VariantCase),
+    FlagsMember(&'a FlagsDecl, &'a FlagsVariant),
+    Function(&'a Function),
+}
+
+/// The names a declaration shows outside the source that a rename changes.
+struct Exposure {
+    declaration: String,
+    wire: Option<NameChange>,
+    shown: Vec<NameChange>,
+}
+
+impl<'a> Declared<'a> {
+    /// The declaration `def` is in `module`, where it is one of these.
+    fn find(module: &'a Module, def: AstId) -> Option<Self> {
+        let mut finder = FindDeclared { def, found: None };
+        for item in &module.items {
+            finder.visit_item(item);
+        }
+        finder.found
+    }
+
+    fn of_item(item: &'a Item, def: AstId) -> Option<Self> {
+        let ty = |name: &'a String, is_export: bool, attrs: &'a [Attribute]| Self::Type {
+            name,
+            is_export,
+            attrs,
+        };
+        match item {
+            Item::Struct(s) if s.id == def => Some(ty(&s.name, s.is_export, &s.attrs)),
+            Item::Struct(s) => s
+                .fields
+                .iter()
+                .find(|f| f.id == def)
+                .map(|f| Self::Field(s, f)),
+            Item::Enum(e) if e.id == def => Some(ty(&e.name, e.is_export, &e.attrs)),
+            Item::Enum(e) => e
+                .cases
+                .iter()
+                .find(|c| c.id == def)
+                .map(|c| Self::EnumCase(e, c)),
+            Item::Variant(v) if v.id == def => Some(ty(&v.name, v.is_export, &v.attrs)),
+            Item::Variant(v) => v
+                .cases
+                .iter()
+                .find(|c| c.id == def)
+                .map(|c| Self::VariantCase(v, c)),
+            Item::Flags(f) if f.id == def => Some(ty(
+                &f.name,
+                f.is_export,
+                f.attributes.as_deref().unwrap_or_default(),
+            )),
+            Item::Flags(f) => f
+                .flags
+                .iter()
+                .find(|m| m.id == def)
+                .map(|m| Self::FlagsMember(f, m)),
+            Item::Newtype(n) if n.id == def => Some(ty(&n.name, n.is_export, &n.attrs)),
+            Item::Use(_)
+            | Item::Function(_)
+            | Item::Newtype(_)
+            | Item::Impl(_)
+            | Item::Trait(_)
+            | Item::Interface(_)
+            | Item::TupleTypeDecl(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::Resource(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Error(_) => None,
+        }
+    }
+
+    /// Where a `#[wire(name)]` goes: the start of the member, past its
+    /// attributes. `None` for a declaration that takes none.
+    fn wire_anchor(&self) -> Option<usize> {
+        let span = match self {
+            Self::Field(_, f) => &f.span,
+            Self::EnumCase(_, c) => &c.span,
+            Self::VariantCase(_, c) => &c.span,
+            Self::Type { .. } | Self::FlagsMember(..) | Self::Function(_) => return None,
+        };
+        Some(span_bytes(span).start)
+    }
+
+    /// What renaming the declaration from `old` to `new` changes beyond the
+    /// source.
+    fn exposure(&self, old: &str, new: &str) -> Exposure {
+        let is_cm_named = |attrs: &[Attribute]| attrs.iter().any(|a| a.name == attribute::CM);
+        // A member: its owner's name and export, its own attributes, and the
+        // owner's wire name policy.
+        let member = |owner: &str, owner_export: bool, attrs: &[Attribute], policy| {
+            (
+                format!("{owner}::{old}"),
+                owner_export && !is_cm_named(attrs),
+                attribute::wire_name_override(attrs)
+                    .is_none()
+                    .then_some(policy),
+            )
+        };
+        let (declaration, exported, wire_policy) = match self {
+            Self::Type {
+                name,
+                is_export,
+                attrs,
+            } => ((*name).to_string(), *is_export && !is_cm_named(attrs), None),
+            Self::Field(s, f) => member(
+                &s.name,
+                s.is_export,
+                &f.attrs,
+                attribute::wire_name_policy(&s.attrs),
+            ),
+            Self::EnumCase(e, c) => member(
+                &e.name,
+                e.is_export,
+                &c.attrs,
+                attribute::wire_name_policy(&e.attrs),
+            ),
+            Self::VariantCase(v, c) => member(
+                &v.name,
+                v.is_export,
+                &c.attrs,
+                attribute::wire_name_policy(&v.attrs),
+            ),
+            Self::FlagsMember(f, m) => member(
+                &f.name,
+                f.is_export,
+                &m.attrs,
+                f.attributes
+                    .as_deref()
+                    .and_then(attribute::wire_name_policy),
+            ),
+            Self::Function(f) => (
+                old.to_string(),
+                f.is_export && f.export_targets.is_empty() && !is_cm_named(&f.attrs),
+                None,
+            ),
+        };
+        let wire = wire_policy.and_then(|policy| {
+            let old = NamePolicy::wire_name(None, policy, old);
+            let new = NamePolicy::wire_name(None, policy, new);
+            (old != new).then(|| NameChange::WireName {
+                old,
+                new,
+                keepable: self.wire_anchor().is_some(),
+            })
+        });
+        let mut shown = Vec::new();
+        if !matches!(self, Self::Function(_)) {
+            shown.push(NameChange::Inspect);
+        }
+        if matches!(self, Self::EnumCase(..)) {
+            shown.push(NameChange::Display);
+        }
+        if exported {
+            shown.push(NameChange::Export);
+        }
+        Exposure {
+            declaration,
+            wire,
+            shown,
+        }
+    }
+}
+
+struct FindDeclared<'a> {
+    def: AstId,
+    found: Option<Declared<'a>>,
+}
+
+impl<'a> AstVisitor<'a> for FindDeclared<'a> {
+    fn visit_item(&mut self, item: &'a Item) {
+        if self.found.is_none() {
+            self.found = Declared::of_item(item, self.def);
+        }
+        walk_item(self, item);
+    }
+
+    fn visit_function(&mut self, function: &'a Function) {
+        if function.id == self.def {
+            self.found = Some(Declared::Function(function));
+        }
+        walk_function(self, function);
+    }
+}
+
+/// Adds `#[wire(name = "old")]` to the member starting at byte `at` of `text`:
+/// on a line of its own where the member starts its line, else before it.
+fn keep_wire_name(
+    edits: &mut IndexMap<ModuleSource, Vec<PlannedEdit>>,
+    module: &ModuleSource,
+    text: &str,
+    at: usize,
+    old: &str,
+) {
+    let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let indent = &text[line_start..at];
+    let attribute = format!("#[wire(name = \"{old}\")]");
+    let inserted = if indent.trim().is_empty() {
+        format!("{attribute}\n{indent}")
+    } else {
+        format!("{attribute} ")
+    };
+    let list = edits.entry(module.clone()).or_default();
+    // A member that starts with its name: one edit writes both.
+    if let Some(planned) = list.iter_mut().find(|planned| planned.edit.start == at) {
+        planned.edit.new_text.insert_str(0, &inserted);
+        planned.name_at += inserted.len();
+    } else {
+        let index = list.partition_point(|planned| planned.edit.start < at);
+        list.insert(
+            index,
+            PlannedEdit {
+                edit: RenameEdit {
+                    start: at,
+                    end: at,
+                    new_text: inserted,
+                },
+                name_at: 0,
+            },
+        );
+    }
+}
+
 /// The shorthand fields of `module`, by the byte their name starts at, each
 /// with the id of the field key there. The binding or the value at that byte
 /// has another id.
@@ -750,6 +1081,20 @@ mod tests {
         target: &RenameTarget<'_>,
         new_name: &str,
     ) -> Result<Vec<(String, String)>, RenameError> {
+        let plan = plan(files, target, new_name, WireNames::Follow)?;
+        Ok(plan
+            .files
+            .iter()
+            .map(|f| (f.uri.clone(), f.edited_text()))
+            .collect())
+    }
+
+    fn plan(
+        files: &[(&str, &str)],
+        target: &RenameTarget<'_>,
+        new_name: &str,
+        wire: WireNames,
+    ) -> Result<RenamePlan, RenameError> {
         let mut entry = String::new();
         for (i, (path, _)) in files.iter().enumerate() {
             writeln!(entry, "use __q{i} from \"{path}\";").expect("a String takes any write");
@@ -757,16 +1102,15 @@ mod tests {
         let mut all = files.to_vec();
         all.push((ENTRY, &entry));
         let opened = open_files(&all, ENTRY);
-        let plan = block_on(
+        block_on(
             opened
                 .engine
-                .rename(&opened.uri, target, new_name, &opened.host),
-        )?;
-        Ok(plan
-            .files
-            .iter()
-            .map(|f| (f.uri.clone(), f.edited_text()))
-            .collect())
+                .rename(&opened.uri, target, new_name, wire, &opened.host),
+        )
+    }
+
+    fn changes(plan: &RenamePlan) -> Vec<NameChange> {
+        plan.notices.iter().map(|n| n.change.clone()).collect()
     }
 
     fn at(module: &str, line: usize, column: usize) -> RenameTarget<'_> {
@@ -907,6 +1251,103 @@ mod tests {
         assert!(matches!(err, RenameError::InvalidName { .. }), "{err}");
         let err = rename(&[("./a.wado", a)], &at("./a.wado", 2, 9), "a").unwrap_err();
         assert_eq!(err, RenameError::SameName);
+    }
+
+    #[test]
+    fn a_field_notes_its_wire_name_under_the_policy_and_its_export() {
+        let a = "#[wire(name_policy = \"camelCase\")]\nexport struct E {\n    pub created_at: i32,\n    #[wire(name = \"k\")]\n    pub kind: i32,\n}\n";
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 3, 9),
+            "made_at",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(
+            changes(&renamed),
+            vec![
+                NameChange::WireName {
+                    old: "createdAt".to_string(),
+                    new: "madeAt".to_string(),
+                    keepable: true,
+                },
+                NameChange::Inspect,
+                NameChange::Export,
+            ]
+        );
+        assert_eq!(renamed.notices[0].declaration, "E::created_at");
+        // `#[wire(name)]` fixes the wire name already.
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 5, 9),
+            "sort",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(
+            changes(&renamed),
+            vec![NameChange::Inspect, NameChange::Export]
+        );
+    }
+
+    #[test]
+    fn keeping_the_wire_name_adds_the_attribute() {
+        let a = "struct P {\n    x: i32,\n    pub y: i32,\n}\nstruct Q { z: i32 }\nfn f(p: P, q: Q) -> i32 { return p.x + p.y + q.z; }\n";
+        let kept = |line, column, new_name| {
+            let renamed = plan(
+                &[("./a.wado", a)],
+                &at("./a.wado", line, column),
+                new_name,
+                WireNames::Keep,
+            )
+            .unwrap();
+            assert_eq!(changes(&renamed), vec![NameChange::Inspect]);
+            renamed.files[0].edited_text()
+        };
+        assert_eq!(
+            kept(2, 5, "xx"),
+            "struct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n    pub y: i32,\n}\nstruct Q { z: i32 }\nfn f(p: P, q: Q) -> i32 { return p.xx + p.y + q.z; }\n"
+        );
+        assert_eq!(
+            kept(3, 9, "yy"),
+            "struct P {\n    x: i32,\n    #[wire(name = \"y\")]\n    pub yy: i32,\n}\nstruct Q { z: i32 }\nfn f(p: P, q: Q) -> i32 { return p.x + p.yy + q.z; }\n"
+        );
+        assert_eq!(
+            kept(5, 12, "zz"),
+            "struct P {\n    x: i32,\n    pub y: i32,\n}\nstruct Q { #[wire(name = \"z\")] zz: i32 }\nfn f(p: P, q: Q) -> i32 { return p.x + p.y + q.zz; }\n"
+        );
+    }
+
+    #[test]
+    fn an_enum_case_notes_its_display_and_a_local_notes_nothing() {
+        let a = "enum Color { Red, Blue }\nfn f() -> Color {\n    let c = Color::Red;\n    return c;\n}\n";
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 1, 14),
+            "Crimson",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(
+            changes(&renamed),
+            vec![
+                NameChange::WireName {
+                    old: "Red".to_string(),
+                    new: "Crimson".to_string(),
+                    keepable: true,
+                },
+                NameChange::Inspect,
+                NameChange::Display,
+            ]
+        );
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 3, 9),
+            "color",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(changes(&renamed), vec![]);
     }
 
     #[test]

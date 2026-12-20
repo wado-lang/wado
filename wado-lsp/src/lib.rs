@@ -44,7 +44,10 @@ pub use host::FilesystemCompilerHost;
 pub use hover::{HoverResult, MarkupContent, MarkupKind};
 pub use inlay_hints::{InlayHint, InlayHintKind};
 pub use references::ReferenceLocation;
-pub use rename::{FileRename, RenameEdit, RenameError, RenamePlan, RenameTarget};
+pub use rename::{
+    FileRename, NameChange, RenameEdit, RenameError, RenameNotice, RenamePlan, RenameTarget,
+    WireNames,
+};
 pub use text::PositionEncoding;
 pub use trace_sink::install_stderr_trace_sink;
 pub use uri::{Uri, UriScheme};
@@ -537,13 +540,15 @@ impl Engine {
     /// Rename the declaration `target` names to `new_name`, checked against an
     /// analysis of the renamed sources (see the `rename` module). `uri` is an
     /// open document that loads every module the rename may reach, typically
-    /// a synthetic entry importing the whole package. Nothing is written: the
-    /// plan says what to write.
+    /// a synthetic entry importing the whole package. `wire` says what a
+    /// renamed member's wire name does. Nothing is written: the plan says what
+    /// to write.
     pub async fn rename<H: CompilerHost>(
         &self,
         uri: &str,
         target: &RenameTarget<'_>,
         new_name: &str,
+        wire: WireNames,
         host: &H,
     ) -> Result<RenamePlan, RenameError> {
         let snapshot = self
@@ -580,7 +585,7 @@ impl Engine {
         }
         let text_of = |module: &ModuleSource| texts.get(module).cloned();
         let def = rename::target_def(sem, target, text_of)?;
-        let draft = rename::draft(sem, def, new_name, text_of)?;
+        let draft = rename::draft(sem, def, new_name, wire, text_of)?;
 
         let renamed_texts = draft.renamed_texts();
         let files: IndexMap<String, Vec<u8>> = renamed_texts

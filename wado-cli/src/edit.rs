@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::absolute;
-use wado_lsp::{RenamePlan, RenameTarget, Uri};
+use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
 use crate::discover::display_path;
@@ -54,6 +54,7 @@ pub struct EditOptions {
     operands: Vec<String>,
     base: Option<String>,
     apply: bool,
+    wire: WireNames,
     pub graph: GraphKnobs,
 }
 
@@ -61,11 +62,12 @@ pub struct EditOptions {
 enum Opt {
     Base,
     Apply,
+    KeepWireName,
     Help,
 }
 
 impl Opt {
-    const ALL: &[Self] = &[Self::Base, Self::Apply, Self::Help];
+    const ALL: &[Self] = &[Self::Base, Self::Apply, Self::KeepWireName, Self::Help];
 
     const fn spec(self) -> args::OptSpec {
         match self {
@@ -80,6 +82,12 @@ impl Opt {
                 short: None,
                 value: None,
                 desc: "Write the edit; without it, print what it changes and write nothing",
+            },
+            Self::KeepWireName => args::OptSpec {
+                long: Some("keep-wire-name"),
+                short: None,
+                value: None,
+                desc: "rename: keep a field's or case's serialized name, adding #[wire(name = \"...\")]",
             },
             Self::Help => args::HELP_SPEC,
         }
@@ -132,6 +140,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<EditOptions, CliExit> {
     let mut operands = Vec::new();
     let mut base: Option<String> = None;
     let mut apply = false;
+    let mut wire = WireNames::Follow;
     let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
@@ -141,6 +150,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<EditOptions, CliExit> {
             match opt {
                 Opt::Base => base = Some(args::require_string(&mut parser)?),
                 Opt::Apply => apply = true,
+                Opt::KeepWireName => wire = WireNames::Keep,
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -172,6 +182,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<EditOptions, CliExit> {
         operands,
         base,
         apply,
+        wire,
         graph,
     })
 }
@@ -183,8 +194,8 @@ pub async fn run(opts: EditOptions) -> Result<(), CliExit> {
                 unreachable!("parse_args checks a rename's operands");
             };
             let base = opts.base.as_deref().unwrap_or(".");
-            let plan = rename(base, locator, new_name).await?;
-            print_rename(&plan)?;
+            let plan = rename(base, locator, new_name, opts.wire).await?;
+            print_rename(&plan, opts.wire)?;
             if opts.apply {
                 write_rename(&plan)?;
             }
@@ -257,19 +268,25 @@ fn parse_locator(base: &Path, locator: &str) -> Result<Locator, CliExit> {
     )))
 }
 
-async fn rename(base: &str, locator: &str, new_name: &str) -> Result<RenamePlan, CliExit> {
+async fn rename(
+    base: &str,
+    locator: &str,
+    new_name: &str,
+    wire: WireNames,
+) -> Result<RenamePlan, CliExit> {
     let base_dir = absolute(Path::new(base));
     let locator = parse_locator(&base_dir, locator)?;
     let (engine, host, uri) = open_package_for_edit(base, locator.module()).await?;
     engine
-        .rename(&uri, &locator.target(), new_name, &host)
+        .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
         .map_err(|e| CliExit::error(e.to_string()))
 }
 
 /// Each edit as ``file:line:column: `old` -> `new` ``, the position 1-based in
-/// the file as it is, its column in bytes.
-fn print_rename(plan: &RenamePlan) -> Result<(), CliExit> {
+/// the file as it is, its column in bytes, and a line break in `new` as `\n`.
+/// Then each name the rename changes outside the source, as a warning.
+fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
     let cwd = absolute(&current_dir()?);
     let mut count = 0;
     for file in &plan.files {
@@ -281,9 +298,17 @@ fn print_rename(plan: &RenamePlan) -> Result<(), CliExit> {
             println!(
                 "{display}:{line}:{column}: `{}` -> `{}`",
                 &file.text[edit.start..edit.end],
-                edit.new_text
+                edit.new_text.replace('\n', "\\n")
             );
             count += 1;
+        }
+    }
+    for notice in &plan.notices {
+        eprintln!("warning: {notice}");
+        if let (WireNames::Follow, NameChange::WireName { keepable: true, .. }) =
+            (wire, &notice.change)
+        {
+            eprintln!("  --keep-wire-name keeps the old one");
         }
     }
     let files = plan.files.len();

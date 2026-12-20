@@ -72,3 +72,34 @@ fn rename_refuses_a_capture() {
         .failure();
     assert_eq!(fs::read_to_string(dir.path().join("a.wado")).unwrap(), src);
 }
+
+#[test]
+fn rename_warns_of_a_wire_name_and_keeps_it_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = "struct P {\n    x: i32,\n}\n";
+    fs::write(dir.path().join("a.wado"), src).unwrap();
+    wado_in(dir.path())
+        .args(["edit", "rename", "a.wado:2:5", "xx"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "warning: `P::x` serializes as `xx`, not `x`",
+        ))
+        .stderr(predicate::str::contains("--keep-wire-name"));
+    wado_in(dir.path())
+        .args([
+            "edit",
+            "rename",
+            "a.wado:2:5",
+            "xx",
+            "--keep-wire-name",
+            "--apply",
+        ])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("serializes").not());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("a.wado")).unwrap(),
+        "struct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n}\n"
+    );
+}

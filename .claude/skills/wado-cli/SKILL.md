@@ -406,6 +406,11 @@ with the same-named member of every impl. It refuses when any file there does
 not analyze, when a use lies outside the package, and when the renamed program
 fails to compile or resolves a name to another declaration.
 
+A rename warns of each name it changes outside the source: a field's or case's
+serialized name, `${…:?}` and `${…}` output, and a component export.
+`--keep-wire-name` keeps a field's or case's serialized name instead, adding
+`#[wire(name = "…")]` to it.
+
 ## New Packages and Workspaces
 
 `wado init` lays out a package in the current directory, as the standard package
