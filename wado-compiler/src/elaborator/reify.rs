@@ -2630,7 +2630,11 @@ impl<'a> Reify<'a> {
             marks.kept = true;
             marks.taken = taken;
         });
-        let type_id = annotated_type.unwrap_or(value.type_id);
+        // A simple binding holds the type the walk gave it, which a part read
+        // through a `&` gives its shared view (`&T` for a `&mut T`).
+        let type_id = annotated_type
+            .or_else(|| simple_binding_id.and_then(|id| self.ann_local_type(id)))
+            .unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
             ast::Pattern::Ident {

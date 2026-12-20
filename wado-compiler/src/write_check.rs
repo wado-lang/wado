@@ -6,13 +6,14 @@
 
 use crate::affine_move_check::{judged_bodies, sort_in_source_order};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::compiler_item::CompilerItems;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::tir::{
     CallArg, CaptureSource, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
-    TirStmt, TirStmtKind, TirUnaryOp,
+    TirStmt, TirStmtKind,
 };
 use crate::tir_place::{Step, borrowed, is_index_accessor, step};
 use crate::tir_visitor::TirRefVisitor;
@@ -123,14 +124,28 @@ struct Frame {
     /// The bindings reify made to read an operand once, by slot, each with
     /// what a write into it meets, by [`Reach`]. Such a binding holds no place
     /// of its own, so a write into it is a write into the operand.
-    operands: IndexMap<u32, [Option<Refusal>; 2]>,
+    operands: IndexMap<u32, [Option<Refusal>; 3]>,
 }
 
-/// How much of a place a write replaces.
+/// What of a place a write replaces.
 #[derive(Clone, Copy)]
 enum Reach {
+    /// The place itself.
     Whole,
+    /// A part of it.
     Part,
+    /// What a `&mut` on the way refers to.
+    Referent,
+}
+
+impl Reach {
+    /// The reach of a write into a part of what `self` reaches.
+    fn into_part(self) -> Reach {
+        match self {
+            Reach::Whole | Reach::Part => Reach::Part,
+            Reach::Referent => Reach::Referent,
+        }
+    }
 }
 
 struct Checker<'s, 'o> {
@@ -163,72 +178,82 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Judge a write into `reach` of `at`, reported at `span`.
-    fn judge(&mut self, at: &TirExpr, reach: Reach, span: Span) {
-        if let Some(refusal) = self.refusal(at, reach) {
+    /// Refuse a write `refusal` names, at `span`.
+    fn judge(&mut self, refusal: Option<Refusal>, span: Span) {
+        if let Some(refusal) = refusal {
             self.refuse(refusal, span);
         }
     }
 
+    /// How far a write into `reach` of a place reaches once it goes through
+    /// `base`, where `base` may be a reference: through a `&` it is refused,
+    /// and through a `&mut` it reaches the referent. A reference an index
+    /// accessor hands out is to a part of its container, which the walk goes
+    /// on to.
+    fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
+        match self.sem.types.represented_ref_kind(base.type_id) {
+            Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
+            Some(RefKind::Mut) if !is_accessor_call(base, self.sem.types.compiler_items()) => {
+                Ok(Reach::Referent)
+            }
+            Some(RefKind::Mut) | None => Ok(reach),
+        }
+    }
+
+    /// Why a write into a part of `base` is refused, if it is.
+    fn refusal_in(&self, base: &TirExpr) -> Option<Refusal> {
+        match self.through(base, Reach::Part) {
+            Ok(reach) => self.refusal(base, reach),
+            Err(refusal) => Some(refusal),
+        }
+    }
+
     /// Why a write into `reach` of `at` is refused, if it is. The walk follows
-    /// the place toward its storage. A dereference ends the binding's say in
-    /// it, since the storage is the referent's, but a `&` anywhere on the way
-    /// still refuses. The element an index accessor hands out is a part of its
+    /// the place toward its storage, base by base, through every reference
+    /// ([`Self::through`]): a `&` anywhere on the way refuses the write, even
+    /// past a `&mut`. The element an index accessor hands out is a part of its
     /// container.
     fn refusal(&self, mut at: &TirExpr, mut reach: Reach) -> Option<Refusal> {
         let items = self.sem.types.compiler_items();
-        let mut dereferenced = false;
         loop {
-            if let TirExprKind::Call { func, args, .. } = &at.kind
+            let base = if let TirExprKind::Call { func, args, .. } = &at.kind
                 && is_index_accessor(func, items)
             {
-                reach = Reach::Part;
-                at = container(args);
-                continue;
-            }
-            let Some((step_taken, base)) = step(at) else {
+                reach = reach.into_part();
+                container(args)
+            } else if let Some((step_taken, base)) = step(at) {
+                match step_taken {
+                    Step::Field | Step::Payload | Step::Index => reach = reach.into_part(),
+                    Step::Deref => {}
+                    // A borrow on the way lends the place it is taken of,
+                    // which its own check judges.
+                    Step::Ref | Step::MutRef => return None,
+                }
+                base
+            } else {
                 break;
             };
-            match step_taken {
-                Step::Field | Step::Payload | Step::Index => reach = Reach::Part,
-                Step::Deref => {
-                    let TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: reference,
-                    } = &at.kind
-                    else {
-                        unreachable!("a dereference step is a `Deref`")
-                    };
-                    let accessor = matches!(
-                        &reference.kind,
-                        TirExprKind::Call { func, .. } if is_index_accessor(func, items)
-                    );
-                    if self.sem.types.represented_ref_kind(reference.type_id)
-                        == Some(RefKind::ImmutableReference)
-                    {
-                        return Some(Refusal::ThroughSharedReference);
-                    }
-                    if !accessor {
-                        dereferenced = true;
-                    }
-                }
-                // A borrow on the way lends the place it is taken of, which
-                // its own check judges.
-                Step::Ref | Step::MutRef => return None,
-            }
+            reach = match self.through(base, reach) {
+                Ok(reach) => reach,
+                Err(refusal) => return Some(refusal),
+            };
             at = base;
         }
-        if dereferenced {
-            return None;
-        }
         let frame = self.frame();
+        if let TirExprKind::Local { index, .. } = &at.kind
+            && let Some(outcomes) = frame.operands.get(index)
+        {
+            return outcomes[reach as usize].clone();
+        }
+        let part = match reach {
+            // A whole binding assigned is the binder's to judge.
+            Reach::Whole => false,
+            Reach::Part => true,
+            // The referent's storage is no binding's or temporary's.
+            Reach::Referent => return None,
+        };
         let slot = match &at.kind {
-            TirExprKind::Local { index, .. } => {
-                if let Some(outcomes) = frame.operands.get(index) {
-                    return outcomes[reach as usize].clone();
-                }
-                &frame.slots[*index as usize]
-            }
+            TirExprKind::Local { index, .. } => &frame.slots[*index as usize],
             TirExprKind::Capture { index, .. } => &frame.captures[*index as usize],
             TirExprKind::GlobalVarGet {
                 module_source,
@@ -238,15 +263,14 @@ impl Checker<'_, '_> {
                     .then(|| Refusal::ImmutableGlobal(name.clone()));
             }
             _ => {
-                return Some(match reach {
-                    Reach::Whole => Refusal::NotAPlace,
-                    Reach::Part => Refusal::Temporary,
+                return Some(if part {
+                    Refusal::Temporary
+                } else {
+                    Refusal::NotAPlace
                 });
             }
         };
-        // A whole binding assigned is the binder's to judge.
-        (matches!(reach, Reach::Part) && !slot.is_mut)
-            .then(|| Refusal::ImmutableBinding(slot.name.clone()))
+        (part && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
     }
 
     fn global_is_mut(&self, module_source: &ModuleSource, name: &str) -> bool {
@@ -257,6 +281,11 @@ impl Checker<'_, '_> {
             .expect("a global read names a global of its module")
             .wado_mutable
     }
+}
+
+/// Whether `expr` is a call handing out an element of its container.
+fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
+    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
 }
 
 /// The place a call reaching an element writes a part of: the container it
@@ -281,6 +310,7 @@ impl TirRefVisitor for Checker<'_, '_> {
             let outcomes = [
                 self.refusal(value, Reach::Whole),
                 self.refusal(value, Reach::Part),
+                self.refusal(value, Reach::Referent),
             ];
             self.frames
                 .last_mut()
@@ -293,7 +323,9 @@ impl TirRefVisitor for Checker<'_, '_> {
 
     fn visit_expr(&mut self, expr: &TirExpr) {
         match &expr.kind {
-            TirExprKind::Assign { target, .. } => self.judge(target, Reach::Whole, target.span),
+            TirExprKind::Assign { target, .. } => {
+                self.judge(self.refusal(target, Reach::Whole), target.span);
+            }
             TirExprKind::GlobalVarSet {
                 module_source,
                 name,
@@ -305,7 +337,7 @@ impl TirRefVisitor for Checker<'_, '_> {
             // included; the target starts where its container does.
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
                 let container = container(args);
-                self.judge(container, Reach::Part, container.span);
+                self.judge(self.refusal_in(container), container.span);
             }
             TirExprKind::Closure {
                 params,
