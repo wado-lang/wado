@@ -551,10 +551,7 @@ impl Engine {
             .await
             .ok_or(RenameError::Unavailable)?;
         let doc = self.documents.get(uri).ok_or(RenameError::Unavailable)?;
-        let mut errors = rename::error_lines(&snapshot.diagnostics);
-        if errors.is_empty() && !snapshot.sem.is_complete() {
-            errors.push("the analysis stopped early".to_string());
-        }
+        let errors = rename::analysis_faults(&snapshot.diagnostics, snapshot.sem.is_complete());
         if !errors.is_empty() {
             return Err(RenameError::Incomplete { errors });
         }
@@ -564,18 +561,22 @@ impl Engine {
         let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
         for module in sem.modules.keys().filter(|m| m.is_entry_package()) {
             let text = if module == entry {
-                Some(doc.text.clone())
+                doc.text.clone()
             } else if let Some(path) = module.file() {
-                host.load_source(&path)
+                // The analysis just read it, so a failure here is the file
+                // changing underneath: refuse rather than miss its references.
+                let unreadable = |reason: String| RenameError::Incomplete {
+                    errors: vec![format!("{path}: {reason}")],
+                };
+                let bytes = host
+                    .load_source(&path)
                     .await
-                    .ok()
-                    .and_then(|bytes| String::from_utf8(bytes).ok())
+                    .map_err(|e| unreadable(e.to_string()))?;
+                String::from_utf8(bytes).map_err(|e| unreadable(e.to_string()))?
             } else {
-                None
+                continue;
             };
-            if let Some(text) = text {
-                texts.insert(module.clone(), text);
-            }
+            texts.insert(module.clone(), text);
         }
         let text_of = |module: &ModuleSource| texts.get(module).cloned();
         let def = rename::target_def(sem, target, text_of)?;
@@ -600,10 +601,7 @@ impl Engine {
             &collector,
         )
         .await;
-        let mut errors = rename::error_lines(&collector.take_diagnostics());
-        if errors.is_empty() && !renamed.is_complete() {
-            errors.push("the analysis stopped early".to_string());
-        }
+        let errors = rename::analysis_faults(&collector.take_diagnostics(), renamed.is_complete());
         rename::verify(&draft, &renamed, errors)?;
         Ok(draft.into_plan(|module| location::module_uri(entry, module, uri)))
     }

@@ -14,11 +14,12 @@
 //! The edit is then checked by analyzing the edited sources ([`verify`]): they
 //! must analyze without error, and the renamed declarations' occurrences must
 //! be exactly the old ones, moved by the edit. A name the new one captures, or
-//! one that shadows it, fails that check, so a rename that reports success
-//! changes what no name means.
+//! one that shadows it, fails that check, so a rename that succeeds changes
+//! the meaning of no name.
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -27,10 +28,11 @@ use wado_compiler::lexer::is_valid_ident;
 use wado_compiler::module_source::ModuleSource;
 use wado_compiler::remote::Integrity;
 use wado_compiler::semantics::Semantics;
+use wado_compiler::symbol_notation::SymbolNotation;
 use wado_compiler::token::Span;
 use wado_compiler::{
-    CompilerHost, Diagnostic as CompilerDiagnostic, Severity, SourceError, SourceReader,
-    SymbolResolveError,
+    CompilerHost, Diagnostic as CompilerDiagnostic, GeneratorRequest, GeneratorResponse,
+    GeneratorRunnerError, ProbeRequest, SourceError, SourceReader, SymbolResolveError,
 };
 
 /// What to rename.
@@ -45,7 +47,7 @@ pub enum RenameTarget<'a> {
     },
     /// The declaration a [symbol notation](wado_compiler::symbol_notation)
     /// names.
-    Symbol(&'a wado_compiler::symbol_notation::SymbolNotation),
+    Symbol(&'a SymbolNotation),
 }
 
 /// One replacement in a file: the bytes `start..end` become `new_text`.
@@ -504,11 +506,7 @@ fn old_name(
 
 /// The bytes of `range` in `text` that spell `name`: all of it, or the last
 /// segment of a path.
-fn spelled_at(
-    text: &str,
-    range: &std::ops::Range<usize>,
-    name: &str,
-) -> Option<std::ops::Range<usize>> {
+fn spelled_at(text: &str, range: &Range<usize>, name: &str) -> Option<Range<usize>> {
     let written = text.get(range.clone())?;
     if written == name {
         return Some(range.clone());
@@ -518,7 +516,7 @@ fn spelled_at(
         .then(|| range.end - name.len()..range.end)
 }
 
-fn span_bytes(span: &Span) -> std::ops::Range<usize> {
+fn span_bytes(span: &Span) -> Range<usize> {
     let start = usize::try_from(span.start).expect("a span offset fits in usize");
     let end = usize::try_from(span.end).expect("a span offset fits in usize");
     start..end
@@ -547,16 +545,18 @@ fn apply(text: &str, edits: &[RenameEdit]) -> String {
     out
 }
 
-/// Each error among `diagnostics`, as `file:line:column: message`.
-pub(crate) fn error_lines(diagnostics: &[CompilerDiagnostic]) -> Vec<String> {
-    diagnostics
+/// Why an analysis cannot be trusted to hold every reference: each error among
+/// its `diagnostics`, or, where it stopped early without one, that.
+pub(crate) fn analysis_faults(diagnostics: &[CompilerDiagnostic], complete: bool) -> Vec<String> {
+    let mut faults: Vec<String> = diagnostics
         .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .map(|d| match &d.span {
-            Some(span) => format!("{}:{}:{}: {}", span.file, span.line, span.column, d.message),
-            None => d.message.clone(),
-        })
-        .collect()
+        .filter(|d| d.severity.is_error())
+        .map(CompilerDiagnostic::located_message)
+        .collect();
+    if faults.is_empty() && !complete {
+        faults.push("the analysis stopped early".to_string());
+    }
+    faults
 }
 
 /// A host that reads `files`, by the path the loader asks for, in place of what
@@ -675,19 +675,16 @@ impl<H: CompilerHost> CompilerHost for Overlay<'_, H> {
     fn run_generator(
         &self,
         component_wasm: &[u8],
-        request: wado_compiler::GeneratorRequest,
-    ) -> impl Future<
-        Output = Result<wado_compiler::GeneratorResponse, wado_compiler::GeneratorRunnerError>,
-    > + Send {
+        request: GeneratorRequest,
+    ) -> impl Future<Output = Result<GeneratorResponse, GeneratorRunnerError>> + Send {
         self.inner.run_generator(component_wasm, request)
     }
 
     fn probe_generator(
         &self,
         component_wasm: &[u8],
-        request: &wado_compiler::ProbeRequest,
-    ) -> impl Future<Output = Result<Vec<Option<u64>>, wado_compiler::GeneratorRunnerError>> + Send
-    {
+        request: &ProbeRequest,
+    ) -> impl Future<Output = Result<Vec<Option<u64>>, GeneratorRunnerError>> + Send {
         self.inner.probe_generator(component_wasm, request)
     }
 }

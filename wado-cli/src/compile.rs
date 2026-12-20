@@ -14,9 +14,7 @@ use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
-use wado_compiler::{
-    CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
-};
+use wado_compiler::{CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, wit_bundle};
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, RootLock, keyed_lib_entry, normalize_path, relative_path,
 };
@@ -521,11 +519,8 @@ pub(crate) fn entry_profile(
 pub(crate) fn render_error_diagnostics(diagnostics: &[Diagnostic]) -> Option<String> {
     let rendered: Vec<String> = diagnostics
         .iter()
-        .filter(|d| matches!(d.severity, Severity::Error | Severity::Fatal))
-        .map(|d| match &d.span {
-            Some(span) => format!("{}:{}:{}: {}", span.file, span.line, span.column, d.message),
-            None => d.message.clone(),
-        })
+        .filter(|d| d.severity.is_error())
+        .map(Diagnostic::located_message)
         .collect();
     (!rendered.is_empty()).then(|| rendered.join("\n"))
 }

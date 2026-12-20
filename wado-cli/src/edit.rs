@@ -7,10 +7,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use lexopt::Arg::Value;
+use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::absolute;
 use wado_lsp::{RenamePlan, RenameTarget, Uri};
 
 use crate::args::{self, CliExit};
+use crate::discover::display_path;
+use crate::init::current_dir;
 use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::query_adapter::{open_package_for_edit, parse_notation};
 
@@ -42,17 +45,7 @@ impl Feature {
     }
 
     fn parse(name: &str) -> Result<Self, CliExit> {
-        Self::ALL
-            .iter()
-            .find(|f| f.name() == name)
-            .copied()
-            .ok_or_else(|| {
-                let available: Vec<&str> = Self::ALL.iter().map(|f| f.name()).collect();
-                CliExit::error(format!(
-                    "unknown edit '{name}'. Available: {}",
-                    available.join(", ")
-                ))
-            })
+        args::pick_named(Self::ALL, Self::name, name, "edit")
     }
 }
 
@@ -191,7 +184,7 @@ pub async fn run(opts: EditOptions) -> Result<(), CliExit> {
             };
             let base = opts.base.as_deref().unwrap_or(".");
             let plan = rename(base, locator, new_name).await?;
-            print_rename(&plan);
+            print_rename(&plan)?;
             if opts.apply {
                 write_rename(&plan)?;
             }
@@ -207,7 +200,7 @@ enum Locator {
         line: usize,
         column: usize,
     },
-    Symbol(wado_compiler::symbol_notation::SymbolNotation),
+    Symbol(SymbolNotation),
 }
 
 impl Locator {
@@ -237,6 +230,7 @@ impl Locator {
 /// `FILE:LINE:COLUMN`, its file named by a module spec relative to `base`, or
 /// a symbol notation.
 fn parse_locator(base: &Path, locator: &str) -> Result<Locator, CliExit> {
+    // From the right, so a Windows drive letter stays in the file.
     let mut parts = locator.rsplitn(3, ':');
     if let (Some(column), Some(line), Some(file)) = (parts.next(), parts.next(), parts.next())
         && let (Ok(line), Ok(column)) = (line.parse::<usize>(), column.parse::<usize>())
@@ -248,7 +242,7 @@ fn parse_locator(base: &Path, locator: &str) -> Result<Locator, CliExit> {
                 base.display()
             ))
         })?;
-        let module = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
+        let module = format!("./{}", display_path(relative));
         return Ok(Locator::Position {
             module,
             line,
@@ -275,10 +269,11 @@ async fn rename(base: &str, locator: &str, new_name: &str) -> Result<RenamePlan,
 
 /// Each edit as ``file:line:column: `old` -> `new` ``, the position 1-based in
 /// the file as it is, its column in bytes.
-fn print_rename(plan: &RenamePlan) {
+fn print_rename(plan: &RenamePlan) -> Result<(), CliExit> {
+    let cwd = absolute(&current_dir()?);
     let mut count = 0;
     for file in &plan.files {
-        let display = display_path(&path_of(&file.uri));
+        let display = display_from(&cwd, &path_of(&file.uri));
         for edit in &file.edits {
             let before = &file.text[..edit.start];
             let line = before.matches('\n').count() + 1;
@@ -299,6 +294,7 @@ fn print_rename(plan: &RenamePlan) {
         plan.old_name,
         plan.new_name
     );
+    Ok(())
 }
 
 fn write_rename(plan: &RenamePlan) -> Result<(), CliExit> {
@@ -314,16 +310,7 @@ fn path_of(uri: &str) -> PathBuf {
     PathBuf::from(Uri::new(uri).to_filename())
 }
 
-/// `path` relative to the working directory where it lies under it.
-fn display_path(path: &Path) -> String {
-    std::env::current_dir()
-        .ok()
-        .and_then(|cwd| {
-            path.strip_prefix(absolute(&cwd))
-                .ok()
-                .map(Path::to_path_buf)
-        })
-        .unwrap_or_else(|| path.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
+/// `path` relative to `cwd` where it lies under it.
+fn display_from(cwd: &Path, path: &Path) -> String {
+    display_path(path.strip_prefix(cwd).unwrap_or(path))
 }
