@@ -20,9 +20,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//test_synopsis.wado/$cm_export__$test_0" = fn();  // TypeId(9)
+type "functype//./test_synopsis.wado/$cm_export__$test_0" = fn();  // TypeId(9)
 
-type "functype//test_synopsis.wado/$cm_export__$test_trap_1" = fn();  // TypeId(10)
+type "functype//./test_synopsis.wado/$cm_export__$test_trap_1" = fn();  // TypeId(10)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(11)
 
@@ -69,11 +69,11 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "test_synopsis.wado/$cm_export__$test_0"() {
+fn "./test_synopsis.wado/$cm_export__$test_0"() {
     "wasi/task-return"(0);
 }
 
-fn "test_synopsis.wado/$cm_export__$test_trap_1"() {
+fn "./test_synopsis.wado/$cm_export__$test_trap_1"() {
     cold_path;
     "core:rt/panic"(array.new_fixed<u8>(98, 111, 111, 109), 4);
     unreachable;
@@ -231,5 +231,5 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "test_synopsis.wado/$cm_export__$test_0" as "$test_0"
-export fn "test_synopsis.wado/$cm_export__$test_trap_1" as "$test_trap_1"
+export fn "./test_synopsis.wado/$cm_export__$test_0" as "$test_0"
+export fn "./test_synopsis.wado/$cm_export__$test_trap_1" as "$test_trap_1"

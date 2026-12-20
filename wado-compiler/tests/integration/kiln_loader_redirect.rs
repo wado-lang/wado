@@ -119,7 +119,7 @@ pub fn helper() {}
     let sibling = sem
         .interner
         .borrow_mut()
-        .redirected("build/kiln/test-invocation/helper.wado", &entry_ms);
+        .redirected("./build/kiln/test-invocation/helper.wado", &entry_ms);
     assert!(
         sem.modules.contains_key(&sibling),
         "the sibling should load as a generated module, got: {:?}",

@@ -988,7 +988,10 @@ pub struct DerivationRequest {
 pub struct Fact {
     /// The associated types the kind binds, spelled with the declaration's own
     /// parameters: a struct's `FieldTypes` and `FieldInputs`, what a pin like
-    /// `ReflectStruct<FieldInputs = [..F]>` reads.
+    /// `ReflectStruct<FieldInputs = [..F]>` reads. The parameter past the
+    /// declaration's own is the type the kind is read at, which a member
+    /// handle names (`StructField<Self, F>`): a newtype that inherits the kind
+    /// takes that slot, and a payload naming the declaration stays as written.
     pub assoc: Vec<(AssocId, SolverType)>,
 }
 

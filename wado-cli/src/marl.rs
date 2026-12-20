@@ -41,10 +41,10 @@ macro_rules! embedded_marl {
         #[cfg(test)]
         const EMBEDDED: &[&str] = &[$($name),*];
 
-        /// Every `.wado` file of `package-marl/src`, as `("./name.wado", source)`.
+        /// Every `.wado` file of `package-marl/src`, as `("name.wado", source)`.
         #[cfg(feature = "dist")]
         fn sources() -> &'static [(&'static str, &'static str)] {
-            &[$((concat!("./", $name), include_str!(concat!("../../package-marl/src/", $name)))),*]
+            &[$(($name, include_str!(concat!("../../package-marl/src/", $name)))),*]
         }
     };
 }
@@ -63,7 +63,7 @@ fn sources() -> &'static [(&'static str, &'static str)] {
             .map(|entry| entry.unwrap_or_else(read).path())
             .filter(|path| path.extension().is_some_and(|ext| ext == "wado"))
             .map(|path| {
-                let name = format!("./{}", path.file_name().unwrap().display());
+                let name = path.file_name().unwrap().display().to_string();
                 let source = std::fs::read_to_string(&path).unwrap_or_else(read);
                 (String::leak(name) as &str, String::leak(source) as &str)
             })
@@ -90,7 +90,7 @@ embedded_marl![
     "unicode_width.wado",
 ];
 
-const ENTRY: &str = "./format.wado";
+const ENTRY: &str = "format.wado";
 
 /// The library interface the component exports `format` in.
 const INTERFACE: &str = "wado-lang:marl/marl@0.0.0";

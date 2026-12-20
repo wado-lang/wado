@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//assert_shortcircuit_and_guard.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./assert_shortcircuit_and_guard.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]" = fn();  // TypeId(11)
+type "functype//./assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]" = fn();  // TypeId(11)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(12)
 
@@ -74,17 +74,17 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global mut global:assert_shortcircuit_and_guard.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:./assert_shortcircuit_and_guard.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
 
-fn "assert_shortcircuit_and_guard.wado/$cm_export__run"() {
-    "assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]"();
+fn "./assert_shortcircuit_and_guard.wado/$cm_export__run"() {
+    "./assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]"();
     unreachable;
 }
 
-fn "assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]"() {
+fn "./assert_shortcircuit_and_guard.wado/run$cold0$dae[i,$v_1,$v_2,$v_3,$v_3_seen,$v_4,$v_4_seen,$v_5,$v_5_seen]"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if ref.is_null(global:assert_shortcircuit_and_guard.wado::$const_obj_0) {
-        global:assert_shortcircuit_and_guard.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at assert_shortcircuit_and_guard.wado:7: index out of bounds
+    if ref.is_null(global:./assert_shortcircuit_and_guard.wado::$const_obj_0) {
+        global:./assert_shortcircuit_and_guard.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./assert_shortcircuit_and_guard.wado:7: index out of bounds
 condition: i < list.len() && list[i] == 1
 i: 99
 list.len(): 3
@@ -92,9 +92,9 @@ i < list.len(): false
 i: <not evaluated>
 list[i]: <not evaluated>
 list[i] == 1: <not evaluated>
-"), used: 243 };
+"), used: 245 };
     }
-    "core:rt/panic"(local.tee $mv_arg_1(global:assert_shortcircuit_and_guard.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1(global:./assert_shortcircuit_and_guard.wado::$const_obj_0).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -250,4 +250,4 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-export fn "assert_shortcircuit_and_guard.wado/$cm_export__run" as "run"
+export fn "./assert_shortcircuit_and_guard.wado/$cm_export__run" as "run"

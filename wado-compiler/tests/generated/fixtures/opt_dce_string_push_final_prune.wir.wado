@@ -25,7 +25,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//opt_dce_string_push_final_prune.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./opt_dce_string_push_final_prune.wado/$cm_export__run" = fn();  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -47,7 +47,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
-type "functype//opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+type "functype//./opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -62,13 +62,13 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:opt_dce_string_push_final_prune.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 104, 105, 115, 32, 105, 115, 32, 97, 32, 108, 111, 110, 103, 32, 108, 105, 116, 101, 114, 97, 108);
+global global:./opt_dce_string_push_final_prune.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 104, 105, 115, 32, 105, 115, 32, 97, 32, 108, 111, 110, 103, 32, 108, 105, 116, 101, 114, 97, 108);
 
-fn "opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_dce_string_push_final_prune.wado/$cm_export__run"() {
+fn "./opt_dce_string_push_final_prune.wado/$cm_export__run"() {
     let $sroa_s_repr_46: ref Array<u8>;
     let new_repr: ref Array<u8>;
     let $sroa_$pattern_temp_0_0_13: i32;
@@ -81,10 +81,10 @@ fn "opt_dce_string_push_final_prune.wado/$cm_export__run"() {
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_48(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_46, used: 0 }), 22);
         $sroa_s_repr_46 = $sroa_write_back_48.repr;
     }
-    builtin::array_copy<u8>($sroa_s_repr_46, 0, global:opt_dce_string_push_final_prune.wado::$const_obj_0, 0, 22);
+    builtin::array_copy<u8>($sroa_s_repr_46, 0, global:./opt_dce_string_push_final_prune.wado::$const_obj_0, 0, 22);
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./opt_dce_string_push_final_prune.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(23)), 0, $sroa_s_repr_46, 0, 22);
     builtin::array_set<u8>(new_repr, 22, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr);
@@ -206,4 +206,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "opt_dce_string_push_final_prune.wado/$cm_export__run" as "run"
+export fn "./opt_dce_string_push_final_prune.wado/$cm_export__run" as "run"

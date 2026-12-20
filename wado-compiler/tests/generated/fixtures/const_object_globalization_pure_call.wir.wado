@@ -25,11 +25,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//const_object_globalization_pure_call.wado/run" = fn();  // TypeId(10)
+type "functype//./const_object_globalization_pure_call.wado/run" = fn();  // TypeId(10)
 
-type "functype//const_object_globalization_pure_call.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//./const_object_globalization_pure_call.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//const_object_globalization_pure_call.wado/encode_key$specialized0" = fn(ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(12)
+type "functype//./const_object_globalization_pure_call.wado/encode_key$specialized0" = fn(ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(12)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,10 +66,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:const_object_globalization_pure_call.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
-global global:const_object_globalization_pure_call.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(34, 58);
+global mut global:./const_object_globalization_pure_call.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global global:./const_object_globalization_pure_call.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(34, 58);
 
-fn "const_object_globalization_pure_call.wado/run"() with Stdout {
+fn "./const_object_globalization_pure_call.wado/run"() with Stdout {
     let acc: i32;
     let $sroa_$iter_0_next_119: i32;
     let $mv_used_2: i32;
@@ -85,11 +85,11 @@ fn "const_object_globalization_pure_call.wado/run"() with Stdout {
         l1: loop {
             break_if b0 $sroa_$iter_0_next_119 >= 3;
             $sroa_$iter_0_next_119 = $sroa_$iter_0_next_119 + 1;
-            if ref.is_null(global:const_object_globalization_pure_call.wado::$const_obj_0) {
-                multivalue_bind [$mv_repr_1, $mv_used_2] = "const_object_globalization_pure_call.wado/encode_key$specialized0"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 });
-                global:const_object_globalization_pure_call.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
+            if ref.is_null(global:./const_object_globalization_pure_call.wado::$const_obj_0) {
+                multivalue_bind [$mv_repr_1, $mv_used_2] = "./const_object_globalization_pure_call.wado/encode_key$specialized0"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 98), used: 2 });
+                global:./const_object_globalization_pure_call.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
             }
-            acc = acc + acc = 0; $mv_used_2 = global:const_object_globalization_pure_call.wado::$const_obj_0.used; $sroa_$iter_0_next_23 = 0; $mv_repr_1 = global:const_object_globalization_pure_call.wado::$const_obj_0.repr; b3: block {
+            acc = acc + acc = 0; $mv_used_2 = global:./const_object_globalization_pure_call.wado::$const_obj_0.used; $sroa_$iter_0_next_23 = 0; $mv_repr_1 = global:./const_object_globalization_pure_call.wado::$const_obj_0.repr; b3: block {
                 l4: loop {
                     break_if b3 $sroa_$iter_0_next_23 >= $mv_used_2;
                     $sroa_$iter_0_next_23 = local.tee current_139($sroa_$iter_0_next_23) + 1;
@@ -205,7 +205,7 @@ fn "const_object_globalization_pure_call.wado/run"() with Stdout {
     };
     acc = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $sroa_$iter_0_next_119 = builtin::i32_wrap_i64(x >> 32_i64);
-    acc = "const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
+    acc = "./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
     builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee $mv_used_2(out_23.used) + 1)), 0, out_23.repr, 0, $mv_used_2);
     builtin::array_set<u8>($mv_repr_1, $mv_used_2, 10);
     $mv_used_2 = $mv_used_2 + 1;
@@ -214,20 +214,20 @@ fn "const_object_globalization_pure_call.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(acc);
 }
 
-fn "const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "const_object_globalization_pure_call.wado/$cm_export__run"() {
-    "const_object_globalization_pure_call.wado/run"();
+fn "./const_object_globalization_pure_call.wado/$cm_export__run"() {
+    "./const_object_globalization_pure_call.wado/run"();
     "wasi/task-return"(0);
 }
 
-fn "const_object_globalization_pure_call.wado/encode_key$specialized0"(name) {
+fn "./const_object_globalization_pure_call.wado/encode_key$specialized0"(name) {
     let $sroa_s_repr_39: ref Array<u8>;
     builtin::array_set<u8>(local.tee $sroa_s_repr_39(builtin::array_new<u8>(2002)), 0, 34);
     builtin::array_copy<u8>($sroa_s_repr_39, 1, name.repr, 0, 2);
-    builtin::array_copy<u8>($sroa_s_repr_39, 3, global:const_object_globalization_pure_call.wado::$const_obj_1, 0, 2);
+    builtin::array_copy<u8>($sroa_s_repr_39, 3, global:./const_object_globalization_pure_call.wado::$const_obj_1, 0, 2);
     return $sroa_s_repr_39, 5;
 }
 
@@ -352,4 +352,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-export fn "const_object_globalization_pure_call.wado/$cm_export__run" as "run"
+export fn "./const_object_globalization_pure_call.wado/$cm_export__run" as "run"

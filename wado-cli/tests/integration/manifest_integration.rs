@@ -370,7 +370,7 @@ fn packages_run_at_once() {
             .unwrap_or_else(|| panic!("no `{line}` in:\n{stdout}"))
     };
     assert!(
-        at("Compiled b/t_test.wado") < at("ok   a waits"),
+        at("Compiled ./b/t_test.wado") < at("ok   a waits"),
         "{stdout}"
     );
 }

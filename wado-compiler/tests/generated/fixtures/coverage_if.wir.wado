@@ -10,11 +10,11 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // Type
 
 type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(3)
 
-type "functype//coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(4)
+type "functype//./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(4)
 
-type "functype//coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(5)
+type "functype//./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(5)
 
-type "functype//coverage_if.wado/$cm_export__$test_0_positive_and_zero" = fn();  // TypeId(6)
+type "functype//./coverage_if.wado/$cm_export__$test_0_positive_and_zero" = fn();  // TypeId(6)
 
 type "functype//core:rt/$initialize_module" = fn();  // TypeId(7)
 
@@ -37,25 +37,25 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
-global mut global:coverage_if.wado::$modules_initialized: bool = 0;
+global mut global:./coverage_if.wado::$modules_initialized: bool = 0;
 
-fn "coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+fn "./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
-fn "coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+fn "./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
-fn "coverage_if.wado/$cm_export__$test_0_positive_and_zero"() {
+fn "./coverage_if.wado/$cm_export__$test_0_positive_and_zero"() {
     let id: i32;
     let len: i32;
     let runs: i64;
     $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:coverage_if.wado::$modules_initialized);
+        break_if $inline__initialize_modules_0 @likely(global:./coverage_if.wado::$modules_initialized);
         cold_path;
         "core:rt/$initialize_module"();
-        global:coverage_if.wado::$modules_initialized = 1;
+        global:./coverage_if.wado::$modules_initialized = 1;
     };
     "core:rt/coverage_probe$specialized0$dae[id]"();
     "core:rt/coverage_probe$specialized2$dae[id]"();
@@ -67,7 +67,7 @@ fn "coverage_if.wado/$cm_export__$test_0_positive_and_zero"() {
         l1: loop {
             break_if b0 id >= len;
             if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+                "./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
             }
             id = id + 1;
             continue l1;
@@ -87,7 +87,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "./coverage_if.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {
@@ -146,4 +146,4 @@ fn "core:rt/coverage_probe$specialized5$dae[id]"() {
     "core:rt/coverage_probe$cold0"(8, len);
 }
 
-export fn "coverage_if.wado/$cm_export__$test_0_positive_and_zero" as "$test_0_positive_and_zero"
+export fn "./coverage_if.wado/$cm_export__$test_0_positive_and_zero" as "$test_0_positive_and_zero"

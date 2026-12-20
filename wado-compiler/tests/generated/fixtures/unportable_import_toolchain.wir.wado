@@ -178,9 +178,9 @@ type "functype//wasi/$core:eval/eval-host@0.1.0#run" = fn(i32, i32, i64, i32);  
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(37)
 
-type "functype//unportable_import_toolchain.wado/$cm_export__run" = fn();  // TypeId(38)
+type "functype//./unportable_import_toolchain.wado/$cm_export__run" = fn();  // TypeId(38)
 
-type "functype//unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(39)
+type "functype//./unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(39)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(40)
 
@@ -338,12 +338,12 @@ global global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$3: ref "co
 global global:core:builtin::$shared$core:eval//Output$4: ref "core:eval//Output" = struct.new "core:eval//Output" {};
 global global:core:builtin::$shared$core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>::Err$5: ref "core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>::Err" = struct.new "core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>::Err" { discriminant: 1, payload_0: ref.as_non_null(struct.new "core:eval//EvalError" { 1 }) };
 
-fn "unportable_import_toolchain.wado/$cm_export__run"() {
+fn "./unportable_import_toolchain.wado/$cm_export__run"() {
     drop("core:eval/eval$specialized0$specialized0$dae[fuel]"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("export fn run() {}"), used: 18 }));
     "wasi/task-return"(0);
 }
 
-fn "unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, fuel) with EvalHost {
+fn "./unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, fuel) with EvalHost {
     let ptr_39: i32;
     let $source_owned_1: i32;
     let $outptr: i32;
@@ -927,7 +927,7 @@ fn "core:eval/eval$specialized0$specialized0$dae[fuel]"(source) with EvalHost {
     let bytes_4: ref "core:prelude/list.wado//List<u8>";
     let ran: ref "core:eval/eval_host.wado//Ran";
     let failure: ref "core:eval/eval_host.wado//CompileFailure";
-    return (if ref.test "core:eval/eval_host.wado//Outcome::Ran"(local.tee $match_scrut_0("unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, 3000000000_i64))) -> ref "core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>" {
+    return (if ref.test "core:eval/eval_host.wado//Outcome::Ran"(local.tee $match_scrut_0("./unportable_import_toolchain.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, 3000000000_i64))) -> ref "core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>" {
         ran = ref.cast "core:eval/eval_host.wado//Outcome::Ran"($match_scrut_0).payload_0;
         struct.new "core:prelude/option.wado//Result<core:eval/Output,core:eval/EvalError>::Ok" { discriminant: 0, payload_0: $inline_core_prelude_string_wado_String__from_utf8_lossy_core_prelude_bytes_wado_ByteList__0: block {
             end_14 = local.tee bytes_4(ran.stdout).used;
@@ -1796,4 +1796,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len$
     return 0;
 }
 
-export fn "unportable_import_toolchain.wado/$cm_export__run" as "run"
+export fn "./unportable_import_toolchain.wado/$cm_export__run" as "run"

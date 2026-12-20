@@ -64,10 +64,10 @@ fn a_bound_names_the_modules_it_admits_that_use_nothing() {
         .iter()
         .find(|e| e["kind"] == "bound")
         .expect("ir.wado's bound");
-    assert_eq!(bound["module"], "ir.wado");
-    assert_eq!(strings(&bound["reaches"]), ["emit.wado", "lower.wado"]);
-    assert_eq!(strings(&bound["used_by"]), ["lower.wado"]);
-    assert_eq!(strings(&bound["unused"]), ["emit.wado"]);
+    assert_eq!(bound["module"], "./ir.wado");
+    assert_eq!(strings(&bound["reaches"]), ["./emit.wado", "./lower.wado"]);
+    assert_eq!(strings(&bound["used_by"]), ["./lower.wado"]);
+    assert_eq!(strings(&bound["unused"]), ["./emit.wado"]);
 }
 
 #[test]
@@ -75,12 +75,12 @@ fn a_declaration_reaches_what_its_modifier_and_bound_both_admit() {
     let dir = layered_package();
     let entries = reach_json(dir.path(), &[]);
     let lower_only = entry(&entries, "lower_only");
-    assert_eq!(strings(&lower_only["reaches"]), ["lower.wado"]);
-    assert_eq!(strings(&lower_only["used_by"]), ["lower.wado"]);
+    assert_eq!(strings(&lower_only["reaches"]), ["./lower.wado"]);
+    assert_eq!(strings(&lower_only["used_by"]), ["./lower.wado"]);
     assert_eq!(strings(&lower_only["unmatched"]), ["./g4/**"]);
     assert_eq!(lower_only["line"], 3);
     let field = entry(&entries, "Grammar.rules");
-    assert_eq!(strings(&field["used_by"]), ["lower.wado"]);
+    assert_eq!(strings(&field["used_by"]), ["./lower.wado"]);
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn a_module_whose_analysis_errors_is_left_out_and_named() {
     let entries: Vec<Value> = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(
         strings(&entry(&entries, "lower_only")["used_by"]),
-        ["lower.wado"]
+        ["./lower.wado"]
     );
 }
 
@@ -179,7 +179,7 @@ fn a_member_reaches_no_further_than_what_encloses_it() {
     .unwrap();
     let entries = reach_json(dir.path(), &[]);
     for name in ["Narrow.wide", "Narrow::make"] {
-        assert_eq!(strings(&entry(&entries, name)["reaches"]), ["lower.wado"]);
+        assert_eq!(strings(&entry(&entries, name)["reaches"]), ["./lower.wado"]);
     }
 }
 
@@ -228,7 +228,7 @@ fn a_subdirectory_reports_its_own_entries_against_the_whole_package() {
     let entries = reach_json(dir.path(), &["sub"]);
     assert_eq!(entries.len(), 1, "{entries:#?}");
     let inner = entry(&entries, "inner_only");
-    assert_eq!(strings(&inner["reaches"]), ["lower.wado"]);
+    assert_eq!(strings(&inner["reaches"]), ["./lower.wado"]);
     assert_eq!(strings(&inner["unmatched"]), [] as [&str; 0]);
 }
 
@@ -323,7 +323,7 @@ fn an_associated_constant_is_reported() {
     let entries = reach_json(dir.path(), &[]);
     assert_eq!(
         strings(&entry(&entries, "Emitter::LIMIT")["reaches"]),
-        ["lower.wado"]
+        ["./lower.wado"]
     );
 }
 
@@ -335,10 +335,10 @@ fn the_text_report_puts_each_entry_under_its_place() {
         .assert()
         .success()
         .stdout(predicate::str::contains(
-            "ir.wado:3 lower_only internal(\"./lower.wado\", \"./g4/**\")\n",
+            "./ir.wado:3 lower_only internal(\"./lower.wado\", \"./g4/**\")\n",
         ))
         .stdout(predicate::str::contains("  matches nothing: ./g4/**\n"))
-        .stdout(predicate::str::contains("  unused: emit.wado\n"));
+        .stdout(predicate::str::contains("  unused: ./emit.wado\n"));
 }
 
 #[test]

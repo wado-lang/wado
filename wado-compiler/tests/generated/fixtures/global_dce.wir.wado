@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//global_dce.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./global_dce.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//global_dce.wado/$initialize_modules$cold0" = fn();  // TypeId(11)
+type "functype//./global_dce.wado/$initialize_modules$cold0" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -41,7 +41,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(18)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
 
@@ -51,7 +51,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,16 +66,16 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:global_dce.wado::USED_MUT: i32 = 0;
-global mut global:global_dce.wado::USED_STRING: ref null "core:prelude/string.wado//String" = ref.null none;
-global mut global:global_dce.wado::$modules_initialized: bool = 0;
+global mut global:./global_dce.wado::USED_MUT: i32 = 0;
+global mut global:./global_dce.wado::USED_STRING: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:./global_dce.wado::$modules_initialized: bool = 0;
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(44);
 
-fn "global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "global_dce.wado/$cm_export__run"() {
+fn "./global_dce.wado/$cm_export__run"() {
     let $mv_field_1: i32;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
@@ -84,20 +84,20 @@ fn "global_dce.wado/$cm_export__run"() {
     let $cm_pair_7: i64;
     let $mv_field_2: ref "core:prelude/string.wado//String";
     $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:global_dce.wado::$modules_initialized);
+        break_if $inline__initialize_modules_0 @likely(global:./global_dce.wado::$modules_initialized);
         cold_path;
-        "global_dce.wado/$initialize_modules$cold0"();
+        "./global_dce.wado/$initialize_modules$cold0"();
     };
     $inline__initialize_modules_2: block {
-        break_if $inline__initialize_modules_2 @likely(global:global_dce.wado::$modules_initialized);
+        break_if $inline__initialize_modules_2 @likely(global:./global_dce.wado::$modules_initialized);
         cold_path;
-        "global_dce.wado/$initialize_modules$cold0"();
+        "./global_dce.wado/$initialize_modules$cold0"();
     };
-    global:global_dce.wado::USED_MUT = global:global_dce.wado::USED_MUT + 1;
-    multivalue_bind [$mv$message_0$repr, $mv_field_1] = ($mv_field_1 = global:global_dce.wado::USED_MUT; $mv_field_2 = global:global_dce.wado::USED_STRING; "core:prelude/string.wado/core:prelude/string.wado/String::format<global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv_field_1, $mv_field_2));
+    global:./global_dce.wado::USED_MUT = global:./global_dce.wado::USED_MUT + 1;
+    multivalue_bind [$mv$message_0$repr, $mv_field_1] = ($mv_field_1 = global:./global_dce.wado::USED_MUT; $mv_field_2 = global:./global_dce.wado::USED_STRING; "core:prelude/string.wado/core:prelude/string.wado/String::format<./global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv_field_1, $mv_field_2));
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    $sroa_$pattern_temp_0_0_13 = "./global_dce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv_field_1 + 1)), 0, $mv$message_0$repr, 0, $mv_field_1);
     builtin::array_set<u8>(new_repr, $mv_field_1, 10);
     $mv_field_1 = $mv_field_1 + 1;
@@ -107,9 +107,9 @@ fn "global_dce.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "global_dce.wado/$initialize_modules$cold0"() {
-    global:global_dce.wado::USED_STRING = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("alive"), used: 5 };
-    global:global_dce.wado::$modules_initialized = 1;
+fn "./global_dce.wado/$initialize_modules$cold0"() {
+    global:./global_dce.wado::USED_STRING = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("alive"), used: 5 };
+    global:./global_dce.wado::$modules_initialized = 1;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -233,7 +233,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./global_dce.wado/$tmpl$9735897fc7613ff0,[i32,core:prelude/string.wado/String]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
     let $sroa_out_used_905: i32;
     let is_negative_52: bool;
     let start_771: i32;
@@ -369,4 +369,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<global_dce.
     return $sroa_out_repr_904, $sroa_out_used_905;
 }
 
-export fn "global_dce.wado/$cm_export__run" as "run"
+export fn "./global_dce.wado/$cm_export__run" as "run"
