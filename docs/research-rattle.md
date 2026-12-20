@@ -159,7 +159,8 @@ checked in every build, so a false one traps rather than misleads
 build that does not check contracts, and even there the compiler does not
 assume the condition holds
 ([A skipped check is not an assumption](./wep-2026-10-06-contract-checks.md#a-skipped-check-is-not-an-assumption)).
-Rattle's hint is safe only because a checker reads it, which Wado lacks.
+Rattle's hint is harmless because the proof checker proves it as a goal before
+anything uses it. Wado has no such checker.
 
 ### The reader reviews contracts, not proofs
 
@@ -264,8 +265,8 @@ dialect: implicit drops, checked operators that abort, lossy casts, and so on.
 Every later pass sees only the settings, never the dialect's name. A module can
 call across dialects, since both lower to one core.
 
-For Wado, this is a shape for editions: a module's edition picks a record of
-named settings, and only the front end reads the edition.
+For Wado, this could be the shape of editions: a module's edition picks a
+record of named settings, and only the front end reads the edition.
 
 ### Deadlock freedom by levels
 
