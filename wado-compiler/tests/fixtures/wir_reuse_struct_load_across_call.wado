@@ -4,43 +4,9 @@
 // loads again after the cold `note`; the twin without `cold_path` reuses it
 // there too.
 
-<<<<<<< HEAD
 struct Pair {
     x: i32,
     y: i32,
-||||||| 527bac714758
-struct Rows {
-    tag: List<i32>,
-    id: List<i32>,
-}
-
-impl Rows {
-    fn push_row(&mut self, t: i32, i: i32) {
-        if self.tag.len() >= self.tag.capacity() {
-            builtin::cold_path();
-            self.tag.reserve(1);
-            self.id.reserve(1);
-        }
-        unchecked self.tag.push_within_capacity(t);
-        unchecked self.id.push_within_capacity(i);
-    }
-=======
-struct Rows {
-    tag: List<i32>,
-    id: List<i32>,
-}
-
-impl Rows {
-    fn push_row(&mut self, t: i32, i: i32) {
-        if self.tag.len() >= self.tag.capacity() {
-            builtin::cold_path();
-            self.tag.reserve(1);
-            self.id.reserve(1);
-        }
-        vouched self.tag.push_within_capacity(t);
-        vouched self.id.push_within_capacity(i);
-    }
->>>>>>> origin/main
 }
 
 #[inline("never")]
