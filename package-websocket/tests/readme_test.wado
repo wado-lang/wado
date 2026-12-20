@@ -1,0 +1,29 @@
+use { Stdout, println } from "core:cli";
+use { IpSocketAddress, Ipv4SocketAddress, TcpSocket } from "wasi:sockets";
+use { MonotonicClock } from "wasi:clocks";
+use { listen } from "wado-lang:websocket";
+
+export fn run() with (Stdout, TcpSocket, MonotonicClock) {
+    let address = IpSocketAddress::Ipv4(Ipv4SocketAddress {
+        port: 8080,
+        address: [127, 0, 0, 1],
+    });
+    let mut server = listen(address).unwrap();
+    while let Some(event) = server.next() {
+        match event {
+            Connecting([id, request]) => {
+                println(`connecting ${request.target}`);
+                server.accept(&id, null);
+            },
+            Message([id, Text(text)]) => {
+                let _ = server.send_text(&id, text);
+            },
+            Message([id, Binary(data)]) => {
+                let _ = server.send_binary(&id, data);
+            },
+            Pong(_) => {
+            },
+            Closed([_, closure]) => println(`closed ${closure.code}`),
+        }
+    }
+}
