@@ -401,13 +401,15 @@ wado edit rename ./src/a.wado#Point::x xx --apply  # a symbol notation, relative
 ```
 
 `rename` renames the declaration and every name that refers to it in the
-`.wado` files under `--base` (default `.`). A trait or interface member renames
+`.wado` files of the package holding `--base` (default `.`), or under `--base`
+outside a package. A trait or interface member renames
 with the same-named member of every impl. It refuses when any file there does
 not analyze, when a use lies outside the package, and when the renamed program
 fails to compile or resolves a name to another declaration.
 
 A rename warns of each name it changes outside the source: a field's or case's
-serialized name, `${…:?}` and `${…}` output, and a component export.
+serialized name, `${…:?}` and `${…}` output, a component export, and a
+`#[param]` global's `-D` name.
 `--keep-wire-name` keeps a field's or case's serialized name instead, adding
 `#[wire(name = "…")]` to it.
 

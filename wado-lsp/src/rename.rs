@@ -31,8 +31,8 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use wado_compiler::ast::{
     AstId, AstIdSpace, AstVisitor, Attribute, EnumCase, EnumDecl, Expr, FlagsDecl, FlagsVariant,
-    Function, Item, Module, NamePolicy, Pattern, StructDecl, StructField, VariantCase, VariantDecl,
-    walk_expr, walk_function, walk_item, walk_pattern,
+    Function, GlobalDecl, Item, Module, NamePolicy, Pattern, StructDecl, StructField, VariantCase,
+    VariantDecl, walk_expr, walk_function, walk_item, walk_pattern,
 };
 use wado_compiler::attribute;
 use wado_compiler::lexer::is_valid_ident;
@@ -132,6 +132,8 @@ pub enum NameChange {
     Display,
     /// The component exports it under the new name.
     Export,
+    /// `-D` sets the `#[param]` global under the new name.
+    BuildParam,
 }
 
 impl fmt::Display for RenameNotice {
@@ -145,6 +147,9 @@ impl fmt::Display for RenameNotice {
             NameChange::Display => write!(f, "`${{…}}` prints `{declaration}` by its new name"),
             NameChange::Export => {
                 write!(f, "the component exports `{declaration}` by its new name")
+            }
+            NameChange::BuildParam => {
+                write!(f, "`-D` sets `{declaration}` by its new name")
             }
         }
     }
@@ -328,9 +333,11 @@ pub(crate) fn target_def(
             // A name reached through an alias or `Self` does not spell the
             // declaration's, and renaming it is not what was pointed at.
             let old = old_name(sem, def, &text_of).ok_or(RenameError::NoSymbol)?;
-            // On a declaration the cursor's node is the whole declaration.
+            // On a declaration the cursor's node is the whole declaration, so
+            // only its name names it.
             let span = if cursor.key() == def {
                 sem.name_span_of(def)
+                    .filter(|name| name.contains(*line, codepoint_column))
             } else {
                 cursor.span()
             }
@@ -798,6 +805,9 @@ enum Declared<'a> {
     VariantCase(&'a VariantDecl, &'a VariantCase),
     FlagsMember(&'a FlagsDecl, &'a FlagsVariant),
     Function(&'a Function),
+    /// A parameter, by the function that declares it.
+    Param(&'a Function),
+    Global(&'a GlobalDecl),
 }
 
 /// The names a declaration shows outside the source that a rename changes.
@@ -853,9 +863,11 @@ impl<'a> Declared<'a> {
                 .find(|m| m.id == def)
                 .map(|m| Self::FlagsMember(f, m)),
             Item::Newtype(n) if n.id == def => Some(ty(&n.name, n.is_export, &n.attrs)),
+            Item::Global(g) if g.id == def => Some(Self::Global(g)),
             Item::Use(_)
             | Item::Function(_)
             | Item::Newtype(_)
+            | Item::Global(_)
             | Item::Impl(_)
             | Item::Trait(_)
             | Item::Interface(_)
@@ -864,7 +876,6 @@ impl<'a> Declared<'a> {
             | Item::Resource(_)
             | Item::World(_)
             | Item::Test(_)
-            | Item::Global(_)
             | Item::Error(_) => None,
         }
     }
@@ -876,7 +887,11 @@ impl<'a> Declared<'a> {
             Self::Field(_, f) => &f.span,
             Self::EnumCase(_, c) => &c.span,
             Self::VariantCase(_, c) => &c.span,
-            Self::Type { .. } | Self::FlagsMember(..) | Self::Function(_) => return None,
+            Self::Type { .. }
+            | Self::FlagsMember(..)
+            | Self::Function(_)
+            | Self::Param(..)
+            | Self::Global(_) => return None,
         };
         Some(span_bytes(span).start)
     }
@@ -884,7 +899,12 @@ impl<'a> Declared<'a> {
     /// What renaming the declaration from `old` to `new` changes beyond the
     /// source.
     fn exposure(&self, old: &str, new: &str) -> Exposure {
-        let is_cm_named = |attrs: &[Attribute]| attrs.iter().any(|a| a.name == attribute::CM);
+        let has = |attrs: &[Attribute], name: &str| attrs.iter().any(|a| a.name == name);
+        let is_cm_named = |attrs: &[Attribute]| has(attrs, attribute::CM);
+        // A function the component exports under its own name, its
+        // parameters' included: a world export names its own.
+        let exports =
+            |f: &Function| f.is_export && f.export_targets.is_empty() && !is_cm_named(&f.attrs);
         // A member: its owner's name and export, its own attributes, and the
         // owner's wire name policy.
         let member = |owner: &str, owner_export: bool, attrs: &[Attribute], policy| {
@@ -928,11 +948,13 @@ impl<'a> Declared<'a> {
                     .as_deref()
                     .and_then(attribute::wire_name_policy),
             ),
-            Self::Function(f) => (
-                old.to_string(),
-                f.is_export && f.export_targets.is_empty() && !is_cm_named(&f.attrs),
+            Self::Function(f) => (old.to_string(), exports(f), None),
+            Self::Param(f) => (
+                format!("{}({old})", f.name),
+                exports(f) && !has(&f.attrs, attribute::CM_PARAMS),
                 None,
             ),
+            Self::Global(_) => (old.to_string(), false, None),
         };
         let wire = wire_policy.and_then(|policy| {
             let old = NamePolicy::wire_name(None, policy, old);
@@ -944,7 +966,14 @@ impl<'a> Declared<'a> {
             })
         });
         let mut shown = Vec::new();
-        if !matches!(self, Self::Function(_)) {
+        if matches!(
+            self,
+            Self::Type { .. }
+                | Self::Field(..)
+                | Self::EnumCase(..)
+                | Self::VariantCase(..)
+                | Self::FlagsMember(..)
+        ) {
             shown.push(NameChange::Inspect);
         }
         if matches!(self, Self::EnumCase(..)) {
@@ -952,6 +981,12 @@ impl<'a> Declared<'a> {
         }
         if exported {
             shown.push(NameChange::Export);
+        }
+        if let Self::Global(g) = self
+            && let Some(param) = g.attributes.iter().find(|a| a.name == attribute::PARAM)
+            && param.kv_value("name").is_none()
+        {
+            shown.push(NameChange::BuildParam);
         }
         Exposure {
             declaration,
@@ -977,6 +1012,8 @@ impl<'a> AstVisitor<'a> for FindDeclared<'a> {
     fn visit_function(&mut self, function: &'a Function) {
         if function.id == self.def {
             self.found = Some(Declared::Function(function));
+        } else if function.params.iter().any(|p| p.id == self.def) {
+            self.found = Some(Declared::Param(function));
         }
         walk_function(self, function);
     }
@@ -1348,6 +1385,48 @@ mod tests {
         )
         .unwrap();
         assert_eq!(changes(&renamed), vec![]);
+    }
+
+    #[test]
+    fn a_position_off_the_name_names_nothing() {
+        let a = "fn compute() -> i32 {\n\n    return 1;\n}\nfn g() -> i32 { return compute(); }\n";
+        // The `fn` keyword, and the blank line in the body.
+        for (line, column) in [(1, 1), (2, 1)] {
+            let err =
+                rename(&[("./a.wado", a)], &at("./a.wado", line, column), "total").unwrap_err();
+            assert_eq!(err, RenameError::NoSymbol, "{line}:{column}");
+        }
+    }
+
+    #[test]
+    fn a_build_parameter_and_an_export_parameter_are_noted() {
+        let a = "#[param]\nglobal API_URL: String = \"x\";\n#[param(name = \"build.id\")]\nglobal BUILD_ID: String = \"dev\";\nexport fn greet(name: String) -> String { return `${name}${API_URL}${BUILD_ID}`; }\n";
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 2, 8),
+            "ENDPOINT",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(changes(&renamed), vec![NameChange::BuildParam]);
+        // `name = "…"` fixes the build input's name already.
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 4, 8),
+            "BUILD",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(changes(&renamed), vec![]);
+        let renamed = plan(
+            &[("./a.wado", a)],
+            &at("./a.wado", 5, 17),
+            "who",
+            WireNames::Follow,
+        )
+        .unwrap();
+        assert_eq!(changes(&renamed), vec![NameChange::Export]);
+        assert_eq!(renamed.notices[0].declaration, "greet(name)");
     }
 
     #[test]

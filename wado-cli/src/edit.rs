@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
-use wado_lsp::host::discovery::absolute;
+use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
 use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
@@ -75,7 +75,7 @@ impl Opt {
                 long: Some("base"),
                 short: None,
                 value: Some("<dir>"),
-                desc: "The directory whose .wado files the edit reaches, and that a MODULE is relative to (default: .)",
+                desc: "The directory a MODULE is relative to; the edit reaches its package's .wado files, or its own outside a package (default: .)",
             },
             Self::Apply => args::OptSpec {
                 long: Some("apply"),
@@ -238,30 +238,37 @@ impl Locator {
     }
 }
 
-/// `FILE:LINE:COLUMN`, its file named by a module spec relative to `base`, or
-/// a symbol notation.
-fn parse_locator(base: &Path, locator: &str) -> Result<Locator, CliExit> {
+/// `FILE:LINE:COLUMN`, or a symbol notation whose local module is relative to
+/// `base`. Either names its module by a spec relative to `root`.
+fn parse_locator(base: &Path, root: &Path, locator: &str) -> Result<Locator, CliExit> {
+    // The module spec of `path` from `root`, which the rename reaches.
+    let spec = |path: &Path, written: &str| {
+        path.strip_prefix(root)
+            .map(|relative| format!("./{}", display_path(relative)))
+            .map_err(|_| {
+                CliExit::error(format!(
+                    "'{written}' is outside '{}', which the rename reaches",
+                    root.display()
+                ))
+            })
+    };
     // From the right, so a Windows drive letter stays in the file.
     let mut parts = locator.rsplitn(3, ':');
     if let (Some(column), Some(line), Some(file)) = (parts.next(), parts.next(), parts.next())
         && let (Ok(line), Ok(column)) = (line.parse::<usize>(), column.parse::<usize>())
     {
-        let path = absolute(Path::new(file));
-        let relative = path.strip_prefix(base).map_err(|_| {
-            CliExit::error(format!(
-                "'{file}' is outside '{}', which the rename reaches; pass --base",
-                base.display()
-            ))
-        })?;
-        let module = format!("./{}", display_path(relative));
         return Ok(Locator::Position {
-            module,
+            module: spec(&absolute(Path::new(file)), file)?,
             line,
             column,
         });
     }
     if locator.contains('#') {
-        return Ok(Locator::Symbol(parse_notation(locator)?));
+        let mut notation = parse_notation(locator)?;
+        if notation.module.starts_with("./") || notation.module.starts_with("../") {
+            notation.module = spec(&absolute(&base.join(&notation.module)), &notation.module)?;
+        }
+        return Ok(Locator::Symbol(notation));
     }
     Err(CliExit::error(format!(
         "'{locator}' is neither FILE:LINE:COLUMN nor MODULE#SYMBOL"
@@ -275,8 +282,12 @@ async fn rename(
     wire: WireNames,
 ) -> Result<RenamePlan, CliExit> {
     let base_dir = absolute(Path::new(base));
-    let locator = parse_locator(&base_dir, locator)?;
-    let (engine, host, uri) = open_package_for_edit(base, locator.module()).await?;
+    // A rename edits its whole package, so it reads from the package's root;
+    // outside a package, from `base`.
+    let root = nearest_manifest_dir(&base_dir, &Disk).unwrap_or_else(|| base_dir.clone());
+    let locator = parse_locator(&base_dir, &root, locator)?;
+    let (engine, host, uri) =
+        open_package_for_edit(&root.to_string_lossy(), locator.module()).await?;
     engine
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await

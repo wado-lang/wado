@@ -62,6 +62,33 @@ fn rename_applies_by_position() {
 }
 
 #[test]
+fn rename_from_a_subdirectory_reaches_the_whole_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write(
+        "wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\n",
+    );
+    write("src/lib.wado", LIB);
+    write(
+        "tests/t.wado",
+        "use { helper } from \"../src/lib.wado\";\nfn t() -> i32 { return helper(); }\n",
+    );
+    wado_in(&dir.path().join("src"))
+        .args(["edit", "rename", "./lib.wado#helper", "assist", "--apply"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(dir.path().join("tests/t.wado")).unwrap(),
+        "use { assist } from \"../src/lib.wado\";\nfn t() -> i32 { return assist(); }\n"
+    );
+}
+
+#[test]
 fn rename_refuses_a_capture() {
     let dir = tempfile::tempdir().unwrap();
     let src = "fn f() -> i32 {\n    let a = 1;\n    let b = 2;\n    return a + b;\n}\n";
