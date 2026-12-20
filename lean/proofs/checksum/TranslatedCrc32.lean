@@ -134,6 +134,17 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
     exact Yields.pure _ _ _
   · exact Yields.pure _ _ _
 
+/-- `init` returns and leaves memory as it was. -/
+theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
+  simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
+    «core:zlib/INFLATE_ORDER», «core:zlib/$init$INFLATE_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
+    «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
+    «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
+    «core:zlib/BL_ORDER», «core:zlib/$init$BL_ORDER»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
+    Builtin.array_len, pure_bind]
+  exact Yields.bind (table_yields F hF _) (Yields.pure _ _ _)
+
 theorem rows_get (n : Nat) (h : n < 256) : (rows 256)[n]! = Zlib.crcTable[n]! := by
   rw [Zlib.crcTable, Zlib.tabulate_getElem! _ _ _ h]
   simp [rows, h]

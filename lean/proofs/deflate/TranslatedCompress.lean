@@ -1,7 +1,7 @@
 import TranslatedZlibCompress
 
-open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedInflateZlib
-  TranslatedGzip TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77
+open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedLinear TranslatedCrc32
+  TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77
   TranslatedZlibCompress
 
 /-!

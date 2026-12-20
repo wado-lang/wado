@@ -5,7 +5,7 @@ import TranslatedInflateZlib
 # gzip members, as `wado lean` translates them, are the spec's `gzipAt`
 -/
 
-open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8
+open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8 TranslatedLinear
 
 namespace TranslatedGzip
 
@@ -118,7 +118,7 @@ theorem FieldEnd.le {data : ByteArray} {p q : Nat} (h : FieldEnd data p q) : q â
 
 theorem i32_or_byte (a b : Nat) (ha : a < 2 ^ 8) :
     Int32.ofNat a ||| Int32.ofNat (b * 256) = Int32.ofNat (a + b * 256) :=
-  TranslatedInflateTableRun.i32_or_add a b 8 ha
+  i32_or_add a b 8 ha
 
 /-! ## The spec's header end, piece by piece -/
 
@@ -489,7 +489,7 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
     | refine Keeps.bind (from_le_at_ok F hr (start + 4) (by omega) (by omega)) fun tm htm => ?_
   all_goals have b10 := (data[start + 10]!).toNat_lt
   all_goals have b11 := (data[start + 10 + 1]!).toNat_lt
-  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, TranslatedInflateTableRun.i32_shl, i32_or_byte, Nat.reducePow]
+  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, i32_shl, i32_or_byte, Nat.reducePow]
   all_goals simp only [Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, Decidable.not_not] at *
   -- Each step below is tried on every case; at reducible transparency a
   -- mismatch fails at once instead of unfolding the program to compare.
