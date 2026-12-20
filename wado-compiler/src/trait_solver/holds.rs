@@ -667,17 +667,18 @@ impl<'a> Query<'a> {
         // impl is the error, not this answer.
         // They are tried in the order `rank` prefers them, so what the answer
         // binds is what the impl selection picks binds: `impl Out for &Plain`
-        // before `impl<T: Tagged> Out for &T`. The first impl not refuted
-        // answers unless another `rank` cannot tell from it applies too, which
-        // leaves the bound with no impl to answer it, as a call reports. One
-        // not yet known leaves which impl answers, and so what it binds,
-        // unknown.
+        // before `impl<T: Tagged> Out for &T`. The impls answering at the first
+        // precedence any does are what `rank` reads: two at one argument list
+        // tie, which leaves the bound with no impl to answer it, as a call
+        // reports; at two lists they are an overload set, which holds with no
+        // one member. One not yet known leaves which impl answers, and so what
+        // it binds, unknown.
         let mut impls: Vec<(ImplId, &ImplDef)> = program.impls_for(trait_, ty).collect();
         impls.sort_by_key(|(_, def)| precedence(def));
-        // Each impl not refuted at the first precedence any answers at, and
+        // Each impl not refuted at the first precedence any answers at:
         // whether it is a marker, which asks for a body another impl there
-        // already gives.
-        let mut answers: Vec<(bool, Verdict)> = Vec::new();
+        // already gives, and the argument list it answers at.
+        let mut answers: Vec<(bool, Option<WrittenArgs>, Verdict)> = Vec::new();
         let mut answered_at = None;
         for (id, def) in impls {
             if subject.is_some() && program.not_inherited.contains(&id) {
@@ -690,34 +691,50 @@ impl<'a> Query<'a> {
             // A default reads `Self` as the type asked about, which a newtype
             // inheriting this impl is.
             let asked = program.args_at(trait_, args, subject.unwrap_or(ty));
-            let this = match self.answers_at_itself(id, def, ty, &asked, OpenArguments::Unbound) {
-                // The bound's arguments are what the impl must answer at.
-                // Selection asks without this gate.
-                Verdict::Holds(answer) => {
-                    answers_args(program, def, ty, subject, &answer.args.trait_args, args)
-                        .map(|()| answer.holds)
-                }
-                Verdict::Fails => Verdict::Fails,
-                Verdict::Unknown => Verdict::Unknown,
-            };
+            let (answered, this) =
+                match self.answers_at_itself(id, def, ty, &asked, OpenArguments::Unbound) {
+                    // The bound's arguments are what the impl must answer at.
+                    // Selection asks without this gate.
+                    Verdict::Holds(answer) => (
+                        Some(program.effective_args(trait_, &answer.args.trait_args, ty)),
+                        answers_args(program, def, ty, subject, &answer.args.trait_args, args)
+                            .map(|()| answer.holds),
+                    ),
+                    Verdict::Fails => (None, Verdict::Fails),
+                    Verdict::Unknown => (None, Verdict::Unknown),
+                };
             if this != Verdict::Fails {
                 answered_at = Some(at);
-                answers.push((def.origin == ImplOrigin::Marker, this));
+                answers.push((def.origin == ImplOrigin::Marker, answered, this));
             }
         }
         if answers
             .iter()
-            .any(|(marker, answer)| !marker && matches!(answer, Verdict::Holds(_)))
+            .any(|(marker, _, answer)| !marker && matches!(answer, Verdict::Holds(_)))
         {
-            answers.retain(|(marker, _)| !marker);
+            answers.retain(|(marker, _, _)| !marker);
         }
+        let held = |answers: &[(bool, Option<WrittenArgs>, Verdict)]| {
+            answers
+                .iter()
+                .all(|(_, _, answer)| matches!(answer, Verdict::Holds(_)))
+        };
         match <[_; 1]>::try_from(answers) {
-            Ok([(_, answer)]) => Some(answer),
+            Ok([(_, _, answer)]) => Some(answer),
             Err(answers) if answers.is_empty() => None,
-            Err(answers) if answers.iter().all(|(_, a)| matches!(a, Verdict::Holds(_))) => {
+            Err(answers) if !held(&answers) => Some(Verdict::Unknown),
+            Err(answers) if answers.iter().all(|(_, at, _)| *at == answers[0].1) => {
                 Some(Verdict::Fails)
             }
-            Err(_) => Some(Verdict::Unknown),
+            Err(answers) => Some(Verdict::Holds(Holds {
+                requests: (answers.into_iter())
+                    .flat_map(|(_, _, answer)| match answer {
+                        Verdict::Holds(held) => held.requests,
+                        Verdict::Fails | Verdict::Unknown => unreachable!("every answer held"),
+                    })
+                    .collect(),
+                ..Holds::default()
+            })),
         }
     }
 
@@ -912,7 +929,7 @@ impl<'a> Query<'a> {
                     match self.holds(element, bound.trait_, &args) {
                         Verdict::Holds(answer) => {
                             if !self.meets_pins(
-                                param.pins.iter().filter(|pin| pin.trait_ == bound.trait_),
+                                param.pins.iter().filter(|pin| pin.on(bound)),
                                 element,
                                 &args,
                                 &answer,
@@ -931,8 +948,7 @@ impl<'a> Query<'a> {
                         Verdict::Unknown if asks_call_var.get() && !element.is_open() => {}
                         Verdict::Unknown => {
                             after_unknown = true;
-                            refutation_assumes |=
-                                param.pins.iter().any(|pin| pin.trait_ == bound.trait_);
+                            refutation_assumes |= param.pins.iter().any(|pin| pin.on(bound));
                         }
                     }
                 }
@@ -1246,10 +1262,11 @@ impl<'a> Query<'a> {
                     if self.at_bindings(&pin.ty, bindings, unifier).is_some() {
                         continue;
                     }
+                    let base = SolverType::Param(index as u32);
                     let projection = SolverType::Projection {
-                        base: Box::new(SolverType::Param(index as u32)),
+                        trait_args: self.program.filled_args(pin.trait_, &pin.args, &base),
+                        base: Box::new(base),
                         trait_: pin.trait_,
-                        trait_args: None,
                         assoc: pin.assoc,
                         args: Vec::new(),
                     };
@@ -1932,7 +1949,7 @@ pub(super) fn admits(program: &Program, env: &Env, source: &Source, ty: &SolverT
             .settled()
             .is_some_and(|answer| {
                 query.meets_pins(
-                    source.pins.iter().filter(|pin| pin.trait_ == bound.trait_),
+                    source.pins.iter().filter(|pin| pin.on(bound)),
                     ty,
                     &bound.args,
                     &answer,
@@ -3904,6 +3921,7 @@ mod tests {
                     bounds: vec![ParamBound::bare(MUL)],
                     pins: vec![Pin {
                         trait_: MUL,
+                        args: WrittenArgs::default(),
                         assoc: OUTPUT,
                         ty: SolverType::Param(0),
                     }],
@@ -3952,6 +3970,7 @@ mod tests {
                         bounds: vec![ParamBound::bare(MUL)],
                         pins: vec![Pin {
                             trait_: MUL,
+                            args: WrittenArgs::default(),
                             assoc: OUTPUT,
                             ty: SolverType::Param(1),
                         }],
@@ -4189,6 +4208,7 @@ mod tests {
                         bounds: vec![ParamBound::bare(ALPHA)],
                         pins: vec![Pin {
                             trait_: ALPHA,
+                            args: WrittenArgs::default(),
                             assoc: FIELDS,
                             ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
                         }],

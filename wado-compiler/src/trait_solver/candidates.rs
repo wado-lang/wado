@@ -1017,6 +1017,7 @@ mod tests {
                         bounds: vec![ParamBound::bare(LIMIT)],
                         pins: vec![Pin {
                             trait_: LIMIT,
+                            args: WrittenArgs::default(),
                             assoc: AssocId(0),
                             ty: decl(I32),
                         }],

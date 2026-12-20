@@ -94,8 +94,19 @@ pub struct AssocId(pub u32);
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Pin {
     pub trait_: TraitDeclId,
+    /// The arguments of the bound it is written on: `T: Conv<i32, Out = A> +
+    /// Conv<String, Out = B>` pins `Out` at each list apart.
+    pub args: WrittenArgs,
     pub assoc: AssocId,
     pub ty: SolverType,
+}
+
+impl Pin {
+    /// Whether it is written on `bound`.
+    #[must_use]
+    pub fn on(&self, bound: &ParamBound) -> bool {
+        self.trait_ == bound.trait_ && self.args == bound.args
+    }
 }
 
 impl SolverType {

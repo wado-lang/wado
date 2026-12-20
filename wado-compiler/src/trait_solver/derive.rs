@@ -374,6 +374,7 @@ mod tests {
         };
         let pin = |assoc| Pin {
             trait_: KIND,
+            args: WrittenArgs::default(),
             assoc,
             ty: SolverType::Tuple(vec![SolverType::Pack(1)]),
         };

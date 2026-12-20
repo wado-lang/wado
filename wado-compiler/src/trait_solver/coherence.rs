@@ -266,6 +266,7 @@ mod tests {
     fn two_blankets_at_reordered_pinned_bounds_are_a_duplicate() {
         let pin = |trait_: TraitDeclId| Pin {
             trait_,
+            args: WrittenArgs::default(),
             assoc: AssocId(0),
             ty: decl(I32),
         };

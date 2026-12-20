@@ -1076,12 +1076,8 @@ fn lower_header(
                 let bound = lowering.trait_decl(bound);
                 // A bound the lowering cannot spell drops the header: any
                 // other reading says more or less than it writes.
-                let args =
+                let args: WrittenArgs =
                     said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space))).ok()?;
-                def.bounds.push(ParamBound {
-                    trait_: bound,
-                    args,
-                });
                 // A pin the lowering cannot spell is dropped, as the
                 // compiler's own check drops one to anything but the
                 // receiver.
@@ -1091,10 +1087,15 @@ fn lower_header(
                     };
                     def.pins.push(Pin {
                         trait_: bound,
+                        args: args.clone(),
                         assoc: lowering.assoc(bound, &constraint.name),
                         ty,
                     });
                 }
+                def.bounds.push(ParamBound {
+                    trait_: bound,
+                    args,
+                });
             }
             Some(def)
         })
@@ -1562,13 +1563,16 @@ impl SolverBridge {
         };
         lowering.source_impls.insert(block, def.def.clone());
         let ParamDef { bounds, pins, .. } = &def.def.params[receiver as usize];
+        let bounds: Vec<ParamBound> = (bounds.iter())
+            .filter(|b| b.trait_ == kind)
+            .cloned()
+            .collect();
         Some(Source {
-            bounds: bounds
-                .iter()
-                .filter(|b| b.trait_ == kind)
+            pins: (pins.iter())
+                .filter(|p| bounds.iter().any(|b| p.on(b)))
                 .cloned()
                 .collect(),
-            pins: pins.iter().filter(|p| p.trait_ == kind).cloned().collect(),
+            bounds,
             params: def.def.params.len(),
         })
     }
@@ -3670,10 +3674,9 @@ impl SolverBridge {
                     });
                 }
                 pins.extend(declared.pins.iter().filter_map(|pin| {
-                    let pinned = bounds.iter().find(|bound| bound.trait_ == pin.trait_)?;
                     Some(AssocEquality {
                         trait_: pin.trait_,
-                        args: pinned.args.clone(),
+                        args: pin.args.try_map(|a| a.renumbered(&place_at))?,
                         assoc: pin.assoc,
                         ty: pin.ty.renumbered(&place_at)?,
                     })
