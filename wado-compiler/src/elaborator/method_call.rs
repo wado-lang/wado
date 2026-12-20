@@ -503,6 +503,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// [`Self::wrapped_reference_view`] for `receiver.method_name(…)`: the
+    /// reference the call is made on, where neither an inherent method nor an
+    /// impl answers at one of the newtype's own links.
+    pub(super) fn method_receiver_view(
+        &mut self,
+        receiver: TypeId,
+        method_name: &str,
+    ) -> Option<TypeId> {
+        self.wrapped_reference_view(receiver, |this| {
+            let inherent = this
+                .lookup_method_info(receiver, method_name)
+                .map(|info| this.inherent_link(receiver, info.owner));
+            let traits = this.trait_answering_link(receiver, None, method_name, None);
+            inherent.into_iter().chain(traits).min()
+        })
+    }
+
     /// Whether an `impl` written for `receiver` gives it `method_name`: a
     /// newtype's own, not its base's.
     fn gives_method(&self, receiver: TypeId, method_name: &str) -> bool {
@@ -577,13 +594,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // no newtype for its receiver, so only a method call views one.
         let named_receiver = receiver;
         let wrapped = if required_trait.is_none() {
-            self.wrapped_reference_view(receiver, |this| {
-                let inherent = this
-                    .lookup_method_info(receiver, method_name)
-                    .map(|info| this.inherent_link(receiver, info.owner));
-                let traits = this.trait_answering_link(receiver, None, method_name, None);
-                inherent.into_iter().chain(traits).min()
-            })
+            self.method_receiver_view(receiver, method_name)
         } else {
             None
         };

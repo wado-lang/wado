@@ -1013,6 +1013,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: None,
             })
         };
+        let receiver = self
+            .method_receiver_view(receiver, method)
+            .unwrap_or(receiver);
         let base = self.tysys.get_base_type(receiver);
         if !self.tysys.has_struct_head(base) {
             return None;
