@@ -25,7 +25,7 @@ statements, not the proofs.
   debugging, not part of that agreement. The agreement holds for a build and a
   run that meet each of these:
   - The build selects the allocator `wado lean` translated, and checks the
-    contracts of `unchecked` calls only if `wado lean` was given
+    contracts of `vouched` calls only if `wado lean` was given
     `-f contract-checks`.
   - The build calls no embedded Wasm asset, whose pages would move the heap.
   - The run starts from a fresh instance, in which nothing has allocated, not

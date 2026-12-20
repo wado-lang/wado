@@ -264,13 +264,13 @@ fn sample_u64_inclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64
 fn sample_i64_exclusive<R: Rng>(rng: &mut R, low: i64, high: i64) -> i64
     contract low < high, "the range given random_range must not be empty"
 {
-    return unchecked sample_i64_inclusive(rng, low, high - 1);
+    return vouched sample_i64_inclusive(rng, low, high - 1);
 }
 
 fn sample_u64_exclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64
     contract low < high, "the range given random_range must not be empty"
 {
-    return unchecked sample_u64_inclusive(rng, low, high - 1);
+    return vouched sample_u64_inclusive(rng, low, high - 1);
 }
 
 impl SampleUniform for i8 {

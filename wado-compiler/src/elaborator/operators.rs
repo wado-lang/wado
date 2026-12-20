@@ -346,10 +346,7 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
             .fold(block_tail_use(&lb.block, tysys), ExpectedTypeUse::max),
         ast::Expr::WithHandler(with_expr) => block_tail_use(&with_expr.body, tysys),
         ast::Expr::Unary(unary)
-            if matches!(
-                unary.op,
-                UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Unchecked
-            ) =>
+            if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched) =>
         {
             expected_type_use(&unary.expr, tysys)
         }
@@ -413,7 +410,7 @@ impl TypeSystem {
         let item = match op {
             UnaryOp::Neg => CompilerItem::Neg,
             UnaryOp::BitNot => CompilerItem::BitNot,
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 return false;
             }
         };
@@ -1083,7 +1080,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         })?;
                     Some(pointee[0])
                 }),
-            UnaryOp::Unchecked => expected_type,
+            UnaryOp::Vouched => expected_type,
             _ if unary_passes_expected_type(unary) => expected_type,
             // Either keeps the variable a pending call is still to answer,
             // dispatched again once it is.
@@ -1206,7 +1203,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (method_name, item, op_symbol) = match op {
             UnaryOp::Neg => ("neg", CompilerItem::Neg, "-"),
             UnaryOp::BitNot => ("bitnot", CompilerItem::BitNot, "~"),
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 panic!("only `-` and `~` dispatch through a trait")
             }
         };
@@ -2265,7 +2262,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the reason chain saying why. Under `#![no_prelude]` the trait is absent,
     /// and no chain explains its absence.
     fn operator_not_implemented(
-        &mut self,
+        &self,
         op: BinaryOp,
         left: TypeId,
         right: TypeId,

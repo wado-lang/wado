@@ -7,15 +7,24 @@ use { OnnxOp } from "./onnx_op.wado";
 use { OperatorForm } from "./operator_form.wado";
 use { FORMS } from "./schema_forms.wado";
 
+/// Every operator a specification defines.
+pub global OPERATORS: List<OnnxOp> = every_operator();
+
+fn every_operator() -> List<OnnxOp> {
+    let mut ops: List<OnnxOp> = [];
+    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(ops.len()) {
+        ops.push(op);
+    }
+    return ops;
+}
+
 /// Each operator by the name ONNX gives it.
 global OPS: HashMap<String, OnnxOp> = ops_by_name();
 
 fn ops_by_name() -> HashMap<String, OnnxOp> {
     let mut ops = HashMap::<String, OnnxOp>::new();
-    let mut i = 0;
-    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
-        ops[op.name()] = op;
-        i += 1;
+    for let op of &OPERATORS {
+        ops[op.name()] = *op;
     }
     return ops;
 }

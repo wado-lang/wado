@@ -1069,7 +1069,7 @@ The steps, in order:
   prune after the checks.
 - [x] Skip from reify only a body whose walk logged an error, not its module,
   and keep the TIR an incomplete analysis reified.
-- [x] Fault only the body a syntax error or a misplaced `unchecked` stands in,
+- [x] Fault only the body a syntax error or a misplaced `vouched` stands in,
   and let a `#[wire(tag)]` fault, which reify never reads, fault none. A trait
   default body's fault reaches every impl that inherits it, and a module whose
   reify copies a default or an associated constant's value from a module reify

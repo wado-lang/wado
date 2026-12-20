@@ -1539,9 +1539,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// A reflect trait's associated type for a *concrete* subject, computed
+<<<<<<< HEAD
     /// the way the synthesized impl would. Synthesis runs after elaboration,
     /// so this is what elaboration reads and registers.
     fn concrete_reflect_assoc_type(
+||||||| f9299bf60616
+    /// the way the synthesized impl would.
+    ///
+    /// Synthesis registers these after elaboration, so a call site needing one
+    /// — projecting a pack out of `T: ReflectFlags<Members = [..M]>` — finds
+    /// nothing in the registry and must compute it.
+    pub(super) fn concrete_reflect_assoc_type(
+=======
+    /// the way the synthesized impl would.
+    ///
+    /// The solver states each kind's member channel, a struct's `FieldInputs`,
+    /// a payload-free kind's `Members` and a newtype's `Base`, so a call site
+    /// needing another (a struct's `FieldSlots`, or the `Members` of a struct,
+    /// a variant or a template) computes it.
+    pub(super) fn concrete_reflect_assoc_type(
+>>>>>>> origin/main
         &self,
         subject: TypeId,
         trait_: DefId,
@@ -1561,7 +1578,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow_mut()
-                            .template_holes_tuple(&holes),
+                            .make_tuple_of_steps(&holes),
                     ),
                     REFLECT_MEMBERS_ASSOC => Some(self.payload_members_ty(
                         CompilerItem::ReflectTemplateHole,

@@ -1,0 +1,29 @@
+// A program the compiler rejects after the optimizer has run still reports its
+// error, not a crash. The needless `vouched` in `sum` is a candidate for the
+// remark, whose confirmation compiles the program again; that compile must stop
+// before the phase that rejects it, which the raw write of a `u32` stream does.
+use { println, Stdout } from "core:cli";
+
+fn sum(xs: &List<i32>) -> i32 {
+    let mut total = 0;
+    for let i of 0..<xs.len() {
+        total += vouched xs[i];
+    }
+    return total;
+}
+
+export fn run() with Stdout {
+    let [rx, tx] = Stream::<u32>::new();
+    rx.drop();
+    let data: List<u32> = [1, 2, 3];
+    tx.write_raw_all(data.as_slice());
+    tx.drop();
+    let xs: List<i32> = builtin::black_box([1, 2, 3]);
+    println(`${sum(&xs)}`);
+}
+
+__DATA__
+{
+    "codegen_flags": ["contract-checks"],
+    "compile_error": "binds `stream-write-raw-all`, which only a `u8` stream can bind"
+}

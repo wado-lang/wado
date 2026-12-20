@@ -1464,18 +1464,6 @@ impl TraitEnv {
             .collect()
     }
 
-    /// The trait arguments the impl on `receiver` answering a bound writing
-    /// `wanted` names itself by, as it spells them.
-    pub(crate) fn impl_written_trait_args(
-        &self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-        wanted: &[name::FqTypeName],
-    ) -> Option<&[name::FqTypeName]> {
-        let block = self.answering_impl(receiver, trait_, wanted)?;
-        Some(self.spelled_trait_args(block, trait_))
-    }
-
     /// The trait arguments `block`, an impl of `trait_`, names itself by: the
     /// count its own name spells, not every argument written, so
     /// `impl Add<Cm> for Cm` mangles as a bare `Add`.
@@ -1496,20 +1484,6 @@ impl TraitEnv {
         };
         self.decl_header_of(&trait_)
             .map_or(&NONE, |header| &header.defaults)
-    }
-
-    /// The impl on `receiver` answering `trait_` at the caller's `wanted`
-    /// arguments.
-    pub(crate) fn answering_impl(
-        &self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-        wanted: &[name::FqTypeName],
-    ) -> Option<DefId> {
-        self.entries_by_receiver(receiver).find(|&entry| {
-            self.impl_headers[&entry].trait_def() == Some(trait_)
-                && self.block_answers(entry, trait_, wanted)
-        })
     }
 
     /// `written` with each argument it leaves out filled by `trait_`'s
@@ -2707,8 +2681,8 @@ pub(super) fn trait_args_answer(
 }
 
 /// How many of `trait_type`'s written arguments say something its declared
-/// defaults do not. One rule behind both an impl's name and the identity its
-/// associated types register under, so the two cannot disagree.
+/// defaults do not. One rule behind both an impl's name and the arguments its
+/// frame stands at, so the two cannot disagree.
 pub(super) fn non_default_arg_count(
     ast_args: &[ast::Type],
     target: &ast::Type,

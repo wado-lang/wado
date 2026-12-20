@@ -27,22 +27,12 @@ impl Monomorphizer {
             .zip(key.impl_type_args.iter().copied())
             .collect();
 
-        // Record this monomorphized struct's associated-type resolutions so
-        // that projections like `I::Item` (where `I` is later substituted with
-        // this monomorphized struct, which carries no type args) can still be
-        // resolved by `resolve_assoc_type`.
-        // Same identity, same reason: the base declaration is `head_def`'s
-        // own node, kept conditional on the declaration having been interned
-        // (what the `(name, module)` type lookup this replaced tested for).
+        // The base declaration is `head_def`'s own node, kept conditional on
+        // the declaration having been interned.
         let head_ast_id = type_table.defs().ast_id(head_def);
         let base_decl = type_table.type_of_symbol(&head_ast_id).map(|_| head_ast_id);
         if let Some(base_decl) = base_decl {
             type_table.register_mono_type(base_decl, concrete_type_id);
-            type_table.register_monomorphized_assoc_types(
-                concrete_type_id,
-                base_decl,
-                &key.impl_type_args,
-            );
         }
 
         // Substitute types in fields

@@ -158,23 +158,24 @@ fn pick_through<P: Pick>(p: &P, i: i32) -> i32 {
 ```
 
 A caller that guarantees the contract itself marks the call with the prefix
-operator `unchecked`, and a marked call is checked only where the build checks
-contracts. A call without the marker is checked in every build.
+operator `vouched`, and a marked call is checked only where the build checks
+contracts. A call without the marker is checked in every build. `unchecked` is a
+reserved keyword, and writing it in place of `vouched` is a compile error.
 
-The operand of `unchecked` is a call to a function with a contract, or an index
+The operand of `vouched` is a call to a function with a contract, or an index
 `c[i]` whose index method has one (see
 [Indexing Traits](./spec-standard-traits.md#indexing-traits)); anything else is
 a compile error. A marked index is the place `c[i]` names, referenced or written
 through only where `c[i]` could be, but an index assignment takes no marker.
-Postfix operators bind tighter, so `unchecked f(x)?` marks the `?`, an error,
-and `(unchecked f(x))?` marks the call.
+Postfix operators bind tighter, so `vouched f(x)?` marks the `?`, an error,
+and `(vouched f(x))?` marks the call.
 
 <!-- {"fixture":"contract_clause.wado"} -->
 
 ```wado
 test "calls inside the contract" {
     assert half(4) == 2;
-    assert unchecked half(6) == 3;
+    assert vouched half(6) == 3;
 }
 ```
 
@@ -203,12 +204,12 @@ A trait method's clauses are written on the trait's declaration, one without a
 body included, and bind every impl of the method and the trait's default body.
 An impl of a method whose trait states clauses writes none; one that does is a
 compile error. A call through a bound checks the trait's clauses, and
-`unchecked` vouches for them.
+marking it `vouched` vouches for them.
 
 An impl of a trait method that declares no clause may state its own. A call
-checks them however it reaches the impl, through a bound included. `unchecked`
+checks them however it reaches the impl, through a bound included. The marker
 vouches for them only where the impl is the callee the call names. Through a
-bound the caller sees the trait's declaration alone, so `unchecked` there is a
+bound the caller sees the trait's declaration alone, so `vouched` there is a
 compile error: it would vouch for clauses the caller never saw.
 
 <!-- {"fixture":"contract_impl_clause.wado", "assert": false} -->
