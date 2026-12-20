@@ -1,0 +1,109 @@
+// A reflection kind's associated type, read at a concrete type through a
+// generic signature, is the tuple the kind states for that type.
+
+use { println } from "core:cli";
+
+struct Point { x: i32, y: i32 }
+
+struct Pair<A> { a: A, b: i32 }
+
+variant Shape { Circle(f64), Dot }
+
+fn members<T: ReflectStruct<FieldTypes = [..F]>, ..F>() -> T::Members {
+    return ReflectStruct::<T>::members();
+}
+
+fn slots<T: ReflectStruct<FieldTypes = [..F]>, ..F>() -> T::FieldSlots {
+    return ReflectStruct::<T>::empty_slots();
+}
+
+fn cases<T: ReflectVariant<CasePayloads = [..P]>, ..P>() -> T::Members {
+    return ReflectVariant::<T>::members();
+}
+
+test "a struct's Members" {
+    let m = members::<Point>();
+    assert m.0.name() == "x";
+    assert m.1.name() == "y";
+}
+
+test "a generic struct's Members at its arguments" {
+    let m = members::<Pair<String>>();
+    assert m.0.name() == "a";
+    assert m.1.name() == "b";
+}
+
+fn members_of<T: ReflectStruct<FieldTypes = [..F]>, ..F>(_t: &T) -> T::Members {
+    return ReflectStruct::<T>::members();
+}
+
+test "a generic struct's Members at a closure whose row the body infers" {
+    let loud = Pair { a: || { println("loud"); }, b: 1 };
+    let quiet = Pair { a: || { println("quiet"); }, b: 2 };
+    assert members_of(&loud).0.name() == "a";
+    assert members_of(&quiet).1.name() == "b";
+}
+
+test "a struct's FieldSlots" {
+    let s = slots::<Point>();
+    assert s.0 matches { null };
+    assert s.1 matches { null };
+}
+
+test "a variant's Members" {
+    let m = cases::<Shape>();
+    assert m.0.name() == "Circle";
+    assert m.1.name() == "Dot";
+}
+
+struct Node { v: i32, next: Option<Node> }
+
+type Wrapped = Node;
+
+type Boxed<T> = Pair<T>;
+
+fn types_of<T: ReflectStruct<FieldTypes = [..F]>, ..F>(t: T::FieldTypes) -> T::FieldTypes {
+    return t;
+}
+
+test "a newtype's FieldTypes keep the payloads its base declares" {
+    let none: Option<Node> = null;
+    let t = types_of::<Wrapped>([1, none]);
+    let next: Option<Node> = t.1;
+    assert next matches { null };
+}
+
+test "a newtype's FieldSlots keep the payloads its base declares" {
+    let s = slots::<Wrapped>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
+test "a newtype's Members name the newtype and keep the payloads" {
+    let m = members::<Wrapped>();
+    let w: Wrapped = { v: 1, next: null };
+    let next: Option<Node> = m.1.get(&w);
+    assert next matches { null };
+}
+
+type Wrap<T> = T;
+
+test "a newtype over its own parameter keeps the payloads its argument declares" {
+    let s = slots::<Wrap<Node>>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
+test "a local newtype keeps the payloads of a module-level base" {
+    type Local = Node;
+    let s = slots::<Local>();
+    let next: Option<Option<Node>> = s.1;
+    assert next matches { null };
+}
+
+test "a generic newtype's Members at its arguments" {
+    let m = members::<Boxed<String>>();
+    let b: Boxed<String> = { a: "x", b: 2 };
+    assert m.0.get(&b) == "x";
+    assert m.1.get(&b) == 2;
+}

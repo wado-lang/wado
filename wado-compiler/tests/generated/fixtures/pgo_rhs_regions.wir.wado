@@ -25,15 +25,45 @@ type "functype//pgo_rhs_regions.wado/g" = fn(i32) -> i32;  // TypeId(8)
 
 type "functype//pgo_rhs_regions.wado/rare" = fn(bool, i32) -> bool;  // TypeId(9)
 
+<<<<<<< HEAD
 type "functype//pgo_rhs_regions.wado/even" = fn(bool, i32) -> bool;  // TypeId(10)
+||||||| 3954394ce
+type "functype//pgo_rhs_regions.wado/g" = fn(i32) -> i32;  // TypeId(10)
+=======
+type "functype//./pgo_rhs_regions.wado/g" = fn(i32) -> i32;  // TypeId(10)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//pgo_rhs_regions.wado/run" = fn();  // TypeId(11)
+||||||| 3954394ce
+type "functype//pgo_rhs_regions.wado/rare" = fn(bool, i32) -> bool;  // TypeId(11)
+=======
+type "functype//./pgo_rhs_regions.wado/rare" = fn(bool, i32) -> bool;  // TypeId(11)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//pgo_rhs_regions.wado/$cm_export__run" = fn();  // TypeId(12)
+||||||| 3954394ce
+type "functype//pgo_rhs_regions.wado/even" = fn(bool, i32) -> bool;  // TypeId(12)
+=======
+type "functype//./pgo_rhs_regions.wado/even" = fn(bool, i32) -> bool;  // TypeId(12)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
+||||||| 3954394ce
+type "functype//pgo_rhs_regions.wado/run" = fn();  // TypeId(13)
+=======
+type "functype//./pgo_rhs_regions.wado/run" = fn();  // TypeId(13)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(14)
+||||||| 3954394ce
+type "functype//pgo_rhs_regions.wado/$cm_export__run" = fn();  // TypeId(14)
+=======
+type "functype//./pgo_rhs_regions.wado/$cm_export__run" = fn();  // TypeId(14)
+>>>>>>> origin/main
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
 
@@ -49,7 +79,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
+<<<<<<< HEAD
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
+||||||| 3954394ce
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(22)
+=======
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(22)
+>>>>>>> origin/main
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
 
@@ -57,7 +93,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(25)
 
+<<<<<<< HEAD
 type "functype//pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+
+type "functype//pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+
+type "functype//./pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -71,32 +117,32 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-fn "pgo_rhs_regions.wado/g"(x) {
+fn "./pgo_rhs_regions.wado/g"(x) {
     return (x * 3) + black_box(1);
 }
 
-fn "pgo_rhs_regions.wado/rare"(a, b) {
+fn "./pgo_rhs_regions.wado/rare"(a, b) {
     return (if @unlikely(a) -> i32 {
         cold_path;
-        if "pgo_rhs_regions.wado/g"(b) > 3 -> i32 {
+        if "./pgo_rhs_regions.wado/g"(b) > 3 -> i32 {
             1;
         } else {
-            "pgo_rhs_regions.wado/g"(b + 1) > 5;
+            "./pgo_rhs_regions.wado/g"(b + 1) > 5;
         }
     } else {
         0;
     });
 }
 
-fn "pgo_rhs_regions.wado/even"(a, b) {
+fn "./pgo_rhs_regions.wado/even"(a, b) {
     return (if a -> i32 {
         1;
     } else {
-        "pgo_rhs_regions.wado/g"(b) > 0;
+        "./pgo_rhs_regions.wado/g"(b) > 0;
     });
 }
 
-fn "pgo_rhs_regions.wado/run"() with Stdout {
+fn "./pgo_rhs_regions.wado/run"() with Stdout {
     let n: i32;
     let $sroa_$iter_0_next_42: i32;
     let current: i32;
@@ -109,11 +155,11 @@ fn "pgo_rhs_regions.wado/run"() with Stdout {
         l4: loop {
             break_if b3 $sroa_$iter_0_next_42 >= 1000;
             $sroa_$iter_0_next_42 = local.tee current($sroa_$iter_0_next_42) + 1;
-            if @unlikely("pgo_rhs_regions.wado/rare"(black_box(0), current)) {
+            if @unlikely("./pgo_rhs_regions.wado/rare"(black_box(0), current)) {
                 cold_path;
                 n = n + 1;
             }
-            if @likely("pgo_rhs_regions.wado/even"((current % 2) == 0, current)) {
+            if @likely("./pgo_rhs_regions.wado/even"((current % 2) == 0, current)) {
                 n = n + 2;
             } else {
                 cold_path;
@@ -121,10 +167,10 @@ fn "pgo_rhs_regions.wado/run"() with Stdout {
             continue l4;
         };
     };
-    multivalue_bind [$mv$message_11$repr, n] = "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n);
+    multivalue_bind [$mv$message_11$repr, n] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n);
     $sroa_$iter_0_next_42 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     current = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_next_42 = "pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_42);
+    $sroa_$iter_0_next_42 = "./pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_42);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(n + 1)), 0, $mv$message_11$repr, 0, n);
     builtin::array_set<u8>(new_repr, n, 10);
     n = n + 1;
@@ -133,12 +179,12 @@ fn "pgo_rhs_regions.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_42);
 }
 
-fn "pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./pgo_rhs_regions.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "pgo_rhs_regions.wado/$cm_export__run"() {
-    "pgo_rhs_regions.wado/run"();
+fn "./pgo_rhs_regions.wado/$cm_export__run"() {
+    "./pgo_rhs_regions.wado/run"();
     "wasi/task-return"(0);
 }
 
@@ -322,7 +368,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./pgo_rhs_regions.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let is_negative_65: bool;
     let $sroa_out_used_484: i32;
     let start_207: i32;
@@ -372,4 +418,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<pgo_rhs_reg
     return $sroa_out_repr_483, $sroa_out_used_484;
 }
 
-export fn "pgo_rhs_regions.wado/$cm_export__run" as "run"
+export fn "./pgo_rhs_regions.wado/$cm_export__run" as "run"

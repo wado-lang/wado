@@ -25,7 +25,13 @@ type "functype//comparison_chain_no_short_circuit.wado/$cm_export__run" = fn(); 
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(9)
 
+<<<<<<< HEAD
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(10)
+||||||| 3954394ce
+type "functype//comparison_chain_no_short_circuit.wado/$cm_export__run" = fn();  // TypeId(10)
+=======
+type "functype//./comparison_chain_no_short_circuit.wado/$cm_export__run" = fn();  // TypeId(10)
+>>>>>>> origin/main
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
@@ -39,7 +45,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(16)
 
+<<<<<<< HEAD
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(17)
+||||||| 3954394ce
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0" = fn(bool, bool) -> [ref Array<u8>, i32];  // TypeId(17)
+=======
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0" = fn(bool, bool) -> [ref Array<u8>, i32];  // TypeId(17)
+>>>>>>> origin/main
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(18)
 
@@ -47,7 +59,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(20)
 
+<<<<<<< HEAD
 type "functype//comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+
+type "functype//comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+
+type "functype//./comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -63,11 +85,11 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
-fn "comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "comparison_chain_no_short_circuit.wado/$cm_export__run"() {
+fn "./comparison_chain_no_short_circuit.wado/$cm_export__run"() {
     let a: bool;
     let $mv_field_2: bool;
     let $sroa_$pattern_temp_0_1_14: i32;
@@ -75,10 +97,10 @@ fn "comparison_chain_no_short_circuit.wado/$cm_export__run"() {
     let $mv$message_10$repr: ref Array<u8>;
     let $cm_pair_7: i64;
     a = black_box(-1) <u 10;
-    multivalue_bind [$mv$message_10$repr, a] = ($mv_field_2 = black_box(5) <u 10; "core:prelude/string.wado/core:prelude/string.wado/String::format<comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0"(a, $mv_field_2));
+    multivalue_bind [$mv$message_10$repr, a] = ($mv_field_2 = black_box(5) <u 10; "core:prelude/string.wado/core:prelude/string.wado/String::format<./comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0"(a, $mv_field_2));
     $mv_field_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $mv_field_2 = "comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_field_2);
+    $mv_field_2 = "./comparison_chain_no_short_circuit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_field_2);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(a + 1)), 0, $mv$message_10$repr, 0, a);
     builtin::array_set<u8>(new_repr, a, 10);
     a = a + 1;
@@ -207,7 +229,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./comparison_chain_no_short_circuit.wado/$tmpl$fe1fc4c2da0105c4,[bool,bool,i32]>$specialized0$specialized0"($mv$t$h0, $mv$t$h1) {
     let $sroa_out_used_1115: i32;
     let start_117: i32;
     let tens: i32;
@@ -307,4 +329,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<comparison_
     return $sroa_out_repr_1114, $sroa_out_used_1115;
 }
 
-export fn "comparison_chain_no_short_circuit.wado/$cm_export__run" as "run"
+export fn "./comparison_chain_no_short_circuit.wado/$cm_export__run" as "run"

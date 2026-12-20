@@ -76,7 +76,8 @@ fn file_path_definition(ctx: &QueryContext, line: usize, col: usize) -> Option<D
         entry,
         &path,
         Some(entry),
-    );
+    )
+    .ok()?;
     Some(DefinitionResult {
         uri: module_uri(entry, &target_module, ctx.uri),
         range: Range {

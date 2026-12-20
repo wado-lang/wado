@@ -11,12 +11,12 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(2)
 
-variant variant_inherent_method.wado//Plain {  // TypeId(3)
+variant ./variant_inherent_method.wado//Plain {  // TypeId(3)
     A,
     B(i32),
 }
 
-struct variant_inherent_method.wado//Plain::B {  // TypeId(4)
+struct ./variant_inherent_method.wado//Plain::B {  // TypeId(4)
     discriminant: i32,
     payload_0: i32,
 }
@@ -35,7 +35,13 @@ type "functype//variant_inherent_method.wado/$cm_export__run" = fn();  // TypeId
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
+<<<<<<< HEAD
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(12)
+||||||| 3954394ce
+type "functype//variant_inherent_method.wado/$cm_export__run" = fn();  // TypeId(12)
+=======
+type "functype//./variant_inherent_method.wado/$cm_export__run" = fn();  // TypeId(12)
+>>>>>>> origin/main
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(13)
 
@@ -53,7 +59,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
+<<<<<<< HEAD
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
+||||||| 3954394ce
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
+=======
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
+>>>>>>> origin/main
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
 
@@ -61,7 +73,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
+<<<<<<< HEAD
 type "functype//variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
+
+type "functype//variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
+
+type "functype//./variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -75,29 +97,29 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-global global:variant_inherent_method.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(49);
-global global:core:builtin::$shared$variant_inherent_method.wado//Plain::B$0: ref "variant_inherent_method.wado//Plain::B" = struct.new "variant_inherent_method.wado//Plain::B" { discriminant: 1, payload_0: 2 };
+global global:./variant_inherent_method.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(49);
+global global:core:builtin::$shared$./variant_inherent_method.wado//Plain::B$0: ref "./variant_inherent_method.wado//Plain::B" = struct.new "./variant_inherent_method.wado//Plain::B" { discriminant: 1, payload_0: 2 };
 
-fn "variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "variant_inherent_method.wado/$cm_export__run"() {
+fn "./variant_inherent_method.wado/$cm_export__run"() {
     let $mv$message_6$used: i32;
     let $sroa_$pattern_temp_0_0_13_19: i32;
     let $sroa_$pattern_temp_0_1_14_20: i32;
     let $mv$message_6$repr: ref Array<u8>;
     let new_repr_25: ref Array<u8>;
     let $cm_pair_7_13: i64;
-    let $match_scrut_0: ref "variant_inherent_method.wado//Plain";
-    multivalue_bind [$mv$message_6$repr, $mv$message_6$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if @likely(ref.test "variant_inherent_method.wado//Plain::B"(local.tee $match_scrut_0(global:core:builtin::$shared$variant_inherent_method.wado//Plain::B$0))) -> i32 {
-        ref.cast "variant_inherent_method.wado//Plain::B"($match_scrut_0).payload_0;
+    let $match_scrut_0: ref "./variant_inherent_method.wado//Plain";
+    multivalue_bind [$mv$message_6$repr, $mv$message_6$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if @likely(ref.test "./variant_inherent_method.wado//Plain::B"(local.tee $match_scrut_0(global:core:builtin::$shared$./variant_inherent_method.wado//Plain::B$0))) -> i32 {
+        ref.cast "./variant_inherent_method.wado//Plain::B"($match_scrut_0).payload_0;
     } else {
         unreachable;
     }));
     $sroa_$pattern_temp_0_0_13_19 = builtin::i32_wrap_i64(local.tee $cm_pair_7_13("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_20 = builtin::i32_wrap_i64($cm_pair_7_13 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_19 = "variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_19);
+    $sroa_$pattern_temp_0_0_13_19 = "./variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_19);
     builtin::array_copy<u8>(local.tee new_repr_25(builtin::array_new<u8>($mv$message_6$used + 1)), 0, $mv$message_6$repr, 0, $mv$message_6$used);
     builtin::array_set<u8>(new_repr_25, $mv$message_6$used, 10);
     $mv$message_6$used = $mv$message_6$used + 1;
@@ -106,8 +128,8 @@ fn "variant_inherent_method.wado/$cm_export__run"() {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_19);
     $mv$message_6$used = builtin::i32_wrap_i64(local.tee $cm_pair_7_13("wasi/stream-new"()));
     $sroa_$pattern_temp_0_0_13_19 = builtin::i32_wrap_i64($cm_pair_7_13 >> 32_i64);
-    $mv$message_6$used = "variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$message_6$used);
-    builtin::array_copy<u8>(local.tee $mv$message_6$repr(builtin::array_new<u8>(2)), 0, global:variant_inherent_method.wado::$const_obj_0, 0, 1);
+    $mv$message_6$used = "./variant_inherent_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$message_6$used);
+    builtin::array_copy<u8>(local.tee $mv$message_6$repr(builtin::array_new<u8>(2)), 0, global:./variant_inherent_method.wado::$const_obj_0, 0, 1);
     builtin::array_set<u8>($mv$message_6$repr, 1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_0_13_19, $mv$message_6$repr);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_0_13_19);
@@ -319,7 +341,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./variant_inherent_method.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -430,4 +452,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<variant_inh
     return $sroa_out_repr_303, $sroa_out_used_304;
 }
 
-export fn "variant_inherent_method.wado/$cm_export__run" as "run"
+export fn "./variant_inherent_method.wado/$cm_export__run" as "run"

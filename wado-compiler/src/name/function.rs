@@ -893,14 +893,14 @@ mod tests {
             &interner.entry_point("/abs/pkg/src/main.wado"),
             "main",
         );
-        assert_eq!(entry.to_string(), "main.wado/main");
+        assert_eq!(entry.to_string(), "./main.wado/main");
     }
 
     #[test]
     fn test_struct_name_to_string() {
         let mut interner = ModuleSourceInterner::new();
         let struct_name = StructName::new(interner.local("./geometry.wado"), "Point".to_string());
-        assert_eq!(struct_name.to_string(), "geometry.wado/Point");
+        assert_eq!(struct_name.to_string(), "./geometry.wado/Point");
     }
 
     #[test]

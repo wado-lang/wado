@@ -17,6 +17,7 @@ use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
+use wado_path_pattern::wado_path;
 
 use crate::args::CliExit;
 use crate::compile::{
@@ -383,7 +384,8 @@ async fn symbol_invocations(
     // string can't corrupt the generator's relative input resolution. A module
     // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
     // consume-only.
-    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module);
+    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module)
+        .expect("parse_notation refused a module that does not fold");
     let target_abs = absolute(&env.base_dir.join(&module_key));
     if !target_abs.is_file() {
         return Ok(None);
@@ -522,7 +524,7 @@ fn names_spec(base_dir: &Path, file: &str, spec: &str) -> bool {
     let relative = Path::new(file)
         .strip_prefix(base_dir)
         .unwrap_or(Path::new(file));
-    relative.strip_prefix("./").unwrap_or(relative) == Path::new(spec.trim_start_matches("./"))
+    wado_path::of_host(relative).is_ok_and(|path| path == spec)
 }
 
 /// `[target, ...extra]` with `target` first and any duplicate of it dropped.
@@ -554,11 +556,12 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
         .into_iter()
         .flat_map(|pkg| pkg.files)
         .filter(|p| *p != entry)
-        .map(|p| {
+        .filter_map(|p| {
             let rel = p
                 .strip_prefix(root)
                 .expect("discover_tree yields paths under the root it walked");
-            format!("./{}", rel.to_string_lossy().replace('\\', "/"))
+            // A file no Wado path names is no module a `use` reaches.
+            wado_path::of_host(rel).ok()
         })
         .collect();
     specs.sort();
@@ -820,12 +823,8 @@ pub async fn run_reach(
         .transpose()?;
     let target = parsed.as_ref().map(|parsed| parsed.module.as_str());
     let (engine, dropped) = open_workspace(&env, target, None).await?;
-    let left_out: Vec<String> = dropped
-        .iter()
-        .map(|spec| spec.trim_start_matches("./").to_string())
-        .collect();
     let mut entries = match engine
-        .reach_report(&env.uri, parsed.as_ref(), &left_out, &env.host)
+        .reach_report(&env.uri, parsed.as_ref(), &dropped, &env.host)
         .await
     {
         Ok(entries) => entries,
@@ -840,7 +839,8 @@ pub async fn run_reach(
         let under = dir
             .strip_prefix(&env.base_dir)
             .expect("a package root encloses its directories");
-        entries.retain(|entry| Path::new(&entry.module).starts_with(under));
+        let under = wado_path::of_host(under).map_err(|e| CliExit::error(format!("{e}")))?;
+        entries.retain(|entry| wado_path::contains(&under, &entry.module));
     }
     if let Some(from) = &from {
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
@@ -868,12 +868,13 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
         return Err(missing());
     }
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
-    let spec = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
+    let module = wado_path::of_host(relative).map_err(|_| missing())?;
     let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
-    if owner.as_deref().unwrap_or(root) != root || !workspace_module_specs(root)?.contains(&spec) {
+    if owner.as_deref().unwrap_or(root) != root || !workspace_module_specs(root)?.contains(&module)
+    {
         return Err(missing());
     }
-    Ok(spec.trim_start_matches("./").to_string())
+    Ok(module)
 }
 
 fn print_reach_json(entries: &[ReachEntry]) {

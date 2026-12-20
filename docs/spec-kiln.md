@@ -626,7 +626,7 @@ root of the clause's package, the primary first:
 <!-- {"source": "package-gale/tests/generated/cst_calc/calc_ll.wado"} -->
 
 ```wado
-#![generated(by = "src/generator.wado", sources = ["tests/grammars/calc_ll.g4"])]
+#![generated(by = "./src/generator.wado", sources = ["./tests/grammars/calc_ll.g4"])]
 ```
 
 A header naming another generator or other inputs is written as returned, with

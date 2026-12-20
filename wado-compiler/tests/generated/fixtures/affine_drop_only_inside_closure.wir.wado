@@ -25,7 +25,13 @@ type "functype//affine_drop_only_inside_closure.wado/$cm_export__run" = fn();  /
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(9)
 
+<<<<<<< HEAD
 type "functype//core:rt/log_stdout$specialized1" = fn(ref Array<u8>, i32);  // TypeId(10)
+||||||| 3954394ce
+type "functype//affine_drop_only_inside_closure.wado/$cm_export__run" = fn();  // TypeId(10)
+=======
+type "functype//./affine_drop_only_inside_closure.wado/$cm_export__run" = fn();  // TypeId(10)
+>>>>>>> origin/main
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
 
@@ -57,22 +63,22 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-global global:affine_drop_only_inside_closure.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(101, 110, 100);
-global global:affine_drop_only_inside_closure.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 114, 111, 112, 32, 56), used: 6 };
-global global:affine_drop_only_inside_closure.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 114, 111, 112, 32, 55), used: 6 };
+global global:./affine_drop_only_inside_closure.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(101, 110, 100);
+global global:./affine_drop_only_inside_closure.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 114, 111, 112, 32, 56), used: 6 };
+global global:./affine_drop_only_inside_closure.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 114, 111, 112, 32, 55), used: 6 };
 
-fn "affine_drop_only_inside_closure.wado/$cm_export__run"() {
+fn "./affine_drop_only_inside_closure.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_24: i32;
     let $sroa_$pattern_temp_0_1_25: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:affine_drop_only_inside_closure.wado::$const_obj_2).repr, $mv_arg_1.used);
-    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:affine_drop_only_inside_closure.wado::$const_obj_1).repr, $mv_arg_1.used);
+    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_drop_only_inside_closure.wado::$const_obj_2).repr, $mv_arg_1.used);
+    "core:rt/log_stdout$specialized1"(local.tee $mv_arg_1(global:./affine_drop_only_inside_closure.wado::$const_obj_1).repr, $mv_arg_1.used);
     $sroa_$pattern_temp_0_0_24 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_25 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_24 = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_24);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(4)), 0, global:affine_drop_only_inside_closure.wado::$const_obj_0, 0, 3);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(4)), 0, global:./affine_drop_only_inside_closure.wado::$const_obj_0, 0, 3);
     builtin::array_set<u8>(new_repr, 3, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_25, new_repr);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_25);
@@ -270,4 +276,4 @@ fn "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(arr, ptr) {
     };
 }
 
-export fn "affine_drop_only_inside_closure.wado/$cm_export__run" as "run"
+export fn "./affine_drop_only_inside_closure.wado/$cm_export__run" as "run"

@@ -32,11 +32,29 @@ type "functype//opt_licm_call_writes_aliased_list.wado/add" = fn(ref "core:prelu
 
 type "functype//opt_licm_call_writes_aliased_list.wado/count" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(11)
 
+<<<<<<< HEAD
 type "functype//opt_licm_call_writes_aliased_list.wado/$cm_export__run" = fn();  // TypeId(12)
+||||||| 3954394ce
+type "functype//opt_licm_call_writes_aliased_list.wado/add" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(12)
+=======
+type "functype//./opt_licm_call_writes_aliased_list.wado/add" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(12)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
+||||||| 3954394ce
+type "functype//opt_licm_call_writes_aliased_list.wado/count" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(13)
+=======
+type "functype//./opt_licm_call_writes_aliased_list.wado/count" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(13)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
+||||||| 3954394ce
+type "functype//opt_licm_call_writes_aliased_list.wado/$cm_export__run" = fn();  // TypeId(14)
+=======
+type "functype//./opt_licm_call_writes_aliased_list.wado/$cm_export__run" = fn();  // TypeId(14)
+>>>>>>> origin/main
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
@@ -60,7 +78,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(25)
 
+<<<<<<< HEAD
 type "functype//opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+
+type "functype//opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+
+type "functype//./opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -74,7 +102,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-fn "opt_licm_call_writes_aliased_list.wado/add"(m) {
+fn "./opt_licm_call_writes_aliased_list.wado/add"(m) {
     let used: i32;
     if @unlikely(local.tee used(m.used) >= builtin::array_len(m.repr)) {
         cold_path;
@@ -84,7 +112,7 @@ fn "opt_licm_call_writes_aliased_list.wado/add"(m) {
     m.used = used + 1;
 }
 
-fn "opt_licm_call_writes_aliased_list.wado/count"(r, m) {
+fn "./opt_licm_call_writes_aliased_list.wado/count"(r, m) {
     let i: i32;
     let n: i32;
     let $licm_used_5: i32;
@@ -95,7 +123,7 @@ fn "opt_licm_call_writes_aliased_list.wado/count"(r, m) {
         l2: loop {
             break_if b1 i >= $licm_used_5;
             if i == 0 {
-                "opt_licm_call_writes_aliased_list.wado/add"(m);
+                "./opt_licm_call_writes_aliased_list.wado/add"(m);
                 $licm_used_5 = r.used;
             }
             n = n + 1;
@@ -106,11 +134,11 @@ fn "opt_licm_call_writes_aliased_list.wado/count"(r, m) {
     return n;
 }
 
-fn "opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_licm_call_writes_aliased_list.wado/$cm_export__run"() {
+fn "./opt_licm_call_writes_aliased_list.wado/$cm_export__run"() {
     let $sroa_t_h0_132: i32;
     let $sroa_out_used_528: i32;
     let is_negative_83: bool;
@@ -122,11 +150,11 @@ fn "opt_licm_call_writes_aliased_list.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let l: ref "core:prelude/list.wado//List<i32>";
     let $sroa_write_back_530: ref "core:prelude/string.wado//String";
-    $sroa_t_h0_132 = "opt_licm_call_writes_aliased_list.wado/count"(local.tee l(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }), l);
+    $sroa_t_h0_132 = "./opt_licm_call_writes_aliased_list.wado/count"(local.tee l(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2), used: 2 }), l);
     $sroa_out_repr_527 = builtin::array_new<u8>(16);
     $sroa_out_used_528 = 0;
-    $inline_core_prelude_string_wado_String__format_opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    $inline_core_prelude_string_wado_String__format___opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format___opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     is_negative_83 = $sroa_t_h0_132 < 0;
     x = builtin::i64_extend_i32_s($sroa_t_h0_132);
@@ -219,12 +247,12 @@ fn "opt_licm_call_writes_aliased_list.wado/$cm_export__run"() {
     if $sroa_t_h0_132 > start_244 {
         builtin::array_set<u8>($sroa_out_repr_527, start_244, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format_opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format___opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format___opt_licm_call_writes_aliased_list_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     $sroa_t_h0_132 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_83 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_132 = "opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_132);
+    $sroa_t_h0_132 = "./opt_licm_call_writes_aliased_list.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_132);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_528 + 1)), 0, $sroa_out_repr_527, 0, $sroa_out_used_528);
     builtin::array_set<u8>(new_repr, $sroa_out_used_528, 10);
     $sroa_out_used_528 = $sroa_out_used_528 + 1;
@@ -365,4 +393,4 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     self.repr = new_repr;
 }
 
-export fn "opt_licm_call_writes_aliased_list.wado/$cm_export__run" as "run"
+export fn "./opt_licm_call_writes_aliased_list.wado/$cm_export__run" as "run"

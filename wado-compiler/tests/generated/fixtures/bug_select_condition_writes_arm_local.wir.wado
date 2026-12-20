@@ -25,7 +25,13 @@ type "functype//bug_select_condition_writes_arm_local.wado/$cm_export__run" = fn
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(9)
 
+<<<<<<< HEAD
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(10)
+||||||| 3954394ce
+type "functype//bug_select_condition_writes_arm_local.wado/$cm_export__run" = fn();  // TypeId(10)
+=======
+type "functype//./bug_select_condition_writes_arm_local.wado/$cm_export__run" = fn();  // TypeId(10)
+>>>>>>> origin/main
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
@@ -39,7 +45,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(16)
 
+<<<<<<< HEAD
 type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(17)
+||||||| 3954394ce
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
+=======
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
+>>>>>>> origin/main
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(18)
 
@@ -47,7 +59,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(20)
 
+<<<<<<< HEAD
 type "functype//bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+
+type "functype//bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
+
+type "functype//./bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -61,11 +83,11 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-fn "bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "bug_select_condition_writes_arm_local.wado/$cm_export__run"() {
+fn "./bug_select_condition_writes_arm_local.wado/$cm_export__run"() {
     let x: i32;
     let $sroa_$pattern_temp_0_0_13_18: i32;
     let $sroa_$pattern_temp_0_1_14_19: i32;
@@ -73,7 +95,7 @@ fn "bug_select_condition_writes_arm_local.wado/$cm_export__run"() {
     let $mv$message_5$repr: ref Array<u8>;
     let $cm_pair_7_12: i64;
     x = black_box(1);
-    multivalue_bind [$mv$message_5$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if (if black_box(3) == 3 -> bool {
+    multivalue_bind [$mv$message_5$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if (if black_box(3) == 3 -> bool {
         x = x + 10;
         1;
     } else {
@@ -85,21 +107,21 @@ fn "bug_select_condition_writes_arm_local.wado/$cm_export__run"() {
     }));
     $sroa_$pattern_temp_0_0_13_18 = builtin::i32_wrap_i64(local.tee $cm_pair_7_12("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_19 = builtin::i32_wrap_i64($cm_pair_7_12 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_18 = "bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_18);
+    $sroa_$pattern_temp_0_0_13_18 = "./bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_18);
     builtin::array_copy<u8>(local.tee new_repr_24(builtin::array_new<u8>(x + 1)), 0, $mv$message_5$repr, 0, x);
     builtin::array_set<u8>(new_repr_24, x, 10);
     x = x + 1;
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_19, new_repr_24, x));
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14_19);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_18);
-    multivalue_bind [$mv$message_5$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if local.tee x(black_box(1) + 20) > 5 -> i32 {
+    multivalue_bind [$mv$message_5$repr, x] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"((if local.tee x(black_box(1) + 20) > 5 -> i32 {
         x;
     } else {
         x + 1;
     }));
     $sroa_$pattern_temp_0_0_13_18 = builtin::i32_wrap_i64(local.tee $cm_pair_7_12("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_19 = builtin::i32_wrap_i64($cm_pair_7_12 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13_18 = "bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_18);
+    $sroa_$pattern_temp_0_0_13_18 = "./bug_select_condition_writes_arm_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_18);
     builtin::array_copy<u8>(local.tee new_repr_24(builtin::array_new<u8>(x + 1)), 0, $mv$message_5$repr, 0, x);
     builtin::array_set<u8>(new_repr_24, x, 10);
     x = x + 1;
@@ -228,7 +250,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./bug_select_condition_writes_arm_local.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -339,4 +361,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<bug_select_
     return $sroa_out_repr_303, $sroa_out_used_304;
 }
 
-export fn "bug_select_condition_writes_arm_local.wado/$cm_export__run" as "run"
+export fn "./bug_select_condition_writes_arm_local.wado/$cm_export__run" as "run"

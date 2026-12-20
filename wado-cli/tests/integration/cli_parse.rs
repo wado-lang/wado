@@ -643,7 +643,7 @@ fn test_with_files() {
     let opts = wado_cli::test::parse_args(parser).unwrap();
     assert_eq!(opts.package_runs.len(), 1);
     assert_eq!(opts.package_runs[0].label, ".");
-    assert_eq!(opts.package_runs[0].paths, vec!["a.wado", "b.wado"]);
+    assert_eq!(opts.package_runs[0].paths, vec!["./a.wado", "./b.wado"]);
 }
 
 #[test]
@@ -677,7 +677,7 @@ fn test_with_filter_keeps_matching_paths() {
     let parser = Parser::from_args(&["--filter", "*.wado", "a.wado", "b.txt"]);
     let opts = wado_cli::test::parse_args(parser).unwrap();
     assert_eq!(opts.package_runs.len(), 1);
-    assert_eq!(opts.package_runs[0].paths, vec!["a.wado"]);
+    assert_eq!(opts.package_runs[0].paths, vec!["./a.wado"]);
 }
 
 #[test]
@@ -707,7 +707,7 @@ fn test_with_exclude_keeps_non_matching_explicit_file() {
     // match `a.wado`, so the file survives.
     let parser = Parser::from_args(&["--exclude", "package-gale/**", "a.wado"]);
     let opts = wado_cli::test::parse_args(parser).unwrap();
-    assert_eq!(opts.package_runs[0].paths, vec!["a.wado"]);
+    assert_eq!(opts.package_runs[0].paths, vec!["./a.wado"]);
 }
 
 #[test]
@@ -716,7 +716,7 @@ fn test_with_exclude_drops_matching_explicit_file() {
     // that file is filtered out, while `keep.wado` survives.
     let parser = Parser::from_args(&["--exclude", "drop/**", "drop/inner.wado", "keep.wado"]);
     let opts = wado_cli::test::parse_args(parser).unwrap();
-    assert_eq!(opts.package_runs[0].paths, vec!["keep.wado"]);
+    assert_eq!(opts.package_runs[0].paths, vec!["./keep.wado"]);
 }
 
 #[test]
@@ -979,7 +979,7 @@ fn dash_f_is_the_feature_flag_in_test() {
     let opts = wado_cli::test::parse_args(parser).unwrap();
     assert_eq!(opts.knobs.codegen_flags, vec!["no-branch-hinting"]);
     // The path argument survives: `-f` took its value, not the file.
-    assert_eq!(opts.package_runs[0].paths, vec!["a.wado"]);
+    assert_eq!(opts.package_runs[0].paths, vec!["./a.wado"]);
 }
 
 fn help_text<T>(result: Result<T, CliExit>) -> String {

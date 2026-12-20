@@ -1823,7 +1823,7 @@ mod tests {
         // interners would mint values that never compare equal and every import
         // would resolve to a module the map does not hold.
         let interner = std::rc::Rc::new(std::cell::RefCell::new(ModuleSourceInterner::new()));
-        let entry_source = interner.borrow_mut().local("./main.wado");
+        let entry_source = interner.borrow_mut().local("main.wado");
         let other_source = mint_other(&mut interner.borrow_mut());
         let mut modules: IndexMap<ModuleSource, Module> = IndexMap::default();
         for (source, text) in [(&entry_source, entry), (&other_source, other)] {

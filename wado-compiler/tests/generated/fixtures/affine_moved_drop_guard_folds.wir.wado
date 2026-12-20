@@ -20,9 +20,21 @@ type "functype//affine_moved_drop_guard_folds.wado/greet" = fn();  // TypeId(7)
 
 type "functype//affine_moved_drop_guard_folds.wado/$cm_export__run" = fn();  // TypeId(8)
 
+<<<<<<< HEAD
 type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(9)
+||||||| 3954394ce
+type "functype//affine_moved_drop_guard_folds.wado/greet" = fn();  // TypeId(9)
+=======
+type "functype//./affine_moved_drop_guard_folds.wado/greet" = fn();  // TypeId(9)
+>>>>>>> origin/main
 
+<<<<<<< HEAD
 type "functype//core:rt/unreachable" = fn();  // TypeId(10)
+||||||| 3954394ce
+type "functype//affine_moved_drop_guard_folds.wado/$cm_export__run" = fn();  // TypeId(10)
+=======
+type "functype//./affine_moved_drop_guard_folds.wado/$cm_export__run" = fn();  // TypeId(10)
+>>>>>>> origin/main
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
 
@@ -36,7 +48,17 @@ type "functype//wasi/task-return" = fn(i32);  // TypeId(15)
 
 type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(16)
 
+<<<<<<< HEAD
 type "functype//affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
+||||||| 3954394ce
+type "functype//wasi/task-return" = fn(i32);  // TypeId(17)
+
+type "functype//affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
+=======
+type "functype//wasi/task-return" = fn(i32);  // TypeId(17)
+
+type "functype//./affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
+>>>>>>> origin/main
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -50,29 +72,29 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
-global global:affine_moved_drop_guard_folds.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 105);
+global global:./affine_moved_drop_guard_folds.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 105);
 
-fn "affine_moved_drop_guard_folds.wado/greet"() with Stdout {
+fn "./affine_moved_drop_guard_folds.wado/greet"() with Stdout {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:affine_moved_drop_guard_folds.wado::$const_obj_0, 0, 2);
+    $sroa_$pattern_temp_0_0_13 = "./affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:./affine_moved_drop_guard_folds.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(new_repr, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_14, new_repr);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
 }
 
-fn "affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./affine_moved_drop_guard_folds.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "affine_moved_drop_guard_folds.wado/$cm_export__run"() {
-    "affine_moved_drop_guard_folds.wado/greet"();
+fn "./affine_moved_drop_guard_folds.wado/$cm_export__run"() {
+    "./affine_moved_drop_guard_folds.wado/greet"();
     "wasi/task-return"(0);
 }
 
@@ -166,4 +188,4 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
     };
 }
 
-export fn "affine_moved_drop_guard_folds.wado/$cm_export__run" as "run"
+export fn "./affine_moved_drop_guard_folds.wado/$cm_export__run" as "run"
