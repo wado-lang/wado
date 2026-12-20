@@ -224,9 +224,11 @@ impl Checker<'_, '_> {
             let base = if let TirExprKind::Call { func, args, .. } = &at.kind
                 && is_index_accessor(func, items)
             {
-                // An accessor handing out the element by value hands out a
-                // temporary.
-                if self.sem.types.represented_ref_kind(at.type_id).is_none() {
+                // What an accessor returns is a temporary: the reference
+                // replaced whole, or the element handed out by value.
+                if matches!(reach, Reach::Whole)
+                    || self.sem.types.represented_ref_kind(at.type_id).is_none()
+                {
                     break;
                 }
                 reach = reach.into_part();

@@ -28,7 +28,7 @@ use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
     TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype, TirPattern, TirStmt,
     TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt, hoist_block,
-    transpose_tuple_expr,
+    reinterpreted_value, transpose_tuple_expr,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
@@ -7779,7 +7779,8 @@ impl<'a> Reify<'a> {
     }
 
     /// `Type::from(x)` with no impl behind it, as annotate recorded it at
-    /// `call`: a reflexive or newtype conversion.
+    /// `call`: a reflexive or newtype conversion. A call's result is a value,
+    /// so the conversion stays a node even where it changes no type.
     fn reify_conversion_without_impl(
         &mut self,
         call: AstId,
@@ -7788,17 +7789,14 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
         span: Span,
     ) -> Option<TirExpr> {
-        let cast = match self.ann_desugars(call)? {
-            DesugarKind::NewtypeFromCollapse => false,
-            DesugarKind::NewtypeFromUnwrap | DesugarKind::NewtypeFromWrap => true,
+        match self.ann_desugars(call)? {
+            DesugarKind::NewtypeFromCollapse
+            | DesugarKind::NewtypeFromUnwrap
+            | DesugarKind::NewtypeFromWrap => {}
             _ => return None,
-        };
+        }
         let arg = self.reify_expr(&args[0], ctx, None);
-        Some(if cast {
-            bare_cast(&self.tysys.type_table.borrow(), arg, recorded_type, span)
-        } else {
-            arg
-        })
+        Some(reinterpreted_value(arg, recorded_type, span))
     }
 
     /// Reify a `StaticMethodCallExpr` — a fully-qualified static call like
