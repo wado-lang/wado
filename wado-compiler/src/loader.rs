@@ -698,10 +698,16 @@ pub struct LoadResult {
 
 use crate::compiler_host::LogLevel;
 
-/// Build a `kiln:` URI from a rooted path, folding and percent-encoding it
-/// so the result is valid even for URI-unsafe paths (e.g. spaces);
-/// `strip_kiln_scheme` reverses it losslessly. The single producer — the CLI
-/// and LSP both call it, so their redirect URIs match.
+/// The `kiln:` URI of an absolute path the operating system gave, read through
+/// [`wado_path::of_host`]. The CLI and the LSP both call it, so their redirect
+/// URIs match.
+pub fn host_path_to_kiln_uri(path: &std::path::Path) -> String {
+    path_to_kiln_uri(&wado_path::of_host(path).expect("an absolute host path folds"))
+}
+
+/// Build a `kiln:` URI from a rooted Wado path, folding and percent-encoding
+/// it so the result is valid even for URI-unsafe paths (e.g. spaces);
+/// `strip_kiln_scheme` reverses it losslessly.
 ///
 /// `kiln:` (not `file://`) avoids a spurious `//`, which the qualified-name
 /// format `{module_source}//{name}` treats as a boundary.

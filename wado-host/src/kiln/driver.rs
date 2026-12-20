@@ -399,16 +399,10 @@ fn record_redirects(
     entry_path: &str,
 ) {
     let abs = absolute(&manifest_root.join(entry_path));
-    index.insert_invocation(invocation, &path_to_kiln_uri(&abs));
-}
-
-/// Compose the `kiln:` redirect URI for an absolute filesystem path.
-///
-/// Populates [`wado_compiler::kiln::InvocationIndex`] entries. Thin wrapper over
-/// [`wado_compiler::loader::path_to_kiln_uri`] (the single producer shared with
-/// the LSP); the caller must make the path absolute first.
-fn path_to_kiln_uri(path: &Path) -> String {
-    wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
+    index.insert_invocation(
+        invocation,
+        &wado_compiler::loader::host_path_to_kiln_uri(&abs),
+    );
 }
 
 /// Outcome of comparing a [`Metadata`] record to the current state of
