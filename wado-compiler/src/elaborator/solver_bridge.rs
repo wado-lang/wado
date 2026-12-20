@@ -3822,28 +3822,6 @@ impl SolverBridge {
         }
     }
 
-    /// The name of every associated type a trait declares where an impl or a
-    /// fact of the trait may answer `receiver`.
-    pub(crate) fn assoc_names_reaching(&self, table: &TypeTable, receiver: TypeId) -> Vec<String> {
-        let ask = self.lower_ask(table, None, &[receiver]);
-        let ty = &ask.positions[0];
-        let mut traits: IndexSet<TraitDeclId> = (self.program.trait_impls_for(ty))
-            .filter_map(|(_, def)| def.trait_)
-            .collect();
-        if let SolverType::Decl(head, _) = ty {
-            traits.extend(
-                (self.program.facts.keys())
-                    .filter(|(h, _)| h == head)
-                    .map(|&(_, t)| t),
-            );
-        }
-        let names: IndexSet<&String> = (self.lowering.assocs.keys())
-            .filter(|(trait_, _)| traits.contains(trait_))
-            .map(|(_, name)| name)
-            .collect();
-        names.into_iter().cloned().collect()
-    }
-
     /// What `receiver` binds the associated type named `assoc` to, at each
     /// trait's defaults, and the trait answering: an answer only where every
     /// trait declaring the name that `receiver` implements agrees. One whose

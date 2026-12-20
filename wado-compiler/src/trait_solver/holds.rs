@@ -134,14 +134,6 @@ impl<T> Verdict<T> {
             Self::Unknown => Verdict::Unknown,
         }
     }
-
-    /// This answer, or the next rule's where this one fails.
-    fn or_else(self, next: impl FnOnce() -> Self) -> Self {
-        match self {
-            Self::Fails => next(),
-            Self::Holds(_) | Self::Unknown => self,
-        }
-    }
 }
 
 /// What a check failing after a bound not yet known answers: it may have
@@ -284,7 +276,7 @@ pub fn member(
     // impl's argument list stand in for them.
     let args = match &selected {
         Some(chosen) if at_any_args => {
-            if chosen.names_open_args() {
+            if chosen.open_args {
                 return MemberRead::NoOneAnswer;
             }
             &chosen.trait_args
@@ -568,37 +560,40 @@ impl<'a> Query<'a> {
             SolverType::Ref { inner, .. } if on_ref == RefRule::Inherits => Some(&**inner),
             _ => None,
         };
-        self.decide_at_level(ty, trait_, args, subject, may_hold)
-            .or_else(|| match pointee {
-                Some(inner) if newtype_base(program, inner).is_some() => {
-                    self.decide_at_level(inner, trait_, args, None, may_hold)
+        if let Some(answer) = self.decide_at_level(ty, trait_, args, subject, may_hold) {
+            return answer;
+        }
+        if let Some(inner) = pointee
+            && newtype_base(program, inner).is_some()
+            && let Some(answer) = self.decide_at_level(inner, trait_, args, None, may_hold)
+        {
+            return answer;
+        }
+        // The base's levels are every level left, the pointee's base among
+        // them, so its answer, a tie included, is the last word.
+        if self.at_itself.as_ref() != Some(ty)
+            && let Some((newtype, base, asked)) = newtype_base_through_ref(program, ty)
+        {
+            if program.hash == Some(trait_) {
+                match written_comparison_reaches(program, &self.env.param_fn_bounds, newtype) {
+                    Verdict::Holds(()) => return Verdict::Fails,
+                    Verdict::Unknown => *may_fail = true,
+                    Verdict::Fails => {}
                 }
-                _ => Verdict::Fails,
-            })
-            .or_else(|| {
-                if self.at_itself.as_ref() == Some(ty) {
-                    return Verdict::Fails;
-                }
-                let Some((newtype, base, asked)) = newtype_base_through_ref(program, ty) else {
-                    return Verdict::Fails;
-                };
-                if program.hash == Some(trait_) {
-                    match written_comparison_reaches(program, &self.env.param_fn_bounds, newtype) {
-                        Verdict::Holds(()) => return Verdict::Fails,
-                        Verdict::Unknown => *may_fail = true,
-                        Verdict::Fails => {}
-                    }
-                }
-                self.holds_at(&asked, trait_, args, subject.or(Some(ty)))
-                    .map(|held| held.inherited_by(&base, newtype, args))
-            })
-            .or_else(|| match pointee {
-                Some(inner) => self.holds(inner, trait_, args),
-                None => Verdict::Fails,
-            })
+            }
+            return self
+                .holds_at(&asked, trait_, args, subject.or(Some(ty)))
+                .map(|held| held.inherited_by(&base, newtype, args));
+        }
+        match pointee {
+            Some(inner) => self.holds(inner, trait_, args),
+            None => Verdict::Fails,
+        }
     }
 
-    /// The rules that answer at `ty` itself, before any level past it.
+    /// The rules that answer at `ty` itself, before any level past it. `None`
+    /// where nothing answers there, so the next level is asked; impls tied
+    /// there answer that the bound fails, as `rank` stops at the level.
     fn decide_at_level(
         &mut self,
         ty: &SolverType,
@@ -606,15 +601,15 @@ impl<'a> Query<'a> {
         args: &WrittenArgs,
         subject: Option<&SolverType>,
         may_hold: &mut bool,
-    ) -> Verdict {
+    ) -> Option<Verdict> {
         let program = self.program;
         let trait_def = program.traits.get(&trait_);
         let on_ref = trait_def.map_or(RefRule::default(), |def| def.on_ref);
         if matches!(ty, SolverType::Ref { .. }) && on_ref == RefRule::Always {
-            return Verdict::Holds(Holds::default());
+            return Some(Verdict::Holds(Holds::default()));
         }
         if let Some(holds) = never_holds(program, ty, trait_) {
-            return Verdict::Holds(holds);
+            return Some(Verdict::Holds(holds));
         }
         // A pack's bound holds of each element, so an element in a variadic
         // body answers from the pack's slot.
@@ -623,7 +618,7 @@ impl<'a> Query<'a> {
             && let Some(bounds) = env.param_bounds.get(*index as usize)
         {
             match self.any_bound_answers(ty, bounds, trait_, args) {
-                Verdict::Holds(()) => return Verdict::Holds(Holds::default()),
+                Verdict::Holds(()) => return Some(Verdict::Holds(Holds::default())),
                 Verdict::Unknown => *may_hold = true,
                 Verdict::Fails => {}
             }
@@ -633,7 +628,7 @@ impl<'a> Query<'a> {
         // trait at.
         if let SolverType::Projection { .. } = ty {
             match self.declared_of(ty, trait_, args) {
-                Verdict::Holds(()) => return Verdict::Holds(Holds::default()),
+                Verdict::Holds(()) => return Some(Verdict::Holds(Holds::default())),
                 Verdict::Unknown => *may_hold = true,
                 Verdict::Fails => {}
             }
@@ -647,7 +642,7 @@ impl<'a> Query<'a> {
                 };
                 args.iter().cloned().map(Some).collect()
             };
-            return Verdict::Holds(Holds {
+            return Some(Verdict::Holds(Holds {
                 requests: vec![DerivationRequest {
                     ty: ty.clone(),
                     trait_,
@@ -665,7 +660,7 @@ impl<'a> Query<'a> {
                     })
                     .collect(),
                 inherited: Inherited::Own,
-            });
+            }));
         }
         // Only an impl of `trait_` itself answers. One of a subtrait owes an
         // impl of `trait_` beside it, and where that is missing the subtrait's
@@ -699,7 +694,7 @@ impl<'a> Query<'a> {
                 // The bound's arguments are what the impl must answer at.
                 // Selection asks without this gate.
                 Verdict::Holds(answer) => {
-                    answers_args(program, def, ty, subject, &answer.trait_args, args)
+                    answers_args(program, def, ty, subject, &answer.args.trait_args, args)
                         .map(|()| answer.holds)
                 }
                 Verdict::Fails => Verdict::Fails,
@@ -717,12 +712,12 @@ impl<'a> Query<'a> {
             answers.retain(|(marker, _)| !marker);
         }
         match <[_; 1]>::try_from(answers) {
-            Ok([(_, answer)]) => answer,
-            Err(answers) if answers.is_empty() => Verdict::Fails,
+            Ok([(_, answer)]) => Some(answer),
+            Err(answers) if answers.is_empty() => None,
             Err(answers) if answers.iter().all(|(_, a)| matches!(a, Verdict::Holds(_))) => {
-                Verdict::Fails
+                Some(Verdict::Fails)
             }
-            Err(_) => Verdict::Unknown,
+            Err(_) => Some(Verdict::Unknown),
         }
     }
 
@@ -987,20 +982,21 @@ impl<'a> Query<'a> {
                 (*assoc, member)
             })
             .collect();
+        let mut open = false;
+        let trait_args = def.trait_args.map(|arg| {
+            self.at_bindings(arg, &bindings, &unifier)
+                .unwrap_or_else(|| {
+                    open = true;
+                    arg.clone()
+                })
+        });
         Verdict::Holds(Answer {
             holds: Holds {
                 requests,
                 assoc,
                 inherited: Inherited::Own,
             },
-            trait_args: def
-                .trait_args
-                .iter()
-                .map(|arg| {
-                    self.at_bindings(arg, &bindings, &unifier)
-                        .unwrap_or_else(|| arg.clone())
-                })
-                .collect(),
+            args: AppliedArgs { trait_args, open },
         })
     }
 
@@ -1847,10 +1843,18 @@ pub fn impl_binding(
 /// reads the arguments it answers at.
 struct Answer {
     holds: Holds,
-    /// The impl's trait arguments at the type it matched, so two impls of one
-    /// trait compare on what the call would get rather than on how each spelled
-    /// it.
-    trait_args: WrittenArgs,
+    args: AppliedArgs,
+}
+
+/// The impl's trait arguments at the type it matched, so two impls of one
+/// trait compare on what the call would get rather than on how each spelled
+/// it.
+pub(super) struct AppliedArgs {
+    pub trait_args: WrittenArgs,
+    /// Whether one names an impl parameter the match left unbound, as
+    /// `impl<T> Mix<T> for Point` leaves `T`: the arguments are written in the
+    /// impl's space there, and name no argument list of the receiver's.
+    pub open: bool,
 }
 
 /// The trait arguments `def` applies to `ty` at. This is selection's question,
@@ -1863,10 +1867,10 @@ pub(super) fn impl_applies(
     def: &ImplDef,
     ty: &SolverType,
     asked: &ParamArgs,
-) -> Verdict<WrittenArgs> {
+) -> Verdict<AppliedArgs> {
     Query::new(program, env)
         .answers_at_itself(id, def, ty, asked, OpenArguments::OwedByTheCall)
-        .map(|answer| answer.trait_args)
+        .map(|answer| answer.args)
 }
 
 /// Whether `def`'s target meets `ty` at every instance of `ty`'s variables, so

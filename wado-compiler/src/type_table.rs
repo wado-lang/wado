@@ -1950,7 +1950,7 @@ impl TypeTable {
     /// closed under what each kept type is built from.
     pub fn retain(&mut self, keep: &IndexSet<TypeId>) {
         // What lowering reads of a surviving type's associated types, which it
-        // cannot intern ([`Self::answered_member`]).
+        // cannot intern ([`Self::answered_projection`]).
         let mut answered: IndexMap<TypeId, Vec<TypeId>> = IndexMap::default();
         for (question, &(_, answer)) in &self.member_answers {
             answered.entry(question.base).or_default().push(answer);
@@ -4319,25 +4319,28 @@ impl TypeTable {
         Some(answer)
     }
 
-    /// What [`Self::member_by_name`] answered for `base`'s `assoc_name`, for
-    /// a reader that cannot intern: lowering, once monomorphization asked it
-    /// of every instance it made ([`Self::answer_members_of`]). `None` where
-    /// nothing answers.
+    /// What [`Self::answer_projection`] answered for this question, for a
+    /// reader that cannot intern: lowering, once monomorphization substituted
+    /// the projection. `None` where nothing asked it, or nothing answers.
     #[must_use]
-    pub fn answered_member(&self, base: TypeId, assoc_name: &str) -> Option<TypeId> {
-        let question = MemberQuestion::by_name(base, assoc_name);
+    pub fn answered_projection(
+        &self,
+        base: TypeId,
+        owning_trait: DefId,
+        trait_args: Option<Vec<TypeId>>,
+        assoc_name: &str,
+        args: Vec<TypeId>,
+    ) -> Option<TypeId> {
+        let question = MemberQuestion {
+            base,
+            owning_trait: Some(owning_trait),
+            trait_args,
+            assoc_name: assoc_name.to_string(),
+            args,
+        };
         self.member_answers
             .get(&question)
             .map(|&(_, answer)| answer)
-    }
-
-    /// Ask [`Self::member_by_name`] of every associated type a trait with an
-    /// impl reaching `instance` declares, so [`Self::answered_member`] reads
-    /// each answer.
-    pub fn answer_members_of(&mut self, instance: TypeId) {
-        for assoc_name in self.solver().assoc_names_reaching(self, instance) {
-            self.member_by_name(instance, &assoc_name);
-        }
     }
 
     /// Record that synthesis derived `decl`'s reflection kind.

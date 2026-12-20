@@ -1100,8 +1100,6 @@ impl Monomorphizer {
     ) -> Vec<TirFunction> {
         let ShapeSubstitution { origin, params } =
             type_table.shape_substitution(shape, index).clone();
-        let concrete = type_table.make_struct(StructDef::Anon(shape));
-        type_table.answer_members_of(concrete);
         let Some(methods) = self.structs.shape_methods.get(&origin).cloned() else {
             return Vec::new();
         };

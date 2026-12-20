@@ -112,3 +112,28 @@ test "the impl writing the default outranks the one opening it" {
     assert item_at_self(Tag {}) == 7;
     assert item_at_self(Left {}) == 8;
 }
+
+// No impl answers `Bx<T>` at the default `i32`, so a bare name reads the one
+// impl at its own arguments, `Out<T>`, the receiver's `T` among them.
+
+trait Out<R = i32> with () {
+    type O;
+}
+
+struct Bx<T> {
+    t: T,
+}
+
+impl<T> Out<T> for Bx<T> {
+    type O = T;
+}
+
+impl<T> Bx<T> {
+    fn get(&self) -> Self::O {
+        return self.t;
+    }
+}
+
+test "a bare name reads the one impl at the receiver's own arguments" {
+    assert Bx { t: "s" }.get() == "s";
+}

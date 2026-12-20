@@ -3,8 +3,8 @@
 //! between them is [`rank`](super::rank).
 
 use super::holds::{
-    Verdict, answers_args, answers_named_args, comparison_row, impl_applies, newtype_base,
-    peels_to_never, settles_nothing, withheld_at, written_only_at,
+    AppliedArgs, Verdict, answers_args, answers_named_args, comparison_row, impl_applies,
+    newtype_base, peels_to_never, settles_nothing, withheld_at, written_only_at,
 };
 use super::program::{
     Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ParamArgs, Program, SolverType,
@@ -230,10 +230,21 @@ fn collect(
             if withheld.contains(&trait_) || !declares(trait_, own) {
                 continue;
             }
-            let (trait_args, applies_everywhere) =
+            let (AppliedArgs { trait_args, open }, applies_everywhere) =
                 match impl_applies(program, env, impl_, def, ty, asked) {
-                    Verdict::Holds(trait_args) => (trait_args, true),
-                    Verdict::Unknown => (def.trait_args.clone(), false),
+                    Verdict::Holds(applied) => (applied, true),
+                    // Not yet known, the impl reports its arguments as it
+                    // wrote them, so any parameter there is its own.
+                    Verdict::Unknown => {
+                        let applied = AppliedArgs {
+                            open: def
+                                .trait_args
+                                .iter()
+                                .any(|arg| arg.is_open() || arg.mentions(&|_| true)),
+                            trait_args: def.trait_args.clone(),
+                        };
+                        (applied, false)
+                    }
                     Verdict::Fails => continue,
                 };
             let rank_args = program.effective_args(trait_, &trait_args, ty);
@@ -246,6 +257,7 @@ fn collect(
                 impl_,
                 trait_,
                 trait_args,
+                open_args: open,
                 rank_args,
                 depth,
                 generality,

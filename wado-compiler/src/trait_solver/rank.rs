@@ -28,6 +28,11 @@ pub struct Candidate {
     /// The trait's arguments as the impl answers them at the receiver, the
     /// defaults it leaves unwritten.
     pub trait_args: WrittenArgs,
+    /// Whether [`Self::trait_args`] are answered only once something settles:
+    /// they name an impl parameter the match left unbound, or, for one not
+    /// [`Self::known`], they are the impl's as written, over its own
+    /// parameters. Either way they name no argument list of the receiver's.
+    pub open_args: bool,
     /// [`Self::trait_args`] with those defaults filled at the receiver: what
     /// the call gets, which the overload set groups on, however the impl
     /// spelled it.
@@ -49,16 +54,6 @@ pub struct Candidate {
     /// variables, so that committing to it settles none of them. One not
     /// [`Self::known`] for a bound alone does.
     pub settles_nothing: bool,
-}
-
-impl Candidate {
-    /// Whether its trait arguments are answered only once the variables
-    /// settle: one not [`Self::known`] reports them as the impl wrote them,
-    /// over its own parameters, which name no argument list yet.
-    #[must_use]
-    pub fn names_open_args(&self) -> bool {
-        (self.trait_args.iter()).any(|arg| arg.is_open() || arg.mentions(&|_| true))
-    }
 }
 
 /// What the order says about a candidate set. Every variant but [`Self::One`]
@@ -172,7 +167,7 @@ pub fn rank_open(candidates: &[Candidate]) -> Selection {
     }
     // An argument list an impl answers at only once the variables settle
     // names no overload set yet.
-    if unknown.iter().any(|&i| candidates[i].names_open_args()) {
+    if unknown.iter().any(|&i| candidates[i].open_args) {
         return undecided;
     }
     let ranked = |extra: Option<usize>| {
@@ -315,6 +310,7 @@ mod tests {
                 impl_,
                 trait_,
                 trait_args: WrittenArgs::default(),
+                open_args: false,
                 rank_args: WrittenArgs::default(),
                 depth,
                 generality,
