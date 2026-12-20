@@ -1744,7 +1744,9 @@ fn fuse_local_tee(
 /// that changes nothing and reads neither the local nor what the value writes
 /// gives the same answer run before the value as after it. A trap is seen too,
 /// so a subtree that may trap is passed only by a value that has no effect and
-/// cannot trap. Only [`TeeReach::Final`] passes any: before it,
+/// cannot trap. A value that never finishes passes none: what follows it is
+/// unreachable, so a local read there need not be assigned. Only
+/// [`TeeReach::Final`] passes any: before it,
 /// `unroll_array_loops` reads a loop's step as a statement of its own, which a
 /// tee deep in the next one would hide.
 struct Passable<'a>(Option<ValueFootprint<'a>>);
@@ -1760,6 +1762,9 @@ impl<'a> Passable<'a> {
         let TeeReach::Final(null) = reach else {
             return Self(None);
         };
+        if value.always_diverges() {
+            return Self(None);
+        }
         Self(Some(ValueFootprint {
             writes: Footprint::writes(value),
             quiet: is_side_effect_free(value) && !may_trap_in(value, null),
@@ -2585,6 +2590,25 @@ mod tests {
             Box::new(WirInstr::I32Const(1)),
         );
         assert!(fuse_local_tee(&mut body_with(sum), final_reach, None));
+    }
+
+    #[test]
+    fn tee_of_a_diverging_value_passes_nothing() {
+        // `x` is read only where the set's value has finished, so moving the
+        // value past it would run a read no path reached before.
+        let mut body = vec![
+            WirInstr::LocalSet {
+                local: id("a"),
+                value: Box::new(WirInstr::Unreachable),
+            },
+            WirInstr::Call {
+                func_id: WirFuncId::new(1, "g".into()),
+                args: vec![local_get("x", WirType::I32), local_get("a", WirType::I32)],
+            },
+        ];
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        assert!(!fuse_local_tee(&mut body, final_reach, None));
     }
 
     #[test]
