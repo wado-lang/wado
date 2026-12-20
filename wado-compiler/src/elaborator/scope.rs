@@ -346,8 +346,9 @@ pub(super) struct ScopedBound {
     /// binds none, where a `Self`-rooted spelling is rejected at the declaration.
     pub(super) self_binding: Option<SelfBinding>,
     /// Names the bound's written types read that the frame reading it does
-    /// not bind: a generic associated type's parameters, at the arguments a
-    /// projection gives them. Bound for the bound's own types alone, so a
+    /// not bind: on a projection's declared bound, its trait's and its
+    /// family's parameters, at the arguments the projection gives them. Bound
+    /// for the bound's own types alone ([`Elaborator::in_bound_frame`]), so a
     /// frame's parameter of the same name is untouched elsewhere.
     pub(super) space: ParamSpace,
 }

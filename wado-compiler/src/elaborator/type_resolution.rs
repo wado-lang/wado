@@ -245,7 +245,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if decls.iter().filter(|&&other| other == decl).count() < 2 {
                     return true;
                 }
-                let written = self.bound_args_where_written(bound, &bound.space);
+                let written = self.bound_args_where_written(bound, &ParamSpace::new());
                 // One naming no type is reported where it is written.
                 let Some(args) = self.trait_args_at(decl, of.base(), &written) else {
                     return true;
@@ -1341,8 +1341,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space
     }
 
-    /// Run `body` in the frame `scoped` was written in: its parameter space and
-    /// the `Self` it meant. Resolving a bound's own types needs both.
+    /// Run `body` in the frame `scoped` was written in: `space`, under the
+    /// names `scoped` binds itself ([`ScopedBound::space`]), and the `Self` it
+    /// meant. Resolving a bound's own types needs all three.
     pub(super) fn in_bound_frame<R>(
         &mut self,
         scoped: &ScopedBound,
@@ -1350,7 +1351,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let binding = scoped.self_binding;
-        self.with_type_params_bound(space, |e| e.under_self_binding(binding, body))
+        self.with_type_params_bound(space, |e| {
+            e.with_type_params_bound(&scoped.space, |e| e.under_self_binding(binding, body))
+        })
     }
 
     /// The arguments `scoped` writes, read in the frame it was written in with
@@ -1498,10 +1501,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Defaults fill what a bound leaves out. `None` where nothing in the
     /// frame says.
     pub(super) fn trait_args_for(&mut self, base: TypeId, owner: DefId) -> Option<Vec<TypeId>> {
-        let (bound, space) = self
-            .bound_closure_of(BoundsOf::Type(base))?
-            .into_iter()
-            .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
+        // A clause the closure inherits may name `base`'s own projection
+        // (`trait Lift<V>: Wrap<Self::X>`), asking while the closure is built.
+        // The bounds `base` carries itself still answer: they need no closure.
+        let (bound, space) = match self.bound_closure_of(BoundsOf::Type(base)) {
+            Some(closure) => closure,
+            None => self
+                .frame_bounds(BoundsOf::Type(base))
+                .into_iter()
+                .map(|bound| (bound, ParamSpace::new()))
+                .collect(),
+        }
+        .into_iter()
+        .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
         // Reading the bound's arguments may ask for this projection again
         // (`T: Conv<T::Out>`); that ask leaves the arguments unsaid. One
         // another bound answers (`T::Item` under `Src<Item = i32>`) is not
@@ -1944,7 +1956,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let sig = tt
             .assoc_type_sig(owning_trait, &assoc_name)
-            .expect("a projection's signature is built before a method is looked up on it");
+            .expect("a projection's signature is built before its bounds are read");
         // `sig.bounds` was read off these, one per bound naming a trait.
         let written: Vec<&ast::TraitBound> = decl
             .bounds
