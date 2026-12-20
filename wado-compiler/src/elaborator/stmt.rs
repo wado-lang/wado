@@ -52,11 +52,11 @@ use crate::{hashmap, tir};
 
 /// The traits a for-of walks a value by: an iterator walks itself, and an
 /// affine collection `ForOf`, which `IntoIterator`'s unmarked impls do not
-/// reach (WEP: Affine Types).
-const WALK_TRAITS: [CompilerItem; 3] = [
-    CompilerItem::Iterator,
-    CompilerItem::IntoIterator,
-    CompilerItem::ForOf,
+/// reach (WEP: Affine Types). Each with the method the walk calls first.
+const WALK_TRAITS: [(CompilerItem, &str); 3] = [
+    (CompilerItem::Iterator, "next"),
+    (CompilerItem::IntoIterator, "into_iter"),
+    (CompilerItem::ForOf, "start"),
 ];
 
 /// Tracks the reference binding mode for match ergonomics.
@@ -2738,14 +2738,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.cell_mut_ref(iterable_type_id)
                     .unwrap_or(iterable_type_id)
             };
-            // A newtype over a reference walks as that reference, unless its
-            // own impls walk it.
+            // A newtype over a reference walks as that reference, unless a
+            // walk answers at one of its own links.
             let iterable_type_id = self
-                .wrapped_reference_view(iterable_type_id, |this, link| {
+                .wrapped_reference_view(iterable_type_id, |this| {
                     WALK_TRAITS
                         .into_iter()
-                        .filter_map(|item| this.tysys.compiler_trait_def(item))
-                        .any(|trait_| this.gives_trait(link, trait_))
+                        .filter_map(|(item, method)| {
+                            let trait_ = this.tysys.compiler_trait_def(item)?;
+                            this.trait_answering_link(
+                                iterable_type_id,
+                                None,
+                                method,
+                                Some(trait_),
+                            )
+                        })
+                        .min()
                 })
                 .unwrap_or(iterable_type_id);
             let in_place = if is_enumerate {
@@ -2800,7 +2808,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let walks = |ty: TypeId| {
                 WALK_TRAITS
                     .into_iter()
-                    .any(|item| implements(self, ty, item))
+                    .any(|(item, _)| implements(self, ty, item))
             };
             let implements_into_iter = walks_cell
                 || walks(iterable_type_id)

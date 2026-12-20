@@ -266,5 +266,21 @@ test "a newtype over a reference interpolates through its own Display" {
     assert `${q}` == "\"hi\"";
 }
 
+trait Describe {
+    fn describe(&self) -> String;
+}
+
+impl<T: Display> Describe for T {
+    fn describe(&self) -> String {
+        return `${self}`;
+    }
+}
+
+test "a blanket whose bound the newtype's own impl meets answers at the newtype" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert q.describe() == "\"hi\"";
+}
+
 __DATA__
 {"test": {}}

@@ -464,29 +464,39 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
     }
 
-    /// The reference a newtype `receiver` wraps, where no link of its chain
-    /// above that reference answers `own`. `None` for any other receiver, and
-    /// where a link's own impls answer: a newtype's own impls come first.
+    /// The reference a newtype `receiver` wraps, where the nearest link
+    /// `answering` names is not one of the newtypes above it: the call is then
+    /// the reference's own, made on that reference (`spec-types`, "A Newtype
+    /// over a Reference"). `None` for any other receiver.
     pub(super) fn wrapped_reference_view(
-        &self,
+        &mut self,
         receiver: TypeId,
-        own: impl Fn(&Self, TypeId) -> bool,
+        answering: impl FnOnce(&mut Self) -> Option<u32>,
     ) -> Option<TypeId> {
         // Behind a spelled `&`, the reference the newtype wraps does not
         // answer for the one around it, so only the newtype itself is viewed.
         if !self.tysys.wraps_reference(receiver) {
             return None;
         }
-        let mut link = receiver;
-        loop {
-            if own(self, link) {
-                return None;
+        // Each newtype is a link, and the reference it reaches shares the
+        // link past the last of them.
+        let (wrapped, wrapped_link) = {
+            let tt = self.tysys.type_table.borrow();
+            let mut link = receiver;
+            let mut count = 0;
+            loop {
+                link = tt
+                    .link_below(link)
+                    .expect("a newtype over a reference reaches it");
+                count += 1;
+                if tt.is_spelled_reference(link) {
+                    break (link, count);
+                }
             }
-            let below = self.tysys.type_table.borrow().link_below(link)?;
-            if self.tysys.type_table.borrow().is_spelled_reference(below) {
-                return Some(below);
-            }
-            link = below;
+        };
+        match answering(self) {
+            Some(link) if link < wrapped_link => None,
+            _ => Some(wrapped),
         }
     }
 
@@ -496,14 +506,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.own_impl_applies(receiver, |env, key| {
             env.blocks_with_method_by_receiver(key, method_name)
                 .collect()
-        })
-    }
-
-    /// Whether an `impl` of `trait_` written for `receiver` applies to it: a
-    /// newtype's own, not its base's.
-    pub(super) fn gives_trait(&self, receiver: TypeId, trait_: DefId) -> bool {
-        self.own_impl_applies(receiver, |env, key| {
-            env.methodful_impls_by_receiver(key, trait_).collect()
         })
     }
 
@@ -568,19 +570,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             None => receiver_ast,
         };
 
-        // A method the newtype's own links do not give is the call of the
-        // reference it wraps, made on that reference (`spec-types`, "A Newtype
-        // over a Reference"). A diagnostic names the receiver as written.
+        // A diagnostic names the receiver as written. A qualified call takes
+        // no newtype for its receiver, so only a method call views one.
         let named_receiver = receiver;
-        let through_wrapped = match self
-            .wrapped_reference_view(receiver, |this, link| this.gives_method(link, method_name))
-        {
-            Some(wrapped) => {
-                receiver = wrapped;
-                true
-            }
-            None => false,
+        let wrapped = if required_trait.is_none() {
+            self.wrapped_reference_view(receiver, |this| {
+                let inherent = this
+                    .lookup_method_info(receiver, method_name)
+                    .map(|info| this.inherent_link(receiver, info.owner));
+                let traits = this.trait_answering_link(receiver, None, method_name, None);
+                inherent.into_iter().chain(traits).min()
+            })
+        } else {
+            None
         };
+        let through_wrapped = wrapped.is_some();
+        if let Some(wrapped) = wrapped {
+            receiver = wrapped;
+        }
 
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
         // concretise the receiver below.
@@ -2267,18 +2274,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
-            && self.tysys.built_solver().is_some_and(|bridge| {
-                bridge
-                    .answering_link(
-                        &self.tysys,
-                        &self.annotate_ctx,
-                        self.frame_module(),
-                        receiver,
-                        through_ref,
-                        method_name,
-                    )
-                    .is_some_and(|link| link < inherent_link)
-            })
+            && self
+                .trait_answering_link(receiver, through_ref, method_name, None)
+                .is_some_and(|link| link < inherent_link)
+    }
+
+    /// The nearest link of `receiver`'s newtype chain where an impl the call
+    /// site can name answers `method_name`, blankets included: an impl of
+    /// `trait_` where one is given.
+    pub(super) fn trait_answering_link(
+        &self,
+        receiver: TypeId,
+        through_ref: Option<bool>,
+        method_name: &str,
+        trait_: Option<DefId>,
+    ) -> Option<u32> {
+        self.tysys.built_solver()?.answering_link(
+            &self.tysys,
+            &self.annotate_ctx,
+            self.frame_module(),
+            receiver,
+            through_ref,
+            method_name,
+            trait_,
+        )
     }
 
     /// Whether the trait named at `head_site` declares `method_name` with a
