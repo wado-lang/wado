@@ -1328,7 +1328,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             if named.contains_key(&param) {
                 continue;
             }
-            let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
+            let taken = !self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_mut_ref(param_type)
                 && self.tysys.is_affine(param_type, &affine_params);
             if taken {
                 let _ = self.emit(TypeError::DefaultNamesAffineParam {

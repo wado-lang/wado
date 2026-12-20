@@ -561,7 +561,10 @@ fn field_read(engine: &Engine, binds: &Binds, op: Operand) -> Option<(u32, TypeI
             _ => return None,
         },
     };
-    Some((field_index, engine.type_table().peel_refs(receiver_type?)))
+    Some((
+        field_index,
+        engine.type_table().peel_spelled_refs(receiver_type?),
+    ))
 }
 
 /// Whether `op` (through copy temps) reads the length of a `List` or `String`,
@@ -1220,7 +1223,7 @@ fn path_read_kinds(engine: &Engine, root: u32, path: FieldPath) -> Option<Vec<Ty
     let mut kinds = Vec::new();
     for field in path.fields() {
         kinds.push(types.object_kind(container));
-        let holder = types.peel_refs(container);
+        let holder = types.peel_spelled_refs(container);
         container = match types.get(holder) {
             ResolvedType::Struct { .. } => {
                 *types.struct_field_types(holder)?.get(field as usize)?

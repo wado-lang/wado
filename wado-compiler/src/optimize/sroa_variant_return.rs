@@ -1814,7 +1814,8 @@ impl<'t> Rebind<'t> {
         if let Some(held) = tt.cell_payload(declared) {
             return (held == payload_type).then_some(Rebound::Celled { cell: declared });
         }
-        (tt.peel_refs(declared) == payload_type).then_some(Rebound::Direct { let_type: declared })
+        (tt.peel_spelled_refs(declared) == payload_type)
+            .then_some(Rebound::Direct { let_type: declared })
     }
 }
 

@@ -587,16 +587,11 @@ impl OwnershipFacts for ReifyFacts<'_, '_> {
     }
 
     fn mut_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().represents_mut_ref(ty)
+        self.reify.tysys.type_table.borrow().is_mut_ref(ty)
     }
 
     fn shared_ref(&self, ty: TypeId) -> bool {
-        self.reify
-            .tysys
-            .type_table
-            .borrow()
-            .represented_ref_kind(ty)
-            == Some(RefKind::ImmutableReference)
+        self.reify.tysys.type_table.borrow().ref_kind(ty) == Some(RefKind::ImmutableReference)
     }
 
     fn template(&self, ty: TypeId) -> bool {
@@ -2777,7 +2772,7 @@ impl<'a> Reify<'a> {
         }) = conversion
         {
             let tt = self.tysys.type_table.borrow();
-            let layers = tt.ref_depth(tir.type_id) - depth;
+            let layers = tt.spelled_ref_depth(tir.type_id) - depth;
             let tir = deref_to_layers(tir, layers, &tt);
             return TirExpr::new(
                 TirExprKind::ListViewOf {
@@ -3762,12 +3757,7 @@ impl<'a> Reify<'a> {
             tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
             // The loop takes what it walks, though the receiver may lend it.
-            if !self
-                .tysys
-                .type_table
-                .borrow()
-                .represents_mut_ref(operand.type_id)
-            {
+            if !self.tysys.type_table.borrow().is_mut_ref(operand.type_id) {
                 operand.mark(|marks| marks.taken = true);
             }
             let walked = match &info.start {
@@ -7578,7 +7568,7 @@ impl<'a> Reify<'a> {
             .tysys
             .type_table
             .borrow()
-            .is_reference(receiver.type_id);
+            .is_spelled_reference(receiver.type_id);
         if lent {
             self.lay_out_base(ctx, receiver, "recv", stmts)
         } else {
@@ -7675,7 +7665,12 @@ impl<'a> Reify<'a> {
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
     /// its own, and `*r` is `r`.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
-        if self.tysys.type_table.borrow().is_reference(place.type_id) {
+        if self
+            .tysys
+            .type_table
+            .borrow()
+            .is_spelled_reference(place.type_id)
+        {
             return place;
         }
         if let TirExprKind::Unary {
@@ -8587,7 +8582,7 @@ impl<'a> Reify<'a> {
                 .tysys
                 .type_table
                 .borrow()
-                .peel_refs(raw_receiver.type_id);
+                .peel_spelled_refs(raw_receiver.type_id);
             let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
             if is_tuple_receiver {
                 let receiver = raw_receiver;
@@ -9511,7 +9506,7 @@ impl<'a> Reify<'a> {
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
-        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
         let mut constants = bounds.map(|bound| self.reify_pattern_constant(bound, ctx));
         let (origin, span) = bounds
             .into_iter()
@@ -9835,8 +9830,7 @@ impl<'a> Reify<'a> {
                         {
                             Some(convert_literal(literal(), conversion, *span))
                         } else if let Some(facts) = self.ann_from_call_facts(*id) {
-                            let target =
-                                self.tysys.type_table.borrow().matched_type(scrutinee_type);
+                            let target = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
                             Some(self.reify_from_call(target, literal(), *span, facts))
                         } else {
                             None
@@ -9895,7 +9889,7 @@ impl<'a> Reify<'a> {
                 // Destructuring through a reference (`let [a, b] = &t`)
                 // peels the ref for the element lookup, and each element
                 // binding inherits the reference kind (match ergonomics).
-                let peeled = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+                let peeled = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
                 let elem_types: Vec<TypeId> = self
                     .tysys
                     .type_table
@@ -10862,7 +10856,7 @@ impl TypeSystem {
     /// on a target that drops it.
     fn ascribed_binding_type(&self, scrutinee_type: TypeId, target: TypeId) -> TypeId {
         let tt = self.type_table.borrow();
-        if scrutinee_type == target || tt.matched_type(target) != target {
+        if scrutinee_type == target || tt.peel_refs(target) != target {
             return target;
         }
         drop(tt);
@@ -11032,8 +11026,8 @@ fn adjust_receiver_for_self_kind(
 ) -> TirExpr {
     let target = adjusted_receiver_type(receiver.type_id, self_kind, self_layers, type_table);
     let tt = type_table.borrow();
-    let held = tt.ref_depth(target);
-    if tt.ref_layers(receiver.type_id, held) == target {
+    let held = tt.spelled_ref_depth(target);
+    if tt.spelled_ref_layers(receiver.type_id, held) == target {
         return deref_to_layers(receiver, held, &tt);
     }
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)

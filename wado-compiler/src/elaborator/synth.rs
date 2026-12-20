@@ -1051,7 +1051,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.decide_now(lookup, base, method, span).found()
             }
         {
-            let ref_depth = self.tysys.type_table.borrow().ref_depth(receiver);
+            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(receiver);
             let owner = found.owner_for(base, &self.tysys.type_table.borrow());
             let return_type = found.method_info.return_type;
             if found.answers_reference_receiver(ref_depth) {

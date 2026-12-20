@@ -1005,7 +1005,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .enumerate()
                 .map(|(index, (position, (&expected, &found)))| {
                     if handle_at == Some(index) {
-                        (position, table.peel_refs(expected), table.peel_refs(found))
+                        (
+                            position,
+                            table.peel_spelled_refs(expected),
+                            table.peel_spelled_refs(found),
+                        )
                     } else {
                         (position, expected, found)
                     }
@@ -1164,7 +1168,7 @@ impl TypeSystem {
     /// none: a type parameter, a projection, an anonymous shape.
     pub(crate) fn type_def(&self, type_id: TypeId) -> Option<DefId> {
         let table = self.type_table.borrow();
-        let peeled = table.peel_refs(type_id);
+        let peeled = table.peel_spelled_refs(type_id);
         if let Some(def) = table.nominal_def(peeled) {
             return Some(def);
         }

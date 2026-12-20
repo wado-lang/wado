@@ -136,7 +136,7 @@ impl TypeSystem {
             if let ResolvedType::Struct {
                 def: StructDef::Anon(shape),
                 ..
-            } = table.get(table.peel_refs(type_id))
+            } = table.get(table.peel_spelled_refs(type_id))
             {
                 return Some(
                     table
@@ -795,7 +795,7 @@ impl TypeSystem {
 
     /// Peel reference / mutable-reference wrappers to reach the underlying type.
     pub(crate) fn get_base_type(&self, type_id: TypeId) -> TypeId {
-        self.type_table.borrow().peel_refs(type_id)
+        self.type_table.borrow().peel_spelled_refs(type_id)
     }
 
     /// Whether `type_id` is a kind that participates in `Eq`/`Ord` auto-derive.
@@ -1203,7 +1203,7 @@ impl HeldTypes for DropGlue<'_> {
         let (mut_ref, nominal) = {
             let table = types.type_table.borrow();
             (
-                table.represents_mut_ref(type_id),
+                table.is_mut_ref(type_id),
                 table.nominal_def(table.representation_head(type_id)),
             )
         };

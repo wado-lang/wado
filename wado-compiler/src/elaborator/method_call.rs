@@ -441,7 +441,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         'cells: loop {
             let mut link = {
                 let tt = self.tysys.type_table.borrow();
-                let link = tt.peel_refs(held.unwrap_or(receiver));
+                let link = tt.peel_spelled_refs(held.unwrap_or(receiver));
                 if !tt.is_cell(link) {
                     break;
                 }
@@ -584,7 +584,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // so `base_struct_name` (then `"&"` / `"&mut"`) keys back to its typed
         // `Receiver::Ref` without re-inspecting the string.
         let mut matched_ref_kind: Option<RefKind> = None;
-        let is_ref = self.tysys.type_table.borrow().is_reference(receiver);
+        let is_ref = self
+            .tysys
+            .type_table
+            .borrow()
+            .is_spelled_reference(receiver);
 
         // An inherent method shadows the trait impls at its link of the
         // newtype chain and every link past it; a trait impl at a nearer link
@@ -612,7 +616,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // wrote selects no `&T` impl. The subject may be a reference itself,
         // where `Self` is the `&T` an impl was written for.
         let subject = if selection.as_ref().is_some_and(|s| s.through_ref) {
-            self.tysys.type_table.borrow().ref_pointee(receiver)
+            self.tysys.type_table.borrow().spelled_ref_pointee(receiver)
         } else {
             Some(receiver)
         };
@@ -648,7 +652,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(ArgSource::Exprs(&mut probe)),
             );
             let subject = subject.expect("a reference kind is read off the subject");
-            let ref_depth = self.tysys.type_table.borrow().ref_depth(subject);
+            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(subject);
             let result = if ref_depth == 1 && self.undecided_behind_referent(&result, method_name) {
                 undecided_behind_referent = Some((ref_kind, subject, result));
                 TraitLookup::Missing
@@ -1331,7 +1335,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .tysys
                     .type_table
                     .borrow()
-                    .represented_ref_kind(written_receiver)
+                    .ref_kind(written_receiver)
                     .is_some())
             .then_some(written_receiver);
             let self_copied_out = self_out_of_reference.and_then(|receiver| {
@@ -2053,7 +2057,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .entries_by_receiver_vec(&ImplTargetKey::Ref(kind).receiver(defs))
             })
             .filter(|&block| {
-                table.nominal_def(table.peel_refs(table.impl_target_whole(block))) == Some(decl)
+                table.nominal_def(table.peel_spelled_refs(table.impl_target_whole(block)))
+                    == Some(decl)
             })
             .collect()
     }
@@ -2154,7 +2159,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if receiver_type == TypeTable::ERROR || receiver_type == TypeTable::UNKNOWN {
             return true;
         }
-        let mut pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
+        let mut pointee = self
+            .tysys
+            .type_table
+            .borrow()
+            .peel_spelled_refs(receiver_type);
         let spelled = &match spelled.ty() {
             Some(ty) => {
                 self.equate(pointee, ty);
@@ -2313,7 +2322,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // The spelling names the receiver's type, not the mode it is
             // passed in, so both sides are compared behind their references.
-            let pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
+            let pointee = self
+                .tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(receiver_type);
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self.receiver_display(spelled),
                 found: self.tysys.type_id_to_string(pointee),
@@ -2359,7 +2372,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // reference is part of: `Tr::m(r)` passes `r: &P` by value to an
             // `impl Tr for &P`'s `fn m(self)`.
             let as_self = (0..self_layers).fold(receiver_type, |ty, _| {
-                self.tysys.type_table.borrow().ref_pointee(ty).unwrap_or(ty)
+                self.tysys
+                    .type_table
+                    .borrow()
+                    .spelled_ref_pointee(ty)
+                    .unwrap_or(ty)
             });
             if !self.receiver_mode_fits(sig.self_kind, as_self) {
                 self.check_trait_qualified_receiver_mode(

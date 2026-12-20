@@ -1336,11 +1336,11 @@ pub(crate) fn impl_self_layers(
     match func.method_info.as_ref().map(|info| &info.receiver) {
         None => 0,
         Some(Receiver::Type(_)) if dispatched_on_cell(func, receiver, type_table) => {
-            type_table.ref_depth(type_table.peel_refs(receiver))
+            type_table.spelled_ref_depth(type_table.peel_spelled_refs(receiver))
         }
         Some(Receiver::Type(_)) => 0,
         Some(Receiver::RefTo(..)) => 1,
-        Some(Receiver::Ref(_)) => type_table.ref_depth(receiver),
+        Some(Receiver::Ref(_)) => type_table.spelled_ref_depth(receiver),
     }
 }
 
@@ -1355,7 +1355,7 @@ pub(crate) fn dispatched_on_cell(
     let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
         return false;
     };
-    let mut link = type_table.peel_refs(receiver);
+    let mut link = type_table.peel_spelled_refs(receiver);
     if !type_table.is_cell(link) {
         return false;
     }

@@ -256,7 +256,7 @@ fn build_hole_fmt_helper(
                     interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
                 (
                     dispatch,
-                    deref_to_layers(field, tt.ref_depth(dispatch), &tt),
+                    deref_to_layers(field, tt.spelled_ref_depth(dispatch), &tt),
                 )
             };
             let stmts = trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
@@ -739,9 +739,9 @@ pub(crate) fn method_template_at(
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let receiver = if info.ref_receiver().is_some() {
-        tt.ref_layers(receiver, 1)
+        tt.spelled_ref_layers(receiver, 1)
     } else {
-        tt.peel_refs(receiver)
+        tt.peel_spelled_refs(receiver)
     };
     match &info.trait_name {
         Some(trait_name) => trait_method_template(
@@ -975,7 +975,7 @@ pub(crate) fn written_newtype_link(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TypeId> {
-    written_impl_link(trait_env, trait_name, tt.peel_refs(receiver), tt)
+    written_impl_link(trait_env, trait_name, tt.peel_spelled_refs(receiver), tt)
         .map(|(link, _)| link)
         .filter(|&link| matches!(tt.get(link), ResolvedType::Newtype { .. }))
 }

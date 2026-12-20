@@ -217,7 +217,7 @@ impl Interpreter<'_> {
     /// itself, so what the holder was built with says nothing of what a later
     /// read through it finds.
     fn holds_written_storage(&self, body: &Body, op: Operand) -> bool {
-        operand_type(body, op).is_some_and(|ty| self.type_table.is_mut_ref(ty))
+        operand_type(body, op).is_some_and(|ty| self.type_table.is_spelled_mut_ref(ty))
     }
 
     /// The lattice of a struct / tuple literal: `Const` only when every field

@@ -511,7 +511,7 @@ fn classify_candidate(
                 let owned_enough = engine.is_param(i)
                     || !ctx
                         .type_table
-                        .is_reference(engine.locals()[i as usize].type_id);
+                        .is_spelled_reference(engine.locals()[i as usize].type_id);
                 owned_enough
                     && !ctx.multi_version_locals.contains(&i)
                     && !ctx.address_taken.contains(&i)

@@ -586,13 +586,13 @@ fn body_defies_model(body: &TirBlock) -> bool {
 }
 
 fn carries_identity(type_id: TypeId, needs: &CopyNeeds) -> bool {
-    needs.of(type_id) || needs.type_table.is_reference(type_id)
+    needs.of(type_id) || needs.type_table.is_spelled_reference(type_id)
 }
 
 /// Whether what the reference `type_id` points to hands on an identity: an
 /// array's elements, or any other referent itself. Plain data hands on nothing.
 fn holds_identity(type_id: TypeId, needs: &CopyNeeds) -> bool {
-    let referent = needs.type_table.peel_refs(type_id);
+    let referent = needs.type_table.peel_spelled_refs(type_id);
     match needs.type_table.get(referent) {
         ResolvedType::BuiltinArray(element) => carries_identity(*element, needs),
         _ => carries_identity(referent, needs),

@@ -534,7 +534,7 @@ impl ClosureLowerer {
         type_table: &TypeTable,
     ) {
         for (local_index, type_id) in param_locals {
-            let bare = type_table.peel_refs(*type_id);
+            let bare = type_table.peel_spelled_refs(*type_id);
             for (idx, functor) in self.functor_infos.iter().enumerate() {
                 if functor.struct_type_id == bare {
                     let closure_id = u32::try_from(idx).expect("functor id fits in u32");

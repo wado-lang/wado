@@ -1630,7 +1630,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Span,
     ) {
         let (pattern_id, span) = util::constant_pattern_site(written);
-        let matched = self.tysys.type_table.borrow().matched_type(scrutinee);
+        let matched = self.tysys.type_table.borrow().peel_refs(scrutinee);
         self.typecheck(constant, matched, span);
         if self.tysys.holds_float(constant) {
             self.note_inexact_float_pattern(site, unparse_pattern_source(written));
@@ -2543,7 +2543,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         span: Span,
     ) {
-        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
         if scrutinee == TypeTable::ERROR {
             return;
         }
@@ -3263,7 +3263,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
-            && !self.tysys.type_table.borrow().is_reference(iterable_type)
+            && !self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)
@@ -3317,7 +3321,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .types
                     .expression_types
                     .get(&base.id())
-                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_reference(ty))
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_spelled_reference(ty))
         };
         match expr {
             ast::Expr::Ident(_) => true,
@@ -3338,8 +3342,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .compiler_trait(item)
             .and_then(|fq| fq.canonical());
-        tt.ref_kind(operand)
-            .zip(tt.ref_pointee(operand))
+        tt.spelled_ref_kind(operand)
+            .zip(tt.spelled_ref_pointee(operand))
             .zip(walk_trait)
             .is_some_and(|((kind, referent), trait_)| {
                 std::iter::successors(Some(referent), |&link| match tt.get(link) {
@@ -3374,7 +3378,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .type_table
             .borrow()
-            .ref_pointee(cell_ref)
+            .spelled_ref_pointee(cell_ref)
             .expect("a `&mut`");
         self.tysys
             .compiler_trait(CompilerItem::Iterator)
@@ -3624,7 +3628,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// [`TypeTable::matched_type`] of `type_id`, and the reference kind a
+    /// [`TypeTable::peel_refs`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,

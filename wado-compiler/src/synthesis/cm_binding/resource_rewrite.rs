@@ -331,7 +331,7 @@ fn future_write_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     if func.method_info.as_ref().and_then(|m| m.cm_name.as_deref()) != Some("future-write") {
         return None;
     }
-    tt.generic_type_args(tt.peel_refs(receiver.type_id))?
+    tt.generic_type_args(tt.peel_spelled_refs(receiver.type_id))?
         .first()
         .copied()
 }
@@ -961,7 +961,7 @@ fn future_started_read_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId>
         return None;
     }
     let (receiver, _) = expr.kind.call_receiver()?;
-    let end = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
+    let end = peel_newtypes(tt, tt.peel_spelled_refs(receiver.type_id));
     tt.generic_type_args(end)?.first().copied()
 }
 
@@ -1060,7 +1060,7 @@ fn stream_receiver_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let (receiver, _) = expr.kind.call_receiver()?;
     // `type MyStream = Stream<u8>` names the same stream; the payload paths peel
     // it too, so a newtype receiver must answer with the element, not nothing.
-    let recv = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
+    let recv = peel_newtypes(tt, tt.peel_spelled_refs(receiver.type_id));
     tt.generic_type_args(recv)?.first().copied()
 }
 
@@ -2003,7 +2003,7 @@ fn parameterize_future_cm_name(
     }
     let (receiver, _) = expr.kind.call_receiver()?;
     let payload_tid = *tt
-        .generic_type_args(tt.peel_refs(receiver.type_id))?
+        .generic_type_args(tt.peel_spelled_refs(receiver.type_id))?
         .first()?;
     let payload = classify_future_payload(tt, payload_tid);
     CanonicalIntrinsic::future_op(cm_name, payload)
