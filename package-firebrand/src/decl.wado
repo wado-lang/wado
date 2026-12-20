@@ -295,7 +295,7 @@ fn target_names<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String
 }
 
 fn is_identifier(text: StrSlice) -> bool {
-    let first = unchecked text.byte_at(0);
+    let first = vouched text.byte_at(0);
     return first.is_ascii_alphabetic() || first == b'_';
 }
 
@@ -344,13 +344,13 @@ fn head_of<K>(nodes: &Nodes<K>, source: &String, from: i32, to: i32) -> String {
 fn doc_above(source: &String, start: i32) -> String {
     let mut lines: List<String> = [];
     let mut end = start;
-    while end > 0 && unchecked source.byte_at(end - 1) != b'\n' {
+    while end > 0 && vouched source.byte_at(end - 1) != b'\n' {
         end -= 1;
     }
     while end > 0 {
         let line_end = end - 1;
         let mut line_start = line_end;
-        while line_start > 0 && unchecked source.byte_at(line_start - 1) != b'\n' {
+        while line_start > 0 && vouched source.byte_at(line_start - 1) != b'\n' {
             line_start -= 1;
         }
         let line = source.slice(line_start, line_end).trim();
@@ -370,7 +370,7 @@ fn doc_above(source: &String, start: i32) -> String {
 fn line_starts(source: &String) -> List<i32> {
     let mut out: List<i32> = [0];
     for let i of 0..<source.len() {
-        if unchecked source.byte_at(i) == b'\n' {
+        if vouched source.byte_at(i) == b'\n' {
             out.push(i + 1);
         }
     }

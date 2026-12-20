@@ -3898,6 +3898,16 @@ impl Parser {
         Ok(first)
     }
 
+    /// The literal pattern whose last token is the current one, from `start`.
+    fn literal_pattern(&mut self, start: Span, value: Literal) -> Pattern {
+        self.advance();
+        Pattern::Literal {
+            id: self.alloc_ast_id(),
+            value,
+            span: start.merge(&self.previous().span),
+        }
+    }
+
     fn parse_pattern_atom(&mut self) -> ParseResult<Pattern> {
         self.nested(Self::parse_pattern_atom_at_depth)
     }
@@ -4021,38 +4031,31 @@ impl Parser {
             }
         } else if let TokenKind::NumberLit(repr) = self.peek_kind().clone() {
             // Literal pattern: 42 or 3.14
-            self.advance();
-            Ok(Pattern::Literal(Literal::Number(repr)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Number(repr)))
         } else if let TokenKind::StringLit { raw, quote } = self.peek_kind().clone() {
             // Literal pattern: "hello"
-            self.advance();
-            Ok(Pattern::Literal(Literal::String(raw, quote)))
+            Ok(self.literal_pattern(self.peek().span, Literal::String(raw, quote)))
         } else if let TokenKind::CharLit(raw) = self.peek_kind().clone() {
             // Literal pattern: 'a'
-            self.advance();
-            Ok(Pattern::Literal(Literal::Char(raw)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Char(raw)))
         } else if let TokenKind::ByteCharLit(raw) = self.peek_kind().clone() {
             // Literal pattern: b'a'
-            self.advance();
-            Ok(Pattern::Literal(Literal::Byte(raw)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Byte(raw)))
         } else if self.check(&TokenKind::True) {
             // Literal pattern: true
-            self.advance();
-            Ok(Pattern::Literal(Literal::Bool(true)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Bool(true)))
         } else if self.check(&TokenKind::False) {
             // Literal pattern: false
-            self.advance();
-            Ok(Pattern::Literal(Literal::Bool(false)))
+            Ok(self.literal_pattern(self.peek().span, Literal::Bool(false)))
         } else if self.check(&TokenKind::Null) {
             // Literal pattern: null
-            self.advance();
-            Ok(Pattern::Literal(Literal::Null))
+            Ok(self.literal_pattern(self.peek().span, Literal::Null))
         } else if self.check(&TokenKind::Minus) {
             // Negative literal pattern: -42 or -3.14
+            let minus = self.peek().span;
             self.advance();
             if let TokenKind::NumberLit(repr) = self.peek_kind().clone() {
-                self.advance();
-                Ok(Pattern::Literal(Literal::Number(format!("-{repr}"))))
+                Ok(self.literal_pattern(minus, Literal::Number(format!("-{repr}"))))
             } else {
                 Err(self.error_at_span(
                     self.peek().span,
@@ -4591,21 +4594,28 @@ impl Parser {
             TokenKind::Minus => Some(UnaryOp::Neg),
             TokenKind::Tilde => Some(UnaryOp::BitNot),
             TokenKind::Star => Some(UnaryOp::Deref),
-            TokenKind::Unchecked => Some(UnaryOp::Unchecked),
+            TokenKind::Unchecked | TokenKind::Vouched => Some(UnaryOp::Vouched),
             _ => None,
         };
 
         if let Some(op) = op {
             let start_span = self.peek().span;
+            if self.check(&TokenKind::Unchecked) {
+                self.errors.push(self.error_at_span(
+                    start_span,
+                    "`unchecked` is reserved: write `vouched`, which says that the caller \
+                     keeps the contract",
+                ));
+            }
             self.advance();
             let mut expr = self.parse_unary_expr()?;
             // Span covers from operator to end of inner expression
             let span = start_span.merge(&expr.span());
-            if op == UnaryOp::Unchecked
+            if op == UnaryOp::Vouched
                 && let Expr::Index(index) = &mut expr
-                && index.unchecked.is_none()
+                && index.vouched.is_none()
             {
-                index.unchecked = Some(span);
+                index.vouched = Some(span);
                 return Ok(expr);
             }
             let id = self.alloc_ast_id();
@@ -4854,7 +4864,7 @@ impl Parser {
                         expr,
                         index,
                         span: merged_span,
-                        unchecked: None,
+                        vouched: None,
                     }));
                 }
                 TokenKind::Question => {

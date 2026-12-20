@@ -6,6 +6,7 @@ use { Seed, Seedable, Squares64 } from "core:prng";
 use {
     Binary,
     Comparison,
+    Fold,
     Graph,
     One,
     Slots,
@@ -330,7 +331,7 @@ fn picked<affine G: Graph>(
         return g.reshape(&first, rows);
     }
     // Less the row's greatest first, or a small temperature overflows an f32.
-    let greatest: G::Tensor<f32, [Slots]> = g.reduce(logits, Binary::Maximum, f32::NEG_INFINITY, [1]);
+    let greatest: G::Tensor<f32, [Slots]> = g.reduce(logits, Fold::Max, [1]);
     let below = g.binary(Binary::Subtract, logits, &by_row(g, &greatest, &extents));
     let scaled = g.binary(Binary::Divide, &below, &g.broadcast_in_dim(&decoding.temperature, extents, []));
     let mut probabilities = softmax::<G, f32, [Slots, Tokens]>(g, &scaled, 1);
@@ -367,7 +368,7 @@ fn kept_from<affine G: Graph>(
     let extents = g.extents_of(x);
     let kept = g.compare(Comparison::Ge, x, &by_row(g, &threshold(g, x, weights, wanted), &extents));
     let held = g.binary(Binary::Multiply, probabilities, &g.convert::<bool, f32, [Slots, Tokens]>(&kept));
-    let total: G::Tensor<f32, [Slots]> = g.reduce(&held, Binary::Add, 0.0, [1]);
+    let total: G::Tensor<f32, [Slots]> = g.reduce(&held, Fold::Sum, [1]);
     return g.binary(Binary::Divide, &held, &by_row(g, &total, &extents));
 }
 
@@ -391,7 +392,7 @@ fn sum_where<affine G: Graph>(
 ) -> G::Tensor<f32, [Slots]> with _ {
     let extents = g.extents_of(x);
     let within = g.convert::<bool, f32, [Slots, Tokens]>(&g.compare(direction, x, &by_row(g, limit, &extents)));
-    return g.reduce(&g.binary(Binary::Multiply, &within, weights), Binary::Add, 0.0, [1]);
+    return g.reduce(&g.binary(Binary::Multiply, &within, weights), Fold::Sum, [1]);
 }
 
 /// Each row's largest value at or below which the `weights` of the elements of
@@ -407,8 +408,8 @@ fn threshold<affine G: Graph>(
 ) -> G::Tensor<f32, [Slots]> with _ {
     let rows = [g.extents_of(x)[0]] as List<i32>;
     let half = full::<G, f32, [Slots]>(g, 0.5, rows);
-    let mut high: G::Tensor<f32, [Slots]> = g.reduce(x, Binary::Maximum, f32::NEG_INFINITY, [1]);
-    let lowest: G::Tensor<f32, [Slots]> = g.reduce(&g.unary(Unary::Negate, x), Binary::Maximum, f32::NEG_INFINITY, [1]);
+    let mut high: G::Tensor<f32, [Slots]> = g.reduce(x, Fold::Max, [1]);
+    let lowest: G::Tensor<f32, [Slots]> = g.reduce(&g.unary(Unary::Negate, x), Fold::Max, [1]);
     let floor = g.binary(Binary::Subtract, &high, &full::<G, f32, [Slots]>(g, NEGLIGIBLE, rows));
     let mut low = g.binary(Binary::Maximum, &g.unary(Unary::Negate, &lowest), &floor);
     for let _ of 0..<BISECTIONS {
@@ -436,7 +437,7 @@ fn categorical<affine G: Graph>(
     let rows = [extents[0]] as List<i32>;
     let vocabulary = extents[1];
     let positions: G::Tensor<f32, [Slots, Tokens]> = g.iota(extents, 1);
-    let total: G::Tensor<f32, [Slots]> = g.reduce(weights, Binary::Add, 0.0, [1]);
+    let total: G::Tensor<f32, [Slots]> = g.reduce(weights, Fold::Sum, [1]);
     let target = g.binary(Binary::Multiply, draw, &total);
     let mut at = full::<G, f32, [Slots]>(g, 0.0, rows);
     let mut bit = 1;

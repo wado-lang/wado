@@ -7,6 +7,7 @@ use { ElementKind, Float, element_count, optional } from "./tensor.wado";
 use {
     Binary,
     Comparison,
+    Fold,
     Graph,
     One,
     Quantized,
@@ -397,7 +398,7 @@ pub fn decomposed_routing<affine G: Graph>(
         // that no expert is picked twice.
         let best: G::Tensor<i64, [Picked, Pool]> = g.arg_max(&left, 1);
         let first_left: G::Tensor<i64, [Picked, Pool]> = g.arg_max(&g.select(&chosen, &none, &unblocked), 1);
-        let top: G::Tensor<f32, [Picked]> = g.reduce(&left, Binary::Maximum, f32::NEG_INFINITY, [1]);
+        let top: G::Tensor<f32, [Picked]> = g.reduce(&left, Fold::Max, [1]);
         let none_finite = g.compare(
             Comparison::Eq,
             &g.reshape::<f32, [Picked], [Picked, Pool]>(&top, [extents[0], 1]),
@@ -416,13 +417,13 @@ pub fn decomposed_routing<affine G: Graph>(
     }
     let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, logits, 1), &none);
     if normalized {
-        let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Binary::Add, 0.0, [1]);
+        let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Fold::Sum, [1]);
         gates = g.binary(Binary::Divide, &gates, &g.broadcast_in_dim(&total, extents, [0]));
     }
     let mut weights: Option<G::Tensor<f32, [Tokens, ExpertPicks]>> = null;
     for let hit of hits {
         let weight: G::Tensor<f32, [Tokens, ExpertPicks]> = g.reshape(
-            &g.reduce::<f32, [Picked, Pool], [Picked]>(&g.select(&hit, &gates, &none), Binary::Add, 0.0, [1]),
+            &g.reduce::<f32, [Picked, Pool], [Picked]>(&g.select(&hit, &gates, &none), Fold::Sum, [1]),
             [extents[0], 1],
         );
         weights = Option::Some(match &weights {

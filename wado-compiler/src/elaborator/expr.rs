@@ -738,7 +738,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .borrow_mut()
                 .close_effect_rows_read_since(reads, &closing);
         }
-        self.record_expression_type(ast_id, type_id);
+        // A literal converted through `From` keeps its own type; the
+        // conversion's call is what has `type_id`.
+        let own_type = self
+            .sem
+            .types
+            .literal_conversions
+            .get(&ast_id)
+            .map_or(type_id, |conversion| conversion.literal_type);
+        self.record_expression_type(ast_id, own_type);
         if matches!(
             expr,
             Expr::Call(_)
@@ -2411,7 +2419,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.resolve_expr(&index.index, ctx, None);
             return expr_type;
         }
-        let base_type_id = self.tysys.through_ref(expr_type);
+        let base_type_id = self.tysys.index_subject(expr_type, access.routes());
         let base_type = self.tysys.type_table.borrow().get(base_type_id).clone();
 
         // Handle tuple indexing: t[0] is equivalent to t.0
@@ -2576,11 +2584,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        let base_type_id = self.tysys.through_ref(receiver);
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        let find = |this: &mut Self, item: CompilerItem| {
+        // A read and its store-back each take the impl that answers them.
+        let base_type_id = self.tysys.index_subject(receiver, access.routes());
+        let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
             let method = this.tysys.operator_method_name(item);
-            this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let lookup = this.tysys.newtype_base_lookup(base);
+            this.index_lookup_or_newtype_base(base, lookup, |s, t| {
                 s.find_indexing_trait_impl(t, item, &method, Some(index_type))
             })
             .map(|(info, _)| info)
@@ -2588,7 +2597,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some((route, info)) = access
             .routes()
             .iter()
-            .find_map(|&item| find(self, item).map(|info| (item, info)))
+            .find_map(|&item| find(self, base_type_id, item).map(|info| (item, info)))
         else {
             if self.report_unmet_trait_impl_bound(
                 base_type_id,
@@ -2629,7 +2638,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
         );
         self.settle_store_back(id, access, route, |this| {
-            let Some(assign) = find(this, CompilerItem::IndexAssign) else {
+            let store = this
+                .tysys
+                .index_subject(receiver, &[CompilerItem::IndexAssign]);
+            let Some(assign) = find(this, store, CompilerItem::IndexAssign) else {
                 return false;
             };
             this.record_index_assign(id, span, &assign);
@@ -2648,17 +2660,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
-        let base_type_id = self.tysys.through_ref(recv_type);
-        if !self.tysys.has_struct_head(base_type_id) {
+        let read = self
+            .tysys
+            .index_subject(recv_type, IndexAccess::Value.routes());
+        if !self.tysys.has_struct_head(read) {
             return None;
         }
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+        let read_lookup = self.tysys.newtype_base_lookup(read);
+        self.index_lookup_or_newtype_base(read, read_lookup, |s, t| {
             s.find_index_trait_impl(t, None)
         })
         .and_then(|(i, _)| i.index_type)
         .or_else(|| {
-            self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let store = self
+                .tysys
+                .index_subject(recv_type, &[CompilerItem::IndexAssign]);
+            let store_lookup = self.tysys.newtype_base_lookup(store);
+            self.index_lookup_or_newtype_base(store, store_lookup, |s, t| {
                 s.find_index_assign_trait_impl(t, None)
             })
             .and_then(|(i, _)| i.index_type)
@@ -3411,7 +3429,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::Pattern::Error(_) => return None,
             ast::Pattern::Wildcard => Pat::Wild,
             ast::Pattern::Ident { .. } | ast::Pattern::MutIdent { .. } => Pat::Wild,
-            ast::Pattern::Literal(lit) => return self.exh_literal(lit, scrutinee_type),
+            ast::Pattern::Literal { value, .. } => return self.exh_literal(value, scrutinee_type),
             ast::Pattern::Variant {
                 variant_name,
                 variant_qualifier,
@@ -3616,9 +3634,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Literal::Number(..) | Literal::Byte(_) | Literal::Char(_) | Literal::Bool(_) => {
                 util::literal_pattern(lit).ok()?
             }
-            Literal::String(..) => {
-                return (!self.string_pattern_mismatch(scrutinee_type)).then_some(Pat::Opaque);
-            }
+            // Text is unbounded, so a string literal covers no case outright.
+            Literal::String(..) => return Some(Pat::Opaque),
             // `null` is the `None` case where the scrutinee has one.
             Literal::Null => {
                 let none = self
@@ -5696,11 +5713,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = {
-                let tt = self.tysys.type_table.borrow();
-                tt.compiler_trait_fq(CompilerItem::From)
-                    .with_args(vec![tt.fq_type_name(inner_err_type)])
-            };
+            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
@@ -5729,10 +5742,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Record the facts for `target_type::from(value)` off the
-    /// `impl From<from_type> for target_type`, under the `?` that converts
-    /// through it, so reify rebuilds the `Call` without re-walking impl blocks
-    /// or re-mangling.
-    fn resolve_from_call(
+    /// `impl From<from_type> for target_type`, under the `?` or the
+    /// string-literal pattern that converts through it, so reify rebuilds the
+    /// `Call` without re-walking impl blocks or re-mangling.
+    pub(super) fn resolve_from_call(
         &mut self,
         target_type: TypeId,
         from_type: TypeId,

@@ -10,6 +10,7 @@ use crate::ast::{
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
+use crate::name::RefKind;
 use crate::tir::{InstancePattern, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
 use crate::token::Span;
@@ -34,7 +35,6 @@ use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
     OperatorDispatch,
 };
-use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{GenericNewtypeInfo, ImplMemberKind, ParamSlot, StructFieldInfo};
@@ -763,7 +763,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // refutable outright (or a parser-recovery placeholder). Never flag.
             Pattern::Tuple(..)
             | Pattern::Struct { .. }
-            | Pattern::Literal(_)
+            | Pattern::Literal { .. }
             | Pattern::Variant { .. }
             | Pattern::Or(_)
             | Pattern::Range { .. }
@@ -1616,10 +1616,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Where the constant pattern `written`'s `scrutinee == constant` is a
-    /// trait call, dispatch it on the pattern and reserve the local reify holds
-    /// the scrutinee in. A constant holding a float names a value only the run
-    /// shows, so it is noted for `float_literal_pattern` at `site`.
+    /// Check the constant pattern `written` against the value `scrutinee`
+    /// matches, read through every reference. Where its `scrutinee == constant`
+    /// is a trait call, dispatch it on the pattern and reserve the local reify
+    /// holds the scrutinee in. A constant holding a float names a value only
+    /// the run shows, so it is noted for `float_literal_pattern` at `site`.
     fn resolve_constant_pattern(
         &mut self,
         written: &Pattern,
@@ -1629,6 +1630,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Span,
     ) {
         let (pattern_id, span) = util::constant_pattern_site(written);
+        let matched = self.tysys.type_table.borrow().matched_type(scrutinee);
+        self.typecheck(constant, matched, span);
         if self.tysys.holds_float(constant) {
             self.note_inexact_float_pattern(site, unparse_pattern_source(written));
         }
@@ -1636,20 +1639,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let type_table = self.tysys.type_table.borrow();
             // A scalar compares by instruction, and a wide int's constant is
             // folded to a literal pattern.
-            if type_table.is_scalar_primitive_like(scrutinee) || type_table.is_wide_int(scrutinee) {
+            if type_table.is_scalar_primitive_like(matched) || type_table.is_wide_int(matched) {
                 return;
             }
         }
-        self.resolve_binary_op(
-            scrutinee,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
+        self.dispatch_constant_eq(pattern_id, span, [matched, constant], scrutinee, ctx);
+    }
+
+    /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
+    /// with, and where it is a trait call, reserve the local of `local_type`
+    /// that reify's `compare_constant_by_eq` holds the scrutinee in. An `==`
+    /// compiled to an instruction takes none, there as here.
+    fn dispatch_constant_eq(
+        &mut self,
+        pattern_id: AstId,
+        span: Span,
+        [left, right]: [TypeId; 2],
+        local_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
+        self.resolve_binary_op(left, BinaryOp::Eq, right, span, span, Some(pattern_id));
         if self.sem.types.operator_dispatch.contains_key(&pattern_id) {
-            ctx.add_local(constant_pattern_local_name(), scrutinee, false, None);
+            ctx.add_local(constant_pattern_local_name(), local_type, false, None);
         }
     }
 
@@ -1745,14 +1756,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let index = self.bind_local(ctx, *id, name, *name_span, is_mut, binding_type);
                 vec![(name.clone(), index, binding_type)]
             }
-            Pattern::Literal(lit) => {
-                match lit {
+            Pattern::Literal { value, .. } => {
+                match value {
                     Literal::Null => {
                         // If the scrutinee is a variant type with a `None` case,
                         // `null` lowers to a `None` variant pattern (no binding).
                         let _ = self.try_null_as_none_pattern(scrutinee_type);
                     }
-                    _ => self.resolve_literal_pattern(lit, scrutinee_type, ctx, span, site),
+                    Literal::String(..) => {
+                        self.resolve_string_pattern(pattern, scrutinee_type, ctx, span);
+                    }
+                    _ => self.resolve_literal_pattern(value, scrutinee_type, ctx, span, site),
                 }
                 Vec::new()
             }
@@ -1834,7 +1848,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // An associated constant (`i32::MAX`, `f64::PI`) or a
                     // namespaced global binds nothing: it matches by value.
                     if let Some(constant) = self.resolve_pattern_constant(pattern, ctx) {
-                        self.typecheck(constant, scrutinee_type, *span);
                         self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                         return Vec::new();
                     }
@@ -2194,10 +2207,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                     return Vec::new();
                 }
-                let Pattern::Ident {
-                    span: name_span, ..
-                } = &**operand
-                else {
+                let Pattern::Ident { .. } = &**operand else {
                     return self.resolve_if_pattern_inner(
                         operand,
                         scrutinee_type,
@@ -2210,8 +2220,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let constant = self
                     .resolve_pattern_constant(operand, ctx)
                     .expect("`names_pattern_constant` answered for it");
-                let (peeled, _) = self.tysys.peel_scrutinee_refs(scrutinee_type, ref_binding);
-                self.typecheck(constant, peeled, *name_span);
                 self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                 Vec::new()
             }
@@ -2349,49 +2357,53 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         util::settles_literal_patterns(&self.tysys.type_table.borrow(), scrutinee_type)
     }
 
-    /// Whether a string-literal pattern names no value of the settled
-    /// `scrutinee_type`. The arm tests the scrutinee with `==`, so any type
-    /// answering `Eq<String>` matches one the way a `String` does.
-    pub(super) fn string_pattern_mismatch(&mut self, scrutinee_type: TypeId) -> bool {
-        if !self.settles_literal_patterns(scrutinee_type) {
-            return false;
-        }
-        let is_string = {
-            let type_table = self.tysys.type_table.borrow();
-            type_table.is_string(type_table.representation_head(scrutinee_type))
+    /// A string-literal pattern `written` on `scrutinee_type`. A type other
+    /// than a `String` converts the literal as a literal converts anywhere,
+    /// a type parameter through its `From<String>` bound, and tests it with
+    /// its own `Eq`, all recorded at the pattern for reify.
+    fn resolve_string_pattern(
+        &mut self,
+        written: &Pattern,
+        scrutinee_type: TypeId,
+        ctx: &mut FunctionContext,
+        span: Span,
+    ) {
+        let target = util::string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
+        let Some(target) = target else {
+            return;
         };
-        !is_string && !self.compares_with_string_literal(scrutinee_type)
-    }
-
-    /// Whether `scrutinee == "…"` resolves, which is what a string-literal
-    /// pattern lowers to.
-    fn compares_with_string_literal(&mut self, scrutinee: TypeId) -> bool {
-        let Some(eq_trait) = self.tysys.compiler_trait_def(CompilerItem::Eq) else {
-            return false;
-        };
-        let (written, method) = {
+        let (id, _) = util::constant_pattern_site(written);
+        let string = self.get_string_struct_type();
+        let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table.name(scrutinee),
-                type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
+                type_table.from_trait_fq(string),
+                type_table.compiler_trait_fq(CompilerItem::Eq),
+                matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
             )
         };
-        // A newtype inherits its base's `Eq`, which is where the impl is.
-        self.tysys
-            .trait_impl_base_lookups(&written, scrutinee, eq_trait)
-            .into_iter()
-            .any(|(_, receiver)| {
-                self.find_arithmetic_trait_impl(
-                    receiver,
-                    eq_trait,
-                    &method,
-                    Some(&ArgClass::StrLit),
-                )
-                .is_some()
-            })
+        let converts = if is_param {
+            self.tysys
+                .type_implements_trait(&self.annotate_ctx, target, &from_string)
+        } else {
+            self.record_literal_conversion_at(id, string, target)
+        };
+        if !converts
+            || !self
+                .tysys
+                .type_implements_trait(&self.annotate_ctx, target, &eq)
+        {
+            self.emit_pattern_literal_error(
+                util::PatternLiteralError::Mismatch("String".to_string()),
+                scrutinee_type,
+                span,
+            );
+            return;
+        }
+        if is_param {
+            self.resolve_from_call(target, string, &from_string, id);
+        }
+        self.dispatch_constant_eq(id, span, [target, target], scrutinee_type, ctx);
     }
 
     /// Report a literal pattern that names no value of `scrutinee_type`: one
@@ -2405,16 +2417,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         site: Span,
     ) {
-        if let Literal::String(..) = lit {
-            if self.string_pattern_mismatch(scrutinee_type) {
-                self.emit_pattern_literal_error(
-                    util::PatternLiteralError::Mismatch("String".to_string()),
-                    scrutinee_type,
-                    span,
-                );
-            }
-            return;
-        }
         match util::literal_pattern(lit) {
             Ok(pattern) => self.resolve_instance_pattern(&pattern, scrutinee_type, ctx, span, site),
             Err(Some(message)) => {
@@ -2541,7 +2543,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         span: Span,
     ) {
-        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
         if scrutinee == TypeTable::ERROR {
             return;
         }
@@ -3622,31 +3624,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// `type_id` with its reference layers peeled, and the reference kind a
+    /// [`TypeTable::matched_type`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let tt = self.type_table.borrow();
-        let mut current = type_id;
-        let mut ref_binding = ref_binding;
-        loop {
-            match tt.get(current) {
-                ResolvedType::Ref(inner) => {
-                    current = *inner;
-                    ref_binding = RefBinding::Ref;
-                }
-                ResolvedType::MutRef(inner) => {
-                    current = *inner;
-                    if ref_binding == RefBinding::None {
-                        ref_binding = RefBinding::MutRef;
-                    }
-                }
-                _ => return (current, ref_binding),
-            }
-        }
+        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
+        let ref_binding =
+            kinds
+                .into_iter()
+                .fold(ref_binding, |binding, kind| match (kind, binding) {
+                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
+                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+                    (RefKind::Mut, binding) => binding,
+                });
+        (matched, ref_binding)
     }
 
     /// Whether a struct pattern's qualifier declares the scrutinee's own head;
@@ -3662,8 +3656,11 @@ impl TypeSystem {
 /// Why a pattern that tests its value can fail, read off its shape alone.
 fn refutable_shape(pattern: &Pattern) -> Option<String> {
     match pattern {
-        Pattern::Literal(ast::Literal::Null) => Some("`null` may not match".to_string()),
-        Pattern::Literal(_) => Some("literal patterns may not match".to_string()),
+        Pattern::Literal {
+            value: ast::Literal::Null,
+            ..
+        } => Some("`null` may not match".to_string()),
+        Pattern::Literal { .. } => Some("literal patterns may not match".to_string()),
         Pattern::Variant { .. } => Some(format!(
             "`{}` may not match",
             unparse_pattern_source(pattern)
@@ -3691,7 +3688,7 @@ fn shape_checked_subpatterns(pattern: &Pattern) -> Option<Vec<&Pattern>> {
         Pattern::Ident { .. }
         | Pattern::MutIdent { .. }
         | Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Or(_)
@@ -3734,7 +3731,7 @@ pub(super) fn collect_ast_pattern_binding_ids(
         }
         Pattern::Typed { pattern, .. } => collect_ast_pattern_binding_ids(pattern, out),
         Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Error(_) => {}

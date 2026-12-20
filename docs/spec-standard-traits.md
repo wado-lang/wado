@@ -311,7 +311,7 @@ pub trait Sequence with () {
     fn at(&self, index: i32) -> Self::Elem
         contract 0 <= index < self.len();
 
-    #[unavailable("write `unchecked xs.at(i)`")]
+    #[unavailable("write `vouched xs.at(i)`")]
     fn get_unchecked(&self);
 
     fn is_empty(&self) -> bool {
@@ -322,7 +322,7 @@ pub trait Sequence with () {
         if index < 0 || index >= self.len() {
             return null;
         }
-        return Option::Some(unchecked self.at(index));
+        return Option::Some(vouched self.at(index));
     }
 
     fn first(&self) -> Option<Self::Elem> {
@@ -335,7 +335,7 @@ pub trait Sequence with () {
 
     fn position(&self, mut pred: fn mut(Self::Elem) -> bool with _) -> Option<i32> with _ {
         for let mut i = 0; i < self.len(); i += 1 {
-            if pred(unchecked self.at(i)) {
+            if pred(vouched self.at(i)) {
                 return Option::Some(i);
             }
         }
@@ -367,7 +367,7 @@ pub trait AsSlice: Sequence with () {
     fn windows(&self, size: i32) -> SliceWindows<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().windows(size);
+        return vouched self.as_slice().windows(size);
     }
 
     /// Non-overlapping chunks of up to `size` elements; the last may be
@@ -375,7 +375,7 @@ pub trait AsSlice: Sequence with () {
     fn chunks(&self, size: i32) -> SliceChunks<Self::Elem>
         contract size > 0
     {
-        return unchecked self.as_slice().chunks(size);
+        return vouched self.as_slice().chunks(size);
     }
 }
 ```
@@ -411,32 +411,23 @@ The prelude defines traits for comparison operators:
 
 ### Eq - Equality
 
-<!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
-
-```wado
-pub affine trait Eq<Rhs = Self> with () {
-    /// Returns true if self equals other.
-    fn eq(&self, other: &Rhs) -> bool;
-}
-```
-
-The `==` and `!=` operators use `Eq::eq`:
+`Eq` takes no type parameter. Its one method is
+`fn eq(&self, other: &Self) -> bool`, and the `==` and `!=` operators use it:
 
 - `a == b` desugars to `Eq::eq(&a, &b)`
 - `a != b` desugars to `!Eq::eq(&a, &b)`
 
-`Eq<Self>` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b`
-with `b == c` gives `a == c`. A derived impl holds this when its members' impls
-do. Nothing checks a written one.
+`Eq` is an equivalence: `a == a` holds, `a == b` is `b == a`, and `a == b` with
+`b == c` gives `a == c`. A derived impl holds this when its members' impls do.
+Nothing checks a written one.
 
-`==` can span two types. The right operand picks among a type's `Eq<Rhs>` impls
-exactly as it picks among its `Add<Rhs>` impls, so `StrSlice` and `String`
-compare directly, in either order, with nothing copied.
-
-A reference compared with a value asks the impls written for the reference
-itself (`impl … for &T`), picked the same way. So a `&String` equals a `String`
-through `impl<T: AsStrSlice> Eq<String> for &T`. Nothing dereferences the
-reference: no impl answers `&i32 == i32`, so that comparison is an error.
+A relation compares two values of one type: `==`, `!=` here, and `<`, `<=`,
+`>`, `>=` through [`Ord`](#ord---ordering). An equivalence or an order on two
+types would need two impls to agree on `a == b` and `b == a`, and nothing ties
+them. An operation is different: its operands may play different roles, so its
+trait keeps `Rhs` (see [Arithmetic Operator Traits](#arithmetic-operator-traits)).
+Two types compare only after one converts to the other, as
+`tag == Tag::from(s)` does.
 
 Two references compare the values they point to, as in Rust. The prelude's
 `impl<T: Eq> Eq for &T` (and the same for `&mut T`) answers `&a == &b` with
@@ -444,6 +435,9 @@ Two references compare the values they point to, as in Rust. The prelude's
 `&mut` operand compares with a `&` one on either side. To ask whether two
 references point to one place, call `ref_eq` (see
 [Reference Identity](./spec-memory.md#reference-identity)).
+
+A reference compared with a value is an error: nothing dereferences it, so
+`r == t` for `r: &String` is written `*r == t`.
 
 ### Ordering Enum
 
@@ -492,6 +486,15 @@ construction, since both come from one source
 
 A type may write both, so that `==` can answer faster than `cmp`, as a length
 check does for a `String`. Nothing proves or checks that such a pair agrees.
+
+A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for
+`&T`, `&mut T` and [`Shared<T>`](./spec-memory.md#shared-cells) alike.
+
+An ordered collection keyed by a reference (`TreeMap<&K, V>`,
+`TreeSet<Shared<K>>`) reads its keys through the references. A write to a key
+it holds changes the key's place in the order without moving it, and the
+collection then answers as if misordered. Nothing stops such a write; the
+caller does not make one.
 
 Rationale: [WEP: One Order per Type](./wep-2026-09-23-comparison-traits.md).
 
@@ -954,28 +957,20 @@ Rationale: [WEP: Lenient String Parsing](./wep-2026-06-22-lenient-from-str.md).
 ## AsStrSlice
 
 `AsStrSlice` is the conversion that lets one signature take an owned `String`, a
-reference to one, or a [`StrSlice`](./spec-types.md#string-views) view of one:
-
-<!-- {"source": "wado-compiler/lib/core/prelude/string.wado"} -->
-
-```wado
-pub trait AsStrSlice: Eq<String> + Display with () {
-    fn as_str_slice(&self) -> StrSlice;
-```
-
-The rest of the trait is default bodies over the view: `len`, `slice`, `chars`,
-`starts_with`, `find`, and so on.
+reference to one, or a [`StrSlice`](./spec-types.md#string-views) view of one.
+It is declared `pub trait AsStrSlice: Display with ()`, and its one required
+method is `fn as_str_slice(&self) -> StrSlice`. The rest of the trait is default
+bodies over the view: `len`, `slice`, `chars`, `starts_with`, `find`, and so on.
 
 `String` and `StrSlice` implement it, and `impl<T: AsStrSlice> AsStrSlice for &T`
 passes a reference through. A parameter that only reads its text names
 `AsStrSlice` and takes it by value, so a call site passes a literal bare:
 `f("banana")`.
 
-`AsStrSlice` requires `Eq<String>`, so a body generic over it compares its text
-with `==` against a string, and a string-literal pattern matches it. `==` on a
-type parameter reads the parameter's bounds, so without the requirement neither
-would resolve. It requires `Display` for the same reason: a template hole of
-the parameter's type renders as its text.
+`AsStrSlice` requires `Display`, so a template hole of the parameter's type
+renders as its text. It does not make the parameter comparable: a body generic
+over it compares the view, `s.as_str_slice() == "x"`, and matches
+`s.as_str_slice()` against a string-literal pattern.
 
 Rationale: [WEP: String Views](./wep-2026-09-13-string-slice.md).
 
@@ -1024,6 +1019,14 @@ Selection follows the same unique-or-error rule as a method call's argument
 lists (see
 [One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
 `Neg` and `BitNot` are unary and take no argument.
+
+A pair of references has every operator its referents have and answers what
+they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T`,
+`&mut T` and `Shared<T>` these operators, and they are the only operator impls a
+reference type has: an operator impl for one written anywhere else is an error.
+A reference paired with a value has no operator, so `r + 1` for `r: &i32` is
+written `*r + 1`, and an operator impl taking a reference or a `Shared<T>` as
+its operand (`impl Add<&Item> for Item`) is an error.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it
@@ -1175,7 +1178,7 @@ index must satisfy differs by container, so each impl states its own. A
 single-index read of a `List` requires `index < self.len()`, since a negative
 index traps in the array access anyway, and one of a `Slice` requires
 `0 <= index < self.len()`, since the view's start would otherwise move. `c[i]`
-checks the clause before reading, and `unchecked c[i]` on one of them vouches
+checks the clause before reading, and `vouched c[i]` on one of them vouches
 for it. The read then runs with no check outside a `-f contract-checks` build.
 `Array` states none, since the Wasm array access traps on its own; a map states
 none, and a missing key panics; a range index clamps rather than fails.
@@ -1183,9 +1186,9 @@ none, and a missing key panics; a range index clamps rather than fails.
 map's inserts the key. `IndexSwap` on a `List` requires both indices in range.
 
 A transposition that exchanges through `IndexSwap` reads neither subscript on
-its right side, so `unchecked` there vouches for the `index_swap` call. The
+its right side, so `vouched` there vouches for the `index_swap` call. The
 call's contract covers both reads, so marking both
-(`[c[i], c[j]] = [unchecked c[j], unchecked c[i]]`) runs it unchecked; marking
+(`[c[i], c[j]] = [vouched c[j], vouched c[i]]`) runs it unchecked; marking
 one leaves it checked. Either way, the callee must state a contract.
 
 `Ref` and `RefMut` are sealed marker traits the compiler provides for every

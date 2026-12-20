@@ -106,11 +106,11 @@ impl DfaRouter {
         let plen = path.len();
         let view = path.as_str_slice();
         // Skip leading '/' if any.
-        let mut pos = if plen > 0 && unchecked path.byte_at(0) == b'/' { 1 } else { 0 };
+        let mut pos = if plen > 0 && vouched path.byte_at(0) == b'/' { 1 } else { 0 };
         let mut state: i32 = 0;
         while pos < plen {
             let mut end = pos;
-            while end < plen && unchecked path.byte_at(end) != b'/' {
+            while end < plen && vouched path.byte_at(end) != b'/' {
                 end += 1;
             }
             if end == pos {
@@ -119,7 +119,7 @@ impl DfaRouter {
             }
             // Try literal first via byte-range binary search (no allocation).
             // On miss fall back to param, then wildcard.
-            let target = bsearch_target_by_bytes(&self.states[state].literals, &unchecked view.slice(pos, end));
+            let target = bsearch_target_by_bytes(&self.states[state].literals, &vouched view.slice(pos, end));
             if target >= 0 {
                 state = target;
             } else if self.states[state].param_target >= 0 {

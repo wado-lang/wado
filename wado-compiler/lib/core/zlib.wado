@@ -233,7 +233,7 @@ pub fn adler32(adler: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32
         let mut prefix_sums = zero;
         let mut weighted = zero;
         for let _ of 0..<blocks {
-            let bytes = unchecked buf.load_at::<v128>(pos);
+            let bytes = vouched buf.load_at::<v128>(pos);
             prefix_sums = builtin::i32x4_add(prefix_sums, sums);
             let pairs = builtin::i16x8_extadd_pairwise_i8x16_u(bytes);
             sums = builtin::i32x4_add(sums, builtin::i32x4_extadd_pairwise_i16x8_u(pairs));
@@ -246,7 +246,7 @@ pub fn adler32(adler: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32
         s1 = (s1 + lane_sum(sums)) % base;
     }
     while pos < end {
-        s1 += unchecked buf.at(pos) as u64;
+        s1 += vouched buf.at(pos) as u64;
         s2 += s1;
         pos += 1;
     }
@@ -329,7 +329,7 @@ pub fn crc32(crc: u32, buf: &ListView<u8>, offset: i32, len: i32) -> u32
     let table = CRC_TABLE;
     let mut c = crc ^ 0xFFFFFFFF;
     for let mut i = 0; i < len; i += 1 {
-        let index = (c ^ unchecked buf.at(offset + i) as u32) & 0xFF;
+        let index = (c ^ vouched buf.at(offset + i) as u32) & 0xFF;
         c = table[index as i32] ^ c >> 8;
     }
     return c ^ 0xFFFFFFFF;
@@ -732,7 +732,7 @@ fn inflate_table(
 // (RFC 1951 section 3.2.7): "(HCLEN + 4) x 3 bits: code lengths for the code
 // length alphabet given just above, in the order: 16, 17, 18, 0, 8, 7, ...".
 
-global INFLATE_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+global CODE_LENGTH_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 affine struct InflateState {
     // input position, and where the input ends
@@ -826,7 +826,7 @@ impl InflateState {
                 builtin::cold_path();
                 return Result::Err(ZlibError::InvalidDeflateData);
             }
-            self.hold |= unchecked input.at(self.next) as u64 << self.bits as u64;
+            self.hold |= vouched input.at(self.next) as u64 << self.bits as u64;
             self.bits += 8;
             self.next += 1;
         }
@@ -879,14 +879,14 @@ fn low_bits(hold: u64, n: i32) -> i32 {
 fn decode_entry(codes: &LinearArray<i32>, table: i32, root_bits: i32, hold: u64) -> [i32, i32] {
     // inflate_table fills every entry a root index or a sub-table index
     // reaches, within ENOUGH.
-    let here = unchecked codes.at(table + low_bits(hold, root_bits));
+    let here = vouched codes.at(table + low_bits(hold, root_bits));
     let op = code_op(here);
     if op != 0 && op & 0xF0 == 0 {
         // A code longer than the root table's bits, which a Huffman code gives
         // only to rare symbols: under 5% of lookups on twitter.json.
         builtin::cold_path();
         let root = code_bits(here);
-        let sub = unchecked codes.at(table + code_val(here) + low_bits(hold >> root as u64, op));
+        let sub = vouched codes.at(table + code_val(here) + low_bits(hold >> root as u64, op));
         return [sub, root + code_bits(sub)];
     }
     return [here, code_bits(here)];
@@ -900,7 +900,7 @@ fn copy_forward<U: AnyBits>(bytes: &mut LinearArray<u8>, from: i32, to: i32, end
     let mut from = from;
     let mut to = to;
     while to < end {
-        unchecked bytes.store_at(to, unchecked bytes.load_at::<U>(from));
+        vouched bytes.store_at(to, vouched bytes.load_at::<U>(from));
         from += step;
         to += step;
     }
@@ -952,7 +952,7 @@ impl Output {
             builtin::cold_path();
             return Result::Err(ZlibError::OutputExceedsMax);
         }
-        unchecked self.bytes.set(self.len, literal as u8);
+        vouched self.bytes.set(self.len, literal as u8);
         self.len += 1;
         return Result::Ok(());
     }
@@ -1030,7 +1030,7 @@ fn inflate_fast(state: &mut InflateState, input: &LinearArray<u8>, output: &mut 
 
     while end - inp >= FAST_INPUT_MIN {
         output.reserve(SYMBOL_ROOM);
-        hold |= unchecked input.load_at::<u64>(inp) << bits as u64;
+        hold |= vouched input.load_at::<u64>(inp) << bits as u64;
         let whole = 63 - bits >> 3;
         inp += whole;
         bits += whole << 3;
@@ -1169,7 +1169,7 @@ fn read_dynamic_tables(state: &mut InflateState, input: &LinearArray<u8>) -> Res
 
     state.need_bits(input, ncode * 3)?;
     for let mut i = 0; i < 19; i += 1 {
-        state.lens[INFLATE_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
+        state.lens[CODE_LENGTH_ORDER[i]] = if i < ncode { state.take_bits(3) as u16 } else { 0 };
     }
     let code_lengths = inflate_table(CODES_TYPE, &state.lens, 0, 19, &mut state.codes, 0, 7, &mut state.work);
     if code_lengths.0 != 0 {
@@ -1633,7 +1633,7 @@ impl Matcher {
     }
 
     fn byte(&self, pos: i32) -> u8 {
-        return unchecked self.bytes.at(pos);
+        return vouched self.bytes.at(pos);
     }
 
     // The hash of the 3 bytes at `pos`.
@@ -1647,8 +1647,8 @@ impl Matcher {
     // Bucket `pos` under its hash `h`.
 
     fn insert(&mut self, pos: i32, h: i32) {
-        unchecked self.prev.set(pos & WINDOW - 1, unchecked self.head.at(h));
-        unchecked self.head.set(h, pos);
+        vouched self.prev.set(pos & WINDOW - 1, vouched self.head.at(h));
+        vouched self.head.set(h, pos);
     }
 
     // Bucket the `run - 1` positions a match covers after `pos`, rolling `h`,
@@ -1673,7 +1673,7 @@ impl Matcher {
     fn longest_match(&self, pos: i32, h: i32, best_len: i32, max_chain: i32, nice_length: i32) -> [i32, i32] {
         let mut best_len = best_len;
         let mut best_dist = 0;
-        let mut chain = unchecked self.head.at(h);
+        let mut chain = vouched self.head.at(h);
         let mut chain_count = 0;
         let max_len = i32::min(self.len - pos, MAX_MATCH);
         while chain >= 0 && chain_count < max_chain {
@@ -1689,7 +1689,7 @@ impl Matcher {
             if cmp < max_len
                 && (self.byte(chain + cmp) != self.byte(pos + cmp)
                     || self.byte(chain + cmp - 1) != self.byte(pos + cmp - 1)) {
-                chain = unchecked self.prev.at(chain & WINDOW - 1);
+                chain = vouched self.prev.at(chain & WINDOW - 1);
                 chain_count += 1;
                 continue;
             }
@@ -1701,7 +1701,7 @@ impl Matcher {
                     break;
                 }
             }
-            chain = unchecked self.prev.at(chain & WINDOW - 1);
+            chain = vouched self.prev.at(chain & WINDOW - 1);
             chain_count += 1;
         }
         return [best_len, best_dist];
@@ -1714,8 +1714,8 @@ impl Matcher {
         let mut n = 0;
         while n < max_len {
             let eq = builtin::i8x16_bitmask(builtin::i8x16_eq(
-                unchecked self.bytes.load_at::<v128>(a + n),
-                unchecked self.bytes.load_at::<v128>(b + n),
+                vouched self.bytes.load_at::<v128>(a + n),
+                vouched self.bytes.load_at::<v128>(b + n),
             ));
             if eq != 0xFFFF {
                 return i32::min(n + builtin::i32_ctz(eq ^ 0xFFFF), max_len);
@@ -2072,8 +2072,6 @@ struct DynamicPlan {
     bits: i64,
 }
 
-global BL_ORDER: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-
 fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> DynamicPlan {
     // build_huffman_tree needs a distance code even for a stream of pure
     // literals. The forced code is never emitted, so drop it again before
@@ -2176,7 +2174,7 @@ fn plan_dynamic_block(lit_freq: &List<i32>, dist_freq: &mut List<i32>) -> Dynami
     let bl_tree = gen_huffman_codes(&bl_lengths, 19, MAX_BL_BITS);
 
     let mut nbl = 19;
-    while nbl > 4 && bl_lengths[BL_ORDER[nbl - 1]] == 0 {
+    while nbl > 4 && bl_lengths[CODE_LENGTH_ORDER[nbl - 1]] == 0 {
         nbl -= 1;
     }
 
@@ -2237,7 +2235,7 @@ fn write_dynamic_block(
 
     // Send BL code lengths in permuted order
     for let mut j = 0; j < nbl; j += 1 {
-        bw.write_bits(bl_lengths[BL_ORDER[j]] as u32, 3);
+        bw.write_bits(bl_lengths[CODE_LENGTH_ORDER[j]] as u32, 3);
     }
 
     // Send RLE-encoded code lengths
@@ -3094,7 +3092,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = unchecked compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = vouched compress(&self.buffer, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += self.buffer.len();
         self.total_out += result.len();
         return result;
@@ -3106,7 +3104,7 @@ impl DeflateStream {
         contract !self.is_finished()
     {
         self.finished = true;
-        let result = unchecked compress(input, self.format, self.level, self.strategy, &self.gzip_header);
+        let result = vouched compress(input, self.format, self.level, self.strategy, &self.gzip_header);
         self.total_in += input.len();
         self.total_out += result.len();
         return result;

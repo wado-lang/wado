@@ -259,6 +259,17 @@ theorem lft_neg (c : Nat → Nat) (j : Nat) (h : lft c j < 0) : ∀ d, lft c (j 
     have := lft_neg c j h d
     rw [show j + (d + 1) = j + d + 1 by omega, lft]; omega
 
+/-- `lft` in closed form: what is left of the `2^k` bit strings of length `k`
+once the codes up to `k` bits take theirs. `S k` counts those they take, so it
+starts at 0 and doubles at each length, plus that length's codes. -/
+theorem lft_eq_sub (c S : Nat → Nat) (h0 : S 0 = 0) (hs : ∀ k, S (k + 1) = 2 * S k + c (k + 1)) :
+    ∀ k, lft c k = 2 ^ k - (S k : Int)
+  | 0 => by simp [lft, h0]
+  | k + 1 => by
+    rw [lft, lft_eq_sub c S h0 hs k, hs k]
+    push_cast [Int.pow_succ]
+    omega
+
 /-- `Huffman.left`'s loop, after `k` lengths. -/
 theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L ≤ maxBits → h.count[L]! = c L) :
     ∀ k, k ≤ maxBits →

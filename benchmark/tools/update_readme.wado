@@ -73,7 +73,7 @@ export fn run() with (Stderr, Environment, Preopens) {
 
 /// The rows of the table `id`, empty where the runs hold no record for it.
 fn generate(id: &String, series: &List<Series>) -> List<List<String>> {
-    if id == "pgo" {
+    if *id == "pgo" {
         return pgo(series);
     }
     let mut best: List<Row> = [];
@@ -98,7 +98,7 @@ fn generate(id: &String, series: &List<Series>) -> List<List<String>> {
 }
 
 fn columns_of(id: &String) -> List<Column> {
-    if id == "pgo" {
+    if *id == "pgo" {
         return [
             Column { title: "Benchmark", align: _::Left },
             Column { title: "PGO vs `no-pgo`", align: _::Right },

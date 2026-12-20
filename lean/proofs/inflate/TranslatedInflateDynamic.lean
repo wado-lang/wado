@@ -244,7 +244,7 @@ def clPass (ncode : Int32) : State × Int32 → Wado.M (Step (State × Int32))
     let mut «i$9» := «i$9»
     if (!(decide («i$9» < (19 : Int32)))) then
       return .done 0 (state, «i$9»)
-    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» (← «core:zlib/INFLATE_ORDER») «i$9»)
+    let «$arg_14» := (← «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value» (← «core:zlib/CODE_LENGTH_ORDER») «i$9»)
     let mut «$value_13» : UInt16 := default
     if (decide («i$9» < ncode)) then
       let («$result_11», «$lent_12») ← «core:zlib/core:zlib/InflateState::take_bits» state (3 : Int32)

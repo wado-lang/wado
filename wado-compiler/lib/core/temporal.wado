@@ -350,7 +350,7 @@ impl Instant {
         if comma < 0 {
             return parse_asctime(&view);
         }
-        if comma + 4 < view.len() && unchecked view.byte_at(comma + 4) == b'-' {
+        if comma + 4 < view.len() && vouched view.byte_at(comma + 4) == b'-' {
             return parse_rfc850_date(&view, comma);
         }
         return parse_imf_fixdate(&view, comma);
@@ -970,7 +970,7 @@ fn time_zone_identifier(text: &StrSlice) -> Result<String, DeserializeError> {
 fn is_iana_name(text: &StrSlice) -> bool {
     let mut component_start = true;
     for let mut i = 0; i < text.len(); i += 1 {
-        let b = unchecked text.byte_at(i);
+        let b = vouched text.byte_at(i);
         if b == b'/' {
             if component_start {
                 return false;
@@ -1005,13 +1005,13 @@ fn zone_offset_seconds(zone: &String) -> i64 {
     if view == "UTC" {
         return 0;
     }
-    if view.len() == 6 && unchecked view.byte_at(3) == b':' {
-        let sign = unchecked view.byte_at(0);
+    if view.len() == 6 && vouched view.byte_at(3) == b':' {
+        let sign = vouched view.byte_at(0);
         let digits = [
-            unchecked view.byte_at(1),
-            unchecked view.byte_at(2),
-            unchecked view.byte_at(4),
-            unchecked view.byte_at(5),
+            vouched view.byte_at(1),
+            vouched view.byte_at(2),
+            vouched view.byte_at(4),
+            vouched view.byte_at(5),
         ];
         let all_digits = digits.0.is_ascii_digit()
             && digits.1.is_ascii_digit()
@@ -2383,7 +2383,7 @@ fn format_fraction(nanoseconds: i64, precision: i32) -> String {
     let mut length = precision;
     if precision < 0 {
         length = 9;
-        while unchecked digits.byte_at(length - 1) == b'0' {
+        while vouched digits.byte_at(length - 1) == b'0' {
             length -= 1;
         }
     }
@@ -2414,13 +2414,13 @@ fn byte_at(text: &StrSlice, i: i32) -> u8 {
     if i < 0 || i >= text.len() {
         return 0;
     }
-    return unchecked text.byte_at(i);
+    return vouched text.byte_at(i);
 }
 
 /// Index of the first `byte` in `text` at or after `from`, or `-1`.
 fn index_of_byte(text: &StrSlice, byte: u8, from: i32) -> i32 {
     for let mut i = from; i < text.len(); i += 1 {
-        if unchecked text.byte_at(i) == byte {
+        if vouched text.byte_at(i) == byte {
             return i;
         }
     }
@@ -2718,7 +2718,7 @@ fn is_annotation_key(key: &StrSlice) -> bool {
         return false;
     }
     for let mut i = 0; i < key.len(); i += 1 {
-        let b = unchecked key.byte_at(i);
+        let b = vouched key.byte_at(i);
         let leading = b.is_ascii_lowercase() || b == b'_';
         if !(leading || i > 0 && (b.is_ascii_digit() || b == b'-')) {
             return false;
@@ -2731,7 +2731,7 @@ fn is_annotation_key(key: &StrSlice) -> bool {
 fn is_annotation_value(value: &StrSlice) -> bool {
     let mut component_length = 0;
     for let mut i = 0; i < value.len(); i += 1 {
-        let b = unchecked value.byte_at(i);
+        let b = vouched value.byte_at(i);
         if b == b'-' {
             if component_length == 0 {
                 return false;
@@ -2911,7 +2911,7 @@ fn imf_month_name(month: i64) -> String {
 fn is_weekday_name(name: &StrSlice, long: bool) -> bool {
     for let mut day: i64 = 1; day <= 7; day += 1 {
         let candidate = if long { imf_long_weekday_name(day) } else { imf_weekday_name(day) };
-        if name == candidate {
+        if *name == candidate.as_str_slice() {
             return true;
         }
     }
@@ -3009,7 +3009,7 @@ fn read_month_name(text: &StrSlice, i: i32) -> Result<i64, DeserializeError> {
     if i + 3 <= text.len() {
         let name = text.slice(i, i + 3);
         for let mut month: i64 = 1; month <= 12; month += 1 {
-            if name == imf_month_name(month) {
+            if name == imf_month_name(month).as_str_slice() {
                 return Result::Ok(month);
             }
         }

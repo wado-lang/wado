@@ -1,7 +1,7 @@
 //! Ranks 0-3 of `docs/wep-2026-09-01-trait-resolution.md`, over candidates
 //! that already exist. Where an impl was written is not read.
 
-use super::program::{ImplId, SolverType, TraitDeclId};
+use super::program::{ImplId, TraitDeclId, WrittenArgs};
 
 /// How much of the general case an impl's target covers, least first. Rank 2
 /// keeps the least general, which is `spec-traits.md`'s "Specific Impls Win" and
@@ -25,16 +25,25 @@ pub enum Generality {
 pub struct Candidate {
     pub impl_: ImplId,
     pub trait_: TraitDeclId,
-    /// The trait's arguments at the receiver, which is what the overload set
-    /// groups on.
-    pub trait_args: Vec<SolverType>,
+    /// The trait's arguments as the impl answers them at the receiver, the
+    /// defaults it leaves unwritten.
+    pub trait_args: WrittenArgs,
+    /// Whether [`Self::trait_args`] are answered only once something settles:
+    /// they name an impl parameter the match left unbound, or, for one not
+    /// [`Self::known`], they are the impl's as written, over its own
+    /// parameters. Either way they name no argument list of the receiver's.
+    pub open_args: bool,
+    /// [`Self::trait_args`] with those defaults filled at the receiver: what
+    /// the call gets, which the overload set groups on, however the impl
+    /// spelled it.
+    pub rank_args: WrittenArgs,
     /// The level of the receiver's chain this candidate was selected at: 0 for
     /// the receiver itself, 1 for what it dereferences or newtype-unwraps to,
     /// and so on.
     pub depth: u32,
     pub generality: Generality,
     /// Whether the impl writes a parameter among the trait's arguments
-    /// (`impl<R> Eq<R> for Tag`), covering every argument list it admits.
+    /// (`impl<R> Add<R> for Tag`), covering every argument list it admits.
     pub opens_trait_args: bool,
     /// Whether the impl's target is a bare pack (`impl<..T> Tr for [..T]`).
     pub is_variadic: bool,
@@ -156,13 +165,9 @@ pub fn rank_open(candidates: &[Candidate]) -> Selection {
             undecided
         };
     }
-    // An argument list an impl answers at only once the variables settle, one
-    // naming the impl's own parameters, names no overload set yet.
-    let open = |arg: &SolverType| arg.is_open() || arg.mentions(&|_| true);
-    if unknown
-        .iter()
-        .any(|&i| candidates[i].trait_args.iter().any(open))
-    {
+    // An argument list an impl answers at only once the variables settle
+    // names no overload set yet.
+    if unknown.iter().any(|&i| candidates[i].open_args) {
         return undecided;
     }
     let ranked = |extra: Option<usize>| {
@@ -212,18 +217,18 @@ fn yield_at_one_argument_list(
     live: &mut Vec<usize>,
     yields: impl Fn(&Candidate) -> bool,
 ) {
-    let covered: Vec<(TraitDeclId, &[SolverType])> = live
+    let covered: Vec<(TraitDeclId, &WrittenArgs)> = live
         .iter()
         .map(|&i| &candidates[i])
         .filter(|c| !yields(c))
-        .map(|c| (c.trait_, c.trait_args.as_slice()))
+        .map(|c| (c.trait_, &c.rank_args))
         .collect();
     live.retain(|&i| {
         let c = &candidates[i];
         !yields(c)
             || !covered
                 .iter()
-                .any(|(trait_, args)| *trait_ == c.trait_ && *args == c.trait_args.as_slice())
+                .any(|(trait_, args)| *trait_ == c.trait_ && **args == c.rank_args)
     });
 }
 
@@ -246,8 +251,8 @@ fn keep_least_general(candidates: &[Candidate], live: &mut Vec<usize>) {
 }
 
 /// Rank 2 over the trait's arguments. At one argument list, an impl writing
-/// them (`impl Eq<String> for Tag`) defines the exact function and one writing
-/// a parameter there (`impl<R> Eq<R> for Tag`) only covers it.
+/// them (`impl Add<String> for Tag`) defines the exact function and one writing
+/// a parameter there (`impl<R> Add<R> for Tag`) only covers it.
 fn keep_written_trait_args(candidates: &[Candidate], live: &mut Vec<usize>) {
     yield_at_one_argument_list(candidates, live, |c| c.opens_trait_args);
 }
@@ -263,7 +268,7 @@ fn classify(candidates: &[Candidate], live: Vec<usize>) -> Selection {
     let first = &candidates[live[0]];
     if live
         .iter()
-        .any(|&i| candidates[i].trait_args != first.trait_args)
+        .any(|&i| candidates[i].rank_args != first.rank_args)
     {
         return Selection::Overloaded(live);
     }
@@ -277,7 +282,7 @@ fn classify(candidates: &[Candidate], live: Vec<usize>) -> Selection {
 
 #[cfg(test)]
 mod tests {
-    use super::super::program::TypeDeclId;
+    use super::super::program::{SolverType, TypeDeclId};
     use super::super::testing::decl as arg;
     use super::*;
 
@@ -304,7 +309,9 @@ mod tests {
             self.0.push(Candidate {
                 impl_,
                 trait_,
-                trait_args: vec![],
+                trait_args: WrittenArgs::default(),
+                open_args: false,
+                rank_args: WrittenArgs::default(),
                 depth,
                 generality,
                 opens_trait_args: false,
@@ -332,7 +339,9 @@ mod tests {
         }
 
         fn with_args(mut self, args: Vec<SolverType>) -> Self {
-            self.0.last_mut().expect("a candidate to arm").trait_args = args;
+            let candidate = self.0.last_mut().expect("a candidate to arm");
+            candidate.rank_args = WrittenArgs(args);
+            candidate.trait_args = candidate.rank_args.clone();
             self
         }
 
@@ -656,7 +665,7 @@ mod tests {
         assert_eq!(rank(&candidates), Selection::Overloaded(vec![0, 1]));
     }
 
-    /// `impl Eq<String> for Tag` beside `impl<R> Eq<R> for Tag`, asked at
+    /// `impl Add<String> for Tag` beside `impl<R> Add<R> for Tag`, asked at
     /// `String`: the one writing the argument answers.
     #[test]
     fn rank2_prefers_written_trait_args_at_one_argument_list() {

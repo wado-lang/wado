@@ -33,7 +33,6 @@ use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
 use super::default_check::mismatched_defaults;
-use super::method_lookup::ImplParamSlots;
 use super::sem::decls::ModuleDecls;
 use super::type_resolution::{DeclParams, slot_type_ids};
 use super::types::{
@@ -58,9 +57,9 @@ use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
     ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
-    namespace_imports_of, written_arg_nodes,
+    namespace_imports_of, written_arg_nodes, written_type_source,
 };
-use crate::elaborator::unchecked::{BodyFault, misplaced_unchecked};
+use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
     build_func_index, collect_unavailable, liveness, scope, sig, transposition,
 };
@@ -68,8 +67,8 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_import_with_invocations;
 use crate::name::{
-    NEVER_TYPE_NAME, RefKind, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
-    split_namespace_member,
+    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
+    namespace_member_alias, split_namespace_member,
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::{Resolution, Resolutions, head_site};
@@ -79,7 +78,7 @@ use crate::stdlib_snapshot::{
     Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
 };
 use crate::symbol::SymbolKind;
-use crate::tir::{StructDef, TirFunction, TraitRef};
+use crate::tir::{StructDef, TirFunction};
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 use crate::wit_consume::{
@@ -1039,6 +1038,60 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         }
     }
 
+    /// Reports each operator impl written outside the prelude that gives a
+    /// reference an operator: one for `&T` or `&mut T`, since the prelude's
+    /// blanket impls are the only operators a reference has, and one taking a
+    /// reference or a `Shared<T>` as its operand, since a reference or a cell
+    /// paired with a value has none. The orphan rule already refuses one for
+    /// `Shared<T>`.
+    fn report_operator_impls_on_references(&self) {
+        let Self {
+            type_table,
+            resolutions,
+            trait_env,
+            logger,
+            ..
+        } = *self;
+        let operators: Vec<DefId> = {
+            let table = type_table.borrow();
+            [CompilerItem::Eq, CompilerItem::Ord]
+                .into_iter()
+                .chain(CompilerItem::OPERATORS)
+                .filter_map(|item| table.compiler_items().trait_def(item))
+                .collect()
+        };
+        let shared = FqTypeName::builtin(SHARED_TYPE_NAME);
+        for header in trait_env.impl_headers.values() {
+            if header.module.is_prelude() {
+                continue;
+            }
+            let Some(trait_) = header.trait_def().filter(|t| operators.contains(t)) else {
+                continue;
+            };
+            let trait_name = resolutions.defs().name(trait_).to_string();
+            let error = if header.target.ref_kind().is_some() {
+                TypeError::OperatorImplOnReference {
+                    trait_name,
+                    target: written_type_source(&header.ty),
+                    span: header.span,
+                }
+            } else if let Some(written) = header.trait_.as_ref().filter(|written| {
+                written
+                    .arg_ids
+                    .iter()
+                    .any(|arg| !arg.references().is_empty() || arg.head_only() == shared)
+            }) {
+                TypeError::OperatorImplWithReferenceOperand {
+                    trait_ref: written_type_source(&written.ty),
+                    span: header.span,
+                }
+            } else {
+                continue;
+            };
+            let _ = logger.error_in(&header.module, error);
+        }
+    }
+
     /// Reports each bound whose associated-type binding is invalid. A bound
     /// binding one (`I: Iterator<Item = u8>`) names one its trait declares,
     /// and one taking no parameters: a family is no type until a projection
@@ -1382,6 +1435,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         passes.report_impls_of_sealed_traits();
+        passes.report_operator_impls_on_references();
         passes.report_invalid_assoc_type_bindings();
         passes.report_impls_disagreeing_with_trait();
 
@@ -1451,18 +1505,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // can resolve a `AstId` to a decl-backed type without running the
         // lower phase.
         Self::register_symbol_key_type_indices(symbols, &type_table);
-
-        // Register generic associated type defs from ALL modules before any
-        // module is resolved, so resolving module X can look up an associated
-        // type from module Y's impl even when Y is processed later. Keyed by
-        // the declaring `AstId`, so it must follow the index above.
-        Self::register_all_generic_assoc_type_defs(
-            modules,
-            &type_table,
-            &served,
-            &resolutions,
-            &trait_env,
-        );
 
         // A module served from the snapshot runs no pass this compile, so it
         // shares the snapshot's facts; every other module starts empty for the
@@ -1977,7 +2019,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data.publish(&sem.decls.local, &sem.decls.fn_local_defs);
         }
 
-        // `unchecked` reads the callees the body walks settled, so it waits
+        // `vouched` reads the callees the body walks settled, so it waits
         // for every module's walk. Only a clean walk settled them all.
         // `#[wire(tag)]` reads its cases' payloads and their `Serialize` impls,
         // so it waits for the same; reify reads neither, so it faults nothing.
@@ -1987,7 +2029,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             for diagnostic in internal_tag_faults(module, &state.tysys, modules) {
                 let _ = logger.error_in(module_source, diagnostic);
             }
-            let mut faults = misplaced_unchecked(
+            let mut faults = misplaced_vouched(
                 module,
                 &state.module_semantics[module_source],
                 &state.tysys.resolutions,
@@ -2451,124 +2493,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
         }
         Ok(unknown)
-    }
-
-    /// Pre-pass: scan all modules and register `generic_assoc_type_defs` for every
-    /// non-concrete trait impl with associated types. This runs before any module is
-    /// fully resolved so that `find_trait_method_for_type` can look up associated types
-    /// across module boundaries regardless of resolution order.
-    fn register_all_generic_assoc_type_defs(
-        modules: &IndexMap<ModuleSource, Module>,
-        type_table: &Rc<RefCell<TypeTable>>,
-        served: &IndexSet<ModuleSource>,
-        resolutions: &Resolutions,
-        trait_env: &TraitEnv,
-    ) {
-        for (module_source, module) in modules {
-            if served.contains(module_source) {
-                // Served generic-assoc defs are baked into the seeded
-                // `TypeTable` via the snapshot.
-                continue;
-            }
-            for item in &module.items {
-                let Item::Impl(impl_block) = item else {
-                    continue;
-                };
-                if impl_block.trait_type.is_none() || impl_block.associated_types.is_empty() {
-                    continue;
-                }
-                // The header's own reference site says which trait declares
-                // these bindings; a block whose trait position names no trait
-                // registers nothing.
-                let Some(trait_key) = impl_block
-                    .trait_type
-                    .as_ref()
-                    .and_then(|t| resolutions.impl_trait_decl(t))
-                else {
-                    continue;
-                };
-
-                // Skip impls with no type params (concrete impls are handled differently)
-                let param_slots = ParamSlot::list(&impl_block.type_params);
-                if param_slots.is_empty() {
-                    continue;
-                }
-                let slots = ImplParamSlots::of(&impl_block.ty, &impl_block.type_params);
-                let impl_def = resolutions.defs().def_at(impl_block.id);
-                let param_at = |name: &str| {
-                    let param = param_slots.iter().find(|p| p.name == name)?;
-                    Some((slots.of_name(name)?, param))
-                };
-
-                // A generic associated type's binding names parameters of its
-                // own, which only the frame resolver brings into scope.
-                for binding in impl_block
-                    .associated_types
-                    .iter()
-                    .filter(|binding| binding.type_params.is_empty())
-                {
-                    let type_param_id = match &binding.ty {
-                        // Simple case: `type Item = T` — T is a type param
-                        Type::Named(named) => {
-                            let Some((idx, _)) = param_at(&named.name) else {
-                                continue;
-                            };
-                            type_table.borrow_mut().make_type_param(
-                                impl_def,
-                                named.name.clone(),
-                                idx,
-                            )
-                        }
-                        // Chained case: `type Item = I::InnerName` — I is a type param
-                        Type::NamespacedGeneric(ns) if ns.args.is_empty() => {
-                            let Some((idx, param)) = param_at(&ns.namespace) else {
-                                continue;
-                            };
-                            let Some(owning_trait) = trait_env.bound_declaring_assoc_type(
-                                &param.bounds,
-                                &ns.name,
-                                resolutions,
-                            ) else {
-                                continue;
-                            };
-                            let inner_param_id = type_table.borrow_mut().make_type_param(
-                                impl_def,
-                                ns.namespace.clone(),
-                                idx,
-                            );
-                            type_table.borrow_mut().make_assoc_type_projection(
-                                inner_param_id,
-                                owning_trait,
-                                None,
-                                ns.name.clone(),
-                                vec![],
-                                vec![],
-                            )
-                        }
-                        _ => continue,
-                    };
-
-                    // The target is named at the header's own site, like
-                    // `trait_key` above. Rendered back to the declaring node
-                    // because the key stays `AstId`-shaped: its readers arrive
-                    // through `decl_of_type`, which also answers for
-                    // monomorphized instances and `BuiltinArray`.
-                    let base_decl = resolutions
-                        .head_decl(&impl_block.ty)
-                        .map(|def| resolutions.defs().ast_id(def));
-                    if let Some(base_decl) = base_decl {
-                        type_table.borrow_mut().register_generic_assoc_type_def(
-                            base_decl,
-                            RefKind::from_ast(&impl_block.ty),
-                            TraitRef::bare(trait_key),
-                            binding.name.clone(),
-                            type_param_id,
-                            Some(resolutions.defs().def_at(impl_block.id)),
-                        );
-                    }
-                }
-            }
-        }
     }
 }
 

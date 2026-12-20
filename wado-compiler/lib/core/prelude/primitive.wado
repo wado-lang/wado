@@ -80,7 +80,7 @@ impl FromStr for bool {
     type Err = ParseBoolError;
 
     fn from_str<S: AsStrSlice>(s: S) -> Result<bool, ParseBoolError> {
-        return match s {
+        return match s.as_str_slice() {
             "true" => Result::Ok(true),
             "false" => Result::Ok(false),
             _ => {
@@ -121,10 +121,10 @@ impl char {
     pub fn from_i32(value: i32) -> char
         contract value >= 0 && char::is_scalar_value(value as u32)
     {
-        return unchecked char::from_u32(value as u32);
+        return vouched char::from_u32(value as u32);
     }
 
-    #[unavailable("write `unchecked char::from_u32(value)`")]
+    #[unavailable("write `vouched char::from_u32(value)`")]
     pub fn from_u32_unchecked(value: u32);
 
     /// Whether `value` is a Unicode scalar value: in `0..=0x10FFFF` and not a
@@ -196,14 +196,14 @@ impl char {
     /// non-uppercase characters are returned unchanged.
     pub fn to_ascii_lowercase(&self) -> char {
         let c = *self as u32;
-        return unchecked char::from_u32(c | self.is_ascii_uppercase() as u32 * (b'A' ^ b'a'));
+        return vouched char::from_u32(c | self.is_ascii_uppercase() as u32 * (b'A' ^ b'a'));
     }
 
     /// Converts an ASCII lowercase letter to uppercase. Non-ASCII and
     /// non-lowercase characters are returned unchanged.
     pub fn to_ascii_uppercase(&self) -> char {
         let c = *self as u32;
-        return unchecked char::from_u32(c ^ self.is_ascii_lowercase() as u32 * (b'A' ^ b'a'));
+        return vouched char::from_u32(c ^ self.is_ascii_lowercase() as u32 * (b'A' ^ b'a'));
     }
 
     /// Checks that two characters are an ASCII case-insensitive match.
@@ -372,7 +372,7 @@ impl TryFrom<u32> for char {
             builtin::cold_path();
             return Result::Err(ConvertError::new(`${value:#x} is not a Unicode scalar value`));
         }
-        return Result::Ok(unchecked char::from_u32(value));
+        return Result::Ok(vouched char::from_u32(value));
     }
 }
 

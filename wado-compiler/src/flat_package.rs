@@ -87,7 +87,7 @@ pub struct FlatPackage {
     pub demanded_imports_section: Option<Vec<u8>>,
     /// Fine-grained codegen feature flags from the CLI's `-f <flag>` option.
     pub codegen_flags: CodegenFlags,
-    /// The calls `unchecked` marks that `-f contract-checks` checks, by span.
+    /// The calls `vouched` marks that `-f contract-checks` checks, by span.
     /// After `lower::contract_checks`, only those whose copy reports a failed
     /// clause, each such report spanned as its call.
     pub marked_calls: IndexSet<Span>,

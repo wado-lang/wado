@@ -155,7 +155,7 @@ fn try_front_matter(lines: &List<String>) -> Option<[FrontMatterNode, i32]> {
     };
     let mut body_lines: List<String> = [];
     for let mut i = 1; i < lines.len(); i += 1 {
-        if lines[i].trim_end() == delim {
+        if lines[i].trim_end().eq_str(&delim) {
             return Option::Some([
                 FrontMatterNode { kind: k, body: body_lines.join("\n") },
                 i + 1,

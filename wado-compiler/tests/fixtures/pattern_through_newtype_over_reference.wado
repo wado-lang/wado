@@ -1,0 +1,210 @@
+// A pattern sees through a newtype whose base is a reference as it sees through
+// the reference itself, at any depth of either.
+
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+enum Color {
+    Red,
+    Green,
+}
+
+type PointRef = &Point;
+type PointMut = &mut Point;
+type PairRef = &[i32, String];
+type StrRef = &String;
+type IntRef = &i32;
+type ColorRef = &Color;
+type OptRef = &Option<i32>;
+type Inner = &Point;
+type Outer = &Inner;
+
+fn sum(p: PointRef) -> i32 {
+    let { x, y } = p;
+    return *x + *y;
+}
+
+fn bump(p: PointMut) {
+    match p {
+        { x, .. } => {
+            *x += 10;
+        },
+    }
+}
+
+fn first(t: PairRef) -> i32 {
+    let [n, _] = t;
+    return *n;
+}
+
+fn word(s: StrRef) -> i32 {
+    return match s {
+        "one" => 1,
+        "two" => 2,
+        _ => 0,
+    };
+}
+
+fn small(n: IntRef) -> bool {
+    return n matches { 0..<10 };
+}
+
+fn warm(c: ColorRef) -> bool {
+    return match c {
+        _::Red => true,
+        _::Green => false,
+    };
+}
+
+fn unwrap_or_zero(o: OptRef) -> i32 {
+    if let Some(v) = o {
+        return *v;
+    }
+    return 0;
+}
+
+fn nested(p: &PointRef) -> i32 {
+    let Point { x, y } = p;
+    return *x * *y;
+}
+
+fn chained(p: Outer) -> i32 {
+    let { x, y } = p;
+    return *x - *y;
+}
+
+struct Holder {
+    point: PointRef,
+    name: StrRef,
+    color: ColorRef,
+}
+
+fn describe(h: Holder) -> i32 {
+    return match h {
+        { name: "origin", .. } => 0,
+        { color: _::Green, .. } => 1,
+        { point: { x: 3, y }, .. } => *y,
+        _ => -1,
+    };
+}
+
+type CharRef = &char;
+
+struct Scalars {
+    n: IntRef,
+    c: CharRef,
+}
+
+fn classify(s: Scalars) -> i32 {
+    return match s {
+        { n: 0..<10, c: 'a'..='z' } => 1,
+        { n: 42, .. } => 2,
+        { c: 'Z', .. } => 3,
+        _ => 0,
+    };
+}
+
+fn total(points: List<PointRef>) -> i32 {
+    let mut acc = 0;
+    for let { x, y } of points {
+        acc += *x + *y;
+    }
+    return acc;
+}
+
+test "destructuring through a newtype over a reference" {
+    let p = Point { x: 3, y: 4 };
+    assert sum(&p as PointRef) == 7;
+    assert first(&[5, "five"] as PairRef) == 5;
+}
+
+test "destructuring through a newtype over a mutable reference binds places" {
+    let mut p = Point { x: 1, y: 2 };
+    bump(&mut p as PointMut);
+    assert p.x == 11;
+}
+
+test "literal patterns through a newtype over a reference" {
+    let s = "two";
+    assert word(&s as StrRef) == 2;
+    let n = 7;
+    assert small(&n as IntRef);
+}
+
+test "case patterns through a newtype over a reference" {
+    let c = Color::Red;
+    assert warm(&c as ColorRef);
+    let o: Option<i32> = Some(9);
+    assert unwrap_or_zero(&o as OptRef) == 9;
+}
+
+test "a reference to a newtype over a reference, and a chain of them" {
+    let p = Point { x: 3, y: 4 };
+    let r = &p as PointRef;
+    assert nested(&r) == 12;
+    let inner = &p as Inner;
+    assert chained(&inner as Outer) == -1;
+}
+
+test "refutable sub-patterns reach a field of such a type" {
+    let p = Point { x: 3, y: 4 };
+    let q = Point { x: 5, y: 6 };
+    let [origin, other] = ["origin", "other"];
+    let [red, green] = [Color::Red, Color::Green];
+    let pr = &p as PointRef;
+    let qr = &q as PointRef;
+    assert describe(Holder { point: pr, name: &origin as StrRef, color: &red as ColorRef }) == 0;
+    assert describe(Holder { point: pr, name: &other as StrRef, color: &green as ColorRef }) == 1;
+    assert describe(Holder { point: pr, name: &other as StrRef, color: &red as ColorRef }) == 4;
+    assert describe(Holder { point: qr, name: &other as StrRef, color: &red as ColorRef }) == -1;
+}
+
+test "literal and range sub-patterns reach a field of such a type" {
+    let [n, m, k] = [3, 42, 99];
+    let [c, d] = ['q', 'Z'];
+    assert classify(Scalars { n: &n as IntRef, c: &c as CharRef }) == 1;
+    assert classify(Scalars { n: &m as IntRef, c: &d as CharRef }) == 2;
+    assert classify(Scalars { n: &k as IntRef, c: &d as CharRef }) == 3;
+    assert classify(Scalars { n: &k as IntRef, c: &c as CharRef }) == 0;
+}
+
+global LOW: i32 = 3;
+
+type FloatRef = &f64;
+
+struct Bounds {
+    n: IntRef,
+    v: FloatRef,
+    m: &i32,
+    w: &f64,
+}
+
+// A constant bound and a float literal each test the value through a local.
+fn bounded(b: Bounds) -> i32 {
+    return match b {
+        { n: LOW..<10, .. } => 1,
+        { v: 1.5, .. } => 2,
+        { m: LOW..<10, .. } => 3,
+        { w: 1.5, .. } => 4,
+        _ => 0,
+    };
+}
+
+test "constant-bound and float sub-patterns reach a field of such a type" {
+    let [low, high] = [5, 20];
+    let [half, other] = [1.5, 2.5];
+    let b = Bounds { n: &high as IntRef, v: &other as FloatRef, m: &high, w: &other };
+    assert bounded(Bounds { ..b, n: &low as IntRef }) == 1;
+    assert bounded(Bounds { ..b, v: &half as FloatRef }) == 2;
+    assert bounded(Bounds { ..b, m: &low }) == 3;
+    assert bounded(Bounds { ..b, w: &half }) == 4;
+    assert bounded(b) == 0;
+}
+
+test "for-of destructures elements of such a type" {
+    let p = Point { x: 1, y: 2 };
+    let q = Point { x: 3, y: 4 };
+    assert total([&p as PointRef, &q as PointRef]) == 10;
+}

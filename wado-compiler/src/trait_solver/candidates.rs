@@ -3,11 +3,12 @@
 //! between them is [`rank`](super::rank).
 
 use super::holds::{
-    Verdict, answers_args, answers_named_args, comparison_row, impl_applies, newtype_base,
-    peels_to_never, settles_nothing, withheld_at, written_only_at,
+    AppliedArgs, Verdict, answers_args, answers_named_args, comparison_row, impl_applies,
+    newtype_base, peels_to_never, settles_nothing, withheld_at, written_only_at,
 };
 use super::program::{
-    Env, ImplId, ImplOrigin, MethodId, ModuleId, Program, SolverType, TraitDeclId,
+    Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ParamArgs, Program, SolverType,
+    TraitDeclId, WrittenArgs,
 };
 use super::rank::{Candidate, Generality};
 
@@ -34,7 +35,7 @@ pub fn candidates(
     receiver: &SolverType,
     method: MethodId,
     scope: ModuleId,
-    asked: &[Option<SolverType>],
+    asked: &ParamArgs,
 ) -> Candidates {
     let in_scope: &[TraitDeclId] = program
         .scopes
@@ -84,7 +85,7 @@ pub fn bound_candidates(
     env: &Env,
     ty: &SolverType,
     trait_: TraitDeclId,
-    args: &[SolverType],
+    args: &WrittenArgs,
 ) -> Vec<Candidate> {
     let levels = chain(program, ty);
     let asked = program.per_param(Some(trait_), args);
@@ -117,7 +118,15 @@ pub fn bound_candidates_at_any_args(
     ty: &SolverType,
     trait_: TraitDeclId,
 ) -> Vec<Candidate> {
-    collect(program, env, ty, &[trait_], &[], |t, _| t == trait_).in_scope
+    collect(
+        program,
+        env,
+        ty,
+        &[trait_],
+        &ParamArgs::default(),
+        |t, _| t == trait_,
+    )
+    .in_scope
 }
 
 /// The impls of `trait_` that could answer on `ty` for an instance of a generic
@@ -129,15 +138,13 @@ pub fn instance_candidates(
     program: &Program,
     ty: &SolverType,
     trait_: TraitDeclId,
-    args: &[SolverType],
+    args: &WrittenArgs,
 ) -> Vec<Candidate> {
     let levels = chain(program, ty);
     // A binder the call leaves open fits any type, so it determines nothing.
-    let asked: Vec<Option<SolverType>> = program
+    let asked = program
         .args_at(trait_, args, ty)
-        .into_iter()
-        .map(|arg| arg.filter(|arg| !matches!(arg, SolverType::Param(_) | SolverType::Pack(_))))
-        .collect();
+        .leaving(|arg| matches!(arg, SolverType::Param(_) | SolverType::Pack(_)));
     collect(program, &Env::default(), ty, &[trait_], &asked, |t, _| {
         t == trait_
     })
@@ -178,7 +185,7 @@ fn collect(
     env: &Env,
     receiver: &SolverType,
     in_scope: &[TraitDeclId],
-    asked: &[Option<SolverType>],
+    asked: &ParamArgs,
     declares: impl Fn(TraitDeclId, &[MethodId]) -> bool,
 ) -> Candidates {
     let mut found = Candidates::default();
@@ -223,23 +230,39 @@ fn collect(
             if withheld.contains(&trait_) || !declares(trait_, own) {
                 continue;
             }
-            let (trait_args, applies_everywhere) =
+            let (AppliedArgs { trait_args, open }, applies_everywhere) =
                 match impl_applies(program, env, impl_, def, ty, asked) {
-                    Verdict::Holds(trait_args) => (trait_args, true),
-                    Verdict::Unknown => (def.trait_args.clone(), false),
+                    Verdict::Holds(applied) => (applied, true),
+                    // Not yet known, the impl reports its arguments as it
+                    // wrote them, so any parameter there is its own.
+                    Verdict::Unknown => {
+                        let applied = AppliedArgs {
+                            open: def
+                                .trait_args
+                                .iter()
+                                .any(|arg| arg.is_open() || arg.mentions(&|_| true)),
+                            trait_args: def.trait_args.clone(),
+                        };
+                        (applied, false)
+                    }
                     Verdict::Fails => continue,
                 };
+            let rank_args = program.effective_args(trait_, &trait_args, ty);
+            let Precedence {
+                is_variadic,
+                generality,
+                opens_trait_args,
+            } = precedence(def);
             let candidate = Candidate {
                 impl_,
                 trait_,
                 trait_args,
+                open_args: open,
+                rank_args,
                 depth,
-                generality: generality(&def.target),
-                opens_trait_args: def
-                    .trait_args
-                    .iter()
-                    .any(|arg| arg.mentions(&|p| !def.target.binds(&|q| q == p))),
-                is_variadic: is_variadic(&def.target),
+                generality,
+                opens_trait_args,
+                is_variadic,
                 known: applies_everywhere && !maybe_withheld.contains(&trait_),
                 settles_nothing: applies_everywhere || settles_nothing(program, def, ty),
             };
@@ -354,6 +377,26 @@ fn linked_chain(program: &Program, receiver: &SolverType) -> Vec<(SolverType, u3
     chain
 }
 
+/// What `rank` reads off an impl's own declaration, in the order it reads
+/// them: of two impls of one trait for one type, the lesser is preferred.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Precedence {
+    is_variadic: bool,
+    generality: Generality,
+    opens_trait_args: bool,
+}
+
+pub(super) fn precedence(def: &ImplDef) -> Precedence {
+    Precedence {
+        is_variadic: is_variadic(&def.target),
+        generality: generality(&def.target),
+        opens_trait_args: def
+            .trait_args
+            .iter()
+            .any(|arg| arg.mentions(&|p| !def.target.binds(&|q| q == p))),
+    }
+}
+
 /// How much of the general case a target covers: rank 2's question, read off
 /// the target alone.
 fn generality(target: &SolverType) -> Generality {
@@ -382,8 +425,8 @@ fn is_variadic(target: &SolverType) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::program::{
-        AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin, TypeDeclId,
-        TypeDef,
+        ArgDefault, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin,
+        TypeDeclId, TypeDef,
     };
     use super::super::rank::{Selection, rank};
     use super::super::testing::{Builder, concrete, decl, generic, ref_to};
@@ -420,7 +463,14 @@ mod tests {
     }
 
     fn ask(program: &Program, receiver: &SolverType) -> Candidates {
-        candidates(program, &Env::default(), receiver, M, HERE, &[])
+        candidates(
+            program,
+            &Env::default(),
+            receiver,
+            M,
+            HERE,
+            &ParamArgs::default(),
+        )
     }
 
     /// The traits the out-of-scope candidates would have answered through.
@@ -596,6 +646,29 @@ mod tests {
         assert_eq!(found.in_scope[1].depth, 1);
     }
 
+    /// `type Wrapper = Point` and `impl Tr for Point`, where `Tr<R = Self>`: a
+    /// bound writing `Tr<Wrapper>` takes the impl the newtype inherits, as a
+    /// bare `Tr` does, since the impl's `Self` default reads as `Wrapper`.
+    #[test]
+    fn a_bound_writing_the_newtype_keeps_the_impl_it_inherits() {
+        let mut p = program(Builder::default().concrete(TR, decl(POINT)));
+        p.traits.entry(TR).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
+        p.types.insert(
+            WRAPPER,
+            TypeDef {
+                newtype_base: Some(decl(POINT)),
+            },
+        );
+        let found = bound_candidates(
+            &p,
+            &Env::default(),
+            &decl(WRAPPER),
+            TR,
+            &vec![decl(WRAPPER)].into(),
+        );
+        assert_eq!(found.len(), 1);
+    }
+
     /// `type Wrapper = &Point`: a call through the newtype is the reference's,
     /// so `Point`'s impl answers it, as it answers a call on `&Point`.
     #[test]
@@ -768,7 +841,7 @@ mod tests {
         p.traits.entry(TR).or_default().arg_defaults = vec![None];
         for arg in [decl(I32), decl(POINT)] {
             p.push_impl(ImplDef {
-                trait_args: vec![arg],
+                trait_args: vec![arg].into(),
                 ..concrete(TR, decl(BOX))
             });
         }
@@ -777,9 +850,9 @@ mod tests {
             found
                 .in_scope
                 .iter()
-                .map(|c| &c.trait_args)
+                .map(|c| &c.trait_args[..])
                 .collect::<Vec<_>>(),
-            vec![&vec![decl(I32)], &vec![decl(POINT)]]
+            vec![&[decl(I32)][..], &[decl(POINT)][..]]
         );
         assert_eq!(rank(&found.in_scope), Selection::Overloaded(vec![0, 1]));
     }
@@ -791,12 +864,33 @@ mod tests {
         let mut p = program(Builder::default());
         p.traits.entry(TR).or_default().arg_defaults = vec![None];
         p.push_impl(ImplDef {
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             params: vec![ParamDef::default()],
             ..concrete(TR, SolverType::Decl(BOX, vec![SolverType::Param(0)]))
         });
         let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)]));
-        assert_eq!(found.in_scope[0].trait_args, vec![decl(I32)]);
+        assert_eq!(found.in_scope[0].trait_args[..], [decl(I32)]);
+    }
+
+    /// `impl<R> Tr<R> for Box` beside `impl Tr<Box> for Box`, whose argument
+    /// is the `Self` default it leaves: both report `[Box]`, so the impl
+    /// writing the argument outranks the one opening it, not a tie.
+    #[test]
+    fn a_candidate_reports_the_defaults_its_impl_left() {
+        let mut p = program(Builder::default());
+        p.traits.entry(TR).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
+        p.push_impl(ImplDef {
+            trait_args: vec![SolverType::Param(0)].into(),
+            params: vec![ParamDef::default()],
+            ..concrete(TR, decl(BOX))
+        });
+        p.push_impl(ImplDef {
+            trait_args: vec![decl(BOX)].into(),
+            ..concrete(TR, decl(BOX))
+        });
+        let found = instance_candidates(&p, &decl(BOX), TR, &vec![decl(BOX)].into());
+        assert_eq!(found[1].rank_args[..], [decl(BOX)]);
+        assert_eq!(rank(&found), Selection::One(1));
     }
 
     /// Two traits declaring one method name both contribute, which is what
@@ -819,7 +913,14 @@ mod tests {
     #[test]
     fn a_trait_out_of_scope_contributes_no_candidate() {
         let p = program(Builder::default().concrete(TR, decl(POINT)));
-        let found = candidates(&p, &Env::default(), &decl(POINT), M, ELSEWHERE, &[]);
+        let found = candidates(
+            &p,
+            &Env::default(),
+            &decl(POINT),
+            M,
+            ELSEWHERE,
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope, vec![]);
         assert_eq!(out_of_scope(&found), vec![TR]);
     }
@@ -853,7 +954,14 @@ mod tests {
                 .concrete(TR, decl(POINT))
                 .concrete(OTHER, decl(POINT)),
         );
-        let found = candidates(&p, &Env::default(), &decl(POINT), M, ModuleId(7), &[]);
+        let found = candidates(
+            &p,
+            &Env::default(),
+            &decl(POINT),
+            M,
+            ModuleId(7),
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope, vec![]);
         assert_eq!(out_of_scope(&found), vec![TR, OTHER]);
     }
@@ -886,7 +994,14 @@ mod tests {
             param_assoc: Vec::new(),
             param_fn_bounds: Vec::new(),
         };
-        let found = candidates(&p, &env, &SolverType::Param(0), M, HERE, &[]);
+        let found = candidates(
+            &p,
+            &env,
+            &SolverType::Param(0),
+            M,
+            HERE,
+            &ParamArgs::default(),
+        );
         assert_eq!(found.in_scope.len(), 1);
     }
 
@@ -902,6 +1017,7 @@ mod tests {
                         bounds: vec![ParamBound::bare(LIMIT)],
                         pins: vec![Pin {
                             trait_: LIMIT,
+                            args: WrittenArgs::default(),
                             assoc: AssocId(0),
                             ty: decl(I32),
                         }],

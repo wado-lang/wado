@@ -33,3 +33,107 @@ fn a<H: Holder<i32>>(h: &H) -> H::Out {
 test "a projection at defaults-filled arguments finds the impl" {
     assert a(&X {}) == 1;
 }
+
+// An impl writing the `Self` default, or leaving it, answers at that argument
+// as one writing it does: beside `impl<R> Picks<R> for Tag`, which opens it,
+// the impl at `Tag` wins, both in a bound and in the call it names.
+
+trait Picks<R = Self> with () {
+    type Item;
+
+    fn item(&self) -> Self::Item;
+}
+
+struct Tag {}
+
+impl<R> Picks<R> for Tag {
+    type Item = bool;
+
+    fn item(&self) -> bool {
+        return false;
+    }
+}
+
+impl Picks<Tag> for Tag {
+    type Item = i32;
+
+    fn item(&self) -> i32 {
+        return 7;
+    }
+}
+
+struct Left {}
+
+impl<R> Picks<R> for Left {
+    type Item = bool;
+
+    fn item(&self) -> bool {
+        return false;
+    }
+}
+
+impl Picks for Left {
+    type Item = i32;
+
+    fn item(&self) -> i32 {
+        return 8;
+    }
+}
+
+fn item_at_self<T: Picks<T, Item = i32>>(t: T) -> i32 {
+    return t.item();
+}
+
+// A default the solver cannot state, `&Self`, is left as the impl leaves it.
+
+trait Viewed<R = &Self> with () {
+    type Item;
+
+    fn viewed(&self) -> Self::Item;
+}
+
+impl Viewed for Tag {
+    type Item = i32;
+
+    fn viewed(&self) -> i32 {
+        return 9;
+    }
+}
+
+fn viewed_of<T: Viewed<Item = i32>>(t: T) -> i32 {
+    return t.viewed();
+}
+
+test "a default the solver cannot state stays unfilled" {
+    assert viewed_of(Tag {}) == 9;
+}
+
+test "the impl writing the default outranks the one opening it" {
+    assert item_at_self(Tag {}) == 7;
+    assert item_at_self(Left {}) == 8;
+}
+
+// No impl answers `Bx<T>` at the default `i32`, so a bare name reads the one
+// impl at its own arguments, `Out<T>`, the receiver's `T` among them.
+
+trait Out<R = i32> with () {
+    type O;
+}
+
+struct Bx<T> {
+    t: T,
+}
+
+impl<T> Out<T> for Bx<T> {
+    type O = T;
+}
+
+impl<T> Bx<T> {
+    fn get(&self) -> Self::O {
+        return self.t;
+    }
+}
+
+test "a bare name reads the one impl at the receiver's own arguments" {
+    assert Bx { t: "s" }.get() == "s";
+}

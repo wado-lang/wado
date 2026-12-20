@@ -173,7 +173,7 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         ),
         ..knobs
     };
-    // The test world checks the contract of a call marked `unchecked`; the
+    // The test world checks the contract of a call marked `vouched`; the
     // translation means the build that does not, unless `-f` says otherwise.
     options
         .codegen_flags

@@ -1,4 +1,4 @@
-// A `contract` clause is checked at every call written without `unchecked`,
+// A `contract` clause is checked at every call written without `vouched`,
 // whatever the build. The test world also checks the marked ones.
 
 fn half(n: i32) -> i32
@@ -20,14 +20,14 @@ impl Window {
 
 test "calls inside the contract" {
     assert half(4) == 2;
-    assert unchecked half(6) == 3;
+    assert vouched half(6) == 3;
 }
 
 test "a generic method inside its contract" {
     let w = Window { start: 1, end: 3 };
     let items: List<String> = ["a", "b", "c"];
     assert w.at(&items, 2) == "c";
-    assert unchecked w.at(&items, 1) == "b";
+    assert vouched w.at(&items, 1) == "b";
 }
 
 #[expect_trap]
@@ -37,7 +37,7 @@ test "an unmarked call outside the contract" {
 
 #[expect_trap]
 test "a marked call outside the contract, in a build that checks" {
-    let _ = unchecked half(builtin::black_box(3));
+    let _ = vouched half(builtin::black_box(3));
 }
 
 #[expect_trap]
@@ -51,7 +51,7 @@ test "a method's second clause" {
 test "a marked generic method outside the contract" {
     let w = Window { start: 1, end: 3 };
     let items: List<i32> = [1, 2, 3];
-    let _ = unchecked w.at(&items, builtin::black_box(0));
+    let _ = vouched w.at(&items, builtin::black_box(0));
 }
 
 __DATA__

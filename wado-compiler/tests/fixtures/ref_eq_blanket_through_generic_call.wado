@@ -1,0 +1,20 @@
+// A generic call reaching `Eq` through a reference answers it by the blanket
+// `Eq for &T`, whether the reference is shared, `mut`, or behind another
+// reference.
+use { println, Stdout } from "core:cli";
+
+fn same<affine T: Eq>(a: T, b: T) -> bool {
+    return a == b;
+}
+
+export fn run() with Stdout {
+    let mut a: String = "()";
+    let mut x: List<i32> = [1, 2];
+    let mut z: List<i32> = [3];
+    let ra = &a;
+    println(`${same(&a, &a)} ${same(&x, &x)} ${same(&x, &z)}`);
+    println(`${same(&mut x, &mut z)} ${same(&ra, &ra)}`);
+}
+
+__DATA__
+{"stdout": "true true false\nfalse true\n"}

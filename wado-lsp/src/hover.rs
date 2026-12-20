@@ -314,7 +314,7 @@ fn pattern_binds(pattern: &ast::Pattern, target: AstId) -> bool {
         | ast::Pattern::Variant { .. }
         | ast::Pattern::Range { .. }
         | ast::Pattern::Equal { .. }
-        | ast::Pattern::Literal(_)
+        | ast::Pattern::Literal { .. }
         | ast::Pattern::Wildcard
         | ast::Pattern::Error(_) => false,
     }

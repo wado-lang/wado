@@ -231,6 +231,7 @@
 - [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
 - [Workers and Messages (`core:worker`, `core:message`)](./wep-2026-12-04-workers-and-messages.md)
 - [Effect Edits — Adding the Missing and Removing the Unused `with`](./wep-2026-12-05-effect-edits.md)
+- [Tidying the Concurrency Surface](./wep-2026-12-07-concurrency-surface.md)
 - [The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md)
 - [A Keyword Names a Member](./wep-2026-12-11-keyword-member-names.md)
 - [Markdown Examples Quote Tested Files](./wep-2026-12-16-markdown-examples.md)
@@ -238,6 +239,7 @@
 - [Associated Type Bounds, and the Indexing Traits on One Element Type](./wep-2026-12-19-associated-type-bounds.md)
 - [Path Names — What a Path Pattern Is Matched Against](./wep-2026-12-19-path-names.md)
 - [Paths Are Defined by Their Spelling](./wep-2026-12-19-path-spelling.md)
+- [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md)
 
 ## Standard Library
 
@@ -293,6 +295,7 @@
 - [Research: Splitting Large Libraries into Components](./research-library-splitting.md)
 - [ML Inference and WebGPU — Research Reference](./research-ml-inference-webgpu.md)
 - [Operator Precedence Research](./research-operator-precedence.md)
+- [Research: Rattle, and What Wado Can Take From It](./research-rattle.md)
 - [Research: Rust Reference Semantics Edge Cases](./research-rust-reference-semantics.md)
 - [Research: Swift's Ownership Decisions, and What Its Users Say About Them](./research-swift-ownership.md)
 - [Google TPU Through PJRT — Research Reference](./research-tpu.md)

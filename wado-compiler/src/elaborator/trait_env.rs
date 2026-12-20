@@ -589,7 +589,7 @@ impl TraitDeclHeader {
     }
 }
 
-/// What a trait's type parameters declare as defaults (`trait Eq<Rhs = Self>`,
+/// What a trait's type parameters declare as defaults (`trait Add<Rhs = Self>`,
 /// `trait Tr<A, B = A>`), each resolved once in the trait's own module.
 #[derive(Clone, Debug)]
 pub(super) struct DeclaredDefaults {
@@ -1464,18 +1464,6 @@ impl TraitEnv {
             .collect()
     }
 
-    /// The trait arguments the impl on `receiver` answering a bound writing
-    /// `wanted` names itself by, as it spells them.
-    pub(crate) fn impl_written_trait_args(
-        &self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-        wanted: &[name::FqTypeName],
-    ) -> Option<&[name::FqTypeName]> {
-        let block = self.answering_impl(receiver, trait_, wanted)?;
-        Some(self.spelled_trait_args(block, trait_))
-    }
-
     /// The trait arguments `block`, an impl of `trait_`, names itself by: the
     /// count its own name spells, not every argument written, so
     /// `impl Add<Cm> for Cm` mangles as a bare `Add`.
@@ -1496,20 +1484,6 @@ impl TraitEnv {
         };
         self.decl_header_of(&trait_)
             .map_or(&NONE, |header| &header.defaults)
-    }
-
-    /// The impl on `receiver` answering `trait_` at the caller's `wanted`
-    /// arguments.
-    pub(crate) fn answering_impl(
-        &self,
-        receiver: &name::Receiver,
-        trait_: DefId,
-        wanted: &[name::FqTypeName],
-    ) -> Option<DefId> {
-        self.entries_by_receiver(receiver).find(|&entry| {
-            self.impl_headers[&entry].trait_def() == Some(trait_)
-                && self.block_answers(entry, trait_, wanted)
-        })
     }
 
     /// `written` with each argument it leaves out filled by `trait_`'s
@@ -1600,17 +1574,6 @@ impl TraitEnv {
     /// callers actually ask, phrased as the identity they then compare.
     pub(crate) fn trait_def(&self, key: &DefId) -> Option<DefId> {
         self.declares_trait(key).then_some(*key)
-    }
-
-    /// [`Self::methodful_impls_by_receiver`] narrowed to the impls answering
-    /// `trait_` at its declared defaults: `Eq<Self>`, not `Eq<String>`.
-    pub(crate) fn methodful_default_impls_by_receiver<'a>(
-        &'a self,
-        receiver: &'a name::Receiver,
-        trait_: DefId,
-    ) -> impl Iterator<Item = DefId> + 'a {
-        self.methodful_impls_by_receiver(receiver, trait_)
-            .filter(move |&entry| self.block_answers(entry, trait_, &[]))
     }
 
     /// The trait an [`crate::name::FqTraitName`] names, when it names a trait
@@ -1716,9 +1679,10 @@ impl TraitEnv {
         module_source: Option<&ModuleSource>,
         covers: impl Fn(DefId) -> bool,
     ) -> bool {
-        self.methodful_default_impls_by_receiver(receiver, trait_)
+        self.methodful_impls_by_receiver(receiver, trait_)
             .any(|entry| {
-                module_source.is_none_or(|module| self.defs.module(entry) == module)
+                self.block_answers(entry, trait_, &[])
+                    && module_source.is_none_or(|module| self.defs.module(entry) == module)
                     && covers(entry)
             })
     }
@@ -2717,8 +2681,8 @@ pub(super) fn trait_args_answer(
 }
 
 /// How many of `trait_type`'s written arguments say something its declared
-/// defaults do not. One rule behind both an impl's name and the identity its
-/// associated types register under, so the two cannot disagree.
+/// defaults do not. One rule behind both an impl's name and the arguments its
+/// frame stands at, so the two cannot disagree.
 pub(super) fn non_default_arg_count(
     ast_args: &[ast::Type],
     target: &ast::Type,

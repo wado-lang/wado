@@ -10,8 +10,10 @@
 //!   compressed `plain` into `stream`.
 //! - `2 format u32:len stream answer answer`: what core:zlib's `decompress`,
 //!   then its `decode`, made of `stream`. An answer is `0 u32:len out`, which
-//!   for `decode` is followed by `u32:rest`, the length of what it left; or
-//!   `1 u32:len error`.
+//!   for `decode` is followed by `u32:rest`, the length of what it left, and
+//!   the header it read; or `1 u32:len error`. A header is `0` where there is
+//!   none, or `1 text hcrc u32:mtime u32:os u32:len extra u32:len name u32:len
+//!   comment`, the name and comment in UTF-8.
 //! - `3 u32:len data u32:adler32 u32:crc32`: core:zlib's checksums of `data`.
 //!
 //! `format` is 0 for raw DEFLATE, 1 for zlib and 2 for gzip.
@@ -21,7 +23,18 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { MonotonicClock } from "wasi:clocks";
 use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
-use { adler32, crc32, adler32_init, crc32_init, Format, compress, decode, decompress, ZlibError } from "core:zlib";
+use {
+    adler32,
+    crc32,
+    adler32_init,
+    crc32_init,
+    Format,
+    compress,
+    decode,
+    decompress,
+    GzipHeader,
+    ZlibError,
+} from "core:zlib";
 
 fn push_u32(out: &mut ByteList, n: i32) {
     out.push_le(n as u32);
@@ -37,12 +50,50 @@ fn push_error(out: &mut ByteList, e: ZlibError) {
     push_bytes(out, &(`${e:?}`.bytes().collect() as ByteList));
 }
 
+fn push_header(out: &mut ByteList, header: &Option<GzipHeader>) {
+    let Some(h) = header else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    out.push(h.text() as u8);
+    out.push(h.hcrc() as u8);
+    push_u32(out, h.time() as i32);
+    push_u32(out, h.os());
+    push_bytes(out, &h.extra());
+    push_bytes(out, &(h.name().bytes().collect() as ByteList));
+    push_bytes(out, &(h.comment().bytes().collect() as ByteList));
+}
+
 fn random_bytes(rng: &mut Xoshiro256pp, len: i32) -> ByteList {
     let mut out: ByteList = [];
     for let _ of 0..<len {
         out.push(rng.next_u64() as u8);
     }
     return out;
+}
+
+/// A name or comment of ASCII and multibyte characters, no NUL among them.
+fn random_text(rng: &mut Xoshiro256pp) -> String {
+    let pool: List<char> = ['a', 'Z', '0', ' ', '.', '/', 'é', 'あ', '😀'];
+    let mut out = "";
+    for let _ of 0..<rng.random_range(0..<20) {
+        out.push(pool[rng.random_range(0..<pool.len())]);
+    }
+    return out;
+}
+
+/// A gzip header with every field `decode` reads back set at random.
+fn random_header(rng: &mut Xoshiro256pp) -> GzipHeader {
+    let mut header = GzipHeader::new();
+    header.set_text(rng.random_bool());
+    header.set_hcrc(rng.random_bool());
+    header.set_time(rng.next_u64() as u32);
+    header.set_os(rng.random_range(0..<256));
+    header.set_extra(&random_bytes(rng, rng.random_range(0..<40)));
+    header.set_name(random_text(rng));
+    header.set_comment(random_text(rng));
+    return header;
 }
 
 /// Input of one of several shapes, each reaching a different part of the
@@ -154,9 +205,10 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         let level = rng.random_range(0..=9);
         let strategy = rng.random_range(0..=4);
         let plain = plain_input(&mut rng);
+        let header = random_header(&mut rng);
 
         let start = MonotonicClock::now();
-        let stream = compress(&plain, format, level, strategy);
+        let stream = compress(&plain, format, level, strategy, &header);
         let compressed = MonotonicClock::now();
         let round = decompress(&stream, format);
         inflate_ns += (MonotonicClock::now() - compressed) as u64;
@@ -188,6 +240,7 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
                     corpus.push(0);
                     push_bytes(&mut corpus, &d.output);
                     push_u32(&mut corpus, d.rest.len());
+                    push_header(&mut corpus, &d.header);
                 },
                 Err(e) => push_error(&mut corpus, e),
             }

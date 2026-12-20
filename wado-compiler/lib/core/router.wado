@@ -107,7 +107,7 @@ impl PathParams {
     /// parameter.
     pub fn get<S: AsStrSlice>(&self, name: S) -> Option<String> {
         for let [i, n] of self.names.iter_ref().enumerate() {
-            if name == *n {
+            if name.as_str_slice() == n.as_str_slice() {
                 return Option::Some(self.value(i).to_string());
             }
         }
@@ -115,7 +115,7 @@ impl PathParams {
     }
 
     fn value(&self, i: i32) -> StrSlice {
-        return unchecked self.path.slice(self.start(i), self.bounds[2 * i + 1]);
+        return vouched self.path.slice(self.start(i), self.bounds[2 * i + 1]);
     }
 
     fn start(&self, i: i32) -> i32 {
@@ -445,7 +445,7 @@ impl<H> Router<H> {
     /// `/` other than the root, or does not start with `/`.
     fn walk<S: AsStrSlice, V: PathVisitor>(&self, path: &S, v: &mut V) -> Option<i32> {
         let len = path.len();
-        if len == 0 || unchecked path.byte_at(0) != b'/' {
+        if len == 0 || vouched path.byte_at(0) != b'/' {
             return null;
         }
         let view = path.as_str_slice();
@@ -463,13 +463,13 @@ impl<H> Router<H> {
                 return null;
             }
             let mut end = pos;
-            while end < len && unchecked path.byte_at(end) != b'/' {
+            while end < len && vouched path.byte_at(end) != b'/' {
                 end += 1;
             }
             if end == pos {
                 return null;
             }
-            if let Some(target) = s.literals.get_str(unchecked view.slice(pos, end)) {
+            if let Some(target) = s.literals.get_str(vouched view.slice(pos, end)) {
                 state = target;
             } else if let Some(edge) = &s.param {
                 v.param(pos, end);
@@ -591,9 +591,9 @@ fn push_new(methods: &mut List<Method>, method: Method) {
 
 fn strip_query(s: StrSlice) -> StrSlice {
     for let mut i = 0; i < s.len(); i += 1 {
-        let b = unchecked s.byte_at(i);
+        let b = vouched s.byte_at(i);
         if b == b'?' || b == b'#' {
-            return unchecked s.slice(0, i);
+            return vouched s.slice(0, i);
         }
     }
     return s;
@@ -610,14 +610,14 @@ fn parse_pattern(pattern: StrSlice) -> List<Segment> {
     }
     let mut names: List<String> = [];
     let mut wildcard_seen = false;
-    for let text of (unchecked pattern.slice(1, pattern.len())).split("/") {
+    for let text of (vouched pattern.slice(1, pattern.len())).split("/") {
         if wildcard_seen {
             panic("wildcard '*name' must be the last segment of a route pattern");
         }
         if text.is_empty() {
             panic("route pattern must not contain empty segments (no '//' or trailing '/')");
         }
-        let seg = match unchecked text.byte_at(0) {
+        let seg = match vouched text.byte_at(0) {
             b':' => Segment::Param(capture_name(&text, &mut names)),
             b'*' => {
                 wildcard_seen = true;
