@@ -1,0 +1,29 @@
+# Proving in lean/
+
+Where Lean stalls on the definitions and proofs here, and what gets past it.
+
+## Speed of compiled code
+
+- `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `* 2`, or
+  use `UInt8` and `UInt32` operations.
+- A `ReaderT`/`StateT`/`Except` stack allocates on every bind. A specification
+  keeps it for readability. A fast version is a second definition, proved equal
+  to the first, as `crcTable` is.
+
+## Elaboration
+
+- A proof that meets `Array.ofFn` at a literal size unfolds it element by
+  element and exceeds the maximum recursion depth. Build a table a proof reads
+  with the size as a variable.
+- `decide` over a table of a few hundred entries exceeds the maximum recursion
+  depth in the elaborator. `decide +kernel` checks it in the kernel.
+
+## Proofs
+
+- Write a definition that proofs index into with `List.map`, `filter` and
+  `flatMap` over `List.range`, not `foldl` with `Array.modify` or `push`.
+  `simp` closes `getElem` goals about the first form.
+- Unfold a function defined by well-founded recursion with `rw [f]`. `simp` with
+  its equation lemma loops.
+- `simp` unfolds a monadic step only when given the instance definitions. Copy
+  the list from `bit_run` in `Canonical.lean`.

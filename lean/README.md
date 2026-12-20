@@ -3,6 +3,39 @@
 Lean 4 models of what parts of Wado must do, and proofs about them. The first
 subject is `core:zlib`.
 
+## Translations
+
+What `wado lean` does is called translating. Transpiling would say its output
+runs in place of the Wasm build; it is a model to prove things about.
+Extraction, in Lean and Rocq, goes the other way: from proved definitions to
+code that runs.
+
+Wado offers no way to handle a trap: like C's `abort`, a trap happens only on a
+bug. A translation therefore traps wherever the Wasm build does, so a proof that
+it never traps covers the Wasm build. It may trap where Wasm does not, and
+`Wado/Prelude.lean` says where. The `Trap` kind is a label for debugging, not
+part of that agreement. The agreement holds for a build and a run that meet
+each of these:
+
+- The build selects the allocator `wado lean` translated, and checks the
+  contracts of `vouched` calls only if `wado lean` was given
+  `-f contract-checks`.
+- The build calls no embedded Wasm asset, whose pages would move the heap.
+- The run starts from a fresh instance, in which nothing has allocated, not
+  even a host lifting an argument.
+- The translation's `init` runs before the function, and every initializer it
+  leaves out returns without reaching linear memory or a mutable global, as a
+  translated one must. Wasm runs the initializer of every global the build
+  keeps before an export; `init` runs those of the globals the translated
+  functions reach. An initializer performs no effect, so one that returns and
+  reaches neither leaves the state as it found it.
+- The host refuses nothing Wasm allows: memory to 4 GiB, GC objects, and the
+  call stack the program's call graph needs.
+- `wado lean`'s check for a `&` held across a write to its place, a syntactic
+  analysis in `wado-compiler/src/lean.rs`, refuses every such program. A
+  translation holds the value the place had when the `&` was taken; the
+  [roadmap](#roadmap) is to translate the `&` instead.
+
 ## core:zlib
 
 `core:zlib` started as a port of zlib 1.3.1, and its output no longer matches
@@ -26,7 +59,7 @@ the RFCs are the standard instead:
   operation Lean lacks its meaning, citing the specification. Linear memory is
   Wasm's, and `realloc` runs the translated `core:allocator`, so blocks lie
   where the Wasm build puts them, for a build and a run
-  [AGENTS.md](./AGENTS.md#rules) describes. The other files hold what proofs
+  [Translations](#translations) describes. The other files hold what proofs
   about any translation share, the `wado_step` tactics among them.
 - `harness/` holds the Wado sources `wado lean` translates. `zlib_entry.wado`
   reaches all of `core:zlib`; the others try the translation itself.
@@ -98,7 +131,7 @@ the translation stops matching it.
 Lean checks the proofs. A reader checks each statement below and every
 definition it reads, as [REVIEW.md](./REVIEW.md) says. A statement about a
 translated function also rests on `Wado/Prelude.lean` and on `wado lean`
-translating as [AGENTS.md](./AGENTS.md#rules) requires. Each proof
+translating as [Translations](#translations) states. Each proof
 uses only Lean's standard axioms (`propext`, `Classical.choice` and
 `Quot.sound`). `mise run lean-translate` ends with `check-axioms`
 (`CheckAxioms.lean`), which fails on any declaration that depends on another
@@ -734,7 +767,7 @@ them, and `decode` hands them back to the caller.
 | Lean decoder (spec) inflate | 27 MB/s  |
 | Lean Adler-32 and CRC-32    | 140 MB/s |
 
-The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
+The two habits [PROVING.md](./PROVING.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
 
 ### Roadmap
