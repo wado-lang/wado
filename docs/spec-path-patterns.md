@@ -34,21 +34,19 @@ A match is case-sensitive, and a name starting with `.` is not special: `*`
 matches `.git`.
 
 A `.` component is skipped, in a pattern and in a path alike, so
-`./packages/*` is `packages/*`. The root of an absolute path is an empty first
+`./packages/*` is `packages/*`. The root of a rooted path is an empty first
 component, which only a leading `**` matches.
 
 ## Paths Holding `..`
 
-A path holding a `..` component is not matched: it spells no names a pattern
-could take. Where a `..` leads depends on the filesystem, since resolving it by
-text is wrong where the step before it is a symbolic link, and a pattern reads
-text alone. So `src/**` never takes `src/../secret`.
+A pattern is matched against a path as [Paths](./spec-paths.md) folds it, so a
+`..` that cancels a name is gone before the match: `src/**` does not take
+`src/../secret`, which is `secret`. A path whose folded spelling still starts
+with `..` lies outside what the pattern is relative to, and is not matched.
 
-Whoever has such a path decides what it is before it is matched. A path from a
-source that is not trusted is refused. One the user named, as an argument to
-`wado`, is resolved by the filesystem and used where it leads, matched and read
-alike: from the working directory where it lies under it, as an absolute path
-where it does not.
+A path the user named, as an argument to `wado`, is matched and read alike:
+from the working directory where its folded spelling lies under it, as a rooted
+path where it does not.
 
 ## Reserved Characters and Escapes
 

@@ -1,6 +1,7 @@
 use fs from "core:fs";
-use { ErrorCode, Preopens, Descriptor, FileRange, FsError, PathNames, PathPattern } from "core:fs";
+use { ErrorCode, Preopens, Descriptor, FileRange, FsError, Path, PathPattern } from "core:fs";
 use { from_string } from "core:json";
+use { DescriptorFlags, OpenFlags, PathFlags } from "wasi:filesystem";
 
 // `wado test` preopens the package root, so each test owns a directory
 // under the gitignored `target/` and reads only what it wrote there. The
@@ -216,6 +217,26 @@ test "an absolute path is not rebuilt under the preopen" {
     assert fs::read_dir("rooted").is_err();
 }
 
+test "every call refuses a path that leaves the preopen by its spelling" {
+    let out = "../outside";
+    let refused = |e: FsError| e.kind matches { Io(_::NotPermitted) } && e.path == out;
+    assert refused(fs::read(out).unwrap_err());
+    assert refused(fs::read_linear(out).unwrap_err());
+    assert refused(fs::read_linear_ranges(&[
+        FileRange { path: out, start: 0, len: 0 },
+    ]).unwrap_err());
+    assert refused(fs::read_to_string(out).unwrap_err());
+    assert refused(fs::read_dir(out).unwrap_err());
+    assert refused(fs::walk_dir(out).unwrap_err());
+    assert refused(fs::metadata(out).unwrap_err());
+    assert refused(fs::write(out, &"").unwrap_err());
+    assert refused(fs::write_in_place(out, &"").unwrap_err());
+    assert refused(fs::create_dir(out).unwrap_err());
+    assert refused(fs::remove_file(out).unwrap_err());
+    assert refused(fs::rename(out, "kept").unwrap_err());
+    assert refused(fs::rename("kept", out).unwrap_err());
+}
+
 test "a file occupying the path is not the directory it names" {
     let dir = scratch("occupied");
     let path = `${dir}/raw.bin`;
@@ -241,18 +262,11 @@ test "directory entries carry their type" {
 }
 
 test "the empty path and \".\" both name the preopen" {
-    let mut here: List<String> = [];
-    for let entry of fs::read_dir("").unwrap() {
-        here.push(entry.name);
-    }
-    let mut dot: List<String> = [];
-    for let entry of fs::read_dir(".").unwrap() {
-        dot.push(entry.name);
-    }
-    here.sort();
-    dot.sort();
-    assert here == dot;
-    assert !here.is_empty();
+    // Other tests create and remove names at the preopen while this one runs,
+    // so it looks only for the directory `scratch` keeps there.
+    scratch("preopen-names");
+    assert fs::read_dir("").unwrap().into_iter().any(|e| e.name == "target");
+    assert fs::read_dir(".").unwrap().into_iter().any(|e| e.name == "target");
 }
 
 test "remove_file removes it" {
@@ -373,7 +387,7 @@ test "walk_dir reaches every entry under the path" {
 
     let mut names: List<String> = [];
     for let entry of fs::walk_dir(&dir).unwrap() {
-        names.push(entry.unwrap().path);
+        names.push(entry.unwrap().path.to_string());
     }
     names.sort();
     assert names.len() == 5;
@@ -410,8 +424,8 @@ test "a walk skips the subtree it is told not to enter" {
     // `e.path` reaches the entry from the walk's root, so a predicate that
     // means a name takes the name.
     let mut names: List<String> = [];
-    for let entry of fs::walk_dir(&dir, |e| fs::file_name(&e.path).unwrap() != "skip").unwrap() {
-        names.push(entry.unwrap().path);
+    for let entry of fs::walk_dir(&dir, |e| e.path.file_name().unwrap() != "skip").unwrap() {
+        names.push(entry.unwrap().path.to_string());
     }
     names.sort();
     assert names.len() == 3;
@@ -430,11 +444,11 @@ test "a walk yields a symlink to a directory without entering it" {
     let mut names: List<String> = [];
     for let entry of fs::walk_dir(&dir).unwrap() {
         let entry = entry.unwrap();
-        let name = fs::file_name(&entry.path).unwrap();
+        let name = entry.path.file_name().unwrap();
         if name == "link" || name == "loop" {
             assert entry.type matches { _::Other };
         }
-        names.push(entry.path);
+        names.push(entry.path.to_string());
     }
     names.sort();
     assert names.len() == 4;
@@ -447,7 +461,6 @@ test "a walk yields a symlink to a directory without entering it" {
 struct SharedPathPatternCases {
     matches: List<PathPatternCase>,
     malformed: List<String>,
-    not_names: List<String>,
 }
 
 struct PathPatternCase {
@@ -460,19 +473,18 @@ test "a path pattern agrees with the toolchain's on the shared cases" {
     let cases = from_string::<SharedPathPatternCases>(#include_str("./fs/path_pattern_cases.json")).unwrap();
     for let case of cases.matches {
         let pattern = PathPattern::parse(&case.pattern).unwrap();
-        let path = PathNames::parse(&case.path).unwrap();
+        let path = Path::parse(&case.path).unwrap();
         assert pattern.matches(&path) == case.matches, `${case.pattern} on ${case.path}`;
     }
     for let pattern of cases.malformed {
         assert PathPattern::parse(&pattern).is_err(), `${pattern:?} is malformed`;
     }
-    for let path of cases.not_names {
-        assert PathNames::parse(&path).unwrap_err() matches { _::ParentComponent }, `${path:?} spells no names`;
-    }
 }
 
-test "a path holding `..` says why it spells no names" {
-    assert `${PathNames::parse("a/../b").unwrap_err()}` == "a path matched against a pattern must not hold `..`";
+test "a pattern matches a path where its spelling leads" {
+    let pattern = PathPattern::parse("src/**").unwrap();
+    assert !pattern.matches(&Path::parse("src/../secret").unwrap());
+    assert pattern.matches(&Path::parse("lib/../src/a").unwrap());
 }
 
 test "a malformed path pattern says what is wrong with it" {
@@ -513,7 +525,7 @@ test "glob yields every entry the pattern matches, and nothing else" {
     let pattern = PathPattern::parse(`${dir}/src/**/*_test.wado`).unwrap();
     let mut found: List<String> = [];
     for let entry of fs::glob(&pattern).unwrap() {
-        found.push(entry.unwrap().path);
+        found.push(entry.unwrap().path.to_string());
     }
     found.sort();
     assert found.len() == 2;
@@ -527,7 +539,7 @@ test "glob yields a directory the pattern names, and nothing where no path match
 
     let mut found: List<String> = [];
     for let entry of fs::glob(&PathPattern::parse(`${dir}/*/two`).unwrap()).unwrap() {
-        found.push(entry.unwrap().path);
+        found.push(entry.unwrap().path.to_string());
     }
     assert found.len() == 1;
     assert found[0] == `${dir}/one/two`;
@@ -540,7 +552,7 @@ test "glob takes the text of a pattern, and reports a malformed one as its error
 
     let mut found: List<String> = [];
     for let entry of fs::glob(`${dir}/*.txt`).unwrap() {
-        found.push(entry.unwrap().path);
+        found.push(entry.unwrap().path.to_string());
     }
     assert found.len() == 1 && found[0] == `${dir}/a.txt`;
 
@@ -583,7 +595,10 @@ test "a walk lists a directory as it yields it, and goes on past one it cannot" 
         let second = walk.next().unwrap().unwrap().path;
         assert no_preopen(walk.next().unwrap());
         assert walk.next() == null;
-        let mut names = [first, second] as List<String>;
+        let mut names = [
+            first.to_string(),
+            second.to_string(),
+        ] as List<String>;
         names.sort();
         assert names[0] == `${dir}/one` && names[1] == `${dir}/two`;
     };
@@ -598,7 +613,7 @@ test "a walk yields a directory before what it holds, and what it holds next" {
 
     let mut paths: List<String> = [];
     for let found of fs::walk_dir(&dir).unwrap() {
-        paths.push(found.unwrap().path);
+        paths.push(found.unwrap().path.to_string());
     }
     assert paths.len() == 4;
     assert paths[1].starts_with(`${paths[0]}/`);
@@ -621,7 +636,7 @@ test "a directory is listed as it is yielded, before the loop body sees it" {
         } else if entry.path.ends_with("/grows") {
             fs::create_dir(`${entry.path}/new`).unwrap();
         }
-        paths.push(entry.path);
+        paths.push(entry.path.to_string());
     }
     paths.sort();
     assert paths.len() == 3;
@@ -637,8 +652,8 @@ test "the descend predicate may perform effects" {
     fs::create_dir_all(`${dir}/plain/sub`).unwrap();
 
     let mut paths: List<String> = [];
-    for let found of fs::walk_dir(&dir, |e| !fs::exists(fs::join(&e.path, ".stop"))).unwrap() {
-        paths.push(found.unwrap().path);
+    for let found of fs::walk_dir(&dir, |e| !fs::exists(e.path.join(".stop").unwrap())).unwrap() {
+        paths.push(found.unwrap().path.to_string());
     }
     paths.sort();
     assert paths.len() == 3;
@@ -829,82 +844,127 @@ test "both spellings of the existence question agree on what is there" {
     assert fs::try_exists(&link).unwrap();
 }
 
-test "join puts one separator between the two" {
-    assert fs::join("a", "b") == "a/b";
-    assert fs::join("a/", "b") == "a/b";
-    assert fs::join("a/b", "c/d") == "a/b/c/d";
+struct PathCases {
+    spellings: List<PathCase>,
 }
 
-test "join with an empty side answers the other" {
-    assert fs::join("", "b") == "b";
-    assert fs::join("a", "") == "a";
-    assert fs::join("", "") == "";
+struct PathCase {
+    path: String,
+    fs: Option<String>,
 }
 
-test "a name that is absolute replaces the base" {
-    assert fs::join("a", "/b") == "/b";
+test "a path is spelled as the toolchain spells it, on the shared cases" {
+    let cases = from_string::<PathCases>(#include_str("./fs/paths.json")).unwrap();
+    for let case of cases.spellings {
+        match case.fs {
+            Some(spelled) => {
+                assert Path::parse(&case.path).unwrap().as_str_slice() == spelled.as_str_slice(), `${case.path:?}`;
+            },
+            null => {
+                let e = Path::parse(&case.path).unwrap_err();
+                assert e.kind matches { Io(_::NotPermitted) } && e.path == case.path, `${case.path:?}`;
+            },
+        }
+    }
 }
 
-test "parent drops the last component" {
-    assert fs::parent("a/b/c").unwrap() == "a/b";
-    assert fs::parent("a/b/").unwrap() == "a";
-    assert fs::parent("a").unwrap() == "";
+test "a path spells itself the way it parses" {
+    let path = Path::parse("./a//b/../c").unwrap();
+    assert `${path}` == "a/c";
+    assert path.to_string() == "a/c";
+    assert Path::parse(&path).unwrap() == path;
 }
 
-test "the preopen has no parent" {
-    assert fs::parent("") matches { null };
-    assert fs::parent(".") matches { null };
+test "join folds what it appends, and refuses what leaves the preopen" {
+    let base = Path::parse("a/b").unwrap();
+    assert base.join("c/d").unwrap().as_str_slice() == "a/b/c/d";
+    assert base.join("..").unwrap().as_str_slice() == "a";
+    assert base.join("").unwrap().as_str_slice() == "a/b";
+    assert Path::parse(".").unwrap().join("c").unwrap().as_str_slice() == "c";
+    assert base.join("../../..").unwrap_err().kind matches { Io(_::NotPermitted) };
+    assert base.join("/c").unwrap_err().kind matches { Io(_::NotPermitted) };
+    assert base.join("C:/c").unwrap_err().kind matches { Io(_::NotPermitted) };
+    assert base.join("c\\..\\d").unwrap().as_str_slice() == "a/b/c\\..\\d";
 }
 
-test "file_name answers the last component" {
-    assert fs::file_name("a/b.txt").unwrap() == "b.txt";
-    assert fs::file_name("b.txt").unwrap() == "b.txt";
-    assert fs::file_name("a/b/").unwrap() == "b";
-    assert fs::file_name("") matches { null };
-    assert fs::file_name(".") matches { null };
+test "a listed name the spelling would read as a root is yielded as an error" {
+    // Only at the preopen does `C:x` read as a drive, so it is made there, by
+    // the descriptor, since no `Path` names it.
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-test", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    // The pattern selects this test's name alone, since others make names at
+    // the preopen concurrently.
+    let first = fs::glob("C:core-fs-test*").unwrap().next().unwrap();
+    root.unlink_file_at("C:core-fs-test").wait().unwrap();
+    let e = first.unwrap_err();
+    assert e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-test";
 }
 
-test "a traversal is not a name" {
-    // `.` and `..` move through the tree rather than naming an entry in it,
-    // so a caller matching on a name never has to recognize one.
-    assert fs::file_name("a/.") matches { null };
-    assert fs::file_name("a/..") matches { null };
-    assert fs::file_name("..") matches { null };
-    assert fs::file_stem("a/..") matches { null };
-    assert fs::extension("a/..") matches { null };
-    assert fs::parent("a/..").unwrap() == "a";
+test "a walk yields a listed name the spelling would read as a root as an error" {
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-walk", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    let found: List<Result<fs::WalkEntry, FsError>> = fs::walk_dir("", |_| false).unwrap().collect();
+    root.unlink_file_at("C:core-fs-walk").wait().unwrap();
+    // Other tests make names at the preopen concurrently, so only this one counts.
+    assert found
+        .into_iter()
+        .any(|r| r matches { Err(e) && e.kind matches { Io(_::NotPermitted) } && e.path == "C:core-fs-walk" });
+}
+
+test "a glob reports no error for a listed name its pattern cannot select" {
+    let dir = scratch("glob-unrelated");
+    fs::write(`${dir}/a.txt`, &"").unwrap();
+    let root = fs::root().unwrap();
+    root.open_at(PathFlags::none(), "C:core-fs-unrelated", OpenFlags::Create, DescriptorFlags::Write).wait().unwrap();
+    let found: List<Result<fs::WalkEntry, FsError>> = fs::glob(`${dir}/*.txt`).unwrap().collect();
+    root.unlink_file_at("C:core-fs-unrelated").wait().unwrap();
+    assert found.len() == 1 && found[0] matches { Ok(e) && e.path.to_string() == `${dir}/a.txt` };
+}
+
+test "parent drops the last name, and the preopen has none" {
+    assert Path::parse("a/b/c").unwrap().parent().unwrap().as_str_slice() == "a/b";
+    assert Path::parse("a").unwrap().parent().unwrap().as_str_slice() == ".";
+    assert Path::parse(".").unwrap().parent() matches { null };
+}
+
+test "file_name answers the last name, and the preopen has none" {
+    assert Path::parse("a/b.txt").unwrap().file_name().unwrap() == "b.txt";
+    assert Path::parse("b.txt").unwrap().file_name().unwrap() == "b.txt";
+    assert Path::parse("a/b/..").unwrap().file_name().unwrap() == "a";
+    assert Path::parse(".").unwrap().file_name() matches { null };
+    assert Path::parse(".").unwrap().file_stem() matches { null };
+    assert Path::parse(".").unwrap().extension() matches { null };
 }
 
 test "a stem and an extension split at the last dot" {
-    assert fs::file_stem("a/b.txt").unwrap() == "b";
-    assert fs::extension("a/b.txt").unwrap() == "txt";
-    assert fs::file_stem("a.b.c").unwrap() == "a.b";
-    assert fs::extension("a.b.c").unwrap() == "c";
+    let path = Path::parse("a/b.txt").unwrap();
+    assert path.file_stem().unwrap() == "b";
+    assert path.extension().unwrap() == "txt";
+    let dotted = Path::parse("a.b.c").unwrap();
+    assert dotted.file_stem().unwrap() == "a.b";
+    assert dotted.extension().unwrap() == "c";
 }
 
 test "a name with no dot is all stem" {
-    assert fs::file_stem("a/b").unwrap() == "b";
-    assert fs::extension("a/b") matches { null };
+    let path = Path::parse("a/b").unwrap();
+    assert path.file_stem().unwrap() == "b";
+    assert path.extension() matches { null };
 }
 
 test "a leading dot names the file, it does not start an extension" {
-    assert fs::file_stem(".gitignore").unwrap() == ".gitignore";
-    assert fs::extension(".gitignore") matches { null };
+    let path = Path::parse(".gitignore").unwrap();
+    assert path.file_stem().unwrap() == ".gitignore";
+    assert path.extension() matches { null };
 }
 
-test "normalize drops . and applies .." {
-    assert fs::normalize("a/./b").unwrap() == "a/b";
-    assert fs::normalize("a/b/../c").unwrap() == "a/c";
-    assert fs::normalize("a//b").unwrap() == "a/b";
-    assert fs::normalize("./a/").unwrap() == "a";
-    assert fs::normalize("").unwrap() == "";
-    assert fs::normalize(".").unwrap() == "";
-}
-
-test "normalize refuses a path that leaves the preopen" {
-    assert fs::normalize("..").unwrap_err().kind matches { Io(_::NotPermitted) };
-    assert fs::normalize("a/../../b").unwrap_err().kind matches { Io(_::NotPermitted) };
-    assert fs::normalize("/a").unwrap_err().kind matches { Io(_::NotPermitted) };
+test "a call reads a path by its spelling, so a link before `..` does not lead past it" {
+    let dir = scratch("spelling");
+    fs::create_dir_all(`${dir}/real/inner`).unwrap();
+    fs::write(`${dir}/here.txt`, &"spelled").unwrap();
+    fs::write(`${dir}/real/here.txt`, &"linked").unwrap();
+    fs::root().unwrap().symlink_at("real/inner", `${dir}/link`).wait().unwrap();
+    // `link/..` is `dir` as spelled, though the link leads into `real`.
+    assert fs::read_to_string(`${dir}/link/../here.txt`).unwrap() == "spelled";
 }
 
 test "root answers the preopened directory" {

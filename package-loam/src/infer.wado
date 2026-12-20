@@ -861,7 +861,7 @@ fn typed_results(
         ]),
         Reduce(r) => Result::Ok([
             r.shape(&operand(0), r.keep),
-            computed_in(if r.reducer matches { _::Sum } { Computes::Numbers } else { Computes::Floats })?,
+            computed_in(if r.reducer matches { _::Mean } { Computes::Floats } else { Computes::Numbers })?,
         ]),
         ArgMax(r) => {
             if let Some(p) = element(0) && !p.is_float() {

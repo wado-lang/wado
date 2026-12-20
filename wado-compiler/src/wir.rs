@@ -2149,44 +2149,26 @@ impl WirInstr {
 
     /// Whether a branch in `self` targets the label `labels` levels out.
     pub(crate) fn branches_to(&self, labels: u32) -> bool {
-        self.branches(labels, false, &|depth, labels| depth == labels)
+        self.branches_within(labels, 1)
+    }
+
+    /// Whether a branch in `self` targets one of the `count` labels from
+    /// `labels` levels out on.
+    pub(crate) fn branches_within(&self, labels: u32, count: u32) -> bool {
+        self.branches(labels, false, &|depth, labels| {
+            depth.checked_sub(labels).is_some_and(|past| past < count)
+        })
     }
 
     /// Whether a branch in `self` whose depth `hits` the label `labels` levels
     /// out, or a `return` where `returns`, can run.
     fn branches(&self, labels: u32, returns: bool, hits: &impl Fn(u32, u32) -> bool) -> bool {
-        let under = |body: &[Self]| body.iter().any(|i| i.branches(labels + 1, returns, hits));
-        match self {
-            Self::Return { .. } if returns => true,
-            Self::Br { depth } => hits(*depth, labels),
-            Self::BrIf { depth, condition } => {
-                hits(*depth, labels) || condition.branches(labels, returns, hits)
-            }
-            Self::BrTable {
-                index,
-                targets,
-                default,
-            } => {
-                targets.iter().chain([default]).any(|&d| hits(d, labels))
-                    || index.branches(labels, returns, hits)
-            }
-            Self::If {
-                condition,
-                then_body,
-                else_body,
-                ..
-            } => {
-                condition.branches(labels, returns, hits)
-                    || under(then_body)
-                    || else_body.as_deref().is_some_and(under)
-            }
-            Self::Block { body, .. } | Self::Loop { body, .. } => under(body),
-            other => {
-                let mut found = false;
-                other.for_each_child(&mut |c| found = found || c.branches(labels, returns, hits));
-                found
-            }
-        }
+        let mut found = (returns && matches!(self, Self::Return { .. }))
+            || self.branch_depths().any(|depth| hits(depth, labels));
+        self.for_each_labeled_child(&mut |child, opened| {
+            found = found || child.branches(labels + opened, returns, hits);
+        });
+        found
     }
 
     /// Returns true if this instruction always diverges (all execution paths
@@ -2457,6 +2439,31 @@ impl WirInstr {
             _ => false,
         }
     }
+}
+
+/// The bodies of `$node` with the labels `$node` opens over each, every other
+/// child a body of its own. The rest name the shared or mutable forms:
+/// `$each` `for_each_child`, `$one` `slice::from_ref` and `$unbox` `as_ref`.
+macro_rules! visit_labeled_bodies {
+    ($node:expr, $f:expr, $each:ident, $one:path, $unbox:ident) => {{
+        let f = $f;
+        match $node {
+            Self::If {
+                condition,
+                then_body,
+                else_body,
+                ..
+            } => {
+                f($one(condition.$unbox()), 0);
+                f(then_body, 1);
+                if let Some(else_body) = else_body {
+                    f(else_body, 1);
+                }
+            }
+            Self::Block { body, .. } | Self::Loop { body, .. } => f(body, 1),
+            other => other.$each(&mut |child| f($one(child), 0)),
+        }
+    }};
 }
 
 /// The body of `WirInstr::for_each_child` and `for_each_child_mut`: one match whose
@@ -3059,6 +3066,71 @@ impl WirInstr {
     /// [`Self::for_each_child`], mutably.
     pub fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut WirInstr)) {
         visit_children!(self, f);
+    }
+
+    /// The bodies of `self`, each with the labels `self` opens over it: 1 for
+    /// the body of a `block`, a `loop` or an `if`, and 0 for every other child,
+    /// an `if`'s condition included, each a body of one instruction. The one
+    /// place a branch's depth is counted.
+    pub fn for_each_labeled_body(&self, f: &mut impl FnMut(&[WirInstr], u32)) {
+        visit_labeled_bodies!(self, f, for_each_child, std::slice::from_ref, as_ref);
+    }
+
+    /// [`Self::for_each_labeled_body`], mutably.
+    pub fn for_each_labeled_body_mut(&mut self, f: &mut impl FnMut(&mut [WirInstr], u32)) {
+        visit_labeled_bodies!(self, f, for_each_child_mut, std::slice::from_mut, as_mut);
+    }
+
+    /// [`Self::for_each_labeled_body`], child by child.
+    pub fn for_each_labeled_child(&self, f: &mut impl FnMut(&WirInstr, u32)) {
+        self.for_each_labeled_body(&mut |body, opened| {
+            for child in body {
+                f(child, opened);
+            }
+        });
+    }
+
+    /// `f` on `self` and every node under it, each with the labels it sits
+    /// under, counted from `labels` at `self`.
+    pub fn walk_labeled(&self, labels: u32, f: &mut impl FnMut(&WirInstr, u32)) {
+        f(self, labels);
+        self.for_each_labeled_child(&mut |child, opened| child.walk_labeled(labels + opened, f));
+    }
+
+    /// The depths `self` itself branches to: a `br`'s, a `br_if`'s, or every
+    /// entry of a `br_table`.
+    pub fn branch_depths(&self) -> impl Iterator<Item = u32> + '_ {
+        let (targets, last): (&[u32], Option<u32>) = match self {
+            Self::Br { depth } | Self::BrIf { depth, .. } => (&[], Some(*depth)),
+            Self::BrTable {
+                targets, default, ..
+            } => (targets, Some(*default)),
+            _ => (&[], None),
+        };
+        targets.iter().copied().chain(last)
+    }
+
+    /// Lower by one every branch in `body` that leaves past the label of the
+    /// block `body` is taken out of, which no branch in it targets.
+    pub(crate) fn lower_branches_past(body: &mut [WirInstr]) {
+        fn lower(body: &mut [WirInstr], labels: u32) {
+            let past = |depth: &mut u32| {
+                if *depth > labels {
+                    *depth -= 1;
+                }
+            };
+            for instr in body {
+                match instr {
+                    WirInstr::Br { depth } | WirInstr::BrIf { depth, .. } => past(depth),
+                    WirInstr::BrTable {
+                        targets, default, ..
+                    } => targets.iter_mut().chain([default]).for_each(past),
+                    _ => {}
+                }
+                instr.for_each_labeled_body_mut(&mut |inner, opened| lower(inner, labels + opened));
+            }
+        }
+        lower(body, 0);
     }
 
     /// Visit every value type this node itself carries (non-recursive): what a

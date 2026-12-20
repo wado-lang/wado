@@ -1,0 +1,123 @@
+// A scalar literal converts through its target's `From` wherever it meets one,
+// not only as an element of a sequence or key-value literal.
+
+use { Value } from "core:value";
+
+struct Tag { name: String }
+
+impl From<String> for Tag {
+    fn from(value: String) -> Tag {
+        return Tag { name: value };
+    }
+}
+
+struct Count { n: i32 }
+
+impl From<i32> for Count {
+    fn from(value: i32) -> Count {
+        return Count { n: value };
+    }
+}
+
+fn name_of(t: Tag) -> String {
+    return t.name;
+}
+
+fn tagged() -> Tag {
+    return "returned";
+}
+
+struct Holder { tag: Tag }
+
+test "a string literal converts at a binding, an argument, a return and a field" {
+    let t: Tag = "bound";
+    assert t.name == "bound";
+    assert name_of("passed") == "passed";
+    assert tagged().name == "returned";
+    let h = Holder { tag: "field" };
+    assert h.tag.name == "field";
+}
+
+test "a number converts at the type it has without a target" {
+    let c: Count = 7;
+    assert c.n == 7;
+    let v: Value = 1.5;
+    assert v matches { Float(f) && f == 1.5 };
+}
+
+fn count_of(c: Count) -> i32 {
+    return c.n;
+}
+
+test "a negated number is a literal too" {
+    let c: Count = -7;
+    assert c.n == -7;
+    assert count_of(-3) == -3;
+    let v: Value = -1.5;
+    assert v matches { Float(f) && f == -1.5 };
+}
+
+test "a literal operand of a comparison converts to the other operand's type" {
+    let c: Count = 7;
+    assert c == 7;
+    assert 7 == c;
+    assert c != -7;
+    let t: Tag = "bound";
+    assert t == "bound";
+    assert "bound" == t;
+}
+
+struct Shelf {
+    label: String,
+}
+
+impl Shelf {
+    fn label_with(&mut self, t: Tag) {
+        self.label = t.name;
+    }
+    fn view_len(&self, v: StrSlice) -> i32 {
+        return v.len();
+    }
+    fn initial(&self, m: Mark) -> char {
+        return m.c;
+    }
+}
+
+struct Mark {
+    c: char,
+}
+
+impl From<char> for Mark {
+    fn from(c: char) -> Mark {
+        return Mark { c };
+    }
+}
+
+test "a literal argument of a method converts to the parameter's type" {
+    let mut shelf = Shelf { label: "" };
+    shelf.label_with("x");
+    assert shelf.label == "x";
+    assert shelf.view_len("abc") == 3;
+    assert shelf.initial('m') == 'm';
+}
+
+type View = StrSlice;
+type Tally = Count;
+
+fn view_len(v: View) -> i32 {
+    return v.len();
+}
+
+test "a newtype takes a literal its base converts, and is cast back" {
+    let v: View = "abc";
+    assert view_len("abcd") == 4;
+    assert v == "abc";
+    assert "abc" == v;
+    let t: Tally = 3;
+    assert (t as Count).n == 3;
+}
+
+test "a literal at its own type converts through nothing" {
+    let s: String = "plain";
+    assert s == "plain";
+}

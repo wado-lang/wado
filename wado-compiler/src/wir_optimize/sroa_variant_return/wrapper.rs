@@ -50,57 +50,9 @@ fn resolve_wrapped_result(instr: &WirInstr, stripped_blocks: u32) -> Option<&Wir
 /// innermost enclosing block frames (relative depths `0..frame_count` at this
 /// position; nested control frames shift the window by one per level).
 fn any_branch_targets_enclosing(instrs: &[WirInstr], frame_count: u32) -> bool {
-    if frame_count == 0 {
-        return false;
-    }
     instrs
         .iter()
-        .any(|instr| instr_branches_into_range(instr, 0, frame_count))
-}
-
-fn instr_branches_into_range(instr: &WirInstr, base: u32, count: u32) -> bool {
-    let in_range = |d: u32| d >= base && d - base < count;
-    match instr {
-        WirInstr::Br { depth } => in_range(*depth),
-        WirInstr::BrIf { depth, condition } => {
-            in_range(*depth) || instr_branches_into_range(condition, base, count)
-        }
-        WirInstr::BrTable {
-            index,
-            targets,
-            default,
-        } => {
-            targets.iter().copied().any(in_range)
-                || in_range(*default)
-                || instr_branches_into_range(index, base, count)
-        }
-        WirInstr::If {
-            condition,
-            then_body,
-            else_body,
-            ..
-        } => {
-            instr_branches_into_range(condition, base, count)
-                || then_body
-                    .iter()
-                    .any(|i| instr_branches_into_range(i, base + 1, count))
-                || else_body.as_ref().is_some_and(|eb| {
-                    eb.iter()
-                        .any(|i| instr_branches_into_range(i, base + 1, count))
-                })
-        }
-        WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => body
-            .iter()
-            .any(|i| instr_branches_into_range(i, base + 1, count)),
-        WirInstr::Seq(items) => items
-            .iter()
-            .any(|i| instr_branches_into_range(i, base, count)),
-        // Other instructions cannot introduce a label, but their operands can
-        // still embed control flow (e.g. a `BranchHint`-wrapped condition or a
-        // labeled block in value position), so recurse at the same depth — the
-        // label-introducing arms above adjust it where needed.
-        other => other.any_child(|child| instr_branches_into_range(child, base, count)),
-    }
+        .any(|instr| instr.branches_within(0, frame_count))
 }
 
 /// Unwrap through `Block` / `Seq` wrappers to the inner `Call` instruction, for

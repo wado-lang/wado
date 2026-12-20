@@ -1,0 +1,15 @@
+// A string literal on either side of `==` takes the other operand's type, so
+// a view compares with one as two `StrSlice`s.
+use { println, Stdout } from "core:cli";
+
+export fn run() with Stdout {
+    let view = "hello world".as_str_slice().slice(0, 5);
+    println(`${view == "hello"}`);
+    println(`${"hello" == view}`);
+    println(`${view != "world"}`);
+}
+
+__DATA__
+{
+  "stdout": "true\ntrue\ntrue\n"
+}

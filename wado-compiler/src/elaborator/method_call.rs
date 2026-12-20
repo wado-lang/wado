@@ -25,7 +25,7 @@ use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, 
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, settled_impl_args};
+use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
 use super::operators::receiver_subscripts_of;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
@@ -323,10 +323,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .trait_env
             .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
-        let written_self = Some(SelfBinding {
-            type_id: param_id,
-            declaring_trait: Some(owning_trait),
-        });
+        let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
         let mut space = declaring.space.clone();
         let resolutions = &self.tysys.resolutions;
         space.extend(
@@ -1023,10 +1020,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: method_name,
                 span,
                 type_args: &type_args,
-                self_binding: Some(SelfBinding {
-                    type_id: self.tysys.get_base_type(receiver),
-                    declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-                }),
+                self_binding: Some(self.tysys.base_self_binding(
+                    receiver,
+                    trait_name.as_ref().and_then(FqTraitName::canonical),
+                )),
                 impl_args: &impl_args,
             },
             expected_at_base.map(|expected| ExpectedReturn {
@@ -1063,10 +1060,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .make_ref_of(kind, base_type_id),
             None => base_type_id,
         };
-        let self_binding = SelfBinding {
-            type_id: self_type,
-            declaring_trait: trait_name.as_ref().and_then(FqTraitName::canonical),
-        };
+        let self_binding = SelfBinding::of_static(
+            self_type,
+            trait_name.as_ref().and_then(FqTraitName::canonical),
+        );
         // Solved only where the call leaves a default out. `Iterator::collect`
         // would otherwise resolve `= List<Self::Item>` here, before the
         // receiver's associated types are registered.
@@ -1742,7 +1739,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .flatten()
             .min_by_key(|(order, _, _)| *order)
         else {
-            return QualifiedAnswer::Static;
+            // A derived `eq` / `cmp` has no block, and takes a receiver.
+            return kind(self.tysys.auto_derive_by_method(method_name).is_some());
         };
         let kinds: IndexSet<bool> = blocks
             .iter()
@@ -1976,7 +1974,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference.
+    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
+    /// reference receiver only, so a spelled type reaches the impls written
+    /// for a reference to it and none of those.
     fn ordered_impls(
         &self,
         ty: TypeId,
@@ -1989,7 +1989,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             [None, Some(false), Some(true)]
                 .into_iter()
                 .filter_map(|through_ref| {
-                    bridge.nearest_impls(
+                    let (link, mut blocks) = bridge.nearest_impls(
                         &self.tysys,
                         &self.annotate_ctx,
                         module,
@@ -1997,7 +1997,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         through_ref,
                         method_name,
                         reach,
-                    )
+                    )?;
+                    blocks.retain(|block| {
+                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
+                    });
+                    (!blocks.is_empty()).then_some((link, blocks))
                 })
                 .collect(),
         )

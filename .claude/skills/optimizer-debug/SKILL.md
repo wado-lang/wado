@@ -65,7 +65,8 @@ WADO_SKIP_PASS=nir/licm cargo run --bin wado --quiet -- compile -O3 file.wado -o
 
 Same comma-separated list as `WADO_DUMP_PASS_*`, with one extra
 convenience: a `@N` suffix targets the Nth invocation of a pass within
-the fixed-point loop (1-based), for a bug that depends on the iteration.
+one compile (1-based), for a bug that depends on the iteration. A Kiln
+generator's compile counts its own.
 
 Passes and the optimization decisions made outside them are skippable;
 `WADO_LIST_PASSES=1` names them all. A rule of the peephole session is

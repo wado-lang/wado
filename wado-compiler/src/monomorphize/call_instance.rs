@@ -254,6 +254,20 @@ impl Monomorphizer {
             BlanketReceiver::Ref { .. } => {
                 let pointee = match recorded {
                     Some(&[pointee]) => pointee,
+                    // A slot only the trait arguments set (`R` in
+                    // `impl<T: Add<R>, R> Add<&R> for &T`) shows in no
+                    // receiver, so the call recorded every slot.
+                    Some(recorded)
+                        if type_table.impl_trait_sets_params(blanket.def)
+                            && recorded.len()
+                                == self
+                                    .functions
+                                    .trait_env
+                                    .blanket_param_sources(blanket)
+                                    .len() =>
+                    {
+                        return Some(recorded.to_vec());
+                    }
                     Some(recorded) => {
                         unreachable!("a `&T` blanket call records its pointee, not {recorded:?}")
                     }

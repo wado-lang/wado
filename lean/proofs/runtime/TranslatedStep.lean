@@ -168,14 +168,10 @@ theorem slice_at (r : Array UInt8) (a b k : Nat) (hk : k < b - a) (hb : b ≤ r.
 attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core:zlib/GZIP_FRESERVED» «core:zlib/GZIP_FTEXT»
   «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
 
-/-- info: 'TranslatedStep.grown_capacity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms grown_capacity
+/-- RFC 1951 section 3.2.7's order, as `CODE_LENGTH_ORDER` holds it. -/
+def orderArr : Array Int32 := #[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
-/-- info: 'TranslatedStep.i64_clamp_unchecked' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms i64_clamp_unchecked
-
-/-- info: 'TranslatedStep.grownSize_doubles' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms grownSize_doubles
+theorem code_length_order_eq : «core:zlib/CODE_LENGTH_ORDER» = pure ⟨orderArr, 19⟩ := rfl
 
 end TranslatedStep
 

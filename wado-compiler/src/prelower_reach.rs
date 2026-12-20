@@ -135,6 +135,11 @@ impl Roots {
         if root {
             return Entry::Root;
         }
+        // A template is reached by a body naming it or by an instance of it,
+        // whatever type a value is held at.
+        if func.is_template() {
+            return Entry::Called;
+        }
         if is_type_bridge(&func.name) {
             let head = func
                 .params

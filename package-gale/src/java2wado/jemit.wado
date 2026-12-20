@@ -202,7 +202,7 @@ fn api_name(call: ApiCall) -> String {
 /// The generated lexer's method a Java lexer command calls, or `None` for a
 /// name that is not one. Each latches what the token's commit applies.
 internal fn lexer_command<S: AsStrSlice>(java_name: S) -> Option<String> {
-    return match java_name {
+    return match java_name.as_str_slice() {
         "skip" => Option::Some("skip"),
         "more" => Option::Some("more"),
         "setType" => Option::Some("set_type"),
@@ -642,7 +642,7 @@ fn attr_kind_type<S: AsStrSlice>(
 
 /// The kind type a lexer command's argument is, where Java passes an `int`.
 fn command_kind_type<S: AsStrSlice>(cmd: S) -> Option<String> {
-    return match cmd {
+    return match cmd.as_str_slice() {
         "set_type" => Some("TokenKind"),
         "push_mode" | "set_mode" => Some("LexerMode"),
         _ => null,
@@ -860,17 +860,17 @@ fn emit_call(
 /// one resolution for both spellings, so a rule about a call (which API it
 /// belongs to, whether the body may reach it) holds however it is written.
 fn emit_recognizer_call<S: AsStrSlice, S1: AsStrSlice>(env: &JEnv, name: S, args_w: S1) -> Result<String, String> {
-    if name == "getText" {
+    if name.as_str_slice() == "getText" {
         return api_expr(env, ApiCall::Text, if env.lexer {
             lexer_matched_text_expr();
         } else {
             `${env.this_bind}.rule_text(${RULE_START_TOK_LOCAL})`;
         });
     }
-    if name == "getCharPositionInLine" {
+    if name.as_str_slice() == "getCharPositionInLine" {
         return api_expr(env, ApiCall::CharPos, lexer_cursor_column_expr());
     }
-    if name == "getRuleInvocationStack" {
+    if name.as_str_slice() == "getRuleInvocationStack" {
         return api_expr(env, ApiCall::RuleStack, `${env.this_bind}.rule_stack()`);
     }
     if let Some(cmd) = lexer_command(name) && !method_declared(env, name) {
@@ -1235,7 +1235,7 @@ fn name_expr<S: AsStrSlice>(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    if name == "_tokenStartCharPositionInLine" {
+    if name.as_str_slice() == "_tokenStartCharPositionInLine" {
         return api_expr(env, ApiCall::TokenStartCharPos, lexer_token_start_column_expr());
     }
     return match resolve_name(env, name) {
@@ -1295,7 +1295,7 @@ fn unknown_method_err<S: AsStrSlice>(name: S) -> String {
 /// Whether `name` is the grammar's own parser / lexer class (`<Name>Parser` /
 /// `<Name>Lexer`), the qualifier of a token constant `TParser.ELSE`.
 fn is_grammar_class<S: AsStrSlice>(env: &JEnv, name: S) -> bool {
-    return name == `${env.grammar}Parser` || name == `${env.grammar}Lexer`;
+    return name.eq_str(`${env.grammar}Parser`) || name.eq_str(`${env.grammar}Lexer`);
 }
 
 fn emit_args(
@@ -1327,7 +1327,7 @@ fn call_names<S: AsStrSlice>(e: &JExpr, name: S) -> bool {
 /// Whether `e` is the bare name `s`.
 internal fn name_is<S: AsStrSlice>(e: &JExpr, s: S) -> bool {
     return match e {
-        Name(n) => s == *n,
+        Name(n) => s.eq_str(n),
         _ => false,
     };
 }
@@ -1409,7 +1409,7 @@ fn attr_is_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, text: &String, bind
 
 fn declares_string<S: AsStrSlice>(decls: &List<AttrDecl>, name: S) -> bool {
     for let d of decls {
-        if name == d.name {
+        if name.eq_str(&d.name) {
             return d.type_text.trim() == "String";
         }
     }
@@ -1418,7 +1418,7 @@ fn declares_string<S: AsStrSlice>(decls: &List<AttrDecl>, name: S) -> bool {
 
 /// The recognizer and `Object` methods returning a `String` on any receiver.
 fn is_string_api<S: AsStrSlice>(name: S) -> bool {
-    return name matches { "getText" | "toString" };
+    return name.as_str_slice() matches { "getText" | "toString" };
 }
 
 /// A left-associative `+` chain: its leftmost operand, then each `+` from the

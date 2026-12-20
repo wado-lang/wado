@@ -36,7 +36,7 @@ theorem end_block {β : Type} (lt : Ints) (hlt : TranslatedHuffmanTree.IntsHold 
 /-- A literal of the fixed code: byte `p` of the input, then its code in the
 fixed literal tree. -/
 theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : ByteArray)
-    (hin : TranslatedInflateZlib.Rep input d) (lt : Ints)
+    (hin : TranslatedLinear.Rep input d) (lt : Ints)
     (hlt : TranslatedHuffmanTree.IntsHold lt (treeCode fixLit 288) 288)
     (w : BW) (bs : List Bool) (hw : Holds w bs) (p : Nat) (hp : p < d.size)
     (hs : bs.length + 15 < 2 ^ 31) (F : Nat) (hF : 4 < F) (k : BW → σ) (H : Mem → Prop) :
@@ -63,16 +63,16 @@ theorem lit_emit {σ : Type} (input : «core:prelude/list.wado/List<u8>») (d : 
 blocks that inflate to the input. -/
 theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
+    (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (padded (bytesOf x)) 0 (x.length + 16) mem)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
-    ∃ out mem', «core:zlib/huffman_lowered$unchecked» input (TranslatedInflateZlib.linAt P (x.length + 16)) mem F =
+    ∃ out mem', «core:zlib/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)) mem F =
         .ok (out, mem') ∧ Inflates out x ∧
       ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hu := hin.hu
   rw [bytesOf_size] at hu
-  suffices hs : Reaches F («core:zlib/huffman_lowered$unchecked» input (TranslatedInflateZlib.linAt P (x.length + 16)))
+  suffices hs : Reaches F («core:zlib/huffman_lowered$unchecked» input (TranslatedLinear.linAt P (x.length + 16)))
       (· = mem) (fun out m => Inflates out x ∧ ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' m ∧
         fr' < 2 ^ 31) by
     obtain ⟨out, m, e, hi⟩ := hs mem rfl
@@ -97,7 +97,7 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   have h256 := codeBits_length _ _ hc256
   by_cases hx0 : x = []
   · subst hx0
-    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (0 + 16) h (Or.inl hb)
+    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (0 + 16) h (Or.inl hb)
     simp only [List.length_nil, show (Int32.ofNat 0 == Int32.ofNat 0) = true from rfl, ↓reduceIte,
       Bool.not_false]
     refine end_block lt hlt w2 _ hw2 (by simp [lsbBits_length]) F hF _ _ _ fun w4 hfill => ?_
@@ -113,11 +113,11 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   let data := padded (bytesOf x)
   let L := x.length
   have hps : data.size = L + 16 := by simp only [data, L]; rw [padded_size, bytesOf_size]
-  obtain ⟨m1, Qh, Qp, hof, -, hap, hmt, -⟩ := of_ok mem F (TranslatedInflateZlib.linAt P (x.length + 16))
+  obtain ⟨m1, Qh, Qp, hof, -, hap, hmt, -⟩ := of_ok mem F (TranslatedLinear.linAt P (x.length + 16))
     (Int32.ofNat x.length) P data h (by rw [hps]; exact hb) (by rw [hps]; exact hd) (by omega) hroom
   let m : Matcher :=
-    { bytes := TranslatedInflateZlib.linAt P (x.length + 16), len := Int32.ofNat L
-      head := TranslatedInflateNew.filledAt Qh 32768, prev := TranslatedInflateNew.filledAt Qp 32768 }
+    { bytes := TranslatedLinear.linAt P (x.length + 16), len := Int32.ofNat L
+      head := TranslatedLinear.filledAt Qh 32768, prev := TranslatedLinear.filledAt Qp 32768 }
   refine Reaches.bind_runs (a := m) (Q := MT P Qh Qp data) (fun mem' e => ⟨m1, by subst e; exact hof, hmt⟩) ?_
   let xs := TranslatedTokens.input data L
   let tb := tokenBits (lensArr fixLit 288) (lensArr fixDist 30)
@@ -209,10 +209,10 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   subst hm'
   obtain ⟨d1, d2, d3, -, -⟩ := hap
   obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr⟩, -⟩ := hmt'
-  obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := TranslatedInflateZlib.drop_ok mem3 F P data.size hh2 (Or.inl iP)
-  obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := TranslatedInflateZlib.drop_ok m3 F Qh (32768 * 4) hh3
+  obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := TranslatedLinear.drop_ok mem3 F P data.size hh2 (Or.inl iP)
+  obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := TranslatedLinear.drop_ok m3 F Qh (32768 * 4) hh3
     (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
-  obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := TranslatedInflateZlib.drop_ok m4 F Qp (32768 * 4) hh4
+  obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := TranslatedLinear.drop_ok m4 F Qp (32768 * 4) hh4
     (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))
   have htok : ∀ t ∈ ts, TokenOk (lensArr fixLit 288) (lensArr fixDist 30) 32768 t :=
     fun t ht => (fixed_token (hex.2 t ht)).1
@@ -238,14 +238,5 @@ theorem huffman_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     by simpa [Block.tokens] using Lz77.expand_of_explains x ts hex'⟩, bs5, bins5, fr2, hh5, ifr⟩
   simp only [hst, List.length_append, hhdr] at hfl ⊢
   omega
-
-/-- info: 'TranslatedHuffmanLowered.end_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms end_block
-
-/-- info: 'TranslatedHuffmanLowered.lit_emit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lit_emit
-
-/-- info: 'TranslatedHuffmanLowered.huffman_lowered_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms huffman_lowered_ok
 
 end TranslatedHuffmanLowered

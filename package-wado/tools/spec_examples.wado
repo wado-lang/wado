@@ -44,7 +44,7 @@ impl Reference {
     /// The file's path from the repository root.
     pub fn path(&self) -> String {
         return match self {
-            Fixture(name) | Helper(name) => fs::join(&FIXTURE_DIR, name),
+            Fixture(name) | Helper(name) => `${FIXTURE_DIR}/${*name}`,
             Source(path) => *path,
         };
     }
@@ -179,15 +179,16 @@ pub fn states_a_claim(code: &String) -> bool {
 /// Each `.wado` path a string in `text`, the file at `path`, names: a `use`
 /// relative to it, or a `dependencies` entry relative to `FIXTURE_DIR`.
 fn named_files(path: &String, text: &String) -> List<String> {
-    let dir = fs::parent(path).unwrap();
+    let dir = fs::Path::parse(path).unwrap().parent().unwrap();
+    let fixtures = fs::Path::parse(&FIXTURE_DIR).unwrap();
     let mut out: List<String> = [];
     for let piece of text.split("\"") {
         if !piece.ends_with(".wado") || piece.contains("\n") {
             continue;
         }
-        let base = if piece.starts_with("./") || piece.starts_with("../") { dir.to_string() } else { FIXTURE_DIR };
-        if let Ok(named) = fs::normalize(fs::join(&base, piece)) {
-            out.push(named);
+        let base = if piece.starts_with("./") || piece.starts_with("../") { &dir } else { &fixtures };
+        if let Ok(named) = base.join(piece) {
+            out.push(named.to_string());
         }
     }
     return out;
@@ -198,7 +199,7 @@ fn named_files(path: &String, text: &String) -> List<String> {
 fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     let mut pending: List<String> = [];
     for let [path, _text] of files.entries() {
-        if fs::parent(path) matches { Some(dir) && dir == FIXTURE_DIR } {
+        if fs::Path::parse(path).unwrap().parent() matches { Some(dir) && dir.as_str_slice() == FIXTURE_DIR.as_str_slice() } {
             pending.push(*path);
         }
     }
@@ -323,7 +324,7 @@ fn read_fixtures(into: &mut HashMap<String, String>) -> Result<(), fs::FsError> 
     for let found of fs::walk_dir(&FIXTURE_DIR)? {
         let entry = found?;
         if entry.path.ends_with(".wado") {
-            into[entry.path] = fs::read_to_string(&entry.path)?;
+            into[entry.path.to_string()] = fs::read_to_string(&entry.path)?;
         }
     }
     return Result::Ok(());
@@ -440,7 +441,7 @@ test "a trap expectation is a claim the run checks" {
 /// One file, keyed as a reference to it is: a fixture under `FIXTURE_DIR`.
 #[allow(dead_code)]
 fn fixture_map(name: String, source: String) -> HashMap<String, String> {
-    return file_map(fs::join(&FIXTURE_DIR, &name), source);
+    return file_map(`${FIXTURE_DIR}/${name}`, source);
 }
 
 #[allow(dead_code)]
@@ -522,7 +523,7 @@ fn quoting_helper() -> String {
 #[allow(dead_code)]
 fn helper_files(importer: String) -> HashMap<String, String> {
     let mut files = fixture_map("sub/h.wado", "pub fn f() {}\n\n__DATA__\nraw\n");
-    files[fs::join(&FIXTURE_DIR, "a.wado")] = importer;
+    files[`${FIXTURE_DIR}/a.wado`] = importer;
     return files;
 }
 
@@ -533,7 +534,7 @@ test "a helper a fixture imports is quoted whole, with no assert asked of it" {
 
 test "a helper is reached through another helper or a dependency" {
     let mut through_helper = helper_files("use { g } from \"./sub/g.wado\";\n");
-    through_helper[fs::join(&FIXTURE_DIR, "sub/g.wado")] = "pub use { f } from \"./h.wado\";\n";
+    through_helper[`${FIXTURE_DIR}/sub/g.wado`] = "pub use { f } from \"./h.wado\";\n";
     assert why_of(quoting_helper(), &through_helper) == null;
     let dependency = helper_files(
         "use { f } from \"lib:h\";\n\n__DATA__\n{\"dependencies\": {\"lib:h\": \"sub/h.wado\"}}\n",
@@ -545,6 +546,6 @@ test "a helper no fixture reaches breaks the rule" {
     let files = helper_files("fn main() {}\n\n__DATA__\n{\"test\": {}}\n");
     assert why_of(quoting_helper(), &files) matches { Some(_) };
     let mut only_helpers = helper_files("fn main() {}\n");
-    only_helpers[fs::join(&FIXTURE_DIR, "sub/g.wado")] = "pub use { f } from \"./h.wado\";\n";
+    only_helpers[`${FIXTURE_DIR}/sub/g.wado`] = "pub use { f } from \"./h.wado\";\n";
     assert why_of(quoting_helper(), &only_helpers) matches { Some(_) };
 }

@@ -79,7 +79,7 @@ fn triage_doc_line<S: AsStrSlice>(axis: S) -> String {
 // ===== Descriptor format =====
 
 fn is_known_section<S: AsStrSlice>(name: S) -> bool {
-    return match name {
+    return match name.as_str_slice() {
         "notes" | "type" | "grammar" | "slaveGrammar" | "start" | "input" | "output" | "errors" | "flags" | "skip" => true,
         _ => false,
     };
@@ -122,7 +122,7 @@ struct ParsedDescriptor {
 /// The recognizer a `[type]` names. A `Composite*` one is the same recognizer
 /// with its grammar spread over more than one file.
 fn recognizer_type<S: AsStrSlice>(declared: S) -> String {
-    return match declared {
+    return match declared.as_str_slice() {
         "CompositeParser" => "Parser",
         "CompositeLexer" => "Lexer",
         _ => declared.to_string(),
@@ -305,7 +305,7 @@ impl TriageMap {
 
     pub fn lookup<S: AsStrSlice>(&self, key: S) -> Triage {
         for let e of &self.entries {
-            if key == e.key {
+            if key.eq_str(&e.key) {
                 return e.triage;
             }
         }
@@ -1156,7 +1156,7 @@ fn parse_call_for_start<S: AsStrSlice>(start: S) -> String {
 /// other diagnostics that don't actually fail the parse — those are
 /// not parse-must-error candidates.
 fn stage_a_err_category_eligible<S: AsStrSlice>(category: S) -> bool {
-    return match category {
+    return match category.as_str_slice() {
         "ParserErrors" | "LexerErrors" => true,
         _ => false,
     };
@@ -1564,7 +1564,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         let mut category_errors = 0;
 
         for let txt_name of &txt_files {
-            let base = fs::file_stem(txt_name).unwrap().to_string();
+            let base = txt_name.strip_suffix(".txt").unwrap().to_string();
             let key = `${*category}/${base}`;
 
             let triage = triage_map.lookup(&key);
@@ -1995,8 +1995,8 @@ struct CategoryOutput {
 /// the oracle cannot pin gets no `.expected`, which phase 3 reads as stale.
 /// `Err` when an entry could not be read or the oracle could not run at all.
 fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, Environment, Preopens, Process, Random) {
-    let pending_root = fs::join(compat_root_dir(), "oracle-pending");
-    let grammars_root = fs::join(compat_root_dir(), grammars_subdir());
+    let pending_root = `${compat_root_dir()}/oracle-pending`;
+    let grammars_root = `${compat_root_dir()}/${grammars_subdir()}`;
     let stripped_dir = "package-gale/build/oracle-stripped";
     if !fs::try_exists(&pending_root).map_err(|e| `${e}`)? {
         println("extract: no oracle-pending/ — nothing to invoke the oracle on.");
@@ -2009,7 +2009,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let mut oracle_err = 0;
     let mut unreadable = 0;
     for let category of categories {
-        let category_dir = fs::join(&pending_root, &category.name);
+        let category_dir = `${pending_root}/${category.name}`;
         let files = fs::read_dir(&category_dir).map_err(|e| `${e}`)?;
         for let file of files {
             let Some(name) = file.name.strip_suffix(".input") else {
@@ -2018,7 +2018,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
             let name = name.to_string();
             pending += 1;
             let label = `${category.name}/${name}`;
-            let base = fs::join(&category_dir, &name);
+            let base = `${category_dir}/${name}`;
             let expected_path = `${base}.expected`;
             // A stale `.expected` left behind would pin the last run's tree.
             if let Err(e) = fs::remove_file(&expected_path) && !e.kind matches { _::NotFound } {
@@ -2032,7 +2032,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let g4_path = fs::join(fs::join(&grammars_root, &category.name), `${name}.g4`);
+            let g4_path = `${grammars_root}/${category.name}/${name}.g4`;
             let grammar = match fs::read_to_string(&g4_path) {
                 Ok(grammar) => grammar,
                 Err(e) => {
@@ -2041,7 +2041,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let stripped_path = fs::join(stripped_dir, `${name}.g4`);
+            let stripped_path = `${stripped_dir}/${name}.g4`;
             let ran = oracle_on(jar, &stripped_path, &strip_action_bodies(&grammar), start, `${base}.input`);
             // Exit 2 is a tree with ANTLR4-reported error markers: not a pin.
             if ran.code != 0 {
@@ -2165,7 +2165,7 @@ fn add_stage_b_oracle_chunks(
         };
         let input_files = list_files_with_suffix(&pending_cat, ".input");
         for let input_filename of &input_files {
-            let base = fs::file_stem(input_filename).unwrap().to_string();
+            let base = input_filename.strip_suffix(".input").unwrap().to_string();
             let start_filename = `${base}.start`;
             let expected_filename = `${base}.expected`;
             let key = `${category}/${base}`;
@@ -2560,7 +2560,7 @@ test "normalize: line-noise output starting with paren but no name is rejected" 
 // ===== Stage B: status.toml triage parser =====
 
 fn lookup_for_axis<S: AsStrSlice, S1: AsStrSlice>(maps: &TriageMaps, axis: S, key: S1) -> Triage {
-    return match axis {
+    return match axis.as_str_slice() {
         "cat" => maps.category.lookup(key),
         "a" => maps.stage_a.lookup(key),
         "oracle" => maps.stage_b_oracle.lookup(key),
@@ -2575,7 +2575,7 @@ fn assert_triage_skip<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Skip(reason) = &lookup_for_axis(maps, axis, key) {
-        assert expected_reason == *reason;
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Skip, got other`);
     }
@@ -2588,7 +2588,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Todo(reason) = &lookup_for_axis(maps, axis, key) {
-        assert expected_reason == *reason;
+        assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Todo, got other`);
     }

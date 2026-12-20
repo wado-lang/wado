@@ -13,10 +13,11 @@
 
 use cranelift_entity::EntityRef;
 
+use crate::ast::AstIdSpace;
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::{ModuleSource, ParseModules};
-use crate::nir::{FuncId, FunctionRef, NirFunction, NirUnaryOp};
+use crate::nir::{FuncId, FunctionKind, FunctionRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind};
 use crate::nir_package::{NirPackage, SpecializationCapHit};
 use crate::nir_value_graph::ValueId;
@@ -625,6 +626,79 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
             });
         }
     });
+    sink.remarks
+}
+
+/// Each call `unchecked` marks whose check the optimizer removed anyway, and
+/// its module: under `-f contract-checks` no report its contract copied
+/// survives, while the call's own code does. `marked` holds the spans
+/// `lower::contract_checks` gave those reports.
+pub fn needless_unchecked_calls(
+    package: &NirPackage,
+    entry: &EntryCode,
+    marked: &IndexSet<Span>,
+) -> IndexMap<Span, ModuleSource> {
+    if marked.is_empty() {
+        return IndexMap::default();
+    }
+    // Lowering spans what a call becomes as the statement around it as often
+    // as the call itself, so a node starting on the call's line keeps the
+    // call where either span encloses the other.
+    let mut by_line: IndexMap<(AstIdSpace, u32), Vec<Span>> = IndexMap::default();
+    for call in marked {
+        by_line
+            .entry((call.space, call.line))
+            .or_default()
+            .push(*call);
+    }
+    let mut alive: IndexMap<Span, ModuleSource> = IndexMap::default();
+    let mut reported: IndexSet<Span> = IndexSet::default();
+    entry.for_each(package, |func, body| {
+        body.for_each_node_under(NodeRef::Block(body.root()), |node| {
+            let span = body.span_of(node);
+            if span.is_synthetic() {
+                return;
+            }
+            if let NodeRef::Expr(e) = node
+                && let ExprKind::Call { func_id, .. } = &body.exprs[e].kind
+                && package.functions[func_id.index()].borrow().kind == FunctionKind::ContractReport
+                && marked.contains(&span)
+            {
+                reported.insert(span);
+            }
+            let Some(calls) = by_line.get(&(span.space, span.line)) else {
+                return;
+            };
+            for call in calls
+                .iter()
+                .filter(|call| call.encloses(&span) || span.encloses(call))
+            {
+                if !alive.contains_key(call)
+                    && let Some(module) = entry.module_of(*call, &func.module_source)
+                {
+                    alive.insert(*call, module.clone());
+                }
+            }
+        });
+    });
+    alive.retain(|span, _| !reported.contains(span));
+    alive
+}
+
+/// Report each call of `needless`, which [`needless_unchecked_calls`] found
+/// and a compile checking only such calls confirmed: the marker removes
+/// nothing a build without `-f contract-checks` would not.
+pub fn needless_unchecked_remarks(needless: IndexMap<Span, ModuleSource>) -> Vec<Remark> {
+    let mut sink = RemarkSink::default();
+    for (span, module) in needless {
+        sink.push(Remark {
+            message: "`unchecked` removes no check here: the optimizer removes this call's \
+                      contract check without it"
+                .to_string(),
+            module,
+            span,
+        });
+    }
     sink.remarks
 }
 

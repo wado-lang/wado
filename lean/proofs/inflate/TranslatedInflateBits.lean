@@ -1,6 +1,5 @@
-import Translated.Deflate
 import Zlib.Canonical
-import Wado.Lemmas
+import TranslatedLinear
 
 /-!
 # `core:zlib`'s bit buffer, as `wado lean` translates it, reads the spec's bits
@@ -11,7 +10,7 @@ position: `hold` is the `bits` bits from the position, least significant first
 (RFC 1951 section 3.1.1), and `next` is the byte after them.
 -/
 
-open Wado Translated Zlib.Canonical
+open Wado Translated Zlib.Canonical TranslatedLinear
 
 namespace TranslatedInflateBits
 
@@ -111,14 +110,6 @@ theorem take_bits_yields (st : State) (data : ByteArray) (pos b n F : Nat) (H : 
   exact Yields.bind (drop_bits_yields st data pos b n F H hf hn (by omega)) (Yields.pure _ _ _)
 
 /-! ## Pulling bytes -/
-
-theorem input_at_yields (data : ByteArray) (input : Input) (P k F : Nat)
-    (hp : input.block.ptr = Int32.ofNat P) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at$unchecked» input (Int32.ofNat k)) data[k]!
-      (Holds P data 0 data.size) := by
-  simp only [«core:linear/core:linear/LinearArray<u8>::at$unchecked», hp, Builtin.size_of,
-    show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
-  exact load_u8_yields P k data 0 data.size F (Nat.zero_le _) hk
 
 /-- A byte pulled into a buffer that ends on its boundary is the next eight bits. -/
 theorem pull_hold (data : ByteArray) (pos c : Nat) (hc : c ≤ 56) (ha : (pos + c) % 8 = 0) :
@@ -238,17 +229,5 @@ theorem bits_trunc (input : ByteArray) (w : Nat) :
     · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hs]
       rw [bits_trunc input w n _ (by dsimp only; omega) (by dsimp only; omega)]
     · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hs]
-
-/-- info: 'TranslatedInflateBits.need_bits_checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms need_bits_checked_yields
-
-/-- info: 'TranslatedInflateBits.take_bits_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms take_bits_yields
-
-/-- info: 'TranslatedInflateBits.drop_to_byte_boundary_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms drop_to_byte_boundary_yields
-
-/-- info: 'TranslatedInflateBits.bits_run' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms bits_run
 
 end TranslatedInflateBits

@@ -1,0 +1,33 @@
+// A declared bound's pin may name another of the trait's associated types
+// through `Self`, read as the impl binds it: `Elem` is `i32`, and `W`'s `Out`
+// is `String`.
+
+trait Base with () {
+    type Out;
+}
+
+trait Holder with () {
+    type Elem;
+    type It: Base<Out = Self::Elem>;
+}
+
+struct W {
+}
+
+impl Base for W {
+    type Out = String;
+}
+
+struct S {
+}
+
+impl Holder for S {
+    type Elem = i32;
+    type It = W;
+}
+
+test "a declared bound's pin reads Self as the impl" {
+}
+
+__DATA__
+{"compile_error": "type 'W' does not satisfy the associated type 'Base::Out = i32': it is 'String'"}

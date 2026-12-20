@@ -282,11 +282,11 @@ impl SymbolIndex {
 /// Whether `file` is `path` or inside it; everything is under an empty path.
 fn is_under(file: &String, path: &String) -> bool {
     let dir = path.trim_suffix("/");
-    return dir.is_empty() || *file == dir || file.starts_with(`${dir}/`);
+    return dir.is_empty() || dir.eq_str(file) || file.starts_with(`${dir}/`);
 }
 
 fn source_lines(root: &String, file: &String) -> List<String> with Preopens {
-    let Ok(bytes) = fs::read(fs::join(*root, *file)) else {
+    let Ok(bytes) = fs::read(`${*root}/${*file}`) else {
         return [];
     };
     let mut out: List<String> = [];

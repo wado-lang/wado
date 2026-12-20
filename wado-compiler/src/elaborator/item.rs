@@ -1429,6 +1429,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 if let Some(SelfBinding {
                     type_id,
                     declaring_trait: Some(owner),
+                    ..
                 }) = self_binding
                     && type_id == binder.type_id
                 {
@@ -2079,10 +2080,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .make_type_param(trait_def, "Self".to_string(), 0);
         // Before the parameters, since each one's bounds pin the `Self` they
         // mean, and inside the declaration that is this trait.
-        let declaring = SelfBinding {
-            type_id: self_slot,
-            declaring_trait: Some(trait_def),
-        };
+        let declaring = SelfBinding::of_static(self_slot, Some(trait_def));
         scope.set_self_binding(declaring);
         let is_affine = scope
             .tysys
@@ -2482,10 +2480,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let Some(type_id) = self_type {
             // A resource declaration, so `Self` is the resource and no trait
             // declares names off it.
-            scope.set_self_binding(SelfBinding {
-                type_id,
-                declaring_trait: None,
-            });
+            scope.set_self_binding(SelfBinding::of_static(type_id, None));
         }
         (scope, self_type)
     }
@@ -2955,10 +2950,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`Self::resolve_function`] on a resource operation's default, where
     /// `Self` is the resource of type `resource`.
     pub(super) fn resolve_resource_default(&mut self, func: &Function, resource: TypeId) {
-        let binding = SelfBinding {
-            type_id: resource,
-            declaring_trait: None,
-        };
+        let binding = SelfBinding::of_static(resource, None);
         self.as_body(Some(BodyKey::Own(func.id)), |this| {
             this.resolve_function_with_self(func, Some(binding));
         });
@@ -3237,14 +3229,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
         }
 
-        if abstract_selections.is_some() {
+        if abstract_selections.is_some()
+            && let Some(trait_decl) = trait_name.and_then(FqTraitName::canonical)
+        {
             let written = scope
                 .tysys
                 .signatures
                 .impl_sig(impl_def)
                 .trait_type_args
                 .clone();
-            scope.annotate_ctx.trait_ctx.self_trait_args = written;
+            scope.stand_at_trait_args(&TraitRef::new(trait_decl, written));
         }
         scope.annotate_ctx.trait_ctx.abstract_selections = abstract_selections;
 

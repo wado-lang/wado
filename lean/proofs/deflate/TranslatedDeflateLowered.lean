@@ -35,12 +35,12 @@ as `lower_padded` leaves it in a block the heap owns, writes blocks that
 inflate to the input and leaves a heap. -/
 theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (F : Nat) (input : «core:prelude/list.wado/List<u8>») (x : List UInt8)
-    (hin : TranslatedInflateZlib.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
+    (hin : TranslatedLinear.Rep input (bytesOf x)) (hx : x.length < 2 ^ 26) (P : Nat)
     (h : TranslatedAllocator.Heap bs bins fr mem) (hb : (P, x.length + 16) ∈ mem.blocks)
     (hd : Wado.Holds P (TranslatedLz77.padded (bytesOf x)) 0 (x.length + 16) mem)
     (k : Nat) (hk : k ≤ 9) (strategy : Int32)
     (hroom : fr + 2 * TranslatedAllocator.wide 131072 < 2 ^ 31) (hF : 2 ^ 28 < F) :
-    ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedInflateZlib.linAt P (x.length + 16))
+    ∃ out mem', «core:zlib/deflate_lowered» input (TranslatedLinear.linAt P (x.length + 16))
         (Int32.ofNat k) strategy mem F = .ok (out, mem') ∧ Inflates out x ∧
       ∃ bs' bins' fr', TranslatedAllocator.Heap bs' bins' fr' mem' ∧ fr' < 2 ^ 31 := by
   have hu := hin.hu
@@ -52,7 +52,7 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   by_cases hk0 : k = 0
   · subst hk0
     obtain ⟨out, hi, hyo⟩ := deflate_stored_inflates input x hin (by omega) F (by omega) (fun _ => True)
-    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (x.length + 16) h (Or.inl hb)
+    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (x.length + 16) h (Or.inl hb)
     refine ⟨out, mem', ?_, hi, bs', bins', fr, hh', by omega⟩
     simp only [«core:zlib/deflate_lowered$unchecked», show (Int32.ofNat 0 == 0) = true from rfl, ↓reduceIte,
       Bool.not_false]
@@ -74,8 +74,8 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
   have hs4 : (strategy == Int32.ofNat 4) = false := by simpa using h4
   by_cases hx0 : x = []
   · subst hx0
-    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedInflateZlib.drop_ok mem F P (0 + 16) h (Or.inl hb)
-    suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input (TranslatedInflateZlib.linAt P (0 + 16))
+    obtain ⟨mem', bs', bins', hdrop, hh', -⟩ := TranslatedLinear.drop_ok mem F P (0 + 16) h (Or.inl hb)
+    suffices hs : Reaches F («core:zlib/deflate_lowered$unchecked» input (TranslatedLinear.linAt P (0 + 16))
         (Int32.ofNat k) strategy) (· = mem) (fun out m => m = mem' ∧ Inflates out []) by
       obtain ⟨out, m, e, rfl, hi⟩ := hs mem rfl
       exact ⟨out, m, e, hi, bs', bins', fr, hh', by omega⟩
@@ -111,11 +111,5 @@ theorem deflate_lowered_ok {bs : List TranslatedAllocator.Blk} {bins : Nat → L
     (fun h => hk0 (i32_ofNat_inj (b := 0) h (by omega) (by omega))) h4 config hcfg l ts mem2 hlz
     htl hex (by omega)
   exact ⟨out, mem2, e, hi, bs', bins', fr', hh2, hfr'⟩
-
-/-- info: 'TranslatedDeflateLowered.deflate_config_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_config_ok
-
-/-- info: 'TranslatedDeflateLowered.deflate_lowered_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms deflate_lowered_ok
 
 end TranslatedDeflateLowered

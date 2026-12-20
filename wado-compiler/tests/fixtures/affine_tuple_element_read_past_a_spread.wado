@@ -1,0 +1,26 @@
+// A spread of a tuple holding a pack stands for several fields of the tuple it
+// builds, so an element read past it refers into everything the tuple does.
+
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn second<..T>(rest: [..T]) -> i32 {
+    let c = Tok { id: 3 };
+    let d = Tok { id: 4 };
+    let p = [&c, &c, ..rest];
+    let t = [..p, &d];
+    builtin::drop(c);
+    return t.1.id;
+}
+
+test {
+    assert second([1]) == 3;
+}
+
+__DATA__
+{"test": {}, "compile_error": ":18:12: analysis error: `t` refers into `c`, which moved at 17:19"}

@@ -111,7 +111,7 @@ struct ImplBlockRef(DefId);
 
 /// Whether `header` is `impl<T: Bound> Trait for &T`: a reference to one of
 /// its own type parameters.
-fn is_blanket_ref_impl(header: &ImplHeader) -> bool {
+pub(super) fn is_blanket_ref_impl(header: &ImplHeader) -> bool {
     let (Type::Reference(inner) | Type::MutReference(inner)) = &header.ty else {
         return false;
     };
@@ -1770,16 +1770,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // in `impl<A, T: Source<A>> Tag<A> for T`, which selecting the block
         // asked at a variable.
         let header = impl_header(&env, &ImplBlockRef(block));
-        let reads_inferred = |bound: &ast::TraitBound| {
-            let mut named = Vec::new();
-            for arg in &bound.type_args {
-                arg.mentioned_names(&mut named);
-            }
-            inferred
-                .keys()
-                .filter_map(|slot| names.name_of(slot.index))
-                .any(|name| named.iter().any(|n| n == name))
-        };
+        let inferred_names: Vec<&str> = inferred
+            .keys()
+            .filter_map(|slot| names.name_of(slot.index))
+            .collect();
+        let reads_inferred = |bound: &ast::TraitBound| bound.reads_any(&inferred_names);
         let reading: TypeArgMap = given
             .iter()
             .filter(|(slot, _)| {
@@ -4357,6 +4352,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | ResolvedType::Tuple(type_args) = table.get(receiver)
             {
                 type_args.clone()
+            } else if let ResolvedType::Shared(held) = table.get(receiver) {
+                vec![*held]
             } else {
                 Vec::new()
             }

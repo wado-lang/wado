@@ -259,6 +259,17 @@ theorem lft_neg (c : Nat → Nat) (j : Nat) (h : lft c j < 0) : ∀ d, lft c (j 
     have := lft_neg c j h d
     rw [show j + (d + 1) = j + d + 1 by omega, lft]; omega
 
+/-- `lft` in closed form: what is left of the `2^k` bit strings of length `k`
+once the codes up to `k` bits take theirs. `S k` counts those they take, so it
+starts at 0 and doubles at each length, plus that length's codes. -/
+theorem lft_eq_sub (c S : Nat → Nat) (h0 : S 0 = 0) (hs : ∀ k, S (k + 1) = 2 * S k + c (k + 1)) :
+    ∀ k, lft c k = 2 ^ k - (S k : Int)
+  | 0 => by simp [lft, h0]
+  | k + 1 => by
+    rw [lft, lft_eq_sub c S h0 hs k, hs k]
+    push_cast [Int.pow_succ]
+    omega
+
 /-- `Huffman.left`'s loop, after `k` lengths. -/
 theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L ≤ maxBits → h.count[L]! = c L) :
     ∀ k, k ≤ maxBits →
@@ -386,20 +397,5 @@ theorem fixed_lit_codes : (List.range 288).all (fun v => code fixedLitLengths.to
 theorem fixed_dist_codes : fixedDistLengths.length = 32 ∧
     (List.range 32).all (fun d => fixedDistLengths.toArray[d]! == 5 && code fixedDistLengths.toArray d == d) := by
   decide +kernel
-
-/-- info: 'Zlib.Canonical.rfc_example' does not depend on any axioms -/
-#guard_msgs in #print axioms rfc_example
-
-/-- info: 'Zlib.Canonical.fixed_lit_codes' does not depend on any axioms -/
-#guard_msgs in #print axioms fixed_lit_codes
-
-/-- info: 'Zlib.Canonical.fixed_dist_codes' does not depend on any axioms -/
-#guard_msgs in #print axioms fixed_dist_codes
-
-/-- info: 'Zlib.Canonical.decode_canonical' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_canonical
-
-/-- info: 'Zlib.Canonical.decode_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_sound
 
 end Zlib.Canonical

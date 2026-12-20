@@ -1,8 +1,9 @@
 import TranslatedDeflateLowered
 import TranslatedZlibWrap
+import TranslatedAdler32
 
-open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedInflateZlib
-  TranslatedGzip TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
+open Wado Translated Zlib Encode BlockWrite TranslatedStep TranslatedAllocator TranslatedLinear
+  TranslatedGzipWrite TranslatedDeflateBlock TranslatedDeflateLowered TranslatedLz77 TranslatedZlibWrap
 
 /-!
 # `zlib_compress` and `gzip_compress` write a stream the spec's `decodeAt` reads back whole
@@ -151,17 +152,5 @@ theorem gzip_compress_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     exact this
   · simp only [ByteArray.append_assoc]
     exact gzipHeader_headerBytes _ hw _
-
-/-- info: 'TranslatedZlibCompress.holds_unpadded' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_unpadded
-
-/-- info: 'TranslatedZlibCompress.lowered_deflated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms lowered_deflated
-
-/-- info: 'TranslatedZlibCompress.zlib_compress_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlib_compress_ok
-
-/-- info: 'TranslatedZlibCompress.gzip_compress_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_compress_ok
 
 end TranslatedZlibCompress

@@ -31,6 +31,32 @@ impl<A, B> Pair<B, A> {
     }
 }
 
+// No argument names the block's parameter: `Self` answers it.
+impl<T> W<T> {
+    fn one() -> i32 {
+        return 1;
+    }
+
+    fn two(&self) -> i32 {
+        return Self::one() + Self::one();
+    }
+}
+
+trait Counted<A> with () {
+    fn unit() -> i32;
+    fn units(&self) -> i32;
+}
+
+impl<X> Counted<X> for W<X> {
+    fn unit() -> i32 {
+        return 1;
+    }
+
+    fn units(&self) -> i32 {
+        return Self::unit() + 2;
+    }
+}
+
 trait Build with () {
     fn build() -> Self;
 }
@@ -50,6 +76,12 @@ test "Self:: reaches a generic impl's static" {
     let p = Pair::swapped_in(2, "t");
     assert p.x == "t";
     assert p.y == 2;
+}
+
+test "Self:: answers the block's parameter no argument names" {
+    let w = W { t: "s" };
+    assert w.two() == 2;
+    assert w.units() == 3;
 }
 
 test "a parameter bound to a generic type reaches its static" {

@@ -239,8 +239,8 @@ blanket impls. They are ranked:
    (`impl<T> Tag for Box<T>`), then a value blanket
    (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a
    condition the receiver meets. At one argument list, an impl writing the
-   trait's arguments (`impl Eq<String> for Tag`) comes before one writing a
-   parameter there (`impl<R> Eq<R> for Tag`). See
+   trait's arguments (`impl Pick<String> for Tag`) comes before one writing a
+   parameter there (`impl<K> Pick<K> for Tag`). See
    [Specific Impls Win](#specific-impls-win).
 
 A candidate's level is the level it is selected at. An impl whose target is the
@@ -930,9 +930,9 @@ parameter with no default is left open by a bound that writes nothing there:
 So a call through it cannot leave out a default that reads `K`.
 `T: Pick<String>` names it, and holds only for `impl Pick<String>`.
 
-A bound that writes an argument asks for that argument. `T: Eq<String>` reaches
-`impl Eq<String> for StrSlice`. On a `String` receiver it reaches
-`impl Eq for String`, whose `Rhs` is the restated `Self`.
+A bound that writes an argument asks for that argument. `T: Add<Inch>` reaches
+`impl Add<Inch> for Cm`. On an `Inch` receiver it reaches `impl Add for Inch`,
+whose `Rhs` is the restated `Self`.
 
 Two bounds on one trait are two obligations, each asking for what it writes.
 Under `trait Pick<K = i32>`, `T: Pick + Pick<String>` asks for `impl Pick<i32>`
@@ -956,9 +956,9 @@ does not answer `U: Conv` when `Conv` declares `X = String`.
 
 A bound already in scope supplies a bare request whatever it writes, and a
 supertrait does the same. `T: Conv<i32>` supplies `Conv`, and
-`AsStrSlice: Eq<String>` supplies `Eq`. Nothing is chosen at such a request. The
-bound is already fixed, and the question is only whether the trait is among what
-the parameter carries.
+`trait Gauge: Measure<i32>` supplies `Measure`. Nothing is chosen at such a
+request. The bound is already fixed, and the question is only whether the trait
+is among what the parameter carries.
 
 An impl writing `Self` as a trait argument says its own target, so
 `impl Add<Self> for Feet` and `impl Add<Feet> for Feet` are one impl.
@@ -974,8 +974,8 @@ associated-type constraint nested under one
 spelling.
 
 These rules hold wherever a bound is written: on a type parameter, on a
-supertrait (`trait AsStrSlice: Eq<String>`), or on an associated type
-(`type Item: Eq<String>`). A bound's arguments are spelled where it is written.
+supertrait (`trait Gauge: Measure<i32>`), or on an associated type
+(`type Item: Measure<i32>`). A bound's arguments are spelled where it is written.
 So the supertrait clause of `trait Gauge<X>: Measure<X>` names the trait's own
 parameter, and supplies `Measure<i32>` under `T: Gauge<i32>`. A position the
 clause leaves out takes the declared default there too, so `trait A<T>: B<T>`
@@ -1018,7 +1018,12 @@ test {
 ```
 
 A bound may pin an associated type (`T: Mul<Output = T>`). The impl that answers
-it must bind that type as the pin says.
+it must bind that type as the pin says, wherever the bound is written: a
+supertrait clause's pin is owed by every impl of the subtrait, and an associated
+type's declared bound by every impl's binding of it. Each impl reads `Self` in
+the clause as itself: its target as written, `&A` on `impl … for &A`, and
+`Self::X` as its own binding, whatever other arguments the target implements the
+trait at.
 
 ### Naming an Associated Type Under Several Bounds
 
@@ -1163,19 +1168,19 @@ the trait through an operator, a method or a bound:
 <!-- {"fixture":"impl_trait_arg_specific_wins.wado"} -->
 
 ```wado
-impl Eq<String> for Tag { fn eq(&self, other: &String) -> bool { return self.name == *other; } }      // specific — wins for String
-impl<R: Text> Eq<R> for Tag { fn eq(&self, other: &R) -> bool { return self.name == other.text(); } } // general
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
-fn same<A: Eq<U>, U>(a: A, u: U) -> bool {
-    return a == u;
+fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
+    return a + u;
 }
 
 test {
     let t = Tag { name: "x" };
-    let s: String = "x";
-    assert t == "x" && t == Name { s: "x" } && t != Name { s: "y" };
-    assert t.eq(&s) && !t.eq(&Name { s: "y" });
-    assert same(t, "x") && same(t, Name { s: "x" });
+    let s: String = "y";
+    assert t + "y" == "x:y" && t + Name { s: "y" } == "x~y";
+    assert t.add(&s) == "x:y" && t.add(&Name { s: "y" }) == "x~y";
+    assert joined(t, "y") == "x:y" && joined(t, Name { s: "y" }) == "x~y";
 }
 ```
 
@@ -1497,11 +1502,8 @@ and no written `Eq` gets its `Eq` from `cmp`, not from its members:
 `a == b` is `a.cmp(&b) == Ordering::Equal`. A type with a written `Eq` derives
 no `Ord`, so a use that needs one is a compile error until `cmp` is written
 too. A newtype writing `eq` alone inherits no `Ord` from its base either, and a
-newtype over it none from it. Only an impl naming `Eq<Self>` counts here, and
-one leaving the argument open (`impl<R: Show> Eq<R> for Tag`) names it, as
-[One Trait at Two Argument Lists](#one-trait-at-two-argument-lists) says. An
-`Eq<Rhs>` for another type has no `Ord` to agree with, and leaves `Eq<Self>` to
-derive as if it were not written.
+newtype over it none from it.
+
 [Ord - Ordering](./spec-standard-traits.md#ord---ordering) says what holds when
 both are written.
 
@@ -1517,8 +1519,8 @@ it. An `Eq` taken from `cmp` holds wherever the written `Ord` does, so
 `impl Ord for Ranked<i32>` takes `Eq` from `cmp` at `Ranked<i32>` alone, leaving
 every other `Ranked` to derive both from its members. Likewise
 `impl Eq for Named<i32>` withholds `Ord` from `Named<i32>` only. A reference
-reads no row: `==` on one compares what it points to, so `impl Ord for &Item`
-gives `&Item` no `Eq` of its own.
+reads no row: its `Eq` and `Ord` are the prelude's, which compare what it
+points to.
 
 A [marker](#compiler-synthesized-impl) asks for the impl this rule gives. So
 `impl Eq for T;` beside a written `cmp` takes `Eq` from `cmp`, and

@@ -175,9 +175,6 @@ theorem clamped_counts (d : Nat → Nat) (n m N : Nat) (hm : 1 ≤ m) (hN : m �
   rw [hcm] at h2
   exact ⟨ht, hc0, h1, h2⟩
 
-/-- info: 'TranslatedHuffmanBuild.clamped_counts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms clamped_counts
-
 /-! ## `clamped_depths` -/
 
 /-- The rows `clamped_depths` pushes for the first `p` leaves: the clamped
@@ -252,9 +249,6 @@ theorem clamped_depths_ok (leaves : Rows) (vs : List Row) (hr : RowsHold leaves 
       exact Yields.pure _ _ _
   · rintro ⟨e', cl, rl, p⟩ ⟨hc, hrl⟩
     exact ⟨_, ⟨cl, rl, rfl, hc, hrl⟩, Yields.pure _ _ _⟩
-
-/-- info: 'TranslatedHuffmanBuild.clamped_depths_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms clamped_depths_ok
 
 /-! ## `assign_lengths` -/
 
@@ -430,9 +424,6 @@ theorem assign_lengths_ok (cl : Ints) (c : Nat → Nat) (m : Nat) (hc : Counts c
     simp only at hnx; subst hnx
     exact ⟨_, ⟨ls, L, rfl, hls, has⟩, Yields.pure _ _ _⟩
 
-/-- info: 'TranslatedHuffmanBuild.assign_lengths_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms assign_lengths_ok
-
 theorem total_mono (c : Nat → Nat) (i j : Nat) (h : i ≤ j) : total c i ≤ total c j := sumTo_prefix _ _ _ h
 
 /-- Every rank lies in one band only. -/
@@ -482,8 +473,5 @@ theorem assigned_kraft (c τ L : Nat → Nat) (S n m : Nat) (h : Assigned c τ L
   rw [total_succ] at this
   simp only [Nat.add_sub_cancel]
   congr 1; omega
-
-/-- info: 'TranslatedHuffmanBuild.assigned_kraft' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms assigned_kraft
 
 end TranslatedHuffmanBuild

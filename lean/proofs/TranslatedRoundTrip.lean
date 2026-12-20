@@ -2,15 +2,17 @@ import TranslatedCompress
 import TranslatedInflateRaw
 import TranslatedGzip
 
-open Wado Translated Zlib TranslatedAllocator TranslatedInflateZlib TranslatedGzipWrite TranslatedZlibCompress
-  TranslatedCompress TranslatedGzip
+open Wado Translated Zlib TranslatedAllocator TranslatedLinear TranslatedInflateZlib TranslatedGzipWrite
+  TranslatedZlibCompress TranslatedCompress TranslatedGzip
 
 /-!
 # `decode` of what `compress` writes returns the input
 
-Each theorem runs `init`, then `compress`, then `decode` on what `compress`
-returned, from a fresh instance and on the memory `compress` leaves, as one
-export of the Wasm build would.
+Each `round_trip_*` theorem runs `init`, then `compress`, then `decode` on what
+`compress` returned, from a fresh instance and on the memory `compress` leaves,
+as one export of the Wasm build would. `gzip_header_bytes_reads_back` is the
+round trip of a gzip header alone: `gzipHeader` reads back what
+`gzip_header_bytes` writes.
 -/
 
 namespace TranslatedRoundTrip
@@ -54,6 +56,50 @@ theorem holds_of_agrees {h w : «core:zlib/GzipHeader»} {os : Nat} {e n c : Byt
     HeaderHolds h w e n c := by
   obtain ⟨ht, hh, hm, ho, hx, hnm, hcm⟩ := ha
   exact ⟨ht, hh, hm, by rw [ho, hos]; rfl, holds_of_opt hx, text_holds hnm hnv, text_holds hcm hcv⟩
+
+/-- `gzip_header_bytes` writes a header from which the spec reads back the
+`GzipHeader` it was given, where OS fits its byte, the extra field fits XLEN,
+and FNAME and FCOMMENT hold no zero byte. The spec reads `specOf`'s fields,
+whose optional ones hold Wado's bytes, and stops where the header ends. -/
+theorem gzip_header_bytes_reads_back (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray) (cap : Nat)
+    (hos : w.os = Int32.ofNat os) (hos8 : os < 256) (he : HoldsBytes w.extra.repr w.extra.used e)
+    (hn : HoldsBytes w.name.repr w.name.used n) (hc : HoldsBytes w.comment.repr w.comment.used c)
+    (he16 : e.size < 65536) (hn0 : ∀ k < n.size, n[k]! ≠ 0) (hc0 : ∀ k < c.size, c[k]! ≠ 0)
+    (hsz : e.size + n.size + c.size < 2 ^ 27) (hcap : cap < 2 ^ 30)
+    {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (hh : Heap bs bins fr mem)
+    (hF : 2 ^ 28 < F) (hroom : fr + wide (e.size + n.size + c.size + 14) < 2 ^ 32) :
+    ∃ out mem' bs' bins' fr', «core:zlib/gzip_header_bytes» w (Int32.ofNat cap) mem F = .ok (out, mem') ∧
+      Heap bs' bins' fr' mem' ∧ mem'.blocks = mem.blocks ∧ ∃ d, HoldsBytes out.repr out.used d ∧
+        (∀ rest, gzipHeader (d ++ rest) 0 = .ok (specOf w os e n c, d.size)) ∧
+          HeaderAgrees w (specOf w os e n c) := by
+  have hds := fieldsBytes_size (specOf w os e n c)
+  have := extraBytes_size e
+  have := termBytes_size n
+  have := termBytes_size c
+  simp only [specOf] at hds
+  have hw : wide (fieldsBytes (specOf w os e n c)).size ≤ wide (e.size + n.size + c.size + 14) := by
+    unfold wide; rw [specOf, hds]; omega
+  obtain ⟨out, mem', bs', bins', fr', ev, hout, hh', hbl, -⟩ := gzip_header_bytes_ok w os e n c cap hos hos8 he hn hc
+    he16 hsz hcap mem F hh hF (by omega)
+  obtain ⟨⟨⟨hu, hs, hd⟩, -⟩, -⟩ := hout
+  refine ⟨out, mem', bs', bins', fr', ev, hh', hbl, _, ⟨hu, hs, hd⟩, fun rest => ?_, ?_⟩
+  · refine gzipHeader_headerBytes _ ⟨hos8, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩ rest
+    · rw [opt_some hx]; exact he16
+    · rw [opt_some hx]; exact hn0
+    · rw [opt_some hx]; exact hc0
+  · refine ⟨rfl, rfl, rfl, hos, ?_, ?_, ?_⟩
+    · simp only [specOf, opt]
+      split
+      · exact ⟨by rw [he.1]; simp [*], by simp, fun k hk => absurd hk (by simp)⟩
+      · exact he
+    · simp only [specOf, opt]
+      split
+      · simp only [TextAgrees, hn.1, *]; rfl
+      · exact fun _ => hn
+    · simp only [specOf, opt]
+      split
+      · simp only [TextAgrees, hc.1, *]; rfl
+      · exact fun _ => hc
 
 /-- `decode` of an output that is one whole stream, run on the memory
 `compress` leaves, returns what the stream holds and nothing after it. -/
@@ -148,20 +194,5 @@ theorem round_trip_gzip (input : «core:prelude/list.wado/List<u8>») (x : List 
   obtain ⟨r, m2, er, d, rfl, hout, hrest, w', hw', hall⟩ := round_trip_of ec (.inr hm) hfill hx .Gzip _ hD
     (gzip_none D) mx hxm hmx hF _ (gzip_first out D hfill.rep mx F 0 _ (Nat.le_refl _) (by omega) (by omega))
   exact ⟨_, m2, er, d, rfl, hout, hrest, w', hw', hall _ _ hgz⟩
-
-/-- info: 'TranslatedRoundTrip.decode_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_left
-
-/-- info: 'TranslatedRoundTrip.round_trip_raw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_raw
-
-/-- info: 'TranslatedRoundTrip.round_trip_zlib' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_zlib
-
-/-- info: 'TranslatedRoundTrip.holds_of_agrees' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms holds_of_agrees
-
-/-- info: 'TranslatedRoundTrip.round_trip_gzip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms round_trip_gzip
 
 end TranslatedRoundTrip

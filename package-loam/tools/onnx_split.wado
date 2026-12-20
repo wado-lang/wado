@@ -37,10 +37,10 @@ fn or_exit<T, E: Display>(result: Result<T, E>, prefix: String) -> T with (Stder
 fn read_model(source: &String) -> Graph<Node> with (Stderr, Exit, Preopens) {
     let bytes = or_exit(fs::read(source), "");
     // An external data file's location is relative to the model's directory.
-    let dir = fs::parent(source).map(|p| p.to_string()).unwrap_or("");
+    let dir = or_exit(fs::Path::parse(source), "").parent().unwrap();
     let mut files = HashMap::<String, ByteList>::new();
     for let location of or_exit(external_locations(&bytes), `${*source}: `) {
-        files[location] = or_exit(fs::read(fs::join(&dir, &location)), "");
+        files[location] = or_exit(fs::read(or_exit(dir.join(&location), "")), "");
     }
     return or_exit(read_as_written(&bytes, &files), `${*source}: `);
 }
@@ -80,7 +80,8 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     }
     let [source, stem] = [given[0], given[1]];
     // A shard and an external data file are named after the stem's last segment.
-    let Some(base) = fs::file_name(&stem) else {
+    let stem_path = or_exit(fs::Path::parse(&stem), "");
+    let Some(base) = stem_path.file_name() else {
         usage();
     };
     if external {
@@ -104,11 +105,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     let filled = shard_tensors(stored, max);
     let count = filled.len();
     let base = base.to_string();
-    let dir = fs::parent(&stem).map(|p| p.to_string()).unwrap_or("");
+    let dir = stem_path.parent().unwrap();
     let mut shards: List<[String, List<StoredTensor>]> = [];
     for let [i, shard] of filled.into_iter().enumerate() {
         let name = shard_name(&base, i, count);
-        or_exit(fs::write(fs::join(&dir, &name), &write_safetensors(&shard)), "");
+        or_exit(fs::write(or_exit(dir.join(&name), ""), &write_safetensors(&shard)), "");
         shards.push([name, shard]);
     }
     or_exit(fs::write(`${stem}.safetensors.index.json`, &write_index(&shards)), "");

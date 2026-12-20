@@ -323,7 +323,7 @@ impl Parser {
             self.blocked = true;
             return false;
         }
-        return end <= self.src.len() && self.src.is_char_boundary(end) && self.src.slice(self.pos, end) == text;
+        return end <= self.src.len() && self.src.is_char_boundary(end) && self.src.slice(self.pos, end).eq_str(&text);
     }
 
     fn bump(&mut self) -> char {

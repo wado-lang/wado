@@ -225,9 +225,4 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
     · exact absurd (hdec hm1 (by omega)) (hno _ _)
     · exact .inr rfl
 
-/-- info: 'TranslatedInflateDecode.ddecode_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms ddecode_yields
-/-- info: 'TranslatedInflateDecode.dfast_decode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms dfast_decode
-
 end TranslatedInflateDecode

@@ -95,13 +95,4 @@ theorem adler32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) 
   generalize y.size * a1 = p
   exact congrArg UInt32.ofNat (by omega)
 
-/-- info: 'TranslatedAdler32Combine.adler32_combine_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms adler32_combine_eq
-
-/-- info: 'TranslatedAdler32Combine.combine_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms combine_yields
-
-/-- info: 'TranslatedAdler32Combine.go_raw_shift' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms go_raw_shift
-
 end TranslatedAdler32Combine

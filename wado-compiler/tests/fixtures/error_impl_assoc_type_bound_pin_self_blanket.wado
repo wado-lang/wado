@@ -1,0 +1,32 @@
+// A blanket impl's declared bound reads `Self::Elem` as the blanket binds it,
+// though no type registers it: `Elem` is `String`, and `B`'s `Out` is `i32`.
+
+trait Base with () {
+    type Out;
+}
+
+trait Marker with () {
+}
+
+trait Holder with () {
+    type Elem;
+    type It: Base<Out = Self::Elem>;
+}
+
+struct B {
+}
+
+impl Base for B {
+    type Out = i32;
+}
+
+impl<T: Marker> Holder for T {
+    type Elem = String;
+    type It = B;
+}
+
+test "a blanket impl's pin reads its own Self::Elem" {
+}
+
+__DATA__
+{"compile_error": "type 'B' does not satisfy the associated type 'Base::Out = String': it is 'i32'"}

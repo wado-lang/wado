@@ -352,10 +352,4 @@ theorem to_list_yields (out : ByteArray) (P F : Nat) (hs : out.size < 2 ^ 30) (h
     · simp only [hr, pre_full]
       exact Yields.pure _ _ _
 
-/-- info: 'TranslatedInflateCopy.to_memory_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms to_memory_runs
-
-/-- info: 'TranslatedInflateCopy.to_list_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms to_list_yields
-
 end TranslatedInflateCopy

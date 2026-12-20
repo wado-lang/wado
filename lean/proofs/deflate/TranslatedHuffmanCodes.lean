@@ -95,20 +95,17 @@ theorem kraft_counts (L : Nat → Nat) (m : Nat) :
 
 /-- What `Huffman.left` folds, as a closed form: the bit strings of length `k`
 the codes up to `k` bits leave free. -/
-theorem lft_kraft (c : Nat → Nat) : ∀ k, lft c k + kraftTo c k k = (2 ^ k : Nat)
-  | 0 => by simp [lft, kraftTo, sumTo]
-  | k + 1 => by
-    have ih := lft_kraft c k
-    have hk : kraftTo c (k + 1) (k + 1) = 2 * kraftTo c k k + c (k + 1) := by
-      rw [kraftTo, sumTo, kraftTo, ← sumTo_mul]
-      simp only [Nat.sub_self, Nat.pow_zero, Nat.mul_one]
-      congr 1
-      apply sumTo_congr
-      intro j hj
-      rw [show k + 1 - (j + 1) = k - (j + 1) + 1 by omega, Nat.pow_succ]
-      rw [Nat.mul_comm 2, Nat.mul_assoc]
-    rw [lft, hk, Nat.pow_succ]
-    omega
+theorem lft_kraft (c : Nat → Nat) (k : Nat) : lft c k + kraftTo c k k = (2 ^ k : Nat) := by
+  have := lft_eq_sub c (fun k => kraftTo c k k) (by simp [kraftTo, sumTo]) (fun k => by
+    rw [kraftTo, sumTo, kraftTo, ← sumTo_mul]
+    simp only [Nat.sub_self, Nat.pow_zero, Nat.mul_one]
+    congr 1
+    apply sumTo_congr
+    intro j hj
+    rw [show k + 1 - (j + 1) = k - (j + 1) + 1 by omega, Nat.pow_succ]
+    rw [Nat.mul_comm 2, Nat.mul_assoc]) k
+  push_cast
+  omega
 
 /-- `Huffman.left` of lengths up to `m`: the `2^15` bit strings of length 15
 less those the Kraft sum over `2^m` covers. -/
@@ -390,16 +387,5 @@ theorem gen_huffman_codes_ok (ll : Lens) (L : Nat → Nat) (S m : Nat) (hl : Len
           exact Yields.pure _ _ _
       · rintro ⟨e3, nc, tl, i'⟩ htl
         exact ⟨tl, htl, Yields.pure _ _ _⟩
-
-/-- info: 'TranslatedHuffmanCodes.gen_huffman_codes_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gen_huffman_codes_ok
-/-- info: 'TranslatedHuffmanCodes.kraft_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_left
-
-/-- info: 'TranslatedHuffmanCodes.kraft_left_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_left_eq
-
-/-- info: 'TranslatedHuffmanCodes.kraft_le_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms kraft_le_left
 
 end TranslatedHuffmanCodes

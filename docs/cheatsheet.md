@@ -421,9 +421,9 @@ part.len();                      // 3, in bytes
 part.to_string();                // copies out, here and only here
 for let c of part.chars() { ... }
 
-part == "ana";                   // `==` and a match pattern both reach a literal,
-match part { "ana" => 1, _ => 0 };  // for a String, a &String or an S: AsStrSlice too,
-                                    // with no as_str_slice()
+part == "ana";                   // a literal converts to a StrSlice, so `==` and
+match part { "ana" => 1, _ => 0 };  // a match pattern compare two of one type
+// `==` compares one type: `*r == s` for r: &String, `s.as_str_slice() == "x"` for S: AsStrSlice
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();
@@ -715,8 +715,9 @@ ref_eq(hits, same);            // true: the two are one cell
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A cell has no `Ord`, `Hash` or `Serialize`, holds no affine value, and does not
-cross a component boundary.
+A pair of cells has the operators of what they hold; `hits == 1` is an error,
+`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
+value, and does not cross a component boundary.
 
 ## Operators
 
@@ -1351,8 +1352,9 @@ Traits use static dispatch. Use `Self::TypeName` to refer to associated types.
 // folding back into its own parameter writes `T: Add<Output = T>`
 trait Add<Rhs = Self> with () { type Output; fn add(&self, rhs: &Rhs) -> Self::Output; }
 
-// For == and != operators
-affine trait Eq<Rhs = Self> with () { fn eq(&self, other: &Rhs) -> bool; }
+// For == and != operators. A relation compares one type, so Eq, like Ord,
+// takes no `Rhs`; an operation such as Add keeps one.
+affine trait Eq with () { fn eq(&self, other: &Self) -> bool; }
 
 // A total order: what `<` `<=` `>` `>=`, `sort()`, `TreeMap` and a `T: Ord`
 // bound read, on every type. `a == b` exactly when `cmp` answers `Equal`.
@@ -1943,11 +1945,12 @@ if let Some(home) = env("HOME") { println(`HOME=${home}`); }
 ### core:fs
 
 Whole-file I/O against the first preopened directory (`wado run` grants the
-current one), and the path text that reaches it. `""` and `"."` name that
-directory. Every call that reaches the filesystem resolves its path when it
-runs, so ask-then-act (`exists` and then `read`) races; act and read the
-error. The path functions resolve nothing. See
-[`core:fs`](./stdlib-core-fs.md).
+current one), and the `Path` that names a file there. A path means what its
+spelling says: only `/` separates, `name/..` cancels by text, and `""` and
+`"."` name the preopen. A rooted spelling (`/a`, `C:/a`) or one climbing past
+the preopen is refused. Every call that reaches the filesystem resolves its
+path when it runs, so ask-then-act (`exists` and then `read`) races; act and
+read the error. See [`core:fs`](./stdlib-core-fs.md).
 
 ```wado
 use fs from "core:fs";
@@ -1977,23 +1980,23 @@ for let entry of fs::read_dir("src")? {          // DirEntry { name, type }
 for let found of fs::walk_dir("src")? {          // lists each directory as it reaches it
     println(`${found?.path}`);                   // Result<WalkEntry, FsError>, deep
 }
-// `e.path` reaches the entry from the walk's root, so a name is compared as one
-for let found of fs::walk_dir(".", |e| fs::file_name(&e.path).unwrap() != ".git")? { ... }
+// `e.path` is a Path from the preopen, so a name is compared as one
+for let found of fs::walk_dir(".", |e| e.path.file_name().unwrap() != ".git")? { ... }
 
 // A path pattern, as `wado.toml` and `--filter` read one; `glob` enters only
 // the directories a match may lie under
 let tests = fs::PathPattern::parse("src/**/*_test.wado")?;   // `?`, `[` reserved; `\*` is a `*`
-tests.matches(&fs::PathNames::parse("src/a/b_test.wado")?);  // true, no I/O; `..` is an Err
+tests.matches(&fs::Path::parse("src/a/b_test.wado")?);       // true, no I/O
 for let found of fs::glob(&tests)? { println(`${found?.path}`); }
 for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 
-// Path text, no I/O: `/`-separated and preopen-relative, never URL rules
-fs::join("build", "out.json");                   // "build/out.json"
-fs::parent("a/b/c");                             // Some("a/b")
-fs::file_name("a/b.txt");                        // Some("b.txt"); None on `.` or `..`
-fs::file_stem("a/b.txt");                        // Some("b")
-fs::extension("a/b.txt");                        // Some("txt")
-fs::normalize("a/./b/../c")?;                    // "a/c"; ".." past the preopen fails
+// A Path folds its spelling, with no I/O; every call above takes one, or text
+let path = fs::Path::parse("a/./b/../c.txt")?;   // "a/c.txt"; NotPermitted past the preopen
+path.join("d")?;                                 // "a/c.txt/d"; a rooted `d` is refused
+path.parent();                                   // Some("a"); None on the preopen
+path.file_name();                                // Some("c.txt"); None on the preopen
+path.file_stem();                                // Some("c")
+path.extension();                                // Some("txt")
 
 if let Err(e) = fs::read_to_string("missing.txt") {
     eprintln(`error: ${e}`);            // "missing.txt: no such file or directory"

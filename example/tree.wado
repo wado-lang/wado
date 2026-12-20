@@ -87,7 +87,7 @@ fn print_help() with Stdout {
 }
 
 /// The entries of `dir` the options keep, sorted by name.
-fn collect_entries(dir: &String, opts: &Options) -> Result<List<fs::DirEntry>, fs::FsError> with Preopens {
+fn collect_entries(dir: &fs::Path, opts: &Options) -> Result<List<fs::DirEntry>, fs::FsError> with Preopens {
     let mut out: List<fs::DirEntry> = [];
     for let e of fs::read_dir(dir)? {
         if !opts.show_hidden && e.name.starts_with(".") {
@@ -102,9 +102,16 @@ fn collect_entries(dir: &String, opts: &Options) -> Result<List<fs::DirEntry>, f
     return Result::Ok(out);
 }
 
+/// The directory the options name, and its entries.
+fn list_root(opts: &Options) -> Result<[fs::Path, List<fs::DirEntry>], fs::FsError> with Preopens {
+    let root = fs::Path::parse(&opts.path)?;
+    let entries = collect_entries(&root, opts)?;
+    return Result::Ok([root, entries]);
+}
+
 /// List `dir` and print it, or print why it could not be listed in place of
 /// its contents.
-fn enter(dir: &String, depth: i32, prefix: String, opts: &Options, stats: &mut Stats) with (Stdout, Preopens) {
+fn enter(dir: &fs::Path, depth: i32, prefix: String, opts: &Options, stats: &mut Stats) with (Stdout, Preopens) {
     match collect_entries(dir, opts) {
         Ok(entries) => walk(dir, &entries, depth, prefix, opts, stats),
         Err(e) => println(`${prefix}[${e}]`),
@@ -112,7 +119,7 @@ fn enter(dir: &String, depth: i32, prefix: String, opts: &Options, stats: &mut S
 }
 
 fn walk(
-    dir: &String,
+    dir: &fs::Path,
     entries: &List<fs::DirEntry>,
     depth: i32,
     prefix: String,
@@ -138,7 +145,10 @@ fn walk(
                 let mut child_prefix = String::with_capacity(prefix.len() + 4);
                 child_prefix.push_str(&prefix);
                 child_prefix.push_str(&next_prefix_fragment);
-                enter(&fs::join(dir, &entry.name), depth + 1, child_prefix, opts, stats);
+                match dir.join(&entry.name) {
+                    Ok(child) => enter(&child, depth + 1, child_prefix, opts, stats),
+                    Err(e) => println(`${child_prefix}[${e}]`),
+                }
             }
         } else {
             stats.files += 1;
@@ -163,8 +173,8 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
 
     // The starting directory is listed here rather than in `enter`, so a path
     // that cannot be listed reports itself instead of printing a header.
-    let entries = match collect_entries(&opts.path, &opts) {
-        Ok(list) => list,
+    let [root, entries] = match list_root(&opts) {
+        Ok(listed) => listed,
         Err(e) => {
             eprintln(`tree: ${e}`);
             exit_error();
@@ -174,7 +184,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let mut stats = Stats { dirs: 0, files: 0 };
     println(label);
     if opts.max_depth != 0 {
-        walk(&opts.path, &entries, 1, "", &opts, &mut stats);
+        walk(&root, &entries, 1, "", &opts, &mut stats);
     }
 
     println("");

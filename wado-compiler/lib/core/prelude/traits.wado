@@ -34,9 +34,9 @@ pub enum Ordering {
 /// Trait for equality comparisons.
 /// Types implementing this trait can be compared with `==` and `!=` operators.
 #[compiler_item("eq")]
-pub affine trait Eq<Rhs = Self> with () {
+pub affine trait Eq with () {
     /// Returns true if self equals other.
-    fn eq(&self, other: &Rhs) -> bool;
+    fn eq(&self, other: &Self) -> bool;
 }
 
 impl<T: Eq> Eq for &T {
@@ -145,11 +145,11 @@ pub trait Ref with () {
 }
 
 /// Marker for in-place-mutable reference types: `Ref` minus the replace-on-assign
-/// ones (`variant`, `fn`). A `&mut` to one of these writes through to the stored
-/// value. Sealed and compiler-synthesized; user impls are rejected.
-/// See WEP 2026-01-20.
+/// ones (`variant`, `fn`), hence its supertrait. A `&mut` to one of these writes
+/// through to the stored value. Sealed and compiler-synthesized; user impls are
+/// rejected. See WEP 2026-01-20.
 #[compiler_item("ref_mut")]
-pub trait RefMut with () {
+pub trait RefMut: Ref with () {
 }
 
 /// Marker every resource holds, and nothing else. A resource names an object
@@ -383,6 +383,213 @@ pub trait Shr<Rhs = Self> with () {
 
     /// Returns self shifted right by rhs bits.
     fn shr(&self, rhs: &Rhs) -> Self::Output;
+}
+
+// A pair of references has every operator its referents have, and answers
+// what they answer. These are the only operator impls a reference has.
+
+impl<T: Ord> Ord for &T {
+    pub fn cmp(&self, other: &Self) -> Ordering {
+        return (**self).cmp(&**other);
+    }
+}
+
+impl<T: Ord> Ord for &mut T {
+    pub fn cmp(&self, other: &Self) -> Ordering {
+        return (**self).cmp(&**other);
+    }
+}
+
+impl<T: Add<R>, R> Add<&R> for &T {
+    type Output = T::Output;
+
+    pub fn add(&self, rhs: &&R) -> T::Output {
+        return **self + **rhs;
+    }
+}
+
+impl<T: Add<R>, R> Add<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn add(&self, rhs: &&R) -> T::Output {
+        return **self + **rhs;
+    }
+}
+
+impl<T: Sub<R>, R> Sub<&R> for &T {
+    type Output = T::Output;
+
+    pub fn sub(&self, rhs: &&R) -> T::Output {
+        return **self - **rhs;
+    }
+}
+
+impl<T: Sub<R>, R> Sub<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn sub(&self, rhs: &&R) -> T::Output {
+        return **self - **rhs;
+    }
+}
+
+impl<T: Mul<R>, R> Mul<&R> for &T {
+    type Output = T::Output;
+
+    pub fn mul(&self, rhs: &&R) -> T::Output {
+        return **self * **rhs;
+    }
+}
+
+impl<T: Mul<R>, R> Mul<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn mul(&self, rhs: &&R) -> T::Output {
+        return **self * **rhs;
+    }
+}
+
+impl<T: Div<R>, R> Div<&R> for &T {
+    type Output = T::Output;
+
+    pub fn div(&self, rhs: &&R) -> T::Output {
+        return **self / **rhs;
+    }
+}
+
+impl<T: Div<R>, R> Div<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn div(&self, rhs: &&R) -> T::Output {
+        return **self / **rhs;
+    }
+}
+
+impl<T: Rem<R>, R> Rem<&R> for &T {
+    type Output = T::Output;
+
+    pub fn rem(&self, rhs: &&R) -> T::Output {
+        return **self % **rhs;
+    }
+}
+
+impl<T: Rem<R>, R> Rem<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn rem(&self, rhs: &&R) -> T::Output {
+        return **self % **rhs;
+    }
+}
+
+impl<T: BitAnd<R>, R> BitAnd<&R> for &T {
+    type Output = T::Output;
+
+    pub fn bitand(&self, rhs: &&R) -> T::Output {
+        return **self & **rhs;
+    }
+}
+
+impl<T: BitAnd<R>, R> BitAnd<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn bitand(&self, rhs: &&R) -> T::Output {
+        return **self & **rhs;
+    }
+}
+
+impl<T: BitOr<R>, R> BitOr<&R> for &T {
+    type Output = T::Output;
+
+    pub fn bitor(&self, rhs: &&R) -> T::Output {
+        return **self | **rhs;
+    }
+}
+
+impl<T: BitOr<R>, R> BitOr<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn bitor(&self, rhs: &&R) -> T::Output {
+        return **self | **rhs;
+    }
+}
+
+impl<T: BitXor<R>, R> BitXor<&R> for &T {
+    type Output = T::Output;
+
+    pub fn bitxor(&self, rhs: &&R) -> T::Output {
+        return **self ^ **rhs;
+    }
+}
+
+impl<T: BitXor<R>, R> BitXor<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn bitxor(&self, rhs: &&R) -> T::Output {
+        return **self ^ **rhs;
+    }
+}
+
+impl<T: Shl<R>, R> Shl<&R> for &T {
+    type Output = T::Output;
+
+    pub fn shl(&self, rhs: &&R) -> T::Output {
+        return **self << **rhs;
+    }
+}
+
+impl<T: Shl<R>, R> Shl<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn shl(&self, rhs: &&R) -> T::Output {
+        return **self << **rhs;
+    }
+}
+
+impl<T: Shr<R>, R> Shr<&R> for &T {
+    type Output = T::Output;
+
+    pub fn shr(&self, rhs: &&R) -> T::Output {
+        return **self >> **rhs;
+    }
+}
+
+impl<T: Shr<R>, R> Shr<&R> for &mut T {
+    type Output = T::Output;
+
+    pub fn shr(&self, rhs: &&R) -> T::Output {
+        return **self >> **rhs;
+    }
+}
+
+impl<T: Neg> Neg for &T {
+    type Output = T::Output;
+
+    pub fn neg(&self) -> T::Output {
+        return -**self;
+    }
+}
+
+impl<T: Neg> Neg for &mut T {
+    type Output = T::Output;
+
+    pub fn neg(&self) -> T::Output {
+        return -**self;
+    }
+}
+
+impl<T: BitNot> BitNot for &T {
+    type Output = T::Output;
+
+    pub fn bitnot(&self) -> T::Output {
+        return ~**self;
+    }
+}
+
+impl<T: BitNot> BitNot for &mut T {
+    type Output = T::Output;
+
+    pub fn bitnot(&self) -> T::Output {
+        return ~**self;
+    }
 }
 
 /// Trait for user-facing display formatting.

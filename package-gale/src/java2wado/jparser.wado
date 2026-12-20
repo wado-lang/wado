@@ -241,7 +241,7 @@ fn is_local_decl(tokens: &List<JToken>, pos: i32) -> bool {
 }
 
 fn is_type_keyword<S: AsStrSlice>(name: S) -> bool {
-    return name matches { "byte" | "short" | "int" | "long" | "float" | "double" | "char" | "boolean" | "String" | "void" };
+    return name.as_str_slice() matches { "byte" | "short" | "int" | "long" | "float" | "double" | "char" | "boolean" | "String" | "void" };
 }
 
 fn is_assign_op(tokens: &List<JToken>, pos: i32) -> bool {
@@ -537,7 +537,7 @@ internal fn punct_is<S: AsStrSlice>(tokens: &List<JToken>, pos: i32, s: S) -> bo
         return false;
     }
     return match &tokens[pos] {
-        Punct(p) => s == *p,
+        Punct(p) => s.eq_str(p),
         _ => false,
     };
 }

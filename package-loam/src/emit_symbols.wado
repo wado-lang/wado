@@ -652,11 +652,12 @@ internal fn axis_list(shape: &Shape) -> String {
 }
 
 /// `value` as an expression of `element`. A half is rounded from the f32
-/// spelling, which holds every half exactly.
+/// spelling, which holds every half exactly. An integer element holds it as
+/// [`ElementKind::saturated`] says.
 internal fn number_literal(element: &ElementKind, value: f32) -> String {
     if !element.is_float() {
-        assert f32::trunc(value) == value, "an integer element takes a whole number";
-        return `${value as i64} as ${*element}`;
+        assert f32::trunc(value) == value, "an integer element takes a whole number or an infinity";
+        return `${element.saturated(value)} as ${*element}`;
     }
     let spelled = f32_literal(value);
     return if *element == ElementKind::F32 { spelled } else { `${*element}::from_f32(${spelled})` };

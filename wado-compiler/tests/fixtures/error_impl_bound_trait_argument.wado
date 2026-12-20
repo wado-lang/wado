@@ -1,6 +1,10 @@
 // An impl's type-parameter bound is checked at the arguments it writes.
-// `Plain` derives `Eq<Self>` and nothing else, so it does not answer
-// `Eq<String>` and the blanket impl does not reach it.
+// `Plain` implements `Fits<Self>` and nothing else, so it does not answer
+// `Fits<String>` and the blanket impl does not reach it.
+
+trait Fits<R = Self> with () {
+    fn fits(&self, other: &R) -> bool;
+}
 
 trait Marker with () {
     fn mark(&self) -> i32;
@@ -8,13 +12,19 @@ trait Marker with () {
 
 struct Plain { v: i32 }
 
-impl<T: Eq<String>> Marker for T {
+impl Fits for Plain {
+    fn fits(&self, other: &Plain) -> bool {
+        return self.v == other.v;
+    }
+}
+
+impl<T: Fits<String>> Marker for T {
     fn mark(&self) -> i32 {
         return 1;
     }
 }
 
-test "a blanket impl bounded on Eq<String> does not reach a type with only Eq<Self>" {
+test "a blanket impl bounded on Fits<String> does not reach a type with only Fits<Self>" {
     let p = Plain { v: 7 };
     assert p.mark() == 1;
 }

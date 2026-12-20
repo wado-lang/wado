@@ -930,10 +930,18 @@ A cast to a reference takes a reference and converts its referent the same way:
 anything else reads through its operand's references and converts what they
 point at, so `(&x) as i64` converts `x`.
 
-A cast is a value, as in Rust. `&mut (c as i32)` lends a temporary, an
-assignment into one is an error, and a field taken out of one moves the whole
-operand. A cast of a reference whose referents share a base type keeps the
-reference, so `&mut c as &mut i32` lends `c` itself.
+A cast between two types that share a base keeps the representation: a newtype
+and its base, two newtypes over one base, or a type and itself. Such a cast
+names the place its operand names. `&mut (c as i32)` lends `c` itself,
+`(c as i32) = 4` assigns `c`, and a field taken out of `(p as Pair)` moves that
+field of `p` alone. A cast of a reference whose referents share a base keeps
+the reference, so `&mut c as &mut i32` lends `c` itself too. Any other cast
+converts, and makes a value, as in Rust: `&mut (n as i64)` lends a temporary,
+and an assignment into one is an error.
+
+> Not yet implemented: every cast makes a value. `&mut (c as i32)` lends a
+> temporary, an assignment into a cast is an error, and a field taken out of one
+> moves the whole operand.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
 
@@ -1342,7 +1350,9 @@ variant Nested<T> {
 A generic function is refused the same way where it calls itself, directly or
 through other calls, at an argument built over its own parameter:
 `walk::<String>` would need `walk::<&String>`, which would need
-`walk::<&&String>`, without end.
+`walk::<&&String>`, without end. It is refused as written, whether or not
+anything instantiates it. Of functions calling each other, the one writing the larger
+argument is refused.
 
 <!-- {"fixture":"expanding_recursion_function_refused.wado"} -->
 

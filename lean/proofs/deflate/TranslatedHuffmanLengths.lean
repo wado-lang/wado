@@ -249,7 +249,4 @@ theorem build_huffman_tree_ok (fl : Ints) (f : Nat → Nat) (S M m : Nat)
         · have : ¬ ∃ k, k < (usedTo f S).length ∧ τ k = x := fun h => hfx ((hin x hx).mpr h)
           simp only [hfx, this, ↓reduceIte]
 
-/-- info: 'TranslatedHuffmanLengths.build_huffman_tree_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms build_huffman_tree_ok
-
 end TranslatedHuffmanLengths

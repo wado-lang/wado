@@ -709,11 +709,12 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
 
 pub mod pass_dump {
     use std::cell::RefCell;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{Arc, Mutex, OnceLock};
 
     use super::NirPackage;
     use crate::hashmap::{IndexMap, IndexSet};
     use crate::nir_unparse::unparse_nir_package;
+    use crate::parallel::lock;
     use crate::trace;
     use crate::wir::WirPackage;
     use crate::wir_unparse::unparse_wir;
@@ -764,28 +765,45 @@ pub mod pass_dump {
         LIST.get_or_init(|| trace::parse_env_list(std::env::var("WADO_SKIP_PASS").ok().as_deref()))
     }
 
+    /// What one compile skips, and how many times it has run each pass, which
+    /// an `@<n>` entry counts from the compile's start.
+    #[derive(Clone, Default)]
+    pub struct Skips {
+        passes: Vec<String>,
+        counts: Arc<Mutex<IndexMap<String, u32>>>,
+    }
+
     thread_local! {
-        static SKIPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        static SKIPPED: RefCell<Skips> = RefCell::default();
     }
 
     /// While it lives, the passes and decisions
     /// [`crate::OptOverrides::skip_passes`] names are skipped on this thread,
     /// and on the threads [`crate::parallel::Executor`] fans its work out to,
     /// since a decision can be made inside a visit. A compile nested inside
-    /// another (a Kiln generator's) skips its own list, and the outer one's
-    /// comes back when it ends.
+    /// another (a Kiln generator's) skips its own list and counts its own
+    /// passes, and the outer one's come back when it ends.
     pub struct SkipScope {
-        outer: Vec<String>,
+        outer: Skips,
     }
 
     impl SkipScope {
+        /// A compile's scope, skipping `passes`.
         pub fn enter(passes: &[String]) -> Self {
-            let outer = SKIPPED.replace(passes.to_vec());
+            Self::resume(&Skips {
+                passes: passes.to_vec(),
+                counts: Arc::default(),
+            })
+        }
+
+        /// The scope `current` returned on another thread, its counts shared.
+        pub fn resume(skips: &Skips) -> Self {
+            let outer = SKIPPED.replace(skips.clone());
             Self { outer }
         }
 
-        /// What this thread skips, for a visit on another thread to enter.
-        pub fn current() -> Vec<String> {
+        /// What this thread skips, for a visit on another thread to resume.
+        pub fn current() -> Skips {
             SKIPPED.with_borrow(Clone::clone)
         }
     }
@@ -814,32 +832,29 @@ pub mod pass_dump {
     }
 
     fn skips_by_name(name: &str) -> bool {
-        SKIPPED.with_borrow(|skipped| skipped.iter().any(|s| s == name))
+        SKIPPED.with_borrow(|skips| skips.passes.iter().any(|s| s == name))
             || skip_list().iter().any(|s| s == name)
     }
 
-    /// Returns true if the compile skips `name`, or if `name` matches one of the
-    /// comma-separated entries in the `WADO_SKIP_PASS` env var. Each entry is
-    /// matched against the bare pass name (e.g., `nir/ref_elim`) and against
-    /// `<pass>@<n>` where `<n>` is the 1-based occurrence number — letting
-    /// bisection target a specific iteration (e.g., `nir/ref_elim@2`).
+    /// Whether the compile skips `name`, by its own list or by the
+    /// comma-separated `WADO_SKIP_PASS`. An entry is the bare pass name
+    /// (`nir/ref_elim`) or `<pass>@<n>`, the `<n>`th run of the pass in this
+    /// compile, counted from 1, so bisection can target one iteration.
     pub fn should_skip_pass(name: &str) -> bool {
-        if SKIPPED.with_borrow(|skipped| skipped.iter().any(|s| s == name)) {
-            return true;
-        }
-        static COUNTS: OnceLock<Mutex<IndexMap<String, u32>>> = OnceLock::new();
-        let list = skip_list();
-        if list.is_empty() {
-            return false;
-        }
-        let mut counts = COUNTS
-            .get_or_init(|| Mutex::new(IndexMap::default()))
-            .lock()
-            .unwrap();
-        let n = counts.entry(name.to_string()).or_insert(0);
-        *n += 1;
-        let scoped = format!("{name}@{n}");
-        list.iter().any(|s| s == name || s == &scoped)
+        SKIPPED.with_borrow(|skips| {
+            if skips.passes.is_empty() && skip_list().is_empty() {
+                return false;
+            }
+            let mut counts = lock(&skips.counts);
+            let n = counts.entry(name.to_string()).or_insert(0);
+            *n += 1;
+            let nth = format!("{name}@{n}");
+            skips
+                .passes
+                .iter()
+                .chain(skip_list())
+                .any(|s| *s == name || *s == nth)
+        })
     }
 
     fn matches(name: &str, phase: Phase) -> bool {
@@ -871,6 +886,21 @@ pub mod pass_dump {
             trace::write(&format!("=== WIR {label} {name} ==="));
             trace::write(&unparse_wir(module));
             trace::write(&format!("=== end WIR {label} {name} ==="));
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{SkipScope, should_skip_pass};
+
+        #[test]
+        fn an_occurrence_counts_from_the_start_of_its_compile() {
+            for _ in 0..2 {
+                let _scope = SkipScope::enter(&["p@2".to_string()]);
+                assert!(!should_skip_pass("p"));
+                assert!(should_skip_pass("p"));
+                assert!(!should_skip_pass("p"));
+            }
         }
     }
 }

@@ -41,11 +41,16 @@ the RFCs are the standard instead:
 - `proofs/` proves the translated `core:zlib` does what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
   - `runtime/`: what `core:zlib` runs on: `core:allocator`, `String`,
-    `ListView`, the copies between GC arrays and linear memory, and the
-    `wado_step` lemmas over the prelude's arrays.
-  - `checksum/`: `adler32`, `crc32` and their `combine`.
+    `ListView`, byte lists and `core:linear`'s arrays, the copies between GC
+    arrays and linear memory, and the `wado_step` lemmas over the prelude's
+    arrays.
+  - `checksum/`: `adler32`, `crc32` and their `combine`, and `core:zlib`'s
+    `init`, whose one initializer that computes builds the CRC table.
   - `inflate/`: `decompress` and `decode`, in each format.
   - `deflate/`: `compress`, in each format.
+
+  `inflate/` and `deflate/` build on `runtime/` and `checksum/` alone; neither
+  imports the other.
 
 A file under `checks/` or `proofs/` is the module of its own name, which
 `lakefile.toml` lists in its directory's library, except those of
@@ -107,7 +112,7 @@ toolchain that the libraries the task builds import, those included.
   with the two above fixes every row. `Canonical.rfc_example`,
   `Canonical.fixed_lit_codes` and `Canonical.fixed_dist_codes`: the code
   assignment reproduces the example of section 3.2.2, and the decoder's fixed
-  codes are those section 3.2.6 lists. These use no axioms beyond `propext`.
+  codes are those section 3.2.6 lists.
 - `Lz77.expand_of_explains`: tokens whose back-references are genuine expand to
   the input they explain. A back-reference is genuine when it reaches no further
   back than the start and copies bytes equal to the ones it replaces.
@@ -242,7 +247,7 @@ toolchain that the libraries the task builds import, those included.
   `Huffman.decode` of `Huffman.ofLengths` return the symbol.
   `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
   extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
-  `distanceRows`. It uses no axiom.
+  `distanceRows`.
 - `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
   form no complete code, and what the spec does with them.
   `inflate_table_empty`: with no lengths, both entries of a one-bit root table
@@ -420,7 +425,7 @@ toolchain that the libraries the task builds import, those included.
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
   where `gzipHeader` reads a header, the fields it returns agree with it
   (`HeaderRes`).
-- `TranslatedGzipWrite.gzip_header_bytes_reads_back`: the translated
+- `TranslatedRoundTrip.gzip_header_bytes_reads_back`: the translated
   `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
   anything, reads back the `GzipHeader` it was given (`specOf`, whose optional
   fields hold Wado's bytes, and `HeaderAgrees`), and ends where those bytes

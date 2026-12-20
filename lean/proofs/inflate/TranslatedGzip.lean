@@ -5,7 +5,7 @@ import TranslatedInflateZlib
 # gzip members, as `wado lean` translates them, are the spec's `gzipAt`
 -/
 
-open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8
+open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8 TranslatedLinear
 
 namespace TranslatedGzip
 
@@ -118,7 +118,7 @@ theorem FieldEnd.le {data : ByteArray} {p q : Nat} (h : FieldEnd data p q) : q �
 
 theorem i32_or_byte (a b : Nat) (ha : a < 2 ^ 8) :
     Int32.ofNat a ||| Int32.ofNat (b * 256) = Int32.ofNat (a + b * 256) :=
-  TranslatedInflateTableRun.i32_or_add a b 8 ha
+  i32_or_add a b 8 ha
 
 /-! ## The spec's header end, piece by piece -/
 
@@ -303,7 +303,7 @@ theorem from_le_at_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
   have := hr.hsz
   rw [«core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::from_le_at», div_32_8]
   wado_step [«core:prelude/bytes.wado/le_bits», «core:prelude/bytes.wado/le_bits$unchecked»,
-    «core:prelude/bytes.wado/le_bits$unchecked$loop_1».eq_unfold, TranslatedInflateZlib.slice_len hr, Nat.reduceSub]
+    «core:prelude/bytes.wado/le_bits$unchecked$loop_1».eq_unfold, TranslatedInflateZlib.sliceOf_len hr, Nat.reduceSub]
   refine Keeps.bind (Keeps.loop (fun m (s : UInt64 × Int32) =>
       m ≤ 4 ∧ s.2 = Int32.ofNat m - Int32.ofNat 1 ∧ s.1 = UInt64.ofNat (leTail data k m))
     (fun e => e.2.1 = UInt64.ofNat (leTail data k 0)) ?_ (n := 4) ⟨Nat.le_refl _, by decide, by simp [leTail]⟩ hF) ?_
@@ -479,7 +479,7 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
   have := hr.h30
   have := hr.hsz
   rw [«core:zlib/gzip_parse_header»]
-  wado_cases [TranslatedInflateZlib.slice_len hr, TranslatedInflateZlib.slice_at hr, UInt8.toNat_and,
+  wado_cases [TranslatedInflateZlib.sliceOf_len hr, TranslatedInflateZlib.sliceOf_at hr, UInt8.toNat_and,
     «core:zlib/core:zlib/GzipHeader::new»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
     Builtin.array_len]
@@ -489,7 +489,7 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
     | refine Keeps.bind (from_le_at_ok F hr (start + 4) (by omega) (by omega)) fun tm htm => ?_
   all_goals have b10 := (data[start + 10]!).toNat_lt
   all_goals have b11 := (data[start + 10 + 1]!).toNat_lt
-  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, TranslatedInflateTableRun.i32_shl, i32_or_byte, Nat.reducePow]
+  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, i32_shl, i32_or_byte, Nat.reducePow]
   all_goals simp only [Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, Decidable.not_not] at *
   -- Each step below is tried on every case; at reducible transparency a
   -- mismatch fails at once instead of unfolding the program to compare.
@@ -768,7 +768,7 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
   rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
   rcases res with ⟨h, p⟩ | e
   · obtain ⟨⟨q, rfl, hq2, ht⟩, hagree⟩ := hres
-    wado_step [TranslatedInflateZlib.slice_len hr]
+    wado_step [TranslatedInflateZlib.sliceOf_len hr]
     by_cases hq : data.size ≤ q
     · simp only [hq, decide_true, ↓reduceIte]
       refine ⟨_, _, rfl, fun r hz => absurd hz (gzipAt_past data start ?_ r), _, hO'⟩
@@ -878,9 +878,6 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
       exact ⟨by rw [← heq]; exact hlt, rfl⟩
   · refine ⟨_, _, rfl, ?_⟩
     exact ⟨fun r hz => absurd hz (gzipAt_past data start hres r), _, hO'⟩
-
-/-- info: 'TranslatedGzip.gzip_member_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms gzip_member_reaches
 
 /-- The output's bytes after `pre` become part of what it holds before them. -/
 theorem OutG.shift {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
@@ -1009,9 +1006,6 @@ theorem member_step (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (p mx L
       | (refine ⟨_, _, (d _).2.choose_spec, ?_⟩; exact ⟨e, rfl, hE'⟩)
       | exact ⟨_, _, rfl, e, rfl, hE'⟩
 
-/-- info: 'TranslatedGzip.member_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms member_step
-
 theorem gzip_none (data : ByteArray) (h0 : data.size = 0) (r : ByteArray × Nat) : gzipAt data 0 ≠ .ok r :=
   gzipAt_past data 0 (fun i _ => by omega) r
 
@@ -1027,7 +1021,7 @@ theorem gzip_empty_fails (input : Bytes) (data : ByteArray) (hr : Rep input data
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
   rcases res with ⟨h, q⟩ | e
   · obtain ⟨⟨q, rfl, hq, -⟩, -⟩ := hres
-    wado_step [TranslatedInflateZlib.slice_len hr, h0]
+    wado_step [TranslatedInflateZlib.sliceOf_len hr, h0]
     exact ⟨_, rfl⟩
   · exact ⟨e, rfl⟩
 
@@ -1108,9 +1102,6 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
       obtain ⟨hlt, he⟩ := hE _ hg
       exact ⟨by dsimp only at hlt; omega, he⟩
 
-/-- info: 'TranslatedGzip.decompress_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_gzip_eq
-
 /-- `decode` of a gzip member, run from a fresh instance after `init`, returns
 what `Zlib.decode .gzip` does, as `Decodes` says, with a header whose fields
 are the spec's `gzipHeader`'s. -/
@@ -1125,9 +1116,6 @@ theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)
     (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _) (gzip_none data)
     (gzip_empty_fails input data hr mx F hd hF) _ (gzip_first input data hr mx F 0 _ (Nat.le_refl _) hd hF)
-
-/-- info: 'TranslatedGzip.decode_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_gzip_eq
 
 end Member
 

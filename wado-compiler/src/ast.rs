@@ -1249,7 +1249,9 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
             }
             other => unreachable!("the parser makes an `==` operand a path, not {other:?}"),
         },
-        Pattern::Literal(_) | Pattern::Wildcard | Pattern::Error(_) => {}
+        // A literal converted through `From` dispatches at its own id.
+        Pattern::Literal { id, span, .. } => v.visit_id(*id, *span),
+        Pattern::Wildcard | Pattern::Error(_) => {}
     }
 }
 
@@ -4347,7 +4349,13 @@ pub enum Pattern {
         name: String,
         span: Span,
     },
-    Literal(Literal),
+    /// Literal pattern: `42`, `"text"`, `null`. `id` keys what a literal that
+    /// reaches the scrutinee's type through `From` dispatches to.
+    Literal {
+        id: AstId,
+        value: Literal,
+        span: Span,
+    },
     Wildcard,
     Tuple(Vec<Pattern>, /* has_rest */ bool),
     /// Variant pattern: `Some(x)` or `None`
@@ -4435,7 +4443,7 @@ impl Pattern {
                 span: *span,
                 is_mut: true,
             }),
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }
@@ -4940,7 +4948,7 @@ pub struct AssocTypeBound {
 }
 
 /// A single trait bound on a generic parameter.
-/// Simple: `Ord`; with the trait's own arguments: `Eq<String>`; with
+/// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
 /// `fn(...)` / `fn mut(...)` closure-type bound: `<F: fn(i32) -> i32>` —
 /// surface syntax for the internal `Fn` / `FnMut` traits; the parsed function
@@ -4957,7 +4965,7 @@ pub struct TraitBound {
     pub name: String,
     /// Where `name` is written; `span` covers the namespace too.
     pub name_span: Span,
-    /// The trait's own arguments, positionally (`String` in `Eq<String>`). A
+    /// The trait's own arguments, positionally (`String` in `Add<String>`). A
     /// position the bound leaves out takes the trait's declared default.
     pub type_args: Vec<Type>,
     pub assoc_types: Vec<AssocTypeBound>,
@@ -4987,6 +4995,17 @@ impl TraitBound {
             Some(namespace) => format!("{namespace}::{}", self.name),
             None => self.name.clone(),
         }
+    }
+
+    /// Whether a trait argument the bound writes mentions one of `names`.
+    pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
+        let mut mentioned = Vec::new();
+        for arg in &self.type_args {
+            arg.mentioned_names(&mut mentioned);
+        }
+        mentioned
+            .iter()
+            .any(|m| names.iter().any(|name| name.as_ref() == m))
     }
 
     /// Whether any type the bound writes is rooted at `Self`, so reading it

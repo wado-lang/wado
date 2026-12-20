@@ -1172,6 +1172,15 @@ impl TirExpr {
         self.marks.set(marks);
     }
 
+    /// Whether `self`, an element of a tuple literal, splices in the fields of
+    /// a tuple holding a pack, which monomorphization expands.
+    pub fn splices_pack(&self) -> bool {
+        matches!(
+            self.kind,
+            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
+        )
+    }
+
     /// The place `self` moves out of, or `self` where it moves nothing.
     pub fn unmoved(&self) -> &Self {
         match &self.kind {
@@ -3832,6 +3841,15 @@ impl TirFunction {
             || !self.effect_params.is_empty()
             || !self.impl_type_params.is_empty()
             || !self.impl_effect_params.is_empty()
+    }
+
+    /// The identity a call of this template records; `None` where this
+    /// function is emitted as written.
+    pub fn as_template(&self) -> Option<TemplateId> {
+        self.is_template().then(|| {
+            self.template_id()
+                .unwrap_or_else(|| panic!("`{}` is an instance, not a template", self.name))
+        })
     }
 
     /// The identity a call of this function records: its declaration and block,

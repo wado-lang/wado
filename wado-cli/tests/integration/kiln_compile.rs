@@ -37,7 +37,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
 "#;
 
 /// Ergonomic form: the author writes `fn generate(req: Request<Options>)`
-/// and the compiler's `kiln::import_check::inject_kiln_request_adapter`
+/// and the compiler's `kiln::request_adapter::inject_kiln_request_adapter`
 /// phase rewrites it into the flat typed parameters
 /// `(primary, inputs, module, options)` of the generator's synthesized world before
 /// analyze runs.

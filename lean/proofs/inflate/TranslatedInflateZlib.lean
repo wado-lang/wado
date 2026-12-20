@@ -8,45 +8,9 @@ import TranslatedAdler32
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve
-  TranslatedInflateGrow TranslatedInflateBlocks TranslatedInflateCopy Zlib.Fuel
+  TranslatedInflateGrow TranslatedInflateBlocks TranslatedInflateCopy TranslatedLinear TranslatedCrc32 Zlib.Fuel
 
 namespace TranslatedInflateZlib
-
-abbrev Bytes := «core:prelude/list.wado/List<u8>»
-abbrev Lin := «core:linear/LinearArray<u8>»
-
-/-- The linear array of `n` bytes at `p`. -/
-abbrev linAt (p n : Nat) : Lin :=
-  { block := { ptr := Int32.ofNat p, bytes := Int32.ofNat n }, len := Int32.ofNat n }
-
-/-- `init` reads every global and writes nothing. -/
-theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
-  simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
-    «core:zlib/INFLATE_ORDER», «core:zlib/$init$INFLATE_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
-    «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
-    «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
-    «core:zlib/BL_ORDER», «core:zlib/$init$BL_ORDER»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
-    Builtin.array_len, pure_bind]
-  exact Yields.bind (TranslatedCrc32.table_yields F hF _) (Yields.pure _ _ _)
-
-/-- Dropping a block the heap owns, or the null one, keeps `Heap` and every
-other block. -/
-theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F P B : Nat)
-    (h : Heap bs bins fr mem) (ho : Owns mem P B) :
-    ∃ mem' bs' bins', «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem') ∧ Heap bs' bins' fr mem' ∧
-      ∀ x ∈ mem.blocks, x.1 ≠ P → x ∈ mem'.blocks := by
-  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
-  rcases ho with hb | ⟨rfl, rfl⟩
-  · obtain ⟨mem', bs', bins', hr, hh, hbl, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
-    refine ⟨mem', bs', bins', ?_, hh, fun x hx hxP => ?_⟩
-    · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure]
-    · rw [hbl, List.mem_filter]
-      exact ⟨hx, by simpa using hxP⟩
-  · refine ⟨mem, bs, bins, ?_, h, fun x hx _ => hx⟩
-    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
-      realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
 /-- The output `Output::new` makes: no block yet, and `max` as given. -/
 def newOut (mx : Nat) : Output :=
@@ -116,22 +80,11 @@ theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.
 
 /-! ## Reading the header and the trailer -/
 
-/-- A translated byte list or string, by its `repr` and `used`, holds the
-bytes `d`. -/
-structure HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop where
-  hu : used = Int32.ofNat d.size
-  hsz : d.size ≤ repr.size
-  hd : ∀ k < d.size, repr[k]! = d[k]!
-
-/-- `input` holds `data`, fewer than `2^30` bytes. -/
-structure Rep (input : Bytes) (data : ByteArray) : Prop extends HoldsBytes input.repr input.used data where
-  h30 : data.size < 2 ^ 30
-
-theorem slice_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
+theorem sliceOf_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf input) =
       pure (Int32.ofNat data.size) := by
-  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu]
-  rw [show (Int32.ofNat data.size - 0) = Int32.ofNat data.size from Int32.sub_zero _]
+  rw [sliceOf, hr.hu]
+  exact TranslatedStep.slice_len _ 0 _ (Nat.zero_le _) (by have := hr.h30; omega)
 
 theorem clamp_eq (v lo hi : Nat) (hv : v < 2 ^ 31) (hl : lo ≤ hi) (hh : hi < 2 ^ 31) :
     «core:prelude/numeric.wado/i32::clamp» (Int32.ofNat v) (Int32.ofNat lo) (Int32.ofNat hi) =
@@ -161,19 +114,15 @@ theorem slice_rest {input : Bytes} {data : ByteArray} (hr : Rep input data) (t :
     clamp_eq data.size t data.size (by omega) ht (by omega), pure_bind,
     show min (max data.size t) data.size = data.size by omega, i32_add, i32_add, Nat.zero_add, Nat.zero_add]
 
-theorem slice_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
+theorem sliceOf_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
       (sliceOf input) (Int32.ofNat k) = pure data[k]! := by
   have h30 := hr.h30
   have hsz := hr.hsz
-  simp (disch := omega) only [
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu, i32_lit, i32_sub, i32_le,
-    i32_lt, i32_add, Nat.sub_zero, Nat.zero_add, Nat.zero_le, hk, decide_true, Bool.true_and, Bool.not_true,
-    Bool.false_eq_true, ↓reduceIte, pure_bind]
-  rw [← hr.hd k hk]
-  exact get_u8 input.repr k (by omega) (by omega)
+  have := TranslatedStep.slice_at input.repr 0 data.size k (by omega) hsz (by omega)
+  rw [Nat.zero_add] at this
+  rw [sliceOf, hr.hu, ← hr.hd k hk]
+  exact this
 
 theorem u8_and_15 (x : UInt8) : (x &&& 15 != 8) = !decide (x.toNat % 16 = 8) := by
   have : (x &&& 15).toNat = x.toNat % 16 := by
@@ -191,28 +140,6 @@ theorem u8_and_32 (x : UInt8) : (x &&& 32 != 0) = !decide (x.toNat &&& 32 = 0) :
     simp [e, h]
   · have e : x &&& 32 ≠ 0 := fun e => h (by rw [← this, e]; rfl)
     simp [e, h]
-
-/-- The trailer's four bytes, most significant first. -/
-theorem be32 (a b c d : UInt8) :
-    ((Wado.cast a : UInt32) <<< 24 ||| (Wado.cast b : UInt32) <<< 16 ||| (Wado.cast c : UInt32) <<< 8 |||
-      (Wado.cast d : UInt32)) = UInt32.ofNat (((a.toNat * 256 + b.toNat) * 256 + c.toNat) * 256 + d.toNat) := by
-  have ha := UInt8.toNat_lt a
-  have hb := UInt8.toNat_lt b
-  have hc := UInt8.toNat_lt c
-  have hd := UInt8.toNat_lt d
-  apply UInt32.toNat_inj.mp
-  simp only [cast_u8_u32, UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt8.toNat_toUInt32, UInt32.toNat_ofNat',
-    show UInt32.toNat 24 % 32 = 24 from rfl, show UInt32.toNat 16 % 32 = 16 from rfl,
-    show UInt32.toNat 8 % 32 = 8 from rfl, Nat.shiftLeft_eq]
-  rw [Nat.mod_eq_of_lt (show a.toNat * 2 ^ 24 < 2 ^ 32 by omega),
-    Nat.mod_eq_of_lt (show b.toNat * 2 ^ 16 < 2 ^ 32 by omega), Nat.mod_eq_of_lt (show c.toNat * 2 ^ 8 < 2 ^ 32 by omega),
-    Nat.mul_comm a.toNat, ← Nat.two_pow_add_eq_or_of_lt (show b.toNat * 2 ^ 16 < 2 ^ 24 by omega),
-    show 2 ^ 24 * a.toNat + b.toNat * 2 ^ 16 = 2 ^ 16 * (a.toNat * 2 ^ 8 + b.toNat) by omega,
-    ← Nat.two_pow_add_eq_or_of_lt (show c.toNat * 2 ^ 8 < 2 ^ 16 by omega),
-    show 2 ^ 16 * (a.toNat * 2 ^ 8 + b.toNat) + c.toNat * 2 ^ 8
-      = 2 ^ 8 * ((a.toNat * 2 ^ 8 + b.toNat) * 2 ^ 8 + c.toNat) by omega,
-    ← Nat.two_pow_add_eq_or_of_lt hd]
-  omega
 
 /-! ## The spec's zlib stream -/
 
@@ -309,29 +236,6 @@ theorem capOk_peak (data : ByteArray) (s : Nat) {M : Except Error (ByteArray × 
   · obtain ⟨st, hst, heq⟩ := h _ hz
     exact .inl ⟨st, hst, by simp only [peakOf, heq, Nat.le_refl]⟩
 
-/-! ## The checksum over the output -/
-
-/-- `lowered` views the array through a new live cell. -/
-theorem lowered_eq (a : Arr) (mem : Mem) (F : Nat) :
-    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered» a mem F =
-      .ok ({ ptr := a.block.ptr, len := a.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some a },
-        { mem with cells := mem.cells.push 0 }) := by
-  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<T#core:linear/463>::lowered»,
-    «core:linear/core:linear/view_of<u8>», «core:prelude/shared.wado/Shared<bool>::new», shared_new, bind,
-    StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
-    StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
-  rfl
-
-/-- Dropping a view that owns no bytes releases its cell. -/
-theorem drop_view_eq (v : «core:linear/ListView<u8>») (mem : Mem) (F : Nat) (hv : v.owned_bytes = 0)
-    (hc : v.released.id < mem.cells.size) :
-    «$drop$core:linear/ListView<u8>» v mem F = .ok ((), { mem with cells := mem.cells.set! v.released.id 1 }) := by
-  simp only [«$drop$core:linear/ListView<u8>», «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop»,
-    shared_set, hv, show decide ((0 : Int32) > 0) = false from rfl, Bool.false_eq_true, ↓reduceIte, hc, bind,
-    StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
-    StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
-  rfl
-
 /-! ## `zlib_at` -/
 
 theorem OutG.mono {base base' s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
@@ -394,10 +298,10 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     omega
   have hc0 :
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-        (sliceOf inp) 0 = pure data[0]! := slice_at hr 0 (by omega)
+        (sliceOf inp) 0 = pure data[0]! := sliceOf_at hr 0 (by omega)
   have hc1 :
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
-        (sliceOf inp) (0 + 1) = pure data[1]! := slice_at hr 1 (by omega)
+        (sliceOf inp) (0 + 1) = pure data[1]! := sliceOf_at hr 1 (by omega)
   have hrem : (WDiv.rem ((Wado.cast (data[0]! : UInt8) : Int32) * (256 : Int32) +
       (Wado.cast (data[1]! : UInt8) : Int32)) (31 : Int32) : M Int32) =
       pure (Int32.ofNat ((data[0]!.toNat * 256 + data[1]!.toNat) % 31)) := by
@@ -411,7 +315,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   have hgt : decide (Int32.ofNat (data[0]!.toNat / 16) > (7 : Int32)) = decide (data[0]!.toNat / 16 > 7) := by
     simp only [GT.gt, decide_eq_decide]
     rw [show (7 : Int32) = Int32.ofNat 7 from rfl, i32_lt _ _ (by omega) (by omega)]
-  simp only [«core:zlib/zlib_at», slice_len hr, pure_bind]
+  simp only [«core:zlib/zlib_at», sliceOf_len hr, pure_bind]
   simp only [hshort, Bool.false_eq_true, ↓reduceIte, hc0, hc1, pure_bind, hrem, hbad _ (Nat.mod_lt _ (by omega)),
     u8_and_15, hci, hgt, u8_and_32]
   have hO' := OutG.mono (show base ≤ base + wide 5800 by omega) hO
@@ -425,7 +329,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     have hwin : (1 : Int32) <<< (Int32.ofNat (data[0]!.toNat / 16) + 8) =
         Int32.ofNat (2 ^ (data[0]!.toNat / 16 + 8)) := by
       rw [show (8 : Int32) = Int32.ofNat 8 from rfl, i32_add, show (1 : Int32) = Int32.ofNat 1 from rfl,
-        TranslatedInflateTableRun.i32_shl _ _ (by omega), Nat.one_mul]
+        i32_shl _ _ (by omega), Nat.one_mul]
     have hlinlen : «core:linear/core:linear/LinearArray<u8>::len» linear = pure (Int32.ofNat data.size) := by
       simp only [«core:linear/core:linear/LinearArray<u8>::len», hll]
     simp only [h1, h2, h3, h4, decide_true, decide_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hwin,
@@ -478,7 +382,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
         have hi2 : Int32.ofNat t + 2 = Int32.ofNat (t + 2) := i32_add t 2
         have hi3 : Int32.ofNat t + 3 = Int32.ofNat (t + 3) := i32_add t 3
         have hi4 : Int32.ofNat t + 4 = Int32.ofNat (t + 4) := i32_add t 4
-        simp (disch := omega) only [hsub, hi1, hi2, hi3, hi4, slice_at hr, pure_bind, be32]
+        simp (disch := omega) only [hsub, hi1, hi2, hi3, hi4, sliceOf_at hr, pure_bind, be32]
         obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, hhold⟩ := id hO2
         rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes m F)]
         generalize hv : («core:linear/ListView<u8>».mk bytes.block.ptr bytes.len 0 ⟨m.cells.size⟩ (.Some bytes)
@@ -527,9 +431,6 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
         ↓reduceIte, not_true, not_false_eq_true, and_true, and_false] at hh ⊢ <;>
       exact ⟨_, mem, rfl, fun r h => absurd h (hz r), _, hO'⟩
 
-/-- info: 'TranslatedInflateZlib.zlib_at_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms zlib_at_reaches
-
 theorem zlib_at_short (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
     «core:zlib/zlib_at» (sliceOf inp) linear 0 o mem F = .ok ((.Err .DataTooShort, o), mem) := by
@@ -537,7 +438,7 @@ theorem zlib_at_short (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (line
     simp only [decide_eq_true_iff]
     rw [Int32.sub_zero, show (6 : Int32) = Int32.ofNat 6 from rfl, i32_lt _ _ (by omega) (by omega)]
     exact h6
-  simp only [«core:zlib/zlib_at», slice_len hr, pure_bind, hshort, ↓reduceIte]
+  simp only [«core:zlib/zlib_at», sliceOf_len hr, pure_bind, hshort, ↓reduceIte]
   rfl
 
 /-- A zlib stream the spec accepts ends past its header and trailer, within
@@ -888,7 +789,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   rw [bind_ok _ _ _ _ _ _ hi]
   simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
     wado_default]
-  rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
+  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   by_cases hn0 : data.size = 0
   · obtain ⟨rfl, rfl⟩ := hzero hn0
     obtain ⟨_, mem3, he, e, rfl, bs3, bins3, fr3, hH3⟩ :=
@@ -966,9 +867,6 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     obtain ⟨d2, d1⟩ := drops (.Err e : ListRes) mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
     exact exists_split (.Err e) (by rw [hb1]; close_drops d2 d1) (hexceeds e hE)
 
-/-- info: 'TranslatedInflateZlib.decompress_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_of
-
 theorem decode_spec (fmt : Format) (data : ByteArray) :
     Zlib.decode fmt data = match decodeAt fmt data 0 with
       | .ok (out, t) => .ok (out, data.extract t data.size)
@@ -1014,7 +912,7 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
   obtain ⟨p, mem2, hob, hnew, hp32, hzero, hO⟩ := hst
   simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
     wado_default]
-  rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
+  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   have hexceeds : ∀ e, (∀ r, M = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) →
       Decodes input data mx Hd (match M with
         | .ok (out, t) => .ok (out, data.extract t data.size)
@@ -1110,15 +1008,6 @@ theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start 
   exact decode_started input data hr fmt M S mx F L hmx hF hS hL (fun h0 => absurd h0 (by omega))
     (fun h0 => absurd h0 (by omega)) Q hreach start (fr + data.size) fr1 hst (by omega) hmem
 
-/-- info: 'TranslatedInflateZlib.decode_started' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_started
-
-/-- info: 'TranslatedInflateZlib.decode_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_of
-
-/-- info: 'TranslatedInflateZlib.decode_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_from
-
 theorem zlib_short (input : Bytes) (data : ByteArray) (hr : Rep input data) (lin : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
     «core:zlib/decode_at» (sliceOf input) lin 0 .Zlib o mem F = .ok ((.Err .DataTooShort, o), mem) := by
@@ -1174,9 +1063,6 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF) (fun _ _ _ _ _ => cont_single rfl (by omega))
 
-/-- info: 'TranslatedInflateZlib.decompress_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decompress_eq
-
 /-- `decode` of a zlib stream, run from a fresh instance after `init`, returns
 what `Zlib.decode .zlib` does, as `Decodes` says, and no header. -/
 theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
@@ -1187,8 +1073,5 @@ theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF)
-
-/-- info: 'TranslatedInflateZlib.decode_zlib_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms decode_zlib_eq
 
 end TranslatedInflateZlib

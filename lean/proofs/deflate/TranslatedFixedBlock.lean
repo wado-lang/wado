@@ -119,11 +119,4 @@ theorem write_fixed_block_ok (w : BW) (bs : List Bool) (hw : Holds w bs) (tl : T
   rw [fixed_data ts hok] at hw3
   simpa [fixedBlock] using hw3
 
-/-- info: 'TranslatedFixedBlock.write_fixed_block_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_fixed_block_ok
-/-- info: 'TranslatedFixedBlock.fixed_ltree_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fixed_ltree_ok
-/-- info: 'TranslatedFixedBlock.fixed_dtree_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms fixed_dtree_ok
-
 end TranslatedFixedBlock

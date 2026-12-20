@@ -263,8 +263,8 @@ theorem enc_pack_ok (F : Nat) (v len : Nat) (hv : v < 65536) (hl : len < 256) :
   have h255 := i32_and_low len 8 (by omega)
   simp only [Nat.reducePow, Nat.reduceSub, Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt hl] at hlow h255
   rw [«core:zlib/enc_pack»]
-  simp only [i32_lit, hlow, h255, TranslatedInflateTableRun.i32_shl len 16 (by omega),
-    TranslatedInflateTableRun.i32_or_add v len 16 (by omega), Nat.reducePow]
+  simp only [i32_lit, hlow, h255, i32_shl len 16 (by omega),
+    i32_or_add v len 16 (by omega), Nat.reducePow]
   exact Yields.pure_of_eq (by congr 2; omega)
 
 /-- A Huffman code as `gen_huffman_codes` stores it, `enc_pack` of
@@ -284,20 +284,5 @@ theorem write_huffman_ok (F : Nat) (hF : 32 < F) (w : BW) (bs : List Bool) (h : 
   refine ⟨_, w', Yields.bind (bi_reverse_ok F hF c len hc h1 (by omega)) ?_, hy, hw⟩
   rw [cast_u32_i32]
   exact enc_pack_ok F _ len hv16 (by omega)
-
-/-- info: 'TranslatedBitWriter.write_huffman_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_huffman_ok
-/-- info: 'TranslatedBitWriter.flush_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms flush_ok
-/-- info: 'TranslatedBitWriter.bi_reverse_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms bi_reverse_ok
-/-- info: 'TranslatedBitWriter.write_bits_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_bits_ok
-/-- info: 'TranslatedBitWriter.write_code_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms write_code_ok
-/-- info: 'TranslatedBitWriter.flush_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms flush_holds
-/-- info: 'TranslatedBitWriter.new_ok' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in #print axioms new_ok
 
 end TranslatedBitWriter

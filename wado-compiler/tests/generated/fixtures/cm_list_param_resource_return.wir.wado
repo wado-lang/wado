@@ -35,19 +35,14 @@ import fn wasi/task-return from "wasi/task-return";
 global global:cm_list_param_resource_return.wado::$const_obj_0: ref "core:prelude/list.wado//List<u32>" = struct.new "core:prelude/list.wado//List<u32>" { repr: array.new_fixed<u32>(1, 2), used: 2 };
 
 fn "cm_list_param_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]layout.id"(self) with Layout {
-    return "wasi/$wasi:demo/gfx@0.1.0#[method]layout.id"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; self);
+    return "wasi/$wasi:demo/gfx@0.1.0#[method]layout.id"(self);
 }
 
 fn "cm_list_param_resource_return.wado/$cm_export__run"() {
     let l: i32;
     drop("cm_list_param_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]layout.id"(local.tee l("cm_list_param_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#make-layout$specialized0"(global:cm_list_param_resource_return.wado::$const_obj_0))));
     if (l == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/resource-drop:cm_list_param_resource_return.wado#Layout"(l);
-        }
+        "wasi/resource-drop:cm_list_param_resource_return.wado#Layout"(l);
     }
     "wasi/task-return"(0);
 }
@@ -58,18 +53,71 @@ fn "cm_list_param_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#make-lay
     let $licm_repr_22: ref Array<u32>;
     $entries_base = "mem/realloc"(0, 0, 4, 8);
     $entries_i = 0;
+<<<<<<< HEAD
     $licm_repr_22 = entries.repr;
+||||||| 34ee9488b39
+    $licm_repr_21 = entries.repr;
+=======
+    $licm_repr_21 = entries.repr;
+    b1: block {
+        l2: loop {
+            break_if b1 (builtin::i64_extend_i32_s($entries_i) + 3_i64) >= 2_i64;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            continue l2;
+        };
+    };
+>>>>>>> origin/main
     b3: block {
         l4: loop {
+<<<<<<< HEAD
             break_if b3 (builtin::i64_extend_i32_s($entries_i) + 3_i64) >= builtin::i64_extend_i32_s(2);
             builtin::store_i32($entries_base + ($entries_i * 4), builtin::array_get_value<u32>($licm_repr_22, $entries_i));
             builtin::store_i32($entries_base + (local.tee $entries_i($entries_i + 1) * 4), builtin::array_get_value<u32>($licm_repr_22, $entries_i));
             builtin::store_i32($entries_base + (local.tee $entries_i($entries_i + 1) * 4), builtin::array_get_value<u32>($licm_repr_22, $entries_i));
             builtin::store_i32($entries_base + (local.tee $entries_i($entries_i + 1) * 4), builtin::array_get_value<u32>($licm_repr_22, $entries_i));
+||||||| 34ee9488b39
+            break_if b3 (builtin::i64_extend_i32_s($entries_i) + 3_i64) >= builtin::i64_extend_i32_s(2);
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+=======
+            break_if b3 $entries_i >= 2;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+>>>>>>> origin/main
             $entries_i = $entries_i + 1;
             continue l4;
         };
     };
+<<<<<<< HEAD
     b5: block {
         l6: loop {
             break_if b5 $entries_i >= 2;
@@ -78,6 +126,19 @@ fn "cm_list_param_resource_return.wado/$cm_binding__wasi:demo/gfx@0.1.0#make-lay
             continue l6;
         };
     };
+||||||| 34ee9488b39
+    b5: block {
+        l6: loop {
+            break_if b5 $entries_i >= 2;
+            $entries_addr = $entries_base + ($entries_i * 4);
+            $entries_elem = builtin::array_get_value<u32>($licm_repr_21, $entries_i);
+            builtin::store_i32($entries_addr, $entries_elem);
+            $entries_i = $entries_i + 1;
+            continue l6;
+        };
+    };
+=======
+>>>>>>> origin/main
     $entries_i = "wasi/$wasi:demo/gfx@0.1.0#make-layout"($entries_base, 2);
     drop("mem/realloc"($entries_base, 8, 4, 0));
     return $entries_i;
