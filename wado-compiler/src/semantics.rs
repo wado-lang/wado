@@ -100,7 +100,7 @@ pub struct Semantics {
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
     /// Otherwise a module is left out when its walk, its parse or a misplaced
-    /// `unchecked` logged an error outside every body, when its walk typed an
+    /// `vouched` logged an error outside every body, when its walk typed an
     /// expression there with the error type, or when its reify
     /// copies a default or an associated constant's value from a module left
     /// out.

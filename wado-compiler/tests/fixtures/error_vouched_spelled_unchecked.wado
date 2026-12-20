@@ -1,0 +1,15 @@
+// `unchecked` is reserved, and a call marked with it says to write `vouched`.
+fn half(n: i32) -> i32
+    contract n % 2 == 0
+{
+    return n / 2;
+}
+
+export fn run() {
+    let _ = unchecked half(4);
+}
+
+__DATA__
+{
+  "compile_error": ":9:13: parse error: `unchecked` is reserved: write `vouched`, which says that the caller keeps the contract"
+}

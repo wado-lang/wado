@@ -31,7 +31,7 @@ fn ranges_are_ascii(ranges: &List<CharRange>) -> bool {
 
 /// The expression reading the byte at `base + offset`.
 internal fn src_byte<S: AsStrSlice>(base: S, offset: i32) -> String {
-    return if offset == 0 { `unchecked src.byte_at(${base})` } else { `unchecked src.byte_at(${base} + ${offset})` };
+    return if offset == 0 { `vouched src.byte_at(${base})` } else { `vouched src.byte_at(${base} + ${offset})` };
 }
 
 /// A byte or byte-range pattern for generated source.
@@ -69,7 +69,7 @@ internal fn literal_char_mismatches<S: AsStrSlice>(base: S, offset: i32, c: char
     let encoded = String::from(c);
     let mut out: List<String> = [];
     for let mut i = 0; i < encoded.len(); i += 1 {
-        out.push(`${src_byte(base, offset + i)} != ${byte_lit(unchecked encoded.byte_at(i) as u32)}`);
+        out.push(`${src_byte(base, offset + i)} != ${byte_lit(vouched encoded.byte_at(i) as u32)}`);
     }
     return out;
 }

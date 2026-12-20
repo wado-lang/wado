@@ -154,9 +154,9 @@ pub enum Code {
     /// missing or mismatching turbofish, no usable expected type, or
     /// arity mismatch against an expected `fn(...)` signature.
     GenericFunctionRef,
-    /// An `unchecked` whose operand is not a call to a function with a
+    /// A `vouched` whose operand is not a call to a function with a
     /// `contract` clause
-    UncheckedInvalid,
+    VouchedInvalid,
 
     // Module errors
     /// An import path that resolves to no module
@@ -462,7 +462,7 @@ impl std::fmt::Display for Code {
             Code::ParamInvalid => "PARAM_INVALID",
             Code::ParamMissing => "PARAM_MISSING",
             Code::GenericFunctionRef => "GENERIC_FUNCTION_REF",
-            Code::UncheckedInvalid => "UNCHECKED_INVALID",
+            Code::VouchedInvalid => "VOUCHED_INVALID",
         };
         write!(f, "{name}")
     }

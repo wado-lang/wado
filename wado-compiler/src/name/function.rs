@@ -569,7 +569,7 @@ impl LocalMethodName {
     }
 
     /// Whether this names the method's `unchecked` twin, which a call marked
-    /// `unchecked` reaches. The suffix is the only record: no Wado identifier
+    /// `vouched` reaches. The suffix is the only record: no Wado identifier
     /// can spell its `$`, so a copied [`Self::method_name`] carries it along.
     #[must_use]
     pub fn is_unchecked(&self) -> bool {

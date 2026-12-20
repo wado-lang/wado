@@ -71,7 +71,7 @@ enough: the inliner sized the `if false` body before any pass pruned it, and
 
 A disabled check is not evaluated, and the compiler does not assume its
 condition holds. Assuming it would turn a violation the specification calls
-unspecified, such as `unchecked xs.at(i)` out of range, into unconstrained
+unspecified, such as `vouched xs.at(i)` out of range, into unconstrained
 behavior.
 Zig's `std.debug.assert` and Swift's `-Ounchecked` do that, and their users
 report the damage as worse than removing the check.
@@ -131,7 +131,7 @@ A `pub fn` cannot state its contract with a private field or a private
 helper, and a clause that does is a compile error. The caller owes the
 contract, so the caller must be able to evaluate it: to test it before the
 call, or to show why it holds before marking the call. A predicate the caller
-cannot read leaves `unchecked` to a guess. Eiffel states the same rule for its
+cannot read leaves `vouched` to a guess. Eiffel states the same rule for its
 preconditions. For the same reason, `wado doc` and the editor's hover show a
 function's clauses beside its signature.
 
@@ -170,7 +170,7 @@ in a proposal of its own:
 [Refined Types](./wep-2026-10-25-refined-types.md) states the invariant on a
 type of its own rather than on a newtype.
 
-### Syntax: `contract` and `unchecked`
+### Syntax: `contract` and `vouched`
 
 A function declares its contract with `contract` clauses, placed after the
 `with` clause and before the body, or before the `;` of a trait method without
@@ -203,47 +203,59 @@ A condition also writes only the values it creates. A skipped clause must
 leave the call computing what a checked one computes, and a write to a
 parameter, a global, or anything a reference reaches shows in one build and not
 the other. The first implementation admitted such a write: a clause doubling its
-parameter made `doubled(5)` return 10 at `-O0` and `unchecked doubled(5)` return
+parameter made `doubled(5)` return 10 at `-O0` and `vouched doubled(5)` return
 5 at `-O2`.
 
 Every program may declare a contract, not only the standard library.
 
-A caller marks a call with `unchecked`, a prefix unary operator. Postfix
-operators bind tighter than prefix ones, so `unchecked a.f().g()` marks `g`,
+A caller marks a call with `vouched`, a prefix unary operator. Postfix
+operators bind tighter than prefix ones, so `vouched a.f().g()` marks `g`,
 as `-a.f().g()` negates the whole chain. The operand must be a call to a
 function with a contract; anything else is a compile error.
 
 ```text
-let b = unchecked s.get_byte(i);
-let v = (unchecked s.slice(a, b)).to_string();
-let x = unchecked xs[i];    // an index read with no range check
+let b = vouched s.get_byte(i);
+let v = (vouched s.slice(a, b)).to_string();
+let x = vouched xs[i];    // an index read with no range check
 ```
 
-`xs[i]` is a call to an indexing trait's method, so `unchecked xs[i]` is an
+`xs[i]` is a call to an indexing trait's method, so `vouched xs[i]` is an
 index read whose range check the caller vouches for. It is still the place
-`xs[i]` names, so `&mut (unchecked xs[i])` references through `IndexRefMut` where
+`xs[i]` names, so `&mut (vouched xs[i])` references through `IndexRefMut` where
 `xs` is mutable and is an error where it is not. An index assignment takes no
-marker: `unchecked xs[i] = v` and `unchecked xs[i] += v` are compile errors,
+marker: `vouched xs[i] = v` and `vouched xs[i] += v` are compile errors,
 whatever contract `IndexAssign` declares.
 
 `contract` is a contextual keyword: no identifier can follow a signature, so
-code that names something `contract` keeps working. `unchecked` is reserved.
-As a contextual keyword it would be ambiguous: `unchecked(x)` and
-`unchecked[i]` already mean a call and an index on something named
-`unchecked`.
+code that names something `contract` keeps working. `vouched` is reserved.
+As a contextual keyword it would be ambiguous: `vouched(x)` and `vouched[i]`
+already mean a call and an index on something named `vouched`.
 
 The two words are asymmetric by design. `contract` names what the function
-declares, an obligation. `unchecked` names what the caller gives up, the
-check, and the contract stays in force. `check` and `unchecked` would read as
-a clause and its negation, as if the marker removed the contract. `check` is
-also a verb, so it reads as a statement run at that point, like `assert`.
+declares, an obligation. `vouched` says who keeps it at this call: the caller,
+and the contract stays in force. `check` and `uncheck` would read as a clause
+and its negation, as if the marker removed the contract. `check` is also a
+verb, so it reads as a statement run at that point, like `assert`.
+
+`vouched` is true in every build. A build that checks contracts still checks a
+marked call, and the caller still vouches for it there. The marker was first
+spelled `unchecked`, which continued the `_unchecked` names it replaced but was
+false in exactly those builds. `vouched` is a past participle, so it reads as a
+property of the call rather than a statement run at that point. It is also an
+unfamiliar word, which is a cost and a gain alike: it draws a reader's eye to
+the call that relies on the caller, and reserving it takes no name a program is
+likely to use.
+
+`unchecked` stays reserved. Writing it where `vouched` goes is a parse error
+that names `vouched`, so code and habits from the earlier spelling get a
+direction rather than an unknown identifier.
 
 A contract clause is not a coverage target, whether the call checks it or not.
 
 A contract on an `export fn` has no place in WIT. The generated WIT carries it
 as a comment on the function.
 
-An `_unchecked` function becomes an `unchecked` call to its checked twin. The
+An `_unchecked` function becomes a `vouched` call to its checked twin. The
 old name stays, as an `#[unavailable]` declaration pointing at the new call,
 only where Rust has a method of that name, such as `get_unchecked` or
 `from_utf8_unchecked`, since that is the name a reader from Rust reaches for.
@@ -252,7 +264,7 @@ Any other public `_unchecked` name is removed.
 `Sequence::get_unchecked` has no checked twin to mark: a generic body over
 `Sequence` has no index operator. It becomes `Sequence::at`, which returns the
 element under `contract 0 <= index < self.len()`, written on the trait. A
-concrete `List`, `Slice` or `ByteList` reads with `unchecked xs[i]`, so
+concrete `List`, `Slice` or `ByteList` reads with `vouched xs[i]`, so
 `ByteList::get_byte_unchecked`, a name Rust lacks, is removed. `at` is a
 prelude name, so a program's own trait method `at` on one of these types makes
 a call ambiguous until the call names the trait. That cost was accepted for the
@@ -260,11 +272,11 @@ short name.
 
 No name carries `_unchecked`, so each operation has one name per shape:
 
-| Shape                                | Name                 | Example                          |
-| ------------------------------------ | -------------------- | -------------------------------- |
-| Returns the value, under a contract  | the plain name       | `from_utf8`, `byte_at`, `xs[i]`  |
-| Returns `Option` or `Result` instead | `try_`, or `get`     | `try_from_utf8`, `xs.get(i)`     |
-| Skips the contract's check           | `unchecked` the call | `unchecked String::from_utf8(b)` |
+| Shape                                | Name               | Example                         |
+| ------------------------------------ | ------------------ | ------------------------------- |
+| Returns the value, under a contract  | the plain name     | `from_utf8`, `byte_at`, `xs[i]` |
+| Returns `Option` or `Result` instead | `try_`, or `get`   | `try_from_utf8`, `xs.get(i)`    |
+| Skips the contract's check           | `vouched` the call | `vouched String::from_utf8(b)`  |
 
 Where the plain name returned an `Option`, the contract form takes it over:
 `char::from_u32` returns a `char`, and the `Option` moves to
@@ -272,11 +284,7 @@ Where the plain name returned an `Option`, the contract form takes it over:
 `if let Some(c) = char::from_u32(v)` gets a type error rather than a different
 behavior.
 `String::byte_at` is a method of its own rather than `as_bytes()[i]`, which a
-marked call would spell `unchecked s.as_bytes()[i]` at every byte scan.
-
-`unchecked` means that the caller does not ask for the check in a shipping
-build. A build under `-f contract-checks` still checks a marked call. The word
-was kept despite that because it continues the `_unchecked` names it replaces.
+marked call would spell `vouched s.as_bytes()[i]` at every byte scan.
 
 ### No `proven` marker
 
@@ -304,7 +312,7 @@ What the marker was for is served without it:
 
 - A check a guard decides costs nothing at `-O2` with or without a marker,
   since the optimizer removes it.
-- Under `-f contract-checks`, an `unchecked` call whose check the optimizer
+- Under `-f contract-checks`, a `vouched` call whose check the optimizer
   removes anyway gets a remark, so a marker that removes nothing shows.
 - A build that checks contracts, `wado test` among them, still checks every
   marked call.
@@ -323,16 +331,16 @@ the last paragraphs of this section say. Trait dispatch is static, so a call
 through a bound reaches a known impl, and each impl checks the trait's clauses
 at its head.
 
-An impl that added a clause to the trait's would make `unchecked` remove a
+An impl that added a clause to the trait's would make `vouched` remove a
 check its caller never saw: generic code marks a call vouching for the trait's
 clauses, not for those of whichever impl it reaches. Removing a check takes a
 marker at the call, and that marker means only what the call site can read.
 
 A trait method that declares no clause leaves its impls free to state their
 own. An unmarked call checks them however it reaches the impl, since static
-dispatch reaches the impl's body after monomorphization. `unchecked` vouches
+dispatch reaches the impl's body after monomorphization. `vouched` vouches
 for them only where the call names the impl itself. Through a bound the
-caller reads the trait's declaration, which states nothing, so `unchecked`
+caller reads the trait's declaration, which states nothing, so `vouched`
 there is a compile error, for the reason above.
 
 The indexing traits are the case. What an index must satisfy differs by
@@ -382,10 +390,10 @@ The `String` functions that take bytes follow from the rules above:
   a form taking one waits until a caller needs it.
 - `String::from_utf8` takes an `AsByteSlice` and returns a `String`. It
   declares `contract String::is_valid_utf8(…)`, so an unmarked call traps on
-  invalid bytes, and `unchecked String::from_utf8(bytes)` replaces
+  invalid bytes, and `vouched String::from_utf8(bytes)` replaces
   `from_utf8_unchecked`.
 - `String::push_bytes` declares that the appended bytes are valid UTF-8 on
-  their own, and `unchecked` replaces `push_bytes_unchecked`. The old contract
+  their own, and `vouched` replaces `push_bytes_unchecked`. The old contract
   asked only that the result stay valid, which admits half a character now and
   the rest later. No caller relies on that.
 - `set_byte_unchecked` becomes `internal_set_byte_unchecked`, an `internal`
@@ -484,6 +492,9 @@ API waits for a program outside the standard library that needs one.
     may write through a `&mut` it captured, `fn` as well as `fn mut`. Lowering then copies an argument from the caller's place and
     evaluates a failed clause again for its report without a parameter having
     changed.
+11. The marker is spelled `vouched`, and `unchecked` stays reserved as a parse
+    error that names it. Done. The standard library's `#[unavailable]`
+    declarations for Rust's `_unchecked` names point at the `vouched` call.
 
 ## Known gaps
 
