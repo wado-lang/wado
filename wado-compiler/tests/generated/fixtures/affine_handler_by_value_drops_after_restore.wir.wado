@@ -40,7 +40,7 @@ struct core:prelude/async.wado//CopyBuffer {  // TypeId(6)
     mut ptr: i32,
     mut size: i32,
     mut align: i32,
-    mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>>",
+    mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
 }
 
 struct core:prelude/async.wado//$tmpl$ee1953543d208807 {  // TypeId(7)
@@ -191,7 +191,7 @@ struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Strea
     mut 1: ref null "core:prelude//$Resource",
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet> {  // TypeId(51)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(51)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
@@ -201,8 +201,8 @@ variant core:prelude/option.wado//Option<()> {  // TypeId(52)
     Some,
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>> {  // TypeId(53)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(53)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
 struct core:prelude//$Cell<bool> {  // TypeId(54)
@@ -244,7 +244,7 @@ struct canonical//CanonicalClosure_4 {  // TypeId(64)
     func: ref "functype/$canonical_closure_fn_4",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some {  // TypeId(65)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(65)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -483,7 +483,7 @@ global global:core:builtin::$shared$canonical//CanonicalClosure_3$18: ref "canon
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$19: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "affine_handler_by_value_drops_after_restore.wado//$Closure_21" {}, func: ref.as_non_null(ref.func "closure/affine_handler_by_value_drops_after_restore.wado/$closure_wrapper_21") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_2$20: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "affine_handler_by_value_drops_after_restore.wado//$Closure_22" {}, func: ref.as_non_null(ref.func "closure/affine_handler_by_value_drops_after_restore.wado/$closure_wrapper_22") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_3$21: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "affine_handler_by_value_drops_after_restore.wado//$Closure_23" {}, func: ref.as_non_null(ref.func "closure/affine_handler_by_value_drops_after_restore.wado/$closure_wrapper_23") };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>$22: ref "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$22: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 
 fn "affine_handler_by_value_drops_after_restore.wado/run"() with Stdout {
     let tx_266: ref null "core:prelude//$Resource";
@@ -1406,7 +1406,7 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_read_u8"(handle, max, $mv$into$ptr, $mv$into$room, $mv$into$lending) with RawWaitableSet {
+fn "core:rt/cm_stream_read_u8"(handle, max, $mv$into$ptr, $mv$into$room, $mv$into$lending) with WaitableSet {
     let set_26: ref null "core:prelude//$Resource";
     let lending: ref "core:prelude//$Cell<bool>";
     let $mv_arg_3: ref "core:prelude/string.wado//String";
@@ -1435,19 +1435,19 @@ lending: "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { rep
         break $inline_core_prelude_async_wado_ReadInto__landing_0;
     };
     max = "wasi/stream-read"(handle, $mv$into$ptr, max);
-    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: max, ptr: $mv$into$ptr, size: $mv$into$room, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>>" { value: $inline_waiting_set_6: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" {
+    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: max, ptr: $mv$into$ptr, size: $mv$into$room, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_waiting_set_6: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
         if max != -1 {
-            break $inline_waiting_set_6: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>$22;
+            break $inline_waiting_set_6: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$22;
         }
         set_26 = struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq };
         "wasi/waitable-join"(handle, if @unlikely(ref.is_null(set_26.backing) == 0) {
             unreachable;
         }; set_26.value);
-        break $inline_waiting_set_6: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some" { discriminant: 1, payload_0: set_26 };
+        break $inline_waiting_set_6: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: set_26 };
     } } };
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with RawWaitableSet {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let ptr_18: i32;
     let count_19: i32;
     let taken: i32;

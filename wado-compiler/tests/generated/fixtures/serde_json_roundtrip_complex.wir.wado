@@ -1806,7 +1806,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(617)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(618)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(618)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -5670,8 +5670,8 @@ fn "core:prelude/async.wado/copy_result"(packed) {
     });
 }
 
-fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
+fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
+    return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:prelude/fpfmt.wado/pow10"(n) {
@@ -7300,18 +7300,18 @@ fn "core:rt/cm_lower_list_u8"(data, start, len) {
     return builtin::i64_extend_i32_u(ptr_3) | (builtin::i64_extend_i32_s(len) << 32_i64);
 }
 
-fn "core:rt/cm_await_blocked"(handle, packed) with RawWaitableSet {
+fn "core:rt/cm_await_blocked"(handle, packed) with WaitableSet {
     if packed != -1 {
         return packed;
     }
     return "core:prelude/async.wado/cm_await_copy"(handle);
 }
 
-fn "core:rt/cm_stream_write_once"(handle, ptr, count) with RawWaitableSet {
+fn "core:rt/cm_stream_write_once"(handle, ptr, count) with WaitableSet {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with RawWaitableSet {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let taken: i32;
     let written: i32;
     let ptr: i32;
@@ -18064,7 +18064,7 @@ fn "core:json/core:json/JsonDeserializer::entry_separator_error$sroa[self.pos]"(
     return struct.new "core:serde//DeserializeError" { kind: 6, message: msg, offset: builtin::i64_extend_i32_s(self), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
     record = "mem/realloc"(0, 0, 4, 8);

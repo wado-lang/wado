@@ -1178,8 +1178,8 @@ Types that can be incremented by one step (for range iteration).
 
 ### `pub affine trait Waitable with ()`
 
-What a `WaitableSet` waits on: a value the host reports events for by its
-handle. It is sealed, so a set holds only what it can account for: the
+What a `Selector` waits on: a value the host reports events for by its
+handle. It is sealed, so a selector holds only what it can account for: the
 standard library implements it on the calls, and a variant whose cases each
 hold one derives it with `impl Waitable for V;`. A bare stream or future end
 is none, since no copy on it is in flight: a copy started on one,
@@ -1228,7 +1228,7 @@ Drop the readable end of the future.
 
 #### `pub fn start_read(self) -> FutureReadCopy<T>`
 
-Start the read without waiting for it, so a `WaitableSet` can wait on
+Start the read without waiting for it, so a `Selector` can wait on
 it beside other work. The end moves into the read.
 
 ### `pub resource FutureWritable<T>`
@@ -1364,6 +1364,19 @@ copy, and `WriteCopy::finish` hands it back.
 
 Write every element, or stop early when the readable end drops.
 Returns the result of the copy that ended the loop.
+
+### `pub resource WaitableSet`
+
+The host's waitable set, which holds handles. A `Selector` wraps one and
+holds the values behind them, and a call or copy in flight owns one to
+wait through alone. Its name is public, so a signature can declare it; its
+operations stay the standard library's.
+
+#### `fn drop(self)`
+
+`#[cm("waitable-set-drop")]`
+
+Traps where a handle is still joined.
 
 ### `pub resource Subtask`
 
@@ -6147,10 +6160,10 @@ Dropping one in flight cancels it, and drops a value it had read.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> Option<T> with Future`
+#### `pub fn finish(self) -> Option<T> with (Future, WaitableSet)`
 
 The value, or None where the writer dropped without writing. Waits for a
-read that has not settled, so a read never inserted into a set finishes
+read that has not settled, so a read never inserted into a selector finishes
 as well. The end drops, as a read consumes it.
 
 #### `impl Drop for FutureReadCopy<T>`
@@ -6228,10 +6241,10 @@ Dropping one in flight cancels it, and drops what it had copied.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream`
+#### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with (Stream, WaitableSet)`
 
 The end and what the copy moved. Waits for a copy that has not settled,
-so a copy never inserted into a set finishes as well.
+so a copy never inserted into a selector finishes as well.
 
 #### `impl Drop for ReadCopy<T>`
 
@@ -6267,10 +6280,10 @@ Dropping one in flight cancels it.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
+#### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] with WaitableSet`
 
 The end and what the copy left of its data. Waits for a copy that has
-not settled, so a copy never inserted into a set finishes as well.
+not settled, so a copy never inserted into a selector finishes as well.
 
 #### `impl Drop for WriteCopy<T>`
 
@@ -6280,51 +6293,47 @@ not settled, so a copy never inserted into a set finishes as well.
 
 ##### `fn wait_on(&self) -> WaitOn`
 
-### `pub affine struct WaitableSet<affine W: Waitable>`
+### `pub affine struct Selector<affine W: Waitable>`
 
-A set of values the host reports events for, owning each while it waits.
-A wait moves the member that is ready back out. Dropping the set drops the
-members it still holds.
+Values the host reports events for, owned while they wait. A wait moves the
+member that is ready back out. Dropping the selector drops the members it
+still holds.
 
-A set has one member type. A loop waiting on several kinds declares a
+A selector has one member type. A loop waiting on several kinds declares a
 variant of its own and derives `Waitable` on it with `impl Waitable for V;`.
 
 _Fields are private._
 
-#### `pub fn new() -> WaitableSet<W>`
+#### `pub fn new() -> Selector<W> with WaitableSet`
 
-`#[ambient(RawWaitableSet)]`
+#### `pub fn insert(&mut self, member: W) with WaitableSet`
 
-#### `pub fn insert(&mut self, member: W)`
+Moves `member` in, its handle out of the set it waited through alone: a
+handle is in one set at a time. Whether the host has an event left for
+it is settled here.
 
-Moves `member` into the set. A member is in one set at a time, so
-whether the host has an event left for it is settled here.
-
-#### `pub fn wait(&mut self) -> Ready<W>`
-
-`#[ambient(RawWaitableSet)]`
+#### `pub fn wait(&mut self) -> Ready<W> with WaitableSet`
 
 Blocks until a member is ready, and moves it out: a copy once it
 settled, a call once it resolved. A member ready without the host comes
-first. Traps on an empty set.
+first. Traps on an empty selector.
 
-#### `pub fn poll(&mut self) -> Option<Ready<W>>`
-
-`#[ambient(RawWaitableSet)]`
+#### `pub fn poll(&mut self) -> Option<Ready<W>> with WaitableSet`
 
 The member that is ready, as `wait` means it, moved out, or None where
 none is yet.
 
-#### `pub fn drain(&mut self) -> List<W>`
+#### `pub fn drain(&mut self) -> List<W> with WaitableSet`
 
-Moves every member out, the ready ones first, leaving the set empty. A
-race keeps its losers this way, where dropping the set would drop them.
+Moves every member out, the ready ones first, leaving the selector
+empty. A race keeps its losers this way, where dropping the selector
+would drop them.
 
 #### `pub fn len(&self) -> i32`
 
 #### `pub fn is_empty(&self) -> bool`
 
-#### `impl Drop for WaitableSet<W>`
+#### `impl Drop for Selector<W>`
 
 ##### `fn drop(self)`
 
@@ -6333,7 +6342,7 @@ host traps on dropping a set that still has one.
 
 ### `pub struct Ready<affine W>`
 
-A member of a `WaitableSet` that is ready, moved out of the set with
+A member of a `Selector` that is ready, moved out of it with
 the event.
 
 #### `member: W`
@@ -6375,11 +6384,11 @@ private fields, so user code can neither peek nor forge one.
 
 _Fields are private._
 
-#### `pub fn wait(self) -> T with Subtask`
+#### `pub fn wait(self) -> T with WaitableSet`
 
 Wait for the subtask to complete and return the lifted result.
 
-#### `pub fn cancel(self) with Subtask`
+#### `pub fn cancel(self)`
 
 Cancel the in-flight subtask. A result it returned before the cancel
 is lifted and dropped, since it may own handles.
@@ -6504,7 +6513,7 @@ Applies `f` to the contained Err value, leaving an Ok untouched.
 
 ### `pub variant WaitOn`
 
-How a `WaitableSet` learns that a `Waitable` is ready.
+How a `Selector` learns that a `Waitable` is ready.
 
 #### `Host(ResourceId)`
 
@@ -6516,7 +6525,7 @@ It is ready already, with this event: the host has none left to report.
 
 ### `pub variant ReadyEvent`
 
-What the host reported for a `WaitableSet` member.
+What the host reported for a `Selector` member.
 
 #### `Unreported`
 

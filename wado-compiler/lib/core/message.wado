@@ -177,7 +177,7 @@ pub affine struct Reply<Resp, E> {
 
 impl<Resp: Deserialize, E: Deserialize> Reply<Resp, E> {
     /// Waits for the answer.
-    pub fn wait(self) -> Result<Resp, Failure<E>> with RawWaitableSet {
+    pub fn wait(self) -> Result<Resp, Failure<E>> with WaitableSet {
         let call = match self.sent {
             Ok(call) => call,
             Err(why) => {

@@ -177,7 +177,7 @@ struct core:prelude/list.wado//List<core:prelude/async.wado/Resolution> {  // Ty
 
 struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>> {  // TypeId(20)
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
-    mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>>",
+    mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
     mut lift: ref "canonical//CanonicalClosure_2",
     mut args: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>",
@@ -204,7 +204,7 @@ array Array<u8> (mut u8);  // TypeId(28)
 
 array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(29)
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet> {  // TypeId(30)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(30)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
@@ -235,8 +235,8 @@ variant core:prelude/option.wado//Result<core:prelude/string.wado/String,i32> { 
     Err(i32),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>> {  // TypeId(36)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(36)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>> {  // TypeId(37)
@@ -276,7 +276,7 @@ struct canonical//CanonicalClosure_2 {  // TypeId(46)
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some {  // TypeId(47)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(47)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -530,7 +530,7 @@ type "functype//spec_effects_async_operation.wado/spec_effects_async_operation.w
 
 type "functype//spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure_4::$call$dae[self]" = fn(i32) -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,i32>";  // TypeId(161)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_call$sroa[id.handle]" = fn(ref null "core:prelude//$Resource", i32);  // TypeId(162)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[id.handle]" = fn(ref null "core:prelude//$Resource", i32);  // TypeId(162)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(163)
 
@@ -576,7 +576,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(184)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(185)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(185)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -610,7 +610,7 @@ global global:spec_effects_async_operation.wado::$const_obj_14: ref Array<u8> = 
 global global:core:prelude/numeric.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:prelude/numeric.wado::$const_obj_18: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>" { 0 };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 global global:core:builtin::$shared$canonical//CanonicalClosure_2$2: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "spec_effects_async_operation.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/spec_effects_async_operation.wado/$closure_wrapper_1") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_0$3: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "spec_effects_async_operation.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/spec_effects_async_operation.wado/$closure_wrapper_2") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_2$4: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "spec_effects_async_operation.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/spec_effects_async_operation.wado/$closure_wrapper_3") };
@@ -650,15 +650,15 @@ fn "spec_effects_async_operation.wado/$cm_binding__example:demo/fetch#get"(url) 
     if ptr_12 != 0 {
         $subtask = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: ptr_12, backing: ref.null eq } };
     }
-    return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>>" { value: $inline_cm_call_set_4: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>" {
+    return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: $subtask }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_call_set_4: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
         if ptr_12 == 0 {
-            break $inline_cm_call_set_4: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>$1;
+            break $inline_cm_call_set_4: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1;
         }
         set_20 = struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq };
         "wasi/waitable-join"(ptr_12, if @unlikely(ref.is_null(set_20.backing) == 0) {
             unreachable;
         }; set_20.value);
-        break $inline_cm_call_set_4: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some" { discriminant: 1, payload_0: set_20 };
+        break $inline_cm_call_set_4: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: set_20 };
     } }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: self_13, size: 12, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$2, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ArgBuffer" { ptr: $args, release: global:core:builtin::$shared$canonical//CanonicalClosure_0$3 } } }, promise: ref.null noextern };
 }
 
@@ -707,7 +707,7 @@ fn "spec_effects_async_operation.wado/$cm_wrap_async__example:demo/fetch#get"($v
         self_10 = ref.cast "core:prelude/option.wado//Result<core:prelude/string.wado/String,i32>::Err"($value).payload_0;
         builtin::store_i32($outptr + 4, self_10);
     }
-    return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0 }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>$1 }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $outptr, size: 12, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$4, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$5 }, promise: ref.null noextern };
+    return struct.new "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/string.wado/String,i32>>" { subtask: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>$0 }, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1 }, buffer: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>" { value: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//ResultBuffer" { ptr: $outptr, size: 12, align: 4 } } }, lift: global:core:builtin::$shared$canonical//CanonicalClosure_2$4, args: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>$5 }, promise: ref.null noextern };
 }
 
 fn "spec_effects_async_operation.wado/$cm_export__$test_0"() {
@@ -737,7 +737,7 @@ fn "spec_effects_async_operation.wado/$cm_export__$test_0"() {
     let $local_2: ref "spec_effects_async_operation.wado//$Dispatch_spec_effects_async_operation.wado/Fetch";
     let $drop_v_9: ref null "core:prelude/async.wado//ArgBuffer";
     let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
-    let $match_scrut_3: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>";
+    let $match_scrut_3: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>";
     let $indirect_call_17: ref null "canonical//CanonicalClosure_0";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:spec_effects_async_operation.wado::$modules_initialized);
@@ -768,8 +768,8 @@ fn "spec_effects_async_operation.wado/$cm_export__$test_0"() {
             }
             multivalue_bind [$mv$$local_3_60$0, $mv$$local_3_60$1] = "core:prelude/async.wado/delivered_state$sroa[return]"(local.tee $sroa_id_handle_47(subtask_35.value));
             break_if $inline_core_prelude_async_wado_AsyncCall_core_prelude_option_wado_Result_core_prelude_string_wado_String_i32____wait_0__$fused_$inline_core_prelude_async_wado_Subtask_core_prelude_async_wado_Waitable__wait_on_sroa_return__1 $mv$$local_3_60$0 == 1;
-            "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_call$sroa[id.handle]"((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some"(local.tee $match_scrut_3($local_3_9.set.value))) -> ref null "core:prelude//$Resource" {
-                ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/RawWaitableSet>::Some"($match_scrut_3).payload_0;
+            "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[id.handle]"((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(local.tee $match_scrut_3($local_3_9.set.value))) -> ref null "core:prelude//$Resource" {
+                ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"($match_scrut_3).payload_0;
             } else {
                 cold_path;
                 "core:rt/unreachable"();
@@ -988,8 +988,8 @@ fn "core:prelude/async.wado/copy_result"(packed) {
     });
 }
 
-fn "core:prelude/async.wado/cm_await_copy"(handle) with RawWaitableSet {
-    return "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
+fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
+    return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
 }
 
 fn "core:prelude/async.wado/delivered_state$sroa[return]"(handle) {
@@ -1435,18 +1435,18 @@ fn "core:rt/cm_lower_list_u8"(data, start, len) {
     return builtin::i64_extend_i32_u(ptr_3) | (builtin::i64_extend_i32_s(len) << 32_i64);
 }
 
-fn "core:rt/cm_await_blocked"(handle, packed) with RawWaitableSet {
+fn "core:rt/cm_await_blocked"(handle, packed) with WaitableSet {
     if packed != -1 {
         return packed;
     }
     return "core:prelude/async.wado/cm_await_copy"(handle);
 }
 
-fn "core:rt/cm_stream_write_once"(handle, ptr, count) with RawWaitableSet {
+fn "core:rt/cm_stream_write_once"(handle, ptr, count) with WaitableSet {
     return "core:rt/cm_await_blocked"(handle, "wasi/stream-write"(handle, ptr, select i32(count < 268435455, count, 268435455)));
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with RawWaitableSet {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let taken: i32;
     let written: i32;
     let ptr: i32;
@@ -2789,7 +2789,7 @@ fn "spec_effects_async_operation.wado/spec_effects_async_operation.wado/$Closure
     return "spec_effects_async_operation.wado/$cm_lift__example:demo/fetch#get"($outptr);
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sroa[id.handle]"(self, id) {
+fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
     record = "mem/realloc"(0, 0, 4, 8);
@@ -2800,7 +2800,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_copy$sr
     return self;
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/RawWaitableSet::wait_call$sroa[id.handle]"(self, id) {
+fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_call$sroa[id.handle]"(self, id) {
     let out_ptr: i32;
     let $licm_arith_10: i32;
     let $mv_event_1: ref "core:prelude/async.wado//ReadyEvent";

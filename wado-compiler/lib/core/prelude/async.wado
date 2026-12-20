@@ -64,7 +64,7 @@ impl<affine T> Future<T> {
     #[cm("future-lift")]
     internal fn lift_read(&self, ptr: i32) -> T;
 
-    /// Start the read without waiting for it, so a `WaitableSet` can wait on
+    /// Start the read without waiting for it, so a `Selector` can wait on
     /// it beside other work. The end moves into the read.
     pub fn start_read(self) -> FutureReadCopy<T> {
         let buffer = self.begin_read();
@@ -80,9 +80,9 @@ pub affine struct FutureReadCopy<affine T> {
 
 impl<affine T> FutureReadCopy<T> {
     /// The value, or None where the writer dropped without writing. Waits for a
-    /// read that has not settled, so a read never inserted into a set finishes
+    /// read that has not settled, so a read never inserted into a selector finishes
     /// as well. The end drops, as a read consumes it.
-    pub fn finish(self) -> Option<T> with (Future, RawWaitableSet) {
+    pub fn finish(self) -> Option<T> with (Future, WaitableSet) {
         let mut copy = self;
         let [end, mut buffer] = copy.read.take().unwrap();
         if copy_result(buffer.settle()) != CopyResult::Completed {
@@ -336,7 +336,7 @@ impl<affine T> StartedRead<T> {
 
     /// What the copy moved, once it has settled, lifted as `end`'s elements.
     /// The buffer frees as this returns.
-    internal fn settle(self, end: &Stream<T>) -> StreamChunk<T> with (Stream, RawWaitableSet) {
+    internal fn settle(self, end: &Stream<T>) -> StreamChunk<T> with (Stream, WaitableSet) {
         let mut started = self;
         let packed = started.buffer.settle();
         let count = cm_packed_upper(packed);
@@ -354,8 +354,8 @@ pub affine struct ReadCopy<affine T> {
 
 impl<affine T> ReadCopy<T> {
     /// The end and what the copy moved. Waits for a copy that has not settled,
-    /// so a copy never inserted into a set finishes as well.
-    pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with (Stream, RawWaitableSet) {
+    /// so a copy never inserted into a selector finishes as well.
+    pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with (Stream, WaitableSet) {
         let mut copy = self;
         let [end, started] = copy.copy.take().unwrap();
         let chunk = started.settle(&end);
@@ -474,7 +474,7 @@ impl<affine T> StartedWrite<T> {
 
     /// What the copy left of `data`, once it has settled. The buffer frees as
     /// this returns.
-    internal fn settle(self) -> StreamWrite<T> with RawWaitableSet {
+    internal fn settle(self) -> StreamWrite<T> with WaitableSet {
         let mut started = self;
         return take_written(&mut started.buffer, &mut started.data);
     }
@@ -491,7 +491,7 @@ impl<affine T> Drop for StartedWrite<T> {
 /// What the copy `buffer` holds left of `data`, once it has settled. What it
 /// delivered is the reader's, so it is forgotten rather than dropped, and the
 /// copy then counts none: taking it again finds nothing left.
-fn take_written<affine T>(buffer: &mut CopyBuffer, data: &mut List<T>) -> StreamWrite<T> with RawWaitableSet {
+fn take_written<affine T>(buffer: &mut CopyBuffer, data: &mut List<T>) -> StreamWrite<T> with WaitableSet {
     let packed = buffer.settle();
     let mut delivered = builtin::replace(data, []);
     let rest = delivered.split_off(cm_packed_upper(packed));
@@ -509,8 +509,8 @@ pub affine struct WriteCopy<affine T> {
 
 impl<affine T> WriteCopy<T> {
     /// The end and what the copy left of its data. Waits for a copy that has
-    /// not settled, so a copy never inserted into a set finishes as well.
-    pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] with RawWaitableSet {
+    /// not settled, so a copy never inserted into a selector finishes as well.
+    pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] with WaitableSet {
         let mut copy = self;
         let [end, started] = copy.copy.take().unwrap();
         return [end, started.settle()];
@@ -560,14 +560,14 @@ fn copy_status(result: CopyResult) -> i32 {
     };
 }
 
-/// A copy a set reported, by its end's handle, with the packed result the host
+/// A copy a selector reported, by its end's handle, with the packed result the host
 /// reported it on.
 struct CopySettlement {
     handle: i32,
     packed: i32,
 }
 
-/// The copies sets reported that no `finish` or drop has taken yet. The host
+/// The copies selectors reported that no `finish` or drop has taken yet. The host
 /// reports a copy once, so waiting on it again would block for good, and
 /// cancelling it traps. The end stays alive inside its copy until the entry is
 /// taken, so the host cannot reuse the handle meanwhile.
@@ -595,7 +595,7 @@ internal affine struct CopyBuffer {
     internal size: i32,
     internal align: i32,
     /// The set the copy waits through, made where the copy blocked.
-    internal set: Option<RawWaitableSet>,
+    internal set: Option<WaitableSet>,
 }
 
 impl CopyBuffer {
@@ -606,23 +606,23 @@ impl CopyBuffer {
     }
 
     /// The packed result the copy settled on, waiting for it where it has not.
-    internal fn settle(&mut self) -> i32 with RawWaitableSet {
+    internal fn settle(&mut self) -> i32 with WaitableSet {
         self.packed = settled_copy(self.handle, self.packed, &self.set);
         return self.packed;
     }
 
     /// Ready the copy for a cancel, and say whether it needs one: the host may
     /// still be copying.
-    fn ready_cancel(&self) -> bool with RawWaitableSet {
+    fn ready_cancel(&self) -> bool with WaitableSet {
         if self.wait_on() matches { Settled(_) } {
             return false;
         }
         // A synchronous cancel traps on an end still in a set.
-        RawWaitableSet::leave(ResourceId { handle: self.handle });
+        WaitableSet::leave(ResourceId { handle: self.handle });
         return true;
     }
 
-    /// The host reports a copy that blocked, once: a set that took the report
+    /// The host reports a copy that blocked, once: a selector that took the report
     /// recorded it in `SETTLED_COPIES`.
     fn wait_on(&self) -> WaitOn {
         let packed = if self.packed != CM_BLOCKED {
@@ -648,9 +648,9 @@ impl Drop for CopyBuffer {
 }
 
 /// The packed result of the copy on `handle` that answered `packed`: that
-/// answer, the one a set reported, or the one the host reports once this
+/// answer, the one a selector reported, or the one the host reports once this
 /// waits for it through `set`.
-fn settled_copy(handle: i32, packed: i32, set: &Option<RawWaitableSet>) -> i32 with RawWaitableSet {
+fn settled_copy(handle: i32, packed: i32, set: &Option<WaitableSet>) -> i32 with WaitableSet {
     if packed != CM_BLOCKED {
         return packed;
     }
@@ -665,12 +665,12 @@ fn settled_copy(handle: i32, packed: i32, set: &Option<RawWaitableSet>) -> i32 w
 
 /// The packed result of the BLOCKED copy on `handle`, once the host reports it,
 /// for a binding that waits where it started the copy.
-internal fn cm_await_copy(handle: i32) -> i32 with RawWaitableSet {
-    return RawWaitableSet::new().wait_copy(ResourceId { handle });
+internal fn cm_await_copy(handle: i32) -> i32 with WaitableSet {
+    return WaitableSet::new().wait_copy(ResourceId { handle });
 }
 
-/// What a `WaitableSet` waits on: a value the host reports events for by its
-/// handle. It is sealed, so a set holds only what it can account for: the
+/// What a `Selector` waits on: a value the host reports events for by its
+/// handle. It is sealed, so a selector holds only what it can account for: the
 /// standard library implements it on the calls, and a variant whose cases each
 /// hold one derives it with `impl Waitable for V;`. A bare stream or future end
 /// is none, since no copy on it is in flight: a copy started on one,
@@ -680,7 +680,7 @@ pub affine trait Waitable with () {
     fn wait_on(&self) -> WaitOn;
 }
 
-/// How a `WaitableSet` learns that a `Waitable` is ready.
+/// How a `Selector` learns that a `Waitable` is ready.
 pub variant WaitOn {
     /// The host reports its event by this handle.
     Host(ResourceId),
@@ -717,7 +717,7 @@ internal fn call_state(raw: u32) -> CallState {
     };
 }
 
-/// What the host reported for a `WaitableSet` member.
+/// What the host reported for a `Selector` member.
 pub variant ReadyEvent {
     /// The member has no handle for the host to report and no event of its
     /// own, so it is ready without one.
@@ -736,14 +736,14 @@ internal struct WaitEvent {
     internal payload: i32,
 }
 
-/// A subtask whose resolution a set delivered, by its handle, with the state it
+/// A subtask whose resolution a selector delivered, by its handle, with the state it
 /// resolved in.
 struct Resolution {
     handle: i32,
     state: CallState,
 }
 
-/// The resolutions sets delivered for subtasks not yet dropped. The Component
+/// The resolutions selectors delivered for subtasks not yet dropped. The Component
 /// Model delivers one once, so the call holding the subtask learns of it here:
 /// waiting on it again would block for good, and cancelling it traps. A
 /// subtask's drop removes its entry, before the host reuses the handle.
@@ -759,7 +759,7 @@ fn delivered_at(handle: i32) -> Option<i32> {
     return null;
 }
 
-/// The state `handle`'s subtask resolved in, where a set delivered it.
+/// The state `handle`'s subtask resolved in, where a selector delivered it.
 fn delivered_state(handle: i32) -> Option<CallState> {
     return delivered_at(handle).map(|at: i32| DELIVERED[at].state);
 }
@@ -778,20 +778,20 @@ internal fn cm_packed_upper(packed: i32) -> i32 {
     return (packed as u32 >> 4) as i32;
 }
 
-/// The host's waitable set, which holds handles. `WaitableSet` wraps one and
+/// The host's waitable set, which holds handles. A `Selector` wraps one and
 /// holds the values behind them, and a call or copy in flight owns one to
 /// wait through alone. Its name is public, so a signature can declare it; its
 /// operations stay the standard library's.
-#[compiler_item("raw_waitable_set")]
-pub resource RawWaitableSet {
+#[compiler_item("waitable_set")]
+pub resource WaitableSet {
     /// Traps where a handle is still joined.
     #[cm("waitable-set-drop")]
     fn drop(self);
 }
 
-impl RawWaitableSet {
+impl WaitableSet {
     #[cm("waitable-set-new")]
-    internal fn new() -> RawWaitableSet;
+    internal fn new() -> WaitableSet;
 
     /// Moves the waitable `id` names into this set, out of any other.
     #[cm("waitable-join")]
@@ -819,7 +819,7 @@ impl RawWaitableSet {
         let _ = builtin::waitable_set_wait(builtin::resource_handle(self), record);
         let packed = builtin::i32_load(record + 4);
         let _ = builtin::realloc(record, 8, 4, 0);
-        RawWaitableSet::leave(id);
+        WaitableSet::leave(id);
         return packed;
     }
 
@@ -829,44 +829,45 @@ impl RawWaitableSet {
         self.join(id);
         while self.wait().event matches { Call(state) && !state.is_resolved() } {
         }
-        RawWaitableSet::leave(id);
+        WaitableSet::leave(id);
     }
 }
 
-/// A set of values the host reports events for, owning each while it waits.
-/// A wait moves the member that is ready back out. Dropping the set drops the
-/// members it still holds.
+/// Values the host reports events for, owned while they wait. A wait moves the
+/// member that is ready back out. Dropping the selector drops the members it
+/// still holds.
 ///
-/// A set has one member type. A loop waiting on several kinds declares a
+/// A selector has one member type. A loop waiting on several kinds declares a
 /// variant of its own and derives `Waitable` on it with `impl Waitable for V;`.
-pub affine struct WaitableSet<affine W: Waitable> {
-    raw: RawWaitableSet,
-    /// The members joined to `raw`, which the host reports events for.
+pub affine struct Selector<affine W: Waitable> {
+    set: WaitableSet,
+    /// The members joined to `set`, which the host reports events for.
     members: List<W>,
     /// The members the host has no event left to report for, in insertion order:
-    /// one it does not know, `Unreported`, or a subtask whose resolution a set
+    /// one it does not know, `Unreported`, or a subtask whose resolution a selector
     /// already delivered, reported again.
     ready: List<Ready<W>>,
 }
 
-/// A member of a `WaitableSet` that is ready, moved out of the set with
+/// A member of a `Selector` that is ready, moved out of it with
 /// the event.
 pub struct Ready<affine W> {
     pub member: W,
     pub event: ReadyEvent,
 }
 
-impl<affine W: Waitable> WaitableSet<W> {
-    pub fn new() -> WaitableSet<W> with RawWaitableSet {
-        return WaitableSet { raw: RawWaitableSet::new(), members: [], ready: [] };
+impl<affine W: Waitable> Selector<W> {
+    pub fn new() -> Selector<W> with WaitableSet {
+        return Selector { set: WaitableSet::new(), members: [], ready: [] };
     }
 
-    /// Moves `member` into the set. A member is in one set at a time, so
-    /// whether the host has an event left for it is settled here.
-    pub fn insert(&mut self, member: W) with RawWaitableSet {
+    /// Moves `member` in, its handle out of the set it waited through alone: a
+    /// handle is in one set at a time. Whether the host has an event left for
+    /// it is settled here.
+    pub fn insert(&mut self, member: W) with WaitableSet {
         match member.wait_on() {
             Host(id) => {
-                self.raw.join(id);
+                self.set.join(id);
                 self.members.push(member);
             },
             Settled(event) => self.ready.push(Ready { member, event }),
@@ -875,14 +876,14 @@ impl<affine W: Waitable> WaitableSet<W> {
 
     /// Blocks until a member is ready, and moves it out: a copy once it
     /// settled, a call once it resolved. A member ready without the host comes
-    /// first. Traps on an empty set.
-    pub fn wait(&mut self) -> Ready<W> with RawWaitableSet {
-        assert !self.is_empty(), "a set waits on a member";
+    /// first. Traps on an empty selector.
+    pub fn wait(&mut self) -> Ready<W> with WaitableSet {
+        assert !self.is_empty(), "a selector waits on a member";
         if !self.ready.is_empty() {
             return self.ready.remove(0);
         }
         loop {
-            if let Some(ready) = self.take_reported(self.raw.wait()) {
+            if let Some(ready) = self.take_reported(self.set.wait()) {
                 return ready;
             }
         }
@@ -890,11 +891,11 @@ impl<affine W: Waitable> WaitableSet<W> {
 
     /// The member that is ready, as `wait` means it, moved out, or None where
     /// none is yet.
-    pub fn poll(&mut self) -> Option<Ready<W>> with RawWaitableSet {
+    pub fn poll(&mut self) -> Option<Ready<W>> with WaitableSet {
         if !self.ready.is_empty() {
             return Option::Some(self.ready.remove(0));
         }
-        while let Some(event) = self.raw.poll() {
+        while let Some(event) = self.set.poll() {
             if let Some(ready) = self.take_reported(event) {
                 return Option::Some(ready);
             }
@@ -902,9 +903,10 @@ impl<affine W: Waitable> WaitableSet<W> {
         return null;
     }
 
-    /// Moves every member out, the ready ones first, leaving the set empty. A
-    /// race keeps its losers this way, where dropping the set would drop them.
-    pub fn drain(&mut self) -> List<W> with RawWaitableSet {
+    /// Moves every member out, the ready ones first, leaving the selector
+    /// empty. A race keeps its losers this way, where dropping the selector
+    /// would drop them.
+    pub fn drain(&mut self) -> List<W> with WaitableSet {
         let mut drained: List<W> = [];
         while let Some(ready) = self.poll() {
             drained.push(ready.member);
@@ -913,7 +915,7 @@ impl<affine W: Waitable> WaitableSet<W> {
             let Host(id) = member.wait_on() else {
                 unreachable();
             };
-            RawWaitableSet::leave(id);
+            WaitableSet::leave(id);
             drained.push(member);
         }
         return drained;
@@ -930,7 +932,7 @@ impl<affine W: Waitable> WaitableSet<W> {
     /// The member `reported` settles, moved out, or None where it reports a
     /// call that moved on without resolving, which stays joined: a member is
     /// ready only once it has nothing left to wait for.
-    fn take_reported(&mut self, reported: WaitEvent) -> Option<Ready<W>> with RawWaitableSet {
+    fn take_reported(&mut self, reported: WaitEvent) -> Option<Ready<W>> with WaitableSet {
         // Found before the event is recorded, which settles the member.
         let at = self.member_at(reported.handle);
         match reported.event {
@@ -943,7 +945,7 @@ impl<affine W: Waitable> WaitableSet<W> {
             Copied(_) => SETTLED_COPIES.push(CopySettlement { handle: reported.handle, packed: reported.payload }),
             _::Unreported => unreachable(),
         }
-        RawWaitableSet::leave(ResourceId { handle: reported.handle });
+        WaitableSet::leave(ResourceId { handle: reported.handle });
         return Option::Some(Ready { member: self.members.remove(at), event: reported.event });
     }
 
@@ -959,13 +961,13 @@ impl<affine W: Waitable> WaitableSet<W> {
     }
 }
 
-impl<affine W: Waitable> Drop for WaitableSet<W> {
+impl<affine W: Waitable> Drop for Selector<W> {
     /// Drops the members first, each leaving the host's set as it drops: the
     /// host traps on dropping a set that still has one.
     fn drop(self) {
         builtin::drop(self.members);
         builtin::drop(self.ready);
-        self.raw.drop();
+        self.set.drop();
     }
 }
 
@@ -1034,7 +1036,7 @@ pub affine struct AsyncCall<affine T> {
     /// The subtask the call runs as, or None where it completed synchronously.
     subtask: Option<Subtask>,
     /// The set the subtask waits through, made with it; None with no subtask.
-    set: Option<RawWaitableSet>,
+    set: Option<WaitableSet>,
     /// The buffer the result is lifted from, or None for a call returning
     /// nothing or one whose result was taken.
     buffer: Option<ResultBuffer>,
@@ -1051,7 +1053,7 @@ pub affine struct AsyncCall<affine T> {
 
 impl<affine T> AsyncCall<T> {
     /// Wait for the subtask to complete and return the lifted result.
-    pub fn wait(self) -> T with RawWaitableSet {
+    pub fn wait(self) -> T with WaitableSet {
         let mut call = self;
         if let Some(subtask) = call.subtask.take() {
             if let Host(id) = subtask.wait_on() {
@@ -1095,7 +1097,7 @@ impl<affine T> Drop for AsyncCall<T> {
                 state;
             } else {
                 // `subtask.cancel` traps on a waitable still in a set.
-                RawWaitableSet::leave(ResourceId { handle });
+                WaitableSet::leave(ResourceId { handle });
                 call_state(subtask.cancel());
             };
             returned = state == CallState::Returned;
@@ -1111,7 +1113,7 @@ impl<affine T> Drop for AsyncCall<T> {
 impl<affine T> Waitable for AsyncCall<T> {
     fn wait_on(&self) -> WaitOn {
         if self.promise matches { Some(_) } {
-            panic("a set cannot wait on a call a promise settles");
+            panic("a selector cannot wait on a call a promise settles");
         }
         return match &self.subtask {
             Some(subtask) => subtask.wait_on(),

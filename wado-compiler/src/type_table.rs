@@ -2411,8 +2411,8 @@ impl TypeTable {
         self.make_resource(def)
     }
 
-    pub fn make_raw_waitable_set(&mut self) -> TypeId {
-        let def = self.require_compiler_item_def(CompilerItem::RawWaitableSet);
+    pub fn make_waitable_set(&mut self) -> TypeId {
+        let def = self.require_compiler_item_def(CompilerItem::WaitableSet);
         self.make_resource(def)
     }
 

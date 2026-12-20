@@ -315,7 +315,7 @@ impl WadoCodeGenerator {
         // For CM `async func` imports, the Wado-level signature returns
         // `AsyncCall<T>` instead of `T` (or `AsyncCall<()>` for WIT-void async
         // imports). Users then call `.wait()` on the task to block on
-        // the result, or compose multiple tasks with `WaitableSet`. The
+        // the result, or compose multiple tasks with `Selector`. The
         // CM canonical ABI is unchanged — the wrapping lives purely at
         // the Wado-level adapter synthesised by `cm_binding.rs`.
         //

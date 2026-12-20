@@ -238,10 +238,10 @@ fn no_subtask(type_table: &RefCell<TypeTable>) -> TirExpr {
     option_none(option_type, type_table.borrow().compiler_items())
 }
 
-/// The `Option<RawWaitableSet>` type an `AsyncCall` holds its set as.
+/// The `Option<WaitableSet>` type an `AsyncCall` holds its set as.
 fn optional_set_type(type_table: &RefCell<TypeTable>) -> TypeId {
     let mut tt = type_table.borrow_mut();
-    let set = tt.make_raw_waitable_set();
+    let set = tt.make_waitable_set();
     tt.make_option(set)
 }
 

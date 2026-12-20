@@ -233,9 +233,9 @@ pub enum CompilerItem {
     FutureWritable,
     /// `Subtask` — the subtask an async import call runs as.
     Subtask,
-    /// `RawWaitableSet` — the host's waitable set, which a call or copy in
+    /// `WaitableSet` — the host's waitable set, which a call or copy in
     /// flight waits through.
-    RawWaitableSet,
+    WaitableSet,
     /// `ExternObject` — any extern handle, whatever resource declares it: what
     /// a closure crosses to a web import as.
     ExternObject,
@@ -320,7 +320,7 @@ pub enum CompilerItem {
     /// `AnyBits` — sealed marker of a type every bit pattern of its width is a
     /// value of, so `builtin::load` may read one from any bytes.
     AnyBits,
-    /// `Waitable` — what a `WaitableSet` holds, sealed: the standard library
+    /// `Waitable` — what a `Selector` holds, sealed: the standard library
     /// implements it, and a variant derives it from its cases.
     Waitable,
     /// `Copyable` — sealed marker of a type no value of which is affine: what
@@ -900,7 +900,7 @@ impl CompilerItem {
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
-        Self::RawWaitableSet,
+        Self::WaitableSet,
         Self::ExternObject,
         Self::Stream,
         Self::StreamWritable,
@@ -1221,7 +1221,7 @@ impl CompilerItem {
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
-            Self::RawWaitableSet => "raw_waitable_set",
+            Self::WaitableSet => "waitable_set",
             Self::ExternObject => "extern_object",
             Self::Stream => "stream",
             Self::StreamWritable => "stream_writable",
@@ -1565,7 +1565,7 @@ impl CompilerItem {
             | Self::Future
             | Self::FutureWritable
             | Self::Subtask
-            | Self::RawWaitableSet
+            | Self::WaitableSet
             | Self::ExternObject
             | Self::Stream
             | Self::StreamWritable
@@ -1898,7 +1898,7 @@ impl CompilerItem {
             | Self::Stream
             | Self::StreamWritable
             | Self::Subtask
-            | Self::RawWaitableSet
+            | Self::WaitableSet
             | Self::ExternObject => CompilerItemKind::Resource,
             Self::ByteList | Self::ByteSlice => CompilerItemKind::Newtype,
             Self::Option | Self::Result => CompilerItemKind::Variant,
