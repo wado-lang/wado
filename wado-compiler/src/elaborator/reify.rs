@@ -70,12 +70,12 @@ use crate::elaborator::stmt::{
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
 use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
-use crate::elaborator::vouched::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
     settles_literal_patterns,
 };
+use crate::elaborator::vouched::Contracts;
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };

@@ -327,10 +327,7 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
             .fold(block_tail_use(&lb.block, tysys), ExpectedTypeUse::max),
         ast::Expr::WithHandler(with_expr) => block_tail_use(&with_expr.body, tysys),
         ast::Expr::Unary(unary)
-            if matches!(
-                unary.op,
-                UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched
-            ) =>
+            if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched) =>
         {
             expected_type_use(&unary.expr, tysys)
         }

@@ -4600,8 +4600,8 @@ impl Parser {
             if self.check(&TokenKind::Unchecked) {
                 self.errors.push(self.error_at_span(
                     start_span,
-                    "`unchecked` is `vouched` now: write `vouched`, which says that the \
-                     caller keeps the contract",
+                    "`unchecked` is reserved: write `vouched`, which says that the caller \
+                     keeps the contract",
                 ));
             }
             self.advance();
