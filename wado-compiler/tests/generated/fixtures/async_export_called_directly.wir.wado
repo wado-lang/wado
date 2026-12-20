@@ -94,30 +94,30 @@ fn "async_export_called_directly.wado/$cm_export__run"() {
     let t_354: u64;
     let q: u64;
     let $match_scrut_0: ref null "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>";
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_370(builtin::array_new<u8>(24)), 0, global:async_export_called_directly.wado::$const_obj_1, 0, 8);
+    pos = 9;
+    t_354 = 1_i64;
+    b1: block {
+        l2: loop {
+            break_if b1 (pos - 8) < 2;
+            tens = local.tee pair(builtin::i32_wrap_i64(t_354 - (local.tee q(t_354 /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>($sroa_out_repr_370, pos - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>($sroa_out_repr_370, pos - 2, 48 + tens);
+            pos = pos - 2;
+            t_354 = q;
+            continue l2;
+        };
+    };
+    if pos > 8 {
+        builtin::array_set<u8>($sroa_out_repr_370, 8, 48 + builtin::i32_wrap_i64(t_354 %u 10_i64));
+    }
+    $inline_deliver_2__$inline_core_prelude_string_wado_String__internal_push_view_41: block {
+        break $inline_deliver_2__$inline_core_prelude_string_wado_String__internal_push_view_41;
+    };
+    pos = builtin::i32_wrap_i64(local.tee t_354("wasi/stream-new"()));
+    pair = builtin::i32_wrap_i64(t_354 >> 32_i64);
+    pos = "async_export_called_directly.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
     drop($inline_deliver_2: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
-        builtin::array_copy<u8>(local.tee $sroa_out_repr_370(builtin::array_new<u8>(24)), 0, global:async_export_called_directly.wado::$const_obj_1, 0, 8);
-        pos = 9;
-        t_354 = 1_i64;
-        b1: block {
-            l2: loop {
-                break_if b1 (pos - 8) < 2;
-                tens = local.tee pair(builtin::i32_wrap_i64(t_354 - (local.tee q(t_354 /u 100_i64) * 100_i64))) / 10;
-                builtin::array_set<u8>($sroa_out_repr_370, pos - 1, (48 + pair) - (tens * 10));
-                builtin::array_set<u8>($sroa_out_repr_370, pos - 2, 48 + tens);
-                pos = pos - 2;
-                t_354 = q;
-                continue l2;
-            };
-        };
-        if pos > 8 {
-            builtin::array_set<u8>($sroa_out_repr_370, 8, 48 + builtin::i32_wrap_i64(t_354 %u 10_i64));
-        }
-        $inline_deliver_2__$inline_core_prelude_string_wado_String__internal_push_view_41: block {
-            break $inline_deliver_2__$inline_core_prelude_string_wado_String__internal_push_view_41;
-        };
-        pos = builtin::i32_wrap_i64(local.tee t_354("wasi/stream-new"()));
-        pair = builtin::i32_wrap_i64(t_354 >> 32_i64);
-        pos = "async_export_called_directly.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
         builtin::array_copy<u8>(local.tee new_repr_126(builtin::array_new<u8>(10)), 0, $sroa_out_repr_370, 0, 9);
         builtin::array_set<u8>(new_repr_126, 9, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {

@@ -4830,7 +4830,7 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     b618: block {
         l619: loop {
             break_if b618 i >= $load_232;
-            if @unlikely(((0 <= i) & (i < $load_232)) == 0) {
+            if @unlikely(i >=u $load_232) {
                 cold_path;
                 "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, $load_232, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:195"), used: 13 });
                 unreachable;
@@ -4874,7 +4874,7 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
     let new_used_35: i32;
     let start_36: i32;
     let $licm_used_163: i32;
-    let $cse_234: bool;
+    let b_6: u8;
     let $licm_repr_164: ref Array<u8>;
     let other: ref "core:prelude/string.wado//StrSlice";
     if @unlikely(local.tee new_used_35(buf.used + 1) > builtin::array_len(buf.repr)) {
@@ -4896,16 +4896,15 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
     b628: block {
         l629: loop {
             break_if b628 @likely(first >= new_used_35);
-            $cse_234 = 0 <= first;
             $for_0_body: block {
-                if @unlikely(($cse_234 & (first < $licm_used_163)) == 0) {
+                if @unlikely(first >=u $licm_used_163) {
                     cold_path;
                     "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(first, $licm_used_163, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:234"), used: 13 });
                     unreachable;
                 }
-                break_if $for_0_body @likely(((local.tee $cse_234(builtin::array_get_value<u8>($licm_repr_164, first)) >=u 32) & ($cse_234 != 34)) & ($cse_234 != 92));
+                break_if $for_0_body @likely(((local.tee b_6(builtin::array_get_value<u8>($licm_repr_164, first)) >=u 32) & (b_6 != 34)) & (b_6 != 92));
                 cold_path;
-                "core:json/core:json/flush_run_and_escape<&core:prelude/string.wado/String>"(buf, s, start_36, first, $cse_234);
+                "core:json/core:json/flush_run_and_escape<&core:prelude/string.wado/String>"(buf, s, start_36, first, b_6);
                 $licm_used_163 = s.used;
                 $licm_repr_164 = s.repr;
                 start_36 = first + 1;

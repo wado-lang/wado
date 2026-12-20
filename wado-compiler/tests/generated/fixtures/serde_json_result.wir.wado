@@ -1876,7 +1876,7 @@ fn "core:json/core:json/write_escaped_string<core:prelude/string.wado/String>"(b
     b171: block {
         l172: loop {
             break_if b171 i >= self_41;
-            if @unlikely(((0 <= i) & (i < self_41)) == 0) {
+            if @unlikely(i >=u self_41) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, self_41, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:195"), used: 13 });
                 unreachable;
@@ -1929,10 +1929,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, $mv$text$repr, $mv$text$used);
         return;
     }
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, if @unlikely(local.tee char_count_40($inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
-        char_count_40 = f.precision;
-        end_45 = 0;
-        seen = 0;
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, char_count_40 = f.precision; end_45 = 0; seen = 0; if @unlikely(local.tee char_count_40($inline_core_prelude_string_wado_StrSlice__char_prefix_end_4: block -> i32 {
         b182: block {
             l183: loop {
                 break_if b182 ((end_45 < $mv$text$used) & (seen < char_count_40)) == 0;
@@ -1979,7 +1976,7 @@ fn "core:json/core:json/write_escaped_string_from<core:prelude/string.wado/Strin
     let new_used_35: i32;
     let start_36: i32;
     let $licm_used_153: i32;
-    let $cse_223: bool;
+    let b_6: u8;
     let $licm_used_158: i32;
     let $licm_repr_154: ref Array<u8>;
     let other: ref "core:prelude/string.wado//StrSlice";
@@ -2003,9 +2000,8 @@ fn "core:json/core:json/write_escaped_string_from<core:prelude/string.wado/Strin
     b193: block {
         l194: loop {
             break_if b193 @likely(first >= new_used_35);
-            $cse_223 = 0 <= first;
             $for_0_body: block {
-                if @unlikely(($cse_223 & (first < $licm_used_153)) == 0) {
+                if @unlikely(first >=u $licm_used_153) {
                     cold_path;
                     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(first, $licm_used_153, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:234"), used: 13 });
                     unreachable;
@@ -2015,9 +2011,9 @@ fn "core:json/core:json/write_escaped_string_from<core:prelude/string.wado/Strin
                     "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(first, $licm_used_158, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1982"), used: 29 });
                     unreachable;
                 }
-                break_if $for_0_body @likely(((local.tee $cse_223(builtin::array_get_value<u8>($licm_repr_154, first)) >=u 32) & ($cse_223 != 34)) & ($cse_223 != 92));
+                break_if $for_0_body @likely(((local.tee b_6(builtin::array_get_value<u8>($licm_repr_154, first)) >=u 32) & (b_6 != 34)) & (b_6 != 92));
                 cold_path;
-                "core:json/core:json/flush_run_and_escape<core:prelude/string.wado/String>"(buf, s, start_36, first, $cse_223);
+                "core:json/core:json/flush_run_and_escape<core:prelude/string.wado/String>"(buf, s, start_36, first, b_6);
                 $licm_used_153 = local.tee $licm_used_158(s.used);
                 $licm_repr_154 = s.repr;
                 start_36 = first + 1;
@@ -2206,7 +2202,7 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
     b233: block {
         l234: loop {
             break_if b233 i >= self_41;
-            if @unlikely(((0 <= i) & (i < self_41)) == 0) {
+            if @unlikely(i >=u self_41) {
                 cold_path;
                 "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, self_41, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:195"), used: 13 });
                 unreachable;
@@ -2250,7 +2246,7 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
     let new_used_35: i32;
     let start_36: i32;
     let $licm_used_165: i32;
-    let $cse_233: bool;
+    let b_6: u8;
     let $licm_repr_166: ref Array<u8>;
     let other: ref "core:prelude/string.wado//StrSlice";
     if @unlikely(local.tee new_used_35(buf.used + 1) > builtin::array_len(buf.repr)) {
@@ -2272,16 +2268,15 @@ fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/Stri
     b243: block {
         l244: loop {
             break_if b243 @likely(first >= new_used_35);
-            $cse_233 = 0 <= first;
             $for_0_body: block {
-                if @unlikely(($cse_233 & (first < $licm_used_165)) == 0) {
+                if @unlikely(first >=u $licm_used_165) {
                     cold_path;
                     "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(first, $licm_used_165, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:json:234"), used: 13 });
                     unreachable;
                 }
-                break_if $for_0_body @likely(((local.tee $cse_233(builtin::array_get_value<u8>($licm_repr_166, first)) >=u 32) & ($cse_233 != 34)) & ($cse_233 != 92));
+                break_if $for_0_body @likely(((local.tee b_6(builtin::array_get_value<u8>($licm_repr_166, first)) >=u 32) & (b_6 != 34)) & (b_6 != 92));
                 cold_path;
-                "core:json/core:json/flush_run_and_escape<&core:prelude/string.wado/String>"(buf, s, start_36, first, $cse_233);
+                "core:json/core:json/flush_run_and_escape<&core:prelude/string.wado/String>"(buf, s, start_36, first, b_6);
                 $licm_used_165 = s.used;
                 $licm_repr_166 = s.repr;
                 start_36 = first + 1;

@@ -143,18 +143,14 @@ fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId,
     // needs, so only what runs before the first such statement leaves it. Any
     // shorter prefix runs whenever the block does too, so the hoist stops at
     // the first statement it may not take rather than giving up.
-    if stmts
+    if let Some(first_break) = stmts
         .iter()
-        .any(|&s| body.breaks_to(NodeRef::Stmt(s), label))
+        .position(|&s| body.breaks_to(NodeRef::Stmt(s), label))
     {
-        let len = stmts
+        let len = stmts[..first_break]
             .iter()
-            .position(|&s| {
-                body.breaks_to(NodeRef::Stmt(s), label)
-                    || contains_loop(body, NodeRef::Stmt(s))
-                    || is_shadow_copy(body, s)
-            })
-            .expect("a statement breaks to the block");
+            .position(|&s| contains_loop(body, NodeRef::Stmt(s)) || is_shadow_copy(body, s))
+            .unwrap_or(first_break);
         return (len > 0).then_some((value_e, inner, Opening::Prefix(len)));
     }
     let (&tail, leading) = stmts.split_last()?;

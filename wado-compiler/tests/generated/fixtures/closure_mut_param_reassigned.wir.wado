@@ -428,8 +428,8 @@ fn "closure_mut_param_reassigned.wado/$cm_export__$test_1_a_write_to_a_parameter
 fn "closure_mut_param_reassigned.wado/$cm_export__$test_2_inspect_spells_a_closure_s_mut_parameter"() {
     let j: i32;
     let at: i32;
-    let end_11: i32;
     let pos: i32;
+    let last: i32;
     let $licm_repr_28: ref Array<u8>;
     let out_15: ref "core:prelude/string.wado//String";
     let f_0: ref "canonical//CanonicalClosure_0";
@@ -442,16 +442,15 @@ fn "closure_mut_param_reassigned.wado/$cm_export__$test_2_inspect_spells_a_closu
     $inline_core_prelude_string_wado_String__format_closure_mut_param_reassigned_wado__tmpl_99d0bd09e20123ef__fn_i32___i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_34: block {
         break $inline_core_prelude_string_wado_String__format_closure_mut_param_reassigned_wado__tmpl_99d0bd09e20123ef__fn_i32___i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_34;
     };
-    end_11 = out_15.used;
+    last = out_15.used - 5;
+    at = 0;
     if @unlikely($fused_$inline_core_prelude_string_wado_StrSlice__find_core_prelude_string_wado_String__sroa_return__specialized0_specialized0_0: block -> bool {
-        end_11 = end_11 - 5;
-        at = 0;
         $licm_repr_28 = out_15.repr;
         block {
             l8: loop {
                 b9: block {
                     l10: loop {
-                        break_if b9 (builtin::i64_extend_i32_s(at) + 3_i64) > builtin::i64_extend_i32_s(end_11);
+                        break_if b9 (builtin::i64_extend_i32_s(at) + 3_i64) > builtin::i64_extend_i32_s(last);
                         break_if b9 (builtin::i64_extend_i32_s(at) + 3_i64) >=u builtin::i64_extend_i32_u(builtin::array_len($licm_repr_28));
                         break_if b9 (((builtin::array_get_value<u8>($licm_repr_28, at) == 109) | (builtin::array_get_value<u8>($licm_repr_28, at + 1) == 109)) | (builtin::array_get_value<u8>($licm_repr_28, at + 2) == 109)) | (builtin::array_get_value<u8>($licm_repr_28, at + 3) == 109);
                         at = at + 4;
@@ -460,7 +459,7 @@ fn "closure_mut_param_reassigned.wado/$cm_export__$test_2_inspect_spells_a_closu
                 };
                 b11: block {
                     l12: loop {
-                        break_if b11 (if at <= end_11 -> i32 {
+                        break_if b11 (if at <= last -> i32 {
                             builtin::array_get_value<u8>($licm_repr_28, at) != 109;
                         } else {
                             0;
@@ -469,7 +468,7 @@ fn "closure_mut_param_reassigned.wado/$cm_export__$test_2_inspect_spells_a_closu
                         continue l12;
                     };
                 };
-                if at > end_11 {
+                if at > last {
                     break $fused_$inline_core_prelude_string_wado_StrSlice__find_core_prelude_string_wado_String__sroa_return__specialized0_specialized0_0: 0;
                 }
                 pos = at + 1;

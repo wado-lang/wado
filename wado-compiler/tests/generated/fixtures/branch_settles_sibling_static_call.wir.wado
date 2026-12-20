@@ -1454,30 +1454,30 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
     let self_25: ref "core:collections/hashmap.wado//HashSeed";
     let self_93: ref "core:prelude/string.wado//String";
     let $licm_keys_32: ref "Array<core:prelude/string.wado/String>";
-    if local.tee e_5($inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_bool___place_0: block -> i32 {
-        if ((local.tee e_5(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
-            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,bool>::rebuild_table$unchecked"(self, $v_1 = local.tee b_23(select i32(8 > b_23, 8, local.tee b_23(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_23 & $v_1) == 0) == 0) {
-                cold_path;
-                "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,bool>::rebuild_table$contract_report0"($v_2, b_23, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
-                unreachable;
-            }; b_23);
+    if ((local.tee e_5(self.log.count) + 1) * 2) > builtin::array_len(self.table) {
+        "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,bool>::rebuild_table$unchecked"(self, $v_1 = local.tee b_23(select i32(8 > b_23, 8, local.tee b_23(builtin::array_len(self.table) * 2))) - 1; if @unlikely((local.tee $v_2(b_23 & $v_1) == 0) == 0) {
+            cold_path;
+            "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,bool>::rebuild_table$contract_report0"($v_2, b_23, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:225"), used: 33 });
+            unreachable;
+        }; b_23);
+    }
+    "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes"(local.tee h_27(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_25(self.seed).k0, key: (self_25.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }), key.repr, key.used);
+    b_23 = builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_8: block -> u64 {
+        if h_27.words == 1 {
+            break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: h_27.state;
         }
-        "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes"(local.tee h_27(struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee self_25(self.seed).k0, key: (self_25.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 }), key.repr, key.used);
-        b_23 = builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_8: block -> u64 {
-            if h_27.words == 1 {
-                break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: h_27.state;
-            }
-            multivalue_bind [lo, hi] = i64.mul_wide_u(h_27.state, -4658895280553007687_i64);
-            break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: lo ^ hi;
-        } >>u 32_i64);
-        $v_1 = builtin::array_len(self.table) - 1;
-        $v_2 = b_23 >>u self.shift;
-        $licm_table_27 = self.table;
-        $licm_fps_28 = self.fps;
-        $licm_log_29 = self.log;
-        $licm_used_30 = key.used;
-        $licm_repr_31 = key.repr;
-        $licm_keys_32 = $licm_log_29.keys;
+        multivalue_bind [lo, hi] = i64.mul_wide_u(h_27.state, -4658895280553007687_i64);
+        break $inline_core_collections_hashmap_wado_SeededHasher__finish_8: lo ^ hi;
+    } >>u 32_i64);
+    $v_1 = builtin::array_len(self.table) - 1;
+    $v_2 = b_23 >>u self.shift;
+    $licm_table_27 = self.table;
+    $licm_fps_28 = self.fps;
+    $licm_log_29 = self.log;
+    $licm_used_30 = key.used;
+    $licm_repr_31 = key.repr;
+    $licm_keys_32 = $licm_log_29.keys;
+    if local.tee e_5($inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_bool___place_0: block -> i32 {
         if local.tee $v_1($inline_core_collections_hashmap_wado_HashMap_core_prelude_string_wado_String_bool___find_slot_0: block -> i32 {
             block {
                 l148: loop {
