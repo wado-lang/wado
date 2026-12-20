@@ -184,13 +184,19 @@ pub(super) fn bound_value(body: &Body, node: NodeRef) -> Option<(Option<u32>, Op
 }
 
 /// A copy of a name that *is* the storage, by the same [`type_creates_alias`]
-/// the value graph seeds its own edges from.
+/// the value graph seeds its own edges from, and a binding that skips the copy
+/// of a place: a write through either name is a write through the other.
 fn collect_alias_edges_node(
     body: &Body,
     node: NodeRef,
     type_table: &TypeTable,
     edges: &mut Vec<(u32, u32)>,
 ) {
+    if let NodeRef::Stmt(s) = node
+        && let Some(binding) = body.interior_binding(s)
+    {
+        edges.push(binding);
+    }
     let Some((dst, value)) = copy_edge(body, node) else {
         return;
     };
@@ -1280,10 +1286,20 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             // conservative and treat any Ref/MutRef on a Local as
             // alias-creating.
             ExprKind::Unary {
-                op: NirUnaryOp::MutRef | NirUnaryOp::Ref,
+                op: NirUnaryOp::Ref,
                 expr: inner,
             } => {
                 if let Some(index) = inner.as_expr().and_then(local) {
+                    out.insert(index);
+                }
+            }
+            // `&mut` to a place inside a local (`&mut x.f.g`) lends that
+            // local's storage, as `&mut x` does.
+            ExprKind::Unary {
+                op: NirUnaryOp::MutRef,
+                expr: inner,
+            } => {
+                if let Some(index) = inner.as_expr().and_then(|ie| storage_root(body, ie)) {
                     out.insert(index);
                 }
             }
