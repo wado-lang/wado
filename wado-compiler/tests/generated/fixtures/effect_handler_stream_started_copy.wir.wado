@@ -2370,13 +2370,14 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/ReadCopy<u8>>::wait"(self) {
-    let $v_0: bool;
     let $load_29: i32;
+    let $v_0: bool;
     let $temp_4: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/ReadCopy<u8>>>";
     let $drop_v_8: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/ReadCopy<u8>>";
     let $host_resource_2: ref null "core:prelude//$Resource";
     let $mv_event_4: ref "core:prelude/async.wado//ReadyEvent";
-    if @unlikely((local.tee $v_0((self.members.used + local.tee $load_29(self.ready.used)) == 0) == 0) == 0) {
+    $load_29 = self.ready.used;
+    if @unlikely((local.tee $v_0((self.members.used + $load_29) == 0) == 0) == 0) {
         cold_path;
         "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/ReadCopy<u8>>::wait$cold0$dae[self]"($v_0);
         unreachable;

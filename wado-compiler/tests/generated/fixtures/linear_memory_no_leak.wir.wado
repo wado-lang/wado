@@ -2896,7 +2896,8 @@ fn "core:zlib/inflate_raw_ex$sroa[return]$dae[input_offset]"(input, input_length
             continue l287;
         };
     };
-    state_3.hold = state_3.hold >>u builtin::i64_extend_i32_s(local.tee input_length(state_3.bits & 7));
+    input_length = state_3.bits & 7;
+    state_3.hold = state_3.hold >>u builtin::i64_extend_i32_s(input_length);
     state_3.bits = state_3.bits - input_length;
     $drop_spill_17 = struct.new "tuple//[i32, i32, core:zlib/ZlibError]" { 0: 0, 1: state_3.next - 2, 2: 0 };
     if ref.is_null(state_3) == 0 {
@@ -9030,7 +9031,8 @@ fn "core:zlib/zlib_at$sroa[return]$dae[start]$specialized0"($mv$input$repr, $mv$
         return 1, 0, 9;
     }
     $temp_13 = struct.new "core:linear//ListView<u8>" { ptr: local.tee linear(output.bytes).block.ptr, len: linear.len, owned_bytes: 0, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } };
-    $contract_arg_4 = output.len - local.tee flg(output.start);
+    flg = output.start;
+    $contract_arg_4 = output.len - flg;
     if @unlikely((if local.tee $v_1_26(0 <= flg) -> i32 {
         (0 <= $contract_arg_4) & ($contract_arg_4 <= ($temp_13.len - flg));
     } else {

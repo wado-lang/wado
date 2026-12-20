@@ -4119,6 +4119,7 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/strin
 fn "core:value/core:value/Value^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
     let b_9: ref "core:prelude/list.wado//List<u8>";
     let n_6: ref "core:prelude/int128.wado//u128";
+    let s_8: ref "core:prelude/string.wado//String";
     let arr: ref "core:prelude/list.wado//List<core:value/Value>";
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized3"(global:core:value::$const_obj_27, f.buf);
@@ -4135,7 +4136,8 @@ fn "core:value/core:value/Value^core:prelude/traits.wado/Inspect::inspect$sroa[s
     } else if ref.test "core:value//Value::Float"(self) {
         "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(ref.cast "core:value//Value::Float"(self).payload_0, f);
     } else if ref.test "core:value//Value::String"(self) {
-        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, ref.cast "core:value//Value::String"(self).payload_0);
+        s_8 = ref.cast "core:value//Value::String"(self).payload_0;
+        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f.precision, f.buf, s_8);
     } else if ref.test "core:value//Value::Bytes"(self) {
         b_9 = ref.cast "core:value//Value::Bytes"(self).payload_0;
         "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$specialized0"(global:core:value::$const_obj_26, f.buf);

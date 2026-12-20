@@ -529,7 +529,8 @@ fn "worker_entry_in_lib_world.wado/doubled"(request) {
     let $vr_16: ref "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]";
     let $mv$$vr_17$1: ref null "core:prelude/int128.wado//i128";
     let $mv$$vr_17$2: ref null "core:serde//DeserializeError";
-    de = struct.new "core:cbor//CborDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: request.bytes.repr, start: 0, end: local.tee end(request.bytes.used) }, pos: 0 };
+    end = request.bytes.used;
+    de = struct.new "core:cbor//CborDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: request.bytes.repr, start: 0, end: end }, pos: 0 };
     end = $thread_$inline_core_message_decode_i32__1: block -> i32 {
         $load_42 = de.input;
         if @unlikely(0 >= end) {

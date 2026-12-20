@@ -743,7 +743,7 @@ fn "stream_started_copy_waitable_set.wado/report"(ready) with Stdout {
         }
         $replaced_3_146 = local.tee self_143(copy_4.copy).value;
         self_143.value = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>$1;
-        chunk_137 = "core:prelude/async.wado/core:prelude/async.wado/StartedRead<i32>::settle"(local.tee $local_9_142($inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_i32__core_prelude_async_wado_StartedRead_i32_____unwrap_12: block -> ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]" {
+        end_17 = local.tee $local_9_142($inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_i32__core_prelude_async_wado_StartedRead_i32_____unwrap_12: block -> ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]" {
             if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>::Some"($replaced_3_146) {
                 break $inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_i32__core_prelude_async_wado_StartedRead_i32_____unwrap_12: ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>::Some"($replaced_3_146).payload_0;
             } else {
@@ -751,7 +751,8 @@ fn "stream_started_copy_waitable_set.wado/report"(ready) with Stdout {
             cold_path;
             "core:rt/panic"(array.new_data<u8>("called Option::unwrap() on a None value"), 39);
             unreachable;
-        }).1, local.tee end_17($local_9_142.0));
+        }).0;
+        chunk_137 = "core:prelude/async.wado/core:prelude/async.wado/StartedRead<i32>::settle"($local_9_142.1, end_17);
         if ref.is_null(copy_4) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<i32>^core:prelude/traits.wado/Drop::drop"(copy_4);
         }
@@ -3139,15 +3140,16 @@ fn "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<u8>^core:prelude/tr
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<stream_started_copy_waitable_set.wado/Pipe>::wait"(self) {
-    let $v_0: bool;
     let $load_38: i32;
+    let $v_0: bool;
     let $slot_box_6: ref null "core:prelude//$Cell<stream_started_copy_waitable_set.wado/Pipe>";
     let $temp_4: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<stream_started_copy_waitable_set.wado/Pipe>>";
     let $drop_v_12: ref null "core:prelude/async.wado//Ready<stream_started_copy_waitable_set.wado/Pipe>";
     let $match_scrut_2: ref null "stream_started_copy_waitable_set.wado//Pipe";
     let $host_resource_2: ref null "core:prelude//$Resource";
     let $mv_event_4: ref "core:prelude/async.wado//ReadyEvent";
-    if @unlikely((local.tee $v_0((self.members.used + local.tee $load_38(self.ready.used)) == 0) == 0) == 0) {
+    $load_38 = self.ready.used;
+    if @unlikely((local.tee $v_0((self.members.used + $load_38) == 0) == 0) == 0) {
         cold_path;
         "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<stream_started_copy_waitable_set.wado/Pipe>::wait$cold0$dae[self]"($v_0);
         unreachable;

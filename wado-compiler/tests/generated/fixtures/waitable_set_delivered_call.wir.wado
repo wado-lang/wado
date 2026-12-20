@@ -2218,7 +2218,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<waitable_set_del
     let $drop_v_10: ref null "core:prelude/async.wado//Ready<waitable_set_delivered_call.wado/Timer>";
     let $host_resource_2: ref null "core:prelude//$Resource";
     let $mv_event_4: ref "core:prelude/async.wado//ReadyEvent";
-    if @unlikely((local.tee $v_0((self.members.used + local.tee $load_32(self.ready.used)) == 0) == 0) == 0) {
+    $load_32 = self.ready.used;
+    if @unlikely((local.tee $v_0((self.members.used + $load_32) == 0) == 0) == 0) {
         cold_path;
         "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<waitable_set_delivered_call.wado/Timer>::wait$cold0$dae[self]"($v_0);
         unreachable;
@@ -2379,7 +2380,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     let $drop_v_8: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/AsyncCall<()>>";
     let $host_resource_2: ref null "core:prelude//$Resource";
     let $mv_event_4: ref "core:prelude/async.wado//ReadyEvent";
-    if @unlikely((local.tee $v_0((self.members.used + local.tee $load_29(self.ready.used)) == 0) == 0) == 0) {
+    $load_29 = self.ready.used;
+    if @unlikely((local.tee $v_0((self.members.used + $load_29) == 0) == 0) == 0) {
         cold_path;
         "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/AsyncCall<()>>::wait$cold0$dae[self]"($v_0);
         unreachable;
@@ -2639,7 +2641,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     let value_22: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>";
     let $host_resource_2: ref null "core:prelude//$Resource";
     let $mv_event_4: ref "core:prelude/async.wado//ReadyEvent";
-    if @unlikely((local.tee $v_0((self.members.used + local.tee $load_35(local.tee $load_34(self.ready).used)) == 0) == 0) == 0) {
+    $load_35 = local.tee $load_34(self.ready).used;
+    if @unlikely((local.tee $v_0((self.members.used + $load_35) == 0) == 0) == 0) {
         cold_path;
         "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait$cold0$dae[self]"($v_0);
         unreachable;
@@ -2812,7 +2815,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Subtask>::remove$contract_report0"(at_42, $mv$reported$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:919"), used: 27 });
         unreachable;
-    }; ref_val = builtin::array_get_value<ref null "core:prelude//$Resource">(self_40.repr, at_42); builtin::array_copy<ref null "core:prelude//$Resource">(self_40.repr, at_42, self_40.repr, at_42 + 1, (local.tee $mv$reported$handle(self_40.used) - 1) - at_42); self_40.used = local.tee $mv$reported$handle($mv$reported$handle - 1); builtin::array_set<ref null "core:prelude//$Resource">(self_40.repr, $mv$reported$handle, ref.null none); ref_val } };
+    }; ref_val = builtin::array_get_value<ref null "core:prelude//$Resource">(self_40.repr, at_42); $mv$reported$handle = self_40.used; builtin::array_copy<ref null "core:prelude//$Resource">(self_40.repr, at_42, self_40.repr, at_42 + 1, ($mv$reported$handle - 1) - at_42); self_40.used = local.tee $mv$reported$handle($mv$reported$handle - 1); builtin::array_set<ref null "core:prelude//$Resource">(self_40.repr, $mv$reported$handle, ref.null none); ref_val } };
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<waitable_set_delivered_call.wado/Timer>>::remove$unchecked"(self, index) {

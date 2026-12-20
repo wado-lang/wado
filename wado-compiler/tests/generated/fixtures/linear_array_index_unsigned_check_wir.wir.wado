@@ -232,11 +232,13 @@ fn "linear_array_index_unsigned_check_wir.wado/$cm_export__run"() {
     let xs: ref null "core:linear//LinearArray<i32>";
     let self_13: ref null "core:linear//Block";
     let $sroa_write_back_543: ref "core:prelude/string.wado//String";
-    $contract_arg_0 = "linear_array_index_unsigned_check_wir.wado/at"(local.tee xs("core:linear/core:linear/LinearArray<i32>::filled$unchecked"(local.tee $contract_arg_0(black_box(3)), if @unlikely($contract_arg_0 >u 536870911) {
+    xs = "core:linear/core:linear/LinearArray<i32>::filled$unchecked"(local.tee $contract_arg_0(black_box(3)), if @unlikely($contract_arg_0 >u 536870911) {
         cold_path;
         "core:linear/core:linear/LinearArray<i32>::filled$contract_report0"($contract_arg_0, 536870911, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_index_unsigned_check_wir.wado:12"), used: 45 });
         unreachable;
-    }; 7)).block, xs.len, black_box(2));
+    }; 7);
+    $contract_arg_0 = black_box(2);
+    $contract_arg_0 = "linear_array_index_unsigned_check_wir.wado/at"(xs.block, xs.len, $contract_arg_0);
     $sroa_out_repr_540 = builtin::array_new<u8>(16);
     $sroa_out_used_541 = 0;
     $inline_core_prelude_string_wado_String__format_linear_array_index_unsigned_check_wir_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {

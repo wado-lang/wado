@@ -1295,8 +1295,12 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     b127: block {
         l128: loop {
             break_if b127 (builtin::i64_extend_i32_s(t_2) + 1_i64) >= 64_i64;
-            builtin::array_set<u32>(repr, t_2, ((builtin::array_get_value<u32>(repr, t_2 - 16) + (((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, t_2 - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3))) + builtin::array_get_value<u32>(repr, t_2 - 7)) + (((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10)));
-            builtin::array_set<u32>(repr, local.tee t_2(t_2 + 1), ((builtin::array_get_value<u32>(repr, t_2 - 16) + (((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, t_2 - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3))) + builtin::array_get_value<u32>(repr, t_2 - 7)) + (((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10)));
+            $licm_used_508 = ((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, t_2 - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
+            builtin::array_set<u32>(repr, t_2, ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_508) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j);
+            $licm_used_508 = ((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, local.tee t_2(t_2 + 1) - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
+            builtin::array_set<u32>(repr, t_2, ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_508) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j);
             t_2 = t_2 + 1;
             continue l128;
         };
@@ -1304,7 +1308,9 @@ fn "core:digest/core:digest/Sha256::process"($mv$self$h, $mv$self$buffer) {
     b129: block {
         l130: loop {
             break_if b129 t_2 >= 64;
-            builtin::array_set<u32>(repr, t_2, ((builtin::array_get_value<u32>(repr, t_2 - 16) + (((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, t_2 - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3))) + builtin::array_get_value<u32>(repr, t_2 - 7)) + (((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10)));
+            $licm_used_508 = ((local.tee $licm_used_508(builtin::array_get_value<u32>(repr, t_2 - 15)) rotr 7) ^ ($licm_used_508 rotr 18)) ^ ($licm_used_508 >>u 3);
+            j = ((local.tee j(builtin::array_get_value<u32>(repr, t_2 - 2)) rotr 17) ^ (j rotr 19)) ^ (j >>u 10);
+            builtin::array_set<u32>(repr, t_2, ((builtin::array_get_value<u32>(repr, t_2 - 16) + $licm_used_508) + builtin::array_get_value<u32>(repr, t_2 - 7)) + j);
             t_2 = t_2 + 1;
             continue l130;
         };

@@ -1290,7 +1290,8 @@ fn "core:message/core:message/respond_typed<i32,i32,core:prelude/string.wado/Str
     let outcome: ref "core:message//Outcome<i32,core:prelude/string.wado/String>";
     let $mv$$vr_17$1: ref null "core:prelude/int128.wado//i128";
     let $mv$$vr_17$2: ref null "core:serde//DeserializeError";
-    de = struct.new "core:cbor//CborDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: request.bytes.repr, start: 0, end: local.tee end_27(request.bytes.used) }, pos: 0 };
+    end_27 = request.bytes.used;
+    de = struct.new "core:cbor//CborDeserializer" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: request.bytes.repr, start: 0, end: end_27 }, pos: 0 };
     outcome = $fused_$inline_core_message_decode_i32__sroa_return__0: block -> ref "core:message//Outcome<i32,core:prelude/string.wado/String>" {
         $load_42 = de.input;
         if @unlikely(0 >= end_27) {
