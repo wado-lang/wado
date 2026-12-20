@@ -1372,6 +1372,26 @@ pub(crate) fn dispatched_on_cell(
     }
 }
 
+/// Whether `func` is an impl written for the newtype over a reference that
+/// `receiver` is, or for a newtype on its chain above the reference.
+pub(crate) fn dispatched_on_newtype(
+    func: &FunctionRef,
+    receiver: TypeId,
+    type_table: &TypeTable,
+) -> bool {
+    let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
+        return false;
+    };
+    let mut link = receiver;
+    while let ResolvedType::Newtype { base_type, .. } = *type_table.get(link) {
+        if *written == type_table.impl_receiver_key(link) {
+            return true;
+        }
+        link = base_type;
+    }
+    false
+}
+
 /// How a loop reaches the iterator a place holds, each turn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InPlaceWalk {

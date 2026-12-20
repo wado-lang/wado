@@ -20,8 +20,16 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, ResolvedType,
     StructDef, TemplateShape, TirBinaryOp, TirBlock, TirEnumCase, TirExpr, TirExprKind,
     TirFlagsMember, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm, TirModule, TirParam,
+<<<<<<< HEAD
     TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TypeId,
     field_access,
+||||||| 527bac714758
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
+    TypeId, field_access,
+=======
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
+    TypeId, bool_op, field_access,
+>>>>>>> origin/main
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -2259,15 +2267,7 @@ fn generate_case_extract_helper(
     let guard = TirStmt::new(
         TirStmtKind::Expr(TirExpr::new(
             TirExprKind::If {
-                condition: Box::new(TirExpr::new(
-                    TirExprKind::Binary {
-                        left: Box::new(tag),
-                        op: TirBinaryOp::NotEq,
-                        right: Box::new(index_local()),
-                    },
-                    TypeTable::BOOL,
-                    span,
-                )),
+                condition: Box::new(bool_op(TirBinaryOp::NotEq, tag, index_local(), span)),
                 then_branch: TirBlock::new(
                     vec![TirStmt::new(
                         TirStmtKind::Expr(unreachable_call(TypeTable::UNIT, span)),
@@ -2777,20 +2777,18 @@ fn generate_enum_from_discriminant_fn(
         ..
     } in &target.cases
     {
-        let comparison = TirExpr::new(
-            TirExprKind::Binary {
-                op: TirBinaryOp::Eq,
-                left: Box::new(local_expr(0, "disc", TypeTable::I32, span)),
-                right: Box::new(TirExpr::new(
-                    TirExprKind::IntLiteral {
-                        value: u64::from(*index),
-                        repr: index.to_string(),
-                    },
-                    TypeTable::I32,
-                    span,
-                )),
+        let case_index = TirExpr::new(
+            TirExprKind::IntLiteral {
+                value: u64::from(*index),
+                repr: index.to_string(),
             },
-            TypeTable::BOOL,
+            TypeTable::I32,
+            span,
+        );
+        let comparison = bool_op(
+            TirBinaryOp::Eq,
+            local_expr(0, "disc", TypeTable::I32, span),
+            case_index,
             span,
         );
         let case_value = TirExpr::new(
@@ -3174,13 +3172,10 @@ fn generate_flags_from_bits_fn(
         TypeTable::U64,
         span,
     );
-    let has_unknown_bits = TirExpr::new(
-        TirExprKind::Binary {
-            op: TirBinaryOp::NotEq,
-            left: Box::new(masked),
-            right: Box::new(local_expr(0, "raw", TypeTable::U64, span)),
-        },
-        TypeTable::BOOL,
+    let has_unknown_bits = bool_op(
+        TirBinaryOp::NotEq,
+        masked,
+        local_expr(0, "raw", TypeTable::U64, span),
         span,
     );
     let none = common::option_none(option_flags_type, type_table.borrow().compiler_items());
@@ -5077,15 +5072,7 @@ fn build_struct_eq_chain(
     let mut result = field_eq(first_name, *first_type, *first_index, tt);
     for (field_name, field_type, field_index) in iter {
         let cmp = field_eq(field_name, *field_type, *field_index, tt);
-        result = TirExpr::new(
-            TirExprKind::Binary {
-                op: TirBinaryOp::And,
-                left: Box::new(result),
-                right: Box::new(cmp),
-            },
-            TypeTable::BOOL,
-            span,
-        );
+        result = bool_op(TirBinaryOp::And, result, cmp, span);
     }
     result
 }
@@ -5220,20 +5207,8 @@ fn build_struct_ord_body(
         ));
 
         let local_c = local_expr(local_idx, "c", ordering_type, span);
-        let cond = TirExpr::new(
-            TirExprKind::Binary {
-                op: TirBinaryOp::NotEq,
-                left: Box::new(local_c.clone()),
-                right: Box::new(ordering_construct(
-                    ordering_type,
-                    names.equal_index,
-                    &names.equal_name,
-                    span,
-                )),
-            },
-            TypeTable::BOOL,
-            span,
-        );
+        let equal = ordering_construct(ordering_type, names.equal_index, &names.equal_name, span);
+        let cond = bool_op(TirBinaryOp::NotEq, local_c.clone(), equal, span);
         stmts.push(TirStmt::new(
             TirStmtKind::If {
                 condition: cond,
