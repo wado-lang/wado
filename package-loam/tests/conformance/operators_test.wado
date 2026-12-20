@@ -1758,6 +1758,13 @@ test "ReduceProd over int64 multiplies exactly" {
     assert_agrees(#include_bytes("./operators/ReduceProdInt64.onnx"), #include_str("./operators/ReduceProdInt64.txt"));
 }
 
+test "ReduceProd over int64 holds a product past 2^53 exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceProdInt64Wide.onnx"),
+        #include_str("./operators/ReduceProdInt64Wide.txt"),
+    );
+}
+
 test "ReduceProd over an empty axis of int32 is 1" {
     assert_agrees(
         #include_bytes("./operators/ReduceProdInt32Empty.onnx"),

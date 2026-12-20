@@ -16,8 +16,6 @@ it runs.
 - Adding an operator touches its operand count, the decomposition, the
   element check, the row judgement, the emitter and each backend. Nothing names
   these parts together, so each change finds them by reading.
-- The operator oracle writes each expected value through an f64. An int64 past
-  2^53 cannot be an expectation, so no case holds an int64 product that large.
 - `operators_test.wado` runs each case on `Cpu` alone. A device is held only to
   `Cpu`, through the cases `graph_cases.wado` writes by hand, so the generated
   code is held to onnxruntime on no device.
