@@ -36,6 +36,7 @@ pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
 pub use wado_host::test_host::TestReport;
+use wado_host::test_host::add_coverage_to_linker;
 use wado_host::timezone;
 pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
@@ -824,18 +825,7 @@ pub fn linker(engine: &Engine) -> anyhow::Result<Linker<WasiState>> {
     wasmtime_wasi_http::p3::add_to_linker(&mut linker)?;
     wasmtime_wasi_tls::p3::add_to_linker(&mut linker)?;
     timezone::add_to_linker(&mut linker)?;
-    let mut root = linker.root();
-    let mut coverage = root.instance("core:coverage/coverage-host@0.1.0")?;
-    coverage.func_wrap("hit", |mut store, (id,): (u32,)| {
-        let state: &mut WasiState = store.data_mut();
-        state.coverage.hit(id);
-        Ok(())
-    })?;
-    coverage.func_wrap("count", |mut store, (id, runs): (u32, i64)| {
-        let state: &mut WasiState = store.data_mut();
-        state.coverage.count(id, runs);
-        Ok(())
-    })?;
+    add_coverage_to_linker(&mut linker, |state: &mut WasiState| &mut state.coverage)?;
     Ok(linker)
 }
 

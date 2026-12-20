@@ -113,6 +113,18 @@ impl TestState {
     }
 }
 
+/// Link `core:coverage` alone, reaching each store's report through `report`.
+///
+/// # Errors
+///
+/// Returns an error if the linker already defines the interface.
+pub fn add_coverage_to_linker<T: Send + 'static>(
+    linker: &mut Linker<T>,
+    report: fn(&mut T) -> &mut TestReport,
+) -> wasmtime::Result<()> {
+    coverage_host::add_to_linker::<T, HasSelf<TestReport>>(linker, report)
+}
+
 /// A guest whose store holds a [`TestState`].
 pub trait Tested: Guest {
     fn test_state(&mut self) -> &mut TestState;
@@ -127,9 +139,7 @@ pub trait Tested: Guest {
 ///
 /// Returns an error if the linker already defines either interface.
 pub fn add_to_linker<T: Tested>(linker: &mut Linker<T>) -> wasmtime::Result<()> {
-    coverage_host::add_to_linker::<T, HasSelf<TestReport>>(linker, |data| {
-        &mut data.test_state().coverage
-    })?;
+    add_coverage_to_linker(linker, |data: &mut T| &mut data.test_state().coverage)?;
     let mut fuel = linker.instance("core:fuel/fuel-host@0.1.0")?;
     fuel.func_wrap("spent", |store: StoreContextMut<'_, T>, (): ()| {
         Ok((fuel_spent(&store),))
