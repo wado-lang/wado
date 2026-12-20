@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797740360035,
+  "lastUpdate": 1797742695699,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97209,6 +97209,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7eef6bd0f39d8845595f4c9cb5049072397ba737"
         },
         "date": 1797740359369,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62b02cfa2461a188da38a1cbb70dec016ca44413",
+          "message": "Merge pull request #3155 from wado-lang/gfx/projection-bound-args\n\nfix(trait_solver): a projection satisfies its declared bound only at its trait arguments",
+          "timestamp": "2026-12-20T13:41:50+09:00",
+          "tree_id": "3462aadc1e13f42239790654d14a5d45793d42f4",
+          "url": "https://github.com/wado-lang/wado/commit/62b02cfa2461a188da38a1cbb70dec016ca44413"
+        },
+        "date": 1797742695218,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
