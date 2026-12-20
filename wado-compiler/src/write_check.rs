@@ -1,20 +1,28 @@
-//! The write check over the TIR reify emits: an assignment writes a place, and
-//! nothing on the way to the place's storage forbids the write. A target that
-//! is no place, a write that lands in a temporary, and one behind a `&` or an
-//! immutable binding are refused. A bare name assigned is the binder's to
-//! judge, with the rest of what a binding's initialization admits.
+//! The write check over the TIR reify emits: an assignment writes a place, a
+//! `&mut` lends one for writing, and nothing on the way to the place's storage
+//! forbids the write. A target that is no place, a write that lands in a
+//! temporary, and one behind a `&` or an immutable binding are refused. A bare
+//! name assigned is the binder's to judge, with the rest of what a binding's
+//! initialization admits. A `&mut` of a temporary is no write anyone reads, so
+//! it is never refused.
+//!
+//! A lend is a `&mut`, or a call of `IndexRefMut` lending an element of its
+//! container. One a `&mut self` method takes as its receiver is judged at the
+//! call, and one on the way to a place already judged is judged with it.
+
+use std::ptr::from_ref;
 
 use crate::affine_move_check::{judged_bodies, sort_in_source_order};
 use crate::ast::Item;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItems;
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::tir::{
     CallArg, CaptureSource, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
-    TirStmt, TirStmtKind,
+    TirStmt, TirStmtKind, TirUnaryOp,
 };
 use crate::tir_place::{Step, borrowed, is_index_accessor, step};
 use crate::tir_visitor::TirRefVisitor;
@@ -24,8 +32,19 @@ use crate::token::Span;
 #[derive(Debug, Clone)]
 pub struct WriteError {
     refusal: Refusal,
+    site: Site,
     span: Span,
     module: String,
+}
+
+/// What writes the place, which words the refusal.
+#[derive(Debug, Clone, PartialEq)]
+enum Site {
+    Assignment,
+    /// A `&mut` written in the source.
+    Lend,
+    /// The receiver of the `&mut self` method of this name.
+    Receiver(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,17 +63,37 @@ enum Refusal {
 
 impl From<WriteError> for Diagnostic {
     fn from(e: WriteError) -> Self {
-        let message = match e.refusal {
-            Refusal::NotAPlace => "cannot assign to an expression that is not a place".to_string(),
-            Refusal::Temporary => {
+        let message = match (e.site, e.refusal) {
+            (Site::Assignment, Refusal::NotAPlace) => {
+                "cannot assign to an expression that is not a place".to_string()
+            }
+            (Site::Assignment, Refusal::Temporary) => {
                 "cannot assign into a temporary; the write would be discarded".to_string()
             }
-            Refusal::ThroughSharedReference => {
+            (Site::Assignment, Refusal::ThroughSharedReference) => {
                 "cannot assign through immutable reference".to_string()
             }
-            Refusal::ImmutableBinding(name) => format!("cannot assign into immutable '{name}'"),
-            Refusal::ImmutableGlobal(name) => {
+            (Site::Assignment, Refusal::ImmutableBinding(name)) => {
+                format!("cannot assign into immutable '{name}'")
+            }
+            (Site::Assignment, Refusal::ImmutableGlobal(name)) => {
                 format!("cannot assign to immutable global variable '{name}'")
+            }
+            (Site::Lend, Refusal::ThroughSharedReference) => {
+                "cannot take &mut through immutable reference".to_string()
+            }
+            (Site::Lend, Refusal::ImmutableBinding(name) | Refusal::ImmutableGlobal(name)) => {
+                format!("cannot take &mut of immutable variable '{name}'")
+            }
+            (Site::Receiver(method), Refusal::ThroughSharedReference) => {
+                format!("cannot call `&mut self` method `{method}` through immutable reference")
+            }
+            (
+                Site::Receiver(method),
+                Refusal::ImmutableBinding(name) | Refusal::ImmutableGlobal(name),
+            ) => format!("cannot call `&mut self` method `{method}` on immutable '{name}'"),
+            (Site::Lend | Site::Receiver(_), Refusal::NotAPlace | Refusal::Temporary) => {
+                unreachable!("a lend of a temporary is never refused")
             }
         };
         Diagnostic {
@@ -76,7 +115,7 @@ pub fn check_writes(sem: &Semantics) -> Vec<WriteError> {
         }
     });
     sort_in_source_order(sem, &mut out, |error| (&error.module, error.span));
-    out.dedup_by(|a, b| a.span == b.span && a.refusal == b.refusal);
+    out.dedup_by(|a, b| a.span == b.span && a.refusal == b.refusal && a.site == b.site);
     out
 }
 
@@ -92,6 +131,7 @@ fn check_function(
     let mut checker = Checker {
         sem,
         module: &module.module_source,
+        judged: IndexSet::default(),
         frames: vec![Frame {
             slots: function.locals.iter().map(Slot::of).collect(),
             captures: Vec::new(),
@@ -152,6 +192,8 @@ impl Reach {
 struct Checker<'s, 'o> {
     sem: &'s Semantics,
     module: &'s ModuleSource,
+    /// The lends a judgment already took in, by node: each is judged once.
+    judged: IndexSet<*const TirExpr>,
     frames: Vec<Frame>,
     out: &'o mut Vec<WriteError>,
 }
@@ -161,9 +203,10 @@ impl Checker<'_, '_> {
         self.frames.last().expect("a body is walked in its frame")
     }
 
-    fn refuse(&mut self, refusal: Refusal, span: Span) {
+    fn refuse(&mut self, refusal: Refusal, site: Site, span: Span) {
         self.out.push(WriteError {
             refusal,
+            site,
             span,
             module: self.module.source_path(),
         });
@@ -179,11 +222,41 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Refuse a write `refusal` names, at `span`.
-    fn judge(&mut self, refusal: Option<Refusal>, span: Span) {
-        if let Some(refusal) = refusal {
-            self.refuse(refusal, span);
+    /// Judge `site`'s write into `reach` of `place`, reported at `span`, and
+    /// take in the lends on the way to it.
+    fn judge(&mut self, site: Site, place: &TirExpr, reach: Reach, span: Span) {
+        let mut lends = Vec::new();
+        let refusal = self.refusal(place, reach, &mut lends);
+        self.judged.extend(lends.into_iter().map(from_ref));
+        let refusal = match (&site, refusal) {
+            (_, None) | (Site::Lend | Site::Receiver(_), Some(Refusal::Temporary)) => return,
+            (_, Some(refusal)) => refusal,
+        };
+        self.refuse(refusal, site, span);
+    }
+
+    /// Judge the lend `lend` as `site`, reported at `span`: the place a
+    /// `&mut` borrows, or the element an accessor lends. Anything else lends
+    /// a reference it was handed, which its own lend judged.
+    fn judge_lend(&mut self, site: Site, lend: &TirExpr, span: Span) {
+        if !self.judged.insert(from_ref(lend)) {
+            return;
         }
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::MutRef,
+            expr: place,
+        } = &lend.kind
+        {
+            self.judge(site, place, Reach::Part, span);
+        } else if self.lends_element(lend) {
+            self.judge(site, lend, Reach::Part, span);
+        }
+    }
+
+    /// Whether `expr` is a call lending an element of its container mutably.
+    fn lends_element(&self, expr: &TirExpr) -> bool {
+        is_accessor_call(expr, self.sem.types.compiler_items())
+            && self.sem.types.represented_ref_kind(expr.type_id) == Some(RefKind::Mut)
     }
 
     /// How far a write into `reach` of a place reaches once it goes through
@@ -207,20 +280,18 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Why a write into a part of `base` is refused, if it is.
-    fn refusal_in(&self, base: &TirExpr) -> Option<Refusal> {
-        match self.through(base, Reach::Part) {
-            Ok(reach) => self.refusal(base, reach),
-            Err(refusal) => Some(refusal),
-        }
-    }
-
     /// Why a write into `reach` of `at` is refused, if it is. The walk follows
     /// the place toward its storage, base by base, through every reference
     /// ([`Self::through`]): a `&` anywhere on the way refuses the write, even
     /// past a `&mut`. The element an index accessor hands out is a part of its
-    /// container.
-    fn refusal(&self, mut at: &TirExpr, mut reach: Reach) -> Option<Refusal> {
+    /// container; each accessor the walk passes, with its receiver, goes into
+    /// `lends`.
+    fn refusal<'t>(
+        &self,
+        mut at: &'t TirExpr,
+        mut reach: Reach,
+        lends: &mut Vec<&'t TirExpr>,
+    ) -> Option<Refusal> {
         let items = self.sem.types.compiler_items();
         loop {
             let base = if let TirExprKind::Call { func, args, .. } = &at.kind
@@ -234,6 +305,7 @@ impl Checker<'_, '_> {
                     break;
                 }
                 reach = reach.into_part();
+                lends.extend([at, &args[0].expr]);
                 container(args)
             } else if let Some((step_taken, base)) = step(at) {
                 match step_taken {
@@ -331,11 +403,9 @@ impl TirRefVisitor for Checker<'_, '_> {
         } = &stmt.kind
             && value.marks().operand
         {
-            let outcomes = [
-                self.refusal(value, Reach::Whole),
-                self.refusal(value, Reach::Part),
-                self.refusal(value, Reach::Referent),
-            ];
+            // The lends in the operand are judged where it is evaluated.
+            let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
+                .map(|reach| self.refusal(value, reach, &mut Vec::new()));
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
@@ -348,20 +418,53 @@ impl TirRefVisitor for Checker<'_, '_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         match &expr.kind {
             TirExprKind::Assign { target, .. } => {
-                self.judge(self.refusal(target, Reach::Whole), target.span);
+                self.judge(Site::Assignment, target, Reach::Whole, target.span);
             }
             TirExprKind::GlobalVarSet {
                 module_source,
                 name,
                 ..
             } if !self.global_is_mut(module_source, name) => {
-                self.refuse(Refusal::ImmutableGlobal(name.clone()), expr.span);
+                self.refuse(
+                    Refusal::ImmutableGlobal(name.clone()),
+                    Site::Assignment,
+                    expr.span,
+                );
             }
             // The store spans the whole assignment; the target starts where
             // its container does.
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
-                let container = container(args);
-                self.judge(self.refusal_in(container), container.span);
+                self.judge_lend(Site::Assignment, &args[0].expr, container(args).span);
+            }
+            TirExprKind::Call { func, .. } if self.lends_element(expr) => {
+                // `&mut xs[i]` lends the element; a call spelled out names
+                // the method.
+                let site = match &func.method_info {
+                    Some(method) if !expr.marks().element => {
+                        Site::Receiver(method.method_name.clone())
+                    }
+                    _ => Site::Lend,
+                };
+                self.judge_lend(site, expr, expr.span);
+            }
+            TirExprKind::Call { .. } => {
+                if let Some((receiver, func, _)) = expr.kind.as_method_call() {
+                    let method = func
+                        .method_info
+                        .as_ref()
+                        .expect("a call with a receiver calls a method");
+                    self.judge_lend(
+                        Site::Receiver(method.method_name.clone()),
+                        receiver,
+                        expr.span,
+                    );
+                }
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                ..
+            } if !expr.marks().capture_box => {
+                self.judge_lend(Site::Lend, expr, expr.span);
             }
             TirExprKind::Closure {
                 params,

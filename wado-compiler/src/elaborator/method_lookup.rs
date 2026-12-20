@@ -2377,44 +2377,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
     }
 
-    /// Reject a `&mut self` method call whose receiver place is rooted at an
-    /// immutable reference: the callee's writes would land in a temporary
-    /// copy, never in the storage the caller reads. Mirrors the
-    /// assignment-side "cannot assign through immutable reference" rule. A
-    /// non-place receiver (call result, literal) stays legal — mutating an
-    /// owned temporary is well-defined.
-    pub(super) fn check_mut_receiver(
-        &self,
-        receiver: TypeId,
-        receiver_ast: Option<&ast::Expr>,
-        method_name: &str,
-        span: Span,
-        ctx: &mut FunctionContext,
-    ) {
-        if let Some(place) = receiver_ast {
-            self.record_mut_ref(place, ctx);
-        }
-        if self.writes_through_shared_ref(receiver, receiver_ast) {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot call `&mut self` method `{method_name}` through immutable reference"
-                ),
-                span,
-            });
-            return;
-        }
-        if let Some(binding) =
-            receiver_ast.and_then(|e| self.place_roots_at_immutable_binding(e, ctx))
-        {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot call `&mut self` method `{method_name}` on immutable '{binding}'"
-                ),
-                span,
-            });
-        }
-    }
-
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
     /// `*x`, and any nesting of those. `None` past a reference step.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
