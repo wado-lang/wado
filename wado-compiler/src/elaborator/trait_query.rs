@@ -4144,6 +4144,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         concrete_type_id: TypeId,
         trait_: DefId,
     ) {
+        // Reflection's impls are synthesized after elaboration, so no impl
+        // below answers a reflection kind.
+        self.register_concrete_reflect_assoc_types(concrete_type_id, trait_);
         // A reference is keyed by its referent's head, under its own kind.
         let reference = {
             let tt = self.tysys.type_table.borrow();

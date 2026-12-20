@@ -1638,6 +1638,37 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(self.scalar_concrete_members_ty(spec, subject))
     }
 
+    /// Register the associated types of reflection kind `trait_` for the
+    /// concrete `subject`, as an impl's are once its bound is checked, so a
+    /// signature's `T::Members` substituted at `subject` reads them.
+    pub(super) fn register_concrete_reflect_assoc_types(&mut self, subject: TypeId, trait_: DefId) {
+        let Some(item) = self.tysys.compiler_item_of_trait(trait_) else {
+            return;
+        };
+        if !CompilerItem::REFLECT_KINDS.contains(&item) {
+            return;
+        }
+        let names: Vec<String> = self
+            .tysys
+            .type_table
+            .borrow()
+            .compiler_items()
+            .trait_assoc_types(item)
+            .iter()
+            .map(|assoc| assoc.name.clone())
+            .collect();
+        for name in names {
+            if let Some(answer) = self.concrete_reflect_assoc_type(subject, trait_, &name) {
+                self.tysys.type_table.borrow_mut().register_assoc_type_resolution(
+                    subject,
+                    tir::TraitRef::bare(trait_),
+                    name,
+                    answer,
+                );
+            }
+        }
+    }
+
     /// The member tuple for a kind whose handle carries a payload type:
     /// `[StructField<T, F_0>, ...]` / `[VariantCase<T, P_0>, ...]`.
     fn payload_members_ty(

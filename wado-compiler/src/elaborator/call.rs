@@ -3889,16 +3889,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &[],
             )
         };
-        // A blanket impl's bindings are registered for a type only once its
-        // bound is checked, and inference reads them before that.
-        let resolved = answer(self).or_else(|| {
+        // A blanket impl's or a reflection kind's bindings are registered for a
+        // type only once its bound is checked, and inference reads them before
+        // that.
+        answer(self).or_else(|| {
             self.register_assoc_types_for_concrete_type_and_trait(owner, trait_);
             answer(self)
-        });
-        // Reflection's associated types are registered by a synthesis phase
-        // that runs after elaboration, so the registry is empty here; compute
-        // the subject's.
-        resolved.or_else(|| self.concrete_reflect_assoc_type(owner, trait_, assoc))
+        })
     }
 
     /// `owner`'s `assoc` under `trait_`, `owner` a parameter the caller
