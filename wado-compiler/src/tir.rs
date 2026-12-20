@@ -597,17 +597,27 @@ pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExp
 
 /// `expr` dereferenced through every reference its type is represented as, a
 /// newtype over one cast to it first: a value of [`TypeTable::matched_type`].
-pub fn deref_to_matched(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    while let Some(pointee) = type_table.represented_referent(expr.type_id) {
+pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_while(expr, type_table, |t| type_table.represented_referent(t))
+}
+
+/// `expr` dereferenced while `pointee` answers for its type, each newtype
+/// cast to the holder it is represented as first.
+fn deref_while(
+    mut expr: TirExpr,
+    type_table: &TypeTable,
+    pointee: impl Fn(TypeId) -> Option<TypeId>,
+) -> TirExpr {
+    while let Some(target) = pointee(expr.type_id) {
         let span = expr.span;
-        let reference_type = type_table.representation_head(expr.type_id);
-        let reference = reinterpret(expr, reference_type, span);
+        let holder = type_table.representation_head(expr.type_id);
+        let held = reinterpret(expr, holder, span);
         expr = TirExpr::new(
             TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
-                expr: Box::new(reference),
+                expr: Box::new(held),
             },
-            pointee,
+            target,
             span,
         );
     }
@@ -638,23 +648,10 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
 /// `expr` dereferenced through every reference and cell that holds what it
 /// reaches, a newtype over one cast to it first: the struct or tuple a field
 /// is read out of.
-pub fn deref_to_held(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    loop {
-        let holder = type_table.representation_head(expr.type_id);
-        let Some(pointee) = type_table.ref_pointee(holder) else {
-            return expr;
-        };
-        let span = expr.span;
-        let held = reinterpret(expr, holder, span);
-        expr = TirExpr::new(
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: Box::new(held),
-            },
-            pointee,
-            span,
-        );
-    }
+pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_while(expr, type_table, |t| {
+        type_table.ref_pointee(type_table.representation_head(t))
+    })
 }
 
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
