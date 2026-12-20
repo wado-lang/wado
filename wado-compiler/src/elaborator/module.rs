@@ -198,7 +198,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Collect function signatures for call resolution
     pub(super) fn collect_function_signatures(&mut self, module: &Module) {
-        self.register_module_assoc_types(module);
         for item in &module.items {
             if let Item::Impl(impl_block) = item {
                 self.record_impl_block_sig(impl_block);

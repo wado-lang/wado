@@ -411,9 +411,8 @@ impl<'a> HoldsHandle<'a> {
                     return true;
                 }
                 let frame = EnvFrame {
-                    template: Some(*def),
+                    template: *def,
                     args: type_args,
-                    family: &[],
                     parent: env,
                 };
                 // An instance whose arguments resolve is under way once, so a

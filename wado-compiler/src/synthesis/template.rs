@@ -577,7 +577,7 @@ pub(crate) fn ref_blanket_call(
 }
 
 /// [`ref_blanket_call`] for the call `generic` names, which may be marked
-/// `unchecked`, at the trait arguments it names: they settle the blanket's
+/// `vouched`, at the trait arguments it names: they settle the blanket's
 /// parameters the pointee does not (`A` in `impl<A, T: Src<A>> Tag<A> for &T`).
 pub(crate) fn ref_blanket_instance(
     generic: LocalMethodName,

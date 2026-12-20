@@ -1,0 +1,19 @@
+// `fn()` admits no effect, so an impl bounding both parameters by it reaches
+// no instance holding two effectful closures, even where the closures' rows are
+// still variables when the method is looked up.
+
+use { println, Stdout } from "core:cli";
+
+struct Both<F, G> { f: F, g: G }
+
+impl<F: fn(), G: fn()> Both<F, G> {
+    fn run(&self) { (self.f)(); (self.g)(); }
+}
+
+export fn run() with Stdout {
+    let b = Both { f: || println("a"), g: || println("b") };
+    b.run();
+}
+
+__DATA__
+{"compile_error": "no method 'run' found on type 'Both<fn() -> () with Stdout, fn() -> () with Stdout>'"}

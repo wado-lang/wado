@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::sync::Arc;
 
-use crate::elaborator::{ImplAsk, ImplReach, SolverBridge};
+use crate::elaborator::SolverBridge;
 
 use rustc_hash::FxBuildHasher;
 use sha2::Digest;
@@ -34,11 +34,10 @@ use crate::trait_solver::args_per_param;
 
 use crate::tir::{
     AnonShape, AssocParamId, AssocTypeSig, EffectParam, EffectRef, EffectRows, InferVarId,
-    REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution,
-    SlotProjections, StructDef, TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp,
-    TraitFrame, TraitRef, TupleSlot, TypeArgMap, TypeId, TypeParamId, canonicalize_row,
-    fn_head_fits, positional_substitution, projection_arguments, range_item, slots_from_impl_args,
-    solve_row,
+    ResolvedType, RowClosing, RowFlow, RowVar, ShapeSubstitution, SlotProjections, StructDef,
+    TemplateHole, TemplateShape, TirExpr, TirExprKind, TirUnaryOp, TraitFrame, TraitRef, TupleSlot,
+    TypeArgMap, TypeId, TypeParamId, canonicalize_row, fn_head_fits, positional_substitution,
+    projection_arguments, range_item, slots_from_impl_args, solve_row,
 };
 
 /// The effect variables a question read, noted behind a shared reference: a
@@ -90,6 +89,9 @@ pub struct TypeTable {
     /// upper bound its argument's own function type fits under, as the
     /// declaration's own frame reads it: what a use site instantiates.
     declared_fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// What each parameter's declaration bounds it by, as the declaration's
+    /// own frame reads it: what a question asked in no frame knows of it.
+    declared_params: IndexMap<TypeParamId, DeclaredParam>,
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
@@ -119,26 +121,9 @@ pub struct TypeTable {
     /// annotate pass from `#[compiler_item("...")]` attributes; see
     /// [`crate::compiler_item`].
     compiler_items: CompilerItems,
-    /// Associated type resolutions:
-    /// `(concrete_type_id, declaring trait, assoc_name)` → `resolved_type_id`.
-    /// Populated when impl blocks with associated type bindings are processed.
-    ///
-    /// Keyed by trait because one type may implement several declaring the
-    /// same name — `f32` has both `FromStr::Err` and `LenientFromStr::Err`.
-    /// `<type as trait[args]>::name` → the type it resolves to, the arguments
-    /// being what the impl wrote beyond the declared defaults — so a bare bound
-    /// and `impl Add<Cm> for Cm` meet at the empty list.
-    assoc_type_resolutions: IndexMap<AssocTypeKey, AssocAnswers>,
-    /// A generic impl's `type X = …` before substitution (`type Item = T` of
-    /// `impl Iterator for ListIter<T>`), keyed like
-    /// [`Self::assoc_type_resolutions`] but by the target's declaration: two
-    /// generic impls of one trait at different instantiations are two answers.
-    /// An instance's `type_args` substitute it.
-    generic_assoc_type_defs: IndexMap<GenericAssocTypeKey, AssocAnswers>,
-    /// What a blanket over a reference (`impl<T: Bound> Tr for &mut T`) binds
-    /// each associated type to, written over its parameter. No declaration
-    /// keys it: the referent is whatever the reference points to.
-    ref_blanket_assoc_type_defs: IndexMap<RefBlanketAssocTypeKey, Vec<RefBlanketAssocType>>,
+    /// The generic declarations whose reflection kind synthesis derived, each
+    /// instance of which needs its own field or case bridges.
+    reflected_generics: IndexSet<DefId>,
     /// What each trait declares of its associated types, by declaring trait and
     /// name. See [`AssocTypeSig`].
     assoc_type_sigs: IndexMap<DefId, IndexMap<String, Arc<AssocTypeSig>>>,
@@ -156,6 +141,12 @@ pub struct TypeTable {
     /// The solver, once elaboration builds it: what picks the impl answering
     /// an associated type, as it picks every impl.
     solver: Option<Arc<SolverBridge>>,
+    /// What [`Self::solver`] answered each associated-type question it could,
+    /// as [`Self::answer`] keeps them: by the trait asked, or by name alone
+    /// (`None`). Decides nothing of its own, is cleared with each solver and
+    /// pruned with the types, but it is what lowering, which cannot intern,
+    /// reads.
+    member_answers: IndexMap<MemberQuestion, (DefId, TypeId)>,
     /// Whether erasure maps a cell to the `&mut T` it is stored as, which
     /// [`Self::erase_cells`] turns on.
     cells_erased: bool,
@@ -349,6 +340,7 @@ impl TypeTable {
             infer_var_names: IndexMap::default(),
             param_names: IndexMap::default(),
             declared_fn_bounds: IndexMap::default(),
+            declared_params: IndexMap::default(),
             fn_bounds: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
@@ -359,15 +351,14 @@ impl TypeTable {
             effect_row_closings: IndexMap::default(),
             row_flows: IndexSet::default(),
             compiler_items: CompilerItems::new(),
-            assoc_type_resolutions: IndexMap::default(),
-            generic_assoc_type_defs: IndexMap::default(),
-            ref_blanket_assoc_type_defs: IndexMap::default(),
+            reflected_generics: IndexSet::default(),
             assoc_type_sigs: IndexMap::default(),
             trait_frames: IndexMap::default(),
             projection_bounds_cache: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
             solver: None,
+            member_answers: IndexMap::default(),
             cells_erased: false,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
@@ -1952,32 +1943,18 @@ impl TypeTable {
         self.is_string(type_id) || self.is_list(type_id)
     }
 
-    /// Every type the registries answer each associated type with, and the
-    /// trait arguments each answer is filed under, by declaring trait and name.
-    fn registered_answers(&self) -> IndexMap<(DefId, String), Vec<TypeId>> {
-        let concrete = self
-            .assoc_type_resolutions
-            .iter()
-            .map(|(key, answers)| ((key.trait_decl, key.assoc_name.clone()), answers));
-        let generic = self
-            .generic_assoc_type_defs
-            .iter()
-            .map(|(key, answers)| ((key.trait_decl, key.assoc_name.clone()), answers));
-        let mut out: IndexMap<(DefId, String), Vec<TypeId>> = IndexMap::default();
-        for (key, answers) in concrete.chain(generic) {
-            out.entry(key).or_default().extend(answers.types());
-        }
-        out
-    }
-
     /// Remove all type entries whose `TypeId` is not in `keep`. Erased entries
     /// become `None` holes rather than being renumbered away, so surviving ids
     /// keep their indices, and the intern map and secondary indices are rebuilt.
     /// `get(id)` must not panic for a surviving id, so `keep` is implicitly
     /// closed under what each kept type is built from.
     pub fn retain(&mut self, keep: &IndexSet<TypeId>) {
-        // Built where a family's projection first needs it.
-        let mut registered: Option<IndexMap<(DefId, String), Vec<TypeId>>> = None;
+        // What lowering reads of a surviving type's associated types, which it
+        // cannot intern ([`Self::answered_projection`]).
+        let mut answered: IndexMap<TypeId, Vec<TypeId>> = IndexMap::default();
+        for (question, &(_, answer)) in &self.member_answers {
+            answered.entry(question.base).or_default().push(answer);
+        }
         let mut effective_keep: IndexSet<TypeId> = keep.clone();
         let mut queue: Vec<TypeId> = keep.iter().copied().collect();
         let keep_id = |set: &mut IndexSet<TypeId>, queue: &mut Vec<TypeId>, id: TypeId| {
@@ -1997,6 +1974,7 @@ impl TypeTable {
             if let Some(&erased) = self.erasures.get(id) {
                 components.push(erased);
             }
+            components.extend(answered.get(&id).into_iter().flatten());
             if let Some(ty) = self.types.get(id) {
                 match ty {
                     ResolvedType::Struct {
@@ -2057,24 +2035,13 @@ impl TypeTable {
                     ResolvedType::AssocTypeProjection {
                         param_id,
                         args,
-                        owning_trait,
                         trait_args,
-                        assoc_name,
                         assoc_type_bindings,
+                        ..
                     } => {
                         components.push(*param_id);
                         components.extend(projection_arguments(args, trait_args));
                         components.extend(assoc_type_bindings.iter().map(|(_, t)| *t));
-                        // What a substitution will answer a family's
-                        // projection with: the binding over the family's own
-                        // parameters, which no instantiated type reaches.
-                        if !args.is_empty()
-                            && let Some(answers) = registered
-                                .get_or_insert_with(|| self.registered_answers())
-                                .get(&(*owning_trait, assoc_name.clone()))
-                        {
-                            components.extend(answers.iter().copied());
-                        }
                     }
                     ResolvedType::Primitive(_)
                     | ResolvedType::Unit
@@ -2097,6 +2064,9 @@ impl TypeTable {
         self.types.retain(|id, _| effective_keep.contains(&id));
         // Read off the types just pruned, so asked again where needed.
         self.projection_bounds_cache.clear();
+        // A pruned type's answers are asked again where needed.
+        self.member_answers
+            .retain(|question, _| effective_keep.contains(&question.base));
         self.slot_boxes
             .retain(|_, wrapper| effective_keep.contains(wrapper));
         self.erasures.retain(|id, _| effective_keep.contains(&id));
@@ -2974,12 +2944,14 @@ impl TypeTable {
         self.reaches_in(ty, Reach::MutRef, None, &mut IndexSet::default())
     }
 
-    /// The kind of GC object a place of `ty` reads its fields or elements
-    /// from: a reference names its referent's object, and a newtype its base's.
-    /// Two places of different kinds are two objects.
+    /// The type a value of `ty` is represented as once every reference is read
+    /// through, a newtype over one included: [`Self::matched_type`]'s
+    /// representation head. It is the kind of GC object a place of `ty` reads
+    /// its fields or elements from, and two places of different kinds are two
+    /// objects.
     #[must_use]
     pub fn object_kind(&self, ty: TypeId) -> TypeId {
-        self.representation_head(self.peel_refs(ty))
+        self.representation_head(self.matched_type(ty))
     }
 
     /// Whether a value of `ty` is, holds or references, at any depth, an object
@@ -3255,8 +3227,10 @@ impl TypeTable {
     /// never, or a reference to either — `&x` is transparent at the WIR level.
     /// `type_id_to_wir_type` asserts it answers `WirType::Unit` for exactly these.
     pub fn is_stackless(&self, type_id: TypeId) -> bool {
-        let head = self.representation_head(self.peel_refs(type_id));
-        matches!(self.get(head), ResolvedType::Unit | ResolvedType::Never)
+        matches!(
+            self.get(self.object_kind(type_id)),
+            ResolvedType::Unit | ResolvedType::Never
+        )
     }
 
     /// The referents a cast of `source` to `target` reads through, outermost
@@ -3357,14 +3331,31 @@ impl TypeTable {
     /// reference is that reference, at any depth.
     pub fn reference_path(&self, mut type_id: TypeId) -> (Vec<RefKind>, TypeId) {
         let mut kinds = Vec::new();
-        loop {
-            let head = self.representation_head(type_id);
-            let Some((kind, inner)) = self.ref_kind(head).zip(self.ref_pointee(head)) else {
-                return (kinds, type_id);
-            };
-            kinds.push(kind);
+        while let Some(inner) = self.represented_referent(type_id) {
+            kinds.push(
+                self.represented_ref_kind(type_id)
+                    .expect("a type with a referent is represented as a reference"),
+            );
             type_id = inner;
         }
+        (kinds, type_id)
+    }
+
+    /// What the reference `type_id` is represented as points at: a newtype
+    /// over a `&` or `&mut` is that reference. `None` for any other type, a
+    /// cell included.
+    pub fn represented_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.get(self.representation_head(type_id)) {
+            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
+            _ => None,
+        }
+    }
+
+    /// The type a pattern matches a value of `type_id` against: what it points
+    /// at through every reference, a newtype over one included. A newtype over
+    /// anything else stays, since a pattern's qualifier may name it.
+    pub fn matched_type(&self, type_id: TypeId) -> TypeId {
+        self.reference_path(type_id).1
     }
 
     /// The type the reference `type_id` points at. A cell is a reference to
@@ -3594,6 +3585,20 @@ impl TypeTable {
         self.intern(ResolvedType::TypeParam { id })
     }
 
+    /// The type `id`'s declaration made of it, a parameter or a pack: `None`
+    /// where nothing has made it yet.
+    #[must_use]
+    pub fn param_type(&self, id: TypeParamId) -> Option<TypeId> {
+        let param = ResolvedType::TypeParam { id };
+        let pack = ResolvedType::TypePack {
+            id,
+            mapped_elem: None,
+        };
+        (self.intern_map.get(&param))
+            .or_else(|| self.intern_map.get(&pack))
+            .copied()
+    }
+
     fn name_param(&mut self, id: TypeParamId, name: String) {
         spell(&mut self.param_names, id, name);
     }
@@ -3611,6 +3616,18 @@ impl TypeTable {
     pub fn bound_by_fn(&mut self, id: TypeParamId, bound: TypeId) {
         self.declared_fn_bounds.entry(id).or_insert(bound);
         self.fn_bounds.insert(id, bound);
+    }
+
+    /// Record what `id`'s declaration bounds it by, read in the frame being
+    /// entered. The first frame to record it is the declaration's.
+    pub fn declare_param(&mut self, id: TypeParamId, declared: DeclaredParam) {
+        self.declared_params.entry(id).or_insert(declared);
+    }
+
+    /// What [`Self::declare_param`] recorded of `id`.
+    #[must_use]
+    pub fn param_declaration(&self, id: TypeParamId) -> Option<&DeclaredParam> {
+        self.declared_params.get(&id)
     }
 
     /// Record that `id`, a use site's slot, is bounded by `bound` there.
@@ -3662,6 +3679,19 @@ impl TypeTable {
                 spell(&mut self.assoc_param_names, id.clone(), name.clone());
                 self.intern(ResolvedType::AssocParam(id))
             })
+            .collect()
+    }
+
+    /// The parameters [`Self::family_params`] made for `owning_trait`'s
+    /// associated type `assoc_name`, in order: none for one taking none.
+    #[must_use]
+    pub fn made_family_params(&self, owning_trait: DefId, assoc_name: &str) -> Vec<TypeId> {
+        let mut made: Vec<&AssocParamId> = (self.assoc_param_names.keys())
+            .filter(|id| id.owning_trait == owning_trait && id.assoc_name == assoc_name)
+            .collect();
+        made.sort_by_key(|id| id.index);
+        (made.into_iter())
+            .map(|id| self.intern_map[&ResolvedType::AssocParam(id.clone())])
             .collect()
     }
 
@@ -3874,18 +3904,19 @@ impl TypeTable {
         }
     }
 
-    /// The `Holes` tuple of a template whose holes have types `holes`. A hole
-    /// typed by a pack holds one step of a walk over it, where a pack in a
-    /// tuple would splice the whole of it. A pack names the element of the
-    /// walk unrolling substitutes it in, which is the outermost one.
-    pub fn template_holes_tuple(&mut self, holes: &[TypeId]) -> TypeId {
-        let elems: Vec<TypeId> = holes
+    /// The tuple whose elements are each one of `elements`: a template's
+    /// `Holes`, or a tuple the solver answers. An element typed by a pack is
+    /// one step of a walk over it, where a pack in a tuple would splice the
+    /// whole of it. A pack names the element of the walk unrolling substitutes
+    /// it in, which is the outermost one.
+    pub fn make_tuple_of_steps(&mut self, elements: &[TypeId]) -> TypeId {
+        let elems: Vec<TypeId> = elements
             .iter()
-            .map(|&hole| {
-                if self.is_type_pack(hole) {
-                    self.pack_step_type(hole, 0)
+            .map(|&element| {
+                if self.is_type_pack(element) {
+                    self.pack_step_type(element, 0)
                 } else {
-                    hole
+                    element
                 }
             })
             .collect();
@@ -4251,8 +4282,11 @@ impl TypeTable {
         Some(bounds)
     }
 
-    /// What `<base as owning_trait>::assoc_name<args>` is, or `None` where
-    /// nothing binds it.
+    /// What `<base as owning_trait>::assoc_name<args>` is: what the impl the
+    /// solver selects for `base` binds it to, at `trait_args` (`None` for the
+    /// trait's defaults) and for a family at `args` (none for the family
+    /// itself). `owning_trait` may be a subtrait reaching the declaring one.
+    /// `None` where no one impl answers, or before any impl is lowered.
     pub fn answer_projection(
         &mut self,
         base: TypeId,
@@ -4261,178 +4295,92 @@ impl TypeTable {
         assoc_name: &str,
         args: &[TypeId],
     ) -> Option<TypeId> {
-        // A blanket over a reference answers whatever the reference points
-        // to, so it does not wait for the referent to settle. An impl written
-        // for the reference itself outranks it, as it does in dispatch.
-        let on_reference = if self.ref_kind(base).is_some() {
-            self.resolve_assoc_type_of_trait_at(base, owning_trait, trait_args, assoc_name)
-                .or_else(|| self.ref_blanket_projection(base, owning_trait, trait_args, assoc_name))
-        } else {
-            None
+        let owning_trait = *owning_trait;
+        let question = MemberQuestion {
+            base,
+            owning_trait: Some(owning_trait),
+            trait_args: trait_args.map(<[TypeId]>::to_vec),
+            assoc_name: assoc_name.to_string(),
+            args: args.to_vec(),
         };
-        let family = match on_reference {
-            Some(family) => family,
-            None if self.projection_base_is_rigid(base) => {
-                self.projection_family(base, owning_trait, trait_args, assoc_name)?
-            }
-            None => return None,
-        };
-        Some(self.instantiate_family(*owning_trait, assoc_name, family, args))
+        self.answer(question, |table, solver| {
+            let answer = solver.member_at(table, base, owning_trait, trait_args, assoc_name, args);
+            answer.map(|answer| (owning_trait, answer))
+        })
+        .map(|(_, answer)| answer)
     }
 
-    /// The binding [`Self::answer_projection`] instantiates, its own
-    /// parameters still open.
-    fn projection_family(
+    /// [`Self::answer_projection`] of the associated type named `assoc_name`,
+    /// with the trait answering it: an answer only where every trait `base`
+    /// implements that declares the name agrees, so a name two traits answer
+    /// differently is asked through the trait.
+    pub fn member_by_name(&mut self, base: TypeId, assoc_name: &str) -> Option<(DefId, TypeId)> {
+        let question = MemberQuestion::by_name(base, assoc_name);
+        self.answer(question, |table, solver| {
+            solver.member_by_name(table, base, assoc_name)
+        })
+    }
+
+    /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
+    /// found before. Only an answer nothing later can change is kept: one
+    /// found, about types naming no parameter and nothing undecided. A miss
+    /// may be an impl whose header is still being resolved, and a parameter's
+    /// answer reads the frame it is declared in. Nothing answers before any
+    /// impl is lowered.
+    fn answer(
         &mut self,
-        base: TypeId,
-        owning_trait: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        // An impl on the reference answers first, then the referent's, as
-        // method-call auto-deref does: `&mut MyDe` projects `MyDe`'s.
-        let concrete = self.peel_refs(base);
-        if concrete != base
-            && let Some(resolved) =
-                self.resolve_assoc_type_of_trait_at(base, owning_trait, trait_args, assoc_name)
-        {
-            return Some(resolved);
+        question: MemberQuestion,
+        ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
+    ) -> Option<(DefId, TypeId)> {
+        if let Some(&answer) = self.member_answers.get(&question) {
+            return Some(answer);
         }
-        // A newtype inherits its immediate base's impls, a link at a time as
-        // `inheriting` reads them, a generic impl among them: `ByteList`
-        // answers `List<u8>`'s `AsSlice::Elem`.
-        let mut receiver = concrete;
-        loop {
-            if let Some(resolved) =
-                self.receiver_projection_family(receiver, owning_trait, trait_args, assoc_name)
-            {
-                return Some(resolved);
-            }
-            // A scalar primitive's arithmetic is compiler-supplied, so nothing
-            // registered its `Output`: it is the receiver itself, a newtype
-            // over one included. `v128` is not one — only a lane type's own
-            // impl names its output. A right-hand side other than the receiver
-            // is its base's impl, unchanged: `Meters: Add<i32>` is `i32`'s.
-            if assoc_name == "Output"
-                && self.is_scalar_primitive_like(receiver)
-                && trait_args.is_none_or(|args| args.iter().all(|&arg| arg == receiver))
-            {
-                return Some(receiver);
-            }
-            let ResolvedType::Newtype { base_type, .. } = self.get(receiver) else {
-                return None;
-            };
-            receiver = *base_type;
+        let solver = self.solver.clone()?;
+        let answer = ask(self, &solver)?;
+        let lasting = (std::iter::once(&question.base))
+            .chain(question.trait_args.iter().flatten())
+            .chain(&question.args)
+            .all(|&ty| !self.contains_undecided(ty) && !self.contains_type_param(ty));
+        if lasting {
+            self.member_answers.insert(question, answer);
         }
+        Some(answer)
     }
 
-    /// [`Self::projection_family`] answered by an impl on `receiver` itself.
-    fn receiver_projection_family(
-        &mut self,
-        receiver: TypeId,
-        owning_trait: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        if let Some(resolved) =
-            self.resolve_assoc_type_of_trait_at(receiver, owning_trait, trait_args, assoc_name)
-        {
-            return Some(resolved);
-        }
-        // Identity before spelling: a projection that names its trait is
-        // answered exactly, so two traits declaring the same associated-type
-        // name on one implementor stay apart (WEP-2026-08-12). The name-keyed
-        // forms below give up on that case rather than choosing.
-        if let Some(resolved) = self.resolve_trait_assoc_type_of_instance(
-            receiver,
-            owning_trait,
-            trait_args,
-            assoc_name,
-        ) {
-            return Some(resolved);
-        }
-        if let Some(resolved) =
-            self.resolve_assoc_type_qualified(receiver, owning_trait, trait_args, assoc_name)
-        {
-            return Some(resolved);
-        }
-        self.resolve_generic_assoc_type_mono(receiver, assoc_name)
-    }
-
-    /// Register `<concrete_id as trait_ref>::assoc_name` → `resolved_id`: for
-    /// `impl Serializer for JsonSerializer`, `"StructSerializer"` →
-    /// `JsonStructSerializer`.
-    pub fn register_assoc_type_resolution(
-        &mut self,
-        concrete_id: TypeId,
-        trait_ref: TraitRef,
-        assoc_name: String,
-        resolved_id: TypeId,
-    ) {
-        let filled = self.filled_trait_args(&trait_ref, concrete_id);
-        self.assoc_type_resolutions
-            .entry(AssocTypeKey {
-                receiver: self.instance_key(concrete_id),
-                trait_decl: trait_ref.decl,
-                assoc_name,
-            })
-            .or_default()
-            .insert(trait_ref.args, filled, resolved_id, None);
-    }
-
-    /// Each associated type `receiver` answers: what synthesis registered for
-    /// an open shape, for [`Self::instantiate_assoc_types`] to instantiate at
-    /// every shape substituted from it.
+    /// What [`Self::answer_projection`] answered for this question, for a
+    /// reader that cannot intern: lowering, once monomorphization substituted
+    /// the projection. `None` where nothing asked it, or nothing answers.
     #[must_use]
-    pub fn assoc_types_of(&self, receiver: TypeId) -> ReceiverAssocTypes {
-        let from = self.instance_key(receiver);
-        ReceiverAssocTypes(
-            self.assoc_type_resolutions
-                .iter()
-                .filter(|(key, _)| key.receiver == from)
-                .map(|(key, answers)| (key.clone(), answers.clone()))
-                .collect(),
-        )
+    pub fn answered_projection(
+        &self,
+        base: TypeId,
+        owning_trait: DefId,
+        trait_args: Option<Vec<TypeId>>,
+        assoc_name: &str,
+        args: Vec<TypeId>,
+    ) -> Option<TypeId> {
+        let question = MemberQuestion {
+            base,
+            owning_trait: Some(owning_trait),
+            trait_args,
+            assoc_name: assoc_name.to_string(),
+            args,
+        };
+        self.member_answers
+            .get(&question)
+            .map(|&(_, answer)| answer)
     }
 
-    /// Register for `instance` each of `origin`'s associated types under
-    /// `substitution`, where `instance` answers none of its own: a literal
-    /// writing `instance` gave it its own.
-    pub fn instantiate_assoc_types(
-        &mut self,
-        origin: &ReceiverAssocTypes,
-        instance: TypeId,
-        substitution: &TypeArgMap,
-    ) {
-        let to = self.instance_key(instance);
-        for (key, answers) in &origin.0 {
-            let key = AssocTypeKey {
-                receiver: to.clone(),
-                ..key.clone()
-            };
-            if self.assoc_type_resolutions.contains_key(&key) {
-                continue;
-            }
-            let mut subst = |ty: TypeId| self.substitute_type_params(ty, substitution);
-            let mut instantiated = AssocAnswers::default();
-            for entry in answers.0.iter().cloned() {
-                let written = entry.written.into_iter().map(&mut subst).collect();
-                let filled = entry
-                    .filled
-                    .map(|args| args.into_iter().map(&mut subst).collect());
-                instantiated.insert(written, filled, subst(entry.answer), entry.impl_def);
-            }
-            self.assoc_type_resolutions.insert(key, instantiated);
-        }
+    /// Record that synthesis derived `decl`'s reflection kind.
+    pub fn record_reflected_generic(&mut self, decl: DefId) {
+        self.reflected_generics.insert(decl);
     }
 
-    /// `trait_ref`'s arguments with the trait's defaults filled where it
-    /// leaves them out, read with `Self` the `receiver`. `None` where the
-    /// trait's frame is not built, or a parameter it leaves out has no
-    /// default.
-    fn filled_trait_args(&mut self, trait_ref: &TraitRef, receiver: TypeId) -> Option<Vec<TypeId>> {
-        let frame = Arc::clone(self.trait_frames.get(&trait_ref.decl)?);
-        self.fill_trait_args(&frame, receiver, &trait_ref.args)
+    /// Whether synthesis derived the generic declaration `decl`'s reflection
+    /// kind.
+    #[must_use]
+    pub fn is_reflected_generic(&self, decl: DefId) -> bool {
+        self.reflected_generics.contains(&decl)
     }
 
     /// Record `trait_`'s frame.
@@ -4484,290 +4432,11 @@ impl TypeTable {
         }
     }
 
-    /// Resolve `<concrete_id as trait_key>::assoc_name` for a caller that knows
-    /// which trait the projection came from. Writing no trait arguments, it
-    /// names the defaulted instantiation, else what the rest agree on.
-    pub fn resolve_assoc_type_of_trait(
-        &self,
-        concrete_id: TypeId,
-        trait_key: &DefId,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        self.resolve_assoc_type_of_trait_at(concrete_id, trait_key, None, assoc_name)
-    }
-
-    /// [`Self::resolve_assoc_type_of_trait`] for a projection that knows the
-    /// arguments its trait is reached at, which pick the impl among several.
-    pub fn resolve_assoc_type_of_trait_at(
-        &self,
-        concrete_id: TypeId,
-        trait_key: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        // `ReflectNewtype::Base` is the type itself: every newtype carries what
-        // it wraps, instantiation included, so reading it there answers for one
-        // written `type N = T` and for `N<i32>` alike.
-        if assoc_name == REFLECT_NEWTYPE_BASE
-            && let ResolvedType::Newtype { base_type, .. } = self.get(concrete_id)
-            && self
-                .compiler_items()
-                .trait_def(CompilerItem::ReflectNewtype)
-                == Some(*trait_key)
-        {
-            return Some(*base_type);
-        }
-        self.inheriting(concrete_id, |receiver| {
-            self.assoc_type_resolutions
-                .get(&AssocTypeKey {
-                    receiver: self.instance_key(receiver),
-                    trait_decl: *trait_key,
-                    assoc_name: assoc_name.to_string(),
-                })?
-                .at(trait_args)
-        })
-        .or_else(|| self.is_never(concrete_id).then_some(Self::NEVER))
-    }
-
-    /// Answer a receiver-keyed lookup, falling back to what a newtype inherits.
-    /// A newtype inherits its *immediate* base's impls (WEP 2026-01-29), so the
-    /// chain answers a link at a time: a middle link carrying its own impl is
-    /// what a jump to the base would step over.
-    fn inheriting<T>(&self, receiver: TypeId, lookup: impl Fn(TypeId) -> Option<T>) -> Option<T> {
-        let mut current = receiver;
-        loop {
-            if let Some(found) = lookup(current) {
-                return Some(found);
-            }
-            let ResolvedType::Newtype { base_type, .. } = self.get(current) else {
-                return None;
-            };
-            current = *base_type;
-        }
-    }
-
-    /// Resolve `assoc_name` on `concrete_id`, qualified by `owning_trait`,
-    /// falling back to the unqualified rule where that trait registered nothing.
-    // A projection built under a bound can name the trait that *declared* the
-    // associated type while the impl registered it under a subtrait.
-    pub fn resolve_assoc_type_qualified(
-        &self,
-        concrete_id: TypeId,
-        owning_trait: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        if let Some(resolved) =
-            self.resolve_assoc_type_of_trait_at(concrete_id, owning_trait, trait_args, assoc_name)
-        {
-            return Some(resolved);
-        }
-        self.resolve_assoc_type(concrete_id, assoc_name)
-    }
-
-    /// Resolve an associated type named `assoc_name` on `concrete_id`
-    /// without naming a trait.
-    ///
-    /// Answers only when exactly one implemented trait declares the name;
-    /// two make it a coin flip, so the caller must qualify with
-    /// [`Self::resolve_assoc_type_of_trait`] instead.
-    pub fn resolve_assoc_type(&self, concrete_id: TypeId, assoc_name: &str) -> Option<TypeId> {
-        self.inheriting(concrete_id, |receiver| {
-            let receiver = self.instance_key(receiver);
-            one_assoc_answer(
-                self.assoc_type_resolutions
-                    .iter()
-                    .filter(move |(key, _)| {
-                        key.receiver == receiver && key.assoc_name == assoc_name
-                    })
-                    .flat_map(|(_, answers)| answers.tagged()),
-            )
-        })
-    }
-
-    /// Register a generic associated type definition.
-    /// E.g., for `impl Iterator for ListIter<T> { type Item = T; }`,
-    /// register `(ListIter's ``AstId``, "Item") → TypeParam(0, "T")`, written
-    /// over the parameters of `impl_def`, or of `ListIter` itself where `None`.
-    ///
-    /// Keyed by the declaring [`AstId`](crate::ast::AstId): two modules may
-    /// each declare a `Node<T>`, and their definitions must not overwrite one
-    /// another.
-    pub fn register_generic_assoc_type_def(
-        &mut self,
-        base_decl: AstId,
-        target_ref: Option<RefKind>,
-        trait_ref: TraitRef,
-        assoc_name: String,
-        type_param_id: TypeId,
-        impl_def: Option<DefId>,
-    ) {
-        self.generic_assoc_type_defs
-            .entry(GenericAssocTypeKey {
-                target_decl: base_decl,
-                target_ref,
-                trait_decl: trait_ref.decl,
-                assoc_name,
-            })
-            .or_default()
-            .insert(trait_ref.args, None, type_param_id, impl_def);
-    }
-
-    /// Register what a blanket over a reference to one of its parameters binds
-    /// `assoc_name` to: for `impl<I: Iterator> Iterator for &mut I`, `"Item"`
-    /// → `I::Item`.
-    pub fn register_ref_blanket_assoc_type_def(
-        &mut self,
-        trait_ref: TraitRef,
-        target_ref: RefKind,
-        assoc_name: String,
-        binding: TypeId,
-        impl_def: DefId,
-    ) {
-        let blankets = self
-            .ref_blanket_assoc_type_defs
-            .entry(RefBlanketAssocTypeKey {
-                trait_decl: trait_ref.decl,
-                target_ref,
-                assoc_name,
-            })
-            .or_default();
-        let def = RefBlanketAssocType {
-            trait_args: trait_ref.args,
-            binding,
-            impl_def,
-        };
-        match blankets.iter_mut().find(|known| known.impl_def == impl_def) {
-            Some(known) => *known = def,
-            None => blankets.push(def),
-        }
-    }
-
-    /// What a blanket over a reference binds `assoc_name` to for `base`, its
-    /// parameter standing for what `base` points to: the blanket whose trait
-    /// arguments, defaults filled, are `trait_args`, or else the one a bare
-    /// bound names. Blankets that differ only in their bounds answer nothing
-    /// here: no bound is checked, so what the elaborator registered for the
-    /// reference is the answer.
-    fn ref_blanket_projection(
-        &mut self,
-        base: TypeId,
-        owning_trait: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        let key = RefBlanketAssocTypeKey {
-            trait_decl: *owning_trait,
-            target_ref: self.ref_kind(base)?,
-            assoc_name: assoc_name.to_string(),
-        };
-        let blankets = self.ref_blanket_assoc_type_defs.get(&key)?.clone();
-        let mut answers = AssocAnswers::default();
-        for def in blankets {
-            // A slot only the trait reference binds (`R` in `impl<T: Add<R>,
-            // R> Add<&R> for &T`) is read off the arguments asked at.
-            let ask = ImplAsk::Whole {
-                receiver: Some(base),
-                trait_args: trait_args.unwrap_or_default(),
-            };
-            let solver = self.solver();
-            let substitution = match solver.impl_binding_at(self, None, def.impl_def, ask) {
-                ImplReach::Binds(slots) => slots,
-                ImplReach::Misses => continue,
-            };
-            let written: Vec<TypeId> = def
-                .trait_args
-                .iter()
-                .map(|&arg| self.substitute_type_params(arg, &substitution))
-                .collect();
-            let filled = self.filled_trait_args(
-                &TraitRef {
-                    decl: *owning_trait,
-                    args: written.clone(),
-                },
-                base,
-            );
-            let answer = self.substitute_type_params(def.binding, &substitution);
-            answers.0.push(AssocAnswer {
-                written,
-                filled,
-                answer,
-                impl_def: Some(def.impl_def),
-            });
-        }
-        let at_wanted: Vec<(bool, TypeId)> = answers
-            .0
-            .iter()
-            .filter(|entry| trait_args.is_some() && entry.filled.as_deref() == trait_args)
-            .map(|entry| (true, entry.answer))
-            .collect();
-        if at_wanted.is_empty() {
-            answers.bare()
-        } else {
-            one_assoc_answer(at_wanted.into_iter())
-        }
-    }
-
-    /// The generic definition of `assoc_name` on `base_decl`, together with
-    /// the trait that declares it. `None` when no trait declares the name, or
-    /// when two disagree — the same unambiguity rule
-    /// [`Self::resolve_assoc_type`] applies to resolved types. With
-    /// `type_args`, only an impl whose target binds at them takes part.
-    fn generic_assoc_type_def(
-        &mut self,
-        base_decl: AstId,
-        target_ref: Option<RefKind>,
-        assoc_name: &str,
-        type_args: Option<&[TypeId]>,
-    ) -> Option<(DefId, AssocAnswer)> {
-        let mut candidates: Vec<(DefId, AssocAnswer)> = self
-            .generic_assoc_type_defs
-            .iter()
-            .filter(|(key, _)| {
-                key.target_decl == base_decl
-                    && key.target_ref == target_ref
-                    && key.assoc_name == assoc_name
-            })
-            .flat_map(|(key, answers)| answers.0.iter().map(move |entry| (key.trait_decl, entry)))
-            .filter(|(_, entry)| type_args.is_none_or(|args| self.entry_reaches(entry, args)))
-            .map(|(trait_decl, entry)| (trait_decl, entry.clone()))
-            .collect();
-        if candidates.iter().any(|(_, entry)| entry.written.is_empty()) {
-            candidates.retain(|(_, entry)| entry.written.is_empty());
-        }
-        // Several traits may declare one name over a single definition —
-        // `IterFilter` answers `Item` as both `Iterator` and `IntoIterator` —
-        // so the definitions decide agreement. Each impl writes its answer over
-        // its own parameters, so the answers are compared at one instance: the
-        // call's, else the target one of the impls writes.
-        let (trait_decl, last) = candidates.last()?.clone();
-        let frame = type_args.map(<[TypeId]>::to_vec).or_else(|| {
-            candidates
-                .iter()
-                .find_map(|(_, entry)| entry.impl_def)
-                .map(|def| self.impl_target_args(def).to_vec())
-        });
-        let Some(frame) = frame else {
-            // Every answer is written over the declaration's own parameters.
-            return candidates
-                .iter()
-                .all(|(_, entry)| entry.answer == last.answer)
-                .then_some((trait_decl, last));
-        };
-        let mut answers = candidates.iter().map(|(_, entry)| {
-            let slots = self.entry_slots(entry, base_decl, &frame)?;
-            Some(self.at_entry(entry, entry.answer, &slots, &frame))
-        });
-        let first = answers.next()??;
-        answers
-            .all(|answer| answer == Some(first))
-            .then_some((trait_decl, last))
-    }
-
     /// Install the solver elaboration built, or one a body's declarations
     /// extended.
     pub(crate) fn set_solver(&mut self, solver: Arc<SolverBridge>) {
         self.solver = Some(solver);
+        self.member_answers.clear();
     }
 
     /// Take the solver back, so its holder is its only owner while it extends
@@ -4784,124 +4453,6 @@ impl TypeTable {
                 .as_ref()
                 .expect("an associated type is resolved through an impl once the solver is built"),
         )
-    }
-
-    /// The parameters a generic `entry` is written over, at an instance of
-    /// declaration `decl` taking `type_args`, as the solver binds its impl
-    /// there; `None` where the impl misses the instance. An impl's parameters
-    /// need not stand at the declaration's positions: one is nested in an
-    /// argument (`impl<T> Tr for W<List<T>>`), written only in an
-    /// `<F: fn(...)>` signature, or projected (`impl<T: Tr<Out = U>, U>`).
-    fn entry_slots(
-        &mut self,
-        entry: &AssocAnswer,
-        decl: AstId,
-        type_args: &[TypeId],
-    ) -> Option<TypeArgMap> {
-        let Some(def) = entry.impl_def else {
-            return Some(positional_substitution(self.defs().def_at(decl), type_args));
-        };
-        let solver = self.solver();
-        let ask = ImplAsk::Positions(type_args);
-        match solver.impl_binding_at(self, None, def, ask) {
-            ImplReach::Binds(slots) => Some(slots),
-            ImplReach::Misses => None,
-        }
-    }
-
-    /// [`Self::entry_slots`] of an entry [`Self::entry_reaches`] kept.
-    fn reaching_entry_slots(
-        &mut self,
-        entry: &AssocAnswer,
-        decl: AstId,
-        type_args: &[TypeId],
-    ) -> TypeArgMap {
-        self.entry_slots(entry, decl, type_args)
-            .expect("an entry kept for reaching the instance binds there")
-    }
-
-    /// `type_id`, written over `entry`'s impl, at an instance taking
-    /// `type_args`: its parameters filled from `slots`, and each effect
-    /// parameter its target writes by the row the instance has there.
-    fn at_entry(
-        &mut self,
-        entry: &AssocAnswer,
-        type_id: TypeId,
-        slots: &TypeArgMap,
-        type_args: &[TypeId],
-    ) -> TypeId {
-        let filled = self.substitute_type_params(type_id, slots);
-        match entry.impl_def {
-            Some(def) => {
-                let rows = self.impl_effect_binding(def, type_args);
-                self.substitute_effect_rows(filled, &rows)
-            }
-            None => filled,
-        }
-    }
-
-    /// Whether `entry`'s impl reaches the instance taking `type_args`, as the
-    /// solver matches it: `impl<T> Tr for W<List<T>>` answers nothing at
-    /// `W<i32>`, nor at `W<?n>` until `?n` is known. An impl whose header is
-    /// still being resolved answers nothing
-    /// yet, so a header naming its own associated type (`impl Conv<Self::Item>
-    /// for X`) finds none.
-    fn entry_reaches(&self, entry: &AssocAnswer, type_args: &[TypeId]) -> bool {
-        entry.impl_def.is_none_or(|def| {
-            let ask = ImplAsk::Positions(type_args);
-            self.impl_targets.contains_key(&def)
-                && self
-                    .solver()
-                    .impl_reaches_every_instance_at(self, None, def, ask)
-        })
-    }
-
-    fn answers_reaching(&self, answers: &AssocAnswers, type_args: &[TypeId]) -> AssocAnswers {
-        AssocAnswers(
-            answers
-                .0
-                .iter()
-                .filter(|entry| self.entry_reaches(entry, type_args))
-                .cloned()
-                .collect(),
-        )
-    }
-
-    /// Register associated-type resolutions for a freshly monomorphized struct:
-    /// each definition on `base_decl` is resolved eagerly at `type_args` and
-    /// recorded under `concrete_id` for later [`Self::resolve_assoc_type`]
-    /// hits.
-    pub fn register_monomorphized_assoc_types(
-        &mut self,
-        concrete_id: TypeId,
-        base_decl: AstId,
-        type_args: &[TypeId],
-    ) {
-        let defs: Vec<(DefId, String, AssocAnswer)> = self
-            .generic_assoc_type_defs
-            .iter()
-            .filter(|(key, _)| key.target_decl == base_decl && key.target_ref.is_none())
-            .flat_map(|(key, answers)| {
-                self.answers_reaching(answers, type_args)
-                    .0
-                    .into_iter()
-                    .map(move |entry| (key.trait_decl, key.assoc_name.clone(), entry))
-            })
-            .collect();
-        for (trait_decl, assoc_name, entry) in defs {
-            let slots = self.reaching_entry_slots(&entry, base_decl, type_args);
-            // The header's arguments are written over the impl's parameters too.
-            let args = entry
-                .written
-                .iter()
-                .map(|&arg| self.at_entry(&entry, arg, &slots, type_args))
-                .collect();
-            let trait_ref = TraitRef::new(trait_decl, args);
-            let resolved = self.at_entry(&entry, entry.answer, &slots, type_args);
-            if self.binding_is_concrete(resolved) {
-                self.register_assoc_type_resolution(concrete_id, trait_ref, assoc_name, resolved);
-            }
-        }
     }
 
     /// The type arguments a nominal instantiation binds to its declaration's
@@ -4932,19 +4483,6 @@ impl TypeTable {
         }
     }
 
-    /// Monomorphization-time associated-type resolution for a generic instance:
-    /// the impl's definition substituted through [`Self::substitute_type_params`],
-    /// so a composite or nested definition (`&T`, `I::Item`) becomes fully
-    /// concrete one level per recursion.
-    pub fn resolve_generic_assoc_type_mono(
-        &mut self,
-        concrete_id: TypeId,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name)
-            .map(|(_, resolved)| resolved)
-    }
-
     /// Whether the declaration behind `type_id` can be reflected — every
     /// declaration but a sealed member handle.
     ///
@@ -4955,162 +4493,6 @@ impl TypeTable {
         !self
             .decl_of_type(type_id)
             .is_some_and(|decl| self.is_sealed_reflect_member(decl))
-    }
-
-    /// Whether a generic definition of `assoc_name` is registered for the
-    /// declaration behind `type_id` — i.e. the generic type carries a
-    /// synthesized impl binding that associated type.
-    pub fn has_generic_assoc_type_def(&mut self, type_id: TypeId, assoc_name: &str) -> bool {
-        let ref_kind = self.ref_kind(type_id);
-        self.decl_of_type(type_id).is_some_and(|decl| {
-            self.generic_assoc_type_def(decl, ref_kind, assoc_name, None)
-                .is_some()
-        })
-    }
-
-    /// [`Self::has_generic_assoc_type_def`] for a caller that already holds the
-    /// declaring [`AstId`](crate::ast::AstId) of a type it names bare.
-    pub fn has_generic_assoc_type_def_for_decl(&mut self, decl: AstId, assoc_name: &str) -> bool {
-        self.generic_assoc_type_def(decl, None, assoc_name, None)
-            .is_some()
-    }
-
-    /// Resolve an associated type of `concrete_id`: the resolution registered
-    /// for it, a plain type's or one monomorphization registered for an
-    /// instance, else the generic impl's definition substituted, which serves
-    /// an instance monomorphization has not reached.
-    pub fn resolve_assoc_type_of_instance(
-        &mut self,
-        concrete_id: TypeId,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        self.resolve_assoc_type_of_owner(concrete_id, assoc_name)
-            .map(|(_, resolved)| resolved)
-    }
-
-    /// [`Self::resolve_assoc_type_of_instance`] with the trait whose impl binds
-    /// it, which says how many arguments its own parameters take.
-    pub fn resolve_assoc_type_of_owner(
-        &mut self,
-        concrete_id: TypeId,
-        assoc_name: &str,
-    ) -> Option<(DefId, TypeId)> {
-        // Traits agreeing on the answer agree on the type, so any of them names
-        // its owner: the answer mentions the parameters of one family at most.
-        let resolved = self.inheriting(concrete_id, |receiver| {
-            let receiver = self.instance_key(receiver);
-            let candidates = self
-                .assoc_type_resolutions
-                .iter()
-                .filter(move |(key, _)| key.receiver == receiver && key.assoc_name == assoc_name)
-                .flat_map(|(key, answers)| {
-                    answers
-                        .tagged()
-                        .map(|(bare, answer)| (bare, (key.trait_decl, answer)))
-                });
-            let answer = one_assoc_answer(candidates.clone().map(|(bare, (_, a))| (bare, a)))?;
-            candidates
-                .map(|(_, candidate)| candidate)
-                .find(|&(_, a)| a == answer)
-        });
-        resolved.or_else(|| self.resolve_generic_assoc_type_of_owner(concrete_id, assoc_name))
-    }
-
-    /// [`Self::resolve_generic_assoc_type_mono`] with the trait whose generic
-    /// impl binds it.
-    pub fn resolve_generic_assoc_type_of_owner(
-        &mut self,
-        concrete_id: TypeId,
-        assoc_name: &str,
-    ) -> Option<(DefId, TypeId)> {
-        let type_args = self.nominal_type_args(concrete_id)?;
-        let decl = self.decl_of_type(concrete_id)?;
-        let (owner, entry) = self.generic_assoc_type_def(
-            decl,
-            self.ref_kind(concrete_id),
-            assoc_name,
-            Some(&type_args),
-        )?;
-        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
-        Some((
-            owner,
-            self.at_entry(&entry, entry.answer, &slots, &type_args),
-        ))
-    }
-
-    /// [`Self::resolve_assoc_type_of_instance`] for a caller that knows which
-    /// trait declares the associated type. The untyped form scans every trait
-    /// and gives up when two disagree, so a name several traits share — the
-    /// reflection kinds all spell their member channel `Members` — is only
-    /// unambiguous here. `trait_args`, where known, pick the impl among the
-    /// trait's instantiations, as [`Self::resolve_assoc_type_of_trait_at`]
-    /// does.
-    pub fn resolve_trait_assoc_type_of_instance(
-        &mut self,
-        concrete_id: TypeId,
-        trait_key: &DefId,
-        trait_args: Option<&[TypeId]>,
-        assoc_name: &str,
-    ) -> Option<TypeId> {
-        if let Some(resolved) =
-            self.resolve_assoc_type_of_trait_at(concrete_id, trait_key, trait_args, assoc_name)
-        {
-            return Some(resolved);
-        }
-        let decl = self.decl_of_type(concrete_id)?;
-        // A declaration taking no parameters is no instance, and its impls
-        // read no arguments off it.
-        let type_args = self.nominal_type_args(concrete_id).unwrap_or_default();
-        let answers = self.answers_reaching(
-            self.generic_assoc_type_defs.get(&GenericAssocTypeKey {
-                target_decl: decl,
-                target_ref: self.ref_kind(concrete_id),
-                trait_decl: *trait_key,
-                assoc_name: assoc_name.to_string(),
-            })?,
-            &type_args,
-        );
-        // A generic impl records the arguments it writes, which may read its
-        // own parameters (`impl<T> Mix<T> for G<T>`), so each is compared at
-        // the instance's arguments, defaults filled as `wanted`'s are.
-        // A slot only the trait reference binds (`T` in `impl<T> Tr<T> for
-        // Host`) is read off `wanted`.
-        let reached = trait_args.and_then(|wanted| {
-            answers.0.iter().find_map(|entry| {
-                let slots = match entry.impl_def {
-                    Some(def) => {
-                        let ask = ImplAsk::Whole {
-                            receiver: Some(concrete_id),
-                            trait_args: wanted,
-                        };
-                        let solver = self.solver();
-                        let bound = solver.impl_binding_at(self, None, def, ask);
-                        match bound {
-                            ImplReach::Binds(slots) => slots,
-                            ImplReach::Misses => return None,
-                        }
-                    }
-                    None => self.reaching_entry_slots(entry, decl, &type_args),
-                };
-                let at = TraitRef::new(
-                    *trait_key,
-                    entry
-                        .written
-                        .iter()
-                        .map(|&arg| self.at_entry(entry, arg, &slots, &type_args))
-                        .collect(),
-                );
-                self.filled_trait_args(&at, concrete_id)
-                    .is_some_and(|filled| filled == wanted)
-                    .then(|| self.at_entry(entry, entry.answer, &slots, &type_args))
-            })
-        });
-        if reached.is_some() {
-            return reached;
-        }
-        let entry = answers.bare_entry()?.clone();
-        let slots = self.reaching_entry_slots(&entry, decl, &type_args);
-        Some(self.at_entry(&entry, entry.answer, &slots, &type_args))
     }
 
     /// [`Self::substitute_type_params`] with `args` filling `owner`'s
@@ -6178,13 +5560,13 @@ impl TypeTable {
     /// The structure a match takes its cases from: references peeled for match
     /// ergonomics, then newtypes, a newtype's cases being its base's.
     pub fn scrutinee_structure_head(&self, id: TypeId) -> TypeId {
-        self.reflect_structure_head(self.peel_refs(id))
+        self.reflect_structure_head(self.matched_type(id))
     }
 
     /// Every declaration on `id`'s newtype chain, its head's included: the names
     /// that stand for one structure, so any of them names `id`'s cases.
     pub fn structure_chain_defs(&self, id: TypeId) -> Vec<DefId> {
-        self.newtype_chain(self.peel_refs(id))
+        self.newtype_chain(self.matched_type(id))
             .filter_map(|t| self.nominal_def(t))
             .collect()
     }
@@ -6245,15 +5627,8 @@ impl TypeTable {
     /// what fills the one position a function-type impl target writes, which
     /// is itself. `None` for a receiver of any other shape.
     pub fn function_position(&self, receiver: TypeId) -> Option<TypeId> {
-        let mut current = receiver;
-        loop {
-            let below = self.representation_head(self.peel_refs(current));
-            if below == current {
-                break;
-            }
-            current = below;
-        }
-        matches!(self.get(current), ResolvedType::Function { .. }).then_some(current)
+        let held = self.object_kind(receiver);
+        matches!(self.get(held), ResolvedType::Function { .. }).then_some(held)
     }
 
     /// The type one link down the chain [`Self::representation_head`] walks:
@@ -6692,17 +6067,6 @@ impl TypeTable {
                 | ResolvedType::PackElement { .. }
                 | ResolvedType::AssocTypeProjection { .. }
         )
-    }
-
-    /// Whether an impl answering a projection off `base` is chosen by `base`'s
-    /// head alone: `SliceRefIter<T>::Item` is `&T` whatever `T` is.
-    fn projection_base_is_rigid(&self, base: TypeId) -> bool {
-        let head = self.peel_refs(base);
-        !self.receiver_head_awaits_substitution(head)
-            && !matches!(
-                self.get(head),
-                ResolvedType::InferVar(_) | ResolvedType::Unknown | ResolvedType::Error
-            )
     }
 
     /// Whether `id`'s representation is known only once substitution settles
@@ -7718,6 +7082,14 @@ impl TypeTable {
             .collect()
     }
 
+    /// Whether impl block `def`'s header is resolved. One still being resolved
+    /// answers nothing yet, so a header naming its own associated type (`impl
+    /// Conv<Self::Item> for X`) finds none.
+    #[must_use]
+    pub fn impl_header_resolved(&self, def: DefId) -> bool {
+        self.impl_targets.contains_key(&def)
+    }
+
     /// Whether impl block `def` is written for a projection (`G::Of<E>`),
     /// which a receiver matches only through the block's other slots.
     pub fn impl_targets_projection(&self, def: DefId) -> bool {
@@ -8624,44 +7996,6 @@ impl TypeSet {
     }
 }
 
-/// [`AssocTypeKey`] for a blanket impl over a reference to its parameter.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct RefBlanketAssocTypeKey {
-    trait_decl: DefId,
-    target_ref: RefKind,
-    assoc_name: String,
-}
-
-/// A blanket's binding, the trait arguments its impl wrote, and the parameter
-/// its target refers to.
-#[derive(Debug, Clone)]
-struct RefBlanketAssocType {
-    trait_args: Vec<TypeId>,
-    binding: TypeId,
-    impl_def: DefId,
-}
-
-/// [`AssocTypeKey`] for a generic impl, whose target is a declaration rather
-/// than an instantiated type. `List<T>`, `&List<T>` and `&mut List<T>` each
-/// bind `IntoIter` their own way, so the target's reference kind is part of it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct GenericAssocTypeKey {
-    target_decl: AstId,
-    target_ref: Option<RefKind>,
-    trait_decl: DefId,
-    assoc_name: String,
-}
-
-/// What an associated type belongs to. The trait's arguments are not part of
-/// it: a bound writes none, so every lookup names them all and
-/// [`AssocAnswers`] picks between them.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct AssocTypeKey {
-    receiver: InstanceKey,
-    trait_decl: DefId,
-    assoc_name: String,
-}
-
 /// A type keyed by its declaration and arguments: one key whatever ids spell
 /// the arguments.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -8673,105 +8007,44 @@ pub enum InstanceKey {
     Other(TypeId),
 }
 
-/// The answers registered under one key, by the arguments the impl wrote
-/// beyond the declared defaults: `impl Add for Cm` and `impl Add<Inch> for Cm`
-/// both give `Output`.
-#[derive(Debug, Clone, Default)]
-struct AssocAnswers(Vec<AssocAnswer>);
-
-/// The associated types one receiver answers, from
-/// [`TypeTable::assoc_types_of`].
-#[derive(Debug, Clone)]
-pub struct ReceiverAssocTypes(Vec<(AssocTypeKey, AssocAnswers)>);
-
-/// One impl's answer: the trait arguments its header writes, which a bare
-/// bound tells apart by their absence, and those with the trait's defaults
-/// filled, which a projection reached at full arguments compares. A generic
-/// impl's answer is written over the parameters of `impl_def`, whose target
-/// binds them at an instance; one with no impl block, a synthesized impl's, is
-/// written over the declaration's own parameters.
-#[derive(Debug, Clone, Default)]
-struct AssocAnswer {
-    written: Vec<TypeId>,
-    filled: Option<Vec<TypeId>>,
-    answer: TypeId,
-    impl_def: Option<DefId>,
+/// One associated-type question [`TypeTable::member_answers`] keys an answer
+/// by: `owning_trait` `None` for one by name alone.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct MemberQuestion {
+    base: TypeId,
+    owning_trait: Option<DefId>,
+    trait_args: Option<Vec<TypeId>>,
+    assoc_name: String,
+    args: Vec<TypeId>,
 }
 
-impl AssocAnswers {
-    fn insert(
-        &mut self,
-        written: Vec<TypeId>,
-        filled: Option<Vec<TypeId>>,
-        answer: TypeId,
-        impl_def: Option<DefId>,
-    ) {
-        let entry = AssocAnswer {
-            written,
-            filled,
-            answer,
-            impl_def,
-        };
-        match self.0.iter_mut().find(|slot| slot.written == entry.written) {
-            Some(slot) => *slot = entry,
-            None => self.0.push(entry),
+impl MemberQuestion {
+    /// The question asking `base`'s associated type `assoc_name` by name alone.
+    fn by_name(base: TypeId, assoc_name: &str) -> Self {
+        MemberQuestion {
+            base,
+            owning_trait: None,
+            trait_args: None,
+            assoc_name: assoc_name.to_string(),
+            args: Vec::new(),
         }
     }
+}
 
-    /// The one answer a bound names: the bare instantiation where one is
-    /// registered, else whatever the arguments-writing impls agree on. A bound
-    /// writes no arguments, so it cannot pick between impls that disagree.
-    fn bare(&self) -> Option<TypeId> {
-        one_assoc_answer(self.tagged())
-    }
+/// A bound as a parameter's declaration writes it: the trait at the arguments
+/// it writes, and the type each associated type is pinned to.
+#[derive(Clone, Debug)]
+pub struct DeclaredBound {
+    pub trait_: TraitRef,
+    pub pins: Vec<(String, TypeId)>,
+}
 
-    /// The entry [`Self::bare`] answers from, whose impl frame its answer is
-    /// written in: a bare one where one is registered.
-    fn bare_entry(&self) -> Option<&AssocAnswer> {
-        let answer = self.bare()?;
-        let any_bare = self.0.iter().any(|entry| entry.written.is_empty());
-        self.0
-            .iter()
-            .find(|entry| (entry.written.is_empty() || !any_bare) && entry.answer == answer)
-    }
-
-    /// The answer of the impl reached at `trait_args`, where they are known
-    /// and an impl's, defaults filled, are exactly them; else [`Self::bare`].
-    fn at(&self, trait_args: Option<&[TypeId]>) -> Option<TypeId> {
-        trait_args
-            .and_then(|wanted| {
-                self.0
-                    .iter()
-                    .find(|entry| {
-                        entry
-                            .filled
-                            .as_deref()
-                            .is_some_and(|filled| filled == wanted)
-                    })
-                    .map(|entry| entry.answer)
-            })
-            .or_else(|| self.bare())
-    }
-
-    /// Each answer paired with whether a bare bound names it, for a caller
-    /// weighing answers from several traits at once.
-    fn tagged(&self) -> impl Iterator<Item = (bool, TypeId)> + Clone {
-        self.0
-            .iter()
-            .map(|entry| (entry.written.is_empty(), entry.answer))
-    }
-
-    /// Every type the answers hold: the answers and the arguments filing them.
-    fn types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.0.iter().flat_map(|entry| {
-            entry
-                .written
-                .iter()
-                .chain(entry.filled.iter().flatten())
-                .copied()
-                .chain([entry.answer])
-        })
-    }
+/// What a type parameter's declaration says of it: its trait bounds, and
+/// whether it is declared `affine`, which admits a value no copy can be made of.
+#[derive(Clone, Debug)]
+pub struct DeclaredParam {
+    pub bounds: Vec<DeclaredBound>,
+    pub affine: bool,
 }
 
 /// The Component Model coordinate `module` is addressed by, or `None` where it
@@ -8794,20 +8067,6 @@ fn cm_module_key(
         }
         _ => None,
     }
-}
-
-/// The one answer among `candidates`, preferring those a bare bound names when
-/// any is registered: a bound writes no trait arguments, so an impl that does
-/// is consulted only when nothing else answers. `None` when they disagree.
-fn one_assoc_answer<T: Copy + PartialEq>(
-    candidates: impl Iterator<Item = (bool, T)> + Clone,
-) -> Option<T> {
-    let bare = candidates.clone().any(|(bare, _)| bare);
-    let mut answers = candidates
-        .filter(|(is_bare, _)| *is_bare || !bare)
-        .map(|(_, answer)| answer);
-    let first = answers.next()?;
-    answers.all(|answer| answer == first).then_some(first)
 }
 
 /// Whether a slot search descends into a projection's base or stops there.

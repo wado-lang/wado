@@ -356,7 +356,7 @@ assert part.to_string() == "ana";    // copies out, here and only here
 `slice(start, end)` takes byte offsets from the view's start. Its
 [contract](./spec-assertions.md#contract-checks) is that the range is in bounds
 and both ends are character boundaries, so a call outside it traps.
-`unchecked v.slice(start, end)` leaves both checks to the caller. A marked call
+`vouched v.slice(start, end)` leaves both checks to the caller. A marked call
 with a range that fails either check is a
 [contract violation](./spec-overview.md#behavior-classes), and the behavior is
 unconstrained: the view breaks its own invariant, and it may read bytes outside
@@ -559,7 +559,7 @@ trap is the whole contract: its message may be any text, and which text is
 [unspecified](./spec-overview.md#behavior-classes).
 
 `at(i)` reads as `xs[i]` does, through `Sequence`, so a generic body can read
-an element. Marked [`unchecked`](./spec-assertions.md#contract-checks),
+an element. Marked [`vouched`](./spec-assertions.md#contract-checks),
 `xs.at(i)` and `xs[i]` leave the check to the caller, who must guarantee
 `0 <= i < len()`. A marked read with any other `i` is a
 [contract violation](./spec-overview.md#behavior-classes), and the result is
@@ -855,6 +855,12 @@ written for `&Wrap<A>` answers `&N` where `type N = Wrap<i32>`. It satisfies a b
 the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
+
+An associated type it inherits is substituted as an inherited method's
+signature is: each occurrence of the base, the link the impl is declared on,
+becomes the newtype. Under `impl Out for B { type O = B; }`, `N::O` is `N`, the
+type `n.out()` returns. A trait reference that names the base asks for the
+base's own answer: `Meters: Add<i32>` has `Output = i32`.
 
 ### Newtype-Specific Methods
 

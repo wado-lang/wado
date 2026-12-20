@@ -69,5 +69,46 @@ test "projection nested in a generic payload copies deeply" {
     }
 }
 
+// The payload is the member at the arguments the bound names, `Tr<i32>`'s
+// `Cell`, not the one at the trait's defaults, which is `i32`.
+
+trait Tr<R = Self> with () {
+    type Out;
+}
+
+struct Twice<X> {
+    x: X,
+}
+
+struct Cell {
+    v: i32,
+}
+
+impl<X> Tr for Twice<X> {
+    type Out = i32;
+}
+
+impl<X> Tr<i32> for Twice<X> {
+    type Out = Cell;
+}
+
+variant Hold<T: Tr<i32>> {
+    One(T::Out),
+    Nothing,
+}
+
+test "a projected payload is the member at the bound's arguments" {
+    let twice = Twice { x: 1 };
+    let a: Hold<Twice<i32>> = Hold::One(Cell { v: 1 });
+    let mut b = a;
+    if let One(c) = &mut b {
+        c.v = 2;
+    }
+    if let One(c) = a {
+        assert c.v == 1;
+    }
+    assert twice.x == 1;
+}
+
 __DATA__
 {"test": {}}

@@ -479,7 +479,7 @@ memberKeyword
     | 'import' | 'export' | 'assert' | 'global' | 'const' | 'matches'
     | 'true' | 'false' | 'null' | 'trap' | 'forward' | 'Self'
     | 'test' | 'do' | 'task' | 'extends' | 'internal' | 'resume' | 'self'
-    | 'contract' | 'unchecked' | 'affine'
+    | 'contract' | 'unchecked' | 'vouched' | 'affine'
     ;
 
 // A lone `;` is an empty statement.
@@ -725,7 +725,7 @@ mulOp
     ;
 
 prefixOp
-    : '-' | '~' | ('&' | '&&') 'mut'? | '*' | 'unchecked'
+    : '-' | '~' | ('&' | '&&') 'mut'? | '*' | 'vouched'
     ;
 
 unary

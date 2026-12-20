@@ -63,19 +63,19 @@ use crate::elaborator::sem::types::{
     ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts, InPlaceWalk, IndirectCallee,
     KeyValueCoercionFacts, ListViewConversion, LiteralCallee, LiteralConversion, LiteralFromCall,
     MethodDispatch, MethodNames, OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
-    dispatched_on_cell, impl_self_layers, site_params, with_body_facts,
+    dispatched_on_cell, dispatched_on_newtype, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
 };
 use crate::elaborator::trait_query::trait_sig_of_with;
 use crate::elaborator::types::{VarRef, newtype_member_owner, scoped_writes};
-use crate::elaborator::unchecked::Contracts;
 use crate::elaborator::util::{
     BoundValue, bound_value, constant_pattern_site, float_limit_pattern, literal_pattern,
     lower_instance_pattern, parse_i128_literal, parse_u128_literal, range_bound, range_pattern,
     settles_literal_patterns,
 };
+use crate::elaborator::vouched::Contracts;
 use crate::escape::{
     bytes_value, lowered_template_segment, string_value, unescape_byte, unescape_char,
 };
@@ -104,7 +104,8 @@ use crate::tir::{
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
+    bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
+    wrapped_reference,
 };
 use crate::tir_place::{
     PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
@@ -2878,7 +2879,7 @@ impl<'a> Reify<'a> {
                 let inner = self.reify_expr(&cast.expr, ctx, None);
                 lower_cast(&self.tysys.type_table, inner, target_type, span)
             }
-            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Unchecked => {
+            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Vouched => {
                 let mut call = self.reify_expr(&unary.expr, ctx, expected_type);
                 retarget_to_unchecked_twin(&mut call, unary.expr.span());
                 call
@@ -3101,18 +3102,9 @@ impl<'a> Reify<'a> {
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
-                // A newtype over a reference is cast to the reference first.
-                let inner = {
-                    let tt = self.tysys.type_table.borrow();
-                    if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
-                        wrapped_reference(inner, &tt)
-                    } else {
-                        inner
-                    }
-                };
-                let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
+                let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
                 let (field_index, field_name, field_type) =
-                    self.lookup_struct_field_index(struct_type, &field_access.field);
+                    self.lookup_struct_field_index(inner.type_id, &field_access.field);
                 tir::field_access(
                     inner,
                     field_index,
@@ -4786,6 +4778,16 @@ impl<'a> Reify<'a> {
         )
     }
 
+    /// `expr` as the reference it is represented as, where its type is a
+    /// newtype over one; itself otherwise.
+    fn unwrapped_reference(&self, expr: TirExpr) -> TirExpr {
+        if self.tysys.wraps_reference(expr.type_id) {
+            wrapped_reference(expr, &self.tysys.type_table.borrow())
+        } else {
+            expr
+        }
+    }
+
     /// The trait-method call `left.method(right)` an operator dispatched to, each
     /// side adjusted as the method declares it.
     fn binary_operator_call(
@@ -4802,15 +4804,10 @@ impl<'a> Reify<'a> {
         // An impl for a reference answers a newtype over one with the
         // reference it wraps.
         let (left, right) = if dispatch.is_ref_impl() {
-            let tt = self.tysys.type_table.borrow();
-            let unwrap = |operand: TirExpr| {
-                if self.tysys.wraps_reference(operand.type_id) {
-                    wrapped_reference(operand, &tt)
-                } else {
-                    operand
-                }
-            };
-            (unwrap(left), unwrap(right))
+            (
+                self.unwrapped_reference(left),
+                self.unwrapped_reference(right),
+            )
         } else {
             (left, right)
         };
@@ -5059,10 +5056,7 @@ impl<'a> Reify<'a> {
                 .template_shape_of_type(template_ty)
                 .expect("a template type has a shape")
                 .hole_types();
-            (
-                func,
-                vec![template_ty, tt.template_holes_tuple(&hole_types)],
-            )
+            (func, vec![template_ty, tt.make_tuple_of_steps(&hole_types)])
         };
         let call = TirExpr::new(
             TirExprKind::Call {
@@ -5880,13 +5874,25 @@ impl<'a> Reify<'a> {
         self.adjust_receiver(receiver, self_kind, self_layers, ctx)
     }
 
-    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl.
+    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl. A
+    /// newtype over a reference is the reference it wraps, unless the impl is
+    /// its own.
     fn adjust_operator_receiver(
         &self,
         receiver: TirExpr,
         dispatch: &OperatorDispatch,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
+        let own = dispatched_on_newtype(
+            &dispatch.function_ref,
+            receiver.type_id,
+            &self.tysys.type_table.borrow(),
+        );
+        let receiver = if own {
+            receiver
+        } else {
+            self.unwrapped_reference(receiver)
+        };
         self.adjust_receiver_for(receiver, dispatch.self_kind, &dispatch.function_ref, ctx)
     }
 
@@ -6849,7 +6855,7 @@ impl<'a> Reify<'a> {
         // feeds the return type only (Step 4).
         let expected_fn_type = expected_type.map(|t| {
             let table = self.tysys.type_table.borrow();
-            table.representation_head(table.peel_refs(t))
+            table.object_kind(t)
         });
         for p in &closure.params {
             let type_id = self.ann_local_type(p.id).unwrap_or(TypeTable::UNKNOWN);
@@ -8107,8 +8113,9 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// The callee value of a call annotate recorded as indirect, read down to
-    /// the function value as `build_indirect_call`'s `deref_to_value` does.
+    /// The callee value of a call annotate recorded as indirect, read through
+    /// every reference down to the function value, as `as_fn_signature` reads
+    /// its type.
     ///
     /// `kind` says which value, so the type test that decided it at annotate
     /// time is not repeated. Only a name this frame cannot reach is left to
@@ -8158,7 +8165,7 @@ impl<'a> Reify<'a> {
                 other.span().location()
             ),
         };
-        deref_to_layers(value, 0, &self.tysys.type_table.borrow())
+        deref_to_matched(value, &self.tysys.type_table.borrow())
     }
 
     /// Whether `func` reads `result`'s elements out of bytes as their raw bits:
@@ -9504,7 +9511,7 @@ impl<'a> Reify<'a> {
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
-        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
         let mut constants = bounds.map(|bound| self.reify_pattern_constant(bound, ctx));
         let (origin, span) = bounds
             .into_iter()
@@ -9551,15 +9558,7 @@ impl<'a> Reify<'a> {
             name: None,
             local_index,
             type_id: scrutinee,
-            test: Box::new(TirExpr::new(
-                TirExprKind::Binary {
-                    op: TirBinaryOp::And,
-                    left: Box::new(from_start),
-                    right: Box::new(to_end),
-                },
-                TypeTable::BOOL,
-                span,
-            )),
+            test: Box::new(bool_op(TirBinaryOp::And, from_start, to_end, span)),
             shown,
         }
     }
@@ -9716,6 +9715,7 @@ impl<'a> Reify<'a> {
             scrutinee_type,
             span,
         );
+        let scrutinee = deref_to_matched(scrutinee, &self.tysys.type_table.borrow());
         let test = self.binary_operator_call(dispatch, scrutinee, (**constant).clone(), span);
         TirPattern::Narrow {
             name: None,
@@ -9835,7 +9835,8 @@ impl<'a> Reify<'a> {
                         {
                             Some(convert_literal(literal(), conversion, *span))
                         } else if let Some(facts) = self.ann_from_call_facts(*id) {
-                            let target = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+                            let target =
+                                self.tysys.type_table.borrow().matched_type(scrutinee_type);
                             Some(self.reify_from_call(target, literal(), *span, facts))
                         } else {
                             None
@@ -9894,7 +9895,7 @@ impl<'a> Reify<'a> {
                 // Destructuring through a reference (`let [a, b] = &t`)
                 // peels the ref for the element lookup, and each element
                 // binding inherits the reference kind (match ergonomics).
-                let peeled = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
+                let peeled = self.tysys.type_table.borrow().matched_type(scrutinee_type);
                 let elem_types: Vec<TypeId> = self
                     .tysys
                     .type_table
@@ -10463,11 +10464,18 @@ impl<'a> Reify<'a> {
             let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
             return (scrutinee, place);
         }
-        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(scrutinee.type_id)
+        // A newtype over a `&mut` is that `&mut`, as the pattern matched it.
+        let reference_type = self
+            .tysys
+            .type_table
+            .borrow()
+            .representation_head(scrutinee.type_id);
+        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(reference_type)
         else {
             unreachable!("only a `&mut` scrutinee gives a binding a `&mut`")
         };
         let span = scrutinee.span;
+        let scrutinee = reinterpret(scrutinee, reference_type, span);
         let reference = if matches!(scrutinee.kind, TirExprKind::Local { .. }) {
             scrutinee
         } else {
@@ -10536,15 +10544,10 @@ impl<'a> Reify<'a> {
                     let store = self.store_if_replaced(h.value_type, store, span);
                     stores.push(TirStmt::new(TirStmtKind::Expr(store), span));
                 }
-                let guard = arm.guard.clone().map(|guard| {
-                    let mut stmts = lent.clone();
-                    stmts.push(TirStmt::new(TirStmtKind::Expr(guard), span));
-                    TirExpr::new(
-                        TirExprKind::Block(TirBlock::new(stmts, span)),
-                        TypeTable::BOOL,
-                        span,
-                    )
-                });
+                let guard = arm
+                    .guard
+                    .clone()
+                    .map(|guard| bool_block(lent.clone(), guard, span));
                 TirMatchArm {
                     pattern,
                     guard,
@@ -10859,7 +10862,7 @@ impl TypeSystem {
     /// on a target that drops it.
     fn ascribed_binding_type(&self, scrutinee_type: TypeId, target: TypeId) -> TypeId {
         let tt = self.type_table.borrow();
-        if scrutinee_type == target || tt.peel_refs(target) != target {
+        if scrutinee_type == target || tt.matched_type(target) != target {
             return target;
         }
         drop(tt);
@@ -11286,8 +11289,8 @@ fn contract_check(check: TirStmt, span: Span) -> TirStmt {
     )
 }
 
-/// Retarget the call `unchecked` marks, spanning `call_span`, to its callee's
-/// twin, which the check of `unchecked`'s operand established it has. A
+/// Retarget the call `vouched` marks, spanning `call_span`, to its callee's
+/// twin, which the check of `vouched`'s operand established it has. A
 /// marked subscript goes through [`unchecked_subscript`] instead.
 /// Reify may wrap that call (a default argument naming another parameter
 /// hoists the arguments into a block around it), so the call is found by the
@@ -11316,19 +11319,19 @@ fn retarget_to_unchecked_twin(expr: &mut TirExpr, call_span: Span) {
         found: false,
     };
     marked.visit_expr(expr);
-    assert!(marked.found, "`unchecked` marks a call: {:?}", expr.kind);
+    assert!(marked.found, "`vouched` marks a call: {:?}", expr.kind);
 }
 
-/// `dispatch`, aimed at its callee's `unchecked` twin where `index` is marked,
+/// `dispatch`, aimed at its callee's unchecked twin where `index` is marked,
 /// which the check of the mark established it has.
 fn unchecked_subscript(index: &ast::IndexExpr, mut dispatch: OperatorDispatch) -> OperatorDispatch {
-    if index.unchecked.is_some() {
+    if index.vouched.is_some() {
         dispatch.function_ref.retarget_to_unchecked_twin();
     }
     dispatch
 }
 
-/// The `unchecked` twin of `func`, reified from `decl`, where `decl` writes a
+/// The unchecked twin of `func`, reified from `decl`, where `decl` writes a
 /// `contract` clause. See [`split_unchecked_twin`].
 fn unchecked_twin(
     decl: &ast::Function,
@@ -11341,7 +11344,7 @@ fn unchecked_twin(
 }
 
 /// Split `func`, whose body opens with its `clauses` `contract` clauses as
-/// [`contract_check`]s, into its `unchecked` twin, holding the rest of the
+/// [`contract_check`]s, into its unchecked twin, holding the rest of the
 /// body, and `func` itself, left as the clauses and a call to the twin.
 fn split_unchecked_twin(
     func: &mut TirFunction,
@@ -11530,7 +11533,7 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::Ref => TirUnaryOp::Ref,
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
         ast::UnaryOp::Deref => TirUnaryOp::Deref,
-        ast::UnaryOp::Unchecked => panic!("`unchecked` is reified as its operand"),
+        ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
     }
 }
 

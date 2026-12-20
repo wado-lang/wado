@@ -43,6 +43,9 @@ use crate::source_place::{
     self, Step as PlaceStep, Write, landing_subscripts, place_bases, reachable_subscripts,
 };
 
+/// The indexing traits that write an element `xs[i] = v` assigns.
+const ELEMENT_WRITES: &[CompilerItem] = &[CompilerItem::IndexAssign, CompilerItem::IndexRefMut];
+
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
     /// What the dispatched method is named at; monomorphization substitutes it.
@@ -343,10 +346,7 @@ pub(super) fn expected_type_use(expr: &ast::Expr, tysys: &TypeSystem) -> Expecte
             .fold(block_tail_use(&lb.block, tysys), ExpectedTypeUse::max),
         ast::Expr::WithHandler(with_expr) => block_tail_use(&with_expr.body, tysys),
         ast::Expr::Unary(unary)
-            if matches!(
-                unary.op,
-                UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Unchecked
-            ) =>
+            if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched) =>
         {
             expected_type_use(&unary.expr, tysys)
         }
@@ -410,7 +410,7 @@ impl TypeSystem {
         let item = match op {
             UnaryOp::Neg => CompilerItem::Neg,
             UnaryOp::BitNot => CompilerItem::BitNot,
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 return false;
             }
         };
@@ -1080,7 +1080,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         })?;
                     Some(pointee[0])
                 }),
-            UnaryOp::Unchecked => expected_type,
+            UnaryOp::Vouched => expected_type,
             _ if unary_passes_expected_type(unary) => expected_type,
             // Either keeps the variable a pending call is still to answer,
             // dispatched again once it is.
@@ -1203,7 +1203,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (method_name, item, op_symbol) = match op {
             UnaryOp::Neg => ("neg", CompilerItem::Neg, "-"),
             UnaryOp::BitNot => ("bitnot", CompilerItem::BitNot, "~"),
-            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Unchecked => {
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Deref | UnaryOp::Vouched => {
                 panic!("only `-` and `~` dispatch through a trait")
             }
         };
@@ -1427,17 +1427,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) {
             return Err(Some(DestructuringFallback::Rebindable));
         }
-        if matches!(
-            self.tysys.type_table.borrow().get(container_type),
-            ResolvedType::Ref(_)
-        ) || self.place_roots_at_immutable_ref(container)
+        let base_type_id = self
+            .tysys
+            .index_subject(container_type, &[CompilerItem::IndexSwap]);
+        if self
+            .tysys
+            .reaches_through_shared_ref(container_type, base_type_id)
+            || self.place_roots_at_immutable_ref(container)
             || self
                 .place_roots_at_immutable_binding(container, ctx)
                 .is_some()
         {
             return Err(None);
         }
-        let base_type_id = self.tysys.through_ref(container_type);
         let no_index_swap = |this: &Self, key: Option<TypeId>| {
             let tt = this.tysys.type_table.borrow();
             Err(Some(DestructuringFallback::NoIndexSwap {
@@ -1786,7 +1788,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Option<Result<WritePlace, ()>> {
-        let base = self.tysys.through_ref(indexed);
+        let base = self.tysys.index_subject(indexed, ELEMENT_WRITES);
         if self.bounded_operand(base).is_some() {
             return self.index_assign_through_bounds(index, base, ctx);
         }
@@ -1867,7 +1869,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Refuse a write into an element of `indexed`, of `indexed_type`, where
-    /// it is behind a `&` or an immutable binding.
+    /// it is behind a `&` (on the way to the impl that writes it) or an
+    /// immutable binding.
     fn refuse_immutable_container(
         &self,
         indexed: &ast::Expr,
@@ -1875,10 +1878,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &FunctionContext,
     ) -> Result<(), ()> {
-        let behind_ref = matches!(
-            self.tysys.type_table.borrow().get(indexed_type),
-            ResolvedType::Ref(_)
-        );
+        let subject = self.tysys.index_subject(indexed_type, ELEMENT_WRITES);
+        let behind_ref = self.tysys.reaches_through_shared_ref(indexed_type, subject);
         self.refuse_write_into(indexed, behind_ref, target, ctx)
     }
 
@@ -2261,7 +2262,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// the reason chain saying why. Under `#![no_prelude]` the trait is absent,
     /// and no chain explains its absence.
     fn operator_not_implemented(
-        &mut self,
+        &self,
         op: BinaryOp,
         left: TypeId,
         right: TypeId,

@@ -16,7 +16,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
+    ARRAY_TYPE_NAME, LocalMethodName, MethodName, RefKind, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
     display_generic_name,
 };
 use crate::source_place::{self, Step, Write, reachable_subscripts};
@@ -52,7 +52,7 @@ use crate::elaborator::scope::param_decl;
 use crate::elaborator::solver_bridge::{Commitment, Ordered};
 use crate::elaborator::types::{OverloadedCallForm, RequiredTrait, TraitLookup, TraitMethodMatch};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
-use crate::name::{FqTraitName, FqTypeName, RefKind, UNIT_TYPE_NAME};
+use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
 use crate::unparse::binary_op_str;
@@ -385,9 +385,46 @@ impl TypeSystem {
         self.type_table.borrow_mut().make_ref(inner)
     }
 
-    /// `id` read through one reference, if it is one.
+    /// `id` read through one reference, if it is represented as one: a newtype
+    /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        self.pointee_of(id).unwrap_or(id)
+        let tt = self.type_table.borrow();
+        tt.ref_pointee(tt.representation_head(id)).unwrap_or(id)
+    }
+
+    /// The type whose impl of one of `traits` answers `id`: `id` read through
+    /// a spelled reference, where it or a newtype on its chain above the
+    /// reference it wraps writes one; else `id` read through one reference.
+    pub(crate) fn impl_subject(&self, id: TypeId, traits: &[DefId]) -> TypeId {
+        let own = self.pointee_of(id).unwrap_or(id);
+        let writes_one = traits.iter().any(|&trait_| {
+            self.impl_link(own, trait_)
+                .is_some_and(|link| !self.link_behind_reference(own, link))
+        });
+        if writes_one {
+            own
+        } else {
+            self.through_ref(id)
+        }
+    }
+
+    /// [`Self::impl_subject`] for a subscript that the indexing traits `items`
+    /// serve.
+    pub(crate) fn index_subject(&self, id: TypeId, items: &[CompilerItem]) -> TypeId {
+        let traits: Vec<DefId> = items
+            .iter()
+            .filter_map(|&item| self.compiler_trait_def(item))
+            .collect();
+        self.impl_subject(id, &traits)
+    }
+
+    /// Whether `id` reaches `subject` through a `&`, spelled or represented by
+    /// a newtype: a write to what `subject` holds is then refused.
+    pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
+        let tt = self.type_table.borrow();
+        std::iter::successors(Some(id), |&link| tt.represented_referent(link))
+            .take_while(|&link| link != subject)
+            .any(|link| tt.represented_ref_kind(link) == Some(RefKind::ImmutableReference))
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
@@ -398,10 +435,7 @@ impl TypeSystem {
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
         let tt = self.type_table.borrow();
-        let pointee = match tt.get(receiver) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
-            _ => receiver,
-        };
+        let pointee = tt.represented_referent(receiver).unwrap_or(receiver);
         tt.nominal_type_args(tt.representation_head(pointee))
             .filter(|args| !args.is_empty())
     }
@@ -1304,7 +1338,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// blocks for that reference's kind are searched: dispatch reaches no
     /// `&X` block from a `&mut X`.
     pub(super) fn report_unmet_impl_bound(
-        &mut self,
+        &self,
         receiver: TypeId,
         span: Span,
         offers: impl Fn(&Self, DefId) -> bool,
@@ -1367,7 +1401,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Report `unmet` through the bound enforcement. Whether it reported one.
-    pub(super) fn report_unmet(&mut self, unmet: UnmetImplBound, span: Span) -> bool {
+    pub(super) fn report_unmet(&self, unmet: UnmetImplBound, span: Span) -> bool {
         let UnmetImplBound {
             param,
             type_arg,
@@ -1397,7 +1431,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// traits `items`, those taking `trait_arg` where one is given: an
     /// operator's right operand, a subscript's key.
     pub(super) fn report_unmet_trait_impl_bound(
-        &mut self,
+        &self,
         ty: TypeId,
         items: &[CompilerItem],
         trait_arg: Option<TypeId>,
@@ -1965,9 +1999,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !has_fillable {
             return false;
         }
-        if let Some(trait_) = declaring.declaring_trait {
-            self.register_assoc_types_for_concrete_type_and_trait(declaring.type_id, trait_);
-        }
         let defaults = self.resolve_method_type_param_defaults(
             method_type_params,
             declaring,
@@ -1992,10 +2023,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// declaring module — a default may name a type private to that module
     /// (`<T = Priv>`), which the call site cannot resolve.
     ///
-    /// Registers nothing. A default naming an associated type of the receiver
-    /// needs those registered first, which is the caller's to do and is why
-    /// this is separate: the value defaults are filled before the point where
-    /// registering is safe, and they need the plain answer.
+    /// A default naming an associated type of the receiver needs the receiver
+    /// settled first, which is the caller's to do and is why this is separate:
+    /// the value defaults are filled before that point, and they need the
+    /// plain answer.
     fn resolve_method_type_param_defaults(
         &mut self,
         method_type_params: &[ast::GenericParam],
@@ -2066,8 +2097,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// nothing pinned taking the type default its declaration wrote.
     ///
     /// `known` comes from the turbofish or from a solve over the written
-    /// arguments, so this runs before the call's real inference and before the
-    /// receiver's associated types are registered. A default this cannot
+    /// arguments, so this runs before the call's real inference settles the
+    /// receiver. A default this cannot
     /// answer — one naming such an associated type — leaves its slot as it
     /// found it, and the value default then reports in its own terms.
     fn method_type_args_for_value_defaults(
@@ -2339,6 +2370,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         refused
     }
 
+    /// Whether a write to a value of type `ty`, at `place` where it is one,
+    /// passes a `&`: in `ty` itself, or on the way to the place.
+    pub(super) fn writes_through_shared_ref(&self, ty: TypeId, place: Option<&ast::Expr>) -> bool {
+        self.tysys.reference_mutability(ty) == Some(false)
+            || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
+    }
+
     /// Reject a `&mut self` method call whose receiver place is rooted at an
     /// immutable reference: the callee's writes would land in a temporary
     /// copy, never in the storage the caller reads. Mirrors the
@@ -2356,9 +2394,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(place) = receiver_ast {
             self.record_mut_ref(place, ctx);
         }
-        let immutable = self.tysys.reference_mutability(receiver) == Some(false)
-            || receiver_ast.is_some_and(|e| self.place_roots_at_immutable_ref(e));
-        if immutable {
+        if self.writes_through_shared_ref(receiver, receiver_ast) {
             let _ = self.emit(TypeError::CannotMutate {
                 message: format!(
                     "cannot call `&mut self` method `{method_name}` through immutable reference"
