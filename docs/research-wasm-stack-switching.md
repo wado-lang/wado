@@ -160,8 +160,9 @@ read `0x28`, `0x2a`, `0x2b` and `0x2c` as `thread.suspend-to-suspended`,
 `thread.unsuspend`, `thread.yield-to-suspended` and `thread.suspend-to`, and had no
 `0x2d`. The pinned wasmparser 0.263 reads them as upstream names them:
 `thread.resume-later`, `thread.suspend-then-resume`, `thread.yield-then-resume`,
-`thread.suspend-then-promote` and `thread.yield-then-promote`. It still accepts the old
-`cancellable` byte on the suspending and yielding forms (`read_legacy_cancellation_byte`).
+`thread.suspend-then-promote` and `thread.yield-then-promote`. On the suspending and
+yielding forms it reads the zero byte upstream requires, and refuses the old
+`cancellable` flag `0x01` (`read_legacy_cancellation_byte`).
 
 Two gates remain. The first is the Component Model threading feature — `CM_THREADING` in
 `wasmparser`, `wasm_component_model_threading` in wasmtime, distinct from core Wasm

@@ -124,7 +124,8 @@ No `#[ambient]` waives a waiting demand, and the compiler treats no part of
 waiting specially.
 
 - `RawWaitableSet` is no longer `internal`, and its `#[ambient]` goes. Waiting
-  through a set demands it.
+  through a set demands it. Its operations keep their visibility, so only its
+  name is public.
 - Each `builtin::waitable_*` and `builtin::subtask_*` call in `async.wado`
   becomes an operation of the resource whose handle it takes.
 - Each finishing method declares what its body performs, and nothing more.
@@ -132,9 +133,11 @@ waiting specially.
   the set it waits through included. A held effect implies the resources its
   operations' signatures mention
   ([Implied Resources](./spec-effects.md#implied-resources)), so whoever could
-  start a value can finish it. Waiting grants no capability beyond the call,
-  and a set is how the Component Model waits on one waitable, not something a
-  caller should name.
+  start a value can finish it. Waiting grants no capability beyond the call.
+  A function handed the value holds nothing for it, since a resource its
+  signature mentions is not held
+  ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
+  so it declares `RawWaitableSet`.
 
 ### A promise is a type of its own
 
@@ -163,7 +166,10 @@ way.
 
 ### `CallState` holds only what a program can see
 
-`Starting` and `Started` go from `CallState`.
+`Starting` and `Started` go from `CallState`. The host still reports a
+`SUBTASK` event in those states. The set drops it where it reads the host's
+report, before any `CallState` is made. `CallState::is_resolved` goes, since
+every `CallState` is then resolved.
 
 ### A handler has its declaration's type
 
@@ -191,7 +197,7 @@ These were considered and left as they are:
   keep `Writable`. Renaming would reach every user of the surface for no change
   in behaviour.
 - The Component Model features Wado does not reach stay unreached here: the
-  asynchronous cancels, the `STARTED` and `FUTURE_WRITE` events,
+  asynchronous cancels, the `FUTURE_WRITE` event,
   `backpressure.*`, `context.*`, `task.cancel` and the `thread.*` family. Each
   can be added on its own, in a WEP of its own.
 - What a copy answers stays: `StreamChunk<T>` and `StreamWrite<T>`.
@@ -214,7 +220,9 @@ These were considered and left as they are:
    outside an operation of its resource, each finishing method declares what
    its body performs, and each in-flight type holds the resources finishing it
    needs.
-2. `CallState` without `Starting` and `Started`.
+2. `CallState` without `Starting` and `Started`. Done when a set drops a
+   report in those states before making a `CallState`, and
+   `CallState::is_resolved` is gone.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
    and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
    and waits.
