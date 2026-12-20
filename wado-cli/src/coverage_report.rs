@@ -1,6 +1,6 @@
-//! `wado test --coverage` and `--pgo`: the run-wide reports that the runs each
-//! test store reports through `core:coverage` and the components' plans make.
-//! See WEP 2026-09-28 (Test Coverage) and WEP
+//! `wado test --coverage` and `--pgo`: the run-wide reports, made from the
+//! components' plans and the runs each test store reports through
+//! `core:coverage`. See WEP 2026-09-28 (Test Coverage) and WEP
 //! 2026-10-25 (Profile-Guided Optimization).
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -162,6 +162,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_region_only_hit_ran_once() {
+        let mut report = TestReport::default();
+        report.hit(5);
+        report.hit(5);
+        report.hit(6);
+        report.count(6, 3);
+        assert_eq!(report.counts(), BTreeMap::from([(5, 1), (6, 3)]));
+    }
+
+    #[test]
     fn a_report_takes_what_test_code_forged() {
         let mut forged = TestReport::default();
         forged.count(3, 7);
