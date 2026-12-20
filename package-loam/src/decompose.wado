@@ -60,6 +60,7 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
+use { OPERATORS } from "./schema.wado";
 use { Binary } from "./runtime/hlo.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
@@ -822,19 +823,10 @@ fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
 
 /// The operators the analyses read, which a function body is written in: those
 /// `required_operands` counts.
-internal global CORE: List<OnnxOp> = core_operators();
-
-fn core_operators() -> List<OnnxOp> {
-    let mut ops: List<OnnxOp> = [];
-    let mut i = 0;
-    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
-        if required_operands(op) matches { Some(_) } {
-            ops.push(op);
-        }
-        i += 1;
-    }
-    return ops;
-}
+internal global CORE: List<OnnxOp> = OPERATORS
+    .into_iter()
+    .filter(|op| required_operands(op) matches { Some(_) })
+    .collect();
 
 /// How many leading operands core operator `op` cannot do without, or `None`
 /// where `op` is not one. One an older opset wrote as an attribute is not
