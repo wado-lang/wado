@@ -1371,38 +1371,6 @@ impl Coverage {
     }
 }
 
-/// What one test reported through `core:coverage`, by global id: each region as
-/// it first ran, and, once the test returned, the runs of each that ran more
-/// than once.
-#[derive(Debug, Default)]
-pub struct TestReport {
-    hits: BTreeSet<u32>,
-    repeated: BTreeMap<u32, i64>,
-}
-
-impl TestReport {
-    pub fn hit(&mut self, id: u32) {
-        self.hits.insert(id);
-    }
-
-    pub fn count(&mut self, id: u32, runs: i64) {
-        self.repeated.insert(id, runs);
-    }
-
-    /// The runs of each region the test counted: each region it hit ran once,
-    /// unless it reported more. A test that traps reports no more. Test code can
-    /// call `core:coverage` itself, so a region counted but never hit counts
-    /// too, and a count runs at least once.
-    #[must_use]
-    pub fn counts(&self) -> BTreeMap<u32, i64> {
-        let mut counts: BTreeMap<u32, i64> = self.hits.iter().map(|&id| (id, 1)).collect();
-        for (&id, &runs) in &self.repeated {
-            counts.insert(id, runs.max(1));
-        }
-        counts
-    }
-}
-
 impl ModulePlan {
     /// Each function's region ids in plan order, by function; the first is
     /// its body.
@@ -1701,9 +1669,7 @@ mod tests {
             .register(&vec![(plan, 0)], |plan| plan.name.clone())
             .expect("one plan");
         coverage.record(&registered, &BTreeMap::from([(1, 3)]), None);
-        let mut trapped = TestReport::default();
-        trapped.hit(1);
-        coverage.record(&registered, &trapped.counts(), None);
+        coverage.record(&registered, &BTreeMap::from([(1, 1)]), None);
         let lcov = to_lcov(&coverage);
         for line in [
             "FNDA:4,f",
@@ -1714,14 +1680,6 @@ mod tests {
         ] {
             assert!(lcov.lines().any(|l| l == line), "{line} in\n{lcov}");
         }
-    }
-
-    #[test]
-    fn a_report_takes_what_test_code_forged() {
-        let mut forged = TestReport::default();
-        forged.count(3, 7);
-        forged.count(4, -2);
-        assert_eq!(forged.counts(), BTreeMap::from([(3, 7), (4, 1)]));
     }
 
     fn parse(source: &str) -> ast::Module {

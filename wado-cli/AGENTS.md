@@ -52,7 +52,7 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
 
 The modules a subcommand is named after hold that subcommand. The rest:
 
-- `runtime.rs` — what only `wado` adds to the host `wado_host::guest` holds: the test-only imports, and the engines `test` and `serve` run on.
+- `runtime.rs` — what only `wado` adds to the host `wado_host::guest` holds: `core:eval`, and the engines `test` and `serve` run on.
 - `kiln_provider.rs`, `kiln_wit.rs` — how `wado` resolves a Kiln generator to its component. The pipeline and the runtime it feeds live in `wado-host`'s `kiln/`. `check` runs the same pipeline `compile` does, writes included.
 - `manifest.rs`, `build.rs`, `build_dep.rs`, `dep_component.rs`, `fetch.rs`, `git.rs`, `oci.rs`, `registry.rs`, `publish.rs` — `wado.toml` handling and the dependency backends behind `wado-manifest`'s `DependencyProvider` seam.
 - `discover.rs`, `test_report.rs` — source file discovery (shared by `test`, `format`, and `query`) and the progress digest. A directory argument goes through `files_in_dir` and a project-wide walk through `discover_tree`; a file named directly is taken as given, filters and all. The subcommand supplies only a `Filters` callback: `filters_at` naming its manifest section, or `no_filters` where a package's excludes must not apply (`query references` spans them). Directory expansion has no second implementation to drift from.

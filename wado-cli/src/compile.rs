@@ -26,7 +26,7 @@ use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
 use crate::cache::BuildOwner;
 use crate::compiler_host::{Binding, FilesystemCompilerHost, bind};
-use crate::coverage_host::profile_file;
+use crate::coverage_report::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
     Acquisition, Resolution, fetch_component_dependencies, inline_path,

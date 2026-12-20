@@ -75,6 +75,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
 - `guest.rs` — what a guest reaches, on every host: the store data, the linker
   and the engine under the runtime knobs. A host embeds a `GuestState` and names
   the field to `guest_views!`.
+- `test_host.rs` — what only a test's store reaches, on every host that runs
+  tests: `core:coverage` and `core:fuel`.
 - `runner.rs` — what `wado run` and each `wado run-*` subcommand share, so a
   program behaves the same under all of them: the command line, the compile
   (`wado build -o -`), the run and the guest profile.
