@@ -59,7 +59,7 @@ fn escape_reentry_import_loads_one_module() {
         .collect();
     assert_eq!(
         parser_ids,
-        vec!["./gen/parser.wado"],
+        vec!["gen/parser.wado"],
         "the shared module must be interned once under its canonical identity",
     );
     assert!(
