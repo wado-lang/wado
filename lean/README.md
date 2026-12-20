@@ -767,7 +767,7 @@ them, and `decode` hands them back to the caller.
 | Lean decoder (spec) inflate | 27 MB/s  |
 | Lean Adler-32 and CRC-32    | 140 MB/s |
 
-The two habits [PROVING.md](./PROVING.md#speed-of-compiled-code) lists slowed
+The two habits [proving.md](./proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
 
 ### Roadmap
