@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797768282676,
+  "lastUpdate": 1797771471493,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97473,6 +97473,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f82972e3a0d69f78b3766eb6e0229868adfada1d"
         },
         "date": 1797768281789,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "73fee3b100e33bb11a9811082a337fa8d57bf0a2",
+          "message": "Merge pull request #3130 from wado-lang/claude/newtype-inherited-assoc-1797608362\n\nrefactor(traits): the solver is the one answerer of associated types",
+          "timestamp": "2026-12-20T21:43:07+09:00",
+          "tree_id": "b3bf7bbd4192449305d2a3951a86b01bb66914b7",
+          "url": "https://github.com/wado-lang/wado/commit/73fee3b100e33bb11a9811082a337fa8d57bf0a2"
+        },
+        "date": 1797771470620,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
