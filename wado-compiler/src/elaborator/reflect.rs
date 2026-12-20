@@ -1541,10 +1541,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A reflect trait's associated type for a *concrete* subject, computed
     /// the way the synthesized impl would.
     ///
-    /// The solver states each kind's member channel, a struct's `FieldInputs`,
-    /// a payload-free kind's `Members` and a newtype's `Base`, so a call site
-    /// needing another (a struct's `FieldSlots`, or the `Members` of a struct,
-    /// a variant or a template) computes it.
+    /// The solver states each kind's associated types where the lowering can
+    /// spell them, and a template's `Members` nowhere, so a call site the
+    /// solver leaves unanswered computes it.
     pub(super) fn concrete_reflect_assoc_type(
         &self,
         subject: TypeId,
