@@ -38,7 +38,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
 - `random.rs` — the fixed-seed `wasi:random/insecure` and `insecure-seed` that
   a Kiln generator, a `core:eval` program and a test get, so each stays a
   function of its input.
-- `sync.rs` — how production code locks a mutex and joins a task or thread. A
+- `sync.rs` — how production code locks a mutex, joins a task or thread, and
+  drives async work from a blocking thread. A
   poisoned guard is recovered, and test mocks may still `unwrap`. A panic in a
   joined task continues in the caller, and one in a thread nobody joins ends
   the process.
@@ -77,6 +78,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
   the field to `guest_views!`.
 - `test_host.rs` — what only a test's store reaches, on every host that runs
   tests: `core:coverage` and `core:fuel`.
+- `eval_program.rs` — `core:eval`'s types and what runs a program it compiled.
+  `wado` compiles the program and caches the outcome.
 - `runner.rs` — what `wado run` and each `wado run-*` subcommand share, so a
   program behaves the same under all of them: the command line, the compile
   (`wado build -o -`), the run and the guest profile.
