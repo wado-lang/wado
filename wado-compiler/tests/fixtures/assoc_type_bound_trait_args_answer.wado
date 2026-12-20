@@ -179,7 +179,7 @@ fn via_supertrait<H: Lifter<bool>>(h: &H) -> i32 {
 }
 
 // The clause binds the projection's associated type to the trait's argument,
-// which the declared bound reads in its own trait's frame: `U` is `Lifter`'s,
+// which the declared bound reads in its own trait's frame: `U` is `Pinned`'s,
 // not the reading function's.
 trait Pinned<U> with () {
     type It: Lift<U, X = U>;
@@ -187,7 +187,15 @@ trait Pinned<U> with () {
     fn it(&self) -> Self::It;
 }
 
-impl Lift<i32> for Up {
+struct Down {}
+
+impl Wrap<i32> for Down {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<i32> for Down {
     type X = i32;
 
     fn lift(&self) -> i32 {
@@ -196,10 +204,10 @@ impl Lift<i32> for Up {
 }
 
 impl Pinned<i32> for Box {
-    type It = Up;
+    type It = Down;
 
-    fn it(&self) -> Up {
-        return Up {};
+    fn it(&self) -> Down {
+        return Down {};
     }
 }
 
