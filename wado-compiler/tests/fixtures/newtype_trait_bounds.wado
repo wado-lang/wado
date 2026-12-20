@@ -6,9 +6,8 @@ use { println, Stdout } from "core:cli";
 
 type Score = i32;
 type Timestamp = u64;
-// Over a generic base, whose impl (`impl<T: Eq> Eq for List<T>`) leaves its
-// `Rhs` to default to `Self`: the bound asks `Eq<Bytes>`, which the inherited
-// impl answers at `List<u8>`.
+// Over a generic base (`impl<T: Eq> Eq for List<T>`): the bound asks `Eq` of
+// `Bytes`, which the inherited impl answers at `List<u8>`.
 type Bytes = List<u8>;
 
 fn same<T: Eq>(a: T, b: T) -> bool {

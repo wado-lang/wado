@@ -134,7 +134,7 @@ fn is_members<S: AsStrSlice>(act: &NamedAction, scope: S, bare_is_mine: bool) ->
         return false;
     }
     return match &act.scope {
-        Some(s) => scope == *s,
+        Some(s) => scope.eq_str(s),
         null => bare_is_mine,
     };
 }

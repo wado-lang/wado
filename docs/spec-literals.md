@@ -1464,6 +1464,10 @@ converts through `Value::from`. An element that reaches no conversion is
 reported with the rule that refused it: the element is not a literal, or the
 slot's type has no `From` for the element's type.
 
+A string literal converts the same way. The standard library's
+`impl From<String> for StrSlice` views the whole string without copying it, so
+`let v: StrSlice = "ana";` holds, and `part == "ana"` compares two `StrSlice`s.
+
 A target that is a type parameter `T` converts through a `From<S>` bound on
 `T`. The literal is typed as `S`, range-checked against `S`, and becomes
 `T::from(literal)`. Of `T`'s `From` bounds, exactly one must have an `S` the

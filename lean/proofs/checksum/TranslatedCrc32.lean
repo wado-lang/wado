@@ -137,10 +137,9 @@ theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
 /-- `init` returns and leaves memory as it was. -/
 theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
   simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
-    «core:zlib/INFLATE_ORDER», «core:zlib/$init$INFLATE_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
+    «core:zlib/CODE_LENGTH_ORDER», «core:zlib/$init$CODE_LENGTH_ORDER», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»,
     «core:zlib/LENGTH_EXTRA», «core:zlib/$init$LENGTH_EXTRA», «core:zlib/DIST_EXTRA», «core:zlib/$init$DIST_EXTRA»,
     «core:zlib/LENGTH_BASE», «core:zlib/$init$LENGTH_BASE», «core:zlib/DIST_BASE», «core:zlib/$init$DIST_BASE»,
-    «core:zlib/BL_ORDER», «core:zlib/$init$BL_ORDER»,
     «core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from»,
     Builtin.array_len, pure_bind]
   exact Yields.bind (table_yields F hF _) (Yields.pure _ _ _)

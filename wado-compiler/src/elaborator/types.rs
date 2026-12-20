@@ -1263,6 +1263,22 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// An operator impl for a reference or a cell written outside the prelude,
+    /// whose blanket impls are the only operators one has.
+    OperatorImplOnReference {
+        trait_name: String,
+        target: String,
+        span: Span,
+    },
+
+    /// An operator impl taking a reference or a cell as its operand: one
+    /// paired with a value has no operator (spec-standard-traits.md §
+    /// Arithmetic Operator Traits).
+    OperatorImplWithReferenceOperand {
+        trait_ref: String,
+        span: Span,
+    },
+
     /// An `impl` for `!` or a newtype over it, which holds every trait already
     /// (spec-types.md § Trait Bounds on `!`).
     ImplForNever {
@@ -1863,9 +1879,15 @@ impl TypeError {
                 span,
             } => {
                 let mut message = format!("type mismatch: expected '{expected}', found '{found}'");
-                if dereference.admitted() {
-                    message.push_str(": ");
-                    message.push_str(DEREFERENCE_HINT);
+                match dereference {
+                    Dereference::None => {}
+                    Dereference::Star => {
+                        message.push_str(": ");
+                        message.push_str(DEREFERENCE_HINT);
+                    }
+                    Dereference::RemoveBorrow => {
+                        message.push_str(": remove the `&`, since the value is a reference already");
+                    }
                 }
                 (Code::TypeMismatch, message, *span)
             }
@@ -2816,6 +2838,24 @@ impl TypeError {
                 Code::OrphanRule,
                 format!(
                     "cannot implement `{trait_name}`: it is sealed, and a variant whose cases each hold one derives it with `impl {trait_name} for V;`"
+                ),
+                *span,
+            ),
+            TypeError::OperatorImplOnReference {
+                trait_name,
+                target,
+                span,
+            } => (
+                Code::OrphanRule,
+                format!(
+                    "cannot implement `{trait_name}` for `{target}`: a reference has only the prelude's operators, which answer as its referent does; implement `{trait_name}` for the referent"
+                ),
+                *span,
+            ),
+            TypeError::OperatorImplWithReferenceOperand { trait_ref, span } => (
+                Code::OrphanRule,
+                format!(
+                    "cannot implement `{trait_ref}`: a reference or a cell paired with a value has no operator; take the referent, and the caller writes `*r`"
                 ),
                 *span,
             ),

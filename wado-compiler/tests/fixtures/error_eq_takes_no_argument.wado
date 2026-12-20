@@ -1,0 +1,23 @@
+// `Eq` compares one type, so it takes no argument: neither an impl nor a bound
+// may write one.
+
+struct Tag { name: String }
+
+impl Eq<String> for Tag {
+    fn eq(&self, other: &String) -> bool {
+        return self.name == *other;
+    }
+}
+
+fn same<T: Eq<String>>(a: T, b: String) -> bool {
+    return a == b;
+}
+
+test {
+    assert same(Tag { name: "x" }, "x");
+}
+
+__DATA__
+{
+    "compile_error": ":12:12: analysis error: `Eq` takes no type arguments, but 1 was supplied; 6:6: `Eq` takes no type arguments, but 1 was supplied"
+}

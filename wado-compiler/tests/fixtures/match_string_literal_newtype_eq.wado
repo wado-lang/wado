@@ -1,0 +1,34 @@
+// A string-literal pattern compares with the scrutinee type's own `Eq`, as
+// `==` does, so a newtype's `Eq` decides both alike.
+type Folded = String;
+
+impl Eq for Folded {
+    fn eq(&self, other: &Folded) -> bool {
+        return (*self as String).to_ascii_lowercase() == (*other as String).to_ascii_lowercase();
+    }
+}
+
+// An enum's `Eq` is an instruction rather than a call.
+enum Scheme { Http, Other }
+
+impl From<String> for Scheme {
+    fn from(s: String) -> Scheme {
+        if s == "http" { return Scheme::Http; }
+        return Scheme::Other;
+    }
+}
+
+test "an enum compares the converted literal by instruction" {
+    let s = Scheme::Http;
+    let n = match s { "http" => 1, _ => 0 };
+    let after = [n, 2];
+    assert after[0] == 1;
+    assert !(Scheme::Other matches { "http" });
+}
+
+test {
+    let n: Folded = "ABC";
+    assert n == "abc";
+    assert n matches { "abc" };
+    assert match n { "x" => false, "Abc" => true, _ => false };
+}

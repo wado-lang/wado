@@ -745,7 +745,7 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
                 }
             }
             Pattern::Typed { pattern, .. } => self.bind_pattern_as(pattern, kind, span)?,
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Range { .. }
             | Pattern::Equal { .. }

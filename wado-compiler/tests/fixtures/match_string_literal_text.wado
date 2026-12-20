@@ -2,9 +2,9 @@ use { println, Stdout } from "core:cli";
 
 struct Tag { name: String }
 
-impl Eq<String> for Tag {
-    fn eq(&self, other: &String) -> bool {
-        return self.name == *other;
+impl From<String> for Tag {
+    fn from(name: String) -> Tag {
+        return Tag { name };
     }
 }
 
@@ -18,7 +18,7 @@ fn kind_of_view(v: StrSlice) -> i32 {
 }
 
 fn kind_of_any<S: AsStrSlice>(s: S) -> i32 {
-    return match s {
+    return match s.as_str_slice() {
         "cntrl" => 1,
         "digit" => 2,
         _ => 0,
@@ -48,7 +48,7 @@ fn kind_of_field(m: &Mode) -> i32 {
     };
 }
 
-fn is_http<T: Eq<String>>(t: T) -> bool {
+fn is_http<T: From<String> + Eq>(t: T) -> bool {
     return t matches { "http" };
 }
 

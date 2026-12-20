@@ -1,23 +1,34 @@
 use { println, Stdout } from "core:cli";
 
+trait Fits<R = Self> with () {
+    fn fits(&self, other: &R) -> bool;
+}
+
+impl Fits for String {
+    fn fits(&self, other: &String) -> bool {
+        return *self == *other;
+    }
+}
+
 struct Tag { name: String }
 
-impl Eq<String> for Tag {
-    fn eq(&self, other: &String) -> bool {
+impl Fits<String> for Tag {
+    fn fits(&self, other: &String) -> bool {
         return self.name == *other;
     }
 }
 
-fn is_http<S: Eq<String>>(s: S) -> bool {
-    return s == "http";
+fn is_http<S: Fits<String>>(s: S) -> bool {
+    let http: String = "http";
+    return s.fits(&http);
 }
 
-fn same<T: Eq>(a: T, b: T) -> bool {
-    return a == b;
+fn same<T: Fits>(a: T, b: T) -> bool {
+    return a.fits(&b);
 }
 
-// A newtype inherits the base's `Eq`, which writes no argument where the bound
-// writes one. The two spellings must still name the same impl.
+// A newtype inherits the base's `Fits`, which writes no argument where the
+// bound writes one. The two spellings must still name the same impl.
 type Name = String;
 
 export fn run() with Stdout {
@@ -27,11 +38,10 @@ export fn run() with Stdout {
     println(`${is_http(Tag { name: "ftp" })}`);
     println(`${is_http("http" as Name)}`);
     println(`${is_http("ftp" as Name)}`);
-    println(`${same(1, 1)}`);
     println(`${same("a" as String, "a")}`);
 }
 
 __DATA__
 {
-  "stdout": "true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\n"
+  "stdout": "true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\n"
 }
