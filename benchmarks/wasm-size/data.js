@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797752152810,
+  "lastUpdate": 1797753832955,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97297,6 +97297,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2eaf45601cc4aefbb493d03fffd9b839d0787ada"
         },
         "date": 1797752151771,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aef2ca588fa0bd40d80b7e99c5e57e9c25077de1",
+          "message": "Merge pull request #3156 from wado-lang/claude/reference-reads-179766034531148\n\nfeat!: a reference is read only where the syntax shows it",
+          "timestamp": "2026-12-20T16:32:21+09:00",
+          "tree_id": "116e8e918ca620e73fde05ab560b85fd035de757",
+          "url": "https://github.com/wado-lang/wado/commit/aef2ca588fa0bd40d80b7e99c5e57e9c25077de1"
+        },
+        "date": 1797753832317,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
