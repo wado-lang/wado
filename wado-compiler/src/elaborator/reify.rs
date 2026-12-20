@@ -5056,10 +5056,7 @@ impl<'a> Reify<'a> {
                 .template_shape_of_type(template_ty)
                 .expect("a template type has a shape")
                 .hole_types();
-            (
-                func,
-                vec![template_ty, tt.template_holes_tuple(&hole_types)],
-            )
+            (func, vec![template_ty, tt.make_tuple_of_steps(&hole_types)])
         };
         let call = TirExpr::new(
             TirExprKind::Call {

@@ -20,8 +20,8 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, ResolvedType,
     StructDef, TemplateShape, TirBinaryOp, TirBlock, TirEnumCase, TirExpr, TirExprKind,
     TirFlagsMember, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm, TirModule, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef,
-    TypeId, bool_op, field_access,
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TypeId,
+    bool_op, field_access,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -616,22 +616,11 @@ fn generate_struct_reflect_methods(
             .map(|f| tt.make_generic_instance(env.member_struct_def, vec![struct_type, f.type_id]))
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        let field_inputs_type = match openness {
-            Openness::Open => fields_tuple_type,
-            Openness::Closed => TypeTable::NEVER,
-        };
-        register_reflect_assoc_types(
-            &mut tt,
-            struct_type,
-            CompilerItem::ReflectStruct,
-            is_generic,
-            &[
-                (REFLECT_FIELD_TYPES_ASSOC, fields_tuple_type),
-                (REFLECT_FIELD_INPUTS_ASSOC, field_inputs_type),
-                (REFLECT_FIELD_SLOTS_ASSOC, slots_tuple_type),
-                (REFLECT_MEMBERS_ASSOC, members_tuple_type),
-            ],
-        );
+        if is_generic {
+            tt.record_reflected_generic(
+                def.decl().expect("a generic struct names its declaration"),
+            );
+        }
         (
             struct_type,
             ref_struct_type,
@@ -703,44 +692,6 @@ fn generate_struct_reflect_methods(
         ));
     }
     functions
-}
-
-/// Record a reflect kind's associated tuple types for `self_type`: resolved
-/// directly for a non-generic type, registered as generic definitions keyed by
-/// the declaring `AstId` for a generic one.
-fn register_reflect_assoc_types(
-    tt: &mut TypeTable,
-    self_type: TypeId,
-    owning_trait: CompilerItem,
-    is_generic: bool,
-    assocs: &[(&str, TypeId)],
-) {
-    let base_decl = tt.decl_of_type(self_type);
-    let trait_key = tt
-        .compiler_items()
-        .trait_fq(owning_trait)
-        .canonical()
-        .expect("a compiler trait item names a declaration, so it always has a declaring module");
-    for (assoc_name, resolved) in assocs {
-        if is_generic {
-            let Some(base_decl) = base_decl else { continue };
-            tt.register_generic_assoc_type_def(
-                base_decl,
-                tt.ref_kind(self_type),
-                TraitRef::bare(trait_key),
-                (*assoc_name).to_string(),
-                *resolved,
-                None,
-            );
-        } else {
-            tt.register_assoc_type_resolution(
-                self_type,
-                TraitRef::bare(trait_key),
-                (*assoc_name).to_string(),
-                *resolved,
-            );
-        }
-    }
 }
 
 /// The member-tuple associated type, spelled `Members` on every reflect trait.
@@ -1682,22 +1633,11 @@ fn generate_template_reflect_impls(
         let (struct_type, member_types, members_tuple_type) = {
             let mut tt = module.type_table.borrow_mut();
             let struct_type = tt.make_struct(target.def);
-            let holes_tuple_type = tt.template_holes_tuple(&hole_types);
             let member_types: Vec<TypeId> = hole_types
                 .iter()
                 .map(|&hole| tt.make_generic_instance(hole_struct_def, vec![struct_type, hole]))
                 .collect();
             let members_tuple_type = tt.make_tuple(member_types.clone());
-            register_reflect_assoc_types(
-                &mut tt,
-                struct_type,
-                CompilerItem::ReflectTemplate,
-                false,
-                &[
-                    (REFLECT_HOLES_ASSOC, holes_tuple_type),
-                    (REFLECT_MEMBERS_ASSOC, members_tuple_type),
-                ],
-            );
             (struct_type, member_types, members_tuple_type)
         };
 
@@ -2039,17 +1979,9 @@ fn generate_variant_reflect_methods(
             })
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        let payloads_tuple_type = tt.make_tuple(target.cases.iter().map(|c| c.payload).collect());
-        register_reflect_assoc_types(
-            &mut tt,
-            variant_type,
-            CompilerItem::ReflectVariant,
-            is_generic,
-            &[
-                (REFLECT_CASE_PAYLOADS_ASSOC, payloads_tuple_type),
-                (REFLECT_MEMBERS_ASSOC, members_tuple_type),
-            ],
-        );
+        if is_generic {
+            tt.record_reflected_generic(target.def);
+        }
         (
             variant_type,
             ref_variant_type,
@@ -2677,17 +2609,6 @@ fn generate_enum_reflect_methods(
         let member_type = { tt.make_generic_instance(env.member_struct_def, vec![enum_type]) };
         let members_tuple_type =
             tt.make_tuple(std::iter::repeat_n(member_type, target.cases.len()).collect());
-        let reflect_enum = tt
-            .compiler_items()
-            .trait_fq(CompilerItem::ReflectEnum)
-            .canonical()
-            .expect(KEYED);
-        tt.register_assoc_type_resolution(
-            enum_type,
-            TraitRef::bare(reflect_enum),
-            REFLECT_MEMBERS_ASSOC.to_string(),
-            members_tuple_type,
-        );
         (
             enum_type,
             ref_enum_type,
@@ -3085,17 +3006,6 @@ fn generate_flags_reflect_methods(
             { tt.make_generic_instance(env.member_struct_def, vec![target.flags_type]) };
         let members_tuple_type =
             tt.make_tuple(std::iter::repeat_n(member_type, target.members.len()).collect());
-        let reflect_flags = tt
-            .compiler_items()
-            .trait_fq(CompilerItem::ReflectFlags)
-            .canonical()
-            .expect(KEYED);
-        tt.register_assoc_type_resolution(
-            target.flags_type,
-            TraitRef::bare(reflect_flags),
-            REFLECT_MEMBERS_ASSOC.to_string(),
-            members_tuple_type,
-        );
         (
             ref_flags_type,
             option_flags_type,
