@@ -28,13 +28,13 @@ global GRAMMARS: String = "package-gale/tests/grammars";
 /// The grammar files one `gale gen` reads, and the name its output is filed
 /// under, or `None` for a lexer its parser sibling already brings along.
 fn job(base: String, names: &List<String>) -> Option<[String, List<String>]> {
-    let path = fs::join(GRAMMARS, `${base}.g4`);
+    let path = `${GRAMMARS}/${base}.g4`;
     if let Some(stem) = base.strip_suffix("Parser") {
         let lexer = `${stem}Lexer.g4`;
         if names.contains_str(&lexer) {
             return Some([
                 stem.to_string(),
-                [fs::join(GRAMMARS, lexer), path],
+                [`${GRAMMARS}/${lexer}`, path],
             ]);
         }
     } else if let Some(stem) = base.strip_suffix("Lexer") {
@@ -79,19 +79,19 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
 
     let mut names: List<String> = [];
     for let entry of fs::read_dir(GRAMMARS).unwrap() {
-        if fs::extension(&entry.name) matches { Some("g4") } {
+        if entry.name.ends_with(".g4") {
             names.push(entry.name);
         }
     }
     names.sort();
 
     for let file of &names {
-        let Some([name, grammars]) = job(fs::file_stem(file).unwrap().to_string(), &names) else {
+        let Some([name, grammars]) = job(file.strip_suffix(".g4").unwrap().to_string(), &names) else {
             continue;
         };
         let [stdout, stderr] = gen(grammars);
-        fs::write(fs::join(&out, `${name}.out`), &stdout).unwrap();
-        fs::write(fs::join(&out, `${name}.err`), &stderr).unwrap();
+        fs::write(`${out}/${name}.out`, &stdout).unwrap();
+        fs::write(`${out}/${name}.err`, &stderr).unwrap();
         println(`gen ${name}`);
     }
 }

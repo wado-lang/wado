@@ -1564,7 +1564,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         let mut category_errors = 0;
 
         for let txt_name of &txt_files {
-            let base = fs::file_stem(txt_name).unwrap().to_string();
+            let base = txt_name.strip_suffix(".txt").unwrap().to_string();
             let key = `${*category}/${base}`;
 
             let triage = triage_map.lookup(&key);
@@ -1995,8 +1995,8 @@ struct CategoryOutput {
 /// the oracle cannot pin gets no `.expected`, which phase 3 reads as stale.
 /// `Err` when an entry could not be read or the oracle could not run at all.
 fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, Environment, Preopens, Process, Random) {
-    let pending_root = fs::join(compat_root_dir(), "oracle-pending");
-    let grammars_root = fs::join(compat_root_dir(), grammars_subdir());
+    let pending_root = `${compat_root_dir()}/oracle-pending`;
+    let grammars_root = `${compat_root_dir()}/${grammars_subdir()}`;
     let stripped_dir = "package-gale/build/oracle-stripped";
     if !fs::try_exists(&pending_root).map_err(|e| `${e}`)? {
         println("extract: no oracle-pending/ — nothing to invoke the oracle on.");
@@ -2009,7 +2009,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let mut oracle_err = 0;
     let mut unreadable = 0;
     for let category of categories {
-        let category_dir = fs::join(&pending_root, &category.name);
+        let category_dir = `${pending_root}/${category.name}`;
         let files = fs::read_dir(&category_dir).map_err(|e| `${e}`)?;
         for let file of files {
             let Some(name) = file.name.strip_suffix(".input") else {
@@ -2018,7 +2018,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
             let name = name.to_string();
             pending += 1;
             let label = `${category.name}/${name}`;
-            let base = fs::join(&category_dir, &name);
+            let base = `${category_dir}/${name}`;
             let expected_path = `${base}.expected`;
             // A stale `.expected` left behind would pin the last run's tree.
             if let Err(e) = fs::remove_file(&expected_path) && !e.kind matches { _::NotFound } {
@@ -2032,7 +2032,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let g4_path = fs::join(fs::join(&grammars_root, &category.name), `${name}.g4`);
+            let g4_path = `${grammars_root}/${category.name}/${name}.g4`;
             let grammar = match fs::read_to_string(&g4_path) {
                 Ok(grammar) => grammar,
                 Err(e) => {
@@ -2041,7 +2041,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                     continue;
                 },
             };
-            let stripped_path = fs::join(stripped_dir, `${name}.g4`);
+            let stripped_path = `${stripped_dir}/${name}.g4`;
             let ran = oracle_on(jar, &stripped_path, &strip_action_bodies(&grammar), start, `${base}.input`);
             // Exit 2 is a tree with ANTLR4-reported error markers: not a pin.
             if ran.code != 0 {
@@ -2165,7 +2165,7 @@ fn add_stage_b_oracle_chunks(
         };
         let input_files = list_files_with_suffix(&pending_cat, ".input");
         for let input_filename of &input_files {
-            let base = fs::file_stem(input_filename).unwrap().to_string();
+            let base = input_filename.strip_suffix(".input").unwrap().to_string();
             let start_filename = `${base}.start`;
             let expected_filename = `${base}.expected`;
             let key = `${category}/${base}`;

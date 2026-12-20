@@ -19,7 +19,7 @@ global MOVE_IN_CLOSURE: String = "a closure captures `t` by reference, so its bo
 export fn run() with Preopens {
     for let entry of fs::read_dir(&FIXTURES).unwrap() {
         if entry.name.starts_with(&PREFIX) {
-            fs::remove_file(fs::join(&FIXTURES, &entry.name)).unwrap();
+            fs::remove_file(`${FIXTURES}/${entry.name}`).unwrap();
         }
     }
     let all = Case::all();
@@ -76,5 +76,5 @@ ${*source}
 __DATA__
 ${data}
 `;
-    fs::write(fs::join(&FIXTURES, `${PREFIX}${name}.wado`), &text).unwrap();
+    fs::write(`${FIXTURES}/${PREFIX}${name}.wado`, &text).unwrap();
 }

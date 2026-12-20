@@ -3793,30 +3793,6 @@ enum Tail {
 /// `LocalSet { value: If { … } }` among them. Their fall-through tails feed the
 /// operand rather than the block, so only a `Br` in them becomes a `Return`.
 fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> bool {
-    fn exits_to_target(instr: &WirInstr, target_depth: u32) -> bool {
-        match instr {
-            WirInstr::Br { depth } => *depth == target_depth,
-            WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => {
-                body.iter().any(|i| exits_to_target(i, target_depth + 1))
-            }
-            WirInstr::If {
-                condition,
-                then_body,
-                else_body,
-                ..
-            } => {
-                exits_to_target(condition, target_depth)
-                    || then_body
-                        .iter()
-                        .any(|i| exits_to_target(i, target_depth + 1))
-                    || else_body
-                        .as_ref()
-                        .is_some_and(|eb| eb.iter().any(|i| exits_to_target(i, target_depth + 1)))
-            }
-            other => other.any_child(|child| exits_to_target(child, target_depth)),
-        }
-    }
-
     /// An exit written as the value and the `Br` side by side.
     fn br_follows(instrs: &[WirInstr], i: usize, target_depth: u32) -> bool {
         instrs
@@ -3853,56 +3829,41 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
         // that one the lift has not rewritten — so it is still counted.
         if br_follows(instrs, i, target_depth) && lifted(&mut instrs[i]) {
             instrs[i + 1] = WirInstr::Nop;
-            all_rewritten &= !exits_to_target(&instrs[i], target_depth);
+            all_rewritten &= !instrs[i].branches_to(target_depth);
             i += 2;
             continue;
         }
         if exit_as_seq(&instrs[i], target_depth) && lift_seq_exit(&mut instrs[i]) {
-            all_rewritten &= !exits_to_target(&instrs[i], target_depth);
+            all_rewritten &= !instrs[i].branches_to(target_depth);
             i += 1;
             continue;
         }
-        let one_deeper = target_depth + 1;
         let inherited = if tail == Tail::IsResult && i + 1 == instrs.len() {
             Tail::IsResult
         } else {
             Tail::IsOperand
         };
         match &mut instrs[i] {
-            WirInstr::Block { body, .. } | WirInstr::Loop { body, .. } => {
-                return_every_exit(body, one_deeper, inherited);
-            }
-            WirInstr::If {
-                condition,
-                then_body,
-                else_body,
-                ..
-            } => {
-                return_every_exit(
-                    std::slice::from_mut(condition.as_mut()),
-                    target_depth,
-                    Tail::IsOperand,
-                );
-                return_every_exit(then_body, one_deeper, inherited);
-                if let Some(eb) = else_body {
-                    return_every_exit(eb, one_deeper, inherited);
-                }
-            }
             WirInstr::Seq(body) => {
                 return_every_exit(body, target_depth, inherited);
             }
-            other => {
-                other.for_each_child_mut(&mut |child| {
-                    return_every_exit(std::slice::from_mut(child), target_depth, Tail::IsOperand);
-                });
-            }
+            // A body a label opens ends where the instruction does; any other
+            // child is an operand.
+            other => other.for_each_labeled_body_mut(&mut |body, opened| {
+                let tail = if opened == 0 {
+                    Tail::IsOperand
+                } else {
+                    inherited
+                };
+                return_every_exit(body, target_depth + opened, tail);
+            }),
         }
         // Ask after rewriting, never before: a rewritten exit is a `Return`, so
-        // what `exits_to_target` still finds is exactly an exit the walk could
+        // what `branches_to` still finds is exactly an exit the walk could
         // not reach — and the block must keep its result type for it. Asking
         // first reported every `if` holding an exit as unrewritten, even the
         // ones the recursion below had just converted.
-        all_rewritten &= !exits_to_target(&instrs[i], target_depth);
+        all_rewritten &= !instrs[i].branches_to(target_depth);
         i += 1;
     }
 

@@ -41,9 +41,9 @@ export fn run() with Preopens {
             tensors.push(permutation(k));
             weight_map.push(`"w${k}": "${shard(s)}"`);
         }
-        fs::write(fs::join(DIR, shard(s)), &write_safetensors(&tensors)).unwrap();
+        fs::write(`${DIR}/${shard(s)}`, &write_safetensors(&tensors)).unwrap();
     }
     let total = WEIGHTS * N * N * 4;
     let index = `{"metadata": {"total_size": ${total}}, "weight_map": {${weight_map.join(", ")}}}`;
-    fs::write(fs::join(DIR, "model.safetensors.index.json"), &index).unwrap();
+    fs::write(`${DIR}/model.safetensors.index.json`, &index).unwrap();
 }
