@@ -49,7 +49,9 @@ use crate::flat_package::FlatPackage;
 use crate::synthesis::cm_binding::lower::{
     buffer_bytes, synthesize_lower_list_to_buffer, synthesize_lower_wasi_type_to_memory,
 };
-use crate::synthesis::cm_binding::{PayloadsValidated, future_stream_payload_site};
+use crate::synthesis::cm_binding::{
+    PayloadsValidated, future_stream_payload_site, receiver_payload,
+};
 use crate::{ast, tir};
 
 /// CM async built-ins (`stream-read`, `stream-write`, `future-read`, …)
@@ -327,13 +329,10 @@ fn synthesize_future_writes(sites: &BindingSites<'_>) -> Vec<Rc<RefCell<TirFunct
 /// The payload type of a `future-write` method call, or `None` if the
 /// expression is not a future-write.
 fn future_write_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, func) = expr.kind.call_receiver()?;
-    if func.method_info.as_ref().and_then(|m| m.cm_name.as_deref()) != Some("future-write") {
+    if cm_name_of(expr) != Some("future-write") {
         return None;
     }
-    tt.generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()
-        .copied()
+    receiver_payload(tt, expr)
 }
 
 /// The `$cm_future_write_*` helper name for a payload type.
@@ -1050,17 +1049,6 @@ fn synthesize_future_started_read_funcs(
 fn record_stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let elem_type_id = stream_read_element(tt, expr)?;
     (!has_value_payload(tt, elem_type_id)).then_some(elem_type_id)
-}
-
-/// What the receiver of a stream or future `#[cm]` method carries. Never read
-/// off what the call returns: monomorphize replaces a `StartedRead<T>` with a
-/// struct.
-fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, _) = expr.kind.call_receiver()?;
-    // `type MyStream = Stream<u8>` names the same stream; the payload paths peel
-    // it too, so a newtype receiver must answer with the element, not nothing.
-    let recv = tt.object_kind(receiver.type_id);
-    tt.generic_type_args(recv)?.first().copied()
 }
 
 /// The `#[cm(...)]` name a call carries, if any.
@@ -1999,11 +1987,7 @@ fn parameterize_future_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let payload_tid = *tt
-        .generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()?;
-    let payload = classify_future_payload(tt, payload_tid);
+    let payload = classify_future_payload(tt, receiver_payload(tt, expr)?);
     CanonicalIntrinsic::future_op(cm_name, payload)
 }
 

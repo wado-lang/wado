@@ -418,19 +418,20 @@ impl CircularNewtypes {
                 _ => None,
             })
             .collect();
-        let type_params: IndexMap<DefId, &[GenericParam]> = items
+        let type_params: IndexMap<DefId, Vec<&GenericParam>> = items
             .iter()
             .filter_map(|item| {
                 let params: &[GenericParam] = match item {
                     Item::Resource(decl) => &decl.type_params,
                     _ => item.type_decl()?.type_params,
                 };
-                Some((resolutions.defs().def_at(item.id()), params))
+                let real = RealTypeParams::borrowed(params);
+                Some((resolutions.defs().def_at(item.id()), real))
             })
             .collect();
         struct Named<'r, 'i> {
             resolutions: &'r Resolutions,
-            type_params: &'r IndexMap<DefId, &'i [GenericParam]>,
+            type_params: &'r IndexMap<DefId, Vec<&'i GenericParam>>,
             /// The applications whose omitted defaults this walk has entered,
             /// by declaration and the count of arguments written.
             expanded: IndexSet<(DefId, usize)>,
@@ -452,7 +453,8 @@ impl CircularNewtypes {
                 let Some(target) = self.resolutions.declared(site) else {
                     return;
                 };
-                let Some(&params) = self.type_params.get(&target) else {
+                let type_params = self.type_params;
+                let Some(params) = type_params.get(&target) else {
                     return;
                 };
                 if !self.expanded.insert((target, given)) {

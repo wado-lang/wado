@@ -1,11 +1,19 @@
 // A newtype whose base was refused is the error type itself, so a use of it
-// raises nothing more than the refusal did.
+// raises nothing more than the refusal did, a default naming it included.
 
 type Unknown = Missing;
 type Ring = Option<Link>;
 type Link = List<Ring>;
 type GenericRing<T> = Option<GenericLink<T>>;
 type GenericLink<T> = List<GenericRing<T>>;
+
+struct Holder<T = Ring> {
+    v: T,
+}
+
+fn hold(_h: Holder) -> i32 {
+    return 0;
+}
 
 fn probe() -> i32 {
     type LocalRing = Option<LocalLink>;
@@ -23,11 +31,12 @@ test {
 
 __DATA__
 {
-    "compile_error": "4:16: unknown type 'Missing'",
+    "compile_error": "analysis error:",
+    "compile_error_count": 4,
     "compile_errors_contains": [
+        "4:16: analysis error: unknown type 'Missing'",
         "circular newtype: 'Ring' names itself in its own base via Ring -> Link -> Ring",
         "circular newtype: 'GenericRing' names itself in its own base via GenericRing -> GenericLink -> GenericRing",
         "circular newtype: 'LocalRing' names itself in its own base via LocalRing -> LocalLink -> LocalRing"
-    ],
-    "compile_errors_not_contains": ["type mismatch"]
+    ]
 }

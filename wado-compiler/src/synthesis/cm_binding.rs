@@ -347,9 +347,18 @@ fn future_stream_payload_site(tt: &TypeTable, expr: &TirExpr) -> Option<(TypeId,
         return None;
     };
     // Every future / stream canonical but `new` operates on a handle.
+    Some((receiver_payload(tt, expr)?, is_future))
+}
+
+/// What the receiver of a stream or future `#[cm]` method carries. Never read
+/// off what the call returns: monomorphize replaces a `StartedRead<T>` with a
+/// struct.
+fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let (receiver, _) = expr.kind.call_receiver()?;
-    let handle = tt.peel_refs(receiver.type_id);
-    Some((*tt.generic_type_args(handle)?.first()?, is_future))
+    // `type MyStream = Stream<u8>` names the same stream, so a newtype receiver
+    // answers with the element as the stream does.
+    let handle = tt.object_kind(receiver.type_id);
+    tt.generic_type_args(handle)?.first().copied()
 }
 
 /// A `--lib` entry declaration is registered under the package default

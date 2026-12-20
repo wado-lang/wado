@@ -930,7 +930,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let default = params.get(slot)?.default.clone()?;
         let space = ParamRef::space(params, settled, &self.tysys.resolutions);
         let resolved = self.with_type_param_args(&space, |e| e.resolve_type(&default));
-        if resolved == TypeTable::ERROR || resolved == TypeTable::UNKNOWN {
+        if resolved == TypeTable::ERROR {
+            return None;
+        }
+        if resolved == TypeTable::UNKNOWN {
             // Nothing else reports a default: no application writes it, so the
             // name that reached nothing is named at the declaration instead.
             let _ = self.emit(TypeError::UnknownType {
