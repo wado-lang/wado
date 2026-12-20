@@ -1689,8 +1689,13 @@ impl Monomorphizer {
                             .map(|&tid| type_table.fq_type_name(tid))
                             .collect();
                     }
-                    if info.is_type_param_receiver {
-                        new_info = self.named_by_impl(new_info);
+                    let receiver_tid = self
+                        .receiver_substitution_tid(&info, substitution, type_table)
+                        .map(|tid| self.type_param_dispatch_tid(tid, &info, type_table));
+                    if info.is_type_param_receiver
+                        && let Some(owner) = receiver_tid
+                    {
+                        new_info = self.named_by_impl(new_info, owner, type_table);
                     }
                     let new_func_name = new_info.to_mangled_name();
 
@@ -1699,9 +1704,6 @@ impl Monomorphizer {
                     // needs queueing exactly when it resolved concretely — the
                     // name stays `S^…` for a user struct named `S`, and skipping
                     // it there leaves the instance unresolved at WIR build.
-                    let receiver_tid = self
-                        .receiver_substitution_tid(&info, substitution, type_table)
-                        .map(|tid| self.type_param_dispatch_tid(tid, &info, type_table));
                     let receiver_is_concrete = receiver_tid.is_some_and(|tid| {
                         !matches!(
                             type_table.get(tid),
@@ -2715,12 +2717,18 @@ impl Monomorphizer {
         )
     }
 
-    /// The name with the trait's arguments cut back to what the answering impl
-    /// writes. An instance minted under a longer name defines nothing.
-    fn named_by_impl(&self, info: LocalMethodName) -> LocalMethodName {
+    /// The name with the trait's arguments cut back to what the impl the order
+    /// selects at `owner`, `info`'s receiver, names itself by. An instance
+    /// minted under a longer name defines nothing.
+    fn named_by_impl(
+        &self,
+        info: LocalMethodName,
+        owner: TypeId,
+        type_table: &TypeTable,
+    ) -> LocalMethodName {
         let shorter = || {
             let args = info.trait_name.as_ref()?.args();
-            let kept = self.impl_written_trait_args(&info)?.len();
+            let kept = self.selected_impl_args(&info, owner, type_table)?.len();
             (kept < args.len()).then(|| info.with_trait_type_args(&args[..kept]))
         };
         shorter().unwrap_or(info)
@@ -2748,21 +2756,37 @@ impl Monomorphizer {
             )
         {
             let spelled = at_link.with_trait_type_args(&filled);
-            if self.impl_written_trait_args(&spelled).is_some() {
-                return self.named_by_impl(spelled);
+            if self
+                .selected_impl_args(&spelled, link, type_table)
+                .is_some()
+            {
+                return self.named_by_impl(spelled, link, type_table);
             }
         }
-        self.named_by_impl(at_link)
+        self.named_by_impl(at_link, link, type_table)
     }
 
-    /// The trait arguments the impl on `info`'s receiver answering its trait
-    /// writes, its own parameters left standing.
-    fn impl_written_trait_args(&self, info: &LocalMethodName) -> Option<&[FqTypeName]> {
+    /// The trait arguments the impl the order selects for `owner` at `info`'s
+    /// trait names itself by, where an impl written at `owner` itself answers.
+    fn selected_impl_args(
+        &self,
+        info: &LocalMethodName,
+        owner: TypeId,
+        type_table: &TypeTable,
+    ) -> Option<&[FqTypeName]> {
         let trait_fq = info.trait_name.as_ref()?;
-        let trait_ = self.functions.trait_env.trait_def_of_fq(trait_fq)?;
-        self.functions
-            .trait_env
-            .impl_written_trait_args(info.receiver(), trait_, trait_fq.args())
+        let trait_env = &self.functions.trait_env;
+        let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
+        let InstanceOrder::One(InstanceImpl {
+            body: InstanceBody::Block(block),
+            depth: 0,
+        }) = type_table
+            .solver()
+            .instance_order(type_table, owner, trait_, trait_fq.args())?
+        else {
+            return None;
+        };
+        Some(trait_env.spelled_trait_args(block, trait_))
     }
 
     /// The impl written on the reference a type-param receiver binds
@@ -2945,7 +2969,11 @@ impl Monomorphizer {
             let inner = type_table.peel_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
             // call: the receiver where its own written impl answers.
-            let candidate = self.named_by_impl(info.at_owner(&type_table.fq_type_name(inner)));
+            let candidate = self.named_by_impl(
+                info.at_owner(&type_table.fq_type_name(inner)),
+                inner,
+                type_table,
+            );
             let written_at_receiver = info.trait_name.as_ref().is_some_and(|trait_name| {
                 written_impl_at(&self.functions.trait_env, trait_name, inner, type_table)
             });

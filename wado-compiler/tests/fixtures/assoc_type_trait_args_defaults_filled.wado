@@ -33,3 +33,58 @@ fn a<H: Holder<i32>>(h: &H) -> H::Out {
 test "a projection at defaults-filled arguments finds the impl" {
     assert a(&X {}) == 1;
 }
+
+// An impl writing the `Self` default, or leaving it, answers at that argument
+// as one writing it does: beside `impl<R> Picks<R> for Tag`, which opens it,
+// the impl at `Tag` wins, both in a bound and in the call it names.
+
+trait Picks<R = Self> with () {
+    type Item;
+
+    fn item(&self) -> Self::Item;
+}
+
+struct Tag {}
+
+impl<R> Picks<R> for Tag {
+    type Item = bool;
+
+    fn item(&self) -> bool {
+        return false;
+    }
+}
+
+impl Picks<Tag> for Tag {
+    type Item = i32;
+
+    fn item(&self) -> i32 {
+        return 7;
+    }
+}
+
+struct Left {}
+
+impl<R> Picks<R> for Left {
+    type Item = bool;
+
+    fn item(&self) -> bool {
+        return false;
+    }
+}
+
+impl Picks for Left {
+    type Item = i32;
+
+    fn item(&self) -> i32 {
+        return 8;
+    }
+}
+
+fn item_at_self<T: Picks<T, Item = i32>>(t: T) -> i32 {
+    return t.item();
+}
+
+test "the impl writing the default outranks the one opening it" {
+    assert item_at_self(Tag {}) == 7;
+    assert item_at_self(Left {}) == 8;
+}

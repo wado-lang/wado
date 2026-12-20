@@ -229,6 +229,9 @@ fn collect(
                     Verdict::Unknown => (def.trait_args.clone(), false),
                     Verdict::Fails => continue,
                 };
+            // Candidates compare on what the call gets, however each impl
+            // spelled its defaults.
+            let trait_args = program.effective_args(trait_, &trait_args, ty);
             let Precedence {
                 is_variadic,
                 generality,
@@ -404,8 +407,8 @@ fn is_variadic(target: &SolverType) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::program::{
-        AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin, TypeDeclId,
-        TypeDef,
+        ArgDefault, AssocId, ImplDef, ImplId, ImplOrigin, ModuleScope, ParamBound, ParamDef, Pin,
+        TypeDeclId, TypeDef,
     };
     use super::super::rank::{Selection, rank};
     use super::super::testing::{Builder, concrete, decl, generic, ref_to};
@@ -819,6 +822,27 @@ mod tests {
         });
         let found = ask(&p, &SolverType::Decl(BOX, vec![decl(I32)]));
         assert_eq!(found.in_scope[0].trait_args, vec![decl(I32)]);
+    }
+
+    /// `impl<R> Tr<R> for Box` beside `impl Tr<Box> for Box`, whose argument
+    /// is the `Self` default it leaves: both report `[Box]`, so the impl
+    /// writing the argument outranks the one opening it, not a tie.
+    #[test]
+    fn a_candidate_reports_the_defaults_its_impl_left() {
+        let mut p = program(Builder::default());
+        p.traits.entry(TR).or_default().arg_defaults = vec![Some(ArgDefault::SelfType)];
+        p.push_impl(ImplDef {
+            trait_args: vec![SolverType::Param(0)],
+            params: vec![ParamDef::default()],
+            ..concrete(TR, decl(BOX))
+        });
+        p.push_impl(ImplDef {
+            trait_args: vec![decl(BOX)],
+            ..concrete(TR, decl(BOX))
+        });
+        let found = instance_candidates(&p, &decl(BOX), TR, &[decl(BOX)]);
+        assert_eq!(found[1].trait_args, vec![decl(BOX)]);
+        assert_eq!(rank(&found), Selection::One(1));
     }
 
     /// Two traits declaring one method name both contribute, which is what

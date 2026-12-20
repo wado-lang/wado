@@ -968,6 +968,25 @@ impl Program {
         self.impl_def(id).covers_every_instance()
     }
 
+    /// `written`, an impl's arguments as it answers `subject`, with each
+    /// default the impl left filled at `subject`: the argument list a call
+    /// gets, whether the impl wrote its defaults or left them.
+    #[must_use]
+    pub fn effective_args(
+        &self,
+        trait_: TraitDeclId,
+        written: &[SolverType],
+        subject: &SolverType,
+    ) -> Vec<SolverType> {
+        let per_param: Vec<SolverType> = self
+            .args_at(trait_, written, subject)
+            .into_iter()
+            .collect::<Option<_>>()
+            .expect("an impl writes every parameter its trait gives no default");
+        self.written_args(trait_, &per_param)
+            .expect("a filled pack position is a tuple")
+    }
+
     /// Drops the trailing arguments `def` writes as its trait's defaults at its
     /// target: `impl Rated<B> for B` is `impl Rated for B`, so every question
     /// reads the two alike, a newtype inheriting either included.
