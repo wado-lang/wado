@@ -189,14 +189,18 @@ impl Checker<'_, '_> {
     /// `base`, where `base` may be a reference: through a `&` it is refused,
     /// and through a `&mut` it reaches the referent. A reference an index
     /// accessor hands out is to a part of its container, which the walk goes
-    /// on to.
+    /// on to. A write landing past a `&mut` the element holds only reads the
+    /// element, so the accessor reify chose for the read refuses nothing.
     fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
+        let accessor = is_accessor_call(base, self.sem.types.compiler_items());
         match self.sem.types.represented_ref_kind(base.type_id) {
-            Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
-            Some(RefKind::Mut) if !is_accessor_call(base, self.sem.types.compiler_items()) => {
-                Ok(Reach::Referent)
+            Some(RefKind::ImmutableReference) if accessor && matches!(reach, Reach::Referent) => {
+                Ok(reach)
             }
-            Some(RefKind::Mut) | None => Ok(reach),
+            Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
+            Some(RefKind::Mut) if accessor => Ok(reach),
+            Some(RefKind::Mut) => Ok(Reach::Referent),
+            None => Ok(reach),
         }
     }
 
@@ -224,6 +228,12 @@ impl Checker<'_, '_> {
             } else if let Some((step_taken, base)) = step(at) {
                 match step_taken {
                     Step::Field | Step::Payload | Step::Index => reach = reach.into_part(),
+                    // A shared cell is written through a `&` and without
+                    // `mut`, so nothing on the way to it refuses the write;
+                    // a reference is judged below.
+                    Step::Deref if self.sem.types.represented_ref_kind(base.type_id).is_none() => {
+                        return None;
+                    }
                     Step::Deref => {}
                     // A borrow on the way lends the place it is taken of,
                     // which its own check judges.

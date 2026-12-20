@@ -2328,11 +2328,9 @@ impl<'a> Reify<'a> {
         let else_span = else_block.span;
 
         let first = ctx.local_count();
-        let mut tir_pattern = self.reify_pattern(&l.else_pattern(), scrutinee_type, span, ctx);
+        let mut tir_pattern =
+            self.reify_binder_pattern(&l.else_pattern(), scrutinee_type, l.is_mut, span, ctx);
         let binders = collect_pattern_bindings_with_index(&tir_pattern);
-        if l.is_mut {
-            ctx.make_mutable(&binders);
-        }
 
         // The matched arm binds a twin of each local and hands it on to the
         // `let`'s pattern, which binds the local itself where the `let` stands.
@@ -2630,11 +2628,7 @@ impl<'a> Reify<'a> {
             marks.kept = true;
             marks.taken = taken;
         });
-        // A simple binding holds the type the walk gave it, which a part read
-        // through a `&` gives its shared view (`&T` for a `&mut T`).
-        let type_id = annotated_type
-            .or_else(|| simple_binding_id.and_then(|id| self.ann_local_type(id)))
-            .unwrap_or(value.type_id);
+        let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
             ast::Pattern::Ident {
@@ -3102,13 +3096,15 @@ impl<'a> Reify<'a> {
                     }
                 };
                 let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
-                let (field_index, field_name, field_type) =
+                let (field_index, field_name, _) =
                     self.lookup_struct_field_index(struct_type, &field_access.field);
+                // The walk's type, which a part read through a `&` gives its
+                // shared view (`&T` for a `&mut T`).
                 tir::field_access(
                     inner,
                     field_index,
                     field_name,
-                    field_type,
+                    recorded_type,
                     span,
                     &self.tysys.type_table.borrow(),
                 )
@@ -3843,8 +3839,13 @@ impl<'a> Reify<'a> {
         };
 
         let mut scope = ctx.enter_scope();
-        let binding_pattern =
-            self.reify_pattern(&for_of.binding, info.item_type, for_of.span, &mut scope);
+        let binding_pattern = self.reify_binder_pattern(
+            &for_of.binding,
+            info.item_type,
+            for_of.is_mut,
+            for_of.span,
+            &mut scope,
+        );
         let body_block = self.reify_block(&for_of.body, &mut scope, None);
 
         let some_pattern = TirPattern::Variant {
@@ -3964,7 +3965,13 @@ impl<'a> Reify<'a> {
             let mut retarget = ctx.pushing(|ctx| &mut ctx.for_continue_labels, turn_label.clone());
             let mut labeled = retarget.enter_label(turn_label.clone());
             let mut scope = labeled.enter_scope();
-            let pattern = self.reify_pattern(&for_of.binding, walk.item_type, span, &mut scope);
+            let pattern = self.reify_binder_pattern(
+                &for_of.binding,
+                walk.item_type,
+                for_of.is_mut,
+                span,
+                &mut scope,
+            );
             (pattern, self.reify_block(&for_of.body, &mut scope, None))
         };
         let lent = mut_ref_expr(held, walk.item_type, span);
@@ -9746,10 +9753,7 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirStmt {
-        let pattern = self.reify_pattern(pattern, value_type, span, ctx);
-        if is_mut {
-            ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
-        }
+        let pattern = self.reify_binder_pattern(pattern, value_type, is_mut, span, ctx);
         TirStmt::new(
             TirStmtKind::LetDestructure {
                 pattern: Box::new(pattern),
@@ -9757,6 +9761,24 @@ impl<'a> Reify<'a> {
             },
             span,
         )
+    }
+
+    /// The pattern of a statement that binds, `let mut` or `for let mut`
+    /// making every binding in it mutable: each local carries its own
+    /// mutability, which is all a later phase reads.
+    fn reify_binder_pattern(
+        &mut self,
+        pattern: &ast::Pattern,
+        value_type: TypeId,
+        is_mut: bool,
+        site: Span,
+        ctx: &mut FunctionContext,
+    ) -> TirPattern {
+        let pattern = self.reify_pattern(pattern, value_type, site, ctx);
+        if is_mut {
+            ctx.make_mutable(&collect_pattern_bindings_with_index(&pattern));
+        }
+        pattern
     }
 
     /// `site` is where a diagnostic about the pattern points: the arm or
