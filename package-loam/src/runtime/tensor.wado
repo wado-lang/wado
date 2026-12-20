@@ -1,4 +1,5 @@
 use { LinearArray } from "core:linear";
+use { Fold } from "./hlo.wado";
 use { HostWeight } from "./weight.wado";
 
 /// A tensor of `E` over the axis list `Axes`, row-major.
@@ -1022,18 +1023,6 @@ pub enum BinaryOp {
     Ge,
 }
 
-/// A fold of a step along a row of a row kernel.
-pub enum RowOp {
-    /// Added from 0.0.
-    Sum,
-    /// Folded from negative infinity by `ieee754_max`.
-    Max,
-    /// Folded from infinity by `ieee754_min`.
-    Min,
-    /// Multiplied from 1.0.
-    Prod,
-}
-
 /// A float element narrower than the f32 an [`Expr`] computes in.
 pub enum HalfFloat {
     F16,
@@ -1072,7 +1061,7 @@ pub variant Step {
     Select([i32, i32, i32]),
     /// The step folded along its row, the same at every element of the row.
     /// Only a row kernel (`fused_rows`) runs one.
-    Fold([RowOp, i32]),
+    Fold([Fold, i32]),
 }
 
 /// Constants compare by their bits, since a step stands for what it computes:
@@ -1105,7 +1094,7 @@ impl Step {
             Unary([op, a]) => [2, ReflectEnum::<UnaryOp>::discriminant(&op), a, 0],
             Binary([op, a, b]) => [3, ReflectEnum::<BinaryOp>::discriminant(&op), a, b],
             Select([c, a, b]) => [4, c, a, b],
-            Fold([op, a]) => [5, ReflectEnum::<RowOp>::discriminant(&op), a, 0],
+            Fold([op, a]) => [5, ReflectEnum::<Fold>::discriminant(&op), a, 0],
             Rounded([to, a]) => [6, ReflectEnum::<HalfFloat>::discriminant(&to), a, 0],
         };
     }
@@ -1187,7 +1176,7 @@ impl Expr {
     }
 
     /// This folded along its row by `op`, read at every element of the row.
-    pub fn row(&self, op: RowOp) -> Expr {
+    pub fn row(&self, op: Fold) -> Expr {
         let mut e = *self;
         e.ended(Step::Fold([op, self.last()]));
         return e;
@@ -1196,7 +1185,7 @@ impl Expr {
     /// This summed along its row, divided by `count` where one is given: a
     /// mean.
     pub fn row_sum(&self, count: Option<f32>) -> Expr {
-        let sum = self.row(RowOp::Sum);
+        let sum = self.row(Fold::Sum);
         return match count {
             Some(n) => sum.binary(BinaryOp::Div, &constant(n)),
             null => sum,
@@ -1205,8 +1194,8 @@ impl Expr {
 
     /// The one value a reducing row kernel writes for a row of no elements,
     /// `operands[k]` the value per row operand `k` holds there, or `None` for
-    /// an operand along the row. A fold of nothing is its start, as
-    /// [`RowOp`] gives it.
+    /// an operand along the row. A fold of nothing is its identity
+    /// ([`Fold::identity`]).
     pub fn over_empty_row(&self, operands: &List<Option<f32>>) -> f32 {
         let mut values: List<Option<f32>> = [];
         for let step of self.steps {
@@ -1367,7 +1356,7 @@ fn value_at(v: &Slice<f32>, j: i32) -> f32 {
 }
 
 /// `v`'s `n` elements folded by `op`.
-fn folded(op: RowOp, v: &Slice<f32>, n: i32) -> f32 {
+fn folded(op: Fold, v: &Slice<f32>, n: i32) -> f32 {
     return match op {
         _::Sum => {
             let mut sum: f32 = 0.0;

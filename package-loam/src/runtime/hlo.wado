@@ -95,6 +95,37 @@ pub enum Binary {
     Xor,
 }
 
+/// A fold along axes. It starts from its operator's identity, so a fold of no
+/// elements is that identity.
+pub enum Fold {
+    Sum,
+    Max,
+    Min,
+    Prod,
+}
+
+impl Fold {
+    pub fn binary(&self) -> Binary {
+        return match self {
+            _::Sum => Binary::Add,
+            _::Max => Binary::Maximum,
+            _::Min => Binary::Minimum,
+            _::Prod => Binary::Multiply,
+        };
+    }
+
+    /// The start, where an integer element reads an infinity as its least or
+    /// greatest value ([`ElementKind::saturated`]).
+    pub fn identity(&self) -> f32 {
+        return match self {
+            _::Sum => 0.0,
+            _::Max => f32::NEG_INFINITY,
+            _::Min => f32::INFINITY,
+            _::Prod => 1.0,
+        };
+    }
+}
+
 /// The direction of a StableHLO `compare`, which on floats is IEEE's: a NaN
 /// equals nothing.
 pub enum Comparison {
@@ -343,16 +374,14 @@ pub affine trait Graph: Holds with _ {
         b: &Self::Tensor<E, B>,
         dimension: i32,
     ) -> Self::Tensor<E, Out>;
-    /// StableHLO's `reduce` whose body is `op`, from `init`. The result drops
-    /// the axes `dims`. A float accumulates in f32 whatever `E` is, as every
-    /// sum below does: a long sum in a half loses its small terms. An integer
-    /// accumulates exactly in i64, from `init` as `E` holds it
-    /// ([`ElementKind::saturated`]).
+    /// StableHLO's `reduce` by `fold`. The result drops the axes `dims`. A
+    /// float accumulates in f32 whatever `E` is, as every sum below does: a
+    /// long sum in a half loses its small terms. An integer accumulates exactly
+    /// in i64.
     fn reduce<E: Element, In, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         dims: List<i32>,
     ) -> Self::Tensor<E, Out>;
     fn dot_general<E: Float, A, B, Out>(
@@ -387,8 +416,7 @@ pub affine trait Graph: Holds with _ {
     fn reduce_window<E: Float, In, Out>(
         &mut self,
         x: &Self::Tensor<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         window: &WindowReduce,
     ) -> Self::Tensor<E, Out>;
     /// StableHLO's `reverse` along each of `dims`.
@@ -911,13 +939,13 @@ fn softmax_over<affine G: Graph, E: Float, Axes>(
         }
     }
     let wide: G::Tensor<f32, Axes> = g.convert::<E, f32, Axes>(x);
-    let mut top: G::Tensor<f32, Rows> = g.reduce(&wide, Binary::Maximum, f32::NEG_INFINITY, [axis]);
+    let mut top: G::Tensor<f32, Rows> = g.reduce(&wide, Fold::Max, [axis]);
     if let Some(s) = sink {
         top = g.binary(Binary::Maximum, &top, s);
     }
     let shifted = g.binary(Binary::Subtract, &wide, &g.broadcast_in_dim(&top, extents, kept));
     let e = g.unary(Unary::Exponential, &shifted);
-    let mut sum: G::Tensor<f32, Rows> = g.reduce(&e, Binary::Add, 0.0, [axis]);
+    let mut sum: G::Tensor<f32, Rows> = g.reduce(&e, Fold::Sum, [axis]);
     if let Some(s) = sink {
         sum = g.binary(Binary::Add, &sum, &g.unary(Unary::Exponential, &g.binary(Binary::Subtract, s, &top)));
     }
@@ -964,7 +992,7 @@ pub fn reduce_mean<affine G: Graph, E: Float, In, Out>(
     count: &G::Tensor<i64, []>,
 ) -> G::Tensor<E, Out> with _ {
     let wide: G::Tensor<f32, In> = g.convert::<E, f32, In>(x);
-    let sum: G::Tensor<f32, Out> = g.reduce(&wide, Binary::Add, 0.0, dims);
+    let sum: G::Tensor<f32, Out> = g.reduce(&wide, Fold::Sum, dims);
     let divisor: G::Tensor<f32, Out> = g.broadcast_in_dim(&g.convert::<i64, f32, []>(count), g.extents_of(&sum), []);
     return g.convert::<f32, E, Out>(&g.binary(Binary::Divide, &sum, &divisor));
 }
@@ -1732,13 +1760,8 @@ impl Graph for Cpu {
         return CpuTensor::Value(Tensor { data, extents });
     }
 
-    fn reduce<E: Element, In, Out>(
-        &mut self,
-        x: &CpuTensor<E, In>,
-        op: Binary,
-        init: f32,
-        dims: List<i32>,
-    ) -> CpuTensor<E, Out> {
+    fn reduce<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, fold: Fold, dims: List<i32>) -> CpuTensor<E, Out> {
+        let op = fold.binary();
         let x = self.held(x);
         let kept = kept_axes(x.extents.len(), &dims);
         let mut perm = kept;
@@ -1751,11 +1774,20 @@ impl Graph for Cpu {
         for let r of 0..<rows {
             let row = laid.data[r * width..<(r + 1) * width];
             if E::is_float() {
-                data.push(E::from_f32(row.into_iter().fold(init, |acc, v| binary_f32(op, acc, v.cast_to::<f32>()))));
-            } else {
-                data.push(E::from_i64(
-                    row.into_iter().fold(E::kind().saturated(init), |acc, v| binary_i64(op, acc, v.cast_to::<i64>())),
+                data.push(E::from_f32(
+                    row.into_iter().fold(fold.identity(), |acc, v| binary_f32(op, acc, v.cast_to::<f32>())),
                 ));
+            } else {
+                data.push(
+                    E::from_i64(
+                        row
+                            .into_iter()
+                            .fold(
+                                E::kind().saturated(fold.identity()),
+                                |acc, v| binary_i64(op, acc, v.cast_to::<i64>()),
+                            ),
+                    ),
+                );
             }
         }
         return CpuTensor::Value(Tensor { data, extents });
@@ -1954,11 +1986,10 @@ impl Graph for Cpu {
     fn reduce_window<E: Float, In, Out>(
         &mut self,
         x: &CpuTensor<E, In>,
-        op: Binary,
-        init: f32,
+        fold: Fold,
         window: &WindowReduce,
     ) -> CpuTensor<E, Out>
-        contract op matches { _::Maximum } && init == f32::NEG_INFINITY, "the CPU reduces windows by their greatest alone"
+        contract fold matches { _::Max }, "the CPU reduces windows by their greatest alone"
     {
         let x = self.held(x);
         let pooled = pooled_window(&x.extents, window);

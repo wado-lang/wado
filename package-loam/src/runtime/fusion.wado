@@ -8,7 +8,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
 use { Any, Operation, Recorded, RecordedNode, Region } from "./recorded.wado";
-use { BinaryOp, Cpu, ElementKind, Expr, HalfFloat, RowOp, Step, UnaryOp, operand } from "./tensor.wado";
+use { BinaryOp, Cpu, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
@@ -725,10 +725,10 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     }
     return match &node.op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | _::Convert | _::Reshape | BroadcastInDim(_) => true,
-        Reduce([op, init, dims]) => {
+        Reduce([_, dims]) => {
             let x = &recorded.nodes[node.operands[0]].extents;
             let last = x.len() - 1;
-            *dims == [last] as List<i32> && x[last] != 1 && row_op(*op, *init) matches { Some(_) };
+            *dims == [last] as List<i32> && x[last] != 1;
         },
         // The epilogue reads a value per row of the product's own rows, which
         // are the result's last axis where its right operand leaves one free.
@@ -1009,8 +1009,7 @@ impl Built {
             _::Reshape | BroadcastInDim(_) => {
                 return x;
             },
-            // `fusable` admits only a reduce a row fold computes.
-            Reduce([op, init, _]) => Step::Fold([row_op(*op, *init).unwrap(), x]),
+            Reduce([fold, _]) => Step::Fold([*fold, x]),
             _ => unreachable(),
         };
         let at = self.op.shared(step);
@@ -1079,18 +1078,6 @@ fn unary_at(e: &mut Expr, op: Unary, x: i32) -> i32 {
         _::Tanh => UnaryOp::Tanh,
     };
     return e.shared(Step::Unary([u, x]));
-}
-
-/// The row fold a kernel computes for a `reduce` by `op` from `init`, or
-/// `None` where `init` is not the start [`RowOp`] folds from.
-pub fn row_op(op: Binary, init: f32) -> Option<RowOp> {
-    return match op {
-        _::Add && init.to_bits() == 0 => Option::Some(RowOp::Sum),
-        _::Maximum && init == f32::NEG_INFINITY => Option::Some(RowOp::Max),
-        _::Minimum && init == f32::INFINITY => Option::Some(RowOp::Min),
-        _::Multiply && init == 1.0 => Option::Some(RowOp::Prod),
-        _ => null,
-    };
 }
 
 /// `op` over what a device holds: a float, or a bool as 1.0 and 0.0, which is

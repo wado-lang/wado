@@ -16,10 +16,6 @@ it runs.
 - Adding an operator touches its operand count, the decomposition, the
   element check, the row judgement, the emitter and each backend. Nothing names
   these parts together, so each change finds them by reading.
-- `Graph::reduce` takes the value it folds from as an f32, which holds no
-  integer's least or greatest value. An integer fold reads ±∞ as its element's
-  bounds instead. A WebGPU row kernel is chosen by recognising that value, so
-  the reducer is decided twice.
 - The operator oracle writes each expected value through an f64. An int64 past
   2^53 cannot be an expectation, so no case holds an int64 product that large.
 - `operators_test.wado` runs each case on `Cpu` alone. A device is held only to
