@@ -3110,16 +3110,8 @@ impl<'a> Reify<'a> {
                 }
                 let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
                 let (field_index, field_name, field_type) =
-<<<<<<< HEAD
-                    self.lookup_struct_field_index(struct_type, &field_access.field);
-                let read = tir::field_access(
-||||||| 527bac714758
-                    self.lookup_struct_field_index(struct_type, &field_access.field);
-                tir::field_access(
-=======
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);
-                tir::field_access(
->>>>>>> origin/main
+                let read = tir::field_access(
                     inner,
                     field_index,
                     field_name,
