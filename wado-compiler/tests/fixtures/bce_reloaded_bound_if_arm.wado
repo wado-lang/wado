@@ -1,7 +1,8 @@
 // `loop_version_bce` deletes a bounds check against a list the loop reloads
 // inside an `if` arm, under a condition that may itself lower the bound:
 // `touch` may shorten the list, and the reload follows `reset` in the arm. The
-// fast loop re-tests the bound after the reload, and after `push`'s `grow`,
+// fast loop re-tests the bound after the reload, after the whole `if`, whose
+// other path `touch` alone may have shortened, and after `push`'s `grow`,
 // which may write a list of the same type.
 use { println, Stdout } from "core:cli";
 
@@ -12,7 +13,7 @@ struct Holder {
 impl Holder {
     #[inline("never")]
     fn touch(&mut self, i: i32) -> bool {
-        self.data.truncate(self.data.len());
+        self.data.truncate(builtin::black_box(self.data.len()));
         return i == 0;
     }
 
@@ -46,6 +47,7 @@ __DATA__
     "wir_expect:O2": [
         "break_if b{} i >= $bce_limit_{};",
         "if self_{n} > local.tee $load_{}(h.data).used {\n                        $bce_limit_{} = -2147483648;\n                    }",
-        "grow\"(out);\n                    if self_{n} > $load_{}.used {\n                        $bce_limit_{} = -2147483648;\n                    }"
+        "grow\"(out);\n                    if self_{n} > $load_{}.used {\n                        $bce_limit_{} = -2147483648;\n                    }",
+        "                }\n                if self_{n} > $load_{}.used {\n                    $bce_limit_{} = -2147483648;\n                }\n                i = i + 1;"
     ]
 }
