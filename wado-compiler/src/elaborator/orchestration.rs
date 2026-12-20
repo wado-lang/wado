@@ -67,16 +67,8 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_import_with_invocations;
 use crate::name::{
-<<<<<<< HEAD
-    NEVER_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
-    split_namespace_member,
-||||||| 62b02cfa246
-    NEVER_TYPE_NAME, RefKind, UNIT_TYPE_NAME, contract_holder_name, namespace_member_alias,
-    split_namespace_member,
-=======
-    FqTypeName, NEVER_TYPE_NAME, RefKind, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
+    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
     namespace_member_alias, split_namespace_member,
->>>>>>> origin/main
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::{Resolution, Resolutions, head_site};

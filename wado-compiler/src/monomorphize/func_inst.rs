@@ -22,14 +22,8 @@ use crate::tir::{
     hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
 use crate::tir_place::{Step, base_through, step};
-<<<<<<< HEAD
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
-use crate::trait_solver::args_per_param;
-||||||| 62b02cfa246
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
-=======
 use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
->>>>>>> origin/main
+use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
 use super::call_instance::{named_at_trait_args, open_slots};
