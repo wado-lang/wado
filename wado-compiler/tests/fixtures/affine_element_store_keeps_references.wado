@@ -15,6 +15,11 @@ affine struct Shelf {
     label: Tok,
 }
 
+affine struct Tally {
+    counts: List<i32>,
+    last: Tok,
+}
+
 test {
     let mut toks: List<Tok> = [Tok { id: 1 }, Tok { id: 2 }];
     toks[0] = Tok { id: 3 };
@@ -32,10 +37,10 @@ test {
     whole[0] = Tok { id: 4 };
     assert whole.len() == 1;
 
-    let mut names: List<String> = ["a", "b"];
-    let all = &names;
-    names[0] = "c";
-    assert all[0] == "c";
+    let mut tally = Tally { counts: [1, 2], last: Tok { id: 7 } };
+    let counts = &tally.counts;
+    tally.counts[0] = 5;
+    assert *counts == [5, 2] as List<i32>;
 }
 
 __DATA__

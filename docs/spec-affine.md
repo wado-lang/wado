@@ -402,10 +402,10 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
   since the assignment writes in place, unless that place had moved;
 - a read of it after a `&mut` use, other than through it, of a place of the
   local that holds what it reads or lies inside that, such as a method taking
-  `&mut self`, which may have moved out a part of the local. A
-  store into an element, `c[i] = v`, is one, whichever element or container the
-  reference names; a swap `[c[i], c[j]] = [c[j], c[i]]` drops nothing and is
-  not;
+  `&mut self`, which may have moved out a part of the local. A use through a
+  reference or a closure counts for the whole local it reaches. A store into an
+  element, `c[i] = v`, is a use of `c` where dropping the element acts on
+  something, whichever element the reference names;
 - a `return` of it from the body declaring the local;
 - a `&mut` parameter, or a closure's capture, left holding it when the body
   ends;

@@ -1701,7 +1701,11 @@ impl<'t, 's> Walker<'t, 's> {
                 (self.write_targets(args[i]), owners)
             })
             .collect();
-        let receiver_kept = call.marks().element_swap;
+        // A store drops an element of the type it hands in; a swap hands in none.
+        let receiver_kept = call.marks().element_store
+            && !args[1..]
+                .iter()
+                .any(|arg| self.carries_drop_glue(arg.type_id));
         for &i in &through {
             if !(receiver_kept && i == 0) {
                 self.disturb(args[i]);

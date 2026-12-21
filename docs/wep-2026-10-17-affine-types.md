@@ -398,9 +398,11 @@ or a capture left holding one at the end of the body, and a store into a global.
 A `&mut` use of the local other than through the reference, such as `pop` or
 `take`, may move a part of it out, so it ends what references taken before it
 read, as Rust's exclusive borrow does. A use through the reference itself does
-not. A store into an element, `c[i] = v`, is such a use of `c`: it drops what
-the slot held, and no reference into `c` says whether it reads that slot. A swap
-of two elements drops neither, so it ends nothing.
+not. A store into an element, `c[i] = v`, is such a use of `c` where dropping
+the element acts on something: no reference into `c` says whether it reads that
+slot. A store of any other element, and a swap of two, drop nothing, so they end
+nothing. A use of one field leaves a reference into another alone, but a use
+through a reference or a closure counts for the whole local it reaches.
 
 An assignment to a place drops the old objects below it, so it ends what a
 reference taken before it read there. Where a place inside it had moved, the
