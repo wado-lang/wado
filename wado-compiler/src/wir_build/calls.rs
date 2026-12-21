@@ -336,7 +336,7 @@ impl FunctionTranslator<'_, '_> {
     /// element when `elem` is itself value-typed. `None` for a primitive
     /// element, where Wasm GC's plain `array.set` is already a deep copy.
     fn array_element_copy(&self, src_type_id: TypeId) -> Option<WirFuncId> {
-        let ty = self.type_table.peel_refs(src_type_id);
+        let ty = self.type_table.peel_spelled_refs(src_type_id);
         let elem = match self.type_table.get(ty) {
             ResolvedType::BuiltinArray(elem) => *elem,
             _ => return None,
@@ -1025,7 +1025,7 @@ impl FunctionTranslator<'_, '_> {
     /// The cell each element of an `Array<T>` or `List<T>` of
     /// `sequence_type_id` is held in, where `TypeTable::slot_box` names one.
     pub(super) fn element_box(&self, sequence_type_id: TypeId) -> Option<WirTypeId> {
-        let sequence = self.type_table.peel_refs(sequence_type_id);
+        let sequence = self.type_table.peel_spelled_refs(sequence_type_id);
         let element = match self.type_table.get(sequence) {
             ResolvedType::BuiltinArray(element) => *element,
             _ => self.type_table.list_element(sequence)?,

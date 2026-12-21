@@ -127,7 +127,7 @@ impl ModifiedVars {
         root_type: TypeId,
         field_idx: u32,
     ) -> bool {
-        let pointee = ctx.type_table.peel_refs(root_type);
+        let pointee = ctx.type_table.peel_spelled_refs(root_type);
         self.field_writes.reach(pointee, field_idx, |receiver| {
             ctx.heap.get(body).locals_may_share(receiver, root)
         })
@@ -1831,7 +1831,7 @@ fn record_field_write(
         // A write place's receiver is never a promoted `Operand::Value`.
         && let Some(inner_e) = inner.as_expr()
     {
-        let pointee = type_table.peel_refs(body.exprs[inner_e].type_id);
+        let pointee = type_table.peel_spelled_refs(body.exprs[inner_e].type_id);
         let receiver = if let ExprKind::Local { index, .. } = &body.exprs[inner_e].kind {
             Some(*index)
         } else {

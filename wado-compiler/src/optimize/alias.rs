@@ -639,11 +639,11 @@ pub(super) fn call_verdicts(
         // caller.
         let (receiver, rest) = args.split();
         let by_value_self =
-            first_param_types[*func_id].is_some_and(|tp| !type_table.is_reference(tp));
+            first_param_types[*func_id].is_some_and(|tp| !type_table.is_spelled_reference(tp));
         let receiver_safe = receiver.is_none_or(|r| {
             r.expr.as_expr().is_some_and(|re| {
                 let receiver_type = body.exprs[re].type_id;
-                !call_immutability.reaches_writable(type_table.peel_refs(receiver_type))
+                !call_immutability.reaches_writable(type_table.peel_spelled_refs(receiver_type))
                     && (!by_value_self || arg_safe(r))
                     && !method_mutates_receiver(
                         body,
@@ -682,7 +682,7 @@ pub(super) fn method_mutates_receiver(
     conservative_on_unknown: bool,
     call_immutability: Option<&CallImmutability>,
 ) -> bool {
-    let receiver_is_mut_ref = type_table.is_mut_ref(body.exprs[receiver].type_id);
+    let receiver_is_mut_ref = type_table.is_spelled_mut_ref(body.exprs[receiver].type_id);
     // The body-derived verdict is sharper than the receiver type: a method that
     // writes through its receiver mutates it, one that does not is proven safe.
     // A bodyless callee (`None` verdict) falls back to its `&mut` parameter or
@@ -691,7 +691,7 @@ pub(super) fn method_mutates_receiver(
     let callee_mutates = match call_immutability.and_then(|ci| ci.method_writes_receiver(func_id)) {
         Some(writes) => writes,
         None => match first_param_types[func_id] {
-            Some(tp) => type_table.is_mut_ref(tp),
+            Some(tp) => type_table.is_spelled_mut_ref(tp),
             None => conservative_on_unknown,
         },
     };
@@ -946,7 +946,7 @@ fn summarize_receiver_writes(
                         pending.push(*func_id);
                     } else {
                         let inner_mut = match first_param_types[*func_id] {
-                            Some(tp) => type_table.is_mut_ref(tp),
+                            Some(tp) => type_table.is_spelled_mut_ref(tp),
                             None => true,
                         };
                         if inner_mut {

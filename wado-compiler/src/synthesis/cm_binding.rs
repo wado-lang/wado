@@ -342,7 +342,7 @@ fn future_stream_payload_site(tt: &TypeTable, expr: &TirExpr) -> Option<(TypeId,
     };
     // Every future / stream canonical but `new` operates on a handle.
     let (receiver, _) = expr.kind.call_receiver()?;
-    let handle = tt.peel_refs(receiver.type_id);
+    let handle = tt.peel_spelled_refs(receiver.type_id);
     Some((*tt.generic_type_args(handle)?.first()?, is_future))
 }
 

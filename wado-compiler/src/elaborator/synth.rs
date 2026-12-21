@@ -841,12 +841,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     return open;
                 };
                 let tt = self.tysys.type_table.borrow();
-                match tt.get(tt.representation_head(t)) {
-                    ResolvedType::Ref(inner)
-                    | ResolvedType::MutRef(inner)
-                    | ResolvedType::Shared(inner) => ArgClass::Exact(*inner),
-                    _ => open,
-                }
+                tt.ref_pointee(t).map_or(open, ArgClass::Exact)
             }
             // `!x` is bool-only: unlike `-x` / `~x` it dispatches to no trait.
             ast::UnaryOp::Not => {
@@ -1018,6 +1013,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: None,
             })
         };
+        let receiver = self
+            .method_receiver_view(receiver, method)
+            .unwrap_or(receiver);
         let base = self.tysys.get_base_type(receiver);
         if !self.tysys.has_struct_head(base) {
             return None;
@@ -1051,7 +1049,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.decide_now(lookup, base, method, span).found()
             }
         {
-            let ref_depth = self.tysys.type_table.borrow().ref_depth(receiver);
+            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(receiver);
             let owner = found.owner_for(base, &self.tysys.type_table.borrow());
             let return_type = found.method_info.return_type;
             if found.answers_reference_receiver(ref_depth) {

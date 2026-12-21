@@ -38,7 +38,7 @@ impl<F: FnMut(WriteSite<'_>)> Sites<'_, F> {
     fn reaches_mut_ref(&self, operand: &Expr, beneath_refs: bool) -> bool {
         self.sem.expression_type(operand.id()).is_none_or(|ty| {
             let ty = if beneath_refs {
-                self.sem.types.peel_refs(ty)
+                self.sem.types.peel_spelled_refs(ty)
             } else {
                 ty
             };

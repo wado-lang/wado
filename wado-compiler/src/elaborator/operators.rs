@@ -2545,7 +2545,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for ((&(arg, arg_span), &param_ty), &referent) in
             args.iter().zip(resolved.param_types.iter()).zip(&referents)
         {
-            let wrap = self.tysys.type_table.borrow().is_reference(param_ty);
+            let wrap = self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_reference(param_ty);
             // For a `&Self` parameter the "value-level" expected type is the
             // receiver's type, preserving newtype identity when an impl on the
             // base is dispatched through a newtype receiver. A parameterized
@@ -2699,7 +2703,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_info.is_type_param_receiver = resolved.is_type_param_receiver;
         if resolved.is_type_param_receiver {
             let table = self.tysys.type_table.borrow();
-            method_info.receiver_param = table.substitution_slot(table.peel_refs(receiver));
+            method_info.receiver_param = table.substitution_slot(table.peel_spelled_refs(receiver));
         }
         method_info.trait_type_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
 

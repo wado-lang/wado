@@ -1865,7 +1865,7 @@ impl MovingBuiltin {
         let array = first.expect("an array builtin takes its array first");
         let elem = {
             let tt = affine_types.tt.borrow();
-            match tt.get(tt.peel_refs(array.type_id)) {
+            match tt.get(tt.peel_spelled_refs(array.type_id)) {
                 ResolvedType::BuiltinArray(elem) => *elem,
                 other => unreachable!("an array builtin takes an array, not {other:?}"),
             }
@@ -2249,7 +2249,12 @@ fn reference_under_field<'a>(expr: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut T
 
 /// The reference `object`, or the field chain rooted in it, starts from.
 fn reference_under_place<'a>(object: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut TirExpr> {
-    if cx.affine_types.tt.borrow().is_reference(object.type_id) {
+    if cx
+        .affine_types
+        .tt
+        .borrow()
+        .is_spelled_reference(object.type_id)
+    {
         return Some(object);
     }
     match step_mut(object)? {

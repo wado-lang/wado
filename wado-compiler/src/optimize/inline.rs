@@ -4148,20 +4148,22 @@ fn try_inline_call_expr(
         // the operand directly. The binding takes the receiver's own type where
         // no wrap is needed, since the wrap is what would retype it.
         let recv_type = caller.operand_type(receiver_op);
-        let (self_type_id, self_value): (TypeId, Operand) =
-            if type_table.is_mut_ref(self_param.type_id) && !type_table.is_mut_ref(recv_type) {
-                let mr = caller.exprs.push(ExprNode {
-                    kind: ExprKind::Unary {
-                        op: NirUnaryOp::MutRef,
-                        expr: receiver_op,
-                    },
-                    type_id: self_param.type_id,
-                    span: call_span,
-                });
-                (self_param.type_id, mr.into())
-            } else {
-                (recv_type, receiver_op)
-            };
+        let (self_type_id, self_value): (TypeId, Operand) = if type_table
+            .is_spelled_mut_ref(self_param.type_id)
+            && !type_table.is_spelled_mut_ref(recv_type)
+        {
+            let mr = caller.exprs.push(ExprNode {
+                kind: ExprKind::Unary {
+                    op: NirUnaryOp::MutRef,
+                    expr: receiver_op,
+                },
+                type_id: self_param.type_id,
+                span: call_span,
+            });
+            (self_param.type_id, mr.into())
+        } else {
+            (recv_type, receiver_op)
+        };
         bindings.push(InlineBinding {
             callee_local_index: self_param.local_index,
             name: self_param.name.clone(),

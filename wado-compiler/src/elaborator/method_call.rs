@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::trait_env::ImplTargetKey;
+use super::trait_env::{ImplTargetKey, TraitEnv};
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
@@ -441,7 +441,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         'cells: loop {
             let mut link = {
                 let tt = self.tysys.type_table.borrow();
-                let link = tt.peel_refs(held.unwrap_or(receiver));
+                let link = tt.peel_spelled_refs(held.unwrap_or(receiver));
                 if !tt.is_cell(link) {
                     break;
                 }
@@ -464,10 +464,79 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         held.map(|held| self.tysys.type_table.borrow_mut().make_mut_ref(held))
     }
 
-    /// Whether an `impl` written for `receiver` gives it `method_name`, its
-    /// bounds holding for the arguments `receiver` itself declares: a
+    /// The reference a newtype `receiver` wraps, where the nearest link
+    /// `answering` names is not one of the newtypes above it: the call is then
+    /// the reference's own, made on that reference (`spec-types`, "A Newtype
+    /// over a Reference"). `None` for any other receiver.
+    pub(super) fn wrapped_reference_view(
+        &mut self,
+        receiver: TypeId,
+        answering: impl FnOnce(&mut Self) -> Option<u32>,
+    ) -> Option<TypeId> {
+        // Behind a spelled `&`, the reference the newtype wraps does not
+        // answer for the one around it, so only the newtype itself is viewed.
+        // A cell's view is the cell's own.
+        if !self.tysys.wraps_reference(receiver)
+            || self.tysys.type_table.borrow().reference(receiver).is_none()
+        {
+            return None;
+        }
+        // Each newtype is a link, and the reference it reaches shares the
+        // link past the last of them.
+        let (wrapped, wrapped_link) = {
+            let tt = self.tysys.type_table.borrow();
+            let mut link = receiver;
+            let mut count = 0;
+            loop {
+                link = tt
+                    .link_below(link)
+                    .expect("a newtype over a reference reaches it");
+                count += 1;
+                if tt.is_spelled_reference(link) {
+                    break (link, count);
+                }
+            }
+        };
+        match answering(self) {
+            Some(link) if link < wrapped_link => None,
+            _ => Some(wrapped),
+        }
+    }
+
+    /// [`Self::wrapped_reference_view`] for `receiver.method_name(…)`: the
+    /// reference the call is made on, where neither an inherent method nor an
+    /// impl answers at one of the newtype's own links.
+    pub(super) fn method_receiver_view(
+        &mut self,
+        receiver: TypeId,
+        method_name: &str,
+    ) -> Option<TypeId> {
+        self.wrapped_reference_view(receiver, |this| {
+            let inherent = this
+                .lookup_method_info(receiver, method_name)
+                .map(|info| this.inherent_link(receiver, info.owner));
+            let traits = this.trait_answering_link(receiver, None, method_name, None);
+            inherent.into_iter().chain(traits).min()
+        })
+    }
+
+    /// Whether an `impl` written for `receiver` gives it `method_name`: a
     /// newtype's own, not its base's.
     fn gives_method(&self, receiver: TypeId, method_name: &str) -> bool {
+        self.own_impl_applies(receiver, |env, key| {
+            env.blocks_with_method_by_receiver(key, method_name)
+                .collect()
+        })
+    }
+
+    /// Whether one of the `impl` blocks `written` selects among those written
+    /// for `receiver` applies, its bounds holding for the arguments `receiver`
+    /// itself declares.
+    fn own_impl_applies(
+        &self,
+        receiver: TypeId,
+        written: impl FnOnce(&TraitEnv, &Receiver) -> Vec<DefId>,
+    ) -> bool {
         let (key, args) = {
             let tt = self.tysys.type_table.borrow();
             let args = tt
@@ -476,8 +545,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (tt.impl_receiver_key(receiver), args)
         };
         let trait_env = Arc::clone(&self.tysys.trait_env);
-        trait_env
-            .blocks_with_method_by_receiver(&key, method_name)
+        written(&trait_env, &key)
+            .into_iter()
             .any(|block| self.impl_block_applies(block, receiver, args.as_deref()))
     }
 
@@ -520,6 +589,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             None => receiver_ast,
         };
+
+        // A diagnostic names the receiver as written. A qualified call takes
+        // no newtype for its receiver, so only a method call views one.
+        let named_receiver = receiver;
+        let wrapped = if required_trait.is_none() {
+            self.method_receiver_view(receiver, method_name)
+        } else {
+            None
+        };
+        let through_wrapped = wrapped.is_some();
+        if let Some(wrapped) = wrapped {
+            receiver = wrapped;
+        }
 
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
         // concretise the receiver below.
@@ -584,7 +666,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // so `base_struct_name` (then `"&"` / `"&mut"`) keys back to its typed
         // `Receiver::Ref` without re-inspecting the string.
         let mut matched_ref_kind: Option<RefKind> = None;
-        let is_ref = self.tysys.type_table.borrow().is_reference(receiver);
+        let is_ref = self
+            .tysys
+            .type_table
+            .borrow()
+            .is_spelled_reference(receiver);
 
         // An inherent method shadows the trait impls at its link of the
         // newtype chain and every link past it; a trait impl at a nearer link
@@ -612,7 +698,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // wrote selects no `&T` impl. The subject may be a reference itself,
         // where `Self` is the `&T` an impl was written for.
         let subject = if selection.as_ref().is_some_and(|s| s.through_ref) {
-            self.tysys.type_table.borrow().ref_pointee(receiver)
+            self.tysys.type_table.borrow().spelled_ref_pointee(receiver)
         } else {
             Some(receiver)
         };
@@ -648,7 +734,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(ArgSource::Exprs(&mut probe)),
             );
             let subject = subject.expect("a reference kind is read off the subject");
-            let ref_depth = self.tysys.type_table.borrow().ref_depth(subject);
+            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(subject);
             let result = if ref_depth == 1 && self.undecided_behind_referent(&result, method_name) {
                 undecided_behind_referent = Some((ref_kind, subject, result));
                 TraitLookup::Missing
@@ -1175,7 +1261,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.check_mut_receiver(receiver, receiver_ast, method_name, span, ctx);
         }
 
-        let written_receiver = receiver;
         // An impl the reference lookup adopted is for `&X`, whose `Self` holds
         // one reference.
         receiver = adjusted_receiver_type(
@@ -1331,9 +1416,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .tysys
                     .type_table
                     .borrow()
-                    .represented_ref_kind(written_receiver)
+                    .ref_kind(named_receiver)
                     .is_some())
-            .then_some(written_receiver);
+            .then_some(named_receiver);
             let self_copied_out = self_out_of_reference.and_then(|receiver| {
                 let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
                 let copies = kinds.contains(&RefKind::Mut)
@@ -1351,7 +1436,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 dispatched_method_def,
                 &func,
                 self_kind,
-                matches!(owner, MethodOwner::Referent(_)),
+                through_wrapped || matches!(owner, MethodOwner::Referent(_)),
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),
@@ -2053,7 +2138,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .entries_by_receiver_vec(&ImplTargetKey::Ref(kind).receiver(defs))
             })
             .filter(|&block| {
-                table.nominal_def(table.peel_refs(table.impl_target_whole(block))) == Some(decl)
+                table.nominal_def(table.peel_spelled_refs(table.impl_target_whole(block)))
+                    == Some(decl)
             })
             .collect()
     }
@@ -2154,7 +2240,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if receiver_type == TypeTable::ERROR || receiver_type == TypeTable::UNKNOWN {
             return true;
         }
-        let mut pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
+        let mut pointee = self
+            .tysys
+            .type_table
+            .borrow()
+            .peel_spelled_refs(receiver_type);
         let spelled = &match spelled.ty() {
             Some(ty) => {
                 self.equate(pointee, ty);
@@ -2198,18 +2288,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
-            && self.tysys.built_solver().is_some_and(|bridge| {
-                bridge
-                    .answering_link(
-                        &self.tysys,
-                        &self.annotate_ctx,
-                        self.frame_module(),
-                        receiver,
-                        through_ref,
-                        method_name,
-                    )
-                    .is_some_and(|link| link < inherent_link)
-            })
+            && self
+                .trait_answering_link(receiver, through_ref, method_name, None)
+                .is_some_and(|link| link < inherent_link)
+    }
+
+    /// The nearest link of `receiver`'s newtype chain where an impl the call
+    /// site can name answers `method_name`, blankets included: an impl of
+    /// `trait_` where one is given.
+    pub(super) fn trait_answering_link(
+        &self,
+        receiver: TypeId,
+        through_ref: Option<bool>,
+        method_name: &str,
+        trait_: Option<DefId>,
+    ) -> Option<u32> {
+        self.tysys.built_solver()?.answering_link(
+            &self.tysys,
+            &self.annotate_ctx,
+            self.frame_module(),
+            receiver,
+            through_ref,
+            method_name,
+            trait_,
+        )
     }
 
     /// Whether the trait named at `head_site` declares `method_name` with a
@@ -2313,7 +2415,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // The spelling names the receiver's type, not the mode it is
             // passed in, so both sides are compared behind their references.
-            let pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
+            let pointee = self
+                .tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(receiver_type);
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self.receiver_display(spelled),
                 found: self.tysys.type_id_to_string(pointee),
@@ -2359,7 +2465,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // reference is part of: `Tr::m(r)` passes `r: &P` by value to an
             // `impl Tr for &P`'s `fn m(self)`.
             let as_self = (0..self_layers).fold(receiver_type, |ty, _| {
-                self.tysys.type_table.borrow().ref_pointee(ty).unwrap_or(ty)
+                self.tysys
+                    .type_table
+                    .borrow()
+                    .spelled_ref_pointee(ty)
+                    .unwrap_or(ty)
             });
             if !self.receiver_mode_fits(sig.self_kind, as_self) {
                 self.check_trait_qualified_receiver_mode(

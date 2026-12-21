@@ -185,5 +185,119 @@ test "== on a newtype over a reference compares the pointees" {
     assert ha != hc;
 }
 
+type StrRef = &String;
+
+fn view_of(s: StrRef) -> String {
+    let v = s.as_str_slice();
+    return match v {
+        "hi" => v.to_string(),
+        _ => "",
+    };
+}
+
+test "a method returning a view reads through a newtype over a reference" {
+    let s: String = "hi";
+    assert view_of(&s as StrRef) == "hi";
+}
+
+interface Steps {
+    fn step() -> i32;
+}
+
+struct Stepper {
+    n: i32,
+}
+
+impl Steps for Stepper {
+    fn step(&mut self) -> i32 {
+        self.n += 1;
+        resume self.n
+    }
+}
+
+type StepperMut = &mut Stepper;
+
+fn two_steps(h: StepperMut) -> i32 {
+    let mut sum = 0;
+    with Steps => h do {
+        sum = Steps::step() + Steps::step();
+    }
+    return sum;
+}
+
+test "a handler is installed from a newtype over a reference to it" {
+    let mut s = Stepper { n: 0 };
+    assert two_steps(&mut s as StepperMut) == 3;
+    assert s.n == 2;
+}
+
+fn double_each(xs: IntsMut) {
+    for let x of xs {
+        *x *= 2;
+    }
+}
+
+test "a loop over a newtype over a mutable reference writes each element" {
+    let mut xs: List<i32> = [1, 2];
+    double_each(&mut xs as IntsMut);
+    assert xs == [2, 4];
+}
+
+fn shout(s: StrRef) -> String {
+    return `${s}!`;
+}
+
+test "a newtype over a reference interpolates as what it points to" {
+    let s: String = "hi";
+    assert shout(&s as StrRef) == "hi!";
+}
+
+type Quoted = &String;
+
+impl Display for Quoted {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`"${**self}"`);
+    }
+}
+
+test "a newtype over a reference interpolates through its own Display" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert `${q}` == "\"hi\"";
+}
+
+trait Describe {
+    fn describe(&self) -> String;
+}
+
+impl<T: Display> Describe for T {
+    fn describe(&self) -> String {
+        return `${self}`;
+    }
+}
+
+type Pair = &[i32, i32];
+type Columns = &[[i32, String], [bool, i32]];
+
+test "a newtype over a reference to a tuple counts, zips and walks it" {
+    let t = [1, 2];
+    let p = &t as Pair;
+    assert p.len() == 2;
+    let mut sum = 0;
+    for let x of p {
+        sum += *x;
+    }
+    assert sum == 3;
+    let c = [[1, "a"], [true, 2]];
+    let [first, second] = (&c as Columns).zip();
+    assert first.0 == 1 && first.1 && second.0 == "a" && second.1 == 2;
+}
+
+test "a blanket whose bound the newtype's own impl meets answers at the newtype" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert q.describe() == "\"hi\"";
+}
+
 __DATA__
 {"test": {}}

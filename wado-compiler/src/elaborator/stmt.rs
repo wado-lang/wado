@@ -50,6 +50,15 @@ use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
 
+/// The traits a for-of walks a value by: an iterator walks itself, and an
+/// affine collection `ForOf`, which `IntoIterator`'s unmarked impls do not
+/// reach (WEP: Affine Types). Each with the method the walk calls first.
+const WALK_TRAITS: [(CompilerItem, &str); 3] = [
+    (CompilerItem::Iterator, "next"),
+    (CompilerItem::IntoIterator, "into_iter"),
+    (CompilerItem::ForOf, "start"),
+];
+
 /// Tracks the reference binding mode for match ergonomics.
 /// When matching a reference-typed scrutinee, bindings inherit the reference kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1630,7 +1639,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Span,
     ) {
         let (pattern_id, span) = util::constant_pattern_site(written);
-        let matched = self.tysys.type_table.borrow().matched_type(scrutinee);
+        let matched = self.tysys.type_table.borrow().peel_refs(scrutinee);
         self.typecheck(constant, matched, span);
         if self.tysys.holds_float(constant) {
             self.note_inexact_float_pattern(site, unparse_pattern_source(written));
@@ -2543,7 +2552,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         span: Span,
     ) {
-        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
         if scrutinee == TypeTable::ERROR {
             return;
         }
@@ -2672,6 +2681,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 iterable_type_id
             };
+        // A newtype over a reference walks as that reference, unless a walk
+        // answers at one of its own links.
+        let iterable_type_id = self
+            .wrapped_reference_view(iterable_type_id, |this| {
+                WALK_TRAITS
+                    .into_iter()
+                    .filter_map(|(item, method)| {
+                        let trait_ = this.tysys.compiler_trait_def(item)?;
+                        this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
+                    })
+                    .min()
+            })
+            .unwrap_or(iterable_type_id);
 
         // Check if it's a tuple type — looking through a single `&`/`&mut`
         // wrapper. A reference iterable (`&[..T]`) iterates element-by-ref
@@ -2752,12 +2774,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
             // Check that the iterable type implements IntoIterator
-            let mut inner_type_id = iterable_type_id;
-            while let ResolvedType::Ref(t) | ResolvedType::MutRef(t) =
-                self.tysys.type_table.borrow().get(inner_type_id).clone()
-            {
-                inner_type_id = t;
-            }
+            let inner_type_id = self
+                .tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(iterable_type_id);
             let implements = |this: &Self, ty: TypeId, item: CompilerItem| {
                 this.tysys.compiler_trait(item).is_some_and(|trait_| {
                     this.tysys
@@ -2767,10 +2788,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `&mut I` is an iterator only where `I: RefMut`, which a loop
             // could hold across its turns. Any other is walked through the
             // reference with a `next` on `*it` each turn, as a place is.
-            let mut_pointee = match self.tysys.type_table.borrow().get(iterable_type_id) {
-                ResolvedType::MutRef(pointee) => Some(*pointee),
-                _ => None,
-            };
+            let mut_pointee = self
+                .tysys
+                .type_table
+                .borrow()
+                .spelled_mut_referent(iterable_type_id);
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
@@ -2778,12 +2800,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
             let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
-            // An iterator walks itself; an affine collection `ForOf`, which
-            // `IntoIterator`'s unmarked impls do not reach (WEP: Affine Types).
             let walks = |ty: TypeId| {
-                implements(self, ty, CompilerItem::Iterator)
-                    || implements(self, ty, CompilerItem::IntoIterator)
-                    || implements(self, ty, CompilerItem::ForOf)
+                WALK_TRAITS
+                    .into_iter()
+                    .any(|(item, _)| implements(self, ty, item))
             };
             let implements_into_iter = walks_cell
                 || walks(iterable_type_id)
@@ -3263,7 +3283,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
-            && !self.tysys.type_table.borrow().is_reference(iterable_type)
+            && !self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)
@@ -3317,7 +3341,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .types
                     .expression_types
                     .get(&base.id())
-                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_reference(ty))
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_spelled_reference(ty))
         };
         match expr {
             ast::Expr::Ident(_) => true,
@@ -3338,8 +3362,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .compiler_trait(item)
             .and_then(|fq| fq.canonical());
-        tt.ref_kind(operand)
-            .zip(tt.ref_pointee(operand))
+        tt.spelled_ref_kind(operand)
+            .zip(tt.spelled_ref_pointee(operand))
             .zip(walk_trait)
             .is_some_and(|((kind, referent), trait_)| {
                 std::iter::successors(Some(referent), |&link| match tt.get(link) {
@@ -3374,7 +3398,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .type_table
             .borrow()
-            .ref_pointee(cell_ref)
+            .spelled_ref_pointee(cell_ref)
             .expect("a `&mut`");
         self.tysys
             .compiler_trait(CompilerItem::Iterator)
@@ -3398,9 +3422,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> Option<ForOfIndexWalk> {
-        let ResolvedType::MutRef(container) = *self.tysys.type_table.borrow().get(operand) else {
-            return None;
-        };
+        let container = self
+            .tysys
+            .type_table
+            .borrow()
+            .spelled_mut_referent(operand)?;
         let states_its_walk = [CompilerItem::IntoIterator, CompilerItem::ForOf]
             .into_iter()
             .any(|item| {
@@ -3624,7 +3650,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// [`TypeTable::matched_type`] of `type_id`, and the reference kind a
+    /// [`TypeTable::peel_refs`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,

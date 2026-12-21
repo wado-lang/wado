@@ -1270,7 +1270,9 @@ impl DceWalker<'_> {
             params,
             return_type,
             ..
-        } = self.type_table.get(self.type_table.peel_refs(recv_ty))
+        } = self
+            .type_table
+            .get(self.type_table.peel_spelled_refs(recv_ty))
         {
             self.analysis
                 .inspect_signatures
@@ -1304,7 +1306,9 @@ impl DceWalker<'_> {
                         if copies_array_elements(callee.intrinsic())
                             && let Some(array) = args.first()
                         {
-                            let array = self.type_table.peel_refs(body.operand_type(array.expr));
+                            let array = self
+                                .type_table
+                                .peel_spelled_refs(body.operand_type(array.expr));
                             let elem = self
                                 .type_table
                                 .seq_element(array)
