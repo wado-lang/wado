@@ -1428,60 +1428,56 @@ impl AstVisitor<'_> for Resolver<'_> {
         // before any module scope.
         let defs = self.defs;
         let decl_self = |id: AstId| Some(Bound::Decl(defs.def_at(id)));
-        let (params, own_self, owner): (&[GenericParam], Option<Bound>, Option<AstId>) =
-            match item {
-                Item::Struct(s) => (&s.type_params, decl_self(s.id), Some(s.id)),
-                Item::Enum(e) => (&e.type_params, None, Some(e.id)),
-                Item::Variant(v) => (&v.type_params, decl_self(v.id), Some(v.id)),
-                Item::Newtype(n) => (&n.type_params, None, Some(n.id)),
-                Item::BuiltinTypeDecl(d) => (&d.type_params, None, Some(d.id)),
-                Item::Resource(r) => (&r.type_params, Some(Bound::Binder(r.id)), Some(r.id)),
-                Item::Impl(i) => {
-                    if let Some(head) = head_site(&i.ty) {
-                        self.impl_heads.insert(i.id, head);
-                    }
-                    if let Some(trait_head) = i.trait_type.as_ref().and_then(head_site) {
-                        for binding in &i.associated_types {
-                            self.note_family(
-                                FamilyTrait::Implemented(trait_head),
-                                &binding.name,
-                                &binding.type_params,
-                            );
-                        }
-                    }
-                    (&i.type_params, Some(Bound::Binder(i.id)), Some(i.id))
+        let (params, own_self, owner): (&[GenericParam], Option<Bound>, Option<AstId>) = match item
+        {
+            Item::Struct(s) => (&s.type_params, decl_self(s.id), Some(s.id)),
+            Item::Enum(e) => (&e.type_params, None, Some(e.id)),
+            Item::Variant(v) => (&v.type_params, decl_self(v.id), Some(v.id)),
+            Item::Newtype(n) => (&n.type_params, None, Some(n.id)),
+            Item::BuiltinTypeDecl(d) => (&d.type_params, None, Some(d.id)),
+            Item::Resource(r) => (&r.type_params, Some(Bound::Binder(r.id)), Some(r.id)),
+            Item::Impl(i) => {
+                if let Some(head) = head_site(&i.ty) {
+                    self.impl_heads.insert(i.id, head);
                 }
-                Item::Trait(t) => {
-                    // Inside a trait, `Self` is bounded by that trait. The
-                    // elaborator mints that bound rather than the programmer, and a
-                    // minted spelling would be a reference the walk never saw — so
-                    // the declaration node answers for itself and the bound names
-                    // it instead of respelling its name.
-                    let def = self.defs.def_at(t.id);
-                    self.record(t.id, &t.name, Resolution::Def(def));
-                    for assoc in &t.associated_types {
+                if let Some(trait_head) = i.trait_type.as_ref().and_then(head_site) {
+                    for binding in &i.associated_types {
                         self.note_family(
-                            FamilyTrait::Declared(def),
-                            &assoc.name,
-                            &assoc.type_params,
-                        );
-                        self.family_params.insert(
-                            (def, assoc.name.clone()),
-                            assoc.type_params.iter().map(|p| p.name.clone()).collect(),
+                            FamilyTrait::Implemented(trait_head),
+                            &binding.name,
+                            &binding.type_params,
                         );
                     }
-                    (&t.type_params, Some(Bound::Binder(t.id)), Some(t.id))
                 }
-                Item::Function(_)
-                | Item::Interface(_)
-                | Item::Flags(_)
-                | Item::TupleTypeDecl(_)
-                | Item::World(_)
-                | Item::Test(_)
-                | Item::Global(_)
-                | Item::Use(_)
-                | Item::Error(_) => (&[], None, None),
-            };
+                (&i.type_params, Some(Bound::Binder(i.id)), Some(i.id))
+            }
+            Item::Trait(t) => {
+                // Inside a trait, `Self` is bounded by that trait. The
+                // elaborator mints that bound rather than the programmer, and a
+                // minted spelling would be a reference the walk never saw — so
+                // the declaration node answers for itself and the bound names
+                // it instead of respelling its name.
+                let def = self.defs.def_at(t.id);
+                self.record(t.id, &t.name, Resolution::Def(def));
+                for assoc in &t.associated_types {
+                    self.note_family(FamilyTrait::Declared(def), &assoc.name, &assoc.type_params);
+                    self.family_params.insert(
+                        (def, assoc.name.clone()),
+                        assoc.type_params.iter().map(|p| p.name.clone()).collect(),
+                    );
+                }
+                (&t.type_params, Some(Bound::Binder(t.id)), Some(t.id))
+            }
+            Item::Function(_)
+            | Item::Interface(_)
+            | Item::Flags(_)
+            | Item::TupleTypeDecl(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Use(_)
+            | Item::Error(_) => (&[], None, None),
+        };
         let owner = owner.map(|id| self.defs.def_at(id));
         // The item's attributes reach its type parameters too, so this walk
         // scopes them rather than `walk_item`.
