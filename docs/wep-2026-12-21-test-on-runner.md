@@ -117,8 +117,10 @@ filesystem or network. The roadmap's first item builds that.
 - A runner runs one test at a time, even where its device could run several.
 - Every `Load` sends the whole component, even one the runner already holds.
 - `wado` has no transport of its own to another machine. A command that relays
-  the pipe, such as `ssh`, reaches a runner on a TPU node, but each `Load`
-  names the test's source and grants by their paths on `wado`'s machine, and
-  the runner opens those paths on its own.
+  the pipe, such as `ssh`, reaches a runner on a TPU node. The runner needs no
+  copy of the source, since it runs the Wasm bytes it was sent and the source
+  path reaches the guest only as its argument. Each `Load` names the grants by
+  their paths on `wado`'s machine, though, and the runner opens those
+  directories on its own.
 - A run sends every file to the one runner it names, so one run cannot cover
   the CPU, the GPU and a TPU.
