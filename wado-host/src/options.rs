@@ -18,7 +18,9 @@ use crate::process_host::{ProcessGrant, Trace};
 /// Outcome of a subcommand: a message to print and an exit code.
 ///
 /// Returned by both `parse_args()` and `run()` so the only `process::exit()`
-/// call lives in `main()`. `silent_failure` covers the case where the
+/// call lives in `main()`. The exception is a runner's end of `wado test`
+/// giving `wado` up, which a test blocked in a native call would otherwise
+/// keep from returning. `silent_failure` covers the case where the
 /// subcommand has already printed its own diagnostics and only needs to
 /// signal a non-zero exit.
 #[derive(Debug)]

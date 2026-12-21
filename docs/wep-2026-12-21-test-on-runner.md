@@ -80,9 +80,10 @@ deadline. So nothing either end waits on is unbounded.
 - Each end sends `Alive` every 5 s, and gives the other up after 15 s with no
   message at all. This catches a lost link, even while a long test runs or the
   runner waits for `wado` to compile the next file.
-- Each end keeps at most one request outstanding, so each deadline counts from
-  the send. The runner runs one thing at a time anyway, so this costs only the
-  overlap of the next transfer with the current test.
+- Each request's deadline counts from its send. `wado` sends one load or test
+  at a time, so none waits in the runner's queue while its clock runs. The
+  runner runs one thing at a time anyway, so this costs only the overlap of the
+  next transfer with the current test.
 
 | Request              | Who waits | Deadline                                    |
 | -------------------- | --------- | ------------------------------------------- |

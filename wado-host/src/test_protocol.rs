@@ -10,8 +10,9 @@
 //! Neither end trusts the pipe to report the other gone: over a relay such as
 //! `ssh`, a lost network delivers no end of file. Each end sends `Alive` every
 //! [`HEARTBEAT`] and gives the other up after [`SILENCE`] without a message,
-//! and each request it waits on has a deadline of its own. Each end keeps at
-//! most one request outstanding, so every deadline counts from the send.
+//! and each request it waits on has a deadline of its own, counted from its
+//! send. `wado` sends one load or test at a time, so none waits in the
+//! runner's queue while its deadline runs.
 
 use std::collections::BTreeMap;
 use std::io;
