@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797845167092,
+  "lastUpdate": 1797846426997,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97957,6 +97957,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/23478d83c92fd609c629d8d8ad3240fdafde40f3"
         },
         "date": 1797845165830,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3403,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7578,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25739,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343332,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a9acdee2387800d0f32838f7cd0c5946cd22956c",
+          "message": "Merge pull request #3176 from wado-lang/claude/mut-borrow-checks-over-tir-1797779933\n\nfix(compiler): judge `&mut` borrows and `&mut self` receivers over TIR",
+          "timestamp": "2026-12-21T18:07:14+09:00",
+          "tree_id": "8fa866a16bd834cee59bd09c794f8b779492b8bc",
+          "url": "https://github.com/wado-lang/wado/commit/a9acdee2387800d0f32838f7cd0c5946cd22956c"
+        },
+        "date": 1797846425834,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
