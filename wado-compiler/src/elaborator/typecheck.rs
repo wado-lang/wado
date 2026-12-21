@@ -457,9 +457,7 @@ pub(super) fn meetings(
             && a_trait == e_trait =>
         {
             pairwise(a_args, e_args, out);
-            if let (Some(a), Some(e)) = (a_trait_args, e_trait_args) {
-                pairwise(a, e, out);
-            }
+            pairwise(a_trait_args, e_trait_args, out);
         }
         _ => {
             if let Some((a_args, e_args)) = same_constructor_args(actual, expected, type_table) {

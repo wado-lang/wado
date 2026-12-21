@@ -659,15 +659,6 @@ impl TypeTable {
         }
     }
 
-    /// Whether two projections' trait arguments name one instantiation of the
-    /// trait. A side reached by a bare bound, `None`, names none other.
-    fn trait_args_agree(a: Option<&[TypeId]>, b: Option<&[TypeId]>) -> bool {
-        match (a, b) {
-            (Some(a), Some(b)) => a == b,
-            _ => true,
-        }
-    }
-
     /// True when `id` resolves to the never type `!`, through any newtype. An
     /// expression of this type diverges and never yields a value.
     pub fn is_never(&self, id: TypeId) -> bool {
@@ -4094,7 +4085,7 @@ impl TypeTable {
         &mut self,
         param_id: TypeId,
         owning_trait: DefId,
-        trait_args: Option<Vec<TypeId>>,
+        trait_args: Vec<TypeId>,
         assoc_name: String,
         args: Vec<TypeId>,
         assoc_type_bindings: Vec<(String, TypeId)>,
@@ -4278,7 +4269,7 @@ impl TypeTable {
                     && name_a == name_b
                     && args_a == args_b
                     && trait_a == trait_b
-                    && Self::trait_args_agree(trait_args_a.as_deref(), trait_args_b.as_deref())
+                    && trait_args_a == trait_args_b
             }
             _ => a == b,
         }
@@ -5129,9 +5120,10 @@ impl TypeTable {
             } => {
                 let new_args: Vec<TypeId> =
                     args.iter().map(|&a| self.subst_rec(a, leaves)).collect();
-                let new_trait_args: Option<Vec<TypeId>> = trait_args
-                    .as_ref()
-                    .map(|given| given.iter().map(|&a| self.subst_rec(a, leaves)).collect());
+                let new_trait_args: Vec<TypeId> = trait_args
+                    .iter()
+                    .map(|&a| self.subst_rec(a, leaves))
+                    .collect();
                 // The use site's answer wins: a rebuilt projection cannot
                 // re-derive what `Self::X` means there.
                 if let Some(slot) = self.type_param_id(param_id)
@@ -5141,10 +5133,7 @@ impl TypeTable {
                             .find(|answer| {
                                 answer.owning_trait == owning_trait
                                     && answer.assoc_name == assoc_name
-                                    && Self::trait_args_agree(
-                                        answer.trait_args.as_deref(),
-                                        new_trait_args.as_deref(),
-                                    )
+                                    && answer.answers_at(&new_trait_args)
                             })
                             .map(|answer| answer.answer)
                     })
@@ -5168,7 +5157,7 @@ impl TypeTable {
                 if let Some(resolved) = self.answer_projection(
                     substituted_base,
                     &owning_trait,
-                    new_trait_args.as_deref(),
+                    Some(&new_trait_args),
                     &assoc_name,
                     &new_args,
                 ) {
@@ -6371,10 +6360,7 @@ impl TypeTable {
                 // projection's identity, so two that differ only there render
                 // the same without them.
                 let owner = qualified.then(|| {
-                    display_generic_name(
-                        &self.head_name(*owning_trait, true),
-                        &trait_args.as_deref().map(names).unwrap_or_default(),
-                    )
+                    display_generic_name(&self.head_name(*owning_trait, true), &names(trait_args))
                 });
                 display_assoc_type_projection(
                     &render(*param_id),
@@ -6734,7 +6720,7 @@ impl TypeTable {
                 assoc_name,
                 &self.defs,
                 *owning_trait,
-                trait_args.as_ref().map(|given| args_of(given)),
+                args_of(trait_args),
             )
             .with_args(args_of(args)),
             ResolvedType::Function {
@@ -7422,10 +7408,6 @@ impl TypeTable {
         else {
             return None;
         };
-        let (trait_args_a, trait_args_b) = match (trait_args_a, trait_args_b) {
-            (Some(x), Some(y)) => (x.as_slice(), y.as_slice()),
-            _ => (&[][..], &[][..]),
-        };
         let alike = name_a == name_b
             && trait_a == trait_b
             && args_a.len() == args_b.len()
@@ -7524,14 +7506,10 @@ impl TypeTable {
                 Some(
                     x_name == y_name
                         && x_trait == y_trait
-                        && x_trait_args.is_some() == y_trait_args.is_some()
                         && names(x_bindings) == names(y_bindings)
                         && all(&[*x_param], &[*y_param])
                         && all(x_args, y_args)
-                        && all(
-                            x_trait_args.as_deref().unwrap_or_default(),
-                            y_trait_args.as_deref().unwrap_or_default(),
-                        )
+                        && all(x_trait_args, y_trait_args)
                         && all(&types(x_bindings), &types(y_bindings)),
                 )
             }
@@ -8361,7 +8339,7 @@ mod tests {
         table.make_assoc_type_projection(
             base,
             DefId::for_test(0),
-            None,
+            vec![],
             assoc.to_string(),
             vec![],
             vec![],
@@ -8379,7 +8357,7 @@ mod tests {
         let projection = table.make_assoc_type_projection(
             self_param,
             DefId::for_test(0),
-            None,
+            vec![],
             "Item".to_string(),
             vec![method_param],
             vec![],

@@ -926,10 +926,7 @@ impl Lowering {
                 let base = lower(*param_id)?;
                 let args = said(args.iter().map(|&a| lower(a)))?;
                 let trait_ = self.known_trait(*owning_trait).ok_or(Unsaid::Unsayable)?;
-                let trait_args = trait_args
-                    .as_ref()
-                    .map(|at| said(at.iter().map(|&a| lower(a))))
-                    .transpose()?;
+                let trait_args = Some(said(trait_args.iter().map(|&a| lower(a)))?);
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
@@ -4200,14 +4197,15 @@ impl Lowering {
                 let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
                 let args = raise_all(args, table)?;
                 // A trait taking no parameters is reached at its one argument
-                // list, whether the projection carries it or not.
+                // list, whether the projection carries it or not; one taking
+                // some is no type until the projection says at which.
                 let trait_args = match trait_args {
-                    Some(at) => Some(raise_all(at, table)?),
+                    Some(at) => raise_all(at, table)?,
                     None => program
                         .traits
                         .get(trait_)
                         .is_some_and(|def| def.arg_defaults.is_empty())
-                        .then(Vec::new),
+                        .then(Vec::new)?,
                 };
                 Some(table.make_assoc_type_projection(
                     base,

@@ -322,7 +322,8 @@ pub(super) struct ImplBindings {
 
 /// Where a generic associated type's declaration is read: the type standing
 /// for the trait's `Self`, and the arguments its parameters take there, one
-/// per type parameter — `None` where a bare bound left one unwritten.
+/// per type parameter. `None` for a binding a type supplies, which is read
+/// where its impl stands and names no instantiation here.
 #[derive(Clone, Debug)]
 pub(super) struct FamilySite {
     pub(super) base: TypeId,

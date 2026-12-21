@@ -2468,13 +2468,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .or_else(|| self.carried_binding(self_type_id, &decl.name)),
                 _ => self.frame_projection(BoundsOf::Type(self_type_id), &decl.name),
             };
-            let answer = known.unwrap_or_else(|| {
-                let open = self.family_params(*declaring, &decl.name);
-                let site = FamilySite {
-                    base: self_type_id,
-                    trait_args,
-                };
-                self.make_projection_at(site, *declaring, &decl.name, &open)
+            // Arguments naming no type are reported where they are written.
+            let answer = known.unwrap_or_else(|| match trait_args {
+                Some(trait_args) => {
+                    let open = self.family_params(*declaring, &decl.name);
+                    self.make_projection_at(self_type_id, trait_args, *declaring, &decl.name, &open)
+                }
+                None => TypeTable::ERROR,
             });
             answers.push(ProjectionAnswer::at_any(
                 *declaring,
@@ -3928,9 +3928,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // A variable the requirement spells settles later, and the
                 // requirement is held to the answer then.
                 Some(_) if undecided => {
-                    let written = (!bound.type_args.is_empty()).then(|| {
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound))
-                    });
+                    let written =
+                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
                     self.infer_holes
                         .require(Obligation::Projection(ProjectionLink {
                             owner: type_arg,

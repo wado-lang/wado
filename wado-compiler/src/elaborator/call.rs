@@ -467,9 +467,10 @@ fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBi
 enum BoundArgsAtCall {
     /// One waits on a slot the call has not answered.
     Waiting,
-    /// The arguments, defaults filled; `None` where the bound writes none or
-    /// one names no type.
-    Read(Option<Vec<TypeId>>),
+    /// One names no type, which is reported where it is written.
+    NoType,
+    /// The arguments, defaults filled.
+    Read(Vec<TypeId>),
 }
 
 /// What a site settled one type parameter to.
@@ -3881,13 +3882,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         owner: TypeId,
         forwarded: bool,
         trait_: DefId,
-        trait_args: Option<Vec<TypeId>>,
+        trait_args: Vec<TypeId>,
         assoc: &ast::AssocTypeBound,
     ) -> Option<TypeId> {
         let resolved = if forwarded {
             self.forwarded_projection(owner, trait_, trait_args, &assoc.name)
         } else {
-            self.settled_projection(owner, trait_, trait_args.as_deref(), &assoc.name)?
+            self.settled_projection(owner, trait_, &trait_args, &assoc.name)?
         };
         let spreads_pack = matches!(&assoc.ty, Type::Tuple(elements)
             if elements.iter().any(|e| matches!(e, Type::TypePackSpread(_))));
@@ -3900,13 +3901,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         owner: TypeId,
         trait_: DefId,
-        trait_args: Option<&[TypeId]>,
+        trait_args: &[TypeId],
         assoc: &str,
     ) -> Option<TypeId> {
         let resolved = self.tysys.type_table.borrow_mut().answer_projection(
             owner,
             &trait_,
-            trait_args,
+            Some(trait_args),
             assoc,
             &[],
         );
@@ -3919,7 +3920,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         owner: TypeId,
         trait_: DefId,
-        trait_args: Option<Vec<TypeId>>,
+        trait_args: Vec<TypeId>,
         assoc: &str,
     ) -> TypeId {
         let projection = self
@@ -3947,9 +3948,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         names: &[ParamRef],
         args: &[TypeId],
     ) -> BoundArgsAtCall {
-        if bound.type_args.is_empty() {
-            return BoundArgsAtCall::Read(None);
-        }
         let space: ParamSpace = names.iter().cloned().zip(args.iter().copied()).collect();
         let written = self.with_type_params_bound(&space, |e| e.written_bound_args(bound));
         if written
@@ -3958,7 +3956,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return BoundArgsAtCall::Waiting;
         }
-        BoundArgsAtCall::Read(self.trait_args_at(trait_, owner, &written))
+        match self.trait_args_at(trait_, owner, &written) {
+            Some(trait_args) => BoundArgsAtCall::Read(trait_args),
+            None => BoundArgsAtCall::NoType,
+        }
     }
 
     /// Fit flat turbofish type args to `declared`, grouping them into one

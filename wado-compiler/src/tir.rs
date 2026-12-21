@@ -942,14 +942,13 @@ pub enum ResolvedType {
         // `FromStr` is never answered by another's.
         owning_trait: DefId,
         /// The arguments `owning_trait` is reached at, one per its type
-        /// parameter: `<T as Holder<i32>>::Out` and `<T as Holder<String>>::Out`
-        /// are two types. `None` where a bare bound (`T: Holder`) left a
-        /// parameter with no default unwritten.
+        /// parameter, defaults filled: `Holder<i32>`'s `Out` and
+        /// `Holder<String>`'s are two types.
         ///
         /// What the declaration bounds the projection by is read off its
         /// [`AssocTypeSig`] at these, never stored: a projection is built while
         /// signatures are, and two associated types may each bound the other.
-        trait_args: Option<Vec<TypeId>>,
+        trait_args: Vec<TypeId>,
         /// Resolved associated type bindings (e.g., [("Item", `u8_typeid`)] for `I::Iter`
         /// when I: `IntoIterator`<Item = u8> and `IntoIterator::Iter`: Iterator<Item = `Self::Item`>)
         assoc_type_bindings: Vec<(String, TypeId)>,
@@ -1046,9 +1045,9 @@ pub struct AssocTypeSig {
 /// type's own and its trait's. A walk reading one reads both.
 pub fn projection_arguments<'a>(
     args: &'a [TypeId],
-    trait_args: &'a Option<Vec<TypeId>>,
+    trait_args: &'a [TypeId],
 ) -> impl Iterator<Item = TypeId> + 'a {
-    args.iter().chain(trait_args.iter().flatten()).copied()
+    args.iter().chain(trait_args).copied()
 }
 
 /// The prelude struct a `kind` range literal builds.
@@ -2607,6 +2606,14 @@ impl ProjectionAnswer {
             assoc_name,
             answer,
         }
+    }
+
+    /// Whether this answers the projection reached at `trait_args`.
+    #[must_use]
+    pub fn answers_at(&self, trait_args: &[TypeId]) -> bool {
+        self.trait_args
+            .as_deref()
+            .is_none_or(|own| own == trait_args)
     }
 }
 
