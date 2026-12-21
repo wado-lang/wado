@@ -30,8 +30,8 @@ use crate::options::{
 use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
-    EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner,
-    VERSION, beat, broken, receive_within, send,
+    EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner, VERSION,
+    beat, broken, receive_within, send,
 };
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
