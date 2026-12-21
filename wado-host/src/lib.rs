@@ -28,6 +28,7 @@ pub mod streams;
 pub mod stub_host;
 pub mod sync;
 pub mod test_host;
+pub mod test_run;
 pub mod ticker;
 pub mod timezone;
 pub mod tls_trust;

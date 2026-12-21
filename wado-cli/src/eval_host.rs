@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, TryAcquireError, oneshot};
@@ -32,6 +32,7 @@ use crate::run_cache::ReadLog;
 use wado_host::eval_program::{CompileFailure, MEMORY_CEILING, Outcome, ProgramRunner, eval_host};
 use wado_host::options::OptLevel;
 use wado_host::sync::{current_thread_runtime, join_in_drop, joined, lock};
+use wado_host::test_run::TestClock;
 
 /// The file name an evaluated program's diagnostics carry, placed in the
 /// calling file's directory, where the dependency index is anchored.
@@ -764,7 +765,7 @@ impl EvalSession {
 impl eval_host::Host for EvalSession {
     async fn run(&mut self, source: String, fuel: u64) -> Outcome {
         if let Some(test) = &mut self.test {
-            lock(&test.clock.eval).entered = Some(Instant::now());
+            test.clock.enter_eval();
             drop(
                 test.cpu
                     .take()
@@ -777,47 +778,9 @@ impl eval_host::Host for EvalSession {
             .await;
         if let Some(test) = &mut self.test {
             test.cpu = Some(self.host.cpu_permit().await);
-            let mut eval = lock(&test.clock.eval);
-            let entered = eval
-                .entered
-                .take()
-                .expect("a test leaves only the eval it entered");
-            eval.paused += entered.elapsed();
+            test.clock.leave_eval();
         }
         outcome
-    }
-}
-
-/// A test's own time, which its deadline counts: the time since it started,
-/// less the time inside `eval`.
-pub struct TestClock {
-    start: Instant,
-    eval: Mutex<EvalTime>,
-}
-
-#[derive(Default)]
-struct EvalTime {
-    paused: Duration,
-    /// When the `eval` the test is inside began, where it is inside one.
-    entered: Option<Instant>,
-}
-
-impl TestClock {
-    #[must_use]
-    pub fn new(start: Instant) -> Self {
-        Self {
-            start,
-            eval: Mutex::default(),
-        }
-    }
-
-    #[must_use]
-    pub fn own(&self) -> Duration {
-        let eval = lock(&self.eval);
-        let inside = eval
-            .entered
-            .map_or(Duration::ZERO, |entered| entered.elapsed());
-        self.start.elapsed().saturating_sub(eval.paused + inside)
     }
 }
 
