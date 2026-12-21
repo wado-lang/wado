@@ -22,6 +22,7 @@ struct core:prelude/async.wado//CopyBuffer {  // TypeId(3)
     mut ptr: i32,
     mut size: i32,
     mut align: i32,
+    mut set: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>",
 }
 
 struct core:prelude/async.wado//Resolution {}  // TypeId(4)
@@ -108,8 +109,8 @@ struct core:prelude/async.wado//FutureReadCopy<f64> {  // TypeId(16)
     mut read: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>",
 }
 
-struct core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>> {  // TypeId(17)
-    mut raw: ref null "core:prelude//$Resource",
+struct core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>> {  // TypeId(17)
+    mut set: ref null "core:prelude//$Resource",
     mut members: ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>",
     mut ready: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>",
 }
@@ -156,95 +157,103 @@ struct tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Futur
     mut 1: ref null "core:prelude//$Resource",
 }
 
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(33)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(33)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(34)
     Unreported,
     Call("core:prelude/async.wado//enum:CallState"),
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant core:prelude/option.wado//Option<f64> {  // TypeId(34)
+variant core:prelude/option.wado//Option<f64> {  // TypeId(35)
     None,
     Some(f64),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]> {  // TypeId(35)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]> {  // TypeId(36)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>> {  // TypeId(36)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>> {  // TypeId(37)
     None,
     Some(ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>> {  // TypeId(37)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(38)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>> {  // TypeId(39)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(38)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(40)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(41)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CallState",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(39)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(42)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(40)
+struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(43)
     discriminant: i32,
     payload_0: f64,
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some {  // TypeId(41)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some {  // TypeId(44)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some {  // TypeId(42)
+struct core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some {  // TypeId(45)
     discriminant: i32,
     payload_0: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>",
 }
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(43)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(46)
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(44)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(47)
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(45)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(48)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(46)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(49)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(47)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(50)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(48)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(51)
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(49)
+type "functype//./future_started_read.wado/finished" = fn();  // TypeId(52)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(50)
+type "functype//./future_started_read.wado/$cm_export__run" = fn();  // TypeId(53)
 
-type "functype//./future_started_read.wado/finished" = fn();  // TypeId(51)
+type "functype//./future_started_read.wado/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" = fn(ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>");  // TypeId(54)
 
-type "functype//./future_started_read.wado/$cm_export__run" = fn();  // TypeId(52)
+type "functype//./future_started_read.wado/$drop$Array<core:prelude/async.wado/FutureReadCopy<f64>>" = fn(ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(55)
 
-type "functype//./future_started_read.wado/$drop$Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" = fn(ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>");  // TypeId(53)
+type "functype//./future_started_read.wado/$cm_future_begin_read_f64" = fn(i32) -> ref null "core:prelude/async.wado//CopyBuffer";  // TypeId(56)
 
-type "functype//./future_started_read.wado/$drop$Array<core:prelude/async.wado/FutureReadCopy<f64>>" = fn(ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(54)
+type "functype//./future_started_read.wado/$cm_future_lift_f64" = fn(i32, i32) -> f64;  // TypeId(57)
 
-type "functype//./future_started_read.wado/$cm_future_begin_read_f64" = fn(i32) -> ref null "core:prelude/async.wado//CopyBuffer";  // TypeId(55)
+type "functype//./future_started_read.wado/$initialize_modules$cold0" = fn();  // TypeId(58)
 
-type "functype//./future_started_read.wado/$cm_future_lift_f64" = fn(i32, i32) -> f64;  // TypeId(56)
+type "functype//./future_started_read.wado/$cm_future_write_f64$specialized0" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(59)
 
-type "functype//./future_started_read.wado/$initialize_modules$cold0" = fn();  // TypeId(57)
+type "functype//./future_started_read.wado/$cm_future_write_f64$specialized1" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(60)
 
-type "functype//./future_started_read.wado/$cm_future_write_f64$specialized0" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(58)
+type "functype//./future_started_read.wado/$cm_future_write_f64$specialized2" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(61)
 
-type "functype//./future_started_read.wado/$cm_future_write_f64$specialized1" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(59)
-
-type "functype//./future_started_read.wado/$cm_future_write_f64$specialized2" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(60)
-
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(61)
-
-type "functype//core:prelude/async.wado/settled_copy" = fn(i32, i32) -> i32;  // TypeId(62)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(62)
 
 type "functype//core:prelude/async.wado/$hole_fmt$core:prelude/async.wado/$tmpl$ac8fec2d6428d13b" = fn(ref "core:prelude/string.wado//String", bool, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(63)
 
@@ -298,134 +307,139 @@ type "functype//core:prelude/async.wado/$initialize_module" = fn();  // TypeId(8
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(88)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]" = fn(bool);  // TypeId(89)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]" = fn(bool);  // TypeId(89)
 
-type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(90)
+type "functype//core:prelude/async.wado/settled_copy$sroa[set.value]" = fn(i32, i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>") -> i32;  // TypeId(90)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]" = fn(i32, i32) -> [i32, ref null "core:prelude/async.wado//ResourceId", ref null "core:prelude/async.wado//ReadyEvent"];  // TypeId(91)
+type "functype//core:prelude/array.wado/grown_capacity$specialized0$dae[needed]" = fn(i32) -> i32;  // TypeId(91)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/$tmpl$ac8fec2d6428d13b^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(92)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]" = fn(i32, i32) -> [i32, ref null "core:prelude/async.wado//ResourceId", ref null "core:prelude/async.wado//ReadyEvent"];  // TypeId(92)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(93)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/$tmpl$ac8fec2d6428d13b^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(93)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(94)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(94)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(95)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(95)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/string.wado//StrCharIter") -> [i32, char];  // TypeId(96)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(96)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count" = fn(ref "core:prelude/string.wado//StrCharIter") -> i32;  // TypeId(97)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/string.wado//StrCharIter") -> [i32, char];  // TypeId(97)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_view" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(98)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count" = fn(ref "core:prelude/string.wado//StrCharIter") -> i32;  // TypeId(98)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(99)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_view" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(99)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(100)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(100)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit" = fn(ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(101)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(101)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(102)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit" = fn(ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(102)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(103)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(103)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(104)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(104)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(105)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(105)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(106)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(106)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(107)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(107)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//FutureReadCopy<f64>");  // TypeId(108)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(108)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait" = fn(ref null "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>") -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";  // TypeId(109)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//FutureReadCopy<f64>");  // TypeId(109)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported" = fn(ref null "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>", i32, ref "core:prelude/async.wado//ReadyEvent", i32) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";  // TypeId(110)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait" = fn(ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>>") -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";  // TypeId(110)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(111)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported" = fn(ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>>", i32, ref "core:prelude/async.wado//ReadyEvent", i32) -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";  // TypeId(111)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>" = fn(ref "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b") -> ref "core:prelude/string.wado//String";  // TypeId(112)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//String";  // TypeId(112)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>", i32) -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";  // TypeId(113)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>" = fn(ref "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b") -> ref "core:prelude/string.wado//String";  // TypeId(113)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::grow" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(114)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>", i32) -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";  // TypeId(114)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::grow" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>");  // TypeId(115)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::grow" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(115)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>");  // TypeId(116)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::grow" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>");  // TypeId(116)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>");  // TypeId(117)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>");  // TypeId(117)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>", i32) -> ref null "core:prelude/async.wado//FutureReadCopy<f64>";  // TypeId(118)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>");  // TypeId(118)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/CopySettlement>") -> [ref "Array<core:prelude/async.wado/CopySettlement>", i32];  // TypeId(119)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>", i32) -> ref null "core:prelude/async.wado//FutureReadCopy<f64>";  // TypeId(119)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(120)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/CopySettlement>") -> [ref "Array<core:prelude/async.wado/CopySettlement>", i32];  // TypeId(120)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(121)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2503>>::from" = fn(ref "Array<core:prelude/async.wado/Resolution>") -> [ref "Array<core:prelude/async.wado/Resolution>", i32];  // TypeId(121)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(122)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(122)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(123)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref null "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(123)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(124)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref null "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(124)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(125)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(125)
 
-type "functype//core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:CopyResult", ref "core:prelude/string.wado//String");  // TypeId(126)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(126)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(127)
+type "functype//core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:CopyResult", ref "core:prelude/string.wado//String");  // TypeId(127)
 
-type "functype//core:prelude/traits.wado/core:prelude/async.wado/CallState^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:CallState", ref "core:prelude/string.wado//String");  // TypeId(128)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(128)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(129)
+type "functype//core:prelude/traits.wado/core:prelude/async.wado/CallState^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:CallState", ref "core:prelude/string.wado//String");  // TypeId(129)
 
-type "functype//core:prelude/traits.wado/core:prelude/async.wado/FutureWriteResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:FutureWriteResult", ref "core:prelude/string.wado//String");  // TypeId(130)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(130)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(131)
+type "functype//core:prelude/traits.wado/core:prelude/async.wado/FutureWriteResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]" = fn("core:prelude/async.wado//enum:FutureWriteResult", ref "core:prelude/string.wado//String");  // TypeId(131)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]" = fn(ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>", i32, i32) -> i32;  // TypeId(132)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(132)
 
-type "functype//core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/async.wado//ReadyEvent", ref null "core:prelude/format.wado//Formatter");  // TypeId(133)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]" = fn(ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>", i32, i32) -> i32;  // TypeId(133)
 
-type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]$specialized0$sroa[f.buf]" = fn(f64, ref "core:prelude/string.wado//String");  // TypeId(134)
+type "functype//core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/async.wado//ReadyEvent", ref null "core:prelude/format.wado//Formatter");  // TypeId(134)
 
-type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]$specialized0$sroa[f.buf]" = fn(ref "core:prelude/option.wado//Option<f64>", ref "core:prelude/string.wado//String");  // TypeId(135)
+type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]$specialized0$sroa[f.buf]" = fn(f64, ref "core:prelude/string.wado//String");  // TypeId(135)
 
-type "functype//wasi/future-new:float64" = fn() -> i64;  // TypeId(136)
+type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]$specialized0$sroa[f.buf]" = fn(ref "core:prelude/option.wado//Option<f64>", ref "core:prelude/string.wado//String");  // TypeId(136)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(137)
+type "functype//wasi/future-new:float64" = fn() -> i64;  // TypeId(137)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(138)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(138)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(139)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(139)
 
-type "functype//wasi/future-drop-readable:float64" = fn(i32);  // TypeId(140)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(140)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(141)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(141)
 
-type "functype//wasi/future-read:float64" = fn(i32, i32) -> i32;  // TypeId(142)
+type "functype//wasi/future-drop-readable:float64" = fn(i32);  // TypeId(142)
 
-type "functype//wasi/future-write:float64" = fn(i32, i32) -> i32;  // TypeId(143)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(143)
 
-type "functype//wasi/future-drop-writable:float64" = fn(i32);  // TypeId(144)
+type "functype//wasi/future-read:float64" = fn(i32, i32) -> i32;  // TypeId(144)
 
-type "functype//wasi/future-cancel-read:float64" = fn(i32) -> u32;  // TypeId(145)
+type "functype//wasi/future-write:float64" = fn(i32, i32) -> i32;  // TypeId(145)
 
-type "functype//./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(146)
+type "functype//wasi/future-drop-writable:float64" = fn(i32);  // TypeId(146)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(147)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(147)
+
+type "functype//wasi/future-cancel-read:float64" = fn(i32) -> u32;  // TypeId(148)
+
+type "functype//./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(149)
+
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(150)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
 import fn wasi/waitable-join from "wasi/waitable-join";
-import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stderr@0.3.0#write-via-stream";
 import fn wasi/$wasi:cli/stdout@0.3.0#write-via-stream from "wasi/$wasi:cli/stdout@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
 import fn wasi/future-new:float64 from "wasi/future-new:float64";
+import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
@@ -434,6 +448,7 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/future-read:float64 from "wasi/future-read:float64";
 import fn wasi/future-write:float64 from "wasi/future-write:float64";
 import fn wasi/future-drop-writable:float64 from "wasi/future-drop-writable:float64";
+import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 import fn wasi/future-cancel-read:float64 from "wasi/future-cancel-read:float64";
 
 global mut global:core:prelude/async.wado::SETTLED_COPIES: ref null "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>" = ref.null none;
@@ -475,138 +490,139 @@ global global:core:prelude/traits.wado::$const_obj_144: ref Array<u8> = array.ne
 global global:core:prelude/traits.wado::$const_obj_145: ref Array<u8> = array.new_fixed<u8>(78, 111, 110, 101);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0: ref "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" = struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$1: ref "core:prelude/option.wado//Option<f64>" = struct.new "core:prelude/option.wado//Option<f64>" { 0 };
-global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" { 0 };
-global global:core:builtin::$shared$core:prelude/async.wado//Resolution$3: ref "core:prelude/async.wado//Resolution" = struct.new "core:prelude/async.wado//Resolution" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$2: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>$3: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//Resolution$4: ref "core:prelude/async.wado//Resolution" = struct.new "core:prelude/async.wado//Resolution" {};
 
 fn "./future_started_read.wado/finished"() with Stdout {
-    let $sroa_$pattern_temp_0_1_142: i32;
     let $mv$$match_6$0: i32;
-    let self_230: i32;
+    let $sroa_$pattern_temp_0_1_148: i32;
+    let self_232: i32;
     let member: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
-    let $moved_4_14: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
-    let $held_7_182: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
-    let $sroa_$pattern_temp_0_0_141: ref null "core:prelude//$Resource";
-    let buffer_166: ref null "core:prelude/async.wado//CopyBuffer";
-    let value_21: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";
-    let $held_7_195: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";
-    let out_351: ref "core:prelude/string.wado//String";
+    let $moved_4_18: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
+    let $held_7_184: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
+    let buffer_168: ref null "core:prelude/async.wado//CopyBuffer";
+    let $sroa_$pattern_temp_0_0_147: ref null "core:prelude//$Resource";
+    let value_27: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";
+    let $held_7_197: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>";
+    let out_350: ref "core:prelude/string.wado//String";
     let $match_scrut_0: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>";
     let $slot_box_3: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>";
-    let set: ref null "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>";
+    let set_2: ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>>";
     let $cm_pair_8: i64;
-    let self_20: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";
-    let self_170: ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>";
-    let new_repr_220: ref Array<u8>;
+    let self_26: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";
+    let self_172: ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>";
+    let new_repr_222: ref Array<u8>;
     let event: ref "core:prelude/async.wado//ReadyEvent";
     let $drop_spill_6: ref "core:prelude/option.wado//Option<f64>";
     let $pattern_temp_0: ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]";
-    let $arg_4_179: ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>";
-    let self_188: ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";
+    let $arg_4_181: ref null "Array<core:prelude/async.wado/FutureReadCopy<f64>>";
+    let self_190: ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";
     let $mv$$match_6$1: ref null "core:prelude/async.wado//ResourceId";
     let $mv$$match_6$2: ref null "core:prelude/async.wado//ReadyEvent";
-    $sroa_$pattern_temp_0_0_141 = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/future-new:float64"())), backing: ref.null eq };
-    $sroa_$pattern_temp_0_1_142 = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
-    set = struct.new "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>" { raw: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//FutureReadCopy<f64>">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(), used: 0 } };
-    multivalue_bind [$mv$$match_6$0, $mv$$match_6$1, $mv$$match_6$2] = "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"(local.tee buffer_166((if @likely(ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $match_scrut_0(local.tee member(struct.new "core:prelude/async.wado//FutureReadCopy<f64>" { read: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]" { 0: $sroa_$pattern_temp_0_0_141, 1: "./future_started_read.wado/$cm_future_begin_read_f64"(if @unlikely(ref.is_null($sroa_$pattern_temp_0_0_141.backing) == 0) {
+    $sroa_$pattern_temp_0_0_147 = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/future-new:float64"())), backing: ref.null eq };
+    $sroa_$pattern_temp_0_1_148 = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
+    set_2 = struct.new "core:prelude/async.wado//Selector<core:prelude/async.wado/FutureReadCopy<f64>>" { set: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq }, members: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//FutureReadCopy<f64>">(), used: 0 }, ready: struct.new "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>" { repr: array.new_fixed<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(), used: 0 } };
+    multivalue_bind [$mv$$match_6$0, $mv$$match_6$1, $mv$$match_6$2] = "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"(local.tee buffer_168((if @likely(ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $match_scrut_0(local.tee member(struct.new "core:prelude/async.wado//FutureReadCopy<f64>" { read: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]" { 0: $sroa_$pattern_temp_0_0_147, 1: "./future_started_read.wado/$cm_future_begin_read_f64"(if @unlikely(ref.is_null($sroa_$pattern_temp_0_0_147.backing) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_0_141.value) } } } }).read.value))) -> ref null "core:prelude/async.wado//CopyBuffer" {
+    }; $sroa_$pattern_temp_0_0_147.value) } } } }).read.value))) -> ref null "core:prelude/async.wado//CopyBuffer" {
         ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0).payload_0.1;
     } else {
         cold_path;
         "core:rt/unreachable"();
         unreachable;
-    })).handle, buffer_166.packed);
+    })).handle, buffer_168.packed);
     if $mv$$match_6$0 == 0 {
-        "wasi/waitable-join"($mv$$match_6$1.handle, if @unlikely(ref.is_null(local.tee $sroa_$pattern_temp_0_0_141(set.raw).backing) == 0) {
+        "wasi/waitable-join"($mv$$match_6$1.handle, if @unlikely(ref.is_null(local.tee $sroa_$pattern_temp_0_0_147(set_2.set).backing) == 0) {
             unreachable;
-        }; $sroa_$pattern_temp_0_0_141.value);
-        self_170 = set.members;
-        $moved_4_14 = member;
+        }; $sroa_$pattern_temp_0_0_147.value);
+        self_172 = set_2.members;
+        $moved_4_18 = member;
         member = ref.null none;
-        if @unlikely(local.tee $mv$$match_6$0(self_170.used) >= builtin::array_len(self_170.repr)) {
+        if @unlikely(local.tee $mv$$match_6$0(self_172.used) >= builtin::array_len(self_172.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::grow"(self_170);
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::grow"(self_172);
         }
-        if ref.is_null(local.tee $held_7_182(builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">(local.tee $arg_4_179(self_170.repr), $mv$$match_6$0))) {
-            builtin::array_set<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($arg_4_179, $mv$$match_6$0, $moved_4_14);
+        if ref.is_null(local.tee $held_7_184(builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">(local.tee $arg_4_181(self_172.repr), $mv$$match_6$0))) {
+            builtin::array_set<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($arg_4_181, $mv$$match_6$0, $moved_4_18);
         } else {
-            "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($held_7_182);
-            $match_scrut_0 = (if ref.is_null(local.tee $slot_box_3($moved_4_14.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
+            "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($held_7_184);
+            $match_scrut_0 = (if ref.is_null(local.tee $slot_box_3($moved_4_18.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
                 ref.null none;
             } else {
                 $slot_box_3.value;
             });
-            if ref.is_null(local.tee $slot_box_3($held_7_182.read)) {
-                $held_7_182.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $match_scrut_0 };
+            if ref.is_null(local.tee $slot_box_3($held_7_184.read)) {
+                $held_7_184.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $match_scrut_0 };
             } else {
                 $slot_box_3.value = $match_scrut_0;
             }
             $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
-            if ref.is_null(local.tee $slot_box_3($moved_4_14.read)) {
-                $moved_4_14.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $match_scrut_0 };
+            if ref.is_null(local.tee $slot_box_3($moved_4_18.read)) {
+                $moved_4_18.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $match_scrut_0 };
             } else {
                 $slot_box_3.value = $match_scrut_0;
             }
         }
-        self_170.used = $mv$$match_6$0 + 1;
+        self_172.used = $mv$$match_6$0 + 1;
     } else if @likely($mv$$match_6$0 == 1) {
         event = ref.as_non_null($mv$$match_6$2);
-        self_20 = set.ready;
-        value_21 = struct.new "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>" { member: $moved_4_14 = member; member = ref.null none; $moved_4_14, event: event };
-        if @unlikely(local.tee $mv$$match_6$0(self_20.used) >= builtin::array_len(self_20.repr)) {
+        self_26 = set_2.ready;
+        value_27 = struct.new "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>" { member: $moved_4_18 = member; member = ref.null none; $moved_4_18, event: event };
+        if @unlikely(local.tee $mv$$match_6$0(self_26.used) >= builtin::array_len(self_26.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::grow"(self_20);
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::grow"(self_26);
         }
-        if ref.is_null(local.tee $held_7_195(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(local.tee self_188(self_20.repr), $mv$$match_6$0))) {
-            builtin::array_set<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(self_188, $mv$$match_6$0, value_21);
+        if ref.is_null(local.tee $held_7_197(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(local.tee self_190(self_26.repr), $mv$$match_6$0))) {
+            builtin::array_set<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">(self_190, $mv$$match_6$0, value_27);
         } else {
-            if ref.is_null(local.tee $moved_4_14($held_7_195.member)) == 0 {
-                "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($moved_4_14);
+            if ref.is_null(local.tee $moved_4_18($held_7_197.member)) == 0 {
+                "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($moved_4_18);
             }
-            $held_7_195.member = ref.null none;
-            $held_7_195.member = value_21.member;
-            $held_7_195.event = value_21.event;
-            value_21.member = ref.null none;
+            $held_7_197.member = ref.null none;
+            $held_7_197.member = value_27.member;
+            $held_7_197.event = value_27.event;
+            value_27.member = ref.null none;
         }
-        self_20.used = $mv$$match_6$0 + 1;
+        self_26.used = $mv$$match_6$0 + 1;
     } else {
         unreachable;
     }
     if ref.is_null(member) == 0 {
         "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"(member);
     }
-    $sroa_$pattern_temp_0_1_142 = "./future_started_read.wado/$cm_future_write_f64$specialized0"($sroa_$pattern_temp_0_1_142, 1.5).result;
-    local.tee out_351(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(22), used: 0 }).used = 6;
-    builtin::array_copy<u8>(out_351.repr, 0, global:./future_started_read.wado::$const_obj_1, 0, 6);
-    "core:prelude/traits.wado/core:prelude/async.wado/FutureWriteResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"($sroa_$pattern_temp_0_1_142, out_351);
+    $sroa_$pattern_temp_0_1_148 = "./future_started_read.wado/$cm_future_write_f64$specialized0"($sroa_$pattern_temp_0_1_148, 1.5).result;
+    local.tee out_350(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(22), used: 0 }).used = 6;
+    builtin::array_copy<u8>(out_350.repr, 0, global:./future_started_read.wado::$const_obj_1, 0, 6);
+    "core:prelude/traits.wado/core:prelude/async.wado/FutureWriteResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"($sroa_$pattern_temp_0_1_148, out_350);
     $inline_core_prelude_string_wado_String__format___future_started_read_wado__tmpl_e3ec45b423e3ba2b__core_prelude_async_wado_FutureWriteResult___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_34: block {
         break $inline_core_prelude_string_wado_String__format___future_started_read_wado__tmpl_e3ec45b423e3ba2b__core_prelude_async_wado_FutureWriteResult___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_34;
     };
-    $sroa_$pattern_temp_0_1_142 = builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_148 = builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/stream-new"()));
     $mv$$match_6$0 = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
-    $sroa_$pattern_temp_0_1_142 = "./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_142);
-    builtin::array_copy<u8>(local.tee new_repr_220(builtin::array_new<u8>(local.tee self_230(out_351.used) + 1)), 0, out_351.repr, 0, self_230);
-    builtin::array_set<u8>(new_repr_220, self_230, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($mv$$match_6$0, new_repr_220, self_230 + 1));
+    $sroa_$pattern_temp_0_1_148 = "./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_148);
+    builtin::array_copy<u8>(local.tee new_repr_222(builtin::array_new<u8>(local.tee self_232(out_350.used) + 1)), 0, out_350.repr, 0, self_232);
+    builtin::array_set<u8>(new_repr_222, self_232, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($mv$$match_6$0, new_repr_222, self_232 + 1));
     "wasi/stream-drop-writable"($mv$$match_6$0);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_142);
-    event = local.tee value_21("core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait"(set)).event;
-    member = value_21.member;
-    value_21.member = ref.null none;
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_148);
+    event = local.tee value_27("core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait"(set_2)).event;
+    member = value_27.member;
+    value_27.member = ref.null none;
     $match_scrut_0 = local.tee $slot_box_3(member.read).value;
     $slot_box_3.value = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
-    $sroa_$pattern_temp_0_0_141 = local.tee $pattern_temp_0($inline_core_prelude_option_wado_Option__core_prelude_async_wado_Future_f64__core_prelude_async_wado_CopyBuffer____unwrap_9: block -> ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]" {
+    $sroa_$pattern_temp_0_0_147 = local.tee $pattern_temp_0($inline_core_prelude_option_wado_Option__core_prelude_async_wado_Future_f64__core_prelude_async_wado_CopyBuffer____unwrap_8: block -> ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]" {
         if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0) {
-            break $inline_core_prelude_option_wado_Option__core_prelude_async_wado_Future_f64__core_prelude_async_wado_CopyBuffer____unwrap_9: ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0).payload_0;
+            break $inline_core_prelude_option_wado_Option__core_prelude_async_wado_Future_f64__core_prelude_async_wado_CopyBuffer____unwrap_8: ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($match_scrut_0).payload_0;
         } else {
         }
         cold_path;
         "core:rt/panic"(array.new_data<u8>("called Option::unwrap() on a None value"), 39);
         unreachable;
     }).0;
-    local.tee buffer_166($pattern_temp_0.1).packed = local.tee $sroa_$pattern_temp_0_1_142("core:prelude/async.wado/settled_copy"(buffer_166.handle, buffer_166.packed));
-    $drop_spill_6 = $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_7: block -> ref "core:prelude/option.wado//Option<f64>" {
-        if (if local.tee $mv$$match_6$0($sroa_$pattern_temp_0_1_142 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+    local.tee buffer_168($pattern_temp_0.1).packed = "core:prelude/async.wado/settled_copy$sroa[set.value]"(buffer_168.handle, buffer_168.packed, buffer_168.set.value);
+    $drop_spill_6 = $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_10: block -> ref "core:prelude/option.wado//Option<f64>" {
+        if (if local.tee $mv$$match_6$0(local.tee $sroa_$pattern_temp_0_1_148(buffer_168.packed) & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if $mv$$match_6$0 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;
@@ -616,81 +632,81 @@ fn "./future_started_read.wado/finished"() with Stdout {
             "core:rt/unreachable"();
             unreachable;
         }) != 0 {
-            if ref.is_null(buffer_166) == 0 {
-                drop("core:prelude/async.wado/settled_copy"(buffer_166.handle, $sroa_$pattern_temp_0_1_142));
-                if local.tee $sroa_$pattern_temp_0_1_142(buffer_166.size) > 0 {
-                    drop("mem/realloc"(buffer_166.ptr, $sroa_$pattern_temp_0_1_142, buffer_166.align, 0));
+            if ref.is_null(buffer_168) == 0 {
+                drop("core:prelude/async.wado/settled_copy$sroa[set.value]"(buffer_168.handle, $sroa_$pattern_temp_0_1_148, buffer_168.set.value));
+                if buffer_168.size > 0 {
+                    drop("mem/realloc"(buffer_168.ptr, buffer_168.size, buffer_168.align, 0));
                 }
             }
-            if ref.is_null($sroa_$pattern_temp_0_0_141) == 0 {
-                if ref.is_null($sroa_$pattern_temp_0_0_141.backing) == 0 {
+            if ref.is_null($sroa_$pattern_temp_0_0_147) == 0 {
+                if ref.is_null($sroa_$pattern_temp_0_0_147.backing) == 0 {
                 } else {
-                    $sroa_$pattern_temp_0_1_142 = $sroa_$pattern_temp_0_0_141.value;
-                    $sroa_$pattern_temp_0_0_141.value = 0;
-                    $sroa_$pattern_temp_0_0_141.backing = ref.null eq;
-                    "wasi/future-drop-readable:float64"($sroa_$pattern_temp_0_1_142);
+                    $sroa_$pattern_temp_0_1_148 = $sroa_$pattern_temp_0_0_147.value;
+                    $sroa_$pattern_temp_0_0_147.value = 0;
+                    $sroa_$pattern_temp_0_0_147.backing = ref.null eq;
+                    "wasi/future-drop-readable:float64"($sroa_$pattern_temp_0_1_148);
                 }
             }
             if ref.is_null(member) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"(member);
             }
-            break $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_7: global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$1;
+            break $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_10: global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$1;
         }
-        $drop_spill_6 = struct.new "core:prelude/option.wado//Option<f64>::Some" { discriminant: 1, payload_0: "./future_started_read.wado/$cm_future_lift_f64"(if @unlikely(ref.is_null($sroa_$pattern_temp_0_0_141.backing) == 0) {
+        $drop_spill_6 = struct.new "core:prelude/option.wado//Option<f64>::Some" { discriminant: 1, payload_0: "./future_started_read.wado/$cm_future_lift_f64"(if @unlikely(ref.is_null($sroa_$pattern_temp_0_0_147.backing) == 0) {
             unreachable;
-        }; $sroa_$pattern_temp_0_0_141.value, buffer_166.ptr) };
-        if ref.is_null(buffer_166) == 0 {
-            drop("core:prelude/async.wado/settled_copy"(buffer_166.handle, buffer_166.packed));
-            if local.tee $sroa_$pattern_temp_0_1_142(buffer_166.size) > 0 {
-                drop("mem/realloc"(buffer_166.ptr, $sroa_$pattern_temp_0_1_142, buffer_166.align, 0));
+        }; $sroa_$pattern_temp_0_0_147.value, buffer_168.ptr) };
+        if ref.is_null(buffer_168) == 0 {
+            drop("core:prelude/async.wado/settled_copy$sroa[set.value]"(buffer_168.handle, buffer_168.packed, buffer_168.set.value));
+            if buffer_168.size > 0 {
+                drop("mem/realloc"(buffer_168.ptr, buffer_168.size, buffer_168.align, 0));
             }
         }
-        if ref.is_null($sroa_$pattern_temp_0_0_141) == 0 {
-            if ref.is_null($sroa_$pattern_temp_0_0_141.backing) == 0 {
+        if ref.is_null($sroa_$pattern_temp_0_0_147) == 0 {
+            if ref.is_null($sroa_$pattern_temp_0_0_147.backing) == 0 {
             } else {
-                $sroa_$pattern_temp_0_1_142 = $sroa_$pattern_temp_0_0_141.value;
-                $sroa_$pattern_temp_0_0_141.value = 0;
-                $sroa_$pattern_temp_0_0_141.backing = ref.null eq;
-                "wasi/future-drop-readable:float64"($sroa_$pattern_temp_0_1_142);
+                $sroa_$pattern_temp_0_1_148 = $sroa_$pattern_temp_0_0_147.value;
+                $sroa_$pattern_temp_0_0_147.value = 0;
+                $sroa_$pattern_temp_0_0_147.backing = ref.null eq;
+                "wasi/future-drop-readable:float64"($sroa_$pattern_temp_0_1_148);
             }
         }
         if ref.is_null(member) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"(member);
         }
-        break $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_7: $drop_spill_6;
+        break $inline_core_prelude_async_wado_FutureReadCopy_f64___finish_10: $drop_spill_6;
     };
-    out_351 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(33), used: 0 };
-    $inline_core_prelude_string_wado_String__internal_push_view_27: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_27;
+    out_350 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(33), used: 0 };
+    $inline_core_prelude_string_wado_String__internal_push_view_30: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_30;
     };
-    "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(event, struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_351 });
-    if @unlikely(local.tee $sroa_$pattern_temp_0_1_142(out_351.used + 1) > builtin::array_len(out_351.repr)) {
+    "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(event, struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_350 });
+    if @unlikely(local.tee $sroa_$pattern_temp_0_1_148(out_350.used + 1) > builtin::array_len(out_350.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_351, $sroa_$pattern_temp_0_1_142);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_350, $sroa_$pattern_temp_0_1_148);
     }
-    $mv$$match_6$0 = out_351.used;
-    out_351.used = $sroa_$pattern_temp_0_1_142;
-    builtin::array_copy<u8>(out_351.repr, $mv$$match_6$0, global:./future_started_read.wado::$const_obj_0, 0, 1);
-    "core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]$specialized0$sroa[f.buf]"($drop_spill_6, out_351);
-    $inline_core_prelude_string_wado_String__internal_push_view_52: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_52;
+    $mv$$match_6$0 = out_350.used;
+    out_350.used = $sroa_$pattern_temp_0_1_148;
+    builtin::array_copy<u8>(out_350.repr, $mv$$match_6$0, global:./future_started_read.wado::$const_obj_0, 0, 1);
+    "core:prelude/traits.wado/core:prelude/option.wado/Option<f64>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]$specialized0$sroa[f.buf]"($drop_spill_6, out_350);
+    $inline_core_prelude_string_wado_String__internal_push_view_55: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_55;
     };
-    $sroa_$pattern_temp_0_1_142 = builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_148 = builtin::i32_wrap_i64(local.tee $cm_pair_8("wasi/stream-new"()));
     $mv$$match_6$0 = builtin::i32_wrap_i64($cm_pair_8 >> 32_i64);
-    $sroa_$pattern_temp_0_1_142 = "./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_142);
-    builtin::array_copy<u8>(local.tee new_repr_220(builtin::array_new<u8>(local.tee self_230(out_351.used) + 1)), 0, out_351.repr, 0, self_230);
-    builtin::array_set<u8>(new_repr_220, self_230, 10);
-    drop("core:rt/cm_stream_write_raw_all_u8"($mv$$match_6$0, new_repr_220, self_230 + 1));
+    $sroa_$pattern_temp_0_1_148 = "./future_started_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_148);
+    builtin::array_copy<u8>(local.tee new_repr_222(builtin::array_new<u8>(local.tee self_232(out_350.used) + 1)), 0, out_350.repr, 0, self_232);
+    builtin::array_set<u8>(new_repr_222, self_232, 10);
+    drop("core:rt/cm_stream_write_raw_all_u8"($mv$$match_6$0, new_repr_222, self_232 + 1));
     "wasi/stream-drop-writable"($mv$$match_6$0);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_142);
-    if ref.is_null(value_21) == 0 {
-        if ref.is_null(local.tee member(value_21.member)) == 0 {
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_1_148);
+    if ref.is_null(value_27) == 0 {
+        if ref.is_null(local.tee member(value_27.member)) == 0 {
             "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"(member);
         }
-        value_21.member = ref.null none;
+        value_27.member = ref.null none;
     }
-    if ref.is_null(set) == 0 {
-        "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop"(set);
+    if ref.is_null(set_2) == 0 {
+        "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop"(set_2);
     }
 }
 
@@ -803,8 +819,14 @@ fn "./future_started_read.wado/$drop$Array<core:prelude/async.wado/FutureReadCop
 }
 
 fn "./future_started_read.wado/$cm_future_begin_read_f64"(handle) {
-    let ptr: i32;
-    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: "wasi/future-read:float64"(handle, local.tee ptr("mem/realloc"(0, 0, 8, 8))), ptr: ptr, size: 8, align: 8 };
+    let ptr_1: i32;
+    let packed: i32;
+    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle, packed: local.tee packed("wasi/future-read:float64"(handle, local.tee ptr_1("mem/realloc"(0, 0, 8, 8)))), ptr: ptr_1, size: 8, align: 8, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_waiting_set_1: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+        if packed != -1 {
+            break $inline_waiting_set_1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$2;
+        }
+        break $inline_waiting_set_1: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
+    } } };
 }
 
 fn "./future_started_read.wado/$cm_future_lift_f64"(handle, ptr) {
@@ -922,49 +944,6 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     let value: i64;
     let low: i64;
     return builtin::i32_wrap_i64(select i64(value < 2147483647_i64, local.tee value(select i64(value > low, local.tee value(builtin::i64_extend_i32_s(capacity) * 2_i64), local.tee low(builtin::i64_extend_i32_s(needed)))), 2147483647_i64));
-}
-
-fn "core:prelude/async.wado/settled_copy"(handle, packed) {
-    let self_40: i32;
-    let status: i32;
-    let self_34: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
-    if packed != -1 {
-        return packed;
-    }
-    packed = 0;
-    b65: block {
-        l66: loop {
-            break_if b65 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-            self_34 = global:core:prelude/async.wado::SETTLED_COPIES;
-            if @unlikely(packed >=u local.tee self_40(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
-                cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_40, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
-                unreachable;
-            }
-            if builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed).handle == handle {
-                self_34 = global:core:prelude/async.wado::SETTLED_COPIES;
-                if @unlikely(packed >= local.tee handle(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
-                    cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:655"), used: 27 });
-                    unreachable;
-                }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed, self_34.repr, packed + 1, (local.tee self_40(self_34.used) - 1) - packed);
-                self_34.used = local.tee packed(self_40 - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">(self_34.repr, packed, ref.null none);
-                return handle;
-            }
-            packed = packed + 1;
-            continue l66;
-        };
-    };
-    "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));
-    drop("wasi/waitable-set-wait"(packed, local.tee self_40("mem/realloc"(0, 0, 4, 8))));
-    status = builtin::load_i32(self_40 + 4);
-    drop("mem/realloc"(self_40, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(packed);
-    return status;
 }
 
 fn "core:prelude/async.wado/$hole_fmt$core:prelude/async.wado/$tmpl$ac8fec2d6428d13b"($mv$t$h0, $mv$t$h1, index, f) {
@@ -1168,13 +1147,13 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         };
         nd = (local.tee p((start_15 + 2) + p) + nd) - 1;
         $licm_repr_138 = buf.repr;
-        b98: block {
-            l99: loop {
-                break_if b98 nd < p;
+        b93: block {
+            l94: loop {
+                break_if b93 nd < p;
                 builtin::array_set<u8>($licm_repr_138, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 nd = nd - 1;
-                continue l99;
+                continue l94;
             };
         };
     } else if p >= nd {
@@ -1186,13 +1165,13 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         buf.used = $av_141;
         $av_141 = (start_15 + nd) - 1;
         $licm_repr_138 = buf.repr;
-        b102: block {
-            l103: loop {
-                break_if b102 $av_141 < start_15;
+        b97: block {
+            l98: loop {
+                break_if b97 $av_141 < start_15;
                 builtin::array_set<u8>($licm_repr_138, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_141 = $av_141 - 1;
-                continue l103;
+                continue l98;
             };
         };
         $inline_zeros_at_22: block {
@@ -1208,13 +1187,13 @@ fn "core:prelude/fpfmt.wado/write_decimal"(buf, d, p, nd) {
         buf.used = $av_141;
         $av_141 = (start_15 + nd) - 1;
         $licm_repr_138 = buf.repr;
-        b105: block {
-            l106: loop {
-                break_if b105 $av_141 < start_15;
+        b100: block {
+            l101: loop {
+                break_if b100 $av_141 < start_15;
                 builtin::array_set<u8>($licm_repr_138, $av_141, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_141 = $av_141 - 1;
-                continue l106;
+                continue l101;
             };
         };
         builtin::array_copy<u8>(local.tee $licm_repr_138(buf.repr), (start_15 + p) + 1, $licm_repr_138, start_15 + p, nd - p);
@@ -1237,13 +1216,13 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         buf.used = $av_292;
         $av_292 = (start_14 + nd) - 1;
         $licm_repr_291 = buf.repr;
-        b109: block {
-            l110: loop {
-                break_if b109 $av_292 < start_14;
+        b104: block {
+            l105: loop {
+                break_if b104 $av_292 < start_14;
                 builtin::array_set<u8>($licm_repr_291, $av_292, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 $av_292 = $av_292 - 1;
-                continue l110;
+                continue l105;
             };
         };
         builtin::array_copy<u8>(local.tee $licm_repr_291(buf.repr), start_14 + 2, $licm_repr_291, start_14 + 1, nd - 1);
@@ -1257,13 +1236,13 @@ fn "core:prelude/fpfmt.wado/write_exp$dae[upper]"(buf, d, p, nd) {
         buf.used = nd;
         nd = ($av_292 + 1) - 1;
         $licm_repr_291 = buf.repr;
-        b112: block {
-            l113: loop {
-                break_if b112 nd < $av_292;
+        b107: block {
+            l108: loop {
+                break_if b107 nd < $av_292;
                 builtin::array_set<u8>($licm_repr_291, nd, 48 + builtin::i32_wrap_i64(d %u 10_i64));
                 d = d /u 10_i64;
                 nd = nd - 1;
-                continue l113;
+                continue l108;
             };
         };
     }
@@ -1410,15 +1389,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b140: block {
-        l141: loop {
-            break_if b140 (digit_count - offset) < 2;
+    b135: block {
+        l136: loop {
+            break_if b135 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l141;
+            continue l136;
         };
     };
     if digit_count > offset {
@@ -1542,12 +1521,12 @@ fn "core:prelude/string.wado/utf8_prefix_end"(repr, start, len, char_count) {
     let seen: i32;
     end = 0;
     seen = 0;
-    b171: block {
-        l172: loop {
-            break_if b171 ((end < len) & (seen < char_count)) == 0;
+    b166: block {
+        l167: loop {
+            break_if b166 ((end < len) & (seen < char_count)) == 0;
             end = end + "core:prelude/string.wado/utf8_seq_len"(builtin::array_get_value<u8>(repr, start + end));
             seen = seen + 1;
-            continue l172;
+            continue l167;
         };
     };
     if end > len {
@@ -1562,35 +1541,35 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b174: block {
-        l175: loop {
-            break_if b174 i > $licm_arith_9;
+    b169: block {
+        l170: loop {
+            break_if b169 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, local.tee at_5(src_start + i))), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15)));
             i = i + 16;
-            continue l175;
+            continue l170;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, local.tee $licm_arith_9(src_start + i))) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64));
         i = i + 8;
     }
-    b177: block {
-        l178: loop {
-            break_if b177 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b172: block {
+        l173: loop {
+            break_if b172 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l178;
+            continue l173;
         };
     };
-    b179: block {
-        l180: loop {
-            break_if b179 i >= len;
+    b174: block {
+        l175: loop {
+            break_if b174 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l180;
+            continue l175;
         };
     };
 }
@@ -1625,29 +1604,27 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let count_19: i32;
-    let evt_ptr: i32;
+    let record: i32;
     let taken: i32;
     let ptr_13: i32;
-    let status: i32;
     if $mv$data$end == 0 {
         return 0;
     }
     ptr_13 = builtin::i32_wrap_i64("core:rt/gc_array_to_memory"($mv$data$repr, 0, local.tee ptr_13("mem/realloc"(0, 0, 1, $mv$data$end)), $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
-    l182: loop {
-        evt_ptr = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
+    l177: loop {
+        record = local.tee count_19($inline_cm_stream_write_once_4: block -> i32 {
             if local.tee count_19("wasi/stream-write"(handle, ptr_13 + taken, select i32(count_19 < 268435455, local.tee count_19($mv$data$end - taken), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_4: count_19;
             }
             "wasi/waitable-join"(handle, local.tee count_19("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_19, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-            status = builtin::load_i32(evt_ptr + 4);
-            drop("mem/realloc"(evt_ptr, 8, 4, 0));
+            drop("wasi/waitable-set-wait"(count_19, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            count_19 = builtin::load_i32(record + 4);
+            drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-            "wasi/waitable-set-drop"(count_19);
-            break $inline_cm_stream_write_once_4: status;
+            break $inline_cm_stream_write_once_4: count_19;
         }) >>u 4;
         if ((local.tee count_19((if local.tee count_19(count_19 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -1658,11 +1635,11 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
         } else {
             "core:rt/unreachable"();
             unreachable;
-        })) != 0) | (evt_ptr <= 0)) | (local.tee taken(taken + evt_ptr) >= $mv$data$end) {
+        })) != 0) | (record <= 0)) | (local.tee taken(taken + record) >= $mv$data$end) {
             drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
             return count_19;
         }
-        continue l182;
+        continue l177;
     };
 }
 
@@ -1795,14 +1772,73 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]"($v_0) {
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]"($v_0) with WaitableSet {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
+<<<<<<< HEAD
     "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>"(struct.new "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a set waits on a member"), used: 23 }, h1: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:858: "), used: 70 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:858: "), used: 70 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+||||||| a9acdee23878
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>"(struct.new "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a set waits on a member"), used: 23 }, h1: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:851: "), used: 70 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:851: "), used: 70 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+=======
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>"(struct.new "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a selector waits on a member"), used: 28 }, h1: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in Selector::wait at core:prelude/async.wado:880: "), used: 67 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in Selector::wait at core:prelude/async.wado:880: "), used: 67 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+>>>>>>> origin/main
 condition: !self.is_empty()
 self.is_empty(): "), used: 46 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !self.is_empty()
 self.is_empty(): "), used: 46 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) with WaitableSet {
+    let self_38: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_44: i32;
+    let set_4: ref null "core:prelude//$Resource";
+    if packed != -1 {
+        return packed;
+    }
+    packed = 0;
+    b197: block {
+        l198: loop {
+            break_if b197 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
+            self_38 = global:core:prelude/async.wado::SETTLED_COPIES;
+            if @unlikely(packed >=u local.tee self_44(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
+                cold_path;
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(packed, self_44, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
+                unreachable;
+            }
+            if builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed).handle == handle {
+                self_38 = global:core:prelude/async.wado::SETTLED_COPIES;
+                if @unlikely(packed >= local.tee handle(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
+                    cold_path;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:658"), used: 27 });
+                    unreachable;
+                }
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed, self_38.repr, packed + 1, (local.tee self_44(self_38.used) - 1) - packed);
+                self_38.used = local.tee packed(self_44 - 1);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed, ref.null none);
+                return handle;
+            }
+            packed = packed + 1;
+            continue l198;
+        };
+    };
+    "wasi/waitable-join"(handle, if @unlikely(ref.is_null(local.tee set_4((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set)) -> ref null "core:prelude//$Resource" {
+        ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set).payload_0;
+    } else {
+        cold_path;
+        "core:rt/unreachable"();
+        unreachable;
+    })).backing) == 0) {
+        unreachable;
+    }; set_4.value);
+    packed = "mem/realloc"(0, 0, 4, 8);
+    drop("wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
+        unreachable;
+    }; set_4.value, packed));
+    self_44 = builtin::load_i32(packed + 4);
+    drop("mem/realloc"(packed, 8, 4, 0));
+    "wasi/waitable-join"(handle, 0);
+    return self_44;
 }
 
 fn "core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(capacity) {
@@ -1818,9 +1854,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[ret
     } else {
         $fused_$inline_settled_copy_at_sroa_return__0: block -> i32 {
             $mv$self$packed = 0;
-            b203: block {
-                l204: loop {
-                    break_if b203 $mv$self$packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
+            b207: block {
+                l208: loop {
+                    break_if b207 $mv$self$packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
                     self_25 = global:core:prelude/async.wado::SETTLED_COPIES;
                     if @unlikely($mv$self$packed >=u local.tee self_31(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
                         cold_path;
@@ -1831,13 +1867,13 @@ fn "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[ret
                         self_25 = global:core:prelude/async.wado::SETTLED_COPIES;
                         if @unlikely($mv$self$packed >= local.tee $mv$self$handle(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
                             cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$self$packed, $mv$self$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:630"), used: 27 });
+                            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$self$packed, $mv$self$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:631"), used: 27 });
                             unreachable;
                         }
                         break $fused_$inline_settled_copy_at_sroa_return__0: builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_25.repr, $mv$self$packed).packed;
                     }
                     $mv$self$packed = $mv$self$packed + 1;
-                    continue l204;
+                    continue l208;
                 };
             };
             return 0, struct.new "core:prelude/async.wado//ResourceId" { handle: $mv$self$handle }, ref.null none;
@@ -1892,15 +1928,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     let $mv$$match_2$0: i32;
     let $mv$$match_2$1: char;
     n = 0;
-    b213: block {
-        l214: loop {
+    b217: block {
+        l218: loop {
             multivalue_bind [$mv$$match_2$0, $mv$$match_2$1] = "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]"(self);
             if $mv$$match_2$0 == 1 {
                 n = n + 1;
             } else {
-                break b213;
+                break b217;
             }
-            continue l214;
+            continue l218;
         };
     };
     return n;
@@ -1987,7 +2023,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     };
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop"(self) {
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>^core:prelude/traits.wado/Drop::drop"(self) {
     let $index_3_8: i32;
     let $end_2_7: i32;
     let $slot_4_9: ref null "core:prelude/async.wado//FutureReadCopy<f64>";
@@ -2002,14 +2038,14 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     $slots_1_6 = $moved_1.repr;
     $end_2_7 = $moved_1.used;
     $index_3_8 = 0;
-    b221: block {
-        l222: loop {
-            break_if b221 $index_3_8 >= $end_2_7;
+    b225: block {
+        l226: loop {
+            break_if b225 $index_3_8 >= $end_2_7;
             if ref.is_null(local.tee $slot_4_9(builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($slots_1_6, $index_3_8))) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($slot_4_9);
             }
             $index_3_8 = $index_3_8 + 1;
-            continue l222;
+            continue l226;
         };
     };
     $moved_3 = self.ready;
@@ -2017,9 +2053,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     $slots_1_20 = $moved_3.repr;
     $end_2_7 = $moved_3.used;
     $index_3_8 = 0;
-    b224: block {
-        l225: loop {
-            break_if b224 $index_3_8 >= $end_2_7;
+    b228: block {
+        l229: loop {
+            break_if b228 $index_3_8 >= $end_2_7;
             if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">($slots_1_20, $index_3_8))) == 0 {
                 if ref.is_null(local.tee $slot_4_9($slot_4_23.member)) == 0 {
                     "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($slot_4_9);
@@ -2027,10 +2063,10 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
                 $slot_4_23.member = ref.null none;
             }
             $index_3_8 = $index_3_8 + 1;
-            continue l225;
+            continue l229;
         };
     };
-    if ref.is_null(local.tee $cm_arg_1(self.raw).backing) == 0 {
+    if ref.is_null(local.tee $cm_arg_1(self.set).backing) == 0 {
     } else {
         $end_2_7 = $cm_arg_1.value;
         $cm_arg_1.value = 0;
@@ -2042,14 +2078,14 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
             $slots_1_6 = $moved_1.repr;
             $end_2_7 = $moved_1.used;
             $index_3_8 = 0;
-            b231: block {
-                l232: loop {
-                    break_if b231 $index_3_8 >= $end_2_7;
+            b235: block {
+                l236: loop {
+                    break_if b235 $index_3_8 >= $end_2_7;
                     if ref.is_null(local.tee $slot_4_9(builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($slots_1_6, $index_3_8))) == 0 {
                         "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($slot_4_9);
                     }
                     $index_3_8 = $index_3_8 + 1;
-                    continue l232;
+                    continue l236;
                 };
             };
         }
@@ -2058,9 +2094,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
             $slots_1_20 = $moved_3.repr;
             $end_2_7 = $moved_3.used;
             $index_3_8 = 0;
-            b235: block {
-                l236: loop {
-                    break_if b235 $index_3_8 >= $end_2_7;
+            b239: block {
+                l240: loop {
+                    break_if b239 $index_3_8 >= $end_2_7;
                     if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">($slots_1_20, $index_3_8))) == 0 {
                         if ref.is_null(local.tee $slot_4_9($slot_4_23.member)) == 0 {
                             "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($slot_4_9);
@@ -2068,7 +2104,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
                         $slot_4_23.member = ref.null none;
                     }
                     $index_3_8 = $index_3_8 + 1;
-                    continue l236;
+                    continue l240;
                 };
             };
         }
@@ -2079,33 +2115,33 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
 fn "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"(self) {
     let $twin_2: ref null "core:prelude/async.wado//CopyBuffer";
     let $twin_1: ref null "core:prelude//$Resource";
-    let $cm_handle_3: i32;
-    let $load_14: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>";
+    let $load_15: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>";
     let $variant_payload_7: ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]";
+    let $cm_handle_3: i32;
     let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>";
     let $pattern_temp_0: ref null "tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Future<f64>]";
     let $mv$$vr_1$1: ref null "core:prelude/async.wado//ResourceId";
     let $mv$$vr_1$2: ref null "core:prelude/async.wado//ReadyEvent";
-    $twin_2 = local.tee $pattern_temp_0((if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $load_14((if ref.is_null(local.tee $slot_box_1(self.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
+    $twin_2 = local.tee $pattern_temp_0((if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $load_15((if ref.is_null(local.tee $slot_box_1(self.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
         ref.null none;
     } else {
         $slot_box_1.value;
     }))) -> ref null "tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Future<f64>]" {
-        $twin_1 = local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_14).payload_0).0;
+        $twin_1 = local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_15).payload_0).0;
         $twin_2 = $variant_payload_7.1;
-        $load_14 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
+        $load_15 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
         if ref.is_null(local.tee $slot_box_1(self.read)) {
-            self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_14 };
+            self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_15 };
         } else {
-            $slot_box_1.value = $load_14;
+            $slot_box_1.value = $load_15;
         }
         struct.new "tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Future<f64>]" { 0: $twin_2, 1: $twin_1 };
     } else {
         if ref.is_null(self) == 0 {
-            if ref.is_null($load_14) == 0 {
-                if $load_14.discriminant == 0 {
+            if ref.is_null($load_15) == 0 {
+                if $load_15.discriminant == 0 {
                 } else {
-                    if ref.is_null(local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_14).payload_0).0) == 0 {
+                    if ref.is_null(local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_15).payload_0).0) == 0 {
                         if ref.is_null(local.tee $twin_1($variant_payload_7.0).backing) == 0 {
                         } else {
                             $cm_handle_3 = $twin_1.value;
@@ -2116,19 +2152,19 @@ fn "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:pre
                     }
                     $variant_payload_7.0 = ref.null none;
                     if ref.is_null($variant_payload_7.1) == 0 {
-                        drop("core:prelude/async.wado/settled_copy"(local.tee $twin_2($variant_payload_7.1).handle, $twin_2.packed));
-                        if local.tee $cm_handle_3($twin_2.size) > 0 {
-                            drop("mem/realloc"($twin_2.ptr, $cm_handle_3, $twin_2.align, 0));
+                        drop("core:prelude/async.wado/settled_copy$sroa[set.value]"(local.tee $twin_2($variant_payload_7.1).handle, $twin_2.packed, $twin_2.set.value));
+                        if $twin_2.size > 0 {
+                            drop("mem/realloc"($twin_2.ptr, $twin_2.size, $twin_2.align, 0));
                         }
                     }
                     $variant_payload_7.1 = ref.null none;
                 }
             }
-            $load_14 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
+            $load_15 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
             if ref.is_null(local.tee $slot_box_1(self.read)) {
-                self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_14 };
+                self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_15 };
             } else {
-                $slot_box_1.value = $load_14;
+                $slot_box_1.value = $load_15;
             }
         }
         return;
@@ -2146,8 +2182,8 @@ fn "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:pre
             unreachable;
         }; $twin_1.value);
     }
-    $twin_2.packed = local.tee $cm_handle_3("core:prelude/async.wado/settled_copy"($twin_2.handle, $twin_2.packed));
-    if (if local.tee $cm_handle_3($cm_handle_3 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+    $twin_2.packed = "core:prelude/async.wado/settled_copy$sroa[set.value]"($twin_2.handle, $twin_2.packed, $twin_2.set.value);
+    if (if local.tee $cm_handle_3($twin_2.packed & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
         0;
     } else if $cm_handle_3 == 1 -> "core:prelude/async.wado//enum:CopyResult" {
         1;
@@ -2171,20 +2207,20 @@ fn "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:pre
         }
     }
     if ref.is_null($twin_2) == 0 {
-        drop("core:prelude/async.wado/settled_copy"($twin_2.handle, $twin_2.packed));
-        if local.tee $cm_handle_3($twin_2.size) > 0 {
-            drop("mem/realloc"($twin_2.ptr, $cm_handle_3, $twin_2.align, 0));
+        drop("core:prelude/async.wado/settled_copy$sroa[set.value]"($twin_2.handle, $twin_2.packed, $twin_2.set.value));
+        if $twin_2.size > 0 {
+            drop("mem/realloc"($twin_2.ptr, $twin_2.size, $twin_2.align, 0));
         }
     }
     if ref.is_null(self) == 0 {
-        if ref.is_null(local.tee $load_14((if ref.is_null(local.tee $slot_box_1(self.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
+        if ref.is_null(local.tee $load_15((if ref.is_null(local.tee $slot_box_1(self.read)) -> ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>" {
             ref.null none;
         } else {
             $slot_box_1.value;
         }))) == 0 {
-            if $load_14.discriminant == 0 {
+            if $load_15.discriminant == 0 {
             } else {
-                if ref.is_null(local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_14).payload_0).0) == 0 {
+                if ref.is_null(local.tee $variant_payload_7(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"($load_15).payload_0).0) == 0 {
                     if ref.is_null(local.tee $twin_1($variant_payload_7.0).backing) == 0 {
                     } else {
                         $cm_handle_3 = $twin_1.value;
@@ -2195,24 +2231,24 @@ fn "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:pre
                 }
                 $variant_payload_7.0 = ref.null none;
                 if ref.is_null($variant_payload_7.1) == 0 {
-                    drop("core:prelude/async.wado/settled_copy"(local.tee $twin_2($variant_payload_7.1).handle, $twin_2.packed));
-                    if local.tee $cm_handle_3($twin_2.size) > 0 {
-                        drop("mem/realloc"($twin_2.ptr, $cm_handle_3, $twin_2.align, 0));
+                    drop("core:prelude/async.wado/settled_copy$sroa[set.value]"(local.tee $twin_2($variant_payload_7.1).handle, $twin_2.packed, $twin_2.set.value));
+                    if $twin_2.size > 0 {
+                        drop("mem/realloc"($twin_2.ptr, $twin_2.size, $twin_2.align, 0));
                     }
                 }
                 $variant_payload_7.1 = ref.null none;
             }
         }
-        $load_14 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
+        $load_15 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>$0;
         if ref.is_null(local.tee $slot_box_1(self.read)) {
-            self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_14 };
+            self.read = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>>" { value: $load_15 };
         } else {
-            $slot_box_1.value = $load_14;
+            $slot_box_1.value = $load_15;
         }
     }
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait"(self) {
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait"(self) with WaitableSet {
     let $load_29: i32;
     let $v_0: bool;
     let $temp_4: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>";
@@ -2222,20 +2258,26 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     $load_29 = self.ready.used;
     if @unlikely((local.tee $v_0((self.members.used + $load_29) == 0) == 0) == 0) {
         cold_path;
-        "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]"($v_0);
+        "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::wait$cold0$dae[self]"($v_0);
         unreachable;
     }
     if ($load_29 == 0) == 0 {
         return "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$unchecked"(self.ready, if @unlikely(0 >= $load_29) {
             cold_path;
+<<<<<<< HEAD
             "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$contract_report0"(0, $load_29, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:860"), used: 27 });
+||||||| a9acdee23878
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$contract_report0"(0, $load_29, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:853"), used: 27 });
+=======
+            "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::remove$contract_report0"(0, $load_29, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:882"), used: 27 });
+>>>>>>> origin/main
             unreachable;
         }; 0);
     }
-    l274: loop {
-        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some"(local.tee $temp_4(if @unlikely(ref.is_null(local.tee $host_resource_2(self.raw).backing) == 0) {
+    l278: loop {
+        if ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some"(local.tee $temp_4(if @unlikely(ref.is_null(local.tee $host_resource_2(self.set).backing) == 0) {
             unreachable;
-        }; multivalue_bind [$load_29, $mv_event_4, $v_0] = "core:rt/cm_wait_event"("wasi/waitable-set-wait"($host_resource_2.value, local.tee $v_0("mem/realloc"(0, 0, 4, 8))), $v_0); "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported"(self, $load_29, $mv_event_4, $v_0))) {
+        }; multivalue_bind [$load_29, $mv_event_4, $v_0] = "core:rt/cm_wait_event"("wasi/waitable-set-wait"($host_resource_2.value, local.tee $v_0("mem/realloc"(0, 0, 4, 8))), $v_0); "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported"(self, $load_29, $mv_event_4, $v_0))) {
             return ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some"($temp_4).payload_0;
         } else {
         }
@@ -2248,26 +2290,26 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
                 $drop_v_8.member = ref.null none;
             }
         }
-        continue l274;
+        continue l278;
     };
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported"(self, $mv$reported$handle, $mv$reported$event, $mv$reported$payload) {
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::take_reported"(self, $mv$reported$handle, $mv$reported$event, $mv$reported$payload) with WaitableSet {
     let self_17: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
     let self_10: ref "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>";
     let at: i32;
     let value_18: ref "core:prelude/async.wado//CopySettlement";
     let $mv_arg_1: ref null "core:prelude/list.wado//List<core:prelude/async.wado/FutureReadCopy<f64>>";
-    at = "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"(local.tee $mv_arg_1(self.members).repr, $mv_arg_1.used, $mv$reported$handle);
+    at = "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"(local.tee $mv_arg_1(self.members).repr, $mv_arg_1.used, $mv$reported$handle);
     if ref.test "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event) {
         if (0 | (local.tee $mv$reported$payload(ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event).payload_0) == 0)) | ($mv$reported$payload == 1) {
-            return global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>$2;
+            return global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>$3;
         }
         if @unlikely(local.tee $mv$reported$payload(local.tee self_10(global:core:prelude/async.wado::DELIVERED).used) >= builtin::array_len(self_10.repr)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Resolution>::grow"(self_10);
         }
-        builtin::array_set<ref "core:prelude/async.wado//Resolution">(self_10.repr, $mv$reported$payload, global:core:builtin::$shared$core:prelude/async.wado//Resolution$3);
+        builtin::array_set<ref "core:prelude/async.wado//Resolution">(self_10.repr, $mv$reported$payload, global:core:builtin::$shared$core:prelude/async.wado//Resolution$4);
         self_10.used = $mv$reported$payload + 1;
     } else if @likely(ref.test "core:prelude/async.wado//ReadyEvent::Copied"($mv$reported$event)) {
         self_17 = global:core:prelude/async.wado::SETTLED_COPIES;
@@ -2285,7 +2327,13 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     "wasi/waitable-join"($mv$reported$handle, 0);
     return struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>>::Some" { discriminant: 1, payload_0: struct.new "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>" { member: "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$unchecked"(self.members, if @unlikely(at >=u local.tee $mv$reported$handle(self.members.used)) {
         cold_path;
+<<<<<<< HEAD
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$contract_report0"(at, $mv$reported$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:926"), used: 27 });
+||||||| a9acdee23878
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$contract_report0"(at, $mv$reported$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:919"), used: 27 });
+=======
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/FutureReadCopy<f64>>::remove$contract_report0"(at, $mv$reported$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:948"), used: 27 });
+>>>>>>> origin/main
         unreachable;
     }; at), event: $mv$reported$event } };
 }
@@ -2350,9 +2398,9 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
     $arg_7 = self.repr;
     $arg_13 = index + 1;
     $load_25 = index;
-    b289: block {
-        l290: loop {
-            break_if b289 $load_25 >= $arg_13;
+    b293: block {
+        l294: loop {
+            break_if b293 $load_25 >= $arg_13;
             if ref.is_null(local.tee $slot_20(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">($arg_7, $load_25))) == 0 {
                 if ref.is_null(local.tee $load_27($slot_20.member)) == 0 {
                     "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($load_27);
@@ -2360,7 +2408,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
                 $slot_20.member = ref.null none;
             }
             $load_25 = $load_25 + 1;
-            continue l290;
+            continue l294;
         };
     };
     builtin::array_set<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>">($arg_7, index, ref.null none);
@@ -2433,14 +2481,14 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/F
     $arg_7 = self.repr;
     $arg_13 = index + 1;
     $load_25 = index;
-    b300: block {
-        l301: loop {
-            break_if b300 $load_25 >= $arg_13;
+    b304: block {
+        l305: loop {
+            break_if b304 $load_25 >= $arg_13;
             if ref.is_null(local.tee $slot_20(builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($arg_7, $load_25))) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/FutureReadCopy<f64>^core:prelude/traits.wado/Drop::drop"($slot_20);
             }
             $load_25 = $load_25 + 1;
-            continue l301;
+            continue l305;
         };
     };
     builtin::array_set<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($arg_7, index, ref.null none);
@@ -2609,11 +2657,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b323: block {
-        l324: loop {
+    b327: block {
+        l328: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b323;
+                break b327;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -2637,7 +2685,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l324;
+            continue l328;
         };
     };
 }
@@ -2947,7 +2995,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecke
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"($mv$self$repr, $mv$self$used, handle) {
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/FutureReadCopy<f64>>::member_at$sroa[self.members]"($mv$self$repr, $mv$self$used, handle) {
     let $sroa_$iter_0_index_22: i32;
     let at: i32;
     let $mv$$vr_7$0: i32;
@@ -2958,9 +3006,9 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     let $mv$$vr_7$2: ref null "core:prelude/async.wado//ReadyEvent";
     at = 0;
     $sroa_$iter_0_index_22 = 0;
-    b375: block {
-        l376: loop {
-            break_if b375 $sroa_$iter_0_index_22 >= $mv$self$used;
+    b379: block {
+        l380: loop {
+            break_if b379 $sroa_$iter_0_index_22 >= $mv$self$used;
             ref_val = builtin::array_get_value<ref null "core:prelude/async.wado//FutureReadCopy<f64>">($mv$self$repr, $sroa_$iter_0_index_22);
             $sroa_$iter_0_index_22 = $sroa_$iter_0_index_22 + 1;
             multivalue_bind [$mv$$vr_7$0, $mv$$vr_7$1, $mv$$vr_7$2] = "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer::wait_on$sroa[return]"(local.tee buffer((if @likely(ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some"(local.tee $match_scrut_0(ref_val.read.value))) -> ref null "core:prelude/async.wado//CopyBuffer" {
@@ -2978,7 +3026,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
                 return at;
             }
             at = at + 1;
-            continue l376;
+            continue l380;
         };
     };
     cold_path;
@@ -3066,9 +3114,9 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                 start_25 = 0;
                 start_140 = f.indent;
                 $licm_repr_571 = local.tee self_12(f.buf).repr;
-                b392: block {
-                    l393: loop {
-                        break_if b392 start_25 >= start_140;
+                b396: block {
+                    l397: loop {
+                        break_if b396 start_25 >= start_140;
                         if @unlikely(local.tee new_used_184(self_12.used + 2) > builtin::array_len($licm_repr_571)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_12, new_used_184);
@@ -3078,7 +3126,7 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                         self_12.used = new_used_184;
                         builtin::array_copy<u8>($licm_repr_571, start_185, global:core:prelude/traits.wado::$const_obj_89, 0, 2);
                         start_25 = start_25 + 1;
-                        continue l393;
+                        continue l397;
                     };
                 };
                 "core:prelude/traits.wado/core:prelude/async.wado/CallState^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(new_used_24, f.buf);
@@ -3103,9 +3151,9 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                 new_used_24 = 0;
                 start_25 = f.indent;
                 $licm_repr_571 = local.tee self_12(f.buf).repr;
-                b397: block {
-                    l398: loop {
-                        break_if b397 new_used_24 >= start_25;
+                b401: block {
+                    l402: loop {
+                        break_if b401 new_used_24 >= start_25;
                         if @unlikely(local.tee start_140(self_12.used + 2) > builtin::array_len($licm_repr_571)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_12, start_140);
@@ -3115,7 +3163,7 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                         self_12.used = start_140;
                         builtin::array_copy<u8>($licm_repr_571, new_used_184, global:core:prelude/traits.wado::$const_obj_89, 0, 2);
                         new_used_24 = new_used_24 + 1;
-                        continue l398;
+                        continue l402;
                     };
                 };
                 if @unlikely(local.tee new_used_24(local.tee self_12(f.buf).used + 1) > builtin::array_len(self_12.repr)) {
@@ -3193,9 +3241,9 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                 start_25 = 0;
                 start_140 = f.indent;
                 $licm_repr_571 = local.tee self_12(f.buf).repr;
-                b411: block {
-                    l412: loop {
-                        break_if b411 start_25 >= start_140;
+                b415: block {
+                    l416: loop {
+                        break_if b415 start_25 >= start_140;
                         if @unlikely(local.tee new_used_184(self_12.used + 2) > builtin::array_len($licm_repr_571)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_12, new_used_184);
@@ -3205,7 +3253,7 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                         self_12.used = new_used_184;
                         builtin::array_copy<u8>($licm_repr_571, start_185, global:core:prelude/traits.wado::$const_obj_89, 0, 2);
                         start_25 = start_25 + 1;
-                        continue l412;
+                        continue l416;
                     };
                 };
                 "core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(new_used_24, f.buf);
@@ -3230,9 +3278,9 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                 new_used_24 = 0;
                 start_25 = f.indent;
                 $licm_repr_571 = local.tee self_12(f.buf).repr;
-                b416: block {
-                    l417: loop {
-                        break_if b416 new_used_24 >= start_25;
+                b420: block {
+                    l421: loop {
+                        break_if b420 new_used_24 >= start_25;
                         if @unlikely(local.tee start_140(self_12.used + 2) > builtin::array_len($licm_repr_571)) {
                             cold_path;
                             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_12, start_140);
@@ -3242,7 +3290,7 @@ fn "core:prelude/traits.wado/core:prelude/async.wado/ReadyEvent^core:prelude/tra
                         self_12.used = start_140;
                         builtin::array_copy<u8>($licm_repr_571, new_used_184, global:core:prelude/traits.wado::$const_obj_89, 0, 2);
                         new_used_24 = new_used_24 + 1;
-                        continue l417;
+                        continue l421;
                     };
                 };
                 if @unlikely(local.tee new_used_24(local.tee self_12(f.buf).used + 1) > builtin::array_len(self_12.repr)) {
