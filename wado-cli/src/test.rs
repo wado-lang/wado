@@ -46,12 +46,15 @@ use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
 };
+use crate::test_runner::{RemoteModule, Runner};
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
 use wado_host::test_host::FuelRegion;
+use wado_host::test_protocol::{Interface, RanTest};
 use wado_host::test_run::{
     Deadline, EPOCH_INTERVAL, Ended, EpochTicker, GuestProfilerSlot, TestClock, run_test,
+    test_engine,
 };
 use wado_host::worker_host::WorkersCtx;
 
@@ -91,6 +94,8 @@ pub struct TestOptions {
     pub measurement: Option<Measurement>,
     /// `--explain-cache`.
     pub explain_cache: bool,
+    /// `--on`: the command that starts the runner the tests run on.
+    pub on: Option<String>,
 }
 
 /// What a test's store preopens.
@@ -157,12 +162,14 @@ pub(crate) const TEST_WORLD: &str = "test";
 impl TestOptions {
     /// A cached file reports its tally and nothing else, so a run measuring the
     /// tests (a profile, coverage, pgo, fuel) runs them all, and `--no-run` has
-    /// no pass to record.
+    /// no pass to record. A pass on one host says nothing of another, so a run
+    /// `--on` a runner runs them all too.
     fn caches_results(&self) -> bool {
         !self.no_run
             && self.measurement.is_none()
             && matches!(self.profile, ProfileMode::None)
             && !self.runtime.report_fuel
+            && self.on.is_none()
     }
 
     // Pin `target_world` to `test` so test functions become exports and
@@ -208,6 +215,7 @@ enum Opt {
     CoverageBaseline,
     Pgo,
     ExplainCache,
+    On,
     Help,
 }
 
@@ -227,6 +235,7 @@ impl Opt {
         Self::CoverageBaseline,
         Self::Pgo,
         Self::ExplainCache,
+        Self::On,
         Self::Help,
     ];
 
@@ -337,6 +346,14 @@ impl Opt {
                 value: None,
                 desc: "Say on stderr why each file missed the result cache or was not stored\n\
                        in it, after the binary and options its entries are made under",
+            },
+            Self::On => args::OptSpec {
+                long: Some("on"),
+                short: None,
+                value: Some("<command>"),
+                desc: "Run the tests on the runner <command> starts, such as\n\
+                       \"wado run-pjrt\", one at a time; wado compiles them, answers\n\
+                       their core:eval, and caches no result",
             },
             Self::Help => args::HELP_SPEC,
         }
@@ -493,6 +510,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut coverage: Option<CoverageOptions> = None;
     let mut pgo = false;
     let mut explain_cache = false;
+    let mut on: Option<String> = None;
     let mut include: Option<CoverageScope> = None;
     let mut baseline: Option<PathBuf> = None;
     let mut runtime_knobs = RuntimeKnobs::default();
@@ -573,6 +591,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                 }
                 Opt::Pgo => pgo = true,
                 Opt::ExplainCache => explain_cache = true,
+                Opt::On => on = Some(args::require_string(&mut parser)?),
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -669,6 +688,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
 
     let mut jobs = jobs.unwrap_or_else(default_jobs).min(MAX_JOBS);
 
+    if on.is_some() && !matches!(profile, ProfileMode::None) {
+        return Err(CliExit::error(
+            "--profile samples a guest wado runs, and --on hands the guests to a runner",
+        ));
+    }
+    if on.is_some() && no_run {
+        return Err(CliExit::error("--on has nothing to run under --no-run"));
+    }
+
     if matches!(profile, ProfileMode::Guest(_)) {
         if no_run {
             return Err(CliExit::error(
@@ -723,6 +751,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         profile,
         measurement,
         explain_cache,
+        on,
     })
 }
 
@@ -783,24 +812,40 @@ struct CompiledArtifact {
 /// in-flight resource — independent of how channels between stages buffer.
 struct LoadedModule {
     path: String,
+    /// Where the tests run.
+    host: ModuleHost,
+    /// What each test's store preopens.
+    grants: Vec<(String, String)>,
+    tests: Vec<ParsedTest>,
+    is_todo_module: bool,
+    /// `--coverage` or `--pgo`: the run's reports, and where this component's
+    /// hits land.
+    coverage: Option<(Arc<CoverageRun>, Registration)>,
+    _module_permit: OwnedSemaphorePermit,
+}
+
+/// Where a module's tests run.
+enum ModuleHost {
+    /// In this process.
+    Wado(WadoModule),
+    /// On the runner `--on` started, which holds the module.
+    Runner(RemoteModule),
+}
+
+/// A module loaded into this process's wasmtime.
+struct WadoModule {
     engine: Arc<Engine>,
     component: Arc<Component>,
     linker: Arc<Linker<WasiState>>,
     /// What each test's workers run.
     workers: WorkersCtx,
-    tests: Vec<ParsedTest>,
-    is_todo_module: bool,
     /// `--profile`: the run's one sampler and its sampling period, shared with
     /// `run` so it can write the profile once every test has fed it.
     profiler: Option<(GuestProfilerSlot, Duration)>,
-    /// `--coverage` or `--pgo`: the run's reports, and where this component's
-    /// hits land.
-    coverage: Option<(Arc<CoverageRun>, Registration)>,
     /// Whether this module's tests may spawn.
     process: ProcessGrant,
     /// `--max-memory`: how far each memory of a test may grow.
     max_memory: Option<u64>,
-    _module_permit: OwnedSemaphorePermit,
 }
 
 /// Non-TODO module that failed `Component::new`/`create_linker`. Counted on the
@@ -877,8 +922,6 @@ impl StageObserver {
 
 struct TestJob {
     module: Arc<LoadedModule>,
-    /// What the test's store preopens, resolved once for its module.
-    grants: Arc<Vec<(String, String)>>,
     eval_host: Arc<EvalHost>,
     test_name: String,
     display_name: String,
@@ -1152,24 +1195,18 @@ async fn compile_artifact(
     }
 }
 
-fn instantiate_wasmtime(
+/// **Stage 2 worker**, in this process — hand the wasm bytes to wasmtime:
+/// create an `Engine`, AOT-compile the `Component` and build the WASI P3
+/// `Linker`. This is the expensive Cranelift step — kept off the critical path
+/// of `--no-run` and of stage 1.
+fn load_into_wado(
     wasm: &[u8],
     opt_level: wasmtime::OptLevel,
     profile: &ProfileMode,
     runtime_knobs: RuntimeKnobs,
     profiler_slot: Option<&GuestProfilerSlot>,
-) -> Result<(
-    Arc<Engine>,
-    Arc<Component>,
-    Arc<Linker<WasiState>>,
-    WorkersCtx,
-    Option<(GuestProfilerSlot, Duration)>,
-)> {
-    let engine = Arc::new(runtime::create_test_engine(
-        opt_level,
-        profile,
-        &runtime_knobs,
-    )?);
+) -> Result<(WadoModule, Interface)> {
+    let engine = Arc::new(test_engine(opt_level, profile, &runtime_knobs)?);
     let component = Arc::new(Component::new(&engine, wasm)?);
     let linker = Arc::new(runtime::create_test_linker(&component)?);
     let workers = WorkersCtx::new(&linker, &component, runtime_knobs.max_memory)?;
@@ -1187,13 +1224,21 @@ fn instantiate_wasmtime(
         }
         _ => None,
     };
-    Ok((engine, component, linker, workers, profiler))
+    let interface = Interface::of(&component, &engine);
+    let module = WadoModule {
+        engine,
+        component,
+        linker,
+        workers,
+        profiler,
+        process: runtime_knobs.process,
+        max_memory: runtime_knobs.max_memory,
+    };
+    Ok((module, interface))
 }
 
-/// **Stage 2 worker** — hand the wasm bytes to wasmtime: create an
-/// `Engine`, AOT-compile the `Component`, build the WASI P3 `Linker`,
-/// and discover the test exports. This is the expensive Cranelift step
-/// — kept off the critical path of `--no-run` and of stage 1.
+/// **Stage 2's end** — discover the test exports of the module `loaded` holds,
+/// or report why it did not load.
 ///
 /// `module_permit` is acquired by the caller (so the wait is observable
 /// as backpressure on the load channel, not as inflated `load_duration`)
@@ -1201,32 +1246,19 @@ fn instantiate_wasmtime(
 /// held for the module's entire downstream lifetime.
 fn load_module(
     artifact: CompiledArtifact,
-    opt_level: wasmtime::OptLevel,
-    profile: &ProfileMode,
-    runtime_knobs: RuntimeKnobs,
-    profiler_slot: Option<&GuestProfilerSlot>,
+    loaded: Result<(ModuleHost, Interface), String>,
+    load_duration: Duration,
+    grants: Vec<(String, String)>,
     coverage_run: Option<&Arc<CoverageRun>>,
     module_permit: OwnedSemaphorePermit,
-    observer: Arc<StageObserver>,
     reporter: &Arc<dyn TestReporter>,
 ) -> LoadOutcome {
     let wasm = artifact
         .wasm
         .as_deref()
-        .expect("a file without a test never reaches wasmtime");
-    let load_start = Instant::now();
-    let load_result = instantiate_wasmtime(
-        wasm,
-        opt_level,
-        profile,
-        runtime_knobs.clone(),
-        profiler_slot,
-    );
-    let load_duration = load_start.elapsed();
-    observer.add_work(load_duration);
-
-    match load_result {
-        Ok((engine, component, linker, workers, profiler)) => {
+        .expect("a file without a test is never loaded");
+    match loaded {
+        Ok((host, interface)) => {
             // Recover original (lossless) test names from the custom section
             // the compiler embeds. Keyed by kebab export name. The compiler
             // emits an entry for every test export, so a discovered test
@@ -1237,9 +1269,8 @@ fn load_module(
                     .into_iter()
                     .collect();
 
-            let component_ty = component.component_type();
             let mut tests: Vec<ParsedTest> = Vec::new();
-            for (name, _) in component_ty.exports(&engine) {
+            for name in &interface.exports {
                 if let Some(parsed) = parse_test_export(name) {
                     let original_name = original_names.get(name).cloned().unwrap_or_else(|| {
                         panic!(
@@ -1250,7 +1281,7 @@ fn load_module(
                         )
                     });
                     tests.push(ParsedTest {
-                        export_name: name.to_string(),
+                        export_name: name.clone(),
                         parsed,
                         original_name,
                     });
@@ -1269,7 +1300,7 @@ fn load_module(
             // decide its outcome.
             let cache_reads = artifact.reads.ok_or(Uncached::Untracked).and_then(|reads| {
                 let deciding = test_cache::outcome_deciding_import(
-                    component_ty.imports(&engine).map(|(name, _)| name),
+                    interface.imports.iter().map(String::as_str),
                 );
                 match deciding {
                     Some(name) if !tests.is_empty() => Err(Uncached::Imports(name.to_string())),
@@ -1286,16 +1317,11 @@ fn load_module(
             LoadOutcome::Loaded {
                 module: Arc::new(LoadedModule {
                     path: artifact.path,
-                    engine,
-                    component,
-                    linker,
-                    workers,
+                    host,
+                    grants,
                     tests,
                     is_todo_module: artifact.is_todo_module,
-                    profiler,
                     coverage,
-                    process: runtime_knobs.process,
-                    max_memory: runtime_knobs.max_memory,
                     _module_permit: module_permit,
                 }),
                 cache_reads,
@@ -1304,9 +1330,7 @@ fn load_module(
         Err(e) => {
             reporter.on_load(
                 &artifact.path,
-                LoadEvent::Failed {
-                    detail: Some(format!("{e:#}")),
-                },
+                LoadEvent::Failed { detail: Some(e) },
                 load_duration,
             );
             LoadOutcome::LoadFailure(LoadFailure {
@@ -1465,6 +1489,8 @@ async fn run_load_stage(
     loaded_tx: mpsc::Sender<Arc<LoadedModule>>,
     lfail_tx: mpsc::Sender<LoadFailure>,
     epoch_ticker: Arc<EpochTicker>,
+    runner: Option<Arc<Runner>>,
+    grants: Arc<TestGrants>,
     profiler_slot: Option<GuestProfilerSlot>,
     coverage_run: Option<Arc<CoverageRun>>,
     reporter: Arc<dyn TestReporter>,
@@ -1483,6 +1509,8 @@ async fn run_load_stage(
             let coverage_for_load = coverage_run.clone();
             let testing = artifact.path.clone();
             let runtime_knobs = runtime_knobs.clone();
+            let runner = runner.clone();
+            let grants = Arc::clone(&grants);
             // Each load worker is its own task so its progress is not
             // gated by `buffer_unordered`'s outer poll.
             let task = tokio::spawn(async move {
@@ -1506,27 +1534,47 @@ async fn run_load_stage(
                     .acquire_owned()
                     .await
                     .expect("modules semaphore closed");
-                // CPU permit (shared with compile + execute) so
-                // Cranelift JIT work doesn't oversubscribe cores.
-                let _cpu_permit = cpu_budget
-                    .acquire_owned()
-                    .await
-                    .expect("cpu semaphore closed");
-                joined(
-                    tokio::task::spawn_blocking(move || {
-                        load_module(
-                            artifact,
-                            opt_level,
-                            &profile_for_load,
-                            runtime_knobs,
-                            slot_for_load.as_ref(),
-                            coverage_for_load.as_ref(),
-                            module_permit,
-                            observer_inner,
-                            &reporter,
-                        )
-                    })
-                    .await,
+                let grants = grants.for_file(&artifact.path);
+                let wasm = artifact
+                    .wasm
+                    .clone()
+                    .expect("a file without a test is never loaded");
+                let load_start = Instant::now();
+                let loaded = if let Some(runner) = runner {
+                    let (module, loaded) = runner.load(&artifact.path, wasm, grants.clone()).await;
+                    loaded.map(|interface| (ModuleHost::Runner(module), interface))
+                } else {
+                    // CPU permit (shared with compile + execute) so Cranelift
+                    // JIT work doesn't oversubscribe cores.
+                    let _cpu_permit = cpu_budget
+                        .acquire_owned()
+                        .await
+                        .expect("cpu semaphore closed");
+                    joined(
+                        tokio::task::spawn_blocking(move || {
+                            load_into_wado(
+                                &wasm,
+                                opt_level,
+                                &profile_for_load,
+                                runtime_knobs,
+                                slot_for_load.as_ref(),
+                            )
+                        })
+                        .await,
+                    )
+                    .map(|(module, interface)| (ModuleHost::Wado(module), interface))
+                    .map_err(|e| format!("{e:#}"))
+                };
+                let load_duration = load_start.elapsed();
+                observer_inner.add_work(load_duration);
+                load_module(
+                    artifact,
+                    loaded,
+                    load_duration,
+                    grants,
+                    coverage_for_load.as_ref(),
+                    module_permit,
+                    &reporter,
                 )
             });
             joined_testing(task, testing)
@@ -1546,7 +1594,9 @@ async fn run_load_stage(
                 tally
                     .cache_reads
                     .push((module.path.clone(), cache_reads, module.tests.len()));
-                epoch_ticker.register(&module.engine);
+                if let ModuleHost::Wado(wado) = &module.host {
+                    epoch_ticker.register(&wado.engine);
+                }
                 if loaded_tx.send(module).await.is_ok() {
                     observer.record_output();
                 }
@@ -1594,7 +1644,6 @@ async fn run_execute_stage(
     loaded_rx: mpsc::Receiver<Arc<LoadedModule>>,
     parallelism: usize,
     cpu_budget: Arc<Semaphore>,
-    grants: Arc<TestGrants>,
     eval_host: Arc<EvalHost>,
     observer: Arc<StageObserver>,
     result_tx: mpsc::Sender<TestResult>,
@@ -1606,13 +1655,11 @@ async fn run_execute_stage(
     // next module can start loading without waiting for the first
     // module's tests to finish executing.
     let jobs_stream = receiver_stream(loaded_rx).flat_map(|module| {
-        let module_grants = Arc::new(grants.for_file(&module.path));
         let jobs: Vec<TestJob> = module
             .tests
             .iter()
             .map(|t| TestJob {
                 module: module.clone(),
-                grants: Arc::clone(&module_grants),
                 eval_host: Arc::clone(&eval_host),
                 test_name: t.export_name.clone(),
                 display_name: t.display_name(),
@@ -1645,23 +1692,7 @@ async fn run_execute_stage(
             // loop on `result_tx.send` no longer freezes the
             // in-flight test futures (which hold `Arc<LoadedModule>`
             // and thus modules-budget permits).
-            let task = tokio::spawn(async move {
-                // CPU permit (shared with compile + load) so that
-                // CPU-bound tests don't compete with simultaneously
-                // streaming compile / load work. Held for the full
-                // test body — including async wasi-host waits. The
-                // few I/O-dominated tests pay a small fairness cost
-                // but the vast majority of fixtures are CPU-bound
-                // and would otherwise trip the 5 s default timeout
-                // under contention on 2 vCPU CI runners. The test's
-                // `EvalSession` holds it, since the test gives it back
-                // while it waits inside `eval`.
-                let cpu_permit = cpu_budget
-                    .acquire_owned()
-                    .await
-                    .expect("cpu semaphore closed");
-                run_single_test(&job, cpu_permit).await
-            });
+            let task = tokio::spawn(async move { run_single_test(&job, cpu_budget).await });
             joined_testing(task, testing)
         })
         .buffer_unordered(parallelism.max(1));
@@ -1746,6 +1777,7 @@ async fn run_pipeline(
     grants: Arc<TestGrants>,
     eval_host: Arc<EvalHost>,
     epoch_ticker: Option<Arc<EpochTicker>>,
+    runner: Option<Arc<Runner>>,
     profile: ProfileMode,
     runtime_knobs: RuntimeKnobs,
     profiler_slot: Option<GuestProfilerSlot>,
@@ -1809,6 +1841,8 @@ async fn run_pipeline(
                 loaded_tx,
                 lfail_tx,
                 ticker.clone(),
+                runner,
+                grants,
                 profiler_slot.clone(),
                 coverage_run,
                 reporter.clone(),
@@ -1831,7 +1865,6 @@ async fn run_pipeline(
             loaded_rx,
             execute_jobs,
             budget.cpu.clone(),
-            grants,
             eval_host,
             execute_observer.clone(),
             result_tx,
@@ -1899,43 +1932,35 @@ fn fail_result(job: &TestJob, error: String, start: Instant, fuel: Option<u64>) 
     }
 }
 
-/// Run a single test in its own Store
-async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> TestResult {
-    let start = Instant::now();
+/// Run a single test in its own Store, on the host its module was loaded on.
+async fn run_single_test(job: &TestJob, cpu_budget: Arc<Semaphore>) -> TestResult {
     let module = job.module.as_ref();
-    let clock = Arc::new(TestClock::new(start));
-
-    let (store, stdout_pipe, stderr_pipe) = match runtime::create_test_store(
-        &module.engine,
-        &job.grants,
-        &module.path,
-        EvalSession::new(
-            Arc::clone(&job.eval_host),
-            &module.path,
-            cpu_permit,
-            Arc::clone(&clock),
-        ),
-        module.process.clone(),
-        module.max_memory,
-    ) {
-        Ok(v) => v,
-        Err(e) => return fail_result(job, format!("failed to set up store: {e:#}"), start, None),
+    let (start, ran) = match &module.host {
+        ModuleHost::Wado(wado) => {
+            // CPU permit (shared with compile + load) so that CPU-bound tests
+            // don't compete with simultaneously streaming compile / load
+            // work. Held for the full test body, async waits included: the
+            // few I/O-dominated tests pay a small fairness cost, but most
+            // fixtures are CPU-bound and would otherwise trip the 5 s default
+            // timeout under contention on 2 vCPU CI runners. The test's
+            // `EvalSession` holds it, since the test gives it back while it
+            // waits inside `eval`.
+            let cpu_permit = cpu_budget
+                .acquire_owned()
+                .await
+                .expect("cpu semaphore closed");
+            let start = Instant::now();
+            (start, run_in_wado(job, wado, cpu_permit, start).await)
+        }
+        ModuleHost::Runner(remote) => {
+            let start = Instant::now();
+            (start, remote.run(&job.test_name, job.timeout).await)
+        }
     };
-    // `parse_args` says on `--profile` that sampling takes the timeout's place.
-    let deadline = match module.profiler.clone() {
-        Some((slot, interval)) => Deadline::Sampled(slot, interval),
-        None => Deadline::Timeout(job.timeout),
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(e) => return fail_result(job, e, start, None),
     };
-    let ran = run_test(
-        store,
-        &module.linker,
-        &module.component,
-        module.workers.clone(),
-        &job.test_name,
-        deadline,
-        clock,
-    )
-    .await;
 
     let (outcome, error) = match ran.ended {
         Ended::NotInstantiated(e) => {
@@ -1993,9 +2018,58 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         duration: start.elapsed(),
         fuel: ran.fuel,
         fuel_regions: ran.fuel_regions,
-        stdout: String::from_utf8_lossy(&stdout_pipe.contents()).into_owned(),
-        stderr: String::from_utf8_lossy(&stderr_pipe.contents()).into_owned(),
+        stdout: String::from_utf8_lossy(&ran.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&ran.stderr).into_owned(),
     }
+}
+
+/// Run `job` on `wado`'s own engine, its clock started at `start`: how it went,
+/// or why its store could not be set up.
+async fn run_in_wado(
+    job: &TestJob,
+    wado: &WadoModule,
+    cpu_permit: OwnedSemaphorePermit,
+    start: Instant,
+) -> Result<RanTest, String> {
+    let path = &job.module.path;
+    let clock = Arc::new(TestClock::new(start));
+    let (store, stdout, stderr) = runtime::create_test_store(
+        &wado.engine,
+        &job.module.grants,
+        path,
+        EvalSession::new(
+            Arc::clone(&job.eval_host),
+            path,
+            cpu_permit,
+            Arc::clone(&clock),
+        ),
+        wado.process.clone(),
+        wado.max_memory,
+    )
+    .map_err(|e| format!("failed to set up store: {e:#}"))?;
+    // `parse_args` says on `--profile` that sampling takes the timeout's place.
+    let deadline = match wado.profiler.clone() {
+        Some((slot, interval)) => Deadline::Sampled(slot, interval),
+        None => Deadline::Timeout(job.timeout),
+    };
+    let ran = run_test(
+        store,
+        &wado.linker,
+        &wado.component,
+        wado.workers.clone(),
+        &job.test_name,
+        deadline,
+        clock,
+    )
+    .await;
+    Ok(RanTest {
+        ended: ran.ended,
+        fuel: ran.fuel,
+        fuel_regions: ran.fuel_regions,
+        coverage: ran.coverage,
+        stdout: stdout.contents().to_vec(),
+        stderr: stderr.contents().to_vec(),
+    })
 }
 
 /// Format a duration in human-readable form with appropriate units.
@@ -2385,6 +2459,7 @@ async fn run_one_package(
     eval_host: Arc<EvalHost>,
     show_banner: bool,
     epoch_ticker: Option<Arc<EpochTicker>>,
+    runner: Option<Arc<Runner>>,
     profile: ProfileMode,
     runtime_knobs: RuntimeKnobs,
     profiler_slot: Option<GuestProfilerSlot>,
@@ -2413,6 +2488,7 @@ async fn run_one_package(
         grants,
         eval_host,
         epoch_ticker,
+        runner,
         profile,
         runtime_knobs,
         profiler_slot,
@@ -2720,6 +2796,18 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         _ => EPOCH_INTERVAL,
     };
     let epoch_ticker = (!no_run).then(|| Arc::new(EpochTicker::start(tick)));
+    let runner = match &opts.on {
+        Some(command) => Some(Arc::new(
+            Runner::start(
+                command,
+                flags.knobs.opt_level,
+                &runtime_knobs,
+                Arc::clone(&eval_host),
+            )
+            .await?,
+        )),
+        None => None,
+    };
     // One package alone leaves cores idle while its last files finish.
     let packages = package_runs.iter().zip(&cached).map(|(pkg_run, cached)| {
         run_one_package(
@@ -2733,6 +2821,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
             Arc::clone(&eval_host),
             multi_pkg,
             epoch_ticker.clone(),
+            runner.clone(),
             profile.clone(),
             runtime_knobs.clone(),
             profiler_slot.clone(),

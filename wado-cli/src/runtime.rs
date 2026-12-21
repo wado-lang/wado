@@ -87,22 +87,6 @@ impl WasiState {
     }
 }
 
-/// Create a wasmtime Engine for test execution with epoch interruption enabled,
-/// under the profiling mode `wado test --profile` selected.
-///
-/// # Errors
-///
-/// Returns an error if the engine cannot be created with the given configuration.
-pub fn create_test_engine(
-    opt_level: OptLevel,
-    profile: &ProfileMode,
-    knobs: &RuntimeKnobs,
-) -> Result<Engine> {
-    let mut config = create_config(opt_level, profile, knobs);
-    config.epoch_interruption(true);
-    Ok(Engine::new(&config)?)
-}
-
 /// Create a wasmtime Engine for `wado serve`, backed by the pooling
 /// instance allocator.
 ///
