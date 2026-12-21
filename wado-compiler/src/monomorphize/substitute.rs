@@ -105,23 +105,24 @@ impl Monomorphizer {
                     type_table.make_function_with_mut(is_mut, new_params, new_return_type, effects);
                 type_table.substitute_effect_rows(function, &self.current_effect_rows)
             }
-            // Only a param-embedding base is re-mangled; a concrete-base newtype
-            // keeps its identity so its trait impls resolve. See wado-lang/wado#1626.
-            // The head stays the declaration; only the arguments move, which
-            // is why nothing here re-derives a head by truncating a spelling.
-            ResolvedType::Newtype { def, base_type, .. }
-                if type_table.contains_type_param(base_type) =>
-            {
+            // The head stays the declaration and its arguments stay its own:
+            // `Named<U>` over `Pair<String, U>` becomes `Named<i32>`, never
+            // the base's argument list. A newtype naming no parameter keeps
+            // its identity so its trait impls resolve (wado-lang/wado#1626).
+            ResolvedType::Newtype {
+                def,
+                type_args,
+                base_type,
+            } => {
+                let new_args: Vec<TypeId> = type_args
+                    .iter()
+                    .map(|&arg| self.substitute_type(arg, substitution, type_table))
+                    .collect();
                 let new_base = self.substitute_type(base_type, substitution, type_table);
-                if new_base == base_type {
+                if new_args == type_args && new_base == base_type {
                     return type_id;
                 }
-                let new_args = type_table.generic_type_args(new_base).unwrap_or_default();
-                type_table.intern(ResolvedType::Newtype {
-                    def,
-                    type_args: new_args,
-                    base_type: new_base,
-                })
+                type_table.make_newtype_instance(def, new_args, new_base)
             }
             // A pack among the elements splices what it stands for.
             ResolvedType::Tuple(elems) => {

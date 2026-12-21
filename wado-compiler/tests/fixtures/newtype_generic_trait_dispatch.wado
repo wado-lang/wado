@@ -33,6 +33,32 @@ fn show<T: Describe>(value: &T) -> String {
     return value.describe();
 }
 
+// A generic newtype as a bound's trait argument keeps its own arguments at the
+// instance, however many its base takes: `Named<U>` at `U = i32` is
+// `Named<i32>`, the type the impl writes.
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+type Named<U> = Pair<String, U>;
+
+trait Pick<A> with () {
+    fn pick(&self, a: &A) -> String;
+}
+
+struct Picker {}
+
+impl Pick<Named<i32>> for Picker {
+    fn pick(&self, a: &Named<i32>) -> String {
+        return `${a.a}=${a.b}`;
+    }
+}
+
+fn pick_through<U, T: Pick<Named<U>>>(picker: &T, a: &Named<U>) -> String {
+    return picker.pick(a);
+}
+
 export fn run() with Stdout {
     let m: Meters = 42.0 as Meters;
     let s: Seconds = 10.0 as Seconds;
@@ -47,7 +73,10 @@ export fn run() with Stdout {
     println(show::<Meters>(&m));
     println(show::<Seconds>(&s));
     println(show::<f64>(&f));
+
+    let named: Named<i32> = { a: "n", b: 7 };
+    println(pick_through(&Picker {}, &named));
 }
 
 __DATA__
-{"stdout": "meters\nseconds\nf64\nmeters\nseconds\nf64\n"}
+{"stdout": "meters\nseconds\nf64\nmeters\nseconds\nf64\nn=7\n"}
