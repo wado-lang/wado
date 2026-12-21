@@ -395,6 +395,7 @@ mod tests {
 
     use super::Runner;
     use crate::eval_host::EvalHost;
+    use crate::knobs::CompileKnobs;
 
     /// A runner over a pipe, whose far end answers `Hello` and then hands each
     /// message to `answer`, sending `Alive` where `beating`, until stopped:
@@ -426,7 +427,7 @@ mod tests {
                 stopping.notify_one();
             }
         };
-        let eval_host = Arc::new(EvalHost::for_programs(&Default::default()));
+        let eval_host = Arc::new(EvalHost::for_programs(&CompileKnobs::default()));
         let runner = Runner::over(
             Box::new(from_runner),
             Box::new(to_runner),
