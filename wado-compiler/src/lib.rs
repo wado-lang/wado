@@ -1169,14 +1169,7 @@ fn collect_lib_surface(
                 Item::Interface(decl) if decl.visibility.is_public() => {
                     submodule_interfaces.push(decl.clone());
                 }
-                // Not `is_public`: a lowered type carries its fields whatever
-                // their scope, so an `internal` type reaches the CM interface
-                // through a `pub` one that holds it.
-                _ if item.type_decl().is_some()
-                    && item
-                        .visibility()
-                        .is_some_and(ast::Visibility::reaches_beyond_file) =>
-                {
+                _ if item.publishable_type_decl().is_some() => {
                     submodule_type_decls.push((source.clone(), item.clone()));
                 }
                 _ => {}
@@ -2196,7 +2189,7 @@ fn build_after_load<H: CompilerHost>(
         .map(|m| {
             m.items
                 .iter()
-                .filter_map(ast::Item::type_decl)
+                .filter_map(ast::Item::publishable_type_decl)
                 .map(|decl| decl.name.to_string())
                 .collect()
         })
@@ -2247,7 +2240,7 @@ fn build_after_load<H: CompilerHost>(
                 format!(
                     "type `{dup}` is defined in {}; the types a component \
                      publishes must have distinct names, and every type but a \
-                     file-private one in a submodule is published",
+                     file-private one is published",
                     modules.join(" and "),
                 ),
             ));
@@ -2270,7 +2263,7 @@ fn build_after_load<H: CompilerHost>(
         let published = entry
             .into_iter()
             .flat_map(|module| &module.items)
-            .filter(|item| item.type_decl().is_some())
+            .filter(|item| item.publishable_type_decl().is_some())
             .chain(lib_surface.published_type_decls().map(|(_, item)| item));
         let binder = LibTypeBinder::new(resolutions, registry, fq, &sem.modules, published);
         let mut entry = entry.cloned();

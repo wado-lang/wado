@@ -1645,6 +1645,16 @@ impl Item {
         }
     }
 
+    /// The head of a type a component may publish: any but a file-private one,
+    /// which no signature that crosses the boundary may name. An `internal`
+    /// type crosses as a field of a `pub` one.
+    pub fn publishable_type_decl(&self) -> Option<TypeDeclHead<'_>> {
+        self.visibility()
+            .is_some_and(Visibility::reaches_beyond_file)
+            .then(|| self.type_decl())
+            .flatten()
+    }
+
     /// The head of a `struct`, `enum`, `variant`, `flags` or newtype: the
     /// declarations a Component Model interface can publish.
     pub fn type_decl(&self) -> Option<TypeDeclHead<'_>> {
