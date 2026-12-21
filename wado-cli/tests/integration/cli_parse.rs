@@ -702,9 +702,8 @@ fn test_with_invalid_filter_pattern() {
 
 #[test]
 fn test_with_exclude_keeps_non_matching_explicit_file() {
-    // `--exclude` extends the manifest-level [test].exclude list and is
-    // applied to explicit file arguments too: `package-gale/**` does not
-    // match `a.wado`, so the file survives.
+    // `--exclude` applies to explicit file arguments too: `package-gale/**`
+    // does not match `a.wado`, so the file survives.
     let parser = Parser::from_args(&["--exclude", "package-gale/**", "a.wado"]);
     let opts = wado_cli::test::parse_args(parser).unwrap();
     assert_eq!(opts.package_runs[0].paths, vec!["./a.wado"]);

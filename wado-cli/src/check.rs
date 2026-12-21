@@ -260,7 +260,7 @@ async fn check_package(
     };
     // The members are the files `wado test` runs, and the entries, which a
     // `[test].exclude` may leave out of those.
-    let mut files = discover::package_files(root, &|pkg| test_filters(pkg, &[]))?;
+    let mut files = discover::package_files(root, &test_filters)?;
     let mut members: Vec<String> = Vec::with_capacity(files.len());
     for file in &files {
         members.push(relative(file)?.expect("a package's members lie under its root"));

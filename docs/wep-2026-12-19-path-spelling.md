@@ -65,10 +65,16 @@ the operating system gives. `Subpath` is the toolchain's `core:fs` `Path`: a
 `PathPattern::matches` takes a `Subpath`, so a path outside the base is refused
 where it becomes one, as `Path::parse` refuses it.
 
-`wado`'s `--exclude` and `--filter` match a file from its package's root, or
-from the working directory where no package holds it. A file under neither is
-an error. The package root is the base because a pattern then means the same
-from whichever directory the user runs `wado`.
+A pattern is relative to where it is written: a manifest's to its directory,
+and one on the command line, such as `wado test`'s `--exclude` and `--filter`,
+to the working directory. A file outside the working directory is an error
+there. The working directory is the command line's base because it is what a
+user types against and what shell completion spells, and because `core:fs`
+under `wado run` reads from it too. The package root was weighed: a pattern
+would then mean the same from any directory, but would not mean what the user
+typed from a subdirectory. Before this, `--exclude` was matched from the root
+of each package a walk entered and `--filter` from the working directory, so
+one command line held two bases.
 
 A directory listing can hold a name the spelling would not keep as one name,
 such as `C:x` at the preopen. A walk yields such an entry as an error and goes

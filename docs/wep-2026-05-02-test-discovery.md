@@ -52,8 +52,8 @@ include = [
 ```
 
 `exclude` is a list of shell-style glob patterns relative to the package
-root. The CLI's `--exclude <pattern>` flag (repeatable) extends the manifest
-list at invocation time.
+root. The CLI's `--exclude <pattern>` flag (repeatable) drops more files at
+invocation time, matched from the working directory as `--filter` is.
 
 `*` honours path separators, so `src/*.wado` matches direct children of
 `src/` only. Use `**` to cross directories. As a convenience, `dir/**` also
@@ -73,8 +73,8 @@ visible to discovery so they actually run.
 
 `--filter <pattern>` (repeatable) matches discovered file paths using
 shell-style wildcards (`*`, `?`, `[...]`). Not regex. A path is kept when
-any pattern matches. The pattern is matched against the path string the
-walker emits (relative to the invocation root, with no leading `./`).
+any pattern matches. The pattern is matched against the file's path from the
+working directory, and a file outside it is an error.
 
 ### World
 
@@ -150,14 +150,14 @@ whatever the walk returns, so naming a file directly always resolves it.
 
 ### CLI flags
 
-| Flag                    | Effect                                                                  |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `--filter <pat>`        | Keep paths matching the wildcard. Repeatable; OR-combined.              |
-| `--exclude <pat>`       | Drop paths matching the wildcard. Repeatable; extends `[test].exclude`. |
-| `-O<n>`                 | Optimization level for the compile step.                                |
-| `-p <N>` / `--parallel` | Parallel test workers.                                                  |
-| `--dir <host[::guest]>` | Preopen a host directory for WASI filesystem access.                    |
-| `--no-dir`              | Disable the default `(".", ".")` preopen.                               |
+| Flag                    | Effect                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `--filter <pat>`        | Keep paths matching the wildcard. Repeatable; OR-combined. |
+| `--exclude <pat>`       | Drop paths matching the wildcard. Repeatable.              |
+| `-O<n>`                 | Optimization level for the compile step.                   |
+| `-p <N>` / `--parallel` | Parallel test workers.                                     |
+| `--dir <host[::guest]>` | Preopen a host directory for WASI filesystem access.       |
+| `--no-dir`              | Disable the default `(".", ".")` preopen.                  |
 
 ## Consequences
 

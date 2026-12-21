@@ -475,27 +475,29 @@ pub fn display_path(p: &Path) -> String {
     WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
 }
 
-/// `file` read from the base `--filter` and `--exclude` are written against:
-/// its package's root, or the working directory where no package holds it.
-pub fn filter_subpath(file: &Path) -> Result<Subpath, CliExit> {
-    let file = absolute(file);
-    let dir = file.parent().expect("a file lies in a directory");
-    let base = match project_manifest::package_root(dir, &Disk) {
-        Some(root) => absolute(&root),
-        None => std::env::current_dir()
-            .map_err(|e| CliExit::error(format!("cannot read the working directory: {e}")))?,
-    };
-    let folded = |path: &Path| {
-        WadoPath::of_host(path)
-            .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))
-    };
-    folded(&file)?.subpath_of(&folded(&base)?).ok_or_else(|| {
+/// The base `--filter` and `--exclude` are written against: the working
+/// directory, as a pattern on the command line reads from where it is typed.
+pub fn filter_base() -> Result<WadoPath, CliExit> {
+    host_path(&crate::init::current_dir()?)
+}
+
+/// `file` read from `base`, which [`filter_base`] gives.
+///
+/// # Errors
+/// `file` lies outside `base`, where no pattern written against it can reach.
+pub fn filter_subpath(file: &Path, base: &WadoPath) -> Result<Subpath, CliExit> {
+    host_path(&absolute(file))?.subpath_of(base).ok_or_else(|| {
         CliExit::error(format!(
-            "{}: a filter matches a file from its package's root, or from the working \
-             directory where no package holds it, and this file lies under neither",
+            "{}: a filter matches a file from the working directory {base}, and this file \
+             lies outside it",
             file.display()
         ))
     })
+}
+
+fn host_path(path: &Path) -> Result<WadoPath, CliExit> {
+    WadoPath::of_host(path)
+        .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))
 }
 
 /// `arg`, a path the user named, in the one form every later step reads:
@@ -1370,20 +1372,24 @@ mod tests {
         assert!(excludes.matches_path(Path::new("skip.wado")));
     }
 
-    // A filter reads a file from its package's root, whatever directory the
-    // user named it from.
+    // A pattern on the command line reads a file from the working directory,
+    // whatever package holds it, and a file outside that directory is refused.
     #[test]
-    fn a_filter_matches_a_file_from_its_package_root() {
+    fn a_filter_matches_a_file_from_the_working_directory() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        write_manifest(root, "");
-        let file = root.join("src/a/b_test.wado");
+        let cwd = tmp.path().join("work");
+        let file = cwd.join("pkg/src/b_test.wado");
         touch(&file);
+        write_manifest(&cwd.join("pkg"), "");
+        let base = WadoPath::of_host(&cwd).unwrap();
 
-        let subpath = filter_subpath(&file).unwrap();
-        assert_eq!(subpath.as_str(), "./src/a/b_test.wado");
-        let pattern = PathPattern::parse("src/**/*_test.wado").unwrap();
+        let subpath = filter_subpath(&file, &base).unwrap();
+        assert_eq!(subpath.as_str(), "./pkg/src/b_test.wado");
+        let pattern = PathPattern::parse("pkg/**/*_test.wado").unwrap();
         assert!(pattern.matches(&subpath));
+
+        let outside = tmp.path().join("other_test.wado");
+        assert!(filter_subpath(&outside, &base).is_err());
     }
 
     // A `..` cancels the name before it as text, past a symbolic link too, so

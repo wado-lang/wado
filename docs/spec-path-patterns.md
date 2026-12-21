@@ -47,9 +47,11 @@ that is rooted, or whose folded spelling still starts with `..`, is refused
 where it becomes a path to match, as `core:fs` refuses it in `Path::parse`. It
 is an error there, never a silent miss.
 
-`wado`'s `--exclude` and `--filter` match a file from the root of the package
-holding it, or from the working directory where no package holds it. A file
-that lies under neither is an error.
+A pattern is relative to where it is written. One in a manifest reads from
+the manifest's directory. One on the command line, such as `wado test`'s
+`--filter` and `--exclude`, reads from the working directory, as `core:fs`
+reads a path under `wado run`. A file outside the working directory is an
+error there.
 
 ## Reserved Characters and Escapes
 
