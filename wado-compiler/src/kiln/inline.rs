@@ -14,7 +14,8 @@ use crate::module_path::{
 };
 use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, pin_of, url_fault};
-use wado_path_pattern::wado_path::{self, PathError};
+use wado_path_pattern::WadoPath;
+use wado_path_pattern::wado_path::PathError;
 
 use super::cache::{encode_written_options, hex_digest};
 use super::invocation::{
@@ -687,10 +688,14 @@ impl Clause<'_> {
             return path.clone();
         }
         assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
+        let manifest_dir = WadoPath::parse(manifest_dir).expect("checked where read");
         let anchored = |path: &str| {
-            wado_path::join(manifest_dir, path).expect("both paths were checked where read")
+            manifest_dir
+                .join(path)
+                .expect("both paths were checked where read")
         };
-        InvocationPath(relative_from(&anchored(root), &anchored(path.as_str())))
+        let (root, path) = (anchored(root), anchored(path.as_str()));
+        InvocationPath(path.relative_to(&root).unwrap_or(path).into_string())
     }
 }
 

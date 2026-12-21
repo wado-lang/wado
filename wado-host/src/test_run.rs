@@ -6,10 +6,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Store, Trap, UpdateDeadline};
 
+#[cfg(feature = "cranelift")]
+use crate::guest::create_config;
 use crate::guest::fuel_spent;
+#[cfg(feature = "cranelift")]
+use crate::options::{ProfileMode, RuntimeKnobs};
 use crate::sync::lock;
 use crate::test_host::{FuelRegion, Tested};
 use crate::ticker::Ticker;
@@ -19,6 +24,23 @@ use crate::worker_host::{WorkerState, WorkersCtx};
 /// wake-ups down: a deadline overshoots by up to one period, which is fine
 /// because it only ends a runaway test.
 pub const EPOCH_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The engine a test runs on, at `opt_level` under `knobs`: its deadline counts
+/// in epochs, which `--profile` samples on.
+///
+/// # Errors
+///
+/// Returns an error if the engine cannot be created with the given configuration.
+#[cfg(feature = "cranelift")]
+pub fn test_engine(
+    opt_level: wasmtime::OptLevel,
+    profile: &ProfileMode,
+    knobs: &RuntimeKnobs,
+) -> anyhow::Result<Engine> {
+    let mut config = create_config(opt_level, profile, knobs);
+    config.epoch_interruption(true);
+    Ok(Engine::new(&config)?)
+}
 
 /// The epoch ticks `span` takes, rounded up and never zero.
 fn epoch_ticks(span: Duration) -> u64 {
@@ -129,7 +151,7 @@ pub enum Deadline {
 }
 
 /// How a test's call ended.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum Ended {
     /// The component did not instantiate, with wasmtime's reason.
     NotInstantiated(String),

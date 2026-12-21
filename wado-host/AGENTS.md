@@ -77,9 +77,14 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
   the field to `guest_views!`.
 - `test_host.rs` — what only a test's store reaches, on every host that runs
   tests: `core:coverage` and `core:fuel`.
-- `test_run.rs` — running one test export: the deadline, which counts the
-  test's own time and leaves out `eval`, the call, and how it ended. Whether
-  that end passes the test is the caller's to judge.
+- `test_run.rs` — running one test export: the engine, the deadline, which
+  counts the test's own time and leaves out `eval`, the call, and how it ended.
+  Whether that end passes the test is the caller's to judge.
+- `test_protocol.rs`, `test_serve.rs` — `wado test --on <runner>`: the messages
+  `wado` and a runner exchange over the runner's stdin and stdout, and the
+  runner's end, which loads each component, runs each test on its own host and
+  sends each `core:eval` back to `wado`. Each side refuses a peer of another
+  Wado version.
 - `eval_program.rs` — `core:eval`'s types and what runs a program it compiled.
   `wado` compiles the program and caches the outcome.
 - `runner.rs` — what `wado run` and each `wado run-*` subcommand share, so a

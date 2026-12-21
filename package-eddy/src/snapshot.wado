@@ -159,7 +159,7 @@ internal struct Worktree {
 
 impl Worktree {
     /// `root`, a worktree of `repo`.
-    internal fn of(repo: &String, root: &String) -> Worktree with (Process, Preopens) {
+    fn of(repo: &String, root: &String) -> Worktree with (Process, Preopens) {
         let git_dir = worktree_git_dir(repo, root).expect("the tree must be a worktree of the repository");
         return Worktree { root: *root, git_dir };
     }
@@ -170,13 +170,13 @@ impl Worktree {
     /// its configuration would run anything. Every symbolic link is kept a
     /// file: a command that rewrites the tree, such as `reset --hard`, would
     /// otherwise make it a link again.
-    internal fn args(&self, args: List<String>) -> List<String> {
+    fn args(&self, args: List<String>) -> List<String> {
         let mut full = ["-c", "core.symlinks=false", "-C", self.root, `--git-dir=${self.git_dir}`, "--work-tree=."] as List<String>;
         full.extend(&args);
         return full;
     }
 
-    internal fn git(&self, args: List<String>) -> String with Process {
+    fn git(&self, args: List<String>) -> String with Process {
         return git(self.args(args));
     }
 
@@ -412,10 +412,11 @@ pub fn index(root: &String, wado_path: &String) -> List<String> with (Process, E
     succeed(&analyzer);
     // The generated and fixture tests are most of the tree's Wado and use the
     // stdlib thousands of times over, which would bury a reference a reviewer
-    // wants.
+    // wants. An exclude reads from the working directory, which `root` is
+    // spelled from.
     succeed(&Command::new(*wado_path).args([
-        "query", "scip", "--output", wado, "--exclude", "wado-compiler/tests/**", "--exclude",
-        "package-gale/tests/generated/**", *root,
+        "query", "scip", "--output", wado, "--exclude", `${*root}/wado-compiler/tests/**`, "--exclude",
+        `${*root}/package-gale/tests/generated/**`, *root,
     ]));
     return [rust, wado];
 }

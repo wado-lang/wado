@@ -11,14 +11,13 @@
 //! rust-analyzer and `-D wado=<path>` (`target/debug/wado` by default) write.
 //! rust-analyzer runs only with `--process-read` on `~/.cargo` and
 //! `~/.rustup`. `-D run=true` adds Write and Run, which build and run the
-//! tree with `cargo` into `scratchpad/eddy-target`; each run starts from the
+//! tree with `cargo` into `scratchpad/eddy-target`; each search starts from the
 //! tree as checked out. Run needs the tree's toolchain installed and its crates
 //! fetched, since a child cannot write `~/.cargo` or `~/.rustup`.
 //! `-D reviewers=<n>` (20) searches at most that many batches of the units
 //! the culprit touched before the triage, as `review` does. With `tools`, the
 //! reporter `-D reporter=<model>` (`claude-haiku-5-5`) then reports the review
-//! as `main.wado` does. With `run` too it reports each reproduction, and the
-//! findings graded are those reproduced alone; the candidates are graded too.
+//! as `main.wado` does.
 //! `-D only=<fix>` reviews that entry alone, and keeps what the output file
 //! holds for the others.
 //!
@@ -57,7 +56,7 @@ use { ask_json, Credential, Usage } from "../src/anthropic.wado";
 use { cost_summary } from "../src/cost.wado";
 use { report_all } from "../src/report.wado";
 use { review, Finding, Submission, MAX_REVIEWERS } from "../src/review.wado";
-use { hold_tree, Tree, home_runner, with_mise_tools, reset_snapshot, index } from "../src/snapshot.wado";
+use { hold_tree, Tree, home_runner, with_mise_tools, index } from "../src/snapshot.wado";
 use { Runner, Workspace } from "../src/tools.wado";
 use { load, SymbolIndex } from "../src/symbols.wado";
 
@@ -67,8 +66,7 @@ global CLAUDE_MODEL: String = "claude-opus-5-5";
 #[param(name = "grader")]
 global GRADER: String = "claude-opus-5-5";
 
-/// The model that places and cuts each finding's reproduction, as `--reporter`
-/// does for `main.wado`.
+/// The model that places each finding, as `--reporter` does for `main.wado`.
 #[param(name = "reporter")]
 global REPORTER: String = "claude-haiku-5-5";
 
@@ -182,9 +180,6 @@ ${fix_diff}
             w.prebuild(&changed_paths(&culprit.sha));
         }
         while out.entries[i].runs.len() < RUNS {
-            if RUN && let Some(w) = &ws {
-                reset_snapshot(&w.repo, &w.root, &culprit.sha);
-            }
             let graded = review_once(&mut credential, &review_prompt, &culprit.sha, &known, &ws, &mut grading);
             reviewing.add(&graded.review().spent());
             reporting.add(&graded.report_usage.unwrap_or(Usage {}));
@@ -247,12 +242,10 @@ fn review_once(
     let mut r = review(credential, CLAUDE_MODEL, review_prompt, ws, commit, REVIEWERS, MAX_TURNS, EFFORT);
     let mut report_usage = Usage {};
     let report_error: Option<String> = match ws {
-        Some(w) && r.error matches { null } => match report_all(
+        Some(_) && r.error matches { null } => match report_all(
             credential,
             REPORTER,
             review_prompt,
-            w,
-            commit,
             &mut r,
             &mut report_usage,
         ) {
@@ -277,12 +270,6 @@ fn review_once(
     match grade_of(credential, known, &reviewed.findings, grading) {
         Ok(g) => reviewed.grade = Some(g),
         Err(e) => reviewed.error = Some(e),
-    }
-    if !reviewed.reproductions.is_empty() {
-        match grade_of(credential, known, &reviewed.candidates, grading) {
-            Ok(g) => reviewed.candidate_grade = Some(g),
-            Err(e) => reviewed.error = Some(e),
-        }
     }
     return reviewed;
 }
@@ -349,7 +336,7 @@ fn report(out: &Baseline) with Stderr {
             if r.grade.unwrap().hit {
                 hits_here += 1;
             }
-            if r.candidate_grade matches { Some(c) && c.hit } {
+            if r.candidates_hit() {
                 candidate_hits += 1;
             }
         }

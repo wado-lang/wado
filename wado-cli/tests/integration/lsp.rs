@@ -2726,7 +2726,7 @@ fn query_scip_leaves_out_what_an_exclude_matches() {
 }
 
 #[test]
-fn query_scip_applies_each_exclude_to_the_selected_root() {
+fn query_scip_reads_each_exclude_from_the_working_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("project");
     std::fs::create_dir_all(root.join("nested")).unwrap();
@@ -2745,9 +2745,9 @@ fn query_scip_applies_each_exclude_to_the_selected_root() {
             "--output",
             "result.scip",
             "--exclude",
-            "skip.wado",
+            "project/skip.wado",
             "--exclude",
-            "nested/**",
+            "project/nested/**",
             "project",
         ])
         .assert()

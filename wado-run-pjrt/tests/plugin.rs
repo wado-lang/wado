@@ -100,6 +100,23 @@ fn a_program_reaches_what_it_reaches_under_wado_run() {
     );
 }
 
+/// `wado test --on` runs each test on the runner's device, and answers its
+/// `core:eval` itself.
+#[test]
+#[ignore = "needs a plugin: run `mise run test-pjrt`"]
+fn a_test_handed_to_the_runner_reaches_the_device() {
+    let wado = std::env::var_os("WADO").expect("`mise run test-pjrt` sets WADO");
+    let mut command = Command::new(wado);
+    command
+        .arg("test")
+        .arg("--on")
+        .arg(env!("CARGO_BIN_EXE_wado-run-pjrt"));
+    let output = output_of(command, "tests/fixtures/device_test.wado");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(stdout.contains("3 passed, 0 failed"), "{stdout}");
+}
+
 /// An import outside what a runner serves stops the program at its call, as
 /// under `wado run`, and not before it starts.
 #[test]

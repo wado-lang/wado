@@ -14,9 +14,9 @@ Post each step's output before starting the next. Edit no code before step 3
 is posted.
 
 1. Verify. For each finding, quote the primary source that settles it. Act on
-   a finding that a caller can reach or that breaks a cited project rule. Skip
-   the rest and say why. A path no caller reaches gets no handling, however
-   cheap: code for a case that cannot happen tells the next reader it can.
+   a finding that an ordinary use runs into, naming that use, or that breaks a
+   cited project rule. Skip the rest and say why: a path that only a setup
+   built to reach it takes is not worth polishing, however cheap the fix.
 2. Find the class. Write the rule the code must obey. Search for every place
    that decides what the rule constrains, matching how it decides, not the
    name the finding used. Post the search command and its output.

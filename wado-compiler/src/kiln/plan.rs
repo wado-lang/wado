@@ -5,7 +5,7 @@
 //! output directory populated. See WEP 2026-04-12 §"Build integration".
 
 use super::invocation::{DeclSite, Invocation};
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 /// A scheduling plan for a set of invocations.
 #[derive(Debug, Clone)]
@@ -191,7 +191,11 @@ pub fn depends_on(a: &Invocation, b: &Invocation) -> bool {
 }
 
 fn path_inside(candidate: &str, dir: &str) -> bool {
-    dir != "." && wado_path::contains(dir, candidate)
+    dir != "."
+        && match (WadoPath::parse(dir), WadoPath::parse(candidate)) {
+            (Ok(dir), Ok(candidate)) => dir.contains(&candidate),
+            _ => false,
+        }
 }
 
 #[cfg(test)]

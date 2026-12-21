@@ -1,0 +1,27 @@
+// A handler holds what its effect implies, but not a resource a host
+// implements: an operation of one reaches the host, and a handler method
+// declares no effect a caller could hold for it.
+#[cm("test:net/net")]
+resource Socket {
+    fn open() -> Socket;
+}
+
+interface Dial {
+    fn sock() -> Socket;
+}
+
+struct Opener {}
+
+impl Dial for Opener {
+    fn sock(&mut self) -> Socket {
+        resume Socket::open();
+    }
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": ":17:16: analysis error: missing resource 'Socket' required by 'Socket::open'",
+    "compile_error_codes": ["MISSING_EFFECT"]
+}

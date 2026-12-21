@@ -28,8 +28,7 @@ Walk the project root for `*.wado` files. Skip:
 - Subtrees rooted at a nested `wado.toml`. Each such directory is a separate
   package and is visited as its own `wado test` invocation (cargo workspace
   style).
-- Entries matched by `[test].exclude` in the package's `wado.toml`, or by
-  `--exclude <pattern>` on the CLI.
+- Entries matched by `[test].exclude` in the package's `wado.toml`.
 
 Symbolic links are followed; cycles are detected by tracking visited
 canonical paths.
@@ -51,16 +50,18 @@ include = [
 ]
 ```
 
-`exclude` is a list of shell-style glob patterns relative to the package
-root. The CLI's `--exclude <pattern>` flag (repeatable) extends the manifest
-list at invocation time.
+`exclude` is a list of [path patterns](./spec-path-patterns.md) relative to
+the package root. The CLI's `--exclude <pattern>` flag (repeatable) is the
+converse of `--filter`: after the walk, it drops the files it matches from the
+working directory. It prunes no directory, and `include` does not carve a file
+back out of it.
 
 `*` honours path separators, so `src/*.wado` matches direct children of
 `src/` only. Use `**` to cross directories. As a convenience, `dir/**` also
 excludes the bare `dir` entry (otherwise the walker would still descend into
 it, since `**` requires at least one trailing path component).
 
-`include` is a list of glob patterns that "carve out" files from excluded
+`include` is a list of path patterns that "carve out" files from excluded
 subtrees. A file matched by an include pattern is discovered even when it
 also matches an exclude pattern, and the walker descends into excluded
 directories whenever any include patterns are present (to look for matches
@@ -71,10 +72,9 @@ visible to discovery so they actually run.
 
 ### Filter
 
-`--filter <pattern>` (repeatable) matches discovered file paths using
-shell-style wildcards (`*`, `?`, `[...]`). Not regex. A path is kept when
-any pattern matches. The pattern is matched against the path string the
-walker emits (relative to the invocation root, with no leading `./`).
+`--filter <pattern>` (repeatable) is a path pattern, not a regex. A path is
+kept when any pattern matches. The pattern is matched against the file's path
+from the working directory, and a file outside it is an error.
 
 ### World
 
@@ -131,8 +131,8 @@ Manifest filters are then resolved by the argument's kind:
 
 - A directory argument honours the nearest enclosing package's
   `[test].exclude`/`include`, even when the directory sits below the package
-  root. Those globs are package-root-relative, so discovery roots the walk at
-  the package and keeps only the files under the requested directory:
+  root. Those patterns are package-root-relative, so discovery roots the walk
+  at the package and keeps only the files under the requested directory:
   `wado test pkg/lib/core` excludes exactly what `wado test pkg` would in that
   subtree.
 - An explicit file argument bypasses manifest filtering — naming a file is an
@@ -150,14 +150,14 @@ whatever the walk returns, so naming a file directly always resolves it.
 
 ### CLI flags
 
-| Flag                    | Effect                                                                  |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `--filter <pat>`        | Keep paths matching the wildcard. Repeatable; OR-combined.              |
-| `--exclude <pat>`       | Drop paths matching the wildcard. Repeatable; extends `[test].exclude`. |
-| `-O<n>`                 | Optimization level for the compile step.                                |
-| `-p <N>` / `--parallel` | Parallel test workers.                                                  |
-| `--dir <host[::guest]>` | Preopen a host directory for WASI filesystem access.                    |
-| `--no-dir`              | Disable the default `(".", ".")` preopen.                               |
+| Flag                    | Effect                                                    |
+| ----------------------- | --------------------------------------------------------- |
+| `--filter <pat>`        | Keep paths matching the pattern. Repeatable; OR-combined. |
+| `--exclude <pat>`       | Drop paths matching the pattern. Repeatable.              |
+| `-O<n>`                 | Optimization level for the compile step.                  |
+| `-p <N>` / `--parallel` | Parallel test workers.                                    |
+| `--dir <host[::guest]>` | Preopen a host directory for WASI filesystem access.      |
+| `--no-dir`              | Disable the default `(".", ".")` preopen.                 |
 
 ## Consequences
 

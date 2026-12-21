@@ -28,7 +28,11 @@ pub mod streams;
 pub mod stub_host;
 pub mod sync;
 pub mod test_host;
+#[cfg(feature = "cranelift")]
+pub mod test_protocol;
 pub mod test_run;
+#[cfg(feature = "cranelift")]
+pub mod test_serve;
 pub mod ticker;
 pub mod timezone;
 pub mod tls_trust;

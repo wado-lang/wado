@@ -46,7 +46,7 @@ use wado_compiler::kiln::{
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
 use wado_lsp::host::discovery::absolute;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 use super::metadata::{
     self as kiln_metadata, FileHash as MetaFileHash, METADATA_VERSION, Metadata,
@@ -273,11 +273,12 @@ pub async fn execute<H: CompilerHost>(
     for file in &response.files {
         let rel = validate_rel_output_path(&file.path)?;
         // Spelled as the host will name the file it writes.
-        let normalized = wado_path::of_host(&rel)
-            .and_then(|rel| wado_path::join(invocation.output_dir.as_str(), &rel))
+        let normalized = WadoPath::of_host(&rel)
+            .and_then(|rel| WadoPath::parse(invocation.output_dir.as_str())?.join(rel.as_str()))
             .map_err(|_| ExecuteError::InvalidOutputPath {
                 path: file.path.clone(),
-            })?;
+            })?
+            .into_string();
         if !has_generated_marker(&file.content) {
             return Err(ExecuteError::MissingHeader {
                 path: file.path.clone(),
@@ -704,7 +705,7 @@ fn walk_and_delete(
         };
         // No output is named by a path the fold refuses, so such a file is not
         // this run's to delete.
-        let Ok(rel_str) = wado_path::of_host(rel) else {
+        let Ok(rel_str) = WadoPath::of_host(rel).map(WadoPath::into_string) else {
             continue;
         };
         if kept.contains(rel_str.as_str()) {
@@ -1214,7 +1215,9 @@ pub async fn harvest_invocations(
     // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let manifest_dir = wado_path::of_host(&manifest_dir).expect("an absolute path folds");
+    let manifest_dir = WadoPath::of_host(&manifest_dir)
+        .expect("an absolute path folds")
+        .into_string();
     let (invocations, diagnostics) =
         harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {
@@ -1751,8 +1754,8 @@ mod tests {
         sources
             .iter()
             .map(|(path, bytes)| {
-                let key = wado_path::fold(path).expect("a test host serves a path that folds");
-                (key, bytes.to_vec())
+                let key = WadoPath::parse(path).expect("a test host serves a path that folds");
+                (key.into_string(), bytes.to_vec())
             })
             .collect()
     }
