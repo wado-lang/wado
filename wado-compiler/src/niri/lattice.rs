@@ -288,6 +288,12 @@ impl Interpreter<'_> {
             }) => {
                 project(case_index, payload.as_deref()).map_or(Lattice::Unevaluated, Lattice::Const)
             }
+            // An enum is a variant whose cases carry nothing, its value the
+            // case index `EnumConstruct` denotes.
+            Lattice::Const(Value::Int { value, .. }) => {
+                let case = u32::try_from(value).expect("an enum case index fits a u32");
+                project(case, None).map_or(Lattice::Unevaluated, Lattice::Const)
+            }
             Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
             Lattice::Unevaluated => Lattice::Unevaluated,
             Lattice::NonConst => Lattice::NonConst,

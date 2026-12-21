@@ -1,0 +1,37 @@
+// A record passed to an import reads its enum field's case with a variant tag.
+// Built from constants, with an `Option` field that the lowering binds first,
+// the tag is evaluated over the enum constant and folds to its case index.
+
+#[cm("wasi:demo/gfx@0.1.0#kind")]
+enum Kind {
+    #[cm("plain")]
+    Plain,
+    #[cm("timestamp")]
+    Timestamp,
+}
+
+#[cm("wasi:demo/gfx@0.1.0#desc")]
+struct Desc {
+    #[cm("kind")]
+    kind: Kind,
+    #[cm("count")]
+    count: u32,
+    #[cm("label")]
+    label: Option<String>,
+}
+
+interface Api {
+    #[cm("wasi:demo/gfx@0.1.0#make")]
+    #[cm_params("desc")]
+    fn make(desc: Desc);
+}
+
+export fn run() with Api {
+    Api::make(Desc { kind: Kind::Timestamp, count: 2, label: null });
+}
+
+__DATA__
+{
+  "compile_only": true,
+  "wat_lines": [{ "contains": ["(import \"wasi:demo/gfx@0.1.0\""], "count": 1 }]
+}
