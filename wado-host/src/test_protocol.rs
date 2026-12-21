@@ -246,6 +246,12 @@ impl<T> Drop for Closing<'_, T> {
     }
 }
 
+/// The error of a peer that sent `what`, which the protocol never sends.
+#[must_use]
+pub fn broken(what: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what)
+}
+
 /// Send `message`.
 ///
 /// # Errors
@@ -281,16 +287,13 @@ pub async fn receive<R: AsyncRead + Unpin, M: DeserializeOwned>(
         Err(e) => return Err(e),
     };
     if len > MAX_MESSAGE {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("a message of {len} bytes"),
-        ));
+        return Err(broken(format!("a message of {len} bytes")));
     }
     let mut bytes = vec![0; len as usize];
     reader.read_exact(&mut bytes).await?;
     minicbor_serde::from_slice(&bytes)
         .map(Some)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))
+        .map_err(|e| broken(e.to_string()))
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use wado_host::eval_program::eval_host::Host as _;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    FLAG, FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, receive, send,
+    FLAG, FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, broken, receive, send,
 };
 use wado_host::test_serve::ServeOptions;
 use wado_manifest::DevDependencies;
@@ -274,8 +274,4 @@ fn route(
     } else {
         Err(broken("an answer to nothing sent".to_owned()))
     }
-}
-
-fn broken(what: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, what)
 }

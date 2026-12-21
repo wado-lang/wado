@@ -29,7 +29,7 @@ use crate::options::{
 use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
-    FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, receive, send,
+    FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, broken, receive, send,
 };
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
@@ -330,10 +330,6 @@ async fn forward(
         }
     }
     Ok(())
-}
-
-fn broken(what: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
 fn protocol_error(error: io::Error) -> CliExit {
