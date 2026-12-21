@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::sync::Semaphore;
@@ -293,7 +293,7 @@ struct SymbolQuery {
 /// A synthetic entry at a base directory, before anything is imported into it.
 struct QueryEnv {
     host: FilesystemCompilerHost,
-    base_dir: std::path::PathBuf,
+    base_dir: PathBuf,
     uri: String,
 }
 
@@ -568,9 +568,8 @@ async fn file_analyzes(base_dir: &Path, host: &FilesystemCompilerHost, spec: &st
 /// imported by [`imports_with_target`] whatever this returns.
 fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
     let entry = root.join(QUERY_ENTRY);
-    let mut specs: Vec<String> = discover::discover_tree(root, &discover::no_filters)?
+    let mut specs: Vec<String> = workspace_files(root)?
         .into_iter()
-        .flat_map(|pkg| pkg.files)
         .filter(|p| *p != entry)
         .filter_map(|p| {
             let rel = p
@@ -582,6 +581,15 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
         .collect();
     specs.sort();
     Ok(specs)
+}
+
+/// Every `.wado` file under `root`: what a query or an edit there reads, and
+/// what `wado lsp` lists for a rename.
+pub(crate) fn workspace_files(root: &Path) -> Result<Vec<PathBuf>, CliExit> {
+    Ok(discover::discover_tree(root, &discover::no_filters)?
+        .into_iter()
+        .flat_map(|pkg| pkg.files)
+        .collect())
 }
 
 /// Report a failed symbol resolution on stderr. For a missing symbol, list the

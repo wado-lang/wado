@@ -13,6 +13,8 @@
 //!
 //! See LSP 3.18 §general.positionEncodings.
 
+use std::ops;
+
 use crate::diagnostics::{Position, Range};
 use wado_compiler::token::Span;
 
@@ -162,6 +164,34 @@ pub(crate) fn range_from_codepoints(
         start: position(start),
         end: position(end),
     }
+}
+
+/// LSP [`Range`] of the bytes `bytes` of `source`, both ends on character
+/// boundaries.
+#[must_use]
+pub fn byte_range_to_range(
+    source: &str,
+    bytes: ops::Range<usize>,
+    encoding: PositionEncoding,
+) -> Range {
+    range_from_codepoints(
+        byte_line_column(source, bytes.start),
+        byte_line_column(source, bytes.end),
+        Some(&LineIndex::new(source)),
+        encoding,
+    )
+}
+
+/// The 1-based line and codepoint column of the byte `byte` of `source`, the
+/// compiler's convention.
+#[must_use]
+pub(crate) fn byte_line_column(source: &str, byte: usize) -> (usize, usize) {
+    let before = &source[..byte];
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    (
+        before.matches('\n').count() + 1,
+        before[line_start..].chars().count() + 1,
+    )
 }
 
 /// [`span_to_range`] against an already-built line table, for callers

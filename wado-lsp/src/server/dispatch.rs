@@ -7,14 +7,18 @@ use serde_json::Value;
 
 use crate::Engine;
 use crate::host::FilesystemCompilerHost;
+use crate::host::package_sources;
 use crate::semantic_tokens::{TOKEN_MODIFIERS, TOKEN_TYPES};
+use crate::server::rename::{self, Notices};
 use crate::server::rpc::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest, PublishDiagnosticsParams,
-    ReferenceParams, SemanticTokens, SemanticTokensLegend, SemanticTokensOptions,
-    SemanticTokensParams, ServerCapabilities, ServerInfo, TextDocumentContentOptions,
+    InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest, PrepareRenameResult,
+    PublishDiagnosticsParams, ReferenceParams, RenameOptions, RenameParams, RenameProvider,
+    SemanticTokens, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams,
+    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentOptions,
     TextDocumentContentParams, TextDocumentContentResult, TextDocumentPositionParams,
-    TextDocumentSyncOptions, WorkspaceServerCapabilities, error_codes, text_document_sync_kind,
+    TextDocumentSyncOptions, WorkspaceServerCapabilities, error_codes, message_type,
+    text_document_sync_kind,
 };
 use crate::server::transport;
 use crate::text::PositionEncoding;
@@ -79,11 +83,15 @@ where
 /// - `exit_code` is set by the `exit` notification. `dispatch` never calls
 ///   `std::process::exit` itself — `wado lsp` invokes it inside a
 ///   longer-lived process — so the owning loop reads this and returns.
+///
+/// It also holds what the client said at `initialize` that later requests
+/// answer by: `notices` is how a rename's notices reach it.
 #[derive(Default)]
 pub struct Lifecycle {
     pub initialized: bool,
     pub shutdown_requested: bool,
     pub exit_code: Option<i32>,
+    pub notices: Notices,
 }
 
 pub async fn dispatch<W: Write>(
@@ -147,6 +155,32 @@ pub async fn dispatch<W: Write>(
                     .unwrap_or_default();
                 let encoding = PositionEncoding::negotiate(&client_encodings);
                 engine.set_position_encoding(encoding);
+                let prepare_rename = parsed
+                    .capabilities
+                    .text_document
+                    .as_ref()
+                    .and_then(|t| t.rename.as_ref())
+                    .is_some_and(|r| r.prepare_support);
+                let annotated = parsed
+                    .capabilities
+                    .workspace
+                    .as_ref()
+                    .and_then(|w| w.workspace_edit.as_ref())
+                    .is_some_and(|e| e.document_changes && e.change_annotation_support.is_some());
+                lifecycle.notices = if annotated {
+                    Notices::Confirm
+                } else {
+                    Notices::Warn
+                };
+                // A rename edits every file of the package, which only a
+                // server that can list them may offer.
+                let rename_provider = package_sources::available().then_some(if prepare_rename {
+                    RenameProvider::Options(RenameOptions {
+                        prepare_provider: true,
+                    })
+                } else {
+                    RenameProvider::Plain(true)
+                });
                 let result = InitializeResult {
                     capabilities: ServerCapabilities {
                         position_encoding: Some(encoding.as_wire()),
@@ -158,6 +192,7 @@ pub async fn dispatch<W: Write>(
                         hover_provider: Some(true),
                         references_provider: Some(true),
                         document_highlight_provider: Some(true),
+                        rename_provider,
                         semantic_tokens_provider: Some(SemanticTokensOptions {
                             legend: SemanticTokensLegend {
                                 token_types: TOKEN_TYPES,
@@ -261,6 +296,43 @@ pub async fn dispatch<W: Write>(
             )
             .await?;
         }
+        "textDocument/prepareRename" => {
+            query(
+                engine,
+                writer,
+                id,
+                params,
+                async |e, p: TextDocumentPositionParams, host| {
+                    e.prepare_rename(&p.text_document.uri, p.position, host)
+                        .await
+                        .map(|(range, placeholder)| PrepareRenameResult { range, placeholder })
+                },
+            )
+            .await?;
+        }
+        "textDocument/rename" => {
+            if let Some(id) = id {
+                let Some(p) = transport::decode_or_error::<RenameParams, _>(writer, id, params)?
+                else {
+                    return Ok(());
+                };
+                match rename::rename(engine, &p, lifecycle.notices).await {
+                    Ok((edit, warning)) => {
+                        if let Some(message) = warning {
+                            let params = ShowMessageParams {
+                                kind: message_type::WARNING,
+                                message,
+                            };
+                            transport::send_notification(writer, "window/showMessage", params)?;
+                        }
+                        transport::send_response(writer, id, edit)?;
+                    }
+                    Err(message) => {
+                        transport::send_error(writer, id, error_codes::REQUEST_FAILED, message)?;
+                    }
+                }
+            }
+        }
         "textDocument/semanticTokens/full" => {
             query(
                 engine,
@@ -334,4 +406,36 @@ pub async fn dispatch<W: Write>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A server no lister was installed in, as the wasm build is, cannot read
+    /// the package a rename edits, so it does not offer one.
+    #[test]
+    fn no_rename_without_a_lister() {
+        let mut engine = Engine::new();
+        let mut lifecycle = Lifecycle::default();
+        let mut out = Vec::new();
+        let request: JsonRpcRequest = serde_json::from_value(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": { "capabilities": { "textDocument": { "rename": { "prepareSupport": true } } } },
+        }))
+        .unwrap();
+        futures::executor::block_on(dispatch(&mut engine, &mut out, &mut lifecycle, request))
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        let (_, body) = text.split_once("\r\n\r\n").unwrap();
+        let response: Value = serde_json::from_str(body).unwrap();
+        let capabilities = &response["result"]["capabilities"];
+        assert!(capabilities.is_object(), "got: {response}");
+        assert!(
+            capabilities.get("renameProvider").is_none(),
+            "got: {capabilities}"
+        );
+    }
 }

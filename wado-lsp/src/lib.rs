@@ -299,6 +299,13 @@ impl Engine {
         self.documents.get(uri).map(|d| d.text.as_str())
     }
 
+    /// Each open document's URI and text.
+    pub fn open_documents(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.documents
+            .iter()
+            .map(|(uri, doc)| (uri.as_str(), doc.text.as_str()))
+    }
+
     /// The file of each error analysing the open document `uri` reports,
     /// `None` for one that names no file. Empty exactly when the analysis ran
     /// to completion without one, so a query over the workspace `uri` imports
@@ -568,27 +575,7 @@ impl Engine {
         }
         let sem = &snapshot.sem;
         let entry = &sem.entry_module_source;
-        // What a rename may edit, read once: the package's own modules.
-        let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
-        for module in sem.modules.keys().filter(|m| m.is_entry_package()) {
-            let text = if module == entry {
-                doc.text.clone()
-            } else if let Some(path) = module.file() {
-                // The analysis just read it, so a failure here is the file
-                // changing underneath: refuse rather than miss its references.
-                let unreadable = |reason: String| RenameError::Incomplete {
-                    errors: vec![format!("{path}: {reason}")],
-                };
-                let bytes = host
-                    .load_source(&path)
-                    .await
-                    .map_err(|e| unreadable(e.to_string()))?;
-                String::from_utf8(bytes).map_err(|e| unreadable(e.to_string()))?
-            } else {
-                continue;
-            };
-            texts.insert(module.clone(), text);
-        }
+        let texts = package_texts(sem, &doc.text, host).await?;
         let text_of = |module: &ModuleSource| texts.get(module).cloned();
         let def = rename::target_def(sem, target, text_of)?;
         let draft = rename::draft(sem, def, new_name, wire, text_of)?;
@@ -615,6 +602,38 @@ impl Engine {
         let errors = rename::analysis_faults(&collector.take_diagnostics(), renamed.is_complete());
         rename::verify(&draft, &renamed, errors)?;
         Ok(draft.into_plan(|module| location::module_uri(entry, module, uri)))
+    }
+
+    /// The name a rename at `position` of the open document `uri` replaces:
+    /// its range and its text. `None` where nothing there is renamable: no
+    /// name, one reached through an alias, or a declaration outside the
+    /// package. Only the document's own analysis answers, so a rename this
+    /// admits can still be refused once the whole package is read.
+    pub async fn prepare_rename<H: CompilerHost>(
+        &self,
+        uri: &str,
+        position: Position,
+        host: &H,
+    ) -> Option<(Range, String)> {
+        let snapshot = self.snapshot(uri, host).await?;
+        let doc = self.documents.get(uri)?;
+        let sem = &snapshot.sem;
+        let texts = package_texts(sem, &doc.text, host).await.ok()?;
+        let (line, column) =
+            text::lsp_position_to_line_col(&doc.text, position, self.position_encoding);
+        let (def, name) = rename::name_at(
+            sem,
+            &sem.entry_module_source,
+            &doc.text,
+            line,
+            column,
+            |module| texts.get(module).cloned(),
+        )?;
+        if !rename::within_package(sem, def) {
+            return None;
+        }
+        let range = text::byte_range_to_range(&doc.text, name.clone(), self.position_encoding);
+        Some((range, doc.text[name].to_string()))
     }
 
     /// Highlight every occurrence (Read/Write) of a symbol named by notation
@@ -992,6 +1011,37 @@ impl<H: CompilerHost> CompilerHost for DiagnosticCollector<'_, H> {
     > + Send {
         self.inner.probe_generator(component_wasm, request)
     }
+}
+
+/// The text of each module of the entry's package `sem` loads, what a rename
+/// may edit: the entry's from `entry_text`, the rest as `host` reads them.
+async fn package_texts<H: CompilerHost>(
+    sem: &Semantics,
+    entry_text: &str,
+    host: &H,
+) -> Result<IndexMap<ModuleSource, String>, RenameError> {
+    let entry = &sem.entry_module_source;
+    let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
+    for module in sem.modules.keys().filter(|m| m.is_entry_package()) {
+        let text = if module == entry {
+            entry_text.to_string()
+        } else if let Some(path) = module.file() {
+            // The analysis just read it, so a failure here is the file
+            // changing underneath: refuse rather than miss its references.
+            let unreadable = |reason: String| RenameError::Incomplete {
+                errors: vec![format!("{path}: {reason}")],
+            };
+            let bytes = host
+                .load_source(&path)
+                .await
+                .map_err(|e| unreadable(e.to_string()))?;
+            String::from_utf8(bytes).map_err(|e| unreadable(e.to_string()))?
+        } else {
+            continue;
+        };
+        texts.insert(module.clone(), text);
+    }
+    Ok(texts)
 }
 
 /// Drive the compiler frontend's three stages — `parse`, `load`,

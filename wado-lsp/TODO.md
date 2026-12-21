@@ -53,7 +53,9 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `textDocument/formatting`
 - [ ] `textDocument/rangeFormatting`
 - [ ] `textDocument/onTypeFormatting`
-- [ ] `textDocument/rename` / `textDocument/prepareRename`
+- [ ] `textDocument/rename` / `textDocument/prepareRename` where no lister of a
+  package's files is installed: the `wado-lsp` binary and the wasm build.
+  Only `wado lsp` installs one, so only it offers a rename.
 - [ ] `textDocument/inlineCompletion`
 - [ ] `textDocument/documentColor` / `textDocument/colorPresentation`
 
