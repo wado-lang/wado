@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797840526305,
+  "lastUpdate": 1797843819757,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97869,6 +97869,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/51dbceaa805db41b085a622a605e901be41f83f9"
         },
         "date": 1797840525553,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3403,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7578,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25739,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343332,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "54fa1a4d02794c8bd639fca2515c9b1a64894ed8",
+          "message": "Merge pull request #3179 from wado-lang/gfx/lsp-hover-local-type\n\nfeat(lsp): show a local's inferred type on hover",
+          "timestamp": "2026-12-21T17:33:23+09:00",
+          "tree_id": "e4cb32ac2f2a3e3e227535cae20d70ebad499db7",
+          "url": "https://github.com/wado-lang/wado/commit/54fa1a4d02794c8bd639fca2515c9b1a64894ed8"
+        },
+        "date": 1797843819224,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
