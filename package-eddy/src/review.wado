@@ -320,11 +320,11 @@ pub fn review(
 /// What `search` returns, the tree at `ws` back as `commit` checked it out
 /// after it where `ws` lets it write, so what one search wrote is never what
 /// another reads as the change.
-internal fn alone<T, effect E>(ws: &Option<Workspace>, commit: &String, search: fn() -> T with E) -> T with (
-    E,
-    Process,
-    Preopens,
-) {
+internal fn alone<T, effect E>(
+    ws: &Option<Workspace>,
+    commit: &String,
+    search: fn() -> T with E,
+) -> T with (E, Process, Preopens) {
     let found = search();
     if let Some(w) = ws && w.runner matches { Some(_) } {
         reset_snapshot(&w.repo, &w.root, commit);
@@ -542,8 +542,15 @@ test "every call of a review is its own and then each search's, in order" {
     let r = Reviewed {
         calls: [call("Triage")],
         searches: [
-            Reviewed { calls: [call("Run"), call("Read")] },
-            Reviewed { calls: [call("Write")] },
+            Reviewed {
+                calls: [
+                    call("Run"),
+                    call("Read"),
+                ],
+            },
+            Reviewed {
+                calls: [call("Write")],
+            },
         ],
     };
     let names: List<String> = r.every_call().into_iter().map(|c| c.name).collect();
