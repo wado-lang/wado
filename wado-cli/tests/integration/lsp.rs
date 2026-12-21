@@ -166,10 +166,21 @@ impl LspSession {
     /// `initialized`. Returns the `initialize` response for callers that want
     /// to inspect the advertised capabilities.
     fn initialize(&mut self) -> Value {
-        self.send_request("initialize", json!({ "capabilities": {} }));
+        self.initialize_with(json!({}))
+    }
+
+    /// [`Self::initialize`] for a client stating `capabilities`.
+    fn initialize_with(&mut self, capabilities: Value) -> Value {
+        self.send_request("initialize", json!({ "capabilities": capabilities }));
         let resp = self.read_message();
         self.send_notification("initialized", json!({}));
         resp
+    }
+
+    /// Open the `file:` document `uri` as it reads on disk.
+    fn open_from_disk(&mut self, uri: &str) -> Value {
+        let path = uri.strip_prefix("file://").expect("a file: URI");
+        self.open_doc(uri, &std::fs::read_to_string(path).unwrap())
     }
 
     /// Open a document and read+return the initial `publishDiagnostics`
@@ -728,6 +739,24 @@ fn edits_in(changes: &Value, uri: &str) -> Vec<(u64, u64, u64, String)> {
         .collect()
 }
 
+/// Ask to rename what is at the 0-based `(line, character)` of `uri`; the
+/// request's id.
+fn request_rename(
+    session: &mut LspSession,
+    uri: &str,
+    (line, character): (u32, u32),
+    new_name: &str,
+) -> i64 {
+    session.send_request(
+        "textDocument/rename",
+        json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": line, "character": character },
+            "newName": new_name,
+        }),
+    )
+}
+
 /// A rename edits every file of the package, the files no editor has open
 /// included, and edits an open file as its unsaved buffer reads.
 #[test]
@@ -742,14 +771,7 @@ fn lsp_rename_edits_the_whole_package() {
         "use { helper } from \"./helper.wado\";\n\nexport fn run() {\n    let _ = helper();\n    let _ = helper();\n}\n",
     );
 
-    let id = session.send_request(
-        "textDocument/rename",
-        json!({
-            "textDocument": { "uri": main_uri },
-            "position": { "line": 3, "character": 14 },
-            "newName": "assist",
-        }),
-    );
+    let id = request_rename(&mut session, &main_uri, (3, 14), "assist");
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
     let changes = &resp["result"]["changes"];
@@ -785,19 +807,9 @@ fn lsp_rename_refusal_is_an_error() {
     let main_uri = format!("{root}/main.wado");
     let mut session = LspSession::start();
     session.initialize();
-    session.open_doc(
-        &main_uri,
-        &std::fs::read_to_string(main_uri.trim_start_matches("file://")).unwrap(),
-    );
+    session.open_from_disk(&main_uri);
 
-    let id = session.send_request(
-        "textDocument/rename",
-        json!({
-            "textDocument": { "uri": main_uri },
-            "position": { "line": 3, "character": 14 },
-            "newName": "1x",
-        }),
-    );
+    let id = request_rename(&mut session, &main_uri, (3, 14), "1x");
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
     assert_eq!(resp["error"]["code"], -32803, "got: {resp}");
@@ -812,20 +824,13 @@ fn lsp_prepare_rename_names_the_range() {
     let (_tmpdir, root) = rename_package();
     let main_uri = format!("{root}/main.wado");
     let mut session = LspSession::start();
-    session.send_request(
-        "initialize",
-        json!({ "capabilities": { "textDocument": { "rename": { "prepareSupport": true } } } }),
-    );
-    let init = session.read_message();
-    session.send_notification("initialized", json!({}));
+    let init = session
+        .initialize_with(json!({ "textDocument": { "rename": { "prepareSupport": true } } }));
     assert_eq!(
         init["result"]["capabilities"]["renameProvider"],
         json!({ "prepareProvider": true })
     );
-    session.open_doc(
-        &main_uri,
-        &std::fs::read_to_string(main_uri.trim_start_matches("file://")).unwrap(),
-    );
+    session.open_from_disk(&main_uri);
 
     let prepare = |session: &mut LspSession, line: u32, character: u32| {
         let id = session.send_request(
@@ -873,28 +878,13 @@ fn wire_name_package() -> (tempfile::TempDir, String) {
 fn lsp_rename_asks_to_confirm_a_name_outside_the_source() {
     let (_tmpdir, uri) = wire_name_package();
     let mut session = LspSession::start();
-    session.send_request(
-        "initialize",
-        json!({ "capabilities": { "workspace": { "workspaceEdit": {
-            "documentChanges": true,
-            "changeAnnotationSupport": {},
-        } } } }),
-    );
-    session.read_message();
-    session.send_notification("initialized", json!({}));
-    session.open_doc(
-        &uri,
-        &std::fs::read_to_string(uri.trim_start_matches("file://")).unwrap(),
-    );
+    session.initialize_with(json!({ "workspace": { "workspaceEdit": {
+        "documentChanges": true,
+        "changeAnnotationSupport": {},
+    } } }));
+    session.open_from_disk(&uri);
 
-    let id = session.send_request(
-        "textDocument/rename",
-        json!({
-            "textDocument": { "uri": uri },
-            "position": { "line": 2, "character": 15 },
-            "newName": "xx",
-        }),
-    );
+    let id = request_rename(&mut session, &uri, (2, 15), "xx");
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
     let result = &resp["result"];
@@ -920,19 +910,9 @@ fn lsp_rename_warns_of_a_name_outside_the_source() {
     let (_tmpdir, uri) = wire_name_package();
     let mut session = LspSession::start();
     session.initialize();
-    session.open_doc(
-        &uri,
-        &std::fs::read_to_string(uri.trim_start_matches("file://")).unwrap(),
-    );
+    session.open_from_disk(&uri);
 
-    let id = session.send_request(
-        "textDocument/rename",
-        json!({
-            "textDocument": { "uri": uri },
-            "position": { "line": 2, "character": 15 },
-            "newName": "xx",
-        }),
-    );
+    let id = request_rename(&mut session, &uri, (2, 15), "xx");
     let warning = session.read_message();
     assert_eq!(warning["method"], "window/showMessage", "got: {warning}");
     assert_eq!(warning["params"]["type"], 2);
