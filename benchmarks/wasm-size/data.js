@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797871599197,
+  "lastUpdate": 1797880350639,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98221,6 +98221,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fde454d58dd3453e0121f184c8c4a84a3a31509a"
         },
         "date": 1797871598500,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0cf967ed4bf937cdd7d23a0a59c19da8f47bc084",
+          "message": "Merge pull request #3186 from wado-lang/gfx/dreamy-curie-c1umft\n\nfeat(playground)!: let a page choose the optimization level",
+          "timestamp": "2026-12-22T03:40:18+09:00",
+          "tree_id": "c1b3bde8b36e89054a243498a5b41ae14a090da0",
+          "url": "https://github.com/wado-lang/wado/commit/0cf967ed4bf937cdd7d23a0a59c19da8f47bc084"
+        },
+        "date": 1797880349589,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
