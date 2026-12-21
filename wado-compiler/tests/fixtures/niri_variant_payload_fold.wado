@@ -1,0 +1,33 @@
+// A callee run at compile time reads the payload of a variant it holds: the
+// tuple a `?` unwraps, once `sroa_variant_return` has split the callee's
+// `Result` into its case and its payloads.
+//
+// `#[inline(never)]` keeps the inliner out, so the fold is attributable to
+// niri.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn pair(i: i32) -> Result<[i64, i32], String> {
+    if i < 0 {
+        return Err("negative");
+    }
+    return Ok([i as i64 * 10, i + 4]);
+}
+
+#[inline(never)]
+fn sum_pair(i: i32) -> Result<i64, String> {
+    let [a, b] = pair(i)?;
+    return Ok(a + b as i64);
+}
+
+export fn run() with Stdout {
+    println(`${sum_pair(3).unwrap()}`);
+}
+
+__DATA__
+{
+    "stdout": "37\n",
+    "wir_pass": {"O1": ["nir/peephole"]},
+    "wir_not_expect:O1": ["niri_variant_payload_fold.wado/sum_pair"]
+}

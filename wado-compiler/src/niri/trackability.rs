@@ -8,14 +8,15 @@
 
 use cranelift_entity::EntitySet;
 
+use crate::call_args::CallArgs;
 use crate::hashmap::IndexMap;
-use crate::nir::NirUnaryOp;
+use crate::nir::{FuncId, NirParam, NirUnaryOp};
 use crate::nir_arena::{
-    Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatKind, StmtId, StmtKind,
+    ArenaCallArg, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatKind, StmtId, StmtKind,
 };
 
 use super::place::{
-    is_array_place, lvalue_root_local, peel_wrappers, place_of, projected_borrows,
+    is_array_place, lvalue_root_local, named_local, peel_wrappers, place_of, projected_borrows,
     referenced_place_operand, write_root_local,
 };
 use crate::nir_visitor::reachable_exprs;
@@ -25,12 +26,21 @@ use super::{CalleeMap, CtfeBuiltinMap, ProgramFacts};
 use crate::compiler_trace;
 
 /// The expressions a walk carries out: the operand each reachable statement
-/// performs. Reachable from the body root, because an orphaned statement never
-/// runs — counting one as performed would credit the walk with a write it will
-/// never carry out.
+/// performs, and the call each one completes first, which a frame runs ahead of
+/// the rest of the statement. Reachable from the body root, because an orphaned
+/// statement never runs — counting one as performed would credit the walk with
+/// a write it will never carry out.
 fn performed_exprs(body: &Body) -> EntitySet<ExprId> {
     let mut performed = EntitySet::with_capacity(body.exprs.len());
     for s in reachable_stmts(body) {
+        if let Some(call) = body.stmts[s]
+            .kind
+            .leading_operand()
+            .and_then(Operand::as_expr)
+            .and_then(|op| leading_call(body, op))
+        {
+            performed.insert(call);
+        }
         let op = match &body.stmts[s].kind {
             StmtKind::Expr(op)
             | StmtKind::Let {
@@ -62,6 +72,35 @@ fn perform(body: &Body, op: Operand, performed: &mut EntitySet<ExprId>) {
             perform(body, arm.body, performed);
         }
     }
+}
+
+/// Each argument of a call to `func_id` with whether the call may write the
+/// caller's storage through it. A callee the map holds says so itself, and a
+/// builtin writes only its first argument. For any other a `mut` argument may,
+/// and so may the receiver, whatever `self` mode its callee declares.
+fn arg_writes<'a>(
+    facts: ProgramFacts<'_>,
+    func_id: FuncId,
+    args: &'a CallArgs<ArenaCallArg>,
+) -> Vec<(&'a ArenaCallArg, bool)> {
+    if let Some(callee) = facts.callees.and_then(|map| map.get(&func_id))
+        && args.len() == callee.arity()
+    {
+        return args
+            .iter()
+            .enumerate()
+            .map(|(i, arg)| (arg, callee.writes_param(i)))
+            .collect();
+    }
+    if let Some(builtin) = facts.ctfe_builtins.and_then(|map| map.get(&func_id)) {
+        let writes = builtin.is_write();
+        return args
+            .iter()
+            .enumerate()
+            .map(|(i, arg)| (arg, writes && i == 0))
+            .collect();
+    }
+    args.with_storage_reach(true).collect()
 }
 
 /// Every reachable statement id, in walk order.
@@ -353,6 +392,7 @@ enum Reach {
 /// mention's only witness may sit in a node nothing live refers to.
 pub(super) fn aggregate_safe_locals(
     body: &Body,
+    facts: ProgramFacts<'_>,
     reached: &Reached,
     type_table: &TypeTable,
     const_views: &LocalSet,
@@ -437,9 +477,9 @@ pub(super) fn aggregate_safe_locals(
                 expr,
             }
             | ExprKind::Cast { expr, .. } => read_value(*expr, &mut value_reads),
-            ExprKind::Call { args, .. } => {
-                for (arg, reaches_storage) in args.with_storage_reach(true) {
-                    if !reaches_storage {
+            ExprKind::Call { func_id, args, .. } => {
+                for (arg, writes) in arg_writes(facts, *func_id, args) {
+                    if !writes {
                         read_value(arg.expr, &mut value_reads);
                     } else if !reached.covers(body, arg.expr) {
                         disqualify_root(body, arg.expr, &mut disqualified);
@@ -478,6 +518,7 @@ pub(super) fn aggregate_safe_locals(
 /// node an in-place rewrite displaced, and one nothing refers to cannot run.
 pub(super) fn clobbered_locals(
     body: &Body,
+    facts: ProgramFacts<'_>,
     reached: &Reached,
     type_table: &TypeTable,
     const_views: &LocalSet,
@@ -515,9 +556,9 @@ pub(super) fn clobbered_locals(
                     disqualify(body, *expr, &mut set);
                 }
             }
-            ExprKind::Call { args, .. } => {
-                for (arg, reaches_storage) in args.with_storage_reach(true) {
-                    if reaches_storage && !reached.covers(body, arg.expr) {
+            ExprKind::Call { func_id, args, .. } => {
+                for (arg, writes) in arg_writes(facts, *func_id, args) {
+                    if writes && !reached.covers(body, arg.expr) {
                         disqualify(body, arg.expr, &mut set);
                     }
                 }
@@ -585,23 +626,33 @@ fn reassigned_locals(body: &Body) -> LocalSet {
 /// the body does.
 ///
 /// The local root is the shape inlining leaves: `let r = &s.repr` over the
-/// `let s = String { repr: packed"…", used: 8 }` a constant argument bound.
-pub(super) fn const_view_locals(
+/// `let s = String { repr: packed"…", used: 8 }` a constant argument bound;
+/// `storage` holds the [`unwritten_locals`]. A `settled_params` parameter is
+/// such a local itself, and so is a binding of what is read through one:
+/// `let self = text.repr` over `text: &StrSlice`.
+fn const_view_locals(
     body: &Body,
     facts: ProgramFacts<'_>,
     reassigned: &LocalSet,
+    storage: &LocalSet,
+    settled_params: &LocalSet,
 ) -> LocalSet {
-    let storage = unwritten_locals(body, reassigned);
     let settled = |op: Operand| {
-        body.shared_ref_root(op)
-            .is_some_and(|root| match &body.exprs[root].kind {
-                ExprKind::PackedArray(_) => true,
-                ExprKind::GlobalVarGet {
-                    module_source,
-                    name,
-                } => facts.global_is_const(&(module_source.clone(), name.clone())),
-                _ => false,
-            })
+        let through_param = || {
+            !matches!(referenced_place_operand(body, op), Some((true, _)))
+                && place_of(body, op).is_some_and(|(root, _)| settled_params.contains(root))
+        };
+        through_param()
+            || body
+                .shared_ref_root(op)
+                .is_some_and(|root| match &body.exprs[root].kind {
+                    ExprKind::PackedArray(_) => true,
+                    ExprKind::GlobalVarGet {
+                        module_source,
+                        name,
+                    } => facts.global_is_const(&(module_source.clone(), name.clone())),
+                    _ => false,
+                })
             || referenced_place_operand(body, op).is_some_and(|(is_mut, inner)| {
                 !is_mut && place_of(body, inner).is_some_and(|(root, _)| storage.contains(root))
             })
@@ -628,6 +679,9 @@ pub(super) fn const_view_locals(
         }
         NodeRef::Expr(_) | NodeRef::Block(_) => {}
     });
+    for index in settled_params.iter() {
+        set.insert(index);
+    }
     let mut out = LocalSet::default();
     for index in set.iter() {
         if !rebound.contains(index) && !reassigned.contains(index) {
@@ -639,8 +693,14 @@ pub(super) fn const_view_locals(
 
 /// Locals bound once, immutably, and reached by no write: no `Assign` into
 /// them, no `&mut` over them, no call argument that reaches their storage.
-fn unwritten_locals(body: &Body, reassigned: &LocalSet) -> LocalSet {
-    let mut set = LocalSet::default();
+/// `value_params` are bound on entry, as a `let` is.
+fn unwritten_locals(
+    body: &Body,
+    facts: ProgramFacts<'_>,
+    reassigned: &LocalSet,
+    value_params: &LocalSet,
+) -> LocalSet {
+    let mut set = value_params.clone();
     let mut unsettled = LocalSet::default();
     body.for_each_reachable_node(|node| match node {
         NodeRef::Stmt(s) => {
@@ -673,9 +733,9 @@ fn unwritten_locals(body: &Body, reassigned: &LocalSet) -> LocalSet {
                     op: NirUnaryOp::MutRef,
                     expr,
                 } => written(*expr),
-                ExprKind::Call { args, .. } => {
-                    for (arg, reaches_storage) in args.with_storage_reach(true) {
-                        if reaches_storage {
+                ExprKind::Call { func_id, args, .. } => {
+                    for (arg, writes) in arg_writes(facts, *func_id, args) {
+                        if writes {
                             written(arg.expr);
                         }
                     }
@@ -765,25 +825,55 @@ pub(super) struct Trackability {
     pub(super) reassigned: LocalSet,
     /// See [`const_view_locals`].
     pub(super) const_views: LocalSet,
+    /// See [`unwritten_locals`].
+    pub(super) unwritten: LocalSet,
 }
 
 impl Trackability {
-    /// For a compile-time frame, which performs the writes it walks.
+    /// For a compile-time frame, which performs the writes it walks, over a
+    /// body whose `params` it binds.
     pub(super) fn in_frame(
         body: &Body,
         facts: ProgramFacts<'_>,
         arena: &ArenaReads,
         type_table: &TypeTable,
+        params: &[NirParam],
     ) -> Self {
+        // A `&` parameter names storage nothing writes while the call runs: the
+        // callee cannot write through it, and the frame refuses a `&mut`
+        // argument reaching the same place. A cell beneath it is still written
+        // through a `&`, so one whose referent reaches a writable handle is not.
+        // A by-value parameter is storage of the body's own, as a `let` is.
+        let mut shared_params = LocalSet::default();
+        let mut value_params = LocalSet::default();
+        for p in params {
+            match type_table.referent(p.type_id) {
+                Some(referent) if !p.is_mut_ref && !type_table.reaches_mut_ref(referent) => {
+                    shared_params.insert(p.local_index);
+                }
+                Some(_) => {}
+                None => {
+                    value_params.insert(p.local_index);
+                }
+            }
+        }
         let reassigned = reassigned_locals(body);
         let reached = Reached::in_frame(body, facts, arena, &reassigned, type_table);
-        let const_views = const_view_locals(body, facts, &reassigned);
+        let unwritten = unwritten_locals(body, facts, &reassigned, &value_params);
+        let const_views = const_view_locals(body, facts, &reassigned, &unwritten, &shared_params);
         Self {
-            aggregate_locals: aggregate_safe_locals(body, &reached, type_table, &const_views),
+            aggregate_locals: aggregate_safe_locals(
+                body,
+                facts,
+                &reached,
+                type_table,
+                &const_views,
+            ),
             unshared: unshared_locals(body),
-            clobbered: clobbered_locals(body, &reached, type_table, &const_views),
+            clobbered: clobbered_locals(body, facts, &reached, type_table, &const_views),
             reassigned,
             const_views,
+            unwritten,
         }
     }
 
@@ -797,13 +887,42 @@ impl Trackability {
     ) -> Self {
         let reached = Reached::outside_frame(body, facts, arena);
         let reassigned = reassigned_locals(body);
-        let const_views = const_view_locals(body, facts, &reassigned);
+        let none = LocalSet::default();
+        let unwritten = unwritten_locals(body, facts, &reassigned, &none);
+        let const_views = const_view_locals(body, facts, &reassigned, &unwritten, &none);
         Self {
-            aggregate_locals: aggregate_safe_locals(body, &reached, type_table, &const_views),
+            aggregate_locals: aggregate_safe_locals(
+                body,
+                facts,
+                &reached,
+                type_table,
+                &const_views,
+            ),
             unshared: unshared_locals(body),
             clobbered: LocalSet::default(),
             reassigned,
             const_views,
+            unwritten,
         }
     }
+}
+
+/// The call `e` completes before anything else it evaluates reads or writes:
+/// one heading a selection's scrutinee, a field access's object, a binary
+/// operator's left operand, or the value stored to a plain local.
+pub(super) fn leading_call(body: &Body, e: ExprId) -> Option<ExprId> {
+    let next = match &body.exprs[e].kind {
+        ExprKind::Call { .. } => return Some(e),
+        ExprKind::Match { expr: next, .. }
+        | ExprKind::If {
+            condition: next, ..
+        }
+        | ExprKind::FieldAccess { expr: next, .. }
+        | ExprKind::Binary { left: next, .. } => *next,
+        ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => {
+            *value
+        }
+        _ => return None,
+    };
+    leading_call(body, next.as_expr()?)
 }
