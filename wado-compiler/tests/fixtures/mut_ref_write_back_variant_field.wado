@@ -231,15 +231,15 @@ test "a later argument rebinding the place's index does not move the store" {
     assert bs[1].item matches { _::Empty };
 }
 
-// The store back spells the place again, so an element a later argument
-// removes leaves it out of range.
-#[expect_trap]
-test "a later argument removing the place's element leaves the store no element" {
+// The store back lands on the element the place named when the call began,
+// which a later argument takes out of the list.
+test "a later argument removing the place's element takes the store with it" {
     let mut bs: List<Bag> = [Bag { item: Payload::Empty, tick: 0 }];
     set_to(&mut bs[0].item, emptied: {
         bs.truncate(0);
         Payload::Text(`ab`)
     });
+    assert bs.is_empty();
 }
 
 // The callee expression runs before the arguments, so the place must not be

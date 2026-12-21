@@ -3,6 +3,7 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::name::RefKind;
 use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
 use crate::type_table::TypeTable;
 
@@ -326,13 +327,15 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 ///
 /// - A reference or a cell along the path is read once, where it is reached,
 ///   so the place names the object it named then. Below it nothing more is
-///   laid out: it is evaluated whole.
+///   laid out: it is evaluated whole. The `&mut` an index accessor lends is
+///   such a reference, so the accessor runs once. A reborrow of a reference
+///   read once is read once with it.
 /// - A subscript is read once, unless nothing ahead of the place's second
 ///   spelling can change it: a literal, or a local whose slot is not `mut`.
 /// - A slot the path is rooted at holds the storage itself, so it is
 ///   re-read: a local, a capture, and a global.
-/// - A borrow along the path, and the element an index accessor lends, are
-///   taken afresh of a place, which is laid out instead.
+/// - A borrow along the path, and an element an index accessor reads or lends
+///   shared, are taken afresh of a place, which is laid out instead.
 ///
 /// The second spelling names what those steps reach then, whether it writes
 /// the place, reads through it, or stores back a scoped `&mut`, which the
@@ -367,6 +370,7 @@ fn hoist_steps(
     place: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
+    mark_subscript_lend(type_table, place);
     match &mut place.kind {
         TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::VariantPayload { expr, .. }
@@ -410,27 +414,61 @@ fn hoist_steps(
     }
 }
 
-/// [`hoist_place`] for `base`, a place read through rather than written: a
-/// reference or a cell is read once as a whole, unless it is a local nothing
-/// can rebind.
+/// [`hoist_place`] for `base`, a place read through rather than written.
 pub fn hoist_base(
     type_table: &TypeTable,
     slots_mut: &[bool],
     base: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
-    // A borrow, and the element an index accessor lends, are taken afresh
-    // of a place, which is laid out instead.
-    let borrow = match &base.kind {
-        TirExprKind::Call { func, .. } => is_index_accessor(func, type_table.compiler_items()),
-        _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
-    };
-    match base.kind {
-        TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
-        _ if type_table.names_elsewhere(base.type_id) && !borrow => {
-            bind(base, LetStorage::Aliased);
+    if read_once(type_table, slots_mut, base) {
+        if let Some(reborrowed) = borrowed(base) {
+            mark_subscript_lend(type_table, reborrowed);
         }
-        _ => hoist_steps(type_table, slots_mut, base, bind),
+        bind(base, LetStorage::Aliased);
+    } else {
+        hoist_steps(type_table, slots_mut, base, bind);
+    }
+}
+
+/// Whether [`hoist_base`] reads `base` once as a whole: a reference or a cell,
+/// unless it is a local nothing can rebind. A borrow, and an element an index
+/// accessor reads or lends shared, are taken afresh of a place, which is laid
+/// out instead. A reborrow of a reference read once is read once with it.
+fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool {
+    if let TirExprKind::Local { index, .. } = base.kind
+        && !slots_mut[index as usize]
+    {
+        return false;
+    }
+    if !type_table.names_elsewhere(base.type_id) {
+        return false;
+    }
+    match &base.kind {
+        TirExprKind::Call { func, .. } => {
+            !is_index_accessor(func, type_table.compiler_items()) || lends_element(type_table, base)
+        }
+        _ => match step(base) {
+            Some((Step::Ref | Step::MutRef, _)) => reborrowed(base)
+                .is_some_and(|reference| read_once(type_table, slots_mut, reference)),
+            _ => true,
+        },
+    }
+}
+
+/// Mark the accessor call `place` dereferences where `place` is the element a
+/// subscript lends through it: bound ahead, the call stays the subscript's. A
+/// `&mut xs[i]` the source wrote is a lend of its own instead.
+fn mark_subscript_lend(type_table: &TypeTable, place: &TirExpr) {
+    if let TirExprKind::Unary {
+        op: TirUnaryOp::Deref,
+        expr: accessor,
+    } = &place.kind
+        && place.marks().element
+        && lends_element(type_table, accessor)
+        && !accessor.marks().element
+    {
+        accessor.mark(|marks| marks.subscript = true);
     }
 }
 
@@ -473,4 +511,16 @@ pub fn is_literal(expr: &TirExpr) -> bool {
             | TirExprKind::Unit
             | TirExprKind::Null
     )
+}
+
+/// Whether `expr` is a call handing out an element of its container.
+pub fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
+    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
+}
+
+/// Whether `expr` is a call lending an element of its container mutably: a
+/// reference like any `&mut`, read once.
+pub fn lends_element(type_table: &TypeTable, expr: &TirExpr) -> bool {
+    is_accessor_call(expr, type_table.compiler_items())
+        && type_table.ref_kind(expr.type_id) == Some(RefKind::Mut)
 }
