@@ -10,7 +10,7 @@
 use { HashMap } from "core:collections";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { to_string } from "core:json";
+use { from_string, to_string } from "core:json";
 use { Process } from "core:process";
 use { Deserialize } from "core:serde";
 use { Client } from "wasi:http";
@@ -113,6 +113,15 @@ impl Reviewed {
             total.add(&s.spent());
         }
         return total;
+    }
+
+    /// Every tool call this step and the steps it holds made, its own first.
+    pub fn every_call(&self) -> List<Call> {
+        let mut calls = self.calls;
+        for let s of &self.searches {
+            calls.extend(&s.every_call());
+        }
+        return calls;
     }
 
     pub fn total_turns(&self) -> i32 {
@@ -284,11 +293,15 @@ pub fn review(
     let mut searches: List<Reviewed> = [];
     let mut candidates: List<Finding> = [];
     for let [focus, task] of tasks {
-        // What an earlier search wrote is not the change's to read.
-        if let Some(w) = ws && w.runner matches { Some(_) } {
-            reset_snapshot(&w.repo, &w.root, commit);
-        }
-        let mut search = ask::<Answer>(credential, model, searching(ws), &task, ws, max_turns, effort);
+        let mut search = alone(ws, commit, || ask::<Answer>(
+            credential,
+            model,
+            searching(ws),
+            &task,
+            ws,
+            max_turns,
+            effort,
+        ));
         search.focus = focus;
         candidates.extend(&search.findings);
         searches.push(search);
@@ -302,6 +315,21 @@ pub fn review(
     triage.candidates.truncate(MAX_KEPT);
     triage.findings = triage.candidates;
     return triage;
+}
+
+/// What `search` returns, the tree at `ws` back as `commit` checked it out
+/// after it where `ws` lets it write, so what one search wrote is never what
+/// another reads as the change.
+internal fn alone<T, effect E>(ws: &Option<Workspace>, commit: &String, search: fn() -> T with E) -> T with (
+    E,
+    Process,
+    Preopens,
+) {
+    let found = search();
+    if let Some(w) = ws && w.runner matches { Some(_) } {
+        reset_snapshot(&w.repo, &w.root, commit);
+    }
+    return found;
 }
 
 /// The text of each file `diff` shows, as the tree at `w` holds it; a file the
@@ -507,6 +535,19 @@ test "the review's cost and turns add its searches'" {
         ],
     };
     assert r.total_turns() == 6 && r.spent().input_tokens == 15;
+}
+
+test "every call of a review is its own and then each search's, in order" {
+    let call = |name: String| Call { name, input: from_string(`{}`).unwrap(), is_error: false };
+    let r = Reviewed {
+        calls: [call("Triage")],
+        searches: [
+            Reviewed { calls: [call("Run"), call("Read")] },
+            Reviewed { calls: [call("Write")] },
+        ],
+    };
+    let names: List<String> = r.every_call().into_iter().map(|c| c.name).collect();
+    assert names == ["Triage", "Run", "Read", "Write"];
 }
 
 test "a change is its heading and then its diff" {

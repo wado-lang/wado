@@ -3,6 +3,8 @@ use { Preopens } from "core:fs";
 use { Process } from "core:process";
 use { git, try_git } from "../src/git.wado";
 use { checkout_at } from "../src/snapshot.wado";
+use { alone } from "../src/review.wado";
+use { Runner, Workspace } from "../src/tools.wado";
 
 /// A repository at `repo` with one commit, and that commit. `wado test` lets
 /// git see no repository above the package.
@@ -11,6 +13,7 @@ fn committed_repo(repo: &String) -> String with (Process, Preopens) {
     fs::create_dir_all(repo).unwrap();
     fs::write(`${*repo}/kept.rs`, &"kept").unwrap();
     fs::write(`${*repo}/README.md`, &"read me").unwrap();
+    fs::write(`${*repo}/Cargo.toml`, &"[workspace]\n").unwrap();
     let in_repo = |args: List<String>| {
         let mut full = ["-C", *repo, "-c", "user.name=t", "-c", "user.email=t@t"] as List<String>;
         full.extend(&args);
@@ -39,6 +42,23 @@ test "a tree is checked out again in place, and what a review left is gone" {
     assert fs::metadata(&kept).unwrap().modified == before;
     assert fs::read_to_string(`${root}/README.md`).unwrap() == "read me";
     assert !fs::exists(`${root}/left-behind.rs`);
+}
+
+test "a search that runs code leaves the tree as checked out, and one that only reads is not reset" {
+    let repo = "build/alone-test";
+    let head = committed_repo(&repo);
+    let root = checkout_at(&repo, &"tree", &head).root;
+    let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
+    let running: Option<Workspace> = Some(Workspace { root, repo, runner: Some(runner) });
+    let wrote = alone(&running, &head, || {
+        fs::write(`${root}/left-behind.rs`, &"").unwrap();
+        return 7;
+    });
+    assert wrote == 7 && !fs::exists(`${root}/left-behind.rs`);
+
+    let reading: Option<Workspace> = Some(Workspace { root, repo });
+    alone(&reading, &head, || fs::write(`${root}/kept-by-hand.rs`, &"").unwrap());
+    assert fs::exists(`${root}/kept-by-hand.rs`);
 }
 
 test "a tree's own .git is not what checks it out again" {
