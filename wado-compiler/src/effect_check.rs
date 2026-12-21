@@ -2162,12 +2162,11 @@ fn build_propagation_closure_sem(
                 // Holding `with R` already implies `R` — drop the self-reference.
                 refs.shift_remove(&key);
             }
-            let entry = direct.entry(key).or_default();
-            entry.extend(refs.into_iter().filter(|r| !host_resources.contains(r)));
+            direct.entry(key).or_default().extend(refs);
         }
     }
 
-    Propagation::closing(&direct)
+    Propagation::closing(&direct, host_resources)
 }
 
 /// What each effect implies, transitively. An `extends` family is a cycle whose
@@ -2179,10 +2178,15 @@ struct Propagation {
     /// How many of `effects` are declarations.
     declared: usize,
     reach: Reachability,
+    /// What is reached but never implied. What it alone leads to still is.
+    withheld: IndexSet<EffectRef>,
 }
 
 impl Propagation {
-    fn closing(direct: &IndexMap<EffectRef, IndexSet<EffectRef>>) -> Self {
+    fn closing(
+        direct: &IndexMap<EffectRef, IndexSet<EffectRef>>,
+        withheld: IndexSet<EffectRef>,
+    ) -> Self {
         assert!(
             direct
                 .keys()
@@ -2204,6 +2208,7 @@ impl Propagation {
             declared: direct.len(),
             reach: Reachability::new(&successors),
             effects,
+            withheld,
         }
     }
 
@@ -2220,7 +2225,9 @@ impl Propagation {
         let node = self.effects.get_index_of(effect);
         node.into_iter().flat_map(move |node| {
             let reached = self.reach.reached_from(node).filter(move |&n| n != node);
-            reached.map(|n| &self.effects[n])
+            reached
+                .map(|n| &self.effects[n])
+                .filter(|effect| !self.withheld.contains(*effect))
         })
     }
 }
