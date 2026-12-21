@@ -31,8 +31,12 @@ export function fileTree(files) {
   return root;
 }
 
+/** The optimization levels, named as `wado`'s `-O` flag spells them. */
+export const OPT_LEVELS = ["O0", "O1", "O2", "O3", "Os"];
+
 const RUN_OPTIONS = {
   source: (v) => typeof v === "string",
+  optLevel: (v) => OPT_LEVELS.includes(v),
   stdin: isText,
   args: (v) => Array.isArray(v) && v.every((a) => typeof a === "string"),
   files: (v) => isPlainObject(v) && fileTree(v) !== null,

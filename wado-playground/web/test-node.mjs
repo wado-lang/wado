@@ -61,6 +61,8 @@ for (const [key, bad] of [
   ["files", new Map([["a", "x"]])],
   ["files", { a: "x", "a/b": "y" }],
   ["files", { "a/b": "y", a: "x" }],
+  ["optLevel", "O4"],
+  ["optLevel", undefined],
   ["args", "one"],
   ["stdin", null],
   ["onEvent", null],
@@ -119,7 +121,7 @@ for (const ex of examples) {
       if (out.exitCode !== 0) throw new Error(`exit code ${out.exitCode}: ${out.stderr}`);
       return `${out.stdout.length}B stdout`;
     }
-    await import(await transpileToModule(await compile(ex.source)));
+    await import(await transpileToModule(await compile(ex.source, "O1")));
     return "built and loaded, not run";
   });
 }

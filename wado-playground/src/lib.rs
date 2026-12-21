@@ -4,7 +4,9 @@
 //! wasm-bindgen):
 //!
 //! - `wado_alloc(len)` reserves `len` bytes for the host to fill with UTF-8 source.
-//! - `wado_compile(ptr, len)` compiles it, freeing the input buffer, and returns
+//! - `wado_compile(ptr, len, level_ptr, level_len, report_phases)` compiles it
+//!   at the optimization level named in the second buffer (`O1`, as `wado`
+//!   spells `-O1`), freeing both input buffers, and returns
 //!   an owned result buffer `[status:u32 LE][len:u32 LE][payload…]` — `status 1`
 //!   payload is the component Wasm, `status 0` payload is UTF-8 diagnostics.
 //! - `wado_free(ptr, len)` releases a buffer (result buffers: `len == 8 + payload`).
@@ -188,14 +190,27 @@ impl<F: Fn(&str) + Send + Sync> CompilerHost for ProgressHost<F> {
     }
 }
 
+/// The level `name` spells as `wado`'s `-O` flag does (`O0`, `O1`, `O2`, `O3`,
+/// `Os`), or `None` for any other text.
+fn parse_opt_level(name: &str) -> Option<OptLevel> {
+    match name {
+        "O0" => Some(OptLevel::O0),
+        "O1" => Some(OptLevel::O1),
+        "O2" => Some(OptLevel::O2),
+        "O3" => Some(OptLevel::O3),
+        "Os" => Some(OptLevel::Os),
+        _ => None,
+    }
+}
+
 /// Compiler options shared by the browser entry point and the tests, so the
 /// playground and its coverage stay in lockstep. `report_phases` raises the log
 /// level to `Debug` to turn on the per-phase `SpanStart` stream; when a caller
 /// wants no progress it stays at `Info`, so the compiler never builds the ~170
 /// span diagnostics per compile that nobody would read.
-fn playground_options(report_phases: bool) -> CompilerOptions {
+fn playground_options(opt_level: OptLevel, report_phases: bool) -> CompilerOptions {
     CompilerOptions {
-        opt_level: OptLevel::O1,
+        opt_level,
         // V8/browsers do not implement the wide-arithmetic proposal.
         codegen_flags: vec!["no-wide-arithmetic".to_string()],
         log_level: Some(if report_phases {
@@ -229,19 +244,41 @@ pub unsafe extern "C" fn wado_free(ptr: *mut u8, len: usize) {
     unsafe { dealloc(ptr, layout(len)) }
 }
 
-/// Compile the UTF-8 source at `ptr..ptr+len`, consuming (freeing) that buffer.
+/// Take the UTF-8 text at `ptr..ptr+len`, freeing its buffer.
+///
+/// # Safety
+/// `ptr..ptr+len` must be a valid buffer previously returned by [`wado_alloc`]
+/// and filled with `len` bytes.
+unsafe fn take_text(ptr: *mut u8, len: usize) -> String {
+    let text =
+        unsafe { String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned() };
+    unsafe { wado_free(ptr, len) };
+    text
+}
+
+/// Compile the UTF-8 source at `ptr..ptr+len` at the optimization level named
+/// at `level_ptr..level_ptr+level_len` (see [`parse_opt_level`]), consuming
+/// (freeing) both buffers. A level of any other name fails the compile.
 ///
 /// When `report_phases != 0`, each compiler phase is streamed through the
 /// `wado_phase` import for live progress; pass `0` to skip that work entirely.
 ///
 /// # Safety
-/// `ptr..ptr+len` must be a valid buffer previously returned by [`wado_alloc`]
-/// and filled with `len` bytes.
+/// Each buffer must be one previously returned by [`wado_alloc`] and filled
+/// with as many bytes as its length says.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn wado_compile(ptr: *mut u8, len: usize, report_phases: u32) -> *const u8 {
-    let source =
-        unsafe { String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned() };
-    unsafe { wado_free(ptr, len) };
+pub unsafe extern "C" fn wado_compile(
+    ptr: *mut u8,
+    len: usize,
+    level_ptr: *mut u8,
+    level_len: usize,
+    report_phases: u32,
+) -> *const u8 {
+    let source = unsafe { take_text(ptr, len) };
+    let level = unsafe { take_text(level_ptr, level_len) };
+    let Some(opt_level) = parse_opt_level(&level) else {
+        return encode(0, format!("unknown optimization level `{level}`").as_bytes());
+    };
 
     let host = ProgressHost::new(report_phase);
 
@@ -249,7 +286,7 @@ pub unsafe extern "C" fn wado_compile(ptr: *mut u8, len: usize, report_phases: u
         &source,
         &host,
         Some("playground.wado"),
-        playground_options(report_phases != 0),
+        playground_options(opt_level, report_phases != 0),
     );
     if let Ok(result) = block_on(fut) {
         encode(1, &result.wasm)
@@ -387,12 +424,17 @@ mod tests {
     /// Round-trip a source string through the C ABI, exercising the exact
     /// alloc → compile → free path the browser uses. `report_phases` mirrors the
     /// ABI flag that gates the progress stream.
-    fn compile_str_reporting(src: &str, report_phases: u32) -> (u32, Vec<u8>) {
-        let bytes = src.as_bytes();
-        let ptr = wado_alloc(bytes.len());
-        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len()) };
+    fn compile_str_at(src: &str, opt_level: &str, report_phases: u32) -> (u32, Vec<u8>) {
+        let filled = |text: &str| {
+            let ptr = wado_alloc(text.len());
+            unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), ptr, text.len()) };
+            ptr
+        };
+        let (src_ptr, level_ptr) = (filled(src), filled(opt_level));
 
-        let out = unsafe { wado_compile(ptr, bytes.len(), report_phases) };
+        let out = unsafe {
+            wado_compile(src_ptr, src.len(), level_ptr, opt_level.len(), report_phases)
+        };
         let header = unsafe { std::slice::from_raw_parts(out, 8) };
         let status = u32::from_le_bytes(header[0..4].try_into().unwrap());
         let plen = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
@@ -403,7 +445,29 @@ mod tests {
 
     /// Compile with progress reporting on — the browser's usual path.
     fn compile_str(src: &str) -> (u32, Vec<u8>) {
-        compile_str_reporting(src, 1)
+        compile_str_at(src, "O1", 1)
+    }
+
+    /// Each level compiles, and the level asked for is the one applied: `O0`
+    /// inlines nothing, so its component differs from `O2`'s.
+    #[test]
+    fn compiles_at_the_level_asked() {
+        let at = |level: &str| {
+            let (status, payload) = compile_str_at(HELLO, level, 0);
+            assert_eq!(status, 1, "{level} compiles");
+            payload
+        };
+        for level in ["O1", "O3", "Os"] {
+            at(level);
+        }
+        assert_ne!(at("O0"), at("O2"));
+    }
+
+    #[test]
+    fn refuses_an_unknown_level() {
+        let (status, payload) = compile_str_at(HELLO, "O4", 0);
+        assert_eq!(status, 0, "expected failure");
+        assert!(String::from_utf8(payload).unwrap().contains("`O4`"));
     }
 
     #[test]
@@ -417,7 +481,7 @@ mod tests {
     /// With progress off, a valid program still compiles to the same component.
     #[test]
     fn compiles_hello_without_progress() {
-        let (status, payload) = compile_str_reporting(HELLO, 0);
+        let (status, payload) = compile_str_at(HELLO, "O1", 0);
         assert_eq!(status, 1, "expected success");
         assert_eq!(&payload[0..4], b"\0asm", "Wasm magic");
     }
@@ -452,7 +516,7 @@ mod tests {
             HELLO,
             &host,
             Some("playground.wado"),
-            playground_options(true),
+            playground_options(OptLevel::O1, true),
         ));
         assert!(result.is_ok(), "hello compiles");
 
@@ -479,7 +543,7 @@ mod tests {
             HELLO,
             &host,
             Some("playground.wado"),
-            playground_options(false),
+            playground_options(OptLevel::O1, false),
         ));
         assert!(result.is_ok(), "hello compiles");
         assert!(phases.lock().unwrap().is_empty(), "no phases streamed");
