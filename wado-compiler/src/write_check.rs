@@ -450,8 +450,8 @@ impl TirRefVisitor for Checker<'_, '_> {
         {
             // A write through the operand meets what a write into its value
             // would.
-            let outcomes =
-                [Reach::Whole, Reach::Part, Reach::Referent].map(|reach| self.refusal(value, reach));
+            let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
+                .map(|reach| self.refusal(value, reach));
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
