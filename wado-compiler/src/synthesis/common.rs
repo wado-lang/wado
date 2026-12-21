@@ -393,7 +393,7 @@ pub fn class_in(class: TirExpr, classes: HandleClasses) -> TirExpr {
 
 /// Whether `type_id` is an affine resource, or a reference to one.
 pub fn is_affine_resource(tt: &TypeTable, type_id: TypeId) -> bool {
-    tt.is_resource_object(peel_newtypes(tt, tt.peel_refs(type_id)))
+    tt.is_resource_object(peel_newtypes(tt, tt.peel_spelled_refs(type_id)))
 }
 
 /// The `i32` handle `value` holds where it is an affine resource, or a
@@ -409,7 +409,7 @@ pub fn affine_handle(value: TirExpr, tt: &TypeTable) -> TirExpr {
 
 /// Whether `type_id` is an extern handle, or a reference to one.
 pub fn is_extern_handle(tt: &TypeTable, type_id: TypeId) -> bool {
-    tt.is_extern_handle(peel_newtypes(tt, tt.peel_refs(type_id)))
+    tt.is_extern_handle(peel_newtypes(tt, tt.peel_spelled_refs(type_id)))
 }
 
 /// The `i32` a handle is in linear memory, or among the flat values of an

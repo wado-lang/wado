@@ -17,9 +17,16 @@ fn fmt_alt(f: fn(i32) -> i32) -> String {
 }
 
 fn fmt_alt_ref(f: &fn(i32) -> i32) -> String {
-    // Deref to render the underlying closure; the surface-level `&` prefix is
-    // exercised by other reference-rendering fixtures.
+    // Deref to render the underlying closure; `fmt_ref` renders the `&`.
     return `${*f:#?}`;
+}
+
+fn fmt_ref(f: &fn(i32) -> i32) -> String {
+    return `${f:?}`;
+}
+
+test "a reference to a fn renders as `&` and the fn" {
+    assert fmt_ref(&double) == "&|i32| -> i32";
 }
 
 test "bare fn-ref :? signature" {

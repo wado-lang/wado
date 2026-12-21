@@ -27,6 +27,24 @@ use super::{AffineMoveError, Drops, Gone, MoveError};
 /// The errors of every body reify made outside the snapshot modules, emitted
 /// or not.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
+    let mut out = Vec::new();
+    judged_bodies(sem, |module, function, twin, judged| {
+        check_function(sem, drops, module, function, twin, judged, &mut out);
+    });
+    refuse_self_copied_out(sem, &mut out);
+    note_fallbacks(sem, &mut out);
+    let mut seen = IndexSet::default();
+    out.retain(|error| seen.insert(format!("{error:?}")));
+    out
+}
+
+/// Hand `judge` each body a check over TIR judges, of every module outside the
+/// snapshots, with the `unchecked` twin holding the rest of its body where it
+/// states a `contract`.
+pub(crate) fn judged_bodies(
+    sem: &Semantics,
+    mut judge: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>, Judged),
+) {
     let trait_defaults: IndexSet<DefId> = sem
         .tir_modules
         .iter()
@@ -36,7 +54,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
             _ => None,
         })
         .collect();
-    let mut out = Vec::new();
     for (source, module) in &sem.tir_modules {
         if sem.snapshot_modules.contains(source) {
             continue;
@@ -55,23 +72,10 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
                     .def_id
                     .and_then(|def| twins.get(&def))
                     .map(|twin| twin.borrow());
-                check_function(
-                    sem,
-                    drops,
-                    module,
-                    &function,
-                    twin.as_deref(),
-                    judged,
-                    &mut out,
-                );
+                judge(module, &function, twin.as_deref(), judged);
             }
         }
     }
-    refuse_self_copied_out(sem, &mut out);
-    note_fallbacks(sem, &mut out);
-    let mut seen = IndexSet::default();
-    out.retain(|error| seen.insert(format!("{error:?}")));
-    out
 }
 
 /// Refuse each by-value `self` a call reads out of a `&mut` to a copyable
@@ -133,7 +137,7 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
 /// trait's default, a default's holder, or a test's or a global initializer's
 /// (`None`).
 #[derive(Clone, Copy)]
-struct Judged(Option<DefId>);
+pub(crate) struct Judged(Option<DefId>);
 
 /// How the check judges `function`, if it does: an impl's replay of a
 /// trait's default body, an `unchecked` twin and what the compiler made are
@@ -234,12 +238,11 @@ fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
         .and_then(LocalMethodName::trait_decl)
         == Some(drop_trait);
     let receiver = function.params.first()?;
-    (implements_drop && receiver.is_self() && !sem.types.is_reference(receiver.type_id)).then_some(
-        Var::Local {
+    (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
+        .then_some(Var::Local {
             frame: 0,
             index: receiver.local_index,
-        },
-    )
+        })
 }
 
 /// A binding the check follows.
@@ -717,7 +720,7 @@ impl<'t, 's> Walker<'t, 's> {
                 frame: self.frame,
                 index,
             })
-            .filter(|&var| self.types().represents_mut_ref(self.local(var).type_id))
+            .filter(|&var| self.types().is_mut_ref(self.local(var).type_id))
             .map(|var| (var, self.var_name(var)))
             .collect()
     }
@@ -1689,7 +1692,7 @@ impl<'t, 's> Walker<'t, 's> {
     fn store_through_call(&mut self, call: &'t TirExpr) {
         let (callee, args) = call_operands(self.sem(), call);
         let through: Vec<usize> = (0..args.len())
-            .filter(|&i| self.types().represents_mut_ref(args[i].type_id))
+            .filter(|&i| self.types().is_mut_ref(args[i].type_id))
             .collect();
         let stores: Vec<(Vec<Root>, Owners)> = through
             .iter()
@@ -1897,7 +1900,7 @@ impl<'t, 's> Walker<'t, 's> {
         let (_, args) = call_operands(self.sem(), reference);
         let mut owners = Owners::default();
         for arg in args {
-            let held = if self.types().represented_ref_kind(arg.type_id).is_some() {
+            let held = if self.types().is_reference(arg.type_id) {
                 self.referent_contents(arg)
             } else {
                 self.owners_of(arg)

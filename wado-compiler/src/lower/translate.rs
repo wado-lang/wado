@@ -406,7 +406,7 @@ impl BoxedLocals {
         let held = type_table
             .cell_payload(declared)
             .expect("a cell local is declared as its cell");
-        (type_table.ref_depth(ty) == type_table.ref_depth(held)).then_some(declared)
+        (type_table.spelled_ref_depth(ty) == type_table.spelled_ref_depth(held)).then_some(declared)
     }
 }
 
@@ -537,7 +537,7 @@ fn copy_analysis(
         .iter()
         .map(|p| p.type_id)
         .chain(func.locals.iter().map(|l| l.type_id))
-        .any(|tid| value_copy::needs_value_copy(type_table.peel_refs(tid), type_table))
+        .any(|tid| value_copy::needs_value_copy(type_table.peel_spelled_refs(tid), type_table))
         || func
             .body
             .as_ref()
@@ -1059,7 +1059,7 @@ impl FunctionTranslator<'_, '_> {
             ) => {
                 let mints_mut = {
                     let tt = self.base.type_table.borrow();
-                    tt.is_mut_ref(ref_type) && !tt.is_mut_ref(reference.type_id)
+                    tt.is_spelled_mut_ref(ref_type) && !tt.is_spelled_mut_ref(reference.type_id)
                 };
                 if mints_mut {
                     // A cast names its operand's storage, and outlives the
@@ -1097,7 +1097,11 @@ impl FunctionTranslator<'_, '_> {
         slot: tir::TypeId,
         span: Span,
     ) -> ExprId {
-        let is_reference = self.base.type_table.borrow().is_reference(receiver.type_id);
+        let is_reference = self
+            .base
+            .type_table
+            .borrow()
+            .is_spelled_reference(receiver.type_id);
         let holder = if is_reference {
             receiver.clone()
         } else {
@@ -2352,7 +2356,7 @@ impl FunctionTranslator<'_, '_> {
                 call_method_borrow
                     .params
                     .iter()
-                    .map(|p| type_table.is_mut_ref(p.type_id))
+                    .map(|p| type_table.is_spelled_mut_ref(p.type_id))
                     .collect()
             };
             // The receiver is the functor; it heads `args` so the list lines up
@@ -2594,9 +2598,30 @@ impl FunctionTranslator<'_, '_> {
             TirExprKind::TupleZip { .. } => unreachable!(
                 "TirExprKind::TupleZip should be expanded by monomorphize before lower::translate runs"
             ),
-            TirExprKind::TupleLen { .. } => unreachable!(
-                "TirExprKind::TupleLen should be expanded by monomorphize before lower::translate runs"
-            ),
+            // The receiver is evaluated for its effects, then the arity.
+            TirExprKind::TupleLen { expr: receiver } => {
+                let span = receiver.span;
+                let arity = {
+                    let type_table = self.base.type_table.borrow();
+                    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+                    type_table
+                        .as_tuple(tuple)
+                        .expect("monomorphization leaves a tuple of known arity")
+                        .len()
+                };
+                let arity = TirExpr::new(
+                    TirExprKind::IntLiteral {
+                        value: arity as u64,
+                        repr: arity.to_string(),
+                    },
+                    TypeTable::I32,
+                    span,
+                );
+                let stmts = [receiver.as_ref(), &arity]
+                    .map(|e| self.alloc_stmt(StmtKind::Expr(self.convert_operand(e)), span))
+                    .into();
+                ExprKind::plain_block(self.alloc_block(stmts, span), result_type, "block")
+            }
             TirExprKind::TypePackExpansion { .. } => unreachable!(
                 "TirExprKind::TypePackExpansion should be expanded by monomorphize before lower::translate runs"
             ),
@@ -2811,7 +2836,7 @@ impl FunctionTranslator<'_, '_> {
             let arg_ty = args[0].expr.type_id;
             let callee = {
                 let tt = self.base.type_table.borrow();
-                let variant_ty = tt.peel_refs(arg_ty);
+                let variant_ty = tt.peel_spelled_refs(arg_ty);
                 // A plain variant carries the tag read as a trait method on its
                 // declaration. A generic one has no instantiated declaration,
                 // so it uses the per-instance helper minted post-monomorphize.
@@ -3283,7 +3308,11 @@ impl FunctionTranslator<'_, '_> {
             type_id: param.type_id,
             local_index: param.local_index,
             is_mut: param.is_mut,
-            is_mut_ref: self.base.type_table.borrow().is_mut_ref(param.type_id),
+            is_mut_ref: self
+                .base
+                .type_table
+                .borrow()
+                .is_spelled_mut_ref(param.type_id),
             span: param.span,
             param_abi: ParamAbi::default(),
         }

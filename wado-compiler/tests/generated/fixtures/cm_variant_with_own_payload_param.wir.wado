@@ -7,12 +7,12 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-variant cm_variant_with_own_payload_param.wado//Target {  // TypeId(1)
+variant ./cm_variant_with_own_payload_param.wado//Target {  // TypeId(1)
     Dev(ref null "core:prelude//$Resource"),
     Nothing,
 }
 
-struct cm_variant_with_own_payload_param.wado//Target::Dev {  // TypeId(2)
+struct ./cm_variant_with_own_payload_param.wado//Target::Dev {  // TypeId(2)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -23,11 +23,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#pick" = fn(i32, i32) -> i32;  // TypeId(5)
 
-type "functype//cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "cm_variant_with_own_payload_param.wado//Target") -> u32;  // TypeId(6)
+type "functype//./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick" = fn(ref null "./cm_variant_with_own_payload_param.wado//Target") -> u32;  // TypeId(6)
 
-type "functype//cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(7)
+type "functype//./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(7)
 
-type "functype//cm_variant_with_own_payload_param.wado/$cm_export__run" = fn();  // TypeId(8)
+type "functype//./cm_variant_with_own_payload_param.wado/$cm_export__run" = fn();  // TypeId(8)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(9)
 
@@ -37,14 +37,14 @@ import fn wasi/$wasi:demo/gfx@0.1.0#pick from "wasi/$wasi:demo/gfx@0.1.0#pick";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:builtin::$shared$cm_variant_with_own_payload_param.wado//Target$0: ref "cm_variant_with_own_payload_param.wado//Target" = struct.new "cm_variant_with_own_payload_param.wado//Target" { 1 };
+global global:core:builtin::$shared$./cm_variant_with_own_payload_param.wado//Target$0: ref "./cm_variant_with_own_payload_param.wado//Target" = struct.new "./cm_variant_with_own_payload_param.wado//Target" { 1 };
 
-fn "cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(target) with Gfx {
+fn "./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(target) with Gfx {
     let $target_p_0: i32;
     let $local_3: ref null "core:prelude//$Resource";
     $target_p_0 = 0;
-    if ref.test "cm_variant_with_own_payload_param.wado//Target::Dev"(target) {
-        if @unlikely(ref.is_null(local.tee $local_3(ref.cast "cm_variant_with_own_payload_param.wado//Target::Dev"(target).payload_0).backing) == 0) {
+    if ref.test "./cm_variant_with_own_payload_param.wado//Target::Dev"(target) {
+        if @unlikely(ref.is_null(local.tee $local_3(ref.cast "./cm_variant_with_own_payload_param.wado//Target::Dev"(target).payload_0).backing) == 0) {
             unreachable;
         }
         $target_p_0 = $local_3.value;
@@ -53,14 +53,14 @@ fn "cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick
     return "wasi/$wasi:demo/gfx@0.1.0#pick"(target.discriminant, $target_p_0);
 }
 
-fn "cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+fn "./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-device"(), backing: ref.null eq };
 }
 
-fn "cm_variant_with_own_payload_param.wado/$cm_export__run"() {
-    drop("cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "cm_variant_with_own_payload_param.wado//Target::Dev" { discriminant: 0, payload_0: "cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() }));
-    drop("cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(global:core:builtin::$shared$cm_variant_with_own_payload_param.wado//Target$0));
+fn "./cm_variant_with_own_payload_param.wado/$cm_export__run"() {
+    drop("./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(struct.new "./cm_variant_with_own_payload_param.wado//Target::Dev" { discriminant: 0, payload_0: "./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() }));
+    drop("./cm_variant_with_own_payload_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(global:core:builtin::$shared$./cm_variant_with_own_payload_param.wado//Target$0));
     "wasi/task-return"(0);
 }
 
-export fn "cm_variant_with_own_payload_param.wado/$cm_export__run" as "run"
+export fn "./cm_variant_with_own_payload_param.wado/$cm_export__run" as "run"

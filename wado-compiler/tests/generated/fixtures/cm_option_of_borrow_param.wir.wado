@@ -7,12 +7,12 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-variant core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item> {  // TypeId(1)
+variant core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item> {  // TypeId(1)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-struct core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some {  // TypeId(2)
+struct core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>::Some {  // TypeId(2)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -23,13 +23,13 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-item" = fn() -> i32;  // TypeId(4)
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#use-item" = fn(i32, i32);  // TypeId(5)
 
-type "functype//cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item" = fn() -> ref null "core:prelude//$Resource";  // TypeId(6)
+type "functype//./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item" = fn() -> ref null "core:prelude//$Resource";  // TypeId(6)
 
-type "functype//cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item" = fn(ref "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>");  // TypeId(7)
+type "functype//./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item" = fn(ref "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>");  // TypeId(7)
 
-type "functype//cm_option_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(8)
+type "functype//./cm_option_of_borrow_param.wado/$cm_export__run" = fn();  // TypeId(8)
 
-type "functype//wasi/resource-drop:cm_option_of_borrow_param.wado#Item" = fn(i32);  // TypeId(9)
+type "functype//wasi/resource-drop:./cm_option_of_borrow_param.wado#Item" = fn(i32);  // TypeId(9)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(10)
 
@@ -37,23 +37,23 @@ import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/gfx@0.1.0#get-item from "wasi/$wasi:demo/gfx@0.1.0#get-item";
 import fn wasi/$wasi:demo/gfx@0.1.0#use-item from "wasi/$wasi:demo/gfx@0.1.0#use-item";
 import memory (1) from "mem/memory";
-import fn wasi/resource-drop:cm_option_of_borrow_param.wado#Item from "wasi/resource-drop:cm_option_of_borrow_param.wado#Item";
+import fn wasi/resource-drop:./cm_option_of_borrow_param.wado#Item from "wasi/resource-drop:./cm_option_of_borrow_param.wado#Item";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:builtin::$shared$core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>$0: ref "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>" = struct.new "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>$0: ref "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>" = struct.new "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>" { 0 };
 
-fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
+fn "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-item"(), backing: ref.null eq };
 }
 
-fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(item) with Api {
+fn "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(item) with Api {
     let $item_inner_0: i32;
     let $item_disc: i32;
     let $local_4: ref null "core:prelude//$Resource";
-    $item_disc = ref.test "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some"(item);
+    $item_disc = ref.test "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>::Some"(item);
     $item_inner_0 = 0;
-    if ref.test "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some"(item) {
-        if @unlikely(ref.is_null(local.tee $local_4(ref.cast "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some"(item).payload_0).backing) == 0) {
+    if ref.test "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>::Some"(item) {
+        if @unlikely(ref.is_null(local.tee $local_4(ref.cast "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>::Some"(item).payload_0).backing) == 0) {
             unreachable;
         }
         $item_inner_0 = $local_4.value;
@@ -62,22 +62,21 @@ fn "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(it
     "wasi/$wasi:demo/gfx@0.1.0#use-item"($item_disc, $item_inner_0);
 }
 
-fn "cm_option_of_borrow_param.wado/$cm_export__run"() {
+fn "./cm_option_of_borrow_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
     let $cm_handle_2: i32;
-    a = "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"();
-    "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(struct.new "core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>::Some" { discriminant: 1, payload_0: a });
-    "cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(global:core:builtin::$shared$core:prelude/option.wado//Option<&cm_option_of_borrow_param.wado/Item>$0);
+    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(struct.new "core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>::Some" { discriminant: 1, payload_0: local.tee a("./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"()) });
+    "./cm_option_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#use-item"(global:core:builtin::$shared$core:prelude/option.wado//Option<&./cm_option_of_borrow_param.wado/Item>$0);
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {
             $cm_handle_2 = a.value;
             a.value = 0;
             a.backing = ref.null eq;
-            "wasi/resource-drop:cm_option_of_borrow_param.wado#Item"($cm_handle_2);
+            "wasi/resource-drop:./cm_option_of_borrow_param.wado#Item"($cm_handle_2);
         }
     }
     "wasi/task-return"(0);
 }
 
-export fn "cm_option_of_borrow_param.wado/$cm_export__run" as "run"
+export fn "./cm_option_of_borrow_param.wado/$cm_export__run" as "run"

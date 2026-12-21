@@ -100,7 +100,7 @@ impl SelfComparisons<'_> {
             return;
         }
         let is_float = self.sem.expression_type(left.id()).is_some_and(|ty| {
-            let ty = self.sem.types.peel_refs(ty);
+            let ty = self.sem.types.peel_spelled_refs(ty);
             self.sem.types.is_float(ty) || self.sem.types.is_half(ty)
         });
         self.found.push(SelfComparison {

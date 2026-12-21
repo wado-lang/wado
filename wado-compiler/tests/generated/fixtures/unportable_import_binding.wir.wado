@@ -65,9 +65,9 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(14)
 
 type "functype//wasi/$core:eval/eval-host@0.1.0#run" = fn(i32, i32, i64, i32);  // TypeId(15)
 
-type "functype//unportable_import_binding.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./unportable_import_binding.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
+type "functype//./unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity$dae[needed]" = fn(i32) -> i32;  // TypeId(18)
 
@@ -84,19 +84,19 @@ import fn wasi/$core:eval/eval-host@0.1.0#run from "wasi/$core:eval/eval-host@0.
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:unportable_import_binding.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(101, 120, 112, 111, 114, 116, 32, 102, 110, 32, 114, 117, 110, 40, 41, 32, 123, 125), used: 18 };
+global global:./unportable_import_binding.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(101, 120, 112, 111, 114, 116, 32, 102, 110, 32, 114, 117, 110, 40, 41, 32, 123, 125), used: 18 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Status$0: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 2 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Status$1: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 3 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2: ref "core:eval/eval_host.wado//Ran" = struct.new "core:eval/eval_host.wado//Ran" {};
 global global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3: ref "core:eval/eval_host.wado//CompileFailure" = struct.new "core:eval/eval_host.wado//CompileFailure" {};
 global global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4: ref "core:eval/eval_host.wado//Outcome" = struct.new "core:eval/eval_host.wado//Outcome" { 2 };
 
-fn "unportable_import_binding.wado/$cm_export__run"() {
-    drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(global:unportable_import_binding.wado::$const_obj_0, 1000_i64));
+fn "./unportable_import_binding.wado/$cm_export__run"() {
+    drop("./unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(global:./unportable_import_binding.wado::$const_obj_0, 1000_i64));
     "wasi/task-return"(0);
 }
 
-fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(source, fuel) with EvalHost {
+fn "./unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(source, fuel) with EvalHost {
     let ptr_39: i32;
     let $source_owned_1: i32;
     let $outptr: i32;
@@ -108,15 +108,10 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
     let arr_72: ref Array<u8>;
     let $source_packed: i64;
     let $vresult: ref "core:eval/eval_host.wado//Outcome";
-    let $local_20: ref "core:eval/eval_host.wado//Ran";
-    let $local_32: ref "core:eval/eval_host.wado//CompileFailure";
     let $sroa_write_back_93: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     ptr_39 = "mem/realloc"(0, 0, 1, 18);
     "core:rt/gc_array_to_memory$dae[src_start,len]"(source.repr, ptr_39);
-    ptr_39 = builtin::i32_wrap_i64(local.tee $source_packed(builtin::i64_extend_i32_u(ptr_39) | 77309411328_i64));
-    $source_owned_1 = builtin::i32_wrap_i64($source_packed >> 32_i64);
-    $outptr = "mem/realloc"(0, 0, 4, 28);
-    "wasi/$core:eval/eval-host@0.1.0#run"(ptr_39, $source_owned_1, 1000_i64, $outptr);
+    "wasi/$core:eval/eval-host@0.1.0#run"(local.tee ptr_39(builtin::i32_wrap_i64(local.tee $source_packed(builtin::i64_extend_i32_u(ptr_39) | 77309411328_i64))), local.tee $source_owned_1(builtin::i32_wrap_i64($source_packed >> 32_i64)), 1000_i64, local.tee $outptr("mem/realloc"(0, 0, 4, 28)));
     if $source_owned_1 > 0 {
         drop("mem/realloc"(ptr_39, $source_owned_1, 1, 0));
     }
@@ -134,7 +129,7 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
         drop((if local.tee ptr_39(builtin::load_u8(($outptr + 4) + 16)) == 0 -> ref "core:eval/eval_host.wado//Status" {
             struct.new "core:eval/eval_host.wado//Status::Exited" { discriminant: 0, payload_0: builtin::load_i32((($outptr + 4) + 16) + 4) };
         } else if ptr_39 == 1 -> ref "core:eval/eval_host.wado//Status" {
-            ptr_39 = (if local.tee ptr_39(builtin::load_u8((($outptr + 4) + 16) + 4)) == 0 -> "core:eval/eval_host.wado//enum:TrapKind" {
+            struct.new "core:eval/eval_host.wado//Status::Trapped" { discriminant: 1, payload_0: (if local.tee ptr_39(builtin::load_u8((($outptr + 4) + 16) + 4)) == 0 -> "core:eval/eval_host.wado//enum:TrapKind" {
                 0;
             } else if ptr_39 == 1 -> "core:eval/eval_host.wado//enum:TrapKind" {
                 1;
@@ -162,13 +157,11 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
                 12;
             } else {
                 13;
-            });
-            struct.new "core:eval/eval_host.wado//Status::Trapped" { discriminant: 1, payload_0: ptr_39 };
+            }) };
         } else {
             select ref "core:eval/eval_host.wado//Status"(ptr_39 == 2, global:core:builtin::$shared$core:eval/eval_host.wado//Status$0, global:core:builtin::$shared$core:eval/eval_host.wado//Status$1);
         }));
-        $local_20 = global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2;
-        struct.new "core:eval/eval_host.wado//Outcome::Ran" { discriminant: 0, payload_0: $local_20 };
+        struct.new "core:eval/eval_host.wado//Outcome::Ran" { discriminant: 0, payload_0: global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2 };
     } else if ptr_39 == 1 -> ref "core:eval/eval_host.wado//Outcome" {
         ptr_39 = builtin::load_i32($outptr + 4);
         "core:rt/memory_into_gc_array$dae[at]"(builtin::array_new<u8>(local.tee $source_owned_1(builtin::load_i32(($outptr + 4) + 4))), ptr_39, $source_owned_1);
@@ -202,8 +195,7 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
         if $source_owned_1 > 0 {
             drop("mem/realloc"(ptr_39, $source_owned_1 * 8, 4, 0));
         }
-        $local_32 = global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3;
-        struct.new "core:eval/eval_host.wado//Outcome::CompileFailed" { discriminant: 1, payload_0: $local_32 };
+        struct.new "core:eval/eval_host.wado//Outcome::CompileFailed" { discriminant: 1, payload_0: global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3 };
     } else if ptr_39 == 2 -> ref "core:eval/eval_host.wado//Outcome" {
         global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4;
     } else {
@@ -233,8 +225,7 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
     b28: block {
         l29: loop {
             break_if b28 i > $licm_arith_7;
-            w = builtin::load_i64(ptr + i);
-            builtin::array_set<u8>(arr, i, builtin::i32_wrap_i64(w));
+            builtin::array_set<u8>(arr, i, builtin::i32_wrap_i64(local.tee w(builtin::load_i64(ptr + i))));
             builtin::array_set<u8>(arr, i + 1, builtin::i32_wrap_i64(w >> 8_i64));
             builtin::array_set<u8>(arr, i + 2, builtin::i32_wrap_i64(w >> 16_i64));
             builtin::array_set<u8>(arr, i + 3, builtin::i32_wrap_i64(w >> 24_i64));
@@ -258,33 +249,26 @@ fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
 
 fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
     let i: i32;
-    let v: v128;
-    let w: i64;
     i = 0;
     b32: block {
         l33: loop {
             break_if b32 i > 2;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15));
-            builtin::store_v128(ptr + i, v);
+            builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
             continue l33;
         };
     };
     if i <= 10 {
-        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64);
-        builtin::store_i64(ptr + i, w);
+        builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
     b35: block {
         l36: loop {
             break_if b35 (builtin::i64_extend_i32_s(i) + 3_i64) >= 18_i64;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             continue l36;
         };
@@ -301,9 +285,8 @@ fn "core:rt/gc_array_to_memory$dae[src_start,len]"(arr, ptr) {
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
     let new_repr: ref "Array<core:prelude/string.wado/String>";
-    let $load_0: ref "Array<core:prelude/string.wado/String>";
-    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(local.tee $load_0(self.repr))))), 0, $load_0, 0, self.used);
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
     self.repr = new_repr;
 }
 
-export fn "unportable_import_binding.wado/$cm_export__run" as "run"
+export fn "./unportable_import_binding.wado/$cm_export__run" as "run"

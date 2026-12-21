@@ -28,7 +28,7 @@ fn coerce_value_to_binding(
     type_table: &TypeTable,
     span: Span,
 ) -> TirExpr {
-    if type_table.is_reference(value.type_id) {
+    if type_table.is_spelled_reference(value.type_id) {
         return value;
     }
     match type_table.get(binding_type) {
@@ -233,7 +233,7 @@ impl PatternLowerer<'_> {
         };
         let name = name.unwrap_or_else(|| minted_name("narrowed", local_index));
         let test = *test;
-        if type_id == value_type || type_table.represented_referent(value_type).is_none() {
+        if type_id == value_type || type_table.referent(value_type).is_none() {
             let binding = TirPattern::Binding {
                 name,
                 local_index,
@@ -417,7 +417,7 @@ impl<'a> PatternLowerer<'a> {
     }
 
     /// What a tuple, struct or case pattern reads: [`Self::pattern_base`]
-    /// dereferenced to the value of its [`TypeTable::matched_type`], with that
+    /// dereferenced to the value of its [`TypeTable::peel_refs`], with that
     /// type.
     fn matched_base(
         &mut self,
@@ -1451,7 +1451,8 @@ impl<'a> PatternLowerer<'a> {
                 writable
             }
             _ => step(expr).is_some_and(|(_, inner)| {
-                type_table.is_reference(inner.type_id) || self.place_is_writable(inner, type_table)
+                type_table.is_spelled_reference(inner.type_id)
+                    || self.place_is_writable(inner, type_table)
             }),
         }
     }
@@ -1506,7 +1507,7 @@ impl<'a> PatternLowerer<'a> {
         let name = self.next_temp_name();
         let type_id = value.type_id;
         // A temp holding a reference names the scrutinee's storage, not its own.
-        let aliases_scrutinee = type_table.is_reference(type_id);
+        let aliases_scrutinee = type_table.is_spelled_reference(type_id);
         if !aliases_scrutinee {
             self.owned_temps.insert(local_index);
         }

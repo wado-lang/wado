@@ -16,6 +16,8 @@ use crate::unparse::unparse_type_into;
 
 mod body;
 
+pub(crate) use body::judged_bodies;
+
 #[derive(Debug, Clone)]
 pub struct AffineMoveError {
     kind: MoveError,
@@ -242,14 +244,27 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
         }
     }
     out.extend(body::check_bodies(sem, &drops));
+    sort_in_source_order(sem, &mut out, |error| (&error.module, error.span));
+    out
+}
+
+/// Sort `errors` by where each is, `at` answering its module's path and its
+/// span: the modules in `sem.modules`'s order, then by position.
+pub(crate) fn sort_in_source_order<E>(
+    sem: &Semantics,
+    errors: &mut [E],
+    at: impl Fn(&E) -> (&String, Span),
+) {
     let module_order: IndexMap<String, usize> = sem
         .modules
         .keys()
         .enumerate()
         .map(|(order, source)| (source.source_path(), order))
         .collect();
-    out.sort_by_key(|error| (module_order[&error.module], error.span.start));
-    out
+    errors.sort_by_key(|error| {
+        let (module, span) = at(error);
+        (module_order[module], span.start)
+    });
 }
 
 /// The `Drop` trait and the declarations of the types implementing it.

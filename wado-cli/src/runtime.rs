@@ -1,21 +1,16 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-
 use anyhow::Result;
-use wado_compiler::coverage::TestReport;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, InstanceAllocationStrategy, OptLevel, PoolingAllocationConfig, Store};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
-use crate::coverage_host::add_to_linker as add_coverage_to_linker;
-use crate::eval_host::{EvalSession, add_to_linker as add_eval_to_linker};
-use crate::fuel_host::{FuelRegion, add_to_linker as add_fuel_to_linker};
+use crate::eval_host::EvalSession;
 use crate::knobs::RuntimeKnobs;
+use wado_host::eval_program::add_to_linker as add_eval_to_linker;
 use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};
 use wado_host::process_host::ProcessGrant;
-use wado_host::sync::lock;
+use wado_host::test_host::{self, TestState, Tested};
 use wado_host::worker_host::WorkerState;
 
 /// A guest under `wado`: what every host serves, plus what only `wado` itself
@@ -24,14 +19,8 @@ pub struct WasiState {
     guest: GuestState,
     /// The store's handle on `core:eval`.
     eval: Option<EvalSession>,
-    /// `wado test` only: what this store reported through `core:coverage`.
-    coverage: TestReport,
-    /// `wado test` only: the runs of each region every store of the test's
-    /// tree counted, the test's own and its workers', which each adds to as it
-    /// ends.
-    tree_coverage: Arc<Mutex<BTreeMap<u32, i64>>>,
-    /// `wado test` only: the regions this store measured through `core:fuel`.
-    fuel_regions: Vec<FuelRegion>,
+    /// What only a test's store reaches.
+    test: TestState,
 }
 
 wado_host::guest_views!(WasiState, guest);
@@ -41,9 +30,7 @@ impl From<GuestState> for WasiState {
         Self {
             guest,
             eval: None,
-            coverage: TestReport::default(),
-            tree_coverage: Arc::default(),
-            fuel_regions: Vec::new(),
+            test: TestState::default(),
         }
     }
 }
@@ -52,26 +39,23 @@ impl WorkerState for WasiState {
     fn for_worker(&mut self) -> Self {
         Self {
             eval: self.eval.as_ref().map(EvalSession::for_worker),
-            tree_coverage: Arc::clone(&self.tree_coverage),
+            test: self.test.for_worker(),
             ..self.guest.for_worker().into()
         }
     }
 
     fn report(&mut self) {
-        let mut reported = lock(&self.tree_coverage);
-        for (region, runs) in self.coverage.counts() {
-            *reported.entry(region).or_default() += runs;
-        }
+        self.test.report();
+    }
+}
+
+impl Tested for WasiState {
+    fn test_state(&mut self) -> &mut TestState {
+        &mut self.test
     }
 }
 
 impl WasiState {
-    /// Where every store of this one's tree adds what it counted as it ends,
-    /// this one included once it reports.
-    pub fn tree_coverage(&self) -> Arc<Mutex<BTreeMap<u32, i64>>> {
-        Arc::clone(&self.tree_coverage)
-    }
-
     /// See [`GuestState::new_no_inherit_env_with_preopens`]; `eval` is the
     /// store's handle on `core:eval`.
     #[must_use]
@@ -93,15 +77,6 @@ impl WasiState {
             eval: Some(eval),
             ..guest.into()
         }
-    }
-
-    pub fn coverage_report(&mut self) -> &mut TestReport {
-        &mut self.coverage
-    }
-
-    /// The regions this store measured through `core:fuel`.
-    pub fn fuel_regions(&mut self) -> &mut Vec<FuelRegion> {
-        &mut self.fuel_regions
     }
 
     /// The store's handle on `core:eval`.
@@ -233,8 +208,7 @@ pub fn link_eval(linker: &mut Linker<WasiState>) -> Result<()> {
 pub fn create_test_linker(component: &Component) -> Result<Linker<WasiState>> {
     let mut linker = host_linker(component.engine())?;
     link_eval(&mut linker)?;
-    add_coverage_to_linker(&mut linker, WasiState::coverage_report)?;
-    add_fuel_to_linker(&mut linker)?;
+    test_host::add_to_linker(&mut linker)?;
     linker.define_unknown_imports_as_traps(component)?;
     Ok(linker)
 }

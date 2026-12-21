@@ -46,6 +46,8 @@ gated_passes! {
     PeepholePost,
     CopyProp,
     ConstFold,
+    LoadReuse,
+    OverwrittenStores,
     Sroa,
     Licm,
     ContainerSroa,

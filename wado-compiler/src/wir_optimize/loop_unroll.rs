@@ -120,7 +120,7 @@ fn unrolled(
         };
         let read = [Footprint::reads(exit), Footprint::reads(value)];
         let rest_keeps_them = [&work[..at], &work[at + 1..]].into_iter().all(|rest| {
-            let written = Footprint::writes_all(rest, None);
+            let written = Footprint::writes_all(rest);
             !written.has_local(local) && !read.iter().any(|r| written.overlaps(r))
         });
         (is_local_arith(value, null) && rest_keeps_them).then_some((at, local, value))

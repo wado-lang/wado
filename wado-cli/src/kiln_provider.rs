@@ -602,22 +602,19 @@ impl Drop for ActiveGenerator {
 /// is kept as written.
 fn make_relative_sources(base: &Path, raw: Vec<(String, [u8; 32])>) -> Vec<(String, [u8; 32])> {
     raw.into_iter()
-        .map(|(path, hash)| (spelled_from(base, path), hash))
+        .map(|(path, hash)| (relative_to(base, path), hash))
         .collect()
 }
 
-/// `path`, as [`make_relative_sources`] spells a recorded one.
-fn spelled_from(base: &Path, path: String) -> String {
+/// `path` relative to `base`, as [`make_relative_sources`] writes a recorded
+/// one.
+fn relative_to(base: &Path, path: String) -> String {
     if is_remote(&path) {
         return path;
     }
-    let base = normalize_path(base);
     // `join` replaces on an absolute path, so this lands both kinds on the
-    // same footing. Normalized first: diffing components that still carry
-    // `.`/`..` yields nonsense like `.././foo.wado`, which resolves to nothing
-    // and quietly makes every later run a miss.
-    let target = normalize_path(&base.join(&path));
-    relative_path(&base, &target)
+    // same footing.
+    relative_path(base, &base.join(&path))
 }
 
 /// The digest the lock `host` reads URLs through pins all of `url` to. A
@@ -755,7 +752,7 @@ fn bindings_of(host: &FilesystemCompilerHost, mut packages: Vec<String>) -> Bind
     for root in &packages {
         let index = host.package_index(root);
         text.push_str(&format!("\n{root}: {index:?}"));
-        let package = spelled_from(base, root.clone());
+        let package = relative_to(base, root.clone());
         resolutions.extend(resolutions_in(base, &package, &index));
     }
     Bindings {
@@ -766,7 +763,7 @@ fn bindings_of(host: &FilesystemCompilerHost, mut packages: Vec<String>) -> Bind
 }
 
 /// Each name `index`, the index of the package at `package`, resolves, and
-/// the file it names, both spelled from `base` as a recorded source is; then
+/// the file it names, both relative to `base` as a recorded source is; then
 /// each name a package it reaches resolves, under that package's entry.
 fn resolutions_in(
     base: &Path,
@@ -777,15 +774,10 @@ fn resolutions_in(
         .resolved
         .iter()
         .chain(&index.components)
-        .map(|(name, path)| {
-            (
-                format!("{package}:{name}"),
-                spelled_from(base, path.clone()),
-            )
-        })
+        .map(|(name, path)| (format!("{package}:{name}"), relative_to(base, path.clone())))
         .collect();
     for (entry, reached) in &index.packages {
-        let entry = spelled_from(base, entry.clone());
+        let entry = relative_to(base, entry.clone());
         resolutions.extend(resolutions_in(base, &entry, reached));
     }
     resolutions
@@ -1201,6 +1193,7 @@ mod tests {
     use super::*;
     use crate::kiln_provider::make_relative_sources;
     use wado_compiler::kiln::{GeneratorSpec, InvocationPath};
+    use wado_host::sync::current_thread_runtime;
 
     const VERBOSE_GENERATOR: &str = "\
 use { Request, Response, Error } from \"core:kiln\";\n\
@@ -1214,13 +1207,6 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     return Result::Ok(Response { files: [] });\n\
 }\n";
 
-    fn runtime() -> tokio::runtime::Runtime {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-    }
-
     /// A recorded path has to resolve back to the file it names, since it is
     /// re-hashed on every read. Entries like `.././atn.wado` resolve to
     /// nothing, so validation fails and every run rebuilds — a total cache miss
@@ -1229,15 +1215,15 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     fn recorded_sources_round_trip_from_a_relative_base() {
         let cases = [
             // (base, recorded path as the host reports it, expected entry)
-            ("./src", "./atn.wado", "atn.wado"),
-            ("./src", "atn.wado", "atn.wado"),
-            ("src", "./nested/atn.wado", "nested/atn.wado"),
-            ("/pkg/src", "/pkg/src/atn.wado", "atn.wado"),
+            ("./src", "./atn.wado", "./atn.wado"),
+            ("./src", "atn.wado", "./atn.wado"),
+            ("src", "./nested/atn.wado", "./nested/atn.wado"),
+            ("/pkg/src", "/pkg/src/atn.wado", "./atn.wado"),
             ("/pkg/src", "/pkg/shared/atn.wado", "../shared/atn.wado"),
-            ("/pkg/./src", "/pkg/src/./atn.wado", "atn.wado"),
+            ("/pkg/./src", "/pkg/src/./atn.wado", "./atn.wado"),
             // A `..` chain must survive: popping one would name another
             // directory outright.
-            ("../../pkg/src", "../../pkg/src/atn.wado", "atn.wado"),
+            ("../../pkg/src", "../../pkg/src/atn.wado", "./atn.wado"),
             (
                 "./../pkg/src",
                 "./../pkg/shared/atn.wado",
@@ -1272,8 +1258,8 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         assert_eq!(
             resolutions_in(Path::new("/pkg"), "", &index),
             [(
-                "p/lib.wado:lib:chosen".to_string(),
-                "a/lib.wado".to_string()
+                "./p/lib.wado:lib:chosen".to_string(),
+                "./a/lib.wado".to_string()
             )]
         );
     }
@@ -1316,7 +1302,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
 
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./plain-pkg"));
-        let err = runtime()
+        let err = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap_err();
         match err {
@@ -1334,7 +1320,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     #[test]
     fn missing_local_path_surfaces_internal() {
         let provider = CliGeneratorProvider::new(PathBuf::from("/nonexistent"));
-        let err = runtime().block_on(async {
+        let err = current_thread_runtime().block_on(async {
             provider
                 .resolve(&GeneratorModule::LocalPath(InvocationPath::normalize(
                     "./does-not-exist",
@@ -1365,7 +1351,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
 
         assert_eq!(provider.compile_count(), 0);
 
-        let resolved = runtime()
+        let resolved = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap_or_else(|e| panic!("compile failed: {e:?}"));
         assert!(resolved.wasm.starts_with(b"\0asm"), "wasm magic missing");
@@ -1407,7 +1393,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         // descriptor's `span` info is intentionally not persisted
         // through the index (it would drift across edits), so
         // compare descriptor facets rather than the whole struct.
-        let resolved2 = runtime()
+        let resolved2 = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .unwrap();
         assert_eq!(resolved.wasm, resolved2.wasm, "wasm must round-trip cache");
@@ -1447,7 +1433,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         std::fs::write(tmp.join("generator.wado"), VERBOSE_GENERATOR).unwrap();
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("first resolve");
         assert_eq!(provider.compile_count(), 1);
@@ -1461,7 +1447,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         );
         let another = format!("\"compiler\": \"{}\"", "0".repeat(64));
         std::fs::write(&index_path, index.replace(&built_by, &another)).unwrap();
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve under another compiler");
         assert_eq!(provider.compile_count(), 2);
@@ -1501,7 +1487,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let provider = CliGeneratorProvider::new(tmp.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
 
-        let first = runtime()
+        let first = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("first resolve");
         let first_desc = first.descriptor.expect("Options struct → Some(descriptor)");
@@ -1511,7 +1497,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         assert_eq!(provider.compile_count(), 1);
 
         // Second resolve, no edit: disk cache hits, no recompile.
-        let _ = runtime()
+        let _ = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("second resolve");
         assert_eq!(provider.compile_count(), 1);
@@ -1519,7 +1505,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         // Source edit → fresh compile.
         let updated_src = generator_src.replace("pub depth: i32,\n", "pub depth: i64,\n");
         std::fs::write(&gen_path, &updated_src).unwrap();
-        let third = runtime()
+        let third = current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve after source edit");
         let third_desc = third.descriptor.expect("Options struct → Some(descriptor)");
@@ -1552,7 +1538,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let [a, b] = [consumer("a"), consumer("b")];
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("../gen/generator.wado"));
         for provider in [&a, &b, &a] {
-            runtime()
+            current_thread_runtime()
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"));
         }
@@ -1601,7 +1587,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         let provider = CliGeneratorProvider::new(generator.clone());
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./generator.wado"));
         let resolve = |provider: &CliGeneratorProvider| {
-            runtime()
+            current_thread_runtime()
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"))
         };

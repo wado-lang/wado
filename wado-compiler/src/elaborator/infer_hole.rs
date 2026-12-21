@@ -18,7 +18,7 @@ use super::infer::unify;
 use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
 };
-use super::scope::{ParamRef, ScopeParams, TraitContext};
+use super::scope::{BoundsOf, ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
@@ -1720,7 +1720,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // A parameter has what its bounds in force say, and no block.
         let in_force: Vec<_> = self
-            .carried_bounds(subject)
+            .frame_bounds(BoundsOf::Type(subject))
             .into_iter()
             .filter(|carried| self.trait_decl_of(carried) == bound.trait_.canonical())
             .collect();

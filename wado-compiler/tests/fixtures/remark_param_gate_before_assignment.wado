@@ -1,0 +1,23 @@
+// A gate that reads a local before the local is given the parameter reads
+// only the value it held before. The parameter does not decide that gate.
+
+use { println, Stdout } from "core:cli";
+
+#[param(name = "log.level")]
+global LOG_LEVEL: String = "trace";
+
+export fn run() with Stdout {
+    let mut s = builtin::black_box("none");
+    if s == "trace" {
+        println(`tracing`);
+    }
+    s = builtin::black_box(LOG_LEVEL);
+    println(s);
+}
+
+__DATA__
+{
+    "stdout": "info\n",
+    "params": {"log.level": "info"},
+    "remarks": {"O2": [{"contains": ["compile-time parameter `log.level` is still read here"], "count": 0}]}
+}

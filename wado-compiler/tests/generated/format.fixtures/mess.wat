@@ -17,19 +17,6 @@
     )
     (func $core:allocator/grow_memory (;1;) (type 1) (param i64)
       (local i64)
-      (local.set 1
-        (call $core:allocator/memory_bytes))
-      (local.set 0
-        (i64.sub
-          (local.get 0)
-          (local.get 1)))
-      (local.set 1
-        (select (result i64)
-          (local.get 1)
-          (i64.const 16777216)
-          (i64.lt_u
-            (local.get 1)
-            (i64.const 16777216))))
       (if ;; label = @1
         (i32.lt_s
           (memory.grow
@@ -39,8 +26,18 @@
                   (i64.add
                     (if (result i64) ;; label = @1
                       (i64.gt_u
-                        (local.get 0)
-                        (local.get 1))
+                        (local.tee 0
+                          (i64.sub
+                            (local.get 0)
+                            (local.tee 1
+                              (call $core:allocator/memory_bytes))))
+                        (local.tee 1
+                          (select (result i64)
+                            (local.get 1)
+                            (i64.const 16777216)
+                            (i64.lt_u
+                              (local.get 1)
+                              (i64.const 16777216)))))
                       (then
                         (i64.shl
                           (i64.const 1)
@@ -121,11 +118,6 @@
                   (i32.const 4)))))
           (i64.extend_i32_u
             (local.get 3))))
-      (local.set 5
-        (i64.sub
-          (i64.extend_i32_u
-            (local.get 2))
-          (i64.const 1)))
       (@metadata.code.branch_hint "\00")
       (if ;; label = @1
         (i64.gt_u
@@ -136,7 +128,11 @@
                   (i64.add
                     (i64.extend_i32_u
                       (global.get 0))
-                    (local.get 5))
+                    (local.tee 5
+                      (i64.sub
+                        (i64.extend_i32_u
+                          (local.get 2))
+                        (i64.const 1))))
                   (i64.xor
                     (local.get 5)
                     (i64.const -1))))
@@ -220,8 +216,8 @@
     (import "mem" "realloc" (func (;0;) (type 0) (param i32 i32 i32 i32) (result i32)))
     (import "mem" "memory" (memory (;0;) 1))
     (import "wasi" "task-return" (func (;1;) (type 2) (param i32)))
-    (export "run" (func $mess_dirty.wado/$cm_export__run))
-    (func $mess_dirty.wado/$cm_export__run (;2;) (type 1)
+    (export "run" (func $./mess_dirty.wado/$cm_export__run))
+    (func $./mess_dirty.wado/$cm_export__run (;2;) (type 1)
       (call 1
         (i32.const 0))
     )

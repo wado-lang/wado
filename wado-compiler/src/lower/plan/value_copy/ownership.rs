@@ -627,7 +627,7 @@ fn compute_fresh_locals(
     // A by-value parameter is owned, the caller having copied or moved it in,
     // unless the caller passes it uncopied.
     for p in collector.params {
-        if !type_table.is_reference(p.type_id) && !shared.contains(&p.local_index) {
+        if !type_table.is_spelled_reference(p.type_id) && !shared.contains(&p.local_index) {
             fresh.insert(p.local_index);
         }
     }
@@ -696,7 +696,7 @@ impl OwnedLetScan<'_> {
         let is_reference_param = |e: &TirExpr| {
             matches!(e.kind, TirExprKind::Local { index, .. }
                 if self.params.iter().any(|p| p.local_index == index && !p.is_mut))
-                && self.type_table.is_reference(e.type_id)
+                && self.type_table.is_spelled_reference(e.type_id)
         };
         match &expr.kind {
             TirExprKind::Unary {

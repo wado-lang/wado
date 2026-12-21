@@ -6,7 +6,7 @@
 // call, folding each `N >= used` comparison away.
 //
 // The list literal binds straight to `arr` and SROA leaves only the backing
-// array behind, so the reads name the scalarized field. The `0 >= $v1`-style
+// array behind, so the reads name the scalarized field. The `@unlikely(0 >= `-style
 // patterns below are the pre-fold bounds-check shape that must not survive.
 
 use { println, Stdout } from "core:cli";
@@ -41,8 +41,8 @@ __DATA__
         "builtin::array_set<i32>(local.tee elements(array.new_fixed<i32>(10, 20, 30)), 2, 31)"
     ],
     "wir_not_expect:O2": [
-        "0 >= $",
-        "1 >= $",
-        "2 >= $"
+        "@unlikely(0 >= ",
+        "@unlikely(1 >= ",
+        "@unlikely(2 >= "
     ]
 }

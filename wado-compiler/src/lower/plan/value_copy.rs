@@ -277,10 +277,10 @@ pub fn plan(
     for f in &flat.functions {
         let f = f.borrow();
         let receiver = f.params.first().map(|p| p.type_id);
-        if receiver.is_some_and(|ty| type_table.is_mut_ref(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_spelled_mut_ref(ty)) {
             mut_receiver_methods.insert(f.module_source.clone(), f.name.clone());
         }
-        if receiver.is_some_and(|ty| type_table.is_reference(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_spelled_reference(ty)) {
             ref_receiver_methods.insert(f.module_source.clone(), f.name.clone());
         }
         if f.def_id.is_some() && f.def_id == list_index_assign {
@@ -291,7 +291,7 @@ pub fn plan(
             f.name.clone(),
             f.params
                 .iter()
-                .map(|p| type_table.is_mut_ref(p.type_id))
+                .map(|p| type_table.is_spelled_mut_ref(p.type_id))
                 .collect(),
         );
     }
@@ -502,7 +502,7 @@ fn resolve_projection_in_env(
         )
     };
     let concrete = resolve_param_in_env(*param_id, env, type_table)?;
-    let concrete = type_table.peel_refs(concrete);
+    let concrete = type_table.peel_spelled_refs(concrete);
     if let Some(resolved) = answered(concrete) {
         return Some(resolved);
     }

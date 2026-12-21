@@ -55,7 +55,7 @@ impl SeedWalker<'_> {
     /// Record `type_id` and its references peeled, the type a pattern temp lands
     /// on: `let { x, y } = &p` writes a `Point` temp out of a `&Point`.
     fn record(&mut self, type_id: TypeId) {
-        for candidate in [type_id, self.needs.type_table.peel_refs(type_id)] {
+        for candidate in [type_id, self.needs.type_table.peel_spelled_refs(type_id)] {
             if self.needs.of(candidate) {
                 self.out.insert(candidate);
             }
@@ -556,7 +556,7 @@ pub fn source_root(
             call_expr: inner, ..
         } => {
             let inner = past_deref(inner);
-            if type_table.is_reference(inner.type_id) {
+            if type_table.is_spelled_reference(inner.type_id) {
                 return ref_targets.referent_root(inner);
             }
             source_root(inner, type_table, ref_targets)

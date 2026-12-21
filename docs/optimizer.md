@@ -15,6 +15,11 @@ JIT do the work, and produces smaller output. Examples are `select` for
 branchless conditionals, `array.copy` and `array.fill` for bulk operations, and
 `br_table` for dense matches.
 
+An optimization NIR can express runs at NIR, not WIR. Passes feed each other: a
+NIR pass runs inside the fixed-point loop, so what it exposes reaches every
+other pass, and what they expose reaches it. A WIR pass runs once, after all of
+them.
+
 A call to a function that declares no effects, or to an `#[ambient]` one, may be
 removed when its result is unused. A call that may trap or may not return stays,
 since removing it changes what the program does.
@@ -316,6 +321,19 @@ Partial evaluation: constant arithmetic, compile-time calls, constant globals,
 and constant aggregates
 ([WEP: NIR Interpreter](./wep-2026-04-27-nir-interpreter.md)).
 
+#### `load_reuse`
+
+A repeated field read takes the value an earlier point already holds: a local
+bound to it, the value last stored to the field, or the first read, bound to a
+local. A repeated read of an array element takes a local bound to an earlier
+read of the same element, where nothing between may write an array element. A
+value is not kept live across a call on a cold path.
+
+#### `overwritten_stores`
+
+Drop a field store that the next store to the same field, in the same block,
+replaces before anything can read it. Its value is still computed.
+
 #### `param_specialize`
 
 Specialize a callee on the constant arguments its callers pass, and on the
@@ -468,15 +486,6 @@ too large for one function, helper functions fill runs of them.
 ### `elide_zero_fill_of_fresh_arrays`
 
 Drop the zero fill of a fresh array that is written before it is read.
-
-### `reuse_loads`
-
-A repeated field load reuses the first, or the value last stored to the field.
-A repeated array element load reuses the first.
-
-### `elide_overwritten_stores`
-
-Drop a field store the next store to the same field replaces before any read.
 
 ### `run_peephole`
 

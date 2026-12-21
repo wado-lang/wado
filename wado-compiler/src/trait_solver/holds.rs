@@ -3,7 +3,7 @@
 
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
 use super::program::{
-    AssocId, DerivationRequest, Env, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
+    AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
     Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var, WrittenArgs,
 };
 use super::rank::{Selection, rank};
@@ -64,6 +64,20 @@ impl Holds {
         if self.assoc.is_empty() {
             return self;
         }
+        // A fact names the type it is stated of by a slot of its own, so the
+        // newtype takes that slot, and a payload naming the base stays as the
+        // declaration wrote it.
+        if self
+            .assoc
+            .iter()
+            .all(|(_, member)| member.receiver.is_some())
+        {
+            for (_, member) in &mut self.assoc {
+                let slot = member.receiver.expect("checked above");
+                member.matched[slot] = Some(newtype.clone());
+            }
+            return self;
+        }
         let link = match self.inherited {
             Inherited::Own => base.clone(),
             Inherited::Across { link, .. } => link,
@@ -90,9 +104,34 @@ impl Holds {
 struct Member {
     binding: SolverType,
     matched: Vec<Option<SolverType>>,
+    /// For a fact's member, the slot of `matched` standing for the type it is
+    /// stated of ([`Fact::assoc`]).
+    receiver: Option<usize>,
 }
 
 impl Member {
+    /// The associated types `fact` binds, at the declaration instance `ty`.
+    fn of_fact(fact: &Fact, ty: &SolverType) -> Vec<(AssocId, Self)> {
+        let matched = || -> Vec<Option<SolverType>> {
+            let SolverType::Decl(_, args) = ty else {
+                unreachable!("only a declaration's fact binds an associated type");
+            };
+            args.iter().chain([ty]).cloned().map(Some).collect()
+        };
+        fact.assoc
+            .iter()
+            .map(|(assoc, binding)| {
+                let matched = matched();
+                let member = Member {
+                    binding: binding.clone(),
+                    receiver: Some(matched.len() - 1),
+                    matched,
+                };
+                (*assoc, member)
+            })
+            .collect()
+    }
+
     fn at(&self, args: &[SolverType]) -> Option<SolverType> {
         let own = self.matched.len();
         self.binding
@@ -636,29 +675,13 @@ impl<'a> Query<'a> {
         if let Some(head) = fact_head(program, ty)
             && let Some(fact) = program.facts.get(&(head, trait_))
         {
-            let matched = || -> Vec<Option<SolverType>> {
-                let SolverType::Decl(_, args) = ty else {
-                    unreachable!("only a declaration's fact binds an associated type");
-                };
-                args.iter().cloned().map(Some).collect()
-            };
             return Some(Verdict::Holds(Holds {
                 requests: vec![DerivationRequest {
                     ty: ty.clone(),
                     trait_,
                     structural: false,
                 }],
-                assoc: fact
-                    .assoc
-                    .iter()
-                    .map(|(assoc, binding)| {
-                        let member = Member {
-                            binding: binding.clone(),
-                            matched: matched(),
-                        };
-                        (*assoc, member)
-                    })
-                    .collect(),
+                assoc: Member::of_fact(fact, ty),
                 inherited: Inherited::Own,
             }));
         }
@@ -994,6 +1017,7 @@ impl<'a> Query<'a> {
                 let member = Member {
                     binding: binding.clone(),
                     matched: matched.clone(),
+                    receiver: None,
                 };
                 (*assoc, member)
             })
@@ -1612,6 +1636,7 @@ fn never_holds(program: &Program, ty: &SolverType, trait_: TraitDeclId) -> Optio
             let member = Member {
                 binding: never.clone(),
                 matched: Vec::new(),
+                receiver: None,
             };
             (assoc, member)
         })

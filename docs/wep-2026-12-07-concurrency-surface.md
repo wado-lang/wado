@@ -124,7 +124,11 @@ it.
 No `#[ambient]` waives a waiting demand, and the compiler treats no part of
 waiting specially.
 
-- `RawWaitableSet` is no longer `internal`, and its `#[ambient]` goes. Waiting
+- The resource that was `RawWaitableSet` is renamed `WaitableSet`, the
+  Component Model's name for it. A signature declares it, so the capability
+  takes the plain name. The set owning its members, which held that name,
+  becomes `Selector<W>`.
+- `WaitableSet` is no longer `internal`, and its `#[ambient]` goes. Waiting
   through a set demands it. Its operations keep their visibility, so only its
   name is public.
 - Each `builtin::waitable_*` and `builtin::subtask_*` call in `async.wado`
@@ -139,11 +143,19 @@ waiting specially.
   signature mentions is not held
   ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)),
   so it declares every resource that finishing the value needs.
+- A value in flight owns the set it waits through, made when the call or copy
+  blocks. Waiting on the value alone waits through that set, and inserting it
+  into a `Selector` waits through the selector's. The handle joins a set only
+  while something waits through it. A marker naming a resource the type does
+  not hold was the alternative. It adds a concept, and the type would claim
+  what it lacks.
+- Joining and leaving a set are operations of `WaitableSet`. A waitable's
+  handle may be any of several resources, and the set is always one.
 
 ### A promise is a type of its own
 
 A web member that returns a `Promise<T>` returns an `AsyncPromise<T>`, not an
-`AsyncCall<T>`. `AsyncPromise<T>` does not implement `Waitable`, so a set
+`AsyncCall<T>`. `AsyncPromise<T>` does not implement `Waitable`, so a selector
 refuses it at compile time. Waiting on one alone works as it does today. A
 handler answers with `AsyncPromise::settled(value)`, as
 [A handler has its declaration's type](#a-handler-has-its-declarations-type)
@@ -159,6 +171,11 @@ time.
 copy and waits for the cancel to settle. A `FutureReadCopy<T>` drops the same
 way.
 
+- A copy owns its end while it runs. `begin_read` and `begin_write` take the
+  end by value, and finishing the copy hands it back. A program that only
+  borrows an end cannot start a copy on it. A copy holding its end by
+  reference was the alternative. Nothing stops the owner dropping that end
+  while the copy runs, and the drop traps.
 - A handler answers `begin_read` or `begin_write` with a settled copy.
 - The drop waits because the host may still write into the copy's buffer.
   `subtask.drop` and an end's drop trap until then.
@@ -168,8 +185,8 @@ way.
 ### `CallState` holds only what a program can see
 
 `Starting` and `Started` go from `CallState`. The host still reports a
-`SUBTASK` event in those states. The set drops it where it reads the host's
-report, before any `CallState` is made. `CallState::is_resolved` goes, since
+`SUBTASK` event in those states. Whatever reads the host's report drops it
+there, before any `CallState` is made. `CallState::is_resolved` goes, since
 every `CallState` is then resolved.
 
 ### A handler has its declaration's type
@@ -221,16 +238,16 @@ These were considered and left as they are:
    outside an operation of its resource, each finishing method declares what
    its body performs, and each in-flight type holds the resources finishing it
    needs.
-2. `CallState` without `Starting` and `Started`. Done when a set drops a
-   report in those states before making a `CallState`, and
+2. `CallState` without `Starting` and `Started`. Done when a report in
+   those states is dropped before a `CallState` is made, and
    `CallState::is_resolved` is gone.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
-   and dropping a `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels
-   and waits.
+   `begin_read` and `begin_write` take the end by value, and dropping a
+   `ReadCopy`, `WriteCopy` or `FutureReadCopy` in flight cancels and waits.
 4. A handler has its declaration's type. Done when the compiler no longer
    wraps a handler's result, handlers answer with `AsyncCall::settled`, and
    [Async Operations](./spec-effects.md#async-operations) says so.
-5. `AsyncPromise<T>`. Done when web members return it, a set refuses it at
+5. `AsyncPromise<T>`. Done when web members return it, a selector refuses it at
    compile time, and handlers answer with `AsyncPromise::settled`.
 6. The lint for a call dropped unwaited.
 
@@ -238,9 +255,3 @@ These were considered and left as they are:
 
 - A promise and a Component Model waitable cannot be waited on together. A
   promise joins no waitable set.
-
-## Open questions
-
-- How one `ReadCopy<T>` holds a copy started on a borrowed end, as
-  `begin_read` starts one. Today `StartedRead` holds no end, and cancelling a
-  copy takes the end's handle.

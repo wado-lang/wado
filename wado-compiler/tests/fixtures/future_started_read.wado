@@ -8,7 +8,7 @@ use { println, Stdout } from "core:cli";
 
 fn finished() with Stdout {
     let [rx, tx] = Future::<f64>::new();
-    let mut set = WaitableSet::<FutureReadCopy<f64>>::new();
+    let mut set = Selector::<FutureReadCopy<f64>>::new();
     set.insert(rx.start_read());
     println(`write ${tx.write(1.5).result:?}`);
     let ready = set.wait();

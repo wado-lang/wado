@@ -184,14 +184,21 @@ impl WirMutVisitor for Rename<'_> {
         let self_copy = matches!(
             instr,
             WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value }
-                if value.local_read() == Some(*local)
+                if value.local_value() == Some(*local)
         );
-        if self_copy {
-            *instr = match instr {
-                WirInstr::LocalTee { value, .. } => std::mem::replace(&mut **value, WirInstr::Nop),
-                _ => WirInstr::Nop,
-            };
+        if !self_copy {
+            return;
         }
+        // `x = x` goes; `x = local.tee x(v)` is the tee's store alone, and
+        // a tee of either yields the value its operand left in `x`.
+        *instr = match std::mem::replace(instr, WirInstr::Nop) {
+            WirInstr::LocalSet { value, .. } => match *value {
+                WirInstr::LocalTee { local, value } => WirInstr::LocalSet { local, value },
+                _ => WirInstr::Nop,
+            },
+            WirInstr::LocalTee { value, .. } => *value,
+            _ => unreachable!("a self-copy is a store"),
+        };
     }
 }
 
@@ -510,5 +517,25 @@ mod tests {
             l.use_of("b"),
         ];
         assert_eq!(l.renames(&body), [merged("b", "a")]);
+    }
+
+    /// `b = local.tee a(v)` is a copy too: both hold `v`. Once they share a
+    /// slot, the outer store goes and the tee becomes the store.
+    #[test]
+    fn a_store_of_a_tee_is_a_copy() {
+        let l = Locals::new(&[], &i32s(&["a", "b"]));
+        let tee = WirInstr::LocalTee {
+            local: l.id("a"),
+            value: Box::new(WirInstr::I32Const(1)),
+        };
+        let mut body = vec![l.set("b", tee), l.use_of("a"), l.use_of("b")];
+        assert_eq!(l.renames(&body), [merged("b", "a")]);
+        let slot_of = plan_slots(&body, &l.0);
+        Rename { slot_of: &slot_of }.visit_body(&mut body);
+        let a = l.id("a");
+        assert!(matches!(
+            &body[0],
+            WirInstr::LocalSet { local, value } if *local == a && matches!(**value, WirInstr::I32Const(1))
+        ));
     }
 }

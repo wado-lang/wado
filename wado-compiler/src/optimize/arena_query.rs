@@ -571,7 +571,12 @@ impl MentionIndex {
 /// nesting. Shared by the inliner (cold-cost) and labeled-block fusion
 /// (unlabeled-break capture guard).
 pub(super) fn block_contains_loop(body: &Body, block: BlockId) -> bool {
-    body.find_in_nodes_under(NodeRef::Block(block), |n| is_loop(body, n).then_some(()))
+    contains_loop(body, NodeRef::Block(block))
+}
+
+/// Whether `node` is or holds a `loop` statement.
+pub(super) fn contains_loop(body: &Body, node: NodeRef) -> bool {
+    body.find_in_nodes_under(node, |n| is_loop(body, n).then_some(()))
         .is_some()
 }
 
@@ -1580,7 +1585,7 @@ impl MutRefAliases {
     ) -> Self {
         let mut map = Self::default();
         for (i, l) in locals.iter().enumerate().skip(param_count) {
-            if type_table.is_mut_ref(l.type_id) {
+            if type_table.is_spelled_mut_ref(l.type_id) {
                 map.entries.entry(i as u32).or_default();
             }
         }
@@ -1765,7 +1770,7 @@ impl RootMutation {
 }
 
 fn is_mut_ref_typed(body: &Body, e: ExprId, type_table: &TypeTable) -> bool {
-    type_table.is_mut_ref(body.exprs[e].type_id)
+    type_table.is_spelled_mut_ref(body.exprs[e].type_id)
 }
 
 /// Report every local root the node `id` itself may mutate, the caller's walk
@@ -2005,4 +2010,26 @@ pub(super) fn local_read(engine: &mut Engine, index: u32, span: Span) -> Operand
     let name = engine.local_name(index);
     let e = engine.alloc_expr(ExprKind::Local { index, name }, ty, span);
     Operand::Expr(e)
+}
+
+/// The local `node` binds and the value it binds to it: `let dst = value` or
+/// `dst = value`. The one reader of the copy shape every alias collector asks
+/// about, so they cannot drift apart over which statements count.
+pub(crate) fn copy_edge(body: &Body, node: NodeRef) -> Option<(u32, Operand)> {
+    match node {
+        NodeRef::Stmt(s) => match &body.stmts[s].kind {
+            StmtKind::Let {
+                local_index, value, ..
+            } => Some((*local_index, (*value)?)),
+            _ => None,
+        },
+        NodeRef::Expr(e) => match &body.exprs[e].kind {
+            ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
+                ExprKind::Local { index, .. } => Some((*index, *value)),
+                _ => None,
+            },
+            _ => None,
+        },
+        NodeRef::Block(_) | NodeRef::Pat(_) => None,
+    }
 }

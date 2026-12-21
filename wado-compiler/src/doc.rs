@@ -277,7 +277,9 @@ impl<'a> DocScope<'a> {
     /// `module_spec` as the program's entry imports it.
     #[must_use]
     pub fn new(sem: &'a Semantics, module_spec: &str) -> Self {
-        Self::in_module(sem, sem.resolve_notation_module(module_spec))
+        let module = (sem.resolve_notation_module(module_spec))
+            .expect("the analysis loaded the page's module");
+        Self::in_module(sem, module)
     }
 
     fn in_module(sem: &'a Semantics, module: ModuleSource) -> Self {
@@ -291,10 +293,9 @@ impl<'a> DocScope<'a> {
 
     /// The module `module_spec` names, imported from this one.
     fn at(&self, module_spec: &str) -> Self {
-        Self::in_module(
-            self.sem,
-            self.sem.resolve_module_from(&self.module, module_spec),
-        )
+        let module = (self.sem.resolve_module_from(&self.module, module_spec))
+            .expect("the analysis loaded what the page's module imports");
+        Self::in_module(self.sem, module)
     }
 
     /// What `b`, a block of this module in the page's own parse, implements,

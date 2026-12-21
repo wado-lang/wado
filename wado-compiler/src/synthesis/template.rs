@@ -27,7 +27,7 @@ use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TemplateShape,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers, field_access,
+    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_depth, field_access,
     reinterpret,
 };
 use crate::token::Span;
@@ -256,7 +256,7 @@ fn build_hole_fmt_helper(
                     interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
                 (
                     dispatch,
-                    deref_to_layers(field, tt.ref_depth(dispatch), &tt),
+                    deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
                 )
             };
             let stmts = trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
@@ -380,8 +380,9 @@ fn build_formatter_literal(
 
 /// The type an interpolation dispatches its format trait on, which the
 /// elaborator's hole check asks the trait of too. A reference renders as its
-/// referent unless an impl is written on the reference itself; under
-/// `Inspect`, `&x` renders as `&42` through the ref blanket.
+/// referent unless an impl is written on the reference itself, or on a
+/// newtype over it; under `Inspect`, `&x` renders as `&42` through the ref
+/// blanket.
 pub(crate) fn interpolation_dispatch_type(
     type_id: TypeId,
     kind: FormatKind,
@@ -391,15 +392,18 @@ pub(crate) fn interpolation_dispatch_type(
     if kind == FormatKind::Inspect {
         return type_id;
     }
-    let trait_ = tt
-        .compiler_items()
+    let items = tt.compiler_items();
+    let trait_ = items
         .trait_def(kind.trait_item())
         .expect("every format kind names a prelude trait");
+    let trait_fq = items.trait_fq(kind.trait_item());
     let mut dispatch = type_id;
-    while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = tt.get(dispatch)
+    while let Some(referent) = tt.referent(dispatch)
         && !ref_impl_written(trait_env, trait_, dispatch, tt)
+        && (tt.is_spelled_reference(dispatch)
+            || written_newtype_link(trait_env, &trait_fq, dispatch, tt).is_none())
     {
-        dispatch = *inner;
+        dispatch = referent;
     }
     dispatch
 }
@@ -739,9 +743,9 @@ pub(crate) fn method_template_at(
     tt: &TypeTable,
 ) -> Option<TemplateId> {
     let receiver = if info.ref_receiver().is_some() {
-        tt.ref_layers(receiver, 1)
+        tt.spelled_ref_layers(receiver, 1)
     } else {
-        tt.peel_refs(receiver)
+        tt.peel_spelled_refs(receiver)
     };
     match &info.trait_name {
         Some(trait_name) => trait_method_template(
@@ -975,7 +979,7 @@ pub(crate) fn written_newtype_link(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TypeId> {
-    written_impl_link(trait_env, trait_name, tt.peel_refs(receiver), tt)
+    written_impl_link(trait_env, trait_name, tt.peel_spelled_refs(receiver), tt)
         .map(|(link, _)| link)
         .filter(|&link| matches!(tt.get(link), ResolvedType::Newtype { .. }))
 }

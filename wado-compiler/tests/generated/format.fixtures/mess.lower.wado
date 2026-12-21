@@ -68,6 +68,32 @@ global CM_COPY_MAX: i32 = deferred 0;
 
 global mut $modules_initialized: bool = false;
 
+struct Point {
+    x: i32,
+    y: i32,
+    z: i32,
+}
+
+struct Counter {
+    n: i32,
+}
+
+struct Wrapper {
+    val: i32,
+}
+
+struct Logger {
+    prefix: core:prelude/string.wado/String,
+}
+
+struct "$tmpl$ebaa20f4a908b504" {
+    pub h0: i32,
+    pub s0: core:prelude/string.wado/String,
+    pub r0: core:prelude/string.wado/String,
+    pub s1: core:prelude/string.wado/String,
+    pub r1: core:prelude/string.wado/String,
+}
+
 struct "$tmpl$5d09a9f8d325483d" {
     pub h0: &core:prelude/string.wado/String,
     pub s0: core:prelude/string.wado/String,
@@ -126,7 +152,7 @@ struct "$tmpl$f86a99973c5f619d" {
 }
 
 pub struct ResourceId {
-    handle: i32,
+    internal handle: i32,
 }
 
 pub struct ReadInto {
@@ -146,6 +172,7 @@ struct CopyBuffer {
     internal ptr: i32,
     internal size: i32,
     internal align: i32,
+    internal set: core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>,
 }
 
 struct WaitEvent {
@@ -1271,32 +1298,6 @@ pub struct LenientParseError {
     reason: core:prelude/string.wado/String,
 }
 
-struct Point {
-    x: i32,
-    y: i32,
-    z: i32,
-}
-
-struct Counter {
-    n: i32,
-}
-
-struct Wrapper {
-    val: i32,
-}
-
-struct Logger {
-    prefix: core:prelude/string.wado/String,
-}
-
-struct "$tmpl$ebaa20f4a908b504" {
-    pub h0: i32,
-    pub s0: core:prelude/string.wado/String,
-    pub r0: core:prelude/string.wado/String,
-    pub s1: core:prelude/string.wado/String,
-    pub r1: core:prelude/string.wado/String,
-}
-
 pub struct "List<u64>" {
     repr: Array<u64>,
     used: i32,
@@ -1310,96 +1311,6 @@ pub struct "List<core:prelude/async.wado/Resolution>" {
 pub struct "List<core:prelude/async.wado/CopySettlement>" {
     repr: Array<core:prelude/async.wado/CopySettlement>,
     used: i32,
-}
-
-pub struct "List<core:prelude/string.wado/String>" {
-    repr: Array<core:prelude/string.wado/String>,
-    used: i32,
-}
-
-pub struct "List<[core:prelude/string.wado/String,core:prelude/string.wado/String]>" {
-    repr: Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>,
-    used: i32,
-}
-
-pub struct "TemplateHole<mess_dirty.wado/$tmpl$ebaa20f4a908b504,i32>" {
-    index: i32,
-    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "FlagsBit<mess_dirty.wado/Access>" {
-    bit: u64,
-    value: u32,
-    member_name: core:prelude/string.wado/String,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "EnumCase<mess_dirty.wado/Color>" {
-    discriminant: i32,
-    value: mess_dirty.wado/Color,
-    case_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "VariantCase<mess_dirty.wado/Shape,f64>" {
-    index: i32,
-    case_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    is_unit: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "VariantCase<mess_dirty.wado/Shape,[f64,f64]>" {
-    index: i32,
-    case_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    is_unit: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "VariantCase<mess_dirty.wado/Shape,()>" {
-    index: i32,
-    case_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    is_unit: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "StructField<mess_dirty.wado/Logger,core:prelude/string.wado/String>" {
-    index: i32,
-    field_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    has_default: bool,
-    is_secret: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "StructField<mess_dirty.wado/Wrapper,i32>" {
-    index: i32,
-    field_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    has_default: bool,
-    is_secret: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "StructField<mess_dirty.wado/Counter,i32>" {
-    index: i32,
-    field_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    has_default: bool,
-    is_secret: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "StructField<mess_dirty.wado/Point,i32>" {
-    index: i32,
-    field_name: core:prelude/string.wado/String,
-    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-    has_default: bool,
-    is_secret: bool,
-    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
 pub struct "StartedWrite<u8>" {
@@ -1417,13 +1328,103 @@ pub struct "List<core:prelude/option.wado/Option<core:prelude/async.wado/ExternO
     used: i32,
 }
 
-pub struct "List<i32>" {
-    repr: Array<i32>,
+pub struct "List<u8>" {
+    repr: Array<u8>,
     used: i32,
 }
 
-pub struct "List<u8>" {
-    repr: Array<u8>,
+pub struct "List<core:prelude/string.wado/String>" {
+    repr: Array<core:prelude/string.wado/String>,
+    used: i32,
+}
+
+pub struct "List<[core:prelude/string.wado/String,core:prelude/string.wado/String]>" {
+    repr: Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]>,
+    used: i32,
+}
+
+pub struct "TemplateHole<./mess_dirty.wado/$tmpl$ebaa20f4a908b504,i32>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "FlagsBit<./mess_dirty.wado/Access>" {
+    bit: u64,
+    value: u32,
+    member_name: core:prelude/string.wado/String,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "EnumCase<./mess_dirty.wado/Color>" {
+    discriminant: i32,
+    value: ./mess_dirty.wado/Color,
+    case_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "VariantCase<./mess_dirty.wado/Shape,f64>" {
+    index: i32,
+    case_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    is_unit: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "VariantCase<./mess_dirty.wado/Shape,[f64,f64]>" {
+    index: i32,
+    case_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    is_unit: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "VariantCase<./mess_dirty.wado/Shape,()>" {
+    index: i32,
+    case_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    is_unit: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "StructField<./mess_dirty.wado/Logger,core:prelude/string.wado/String>" {
+    index: i32,
+    field_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    has_default: bool,
+    is_secret: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "StructField<./mess_dirty.wado/Wrapper,i32>" {
+    index: i32,
+    field_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    has_default: bool,
+    is_secret: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "StructField<./mess_dirty.wado/Counter,i32>" {
+    index: i32,
+    field_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    has_default: bool,
+    is_secret: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "StructField<./mess_dirty.wado/Point,i32>" {
+    index: i32,
+    field_name: core:prelude/string.wado/String,
+    wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+    has_default: bool,
+    is_secret: bool,
+    doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
+pub struct "List<i32>" {
+    repr: Array<i32>,
     used: i32,
 }
 
@@ -1433,17 +1434,17 @@ pub struct "Slice<u8>" {
     end: i32,
 }
 
+pub struct "TemplateHole<./mess_dirty.wado/$tmpl$ebaa20f4a908b504,[i32]>" {
+    index: i32,
+    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
+}
+
 pub struct "TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>" {
     index: i32,
     spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
 pub struct "TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>" {
-    index: i32,
-    spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
-}
-
-pub struct "TemplateHole<mess_dirty.wado/$tmpl$ebaa20f4a908b504,[i32]>" {
     index: i32,
     spec: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
@@ -1518,6 +1519,13 @@ pub struct "VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/R
     doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>,
 }
 
+enum Color {
+    Red,
+    Green,
+    Blue,
+    Alpha,
+}
+
 pub enum CopyResult {
     Completed,
     Dropped,
@@ -1584,13 +1592,6 @@ pub enum Ordering {
     Greater,
 }
 
-enum Color {
-    Red,
-    Green,
-    Blue,
-    Alpha,
-}
-
 pub enum ErrorCode {
     Io,
     IllegalByteSequence,
@@ -1601,6 +1602,28 @@ flags Access {
     Read,  // 0x1
     Write,  // 0x2
     Execute,  // 0x4
+}
+
+pub export fn run() {
+    "./mess_dirty.wado::$initialize_modules"();
+}
+
+pub fn "./mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::discriminant"(self: &./mess_dirty.wado/Shape) -> i32 {
+    return $variant_tag(self.value);
+}
+
+pub fn "./mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::members"() -> [core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>] {
+    return [VariantCase { index: 0, case_name: String { repr: packed"Circle", used: 6 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: false, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }, VariantCase { index: 1, case_name: String { repr: packed"Rect", used: 4 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: false, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }, VariantCase { index: 2, case_name: String { repr: packed"Dot", used: 3 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: true, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }];
+}
+
+pub fn "./mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::wire_tag"() -> core:prelude/option.wado/Option<core:prelude/string.wado/String> {
+    return core:prelude/option.wado/Option<core:prelude/string.wado/String>::None;
+}
+
+export fn "$cm_export__run"() {
+    "./mess_dirty.wado::$initialize_modules"();
+    "./mess_dirty.wado::run"();
+    cm_raw_call task-return(0);
 }
 
 fn frontier() -> u32 {
@@ -1914,11 +1937,7 @@ pub fn cold_path();
 
 pub fn stream_write(handle: i32, ptr: i32, len: i32) -> i32;
 
-pub fn waitable_set_new() -> i32;
-
 pub fn waitable_set_wait(ws: i32, outptr: i32) -> i32;
-
-pub fn waitable_set_drop(ws: i32);
 
 pub fn waitable_join(handle: i32, ws: i32);
 
@@ -1951,20 +1970,22 @@ fn copy_result(packed: i32) -> core:prelude/async.wado/CopyResult {
     };
 }
 
-fn cm_await_copy(handle: i32) -> i32 {
-    let ws: i32 = "core:builtin::waitable_set_new"();
-    "core:builtin::waitable_join"(handle, ws);
-    let evt_ptr: i32 = "core:builtin::realloc"(0, 0, 4, 8);
-    let code: i32 = "core:builtin::waitable_set_wait"(ws, evt_ptr);
-    let status: i32 = "core:builtin::i32_load"((evt_ptr + 4));
-    let freed: i32 = "core:builtin::realloc"(evt_ptr, 8, 4, 0);
-    "core:builtin::waitable_join"(handle, 0);
-    "core:builtin::waitable_set_drop"(ws);
-    return status;
+fn cm_await_copy(handle: i32) -> i32 with WaitableSet {
+    return cm_raw_call waitable-set-new()."core:prelude/async.wado/WaitableSet::wait_copy"(ResourceId { handle: handle });
 }
 
 fn cm_packed_upper(packed: i32) -> i32 {
     return (packed as u32 >> 4) as i32;
+}
+
+fn "core:prelude/async.wado/WaitableSet::wait_copy"(self: &core:prelude/async.wado/WaitableSet, id: core:prelude/async.wado/ResourceId) -> i32 {
+    "core:rt::cm_waitable_join"(self as i32, id);
+    let record: i32 = "core:builtin::realloc"(0, 0, 4, 8);
+    "core:builtin::waitable_set_wait"("core:builtin::core:builtin/resource_handle<core:prelude/async.wado/WaitableSet>"(self), record);
+    let packed: i32 = "core:builtin::i32_load"((record + 4));
+    "core:builtin::realloc"(record, 8, 4, 0);
+    "core:rt::cm_waitable_leave"(id);
+    return packed;
 }
 
 pub fn "core:prelude/async.wado/WaitOn^core:prelude/reflect.wado/ReflectVariant::discriminant"(self: &core:prelude/async.wado/WaitOn) -> i32 {
@@ -2909,22 +2930,30 @@ fn handle_identical(a: core:prelude/option.wado/Option<core:prelude/async.wado/E
     });
 }
 
-fn cm_await_blocked(handle: i32, packed: i32) -> i32 {
+fn cm_await_blocked(handle: i32, packed: i32) -> i32 with WaitableSet {
     if (packed != core:prelude/async.wado::CM_BLOCKED) {
         return packed;
     }
     return "core:prelude/async.wado::cm_await_copy"(handle);
 }
 
+fn cm_waitable_join(set: i32, id: core:prelude/async.wado/ResourceId) {
+    "core:builtin::waitable_join"(id.handle, set);
+}
+
+fn cm_waitable_leave(id: core:prelude/async.wado/ResourceId) {
+    "core:builtin::waitable_join"(id.handle, 0);
+}
+
 fn cm_copy_count(count: i32) -> i32 {
     return "core:prelude/numeric.wado::i32::min"(count, core:rt::CM_COPY_MAX);
 }
 
-fn cm_stream_write_once(handle: i32, ptr: i32, count: i32) -> i32 {
+fn cm_stream_write_once(handle: i32, ptr: i32, count: i32) -> i32 with WaitableSet {
     return "core:rt::cm_await_blocked"(handle, "core:builtin::stream_write"(handle, ptr, "core:rt::cm_copy_count"(count)));
 }
 
-fn cm_stream_write_raw_all_u8(handle: i32, data: core:prelude/slice.wado/Slice<u8>) -> core:prelude/async.wado/CopyResult {
+fn cm_stream_write_raw_all_u8(handle: i32, data: core:prelude/slice.wado/Slice<u8>) -> core:prelude/async.wado/CopyResult with WaitableSet {
     let len: i32 = data."core:prelude/slice.wado/Slice<u8>::len"();
     if (len == 0) {
         return core:prelude/async.wado/CopyResult::Completed;
@@ -2941,32 +2970,6 @@ fn cm_stream_write_raw_all_u8(handle: i32, data: core:prelude/slice.wado/Slice<u
             return result;
         }
     }
-}
-
-pub export fn run() {
-    "mess_dirty.wado::$initialize_modules"();
-}
-
-pub fn "mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::discriminant"(self: &mess_dirty.wado/Shape) -> i32 {
-    return $variant_tag(self.value);
-}
-
-pub fn "mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::members"() -> [core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>] {
-    return [VariantCase { index: 0, case_name: String { repr: packed"Circle", used: 6 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: false, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }, VariantCase { index: 1, case_name: String { repr: packed"Rect", used: 4 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: false, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }, VariantCase { index: 2, case_name: String { repr: packed"Dot", used: 3 }, wire_override: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None, is_unit: true, doc: core:prelude/option.wado/Option<core:prelude/string.wado/String>::None }];
-}
-
-pub fn "mess_dirty.wado/Shape^core:prelude/reflect.wado/ReflectVariant::wire_tag"() -> core:prelude/option.wado/Option<core:prelude/string.wado/String> {
-    return core:prelude/option.wado/Option<core:prelude/string.wado/String>::None;
-}
-
-export fn "$cm_export__run"() {
-    "mess_dirty.wado::$initialize_modules"();
-    "mess_dirty.wado::run"();
-    cm_raw_call task-return(0);
-}
-
-pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/String) {
-    &$Cell { value: other }."&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
 fn "core:prelude/slice.wado/Slice<u8>::internal_start"(self: &core:prelude/slice.wado/Slice<u8>) -> i32 {
@@ -3045,6 +3048,14 @@ pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/Strin
     other."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
+pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/String) {
+    &$Cell { value: other }."&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
+}
+
+fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/String, out: &mut core:prelude/string.wado/String) {
+    self.value."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
+}
+
 pub fn "core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>::fmt"(self: &core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>, t: &core:prelude/list.wado/$tmpl$4432d2d1cbeba55c, f: &mut core:prelude/format.wado/Formatter) {
     "core:prelude/list.wado::$hole_fmt$core:prelude/list.wado/$tmpl$4432d2d1cbeba55c"(t, self.index, f);
 }
@@ -3056,10 +3067,6 @@ pub fn "core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432
 
 fn "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(self: &mut Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>, index: i32, value: core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>) {
     "core:builtin::array_set"::<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>(self, index, value);
-}
-
-fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/String, out: &mut core:prelude/string.wado/String) {
-    self.value."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
 }
 
 pub fn "core:builtin/select<i32>"(cond: bool, if_true: i32, if_false: i32) -> i32;
@@ -3136,9 +3143,16 @@ fn "&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::inte
     self.value."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
 }
 
+fn "core:builtin/resource_handle<core:prelude/async.wado/WaitableSet>"(r: &core:prelude/async.wado/WaitableSet) -> i32;
+
 pub fn "core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(rx: core:prelude/async.wado/Stream<u8>) -> core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>;
 
 pub fn "core:builtin/array_set<u8>"(arr: &mut Array<u8>, idx: i32, value: u8);
+
+// retains: repr
+fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
+    return Slice<u8> { repr: repr, start: start, end: end };
+}
 
 pub fn "core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self: &mut core:prelude/format.wado/Formatter, is_negative: bool, alt_prefix: core:prelude/string.wado/String, digit_count: i32) -> i32 {
     let prefix: core:prelude/string.wado/StrSlice = alt_prefix."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::as_str_slice"();
@@ -3207,18 +3221,17 @@ pub fn "core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/strin
     }
 }
 
-// retains: repr
-fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
-    return Slice<u8> { repr: repr, start: start, end: end };
-}
+pub fn "core:builtin/select<i64>"(cond: bool, if_true: i64, if_false: i64) -> i64;
 
 pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/StrSlice>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/StrSlice) {
     other."core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
-pub fn "core:builtin/select<i64>"(cond: bool, if_true: i64, if_false: i64) -> i64;
-
 pub fn "$variant_tag$core:prelude/option.wado/Option<i32>"(self: &core:prelude/option.wado/Option<i32>) -> i32 {
+    return $variant_tag(self.value);
+}
+
+pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>"(self: &core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>) -> i32 {
     return $variant_tag(self.value);
 }
 
@@ -3558,11 +3571,11 @@ pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/Cop
     return $variant_tag(self.value);
 }
 
-pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>"(self: &core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>) -> i32 {
+pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>"(self: &core:prelude/option.wado/Option<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>) -> i32 {
     return $variant_tag(self.value);
 }
 
-pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>"(self: &core:prelude/option.wado/Option<core:prelude/async.wado/RawWaitableSet>) -> i32 {
+pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>"(self: &core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>) -> i32 {
     return $variant_tag(self.value);
 }
 
@@ -3618,6 +3631,10 @@ pub fn "$variant_tag$core:prelude/option.wado/Option<&Array<u8>>"(self: &core:pr
     return $variant_tag(self.value);
 }
 
+pub fn "$variant_tag$core:prelude/option.wado/Option<./mess_dirty.wado/Color>"(self: &core:prelude/option.wado/Option<./mess_dirty.wado/Color>) -> i32 {
+    return $variant_tag(self.value);
+}
+
 pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/fpfmt.wado/SpecialKind>"(self: &core:prelude/option.wado/Option<core:prelude/fpfmt.wado/SpecialKind>) -> i32 {
     return $variant_tag(self.value);
 }
@@ -3627,10 +3644,6 @@ pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/reflect.wado/C
 }
 
 pub fn "$variant_tag$core:prelude/option.wado/Option<core:prelude/traits.wado/Ordering>"(self: &core:prelude/option.wado/Option<core:prelude/traits.wado/Ordering>) -> i32 {
-    return $variant_tag(self.value);
-}
-
-pub fn "$variant_tag$core:prelude/option.wado/Option<mess_dirty.wado/Color>"(self: &core:prelude/option.wado/Option<mess_dirty.wado/Color>) -> i32 {
     return $variant_tag(self.value);
 }
 
@@ -3659,12 +3672,12 @@ pub fn "$initialize_module"() {
 }
 
 pub fn "$initialize_modules"() {
-    if mess_dirty.wado::$modules_initialized {
+    if ./mess_dirty.wado::$modules_initialized {
         return;
     }
     "core:builtin::cold_path"();
     "core:rt::$initialize_module"();
-    mess_dirty.wado::$modules_initialized = true;
+    ./mess_dirty.wado::$modules_initialized = true;
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<Array<u8>>"(v: core:prelude/option.wado/Option<Array<u8>>) -> core:prelude/option.wado/Option<Array<u8>> {
@@ -3676,7 +3689,7 @@ fn "$value_copy$core:prelude/option.wado/Option<Array<u8>>"(v: core:prelude/opti
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>"(v: core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>) -> core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>::Ok("mess_dirty.wado::$value_copy$core:prelude/list.wado/List<u8>"($vc_payload_0)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>::Ok("./mess_dirty.wado::$value_copy$core:prelude/list.wado/List<u8>"($vc_payload_0)),
         Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/list.wado/List<u8>,wasi:cli/types.wado/ErrorCode>::Err($vc_payload_1),
     };
 }
@@ -3689,38 +3702,38 @@ fn "$value_copy$core:prelude/list.wado/List<u8>"(v: core:prelude/list.wado/List<
 fn "$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/StrSlice>"(v: core:prelude/option.wado/Option<core:prelude/string.wado/StrSlice>) -> core:prelude/option.wado/Option<core:prelude/string.wado/StrSlice> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/string.wado/StrSlice>::Some("mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/string.wado/StrSlice>::Some("./mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>::Ok("mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/traits.wado/LenientParseError"(v: core:prelude/traits.wado/LenientParseError) -> core:prelude/traits.wado/LenientParseError {
-    return LenientParseError { reason: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.reason) };
+    return LenientParseError { reason: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.reason) };
 }
 
 // retains: v
 fn "$value_copy$core:prelude/option.wado/Option<[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]>"(v: core:prelude/option.wado/Option<[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]>) -> core:prelude/option.wado/Option<[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]>::Some("mess_dirty.wado::$value_copy$[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]>::Some("./mess_dirty.wado::$value_copy$[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]"($vc_payload_1)),
     };
 }
 
 // retains: v
 fn "$value_copy$[core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]"(v: [core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice]) -> [core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice] {
-    return [core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice] { 0: "mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.0), 1: "mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.1) };
+    return [core:prelude/string.wado/StrSlice,core:prelude/string.wado/StrSlice] { 0: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.0), 1: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.1) };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error>"(v: core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error>) -> core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error>::Err("mess_dirty.wado::$value_copy$core:prelude/string.wado/Utf8Error"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/string.wado/Utf8Error>::Err("./mess_dirty.wado::$value_copy$core:prelude/string.wado/Utf8Error"($vc_payload_1)),
     };
 }
 
@@ -3730,15 +3743,15 @@ fn "$value_copy$core:prelude/string.wado/Utf8Error"(v: core:prelude/string.wado/
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>"(v: core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>) -> core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>::Ok("mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>::Err("mess_dirty.wado::$value_copy$core:prelude/string.wado/Utf8Error"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>::Ok("./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/string.wado/String,core:prelude/string.wado/Utf8Error>::Err("./mess_dirty.wado::$value_copy$core:prelude/string.wado/Utf8Error"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<[i32,char]>"(v: core:prelude/option.wado/Option<[i32,char]>) -> core:prelude/option.wado/Option<[i32,char]> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<[i32,char]>::Some("mess_dirty.wado::$value_copy$[i32,char]"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<[i32,char]>::Some("./mess_dirty.wado::$value_copy$[i32,char]"($vc_payload_1)),
     };
 }
 
@@ -3749,25 +3762,25 @@ fn "$value_copy$[i32,char]"(v: [i32,char]) -> [i32,char] {
 fn "$value_copy$core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/traits.wado/ConvertError"(v: core:prelude/traits.wado/ConvertError) -> core:prelude/traits.wado/ConvertError {
-    return ConvertError { message: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.message) };
+    return ConvertError { message: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.message) };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError>"(v: core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError>) -> core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError>::Err("mess_dirty.wado::$value_copy$core:prelude/primitive.wado/ParseCharError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<char,core:prelude/primitive.wado/ParseCharError>::Err("./mess_dirty.wado::$value_copy$core:prelude/primitive.wado/ParseCharError"($vc_payload_1)),
     };
 }
 
@@ -3778,14 +3791,14 @@ fn "$value_copy$core:prelude/primitive.wado/ParseCharError"(v: core:prelude/prim
 fn "$value_copy$core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<bool,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError>"(v: core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError>) -> core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError>::Err("mess_dirty.wado::$value_copy$core:prelude/primitive.wado/ParseBoolError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<bool,core:prelude/primitive.wado/ParseBoolError>::Err("./mess_dirty.wado::$value_copy$core:prelude/primitive.wado/ParseBoolError"($vc_payload_1)),
     };
 }
 
@@ -3796,7 +3809,7 @@ fn "$value_copy$core:prelude/primitive.wado/ParseBoolError"(v: core:prelude/prim
 fn "$value_copy$core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError>"(v: core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError>) -> core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseFloatError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
     };
 }
 
@@ -3807,7 +3820,7 @@ fn "$value_copy$core:prelude/numparse.wado/ParseFloatError"(v: core:prelude/nump
 // retains: v
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind>"(v: core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind>) -> core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind>::Ok("mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"($vc_payload_0)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind>::Ok("./mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"($vc_payload_0)),
         Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/string.wado/StrSlice,core:prelude/numparse.wado/IntErrorKind>::Err($vc_payload_1),
     };
 }
@@ -3815,115 +3828,115 @@ fn "$value_copy$core:prelude/option.wado/Result<core:prelude/string.wado/StrSlic
 // retains: v
 fn "$value_copy$core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind>"(v: core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind>) -> core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind>::Ok("mess_dirty.wado::$value_copy$[bool,core:prelude/string.wado/StrSlice]"($vc_payload_0)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind>::Ok("./mess_dirty.wado::$value_copy$[bool,core:prelude/string.wado/StrSlice]"($vc_payload_0)),
         Err($vc_payload_1) => core:prelude/option.wado/Result<[bool,core:prelude/string.wado/StrSlice],core:prelude/numparse.wado/IntErrorKind>::Err($vc_payload_1),
     };
 }
 
 // retains: v
 fn "$value_copy$[bool,core:prelude/string.wado/StrSlice]"(v: [bool,core:prelude/string.wado/StrSlice]) -> [bool,core:prelude/string.wado/StrSlice] {
-    return [bool,core:prelude/string.wado/StrSlice] { 0: v.0, 1: "mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.1) };
+    return [bool,core:prelude/string.wado/StrSlice] { 0: v.0, 1: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/StrSlice"(v.1) };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
         Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/IntErrorKind>::Err($vc_payload_1),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>::Ok("mess_dirty.wado::$value_copy$[core:prelude/string.wado/String,u32]"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>::Ok("./mess_dirty.wado::$value_copy$[core:prelude/string.wado/String,u32]"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<[core:prelude/string.wado/String,u32],core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$[core:prelude/string.wado/String,u32]"(v: [core:prelude/string.wado/String,u32]) -> [core:prelude/string.wado/String,u32] {
-    return [core:prelude/string.wado/String,u32] { 0: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.0), 1: v.1 };
+    return [core:prelude/string.wado/String,u32] { 0: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.0), 1: v.1 };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError>"(v: core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError>) -> core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/numparse.wado/ParseFloatError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError>"(v: core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError>) -> core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/numparse.wado/ParseFloatError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
@@ -3934,231 +3947,231 @@ fn "$value_copy$core:prelude/numparse.wado/ParseIntError"(v: core:prelude/numpar
 fn "$value_copy$core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u32,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i32,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u16,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i16,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u8,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i8,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<core:prelude/int128.wado/i128>"(v: core:prelude/option.wado/Option<core:prelude/int128.wado/i128>) -> core:prelude/option.wado/Option<core:prelude/int128.wado/i128> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/int128.wado/i128>::Some("mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/int128.wado/i128>::Some("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<core:prelude/int128.wado/u128>"(v: core:prelude/option.wado/Option<core:prelude/int128.wado/u128>) -> core:prelude/option.wado/Option<core:prelude/int128.wado/u128> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/int128.wado/u128>::Some("mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/int128.wado/u128>::Some("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f32,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f64,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<i64,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<u64,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/i128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/i128,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>"(v: core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>) -> core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError> {
     return match v {
-        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>::Ok("mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
+        Ok($vc_payload_0) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>::Ok("./mess_dirty.wado::$value_copy$core:prelude/int128.wado/u128"($vc_payload_0)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<core:prelude/int128.wado/u128,core:prelude/numparse.wado/ParseIntError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseIntError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError>"(v: core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError>) -> core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/ConvertError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/ConvertError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError>"(v: core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError>) -> core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError>::Err("mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/traits.wado/LenientParseError>::Err("./mess_dirty.wado::$value_copy$core:prelude/traits.wado/LenientParseError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError>"(v: core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError>) -> core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<bf16,core:prelude/numparse.wado/ParseFloatError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError>"(v: core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError>) -> core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError> {
     return match v {
         Ok($vc_payload_0) => core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError>::Ok($vc_payload_0),
-        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError>::Err("mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
+        Err($vc_payload_1) => core:prelude/option.wado/Result<f16,core:prelude/numparse.wado/ParseFloatError>::Err("./mess_dirty.wado::$value_copy$core:prelude/numparse.wado/ParseFloatError"($vc_payload_1)),
     };
 }
 
 fn "$value_copy$core:prelude/option.wado/Option<core:prelude/async.wado/WaitEvent>"(v: core:prelude/option.wado/Option<core:prelude/async.wado/WaitEvent>) -> core:prelude/option.wado/Option<core:prelude/async.wado/WaitEvent> {
     return match v {
         None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/async.wado/WaitEvent>::Some("mess_dirty.wado::$value_copy$core:prelude/async.wado/WaitEvent"($vc_payload_1)),
+        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/async.wado/WaitEvent>::Some("./mess_dirty.wado::$value_copy$core:prelude/async.wado/WaitEvent"($vc_payload_1)),
     };
 }
 
@@ -4167,39 +4180,11 @@ fn "$value_copy$core:prelude/async.wado/WaitEvent"(v: core:prelude/async.wado/Wa
 }
 
 fn "$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"(v: core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>) -> core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]> {
-    return TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]> { index: v.index, spec: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.spec) };
+    return TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]> { index: v.index, spec: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.spec) };
 }
 
 fn "$value_copy$Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>"(v: Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>) -> Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>> {
     return "core:builtin::array_clone"::<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>(&v);
-}
-
-fn "$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>"(v: core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>) -> core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()> {
-    return VariantCase<mess_dirty.wado/Shape,()> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
-}
-
-fn "$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>"(v: core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>) -> core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]> {
-    return VariantCase<mess_dirty.wado/Shape,[f64,f64]> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
-}
-
-fn "$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>"(v: core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>) -> core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64> {
-    return VariantCase<mess_dirty.wado/Shape,f64> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
-}
-
-fn "$value_copy$[core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>]"(v: [core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>]) -> [core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>] {
-    return [core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>] { 0: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,f64>"(v.0), 1: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,[f64,f64]>"(v.1), 2: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<mess_dirty.wado/Shape,()>"(v.2) };
-}
-
-fn "$value_copy$mess_dirty.wado/Shape"(v: mess_dirty.wado/Shape) -> mess_dirty.wado/Shape {
-    return match v {
-        Circle($vc_payload_0) => mess_dirty.wado/Shape::Circle($vc_payload_0),
-        Rect($vc_payload_1) => mess_dirty.wado/Shape::Rect("mess_dirty.wado::$value_copy$[f64,f64]"($vc_payload_1)),
-        Dot => v,
-    };
-}
-
-fn "$value_copy$[f64,f64]"(v: [f64,f64]) -> [f64,f64] {
-    return [f64,f64] { 0: v.0, 1: v.1 };
 }
 
 fn "$value_copy$[u64,u64,u64]"(v: [u64,u64,u64]) -> [u64,u64,u64] {
@@ -4229,15 +4214,15 @@ fn "$value_copy$core:prelude/string.wado/StrSlice"(v: core:prelude/string.wado/S
 }
 
 fn "$value_copy$core:prelude/list.wado/$tmpl$4432d2d1cbeba55c"(v: core:prelude/list.wado/$tmpl$4432d2d1cbeba55c) -> core:prelude/list.wado/$tmpl$4432d2d1cbeba55c {
-    return $tmpl$4432d2d1cbeba55c { h0: v.h0, h1: v.h1, s0: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s0), r0: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r0), s1: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s1), r1: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r1), s2: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s2), r2: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r2) };
+    return $tmpl$4432d2d1cbeba55c { h0: v.h0, h1: v.h1, s0: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s0), r0: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r0), s1: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s1), r1: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r1), s2: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.s2), r2: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.r2) };
 }
 
 fn "$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>"(v: core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>) -> core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32> {
-    return TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32> { index: v.index, spec: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.spec) };
+    return TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32> { index: v.index, spec: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.spec) };
 }
 
 fn "$value_copy$[core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>]"(v: [core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>]) -> [core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>] {
-    return [core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>] { 0: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>"(v.0), 1: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>"(v.1) };
+    return [core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>,core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>] { 0: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>"(v.0), 1: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$4432d2d1cbeba55c,i32>"(v.1) };
 }
 
 fn "$value_copy$core:prelude/int128.wado/i128"(v: core:prelude/int128.wado/i128) -> core:prelude/int128.wado/i128 {
@@ -4249,47 +4234,36 @@ fn "$value_copy$core:prelude/int128.wado/u128"(v: core:prelude/int128.wado/u128)
 }
 
 fn "$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>"(v: core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>) -> core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult> {
-    return VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+    return VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
 }
 
 fn "$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>"(v: core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>) -> core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState> {
-    return VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+    return VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
 }
 
 fn "$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>"(v: core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>) -> core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()> {
-    return VariantCase<core:prelude/async.wado/ReadyEvent,()> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+    return VariantCase<core:prelude/async.wado/ReadyEvent,()> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
 }
 
 fn "$value_copy$[core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>]"(v: [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>]) -> [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>] {
-    return [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>] { 0: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>"(v.0), 1: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>"(v.1), 2: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>"(v.2) };
+    return [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>] { 0: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,()>"(v.0), 1: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CallState>"(v.1), 2: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/ReadyEvent,core:prelude/async.wado/CopyResult>"(v.2) };
 }
 
 fn "$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>"(v: core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>) -> core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent> {
-    return VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
-}
-
-fn "$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v: core:prelude/option.wado/Option<core:prelude/string.wado/String>) -> core:prelude/option.wado/Option<core:prelude/string.wado/String> {
-    return match v {
-        None => v,
-        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/string.wado/String>::Some("mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_1)),
-    };
-}
-
-fn "$value_copy$core:prelude/string.wado/String"(v: core:prelude/string.wado/String) -> core:prelude/string.wado/String {
-    return String { repr: "core:builtin::array_clone_prefix"::<u8>(&v.repr, v.used), used: v.used };
+    return VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
 }
 
 fn "$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>"(v: core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>) -> core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId> {
-    return VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId> { index: v.index, case_name: "mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+    return VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
 }
 
 fn "$value_copy$[core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>]"(v: [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>]) -> [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>] {
-    return [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>] { 0: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>"(v.0), 1: "mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>"(v.1) };
+    return [core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>,core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>] { 0: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ResourceId>"(v.0), 1: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<core:prelude/async.wado/WaitOn,core:prelude/async.wado/ReadyEvent>"(v.1) };
 }
 
 fn "$value_copy$core:prelude/async.wado/WaitOn"(v: core:prelude/async.wado/WaitOn) -> core:prelude/async.wado/WaitOn {
     return match v {
-        Host($vc_payload_0) => core:prelude/async.wado/WaitOn::Host("mess_dirty.wado::$value_copy$core:prelude/async.wado/ResourceId"($vc_payload_0)),
+        Host($vc_payload_0) => core:prelude/async.wado/WaitOn::Host("./mess_dirty.wado::$value_copy$core:prelude/async.wado/ResourceId"($vc_payload_0)),
         Settled($vc_payload_1) => core:prelude/async.wado/WaitOn::Settled($vc_payload_1),
     };
 }
@@ -4300,6 +4274,45 @@ fn "$value_copy$core:prelude/async.wado/ResourceId"(v: core:prelude/async.wado/R
 
 fn "$value_copy$[i64,i64]"(v: [i64,i64]) -> [i64,i64] {
     return [i64,i64] { 0: v.0, 1: v.1 };
+}
+
+fn "$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>"(v: core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>) -> core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()> {
+    return VariantCase<./mess_dirty.wado/Shape,()> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+}
+
+fn "$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>"(v: core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>) -> core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]> {
+    return VariantCase<./mess_dirty.wado/Shape,[f64,f64]> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+}
+
+fn "$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v: core:prelude/option.wado/Option<core:prelude/string.wado/String>) -> core:prelude/option.wado/Option<core:prelude/string.wado/String> {
+    return match v {
+        None => v,
+        Some($vc_payload_1) => core:prelude/option.wado/Option<core:prelude/string.wado/String>::Some("./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"($vc_payload_1)),
+    };
+}
+
+fn "$value_copy$core:prelude/string.wado/String"(v: core:prelude/string.wado/String) -> core:prelude/string.wado/String {
+    return String { repr: "core:builtin::array_clone_prefix"::<u8>(&v.repr, v.used), used: v.used };
+}
+
+fn "$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>"(v: core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>) -> core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64> {
+    return VariantCase<./mess_dirty.wado/Shape,f64> { index: v.index, case_name: "./mess_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.case_name), wire_override: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.wire_override), is_unit: v.is_unit, doc: "./mess_dirty.wado::$value_copy$core:prelude/option.wado/Option<core:prelude/string.wado/String>"(v.doc) };
+}
+
+fn "$value_copy$[core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>]"(v: [core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>]) -> [core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>] {
+    return [core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>,core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>] { 0: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,f64>"(v.0), 1: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,[f64,f64]>"(v.1), 2: "./mess_dirty.wado::$value_copy$core:prelude/reflect.wado/VariantCase<./mess_dirty.wado/Shape,()>"(v.2) };
+}
+
+fn "$value_copy$./mess_dirty.wado/Shape"(v: ./mess_dirty.wado/Shape) -> ./mess_dirty.wado/Shape {
+    return match v {
+        Circle($vc_payload_0) => ./mess_dirty.wado/Shape::Circle($vc_payload_0),
+        Rect($vc_payload_1) => ./mess_dirty.wado/Shape::Rect("./mess_dirty.wado::$value_copy$[f64,f64]"($vc_payload_1)),
+        Dot => v,
+    };
+}
+
+fn "$value_copy$[f64,f64]"(v: [f64,f64]) -> [f64,f64] {
+    return [f64,f64] { 0: v.0, 1: v.1 };
 }
 
 fn "$value_copy$core:prelude/list.wado/List<i32>"(v: core:prelude/list.wado/List<i32>) -> core:prelude/list.wado/List<i32> {

@@ -21,7 +21,7 @@ interface Dom {
     fn root() -> Node;
 }
 
-fn ask_the_host() -> bool with (Dom, Subtask) {
+fn ask_the_host() -> bool with Dom {
     let n = Dom::root();
     Dom::settle(n).wait();
     // A call nobody waits on drops without a result to lift.
@@ -30,7 +30,7 @@ fn ask_the_host() -> bool with (Dom, Subtask) {
 }
 
 // No host answers under `wado run`, so the calls are compiled and never made.
-export fn run() with (Dom, Subtask) {
+export fn run() with Dom {
     if builtin::black_box(false) {
         let _ = ask_the_host();
     }

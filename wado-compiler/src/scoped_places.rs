@@ -17,9 +17,10 @@ use crate::ast::{
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::elaborator::util::literal_subscript;
 use crate::module_source::ModuleSource;
+use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place::{self, Write, landing_subscripts};
-use crate::tir::{ResolvedType, TypeId};
+use crate::tir::TypeId;
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
 
@@ -347,7 +348,7 @@ impl Checker<'_> {
             fn visit_pattern(&mut self, pat: &Pattern) {
                 if let Pattern::Ident { id, .. } | Pattern::MutIdent { id, .. } = pat
                     && let Some(ty) = self.0.sem.local_type(*id)
-                    && let ResolvedType::MutRef(value) = *self.0.sem.types.get(ty)
+                    && let Some((RefKind::Mut, value)) = self.0.sem.types.reference(ty)
                     && self.0.stores_back(value)
                 {
                     self.1.push(*id);

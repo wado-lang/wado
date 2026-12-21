@@ -860,11 +860,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if binding.is_mut {
             return;
         }
-        if self
-            .tysys
-            .type_table
-            .borrow()
-            .represents_mut_ref(binding.type_id)
+        if self.tysys.type_table.borrow().is_mut_ref(binding.type_id)
             || self.place_crosses_cell(callee)
         {
             return;
@@ -1066,7 +1062,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             tt.compiler_trait_fq(CompilerItem::ListArg)
                 .with_args(vec![tt.fq_type_name(element)])
         };
-        let layers = self.tysys.type_table.borrow_mut().reference_layers(arg);
+        let layers = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .spelled_reference_layers(arg);
         layers
             .into_iter()
             .find(|&(_, ty)| self.answers_at_layer(ty, &list_arg))
@@ -1076,7 +1076,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// its own, since one holds every trait its pointee holds.
     fn answers_at_layer(&self, layer: TypeId, trait_: &FqTraitName) -> bool {
         let tt = self.tysys.type_table.borrow();
-        if tt.ref_pointee(layer).is_none() {
+        if tt.spelled_ref_pointee(layer).is_none() {
             drop(tt);
             return self
                 .tysys
@@ -1098,7 +1098,7 @@ impl TypeSystem {
     /// bounded `<F: fn(...)>` is called through its bound.
     pub(super) fn as_fn_signature(&self, type_id: TypeId) -> Option<FnSignature> {
         let table = self.type_table.borrow();
-        let base = table.callable_head(table.matched_type(type_id));
+        let base = table.callable_head(table.peel_refs(type_id));
         match table.get(base) {
             ResolvedType::Function {
                 is_mut,
@@ -1213,7 +1213,7 @@ impl TypeSystem {
     /// `W<T>::b` spelling would leave no index answering.
     fn rewritten_callee<'a>(&self, receiver: TypeId, suffix: &str) -> CalleeIdentKind<'a> {
         let table = self.type_table.borrow();
-        let head = match table.nominal_def(table.peel_refs(receiver)) {
+        let head = match table.nominal_def(table.peel_spelled_refs(receiver)) {
             Some(def) => self.resolutions.defs().name(def).to_string(),
             None => table.fq_type_name(receiver).to_display(),
         };
@@ -1791,7 +1791,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // which keys an `impl … for &A` by its reference kind.
         if pretyped_args.is_none()
             && let CalleeIdentKind::Rewritten { receiver, .. } = callee_kind
-            && self.tysys.type_table.borrow().is_reference(receiver)
+            && self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_reference(receiver)
             && let [head, method] = ident.segments.as_slice()
         {
             return ControlFlow::Break(self.resolve_static_method_call_restricted_to_trait(
@@ -3694,7 +3698,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         call: &ast::CallExpr,
         args: &[TypeId],
     ) -> bool {
-        let is_ref = |this: &Self, t| this.tysys.type_table.borrow().ref_pointee(t).is_some();
+        let is_ref = |this: &Self, t| {
+            this.tysys
+                .type_table
+                .borrow()
+                .spelled_ref_pointee(t)
+                .is_some()
+        };
         let mismatched: Vec<usize> = (0..param_types.len().min(args.len()))
             .filter(|&i| {
                 is_ref(self, param_types[i])
@@ -4214,7 +4224,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .all(|sig| {
                 sig.declaring_impl.is_none_or(|block| {
                     let table = self.tysys.type_table.borrow();
-                    sig.decl.return_type == Some(table.peel_refs(table.impl_target_whole(block)))
+                    sig.decl.return_type
+                        == Some(table.peel_spelled_refs(table.impl_target_whole(block)))
                 })
             });
         if !returns_its_block {

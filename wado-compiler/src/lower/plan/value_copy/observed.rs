@@ -201,7 +201,7 @@ impl Scan<'_> {
     fn visit_binding_pattern(&mut self, pattern: &TirPattern, owner: TypeId, path: &mut Steps) {
         match pattern {
             TirPattern::Binding { type_id, .. } => {
-                if !path.is_empty() && self.type_table.is_reference(*type_id) {
+                if !path.is_empty() && self.type_table.is_spelled_reference(*type_id) {
                     self.held.push(path.clone());
                 }
             }
@@ -274,7 +274,7 @@ impl TirRefVisitor for Scan<'_> {
                 ..
             }) if matches!(target.kind, TirExprKind::Local { .. }) => self.bind_local(value),
             TirStmtKind::LetDestructure { pattern, value }
-                if self.type_table.is_reference(value.type_id) =>
+                if self.type_table.is_spelled_reference(value.type_id) =>
             {
                 self.visit_binding_pattern(pattern, value.type_id, &mut Vec::new());
             }
@@ -325,7 +325,7 @@ impl TirRefVisitor for Scan<'_> {
                 expr: scrutinee,
                 arms,
             } => {
-                if self.type_table.is_reference(scrutinee.type_id) {
+                if self.type_table.is_spelled_reference(scrutinee.type_id) {
                     for arm in arms {
                         self.visit_binding_pattern(
                             &arm.pattern,

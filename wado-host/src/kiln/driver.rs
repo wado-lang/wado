@@ -43,10 +43,10 @@ use wado_compiler::kiln::{
     harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
     validate_options,
 };
-use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
 use wado_lsp::host::discovery::absolute;
+use wado_path_pattern::wado_path;
 
 use super::metadata::{
     self as kiln_metadata, FileHash as MetaFileHash, METADATA_VERSION, Metadata,
@@ -272,25 +272,25 @@ pub async fn execute<H: CompilerHost>(
     let mut checked = Vec::with_capacity(response.files.len());
     for file in &response.files {
         let rel = validate_rel_output_path(&file.path)?;
+        // Spelled as the host will name the file it writes.
+        let normalized = wado_path::of_host(&rel)
+            .and_then(|rel| wado_path::join(invocation.output_dir.as_str(), &rel))
+            .map_err(|_| ExecuteError::InvalidOutputPath {
+                path: file.path.clone(),
+            })?;
         if !has_generated_marker(&file.content) {
             return Err(ExecuteError::MissingHeader {
                 path: file.path.clone(),
             });
         }
-        checked.push((rel, file));
+        checked.push((rel, InvocationPath(normalized), file));
     }
 
     let output_dir_abs = manifest_root.join(invocation.output_dir.as_str());
     let mut outputs = Vec::with_capacity(checked.len());
-    for (rel, file) in checked {
+    for (rel, normalized, file) in checked {
         let full_path = output_dir_abs.join(&rel);
         let bytes = file.content.as_bytes();
-
-        let normalized = InvocationPath::normalize(&format!(
-            "{}/{}",
-            invocation.output_dir.as_str(),
-            rel.to_string_lossy()
-        ));
 
         if let Some(parent) = full_path.parent() {
             std::fs::create_dir_all(parent).map_err(|source| ExecuteError::Io {
@@ -399,16 +399,10 @@ fn record_redirects(
     entry_path: &str,
 ) {
     let abs = absolute(&manifest_root.join(entry_path));
-    index.insert_invocation(invocation, &path_to_kiln_uri(&abs));
-}
-
-/// Compose the `kiln:` redirect URI for an absolute filesystem path.
-///
-/// Populates [`wado_compiler::kiln::InvocationIndex`] entries. Thin wrapper over
-/// [`wado_compiler::loader::path_to_kiln_uri`] (the single producer shared with
-/// the LSP); the caller must make the path absolute first.
-fn path_to_kiln_uri(path: &Path) -> String {
-    wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
+    index.insert_invocation(
+        invocation,
+        &wado_compiler::loader::host_path_to_kiln_uri(&abs),
+    );
 }
 
 /// Outcome of comparing a [`Metadata`] record to the current state of
@@ -708,7 +702,11 @@ fn walk_and_delete(
             Ok(r) => r,
             Err(_) => continue,
         };
-        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        // No output is named by a path the fold refuses, so such a file is not
+        // this run's to delete.
+        let Ok(rel_str) = wado_path::of_host(rel) else {
+            continue;
+        };
         if kept.contains(rel_str.as_str()) {
             continue;
         }
@@ -1216,7 +1214,7 @@ pub async fn harvest_invocations(
     // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let manifest_dir = normalize(&manifest_dir.to_string_lossy());
+    let manifest_dir = wado_path::of_host(&manifest_dir).expect("an absolute path folds");
     let (invocations, diagnostics) =
         harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {
@@ -1743,9 +1741,21 @@ fn emit_metadata_load_warning<H: CompilerHost>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::current_thread_runtime;
     use wado_compiler::kiln::InvocationInput;
 
     const HEADER: &str = "#![generated(by = \"ns:proto@1.0.0\", sources = [])]\n";
+
+    /// A test host's files, served at their folded paths as a real host's are.
+    fn folded_sources(sources: &[(&str, &[u8])]) -> indexmap::IndexMap<String, Vec<u8>> {
+        sources
+            .iter()
+            .map(|(path, bytes)| {
+                let key = wado_path::fold(path).expect("a test host serves a path that folds");
+                (key, bytes.to_vec())
+            })
+            .collect()
+    }
 
     mod execute_tests {
         use super::*;
@@ -1768,12 +1778,8 @@ mod tests {
                 sources: &[(&str, &[u8])],
                 response: Result<GeneratorResponse, GeneratorRunnerError>,
             ) -> Self {
-                let sources = sources
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                    .collect();
                 Self {
-                    sources,
+                    sources: folded_sources(sources),
                     response: Mutex::new(Some(response)),
                     requests: Mutex::new(Vec::new()),
                 }
@@ -1928,13 +1934,6 @@ mod tests {
             assert_eq!(merged.len(), 2);
         }
 
-        fn runtime() -> tokio::runtime::Runtime {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-        }
-
         #[test]
         fn writes_outputs_as_returned_and_reports_hashes() {
             let tmp = tempfile::tempdir().unwrap();
@@ -1961,14 +1960,14 @@ mod tests {
             );
 
             let inv = sample_invocation();
-            let run = runtime()
+            let run = current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm-bytes", tmp.path(), &host).await })
                 .unwrap();
 
             assert_eq!(run.outputs.len(), 2);
-            assert_eq!(run.outputs[0].path, "build/kiln/proto/lib.wado");
+            assert_eq!(run.outputs[0].path, "./build/kiln/proto/lib.wado");
             assert!(run.outputs[0].is_entry);
-            assert_eq!(run.outputs[1].path, "build/kiln/proto/sub/mod.wado");
+            assert_eq!(run.outputs[1].path, "./build/kiln/proto/sub/mod.wado");
             assert!(!run.outputs[1].is_entry);
 
             let lib =
@@ -2002,7 +2001,7 @@ mod tests {
             );
 
             let inv = sample_invocation();
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm-bytes", tmp.path(), &host).await })
                 .unwrap_err();
 
@@ -2017,7 +2016,7 @@ mod tests {
                 &[("schema.proto", b"x"), ("dep.proto", b"y")],
                 Err(GeneratorRunnerError::Unsupported),
             );
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             assert_matches!(err, ExecuteError::Runner(GeneratorRunnerError::Unsupported));
@@ -2030,11 +2029,11 @@ mod tests {
                 &[("dep.proto", b"y")],
                 Err(GeneratorRunnerError::Unsupported),
             );
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             match err {
-                ExecuteError::LoadInput { path, .. } => assert_eq!(path, "schema.proto"),
+                ExecuteError::LoadInput { path, .. } => assert_eq!(path, "./schema.proto"),
                 other => panic!("expected LoadInput, got {other:?}"),
             }
         }
@@ -2050,7 +2049,7 @@ mod tests {
                 }],
             };
             let host = MockHost::new(&[("schema.proto", b"x"), ("dep.proto", b"y")], Ok(response));
-            let err = runtime()
+            let err = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap_err();
             match err {
@@ -2074,15 +2073,15 @@ mod tests {
             };
             inv.options = options.clone();
 
-            runtime()
+            current_thread_runtime()
                 .block_on(async { execute(&inv, b"wasm", tmp.path(), &host).await })
                 .unwrap();
             let reqs = host.requests.lock().unwrap();
             assert_eq!(reqs.len(), 1);
             assert_eq!(reqs[0].options, options);
-            assert_eq!(reqs[0].primary.path, "schema.proto");
+            assert_eq!(reqs[0].primary.path, "./schema.proto");
             assert_eq!(reqs[0].inputs.len(), 1);
-            assert_eq!(reqs[0].inputs[0].path, "dep.proto");
+            assert_eq!(reqs[0].inputs[0].path, "./dep.proto");
         }
 
         /// A file served a range at a time, remembering the furthest byte read.
@@ -2192,19 +2191,19 @@ mod tests {
             let tmp = tempfile::tempdir().unwrap();
             let host = RangedHost {
                 files: [
-                    ("schema.proto".to_string(), checkpoint(b"{}", 64)),
-                    ("dep.proto".to_string(), checkpoint(b"{\"w\":1}", 1 << 20)),
+                    ("./schema.proto".to_string(), checkpoint(b"{}", 64)),
+                    ("./dep.proto".to_string(), checkpoint(b"{\"w\":1}", 1 << 20)),
                 ]
                 .into_iter()
                 .collect(),
                 requests: Mutex::default(),
             };
-            let run = runtime()
+            let run = current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp.path(), &host).await })
                 .unwrap();
 
             assert_eq!(run.extents, [Some(10), Some(15)]);
-            for (path, extent) in [("schema.proto", 10), ("dep.proto", 15)] {
+            for (path, extent) in [("./schema.proto", 10), ("./dep.proto", 15)] {
                 assert_eq!(*host.files[path].furthest.lock().unwrap(), extent, "{path}");
             }
             let reqs = host.requests.lock().unwrap();
@@ -2228,10 +2227,7 @@ mod tests {
         impl HashOnlyHost {
             fn new(sources: &[(&str, &[u8])]) -> Self {
                 Self {
-                    sources: sources
-                        .iter()
-                        .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                        .collect(),
+                    sources: folded_sources(sources),
                 }
             }
         }
@@ -2261,13 +2257,6 @@ mod tests {
             fn unpackaged_index(&self) -> DependencyIndex {
                 unreachable!("the entry lies in no package")
             }
-        }
-
-        fn runtime() -> tokio::runtime::Runtime {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
         }
 
         fn sample_invocation() -> Invocation {
@@ -2338,13 +2327,10 @@ mod tests {
                 }
             }
             let host = H {
-                sources: sources
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
-                    .collect(),
+                sources: folded_sources(sources),
                 response: Mutex::new(Some(Ok(response))),
             };
-            runtime()
+            current_thread_runtime()
                 .block_on(async { execute(&sample_invocation(), b"wasm", tmp, &host).await })
                 .unwrap()
         }
@@ -2378,14 +2364,14 @@ mod tests {
 
             assert_eq!(entry.invocation, "proto");
             assert_eq!(entry.generator, "ns:proto@1.0.0");
-            assert_eq!(entry.primary.path, "schema.proto");
+            assert_eq!(entry.primary.path, "./schema.proto");
             assert_eq!(entry.primary.hash.len(), 64);
             assert!(entry.primary.hash.chars().all(|c| c.is_ascii_hexdigit()));
             assert_eq!(entry.inputs.len(), 1);
-            assert_eq!(entry.inputs[0].path, "dep.proto");
+            assert_eq!(entry.inputs[0].path, "./dep.proto");
             assert_eq!(entry.options_hash, "sha256:optdigest");
             assert_eq!(entry.outputs.len(), 1);
-            assert_eq!(entry.outputs[0].path, "build/kiln/proto/lib.wado");
+            assert_eq!(entry.outputs[0].path, "./build/kiln/proto/lib.wado");
             assert!(entry.outputs[0].entry);
         }
         #[test]
@@ -2404,7 +2390,7 @@ mod tests {
                 String::new(),
             );
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Hit);
@@ -2427,7 +2413,7 @@ mod tests {
                 String::new(),
             );
             let host = HashOnlyHost::new(&[("schema.proto", b"different"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Miss);
@@ -2450,7 +2436,7 @@ mod tests {
             );
             std::fs::remove_file(tmp.path().join("build/kiln/proto/lib.wado")).unwrap();
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::Miss);
@@ -2478,7 +2464,7 @@ mod tests {
             )
             .unwrap();
             let host = HashOnlyHost::new(&[("schema.proto", b"p"), ("dep.proto", b"d")]);
-            let hit = runtime().block_on(async {
+            let hit = current_thread_runtime().block_on(async {
                 cache_matches(&entry, &sample_invocation(), tmp.path(), &host, "").await
             });
             assert_eq!(hit, CacheCheck::HitButModified);
@@ -2507,11 +2493,11 @@ mod tests {
             let deleted = reconcile_outputs(
                 tmp.path(),
                 &out_dir,
-                &["build/kiln/proto/kept.wado".to_string()],
+                &["./build/kiln/proto/kept.wado".to_string()],
             )
             .unwrap();
 
-            assert_eq!(deleted, vec!["build/kiln/proto/orphan.wado".to_string()]);
+            assert_eq!(deleted, vec!["./build/kiln/proto/orphan.wado".to_string()]);
             assert!(kept_path.exists());
             assert!(!orphan_path.exists());
             assert!(hand_written_path.exists());
@@ -2553,7 +2539,7 @@ mod tests {
                 reconcile_outputs(tmp.path(), &tmp.path().join("build/kiln/proto"), &[]).unwrap();
             assert_eq!(
                 deleted,
-                vec!["build/kiln/proto/sub/orphan.wado".to_string()]
+                vec!["./build/kiln/proto/sub/orphan.wado".to_string()]
             );
         }
     }

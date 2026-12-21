@@ -368,7 +368,7 @@ So `println` needs only `with Stdout`, though its body creates a stream and drop
 
 A family of resources under [`extends`](./spec-components.md#resource-inheritance) is one effect: a resource implies every other member, ancestors, descendants and siblings alike. So `with Node` covers what a `Node` inherits and what a handle [narrowed](./spec-patterns.md#type-patterns) from it offers.
 
-An operation still belongs to the resource declaring it, and so does its demand, whatever resource the handle is and however the call is spelled: `n.tag()`, `Node::tag(&n)` and `EventTarget::tag(&n)` on a `Node` all demand `EventTarget`. That resource's handler is the one the call reaches, so a handler of `Node` answers only what `Node` declares, and a `with Node => … do` block grants `Node` alone. Where its body reaches `EventTarget`'s operations with no handler for them, the [`unhandled_operation`](./spec-diagnostics.md#the-unhandled_operation-lint) lint warns.
+An operation still belongs to the resource declaring it, and so does its demand, whatever resource the handle is and however the call is spelled: `n.tag()`, `Node::tag(&n)` and `EventTarget::tag(&n)` on a `Node` all demand `EventTarget`. That resource's handler is the one the call reaches, so a handler of `Node` answers only what `Node` declares, and a `with Node => … do` block grants no other member of `Node`'s family. Where its body reaches `EventTarget`'s operations with no handler for them, the [`unhandled_operation`](./spec-diagnostics.md#the-unhandled_operation-lint) lint warns.
 
 <!-- {"fixture":"spec_effects_operation_owner.wado"} -->
 
@@ -439,10 +439,11 @@ impl Wrap {
 }
 ```
 
-Three bodies hold an effect they do not name:
+Four bodies hold an effect they do not name:
 
 - A method of a resource's own `impl R` is one of `R`'s operations. Its body holds `R`, and a call of it demands `R`.
-- A [handler](#handlers) method of `E`. It builds what `E`'s operations hand back, so it holds the resources they mention, transitively, but not their `extends` families. `E` itself, and any other member of its family, it declares where it calls one ([Where a Handler Method Runs](#where-a-handler-method-runs)).
+- A [handler](#handlers) method of `E`. It builds what `E`'s operations hand back, so it holds the resources they mention, transitively, but not their `extends` families, and not a resource a host implements. Nobody outside holds `E` for what a handler answers, so an operation of such a resource would reach the host on no one's declaration. `E` itself, and any other member of its family, it declares where it calls one ([Where a Handler Method Runs](#where-a-handler-method-runs)).
+- The body of a `with E => h do` block. It holds `E` ([Installing a Handler](#installing-a-handler)) and what a handler method of `E` holds, so whoever starts a value through `E` can finish it. What it holds this way is held, not answered: an operation of such a resource reaches that resource's own handler, as it would outside the block.
 - A drop. A resource's drop is ambient ([Resources as Effects](#resources-as-effects)), and `Drop::drop` is declared `#[ambient(_)]` ([Ambient Functions](#ambient-functions)), so an impl's body performs what its release needs.
 
 A closure holds nothing it was handed, as a function does not. A handle it captures is no grant, so its type's row lists each operation it calls on one, narrowed or not:

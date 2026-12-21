@@ -1,14 +1,18 @@
 // A refused target stops neither the targets after it nor the value: each
-// reports its own error.
+// target reports its own error, where the target is.
+
+global G: i32 = 0;
 
 export fn run() {
     let xs: List<i32> = [1];
     let ys: List<i32> = [2];
-    [xs[0], ys[0]] = [1, undefined_fn()];
-    xs[0] = undefined_fn();
+    [xs[0], ys[0]] = [1, 2];
+    xs[0] = 3;
+    let mut a = 0;
+    [a, G] = [a, 2];
 }
 
 __DATA__
 {
-    "compile_error": ":7:6: analysis error: cannot assign into immutable 'xs'; 7:13: cannot assign into immutable 'ys'; 7:26: unknown function 'undefined_fn'; 8:5: cannot assign into immutable 'xs'; 8:13: unknown function 'undefined_fn'"
+    "compile_error": ":9:6: analysis error: cannot assign into immutable 'xs'; 9:13: cannot assign into immutable 'ys'; 10:5: cannot assign into immutable 'xs'; 12:9: cannot assign to immutable global variable 'G'"
 }
