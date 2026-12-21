@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797843819757,
+  "lastUpdate": 1797845167092,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97913,6 +97913,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/54fa1a4d02794c8bd639fca2515c9b1a64894ed8"
         },
         "date": 1797843819224,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3403,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7578,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25739,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343332,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23478d83c92fd609c629d8d8ad3240fdafde40f3",
+          "message": "Merge pull request #3180 from wado-lang/claude/test-on-runner\n\nrefactor(host): a runner can run one test as wado test does",
+          "timestamp": "2026-12-21T17:54:54+09:00",
+          "tree_id": "90e9de404a1f644ba55fb40115d4854b5761f5a5",
+          "url": "https://github.com/wado-lang/wado/commit/23478d83c92fd609c629d8d8ad3240fdafde40f3"
+        },
+        "date": 1797845165830,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
