@@ -26,7 +26,9 @@ use crate::tir::{
     CallArg, CaptureSource, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, borrowed, is_index_accessor, past_reinterprets, step};
+use crate::tir_place::{
+    Step, borrowed, is_accessor_call, is_index_accessor, lends_element, past_reinterprets, step,
+};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 
@@ -164,10 +166,19 @@ impl Slot {
 struct Frame {
     slots: Vec<Slot>,
     captures: Vec<Slot>,
-    /// The bindings reify made to read an operand once, by slot, each with
-    /// what a write into it meets, by [`Reach`]. Such a binding holds no place
-    /// of its own, so a write into it is a write into the operand.
-    operands: IndexMap<u32, [Option<Refusal>; 3]>,
+    /// The bindings reify made to read an operand once, by slot. Such a
+    /// binding holds no place of its own, so a write into it is a write into
+    /// the operand.
+    operands: IndexMap<u32, Operand>,
+}
+
+/// A binding reify made to read an operand once.
+struct Operand {
+    /// What a write into it meets, by [`Reach`].
+    outcomes: [Option<Refusal>; 3],
+    /// Whether it holds the element a subscript's accessor lends, which a
+    /// write through it reaches as the subscript's.
+    subscript: bool,
 }
 
 /// What of a place a write replaces.
@@ -249,11 +260,11 @@ impl Checker<'_, '_> {
         } = &reference.kind
         {
             self.judge(site, place, self.lent_reach(place.type_id), span);
-        } else if let TirExprKind::Call { args, .. } = &reference.kind
-            && self.lends_element(reference)
-        {
-            // The borrow of the container is this lend's own.
-            self.judged.insert(from_ref(&args[0].expr));
+        } else if lends_element(&self.sem.types, reference) || self.holds_subscript(reference) {
+            if let TirExprKind::Call { args, .. } = &reference.kind {
+                // The borrow of the container is this lend's own.
+                self.judged.insert(from_ref(&args[0].expr));
+            }
             let element = self
                 .sem
                 .types
@@ -283,12 +294,6 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Whether `expr` is a call lending an element of its container mutably.
-    fn lends_element(&self, expr: &TirExpr) -> bool {
-        is_accessor_call(expr, self.sem.types.compiler_items())
-            && self.sem.types.ref_kind(expr.type_id) == Some(RefKind::Mut)
-    }
-
     /// How far a write into `reach` of `at` reaches once it goes through its
     /// base `base`, where `base` may be a reference: through a `&` it is
     /// refused, and through a `&mut` it reaches the referent. A reference an
@@ -301,7 +306,7 @@ impl Checker<'_, '_> {
     fn through(&self, at: &TirExpr, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
         let kind = self.sem.types.ref_kind(base.type_id);
         let items = self.sem.types.compiler_items();
-        if is_accessor_call(base, items) {
+        if is_accessor_call(base, items) || self.holds_subscript(base) {
             let settled = !matches!(reach, Reach::Whole) && subscript_accessor(at, items).is_some();
             return match kind {
                 Some(RefKind::ImmutableReference) if !settled => {
@@ -354,7 +359,7 @@ impl Checker<'_, '_> {
             } else {
                 break;
             };
-            if self.lends_element(base) && subscript_accessor(at, items).is_none() {
+            if lends_element(&self.sem.types, base) && subscript_accessor(at, items).is_none() {
                 return None;
             }
             reach = match self.through(at, base, reach) {
@@ -365,9 +370,9 @@ impl Checker<'_, '_> {
         }
         let frame = self.frame();
         if let TirExprKind::Local { index, .. } = &at.kind
-            && let Some(outcomes) = frame.operands.get(index)
+            && let Some(operand) = frame.operands.get(index)
         {
-            return outcomes[reach as usize].clone();
+            return operand.outcomes[reach as usize].clone();
         }
         let part = match reach {
             // A whole binding assigned is the binder's to judge.
@@ -397,6 +402,26 @@ impl Checker<'_, '_> {
         (part && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
     }
 
+    /// Whether `expr` reads a binding holding a subscript's element, which
+    /// its accessor lent.
+    fn holds_subscript(&self, expr: &TirExpr) -> bool {
+        matches!(&expr.kind, TirExprKind::Local { index, .. }
+            if self.frame().operands.get(index).is_some_and(|operand| operand.subscript))
+    }
+
+    /// Visit what a subscript's accessor `accessor` reads: the container,
+    /// past the borrow the accessor takes it by, and the subscripts. The
+    /// accessor's lend is the subscript's, judged with the write.
+    fn visit_subscript(&mut self, accessor: &TirExpr) {
+        let TirExprKind::Call { args, .. } = &accessor.kind else {
+            unreachable!("an accessor is a call");
+        };
+        self.visit_expr(container(args));
+        for arg in &args[1..] {
+            self.visit_expr(&arg.expr);
+        }
+    }
+
     /// Whether the global is declared `mut`, from its declaration: a partial
     /// [`Semantics`] may leave its module's TIR out.
     fn global_is_mut(&self, module_source: &ModuleSource, name: &str) -> bool {
@@ -409,11 +434,6 @@ impl Checker<'_, '_> {
             })
             .expect("a global read names a global its module declares")
     }
-}
-
-/// Whether `expr` is a call handing out an element of its container.
-fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
-    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
 }
 
 /// The accessor a subscript reads its element through, where `expr` is that
@@ -450,13 +470,16 @@ impl TirRefVisitor for Checker<'_, '_> {
         {
             // A write through the operand meets what a write into its value
             // would.
-            let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
-                .map(|reach| self.refusal(value, reach));
+            let operand = Operand {
+                outcomes: [Reach::Whole, Reach::Part, Reach::Referent]
+                    .map(|reach| self.refusal(value, reach)),
+                subscript: value.marks().subscript,
+            };
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
                 .operands
-                .insert(*local_index, outcomes);
+                .insert(*local_index, operand);
         }
         self.walk_stmt(stmt);
     }
@@ -482,7 +505,11 @@ impl TirRefVisitor for Checker<'_, '_> {
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
                 self.judge_lend(Site::Assignment, &args[0].expr, container(args).span);
             }
-            TirExprKind::Call { func, .. } if self.lends_element(expr) => {
+            TirExprKind::Call { .. } if expr.marks().subscript => {
+                self.visit_subscript(expr);
+                return;
+            }
+            TirExprKind::Call { func, .. } if lends_element(&self.sem.types, expr) => {
                 // `&mut xs[i]` lends the element; a call spelled out names
                 // the method.
                 let site = match &func.method_info {
@@ -512,13 +539,7 @@ impl TirRefVisitor for Checker<'_, '_> {
                 if let Some(accessor) =
                     subscript_accessor(expr, self.sem.types.compiler_items()) =>
             {
-                let TirExprKind::Call { args, .. } = &accessor.kind else {
-                    unreachable!("an accessor is a call");
-                };
-                self.visit_expr(container(args));
-                for arg in &args[1..] {
-                    self.visit_expr(&arg.expr);
-                }
+                self.visit_subscript(accessor);
                 return;
             }
             TirExprKind::Unary {

@@ -1,0 +1,56 @@
+// A local newtype without parameters of its own may name the enclosing
+// function's and `impl`'s type parameters, and is then its base at each
+// instance: `type Items = List<T>;` inside `fn f<T>` is `List` of that call's
+// `T`, with every method, trait method and operator its base has there.
+
+fn count<T>(x: T) -> i32 {
+    type Items = List<T>;
+    let items: Items = [x, x, x];
+    return items.len();
+}
+
+fn first<T>(x: T) -> T {
+    type Items = List<T>;
+    let items: Items = [x];
+    return items[0];
+}
+
+fn last<T>(x: T, y: T) -> Option<T> {
+    type Items = List<T>;
+    let items: Items = [x, y];
+    return items.last();
+}
+
+fn same<T: Eq>(x: T, y: T) -> bool {
+    type Items = List<T>;
+    let a: Items = [x];
+    let b: Items = [y];
+    return a == b;
+}
+
+fn shown<T: Inspect>(x: T) -> String {
+    type Items = List<T>;
+    let items: Items = [x];
+    return `${items:?}`;
+}
+
+struct Holder<T> {
+    v: T,
+}
+
+impl<T> Holder<T> {
+    fn twice(&self) -> T {
+        type Items = List<T>;
+        let items: Items = [self.v, self.v];
+        return items[1];
+    }
+}
+
+test "a local newtype over an outer parameter is its base at each instance" {
+    assert count(7) == 3 && count("a") == 3;
+    assert first(7) == 7 && first("a") == "a";
+    assert last(1, 2) == Some(2) && last("p", "q") == Some("q");
+    assert same(1, 1) && !same("x", "y");
+    assert shown(1) == "[1] as Items" && shown("s") == "[\"s\"] as Items";
+    assert Holder { v: 5 }.twice() == 5 && Holder { v: "h" }.twice() == "h";
+}

@@ -298,3 +298,28 @@ test "a default names the receiver, evaluated once" {
     }
     assert seen == [3];
 }
+
+struct Rack {
+    pts: List<Pt>,
+}
+
+impl IndexRefMut<i32> for Rack {
+    type Output = Pt;
+
+    fn index_ref_mut(&mut self, index: i32) -> &mut Pt {
+        tick(9);
+        return self.pts.index_ref_mut(index);
+    }
+}
+
+test "the element a default reads through is lent once" {
+    trace = 0;
+    let mut rack = Rack { pts: [Pt { x: 1, y: 2 }] };
+    rack[0].shift();
+    assert trace == 9;
+    assert rack.pts[0].x == 3;
+
+    grow(&mut rack[0]);
+    assert trace == 99;
+    assert rack.pts[0].x == 6;
+}

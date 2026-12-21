@@ -1357,6 +1357,31 @@ impl<'a> Reify<'a> {
         if (!generic && type_id.is_none()) || self.pending_local_newtypes.contains_key(&def) {
             return;
         }
+        // One over the enclosing item's parameters takes them as its arguments
+        // (`declare_newtype`), so its impls are written over them.
+        let type_params = if generic {
+            Self::declared_type_params(def, &newtype_decl.type_params)
+        } else {
+            let table = self.tysys.type_table.borrow();
+            let captured = type_id.and_then(|id| table.generic_type_args(id));
+            captured
+                .unwrap_or_default()
+                .into_iter()
+                .map(|arg| {
+                    let id = table
+                        .type_param_id(arg)
+                        .expect("a local newtype's arguments are the parameters its base names");
+                    TirTypeParam {
+                        name: table.name(arg),
+                        is_pack: table.is_type_pack(arg),
+                        bounds: Vec::new(),
+                        default: None,
+                        id,
+                        projected: false,
+                    }
+                })
+                .collect()
+        };
         self.pending_local_newtypes.insert(
             def,
             TirNewtype {
@@ -1364,7 +1389,7 @@ impl<'a> Reify<'a> {
                 module_source: self.current_module_source.clone(),
                 visibility: ast::Visibility::Private,
                 def,
-                type_params: Self::declared_type_params(def, &newtype_decl.type_params),
+                type_params,
                 type_id: type_id.filter(|_| !generic),
                 span: newtype_decl.span,
                 doc: newtype_decl.doc.clone(),
@@ -7328,13 +7353,12 @@ impl<'a> Reify<'a> {
                 .collect()
         };
         let mut method_info = generic.with_type_args(&arg_names, &[]);
-        method_info.is_type_param_receiver = facts.type_param_receiver;
         if facts.type_param_receiver {
-            method_info.receiver_param = self
-                .tysys
-                .type_table
-                .borrow()
-                .substitution_slot(target_type);
+            self.tysys.type_table.borrow().mark_receiver(
+                &mut method_info,
+                target_type,
+                &[facts.from_type],
+            );
         }
         let monomorph_info = (!facts.impl_type_args.is_empty()).then(|| MonomorphInfo {
             generic_name: generic.to_mangled_name(),

@@ -1,0 +1,19 @@
+// A file-private type of a library's entry module never crosses the component
+// boundary, since no signature that does may name it. So it may share its name
+// with a type a submodule publishes.
+export use { Form } from "./sub/lib_private_type_shares_a_published_name_dep.wado";
+
+struct Shape {
+    secret: i32,
+}
+
+fn helper(s: Shape) -> i32 {
+    return s.secret;
+}
+
+export fn area(f: Form) -> i32 {
+    return f.inner.n + helper(Shape { secret: 1 });
+}
+
+__DATA__
+{"lib_world": "test:shapes/shapes@0.1.0", "compile_only": true}

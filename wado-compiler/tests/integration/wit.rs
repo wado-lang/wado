@@ -158,7 +158,7 @@ fn library_functions_only_group_into_default_interface() {
     );
     assert_eq!(
         text.trim_end(),
-        "package root:component;\n\n\
+        "package acme:plib@0.1.0;\n\n\
          interface plib {\n  greet: func(s: string) -> string;\n}\n\n\
          world root {\n  export plib;\n}",
         "\n--- emitted ---\n{text}"
@@ -244,17 +244,40 @@ fn stdlib_newtype_export_emits_its_alias() {
 
 /// Emit WIT as `wado wit` does: from the subset one compile retains.
 fn emit_compiled(source: &str, scope: WitScope) -> String {
+    emit_compiled_as(
+        source,
+        scope,
+        CompilerOptions {
+            embed_wit_contract: Some(wit_emit::wit_contract(
+                Some("wasi:cli/command"),
+                None,
+                Some("entry"),
+            )),
+            ..Default::default()
+        },
+    )
+}
+
+/// [`emit_compiled`] for the library world `lib_fq`, as `wado wit --lib`.
+fn emit_compiled_lib(source: &str, lib_fq: &str) -> String {
+    emit_compiled_as(
+        source,
+        WitScope::Full,
+        CompilerOptions {
+            lib_world: Some(lib_fq.to_string()),
+            embed_wit_contract: Some(wit_emit::wit_contract(None, Some(lib_fq), None)),
+            ..Default::default()
+        },
+    )
+}
+
+fn emit_compiled_as(source: &str, scope: WitScope, options: CompilerOptions) -> String {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
         opt_level: OptLevel::O2,
         retain_wir: true,
         unused_diagnostics: false,
-        embed_wit_contract: Some(wit_emit::wit_contract(
-            Some("wasi:cli/command"),
-            None,
-            Some("entry"),
-        )),
-        ..Default::default()
+        ..options
     };
     let result = block_on(compile_with_options(
         source,
@@ -272,6 +295,38 @@ fn emit_compiled(source: &str, scope: WitScope) -> String {
         .unwrap_or_default();
     emit_wit_text_from(snapshot.input(), &WitEmitOptions { scope }, &surface)
         .expect("emit_wit_text_from failed")
+}
+
+/// A library's WIT is its own package, as the component names its export. An
+/// effect it leaves unhandled is an interface of that package, imported with
+/// each operation, beside the default interface whose types it may use.
+#[test]
+fn library_guest_effect_emits_its_operations() {
+    let text = emit_compiled_lib(
+        "pub interface Track {\n    fn read(node: i32) -> i32;\n    fn take(used: Used);\n}\n\
+         export struct Used { pub n: i32 }\n\
+         export fn touch(u: Used) -> i32 with Track { Track::take(u); return Track::read(1); }\n",
+        "acme:probe/probe@0.1.0",
+    );
+    assert_eq!(
+        text.trim_end(),
+        "package acme:probe@0.1.0;\n\n\
+         interface probe {\n  \
+           record used {\n    n: s32,\n  }\n  \
+           touch: func(u: used) -> s32;\n\
+         }\n\n\
+         interface track {\n  \
+           use probe.{ used };\n  \
+           read: func(node: s32) -> s32;\n  \
+           take: func(used: used);\n\
+         }\n\n\
+         world root {\n  import track;\n  export probe;\n}",
+        "\n--- emitted ---\n{text}"
+    );
+    let mut resolve = wit_parser::Resolve::new();
+    resolve
+        .push_str("emitted.wit", &text)
+        .expect("emitted WIT failed to re-parse");
 }
 
 /// A program's own `#[cm]` binding reaches `wado wit` as it reaches the

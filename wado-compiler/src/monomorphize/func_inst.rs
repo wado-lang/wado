@@ -1,7 +1,6 @@
 //! Function instantiation: creating concrete functions from generic definitions,
 //! collecting instantiation sites, variadic expansion, and method call resolution.
 
-use std::cell::RefCell;
 use std::mem;
 use std::sync::Arc;
 
@@ -11,9 +10,7 @@ use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{
-    FqTypeName, LocalMethodName, Projected, Receiver, RefKind, minted_name, minted_what,
-};
+use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name, minted_what};
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
@@ -887,13 +884,14 @@ impl Monomorphizer {
         if !info.is_type_param_receiver {
             return None;
         }
-        if info.receiver_param.is_some() {
-            return self.receiver_param_answer(info, substitution);
+        let receiver = info
+            .receiver_type
+            .expect("a receiver awaiting substitution records its type");
+        if type_table.substitution_slot(receiver).is_some() {
+            return self.receiver_param_answer(info, substitution, type_table);
         }
-        let receiver = info.fq_struct_name();
-        receiver.projected()?;
-        let bound = |binder: &FqTypeName| self.named_answer(substitution, binder);
-        Self::type_at_instance(&receiver, &bound, type_table)
+        let answer = self.substitute_type(receiver, substitution, type_table);
+        (answer != receiver).then_some(answer)
     }
 
     /// What `substitution` fills the slot the call receiving `info` recorded
@@ -902,15 +900,10 @@ impl Monomorphizer {
         &self,
         info: &LocalMethodName,
         substitution: &TypeArgMap,
+        type_table: &TypeTable,
     ) -> Option<TypeId> {
-        substitution.get(&info.receiver_param?).copied()
-    }
-
-    /// What `substitution` fills the current frame's parameter `binder` with.
-    fn named_answer(&self, substitution: &TypeArgMap, binder: &FqTypeName) -> Option<TypeId> {
-        substitution
-            .get(self.current_param_substitution_key.get(binder)?)
-            .copied()
+        let slot = type_table.substitution_slot(info.receiver_type?)?;
+        substitution.get(&slot).copied()
     }
 
     /// Resolve a `T^Trait::method` static call's dispatch receiver, in order:
@@ -1103,7 +1096,6 @@ impl Monomorphizer {
         let Some(methods) = self.structs.shape_methods.get(&origin).cloned() else {
             return Vec::new();
         };
-        let param_key_by_binder = type_table.anon_shape_type_params(origin);
         let subject = type_table.fq_struct_head(StructDef::Anon(shape));
         let mut instances = Vec::new();
         for method in &methods {
@@ -1129,13 +1121,7 @@ impl Monomorphizer {
                 monomorph_info: None,
                 method_info: Some(info),
             };
-            instances.push(self.instantiate_with(
-                &method,
-                &params,
-                param_key_by_binder.clone(),
-                identity,
-                type_table,
-            ));
+            instances.push(self.instantiate_with(&method, &params, identity, type_table));
         }
         instances
     }
@@ -1156,21 +1142,6 @@ impl Monomorphizer {
                 key.impl_type_args
             )
         });
-
-        let param_key_by_binder: IndexMap<FqTypeName, TypeParamId> = generic
-            .impl_type_params
-            .iter()
-            .chain(&generic.type_params)
-            .map(|param| {
-                let declared = type_table.make_declared_param(
-                    param.id.owner,
-                    param.name.clone(),
-                    param.id.index,
-                    param.is_pack,
-                );
-                (type_table.fq_type_name(declared), param.id)
-            })
-            .collect();
 
         // Mangle through `mangle_type_arg_for_generic` so the definition-side
         // struct name matches what call-site rewrites produce. With
@@ -1233,32 +1204,23 @@ impl Monomorphizer {
                 .zip(&key.effect_args)
                 .map(|(param, row)| (RowVar::Param(param.binder), row.clone())),
         );
-        let instance = self.instantiate_with(
-            generic,
-            &substitution,
-            param_key_by_binder,
-            identity,
-            type_table,
-        );
+        let instance = self.instantiate_with(generic, &substitution, identity, type_table);
         self.current_effect_rows = IndexMap::default();
         Some(instance)
     }
 
     /// `generic` with `substitution` applied throughout, under the identity the
-    /// caller gives the instance. `param_key_by_binder` resolves a
-    /// `T^Trait::method` receiver to its slot by the parameter's binder.
+    /// caller gives the instance.
     fn instantiate_with(
         &mut self,
         generic: &TirFunction,
         substitution: &TypeArgMap,
-        param_key_by_binder: IndexMap<FqTypeName, TypeParamId>,
         identity: InstanceIdentity,
         type_table: &mut TypeTable,
     ) -> TirFunction {
         // Claims are per instantiation: this function gets its own `locals`
         // table, so no slot it unrolls into is shared with another's.
         self.unrolled_local_claims.borrow_mut().clear();
-        self.current_param_substitution_key = param_key_by_binder;
         self.instantiating_module = Some(generic.module_source.clone());
 
         // Substitute types in parameters
@@ -2608,30 +2570,36 @@ impl Monomorphizer {
     /// Only a receiver the substitution answers carries its trait's arguments
     /// with it. An impl's own spelling is what defines it, whatever the caller's
     /// parameters are named.
+    ///
+    /// The arguments are spelled from the types the call recorded, not
+    /// rewritten from their names: a name holding no parameter (`bool` in
+    /// `T::X` off `Lift<bool>`) does not say which type it is. The name keeps
+    /// to the arguments it spelled, which
+    /// [`TypeTable::mark_receiver`] holds the recorded types to cover.
     fn trait_named_at_instance(
         &self,
         info: LocalMethodName,
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> LocalMethodName {
-        let info = self.trait_rows_at_instance(info);
-        if !info.is_type_param_receiver {
-            return info;
-        }
-        let Some(trait_name) = info.trait_name.as_ref() else {
-            return info;
+        let Some(trait_name) = info
+            .trait_name
+            .as_ref()
+            .filter(|name| info.is_type_param_receiver && name.args_mention_binder())
+        else {
+            return self.trait_rows_at_instance(info);
         };
-        if !trait_name.args_mention_binder() {
-            return info;
-        }
-        let bound = |binder: &FqTypeName| self.named_answer(substitution, binder);
-        let type_table = RefCell::new(type_table);
-        let args: Vec<FqTypeName> = trait_name
-            .args()
-            .iter()
-            .map(|arg| Self::trait_arg_at_instance(arg, &bound, &type_table))
+        let spelled = trait_name.args().len();
+        assert!(
+            info.trait_type_args.len() >= spelled,
+            "a receiver awaiting substitution records each trait argument's type: {info:?}"
+        );
+        let args: Vec<FqTypeName> = self
+            .substitute_types(&info.trait_type_args[..spelled], substitution, type_table)
+            .into_iter()
+            .map(|arg| type_table.fq_type_name(arg))
             .collect();
-        info.with_trait_type_args(&args)
+        self.trait_rows_at_instance(info.with_trait_type_args(&args))
     }
 
     /// `info` with each effect parameter its trait's arguments name replaced by
@@ -2646,86 +2614,6 @@ impl Monomorphizer {
         }
         let at_instance = TypeTable::trait_at_rows(trait_name, &self.current_effect_rows);
         info.with_trait_type_args(at_instance.args())
-    }
-
-    /// One trait argument re-spelled at the instance, at every position a type
-    /// stands in: `Make<List<T::Base>>` under `T = Bag` names `Make<List<String>>`.
-    ///
-    /// A position the frame does not bind stays as written: the instance is
-    /// still inside a template, and the substitution that does bind it settles
-    /// its name.
-    /// `type_table` is lent to each node in turn, the rewrite holding no
-    /// borrow of it across one.
-    fn trait_arg_at_instance(
-        arg: &FqTypeName,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &RefCell<&mut TypeTable>,
-    ) -> FqTypeName {
-        arg.rewrite(&|node| {
-            // A family's projection is named at its arguments, which may be
-            // any type, so it is spelled rather than looked up.
-            if let Some(projected) = node.projected()
-                && !node.args().is_empty()
-            {
-                let owning_trait = projected.owning_trait?;
-                let family =
-                    Self::family_at_instance(&projected, bound, &mut type_table.borrow_mut())?;
-                let args: Vec<FqTypeName> = node
-                    .args()
-                    .iter()
-                    .map(|arg| Self::trait_arg_at_instance(arg, bound, type_table))
-                    .collect();
-                return Some(type_table.borrow().family_name_at(
-                    owning_trait,
-                    projected.assoc,
-                    family,
-                    &args,
-                ));
-            }
-            let answer = Self::type_at_instance(node, bound, &mut type_table.borrow_mut())?;
-            Some(type_table.borrow().fq_type_name(answer))
-        })
-    }
-
-    /// The type a name stands for at the instance: a binder the frame binds, or
-    /// a projection off one — through any depth, since `C::Iter::Item` answers
-    /// only once its own base does.
-    fn type_at_instance(
-        node: &FqTypeName,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &mut TypeTable,
-    ) -> Option<TypeId> {
-        if !node.args().is_empty() {
-            return None;
-        }
-        if let Some(projected) = node.projected() {
-            return Self::family_at_instance(&projected, bound, type_table);
-        }
-        bound(node)
-    }
-
-    /// What the projection `projected` binds at the instance, its own
-    /// parameters still open: answered by the impl its trait is reached at.
-    /// `None` for one written with no trait settled, which names no member.
-    fn family_at_instance(
-        projected: &Projected<'_>,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &mut TypeTable,
-    ) -> Option<TypeId> {
-        let owning_trait = projected.owning_trait?;
-        let base_id = Self::type_at_instance(projected.base, bound, type_table)?;
-        let trait_args: Option<Vec<TypeId>> = projected.trait_args.and_then(|args| {
-            args.iter()
-                .map(|arg| Self::type_at_instance(arg, bound, type_table))
-                .collect()
-        });
-        type_table.answer_projection(
-            base_id,
-            &owning_trait,
-            trait_args.as_deref(),
-            projected.assoc,
-            &[],
-        )
     }
 
     /// The name with the trait's arguments cut back to what the impl the order
@@ -2812,7 +2700,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &TypeTable,
     ) -> Option<(LocalMethodName, TemplateId)> {
-        let bound = self.receiver_param_answer(info, substitution)?;
+        let bound = self.receiver_param_answer(info, substitution, type_table)?;
         let kind = RefKind::from_resolved(type_table.get(bound))?;
         let referent = type_table.peel_spelled_refs(bound);
         let trait_env = &self.functions.trait_env;
@@ -2886,11 +2774,7 @@ impl Monomorphizer {
                 .as_ref()
                 .expect("a call on a projection's block records its slots");
             let [impl_type_args, method_type_args] = [&mi.impl_type_args, &mi.method_type_args]
-                .map(|args| {
-                    args.iter()
-                        .map(|&tid| self.substitute_type(tid, substitution, type_table))
-                        .collect::<Vec<_>>()
-                });
+                .map(|args| self.substitute_types(args, substitution, type_table));
             let names = |args: &[TypeId]| -> Vec<FqTypeName> {
                 args.iter()
                     .map(|&tid| type_table.fq_type_name(tid))
@@ -3066,10 +2950,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        info.trait_type_args
-            .iter()
-            .map(|&tid| self.substitute_type(tid, substitution, type_table))
-            .collect()
+        self.substitute_types(&info.trait_type_args, substitution, type_table)
     }
 
     /// Every slot of `template`'s block at `receiver`, where its trait reference

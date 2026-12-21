@@ -141,9 +141,6 @@ pub(super) struct Monomorphizer {
     /// The row each effect parameter of the impl being instantiated stands for
     /// at this instance.
     pub current_effect_rows: EffectRows,
-    /// Each type param of the function being instantiated, by the binder a
-    /// `T^Trait<U>::method` name spells it as.
-    pub current_param_substitution_key: IndexMap<FqTypeName, TypeParamId>,
     /// Each pack's whole tuple while one unrolled element is substituted, for
     /// a `[..T]` spelling that still means the whole.
     pub pack_splice_bindings: RefCell<TypeArgMap>,
@@ -220,7 +217,6 @@ impl Monomorphizer {
             current_impl_type_params: Vec::new(),
             current_impl_receiver: None,
             current_effect_rows: IndexMap::default(),
-            current_param_substitution_key: IndexMap::default(),
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),

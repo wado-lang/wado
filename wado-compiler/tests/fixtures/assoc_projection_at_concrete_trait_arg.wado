@@ -1,0 +1,67 @@
+// A projection off a bound is read at the bound's own trait arguments, at the
+// instance as in the template: `T: Lift<bool>` reads `T::X` off `Lift<bool>`,
+// and `bool`, holding no parameter, still chooses that impl over `Lift<i32>`'s.
+
+trait Wrap<Z> with () {
+    fn wrap(&self) -> Z;
+}
+
+trait Show with () {
+    fn show(&self) -> i32;
+}
+
+trait Lift<V>: Wrap<Self::X> with () {
+    type X: Show;
+
+    fn lift(&self) -> Self::X;
+}
+
+struct Up {}
+
+impl Show for i32 {
+    fn show(&self) -> i32 {
+        return *self * 10;
+    }
+}
+
+impl Wrap<i32> for Up {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<bool> for Up {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 5;
+    }
+}
+
+impl Lift<i32> for Up {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 6;
+    }
+}
+
+fn pair<X>(a: X, b: X) -> [X, X] {
+    return [a, b];
+}
+
+fn via_supertrait<T: Lift<bool>>(it: &T) -> [T::X, T::X] {
+    return pair(it.wrap(), it.lift());
+}
+
+fn via_static<T: Lift<bool>>(x: &T::X) -> i32 {
+    return Show::show(x);
+}
+
+test "a supertrait call names the projection at the bound's arguments" {
+    assert via_supertrait(&Up {}) == [4, 5];
+}
+
+test "a static call on a projection receiver dispatches at the bound's arguments" {
+    assert via_static::<Up>(&7) == 70;
+}

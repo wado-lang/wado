@@ -1645,6 +1645,16 @@ impl Item {
         }
     }
 
+    /// The head of a type a component may publish: any but a file-private one,
+    /// which no signature that crosses the boundary may name. An `internal`
+    /// type crosses as a field of a `pub` one.
+    pub fn publishable_type_decl(&self) -> Option<TypeDeclHead<'_>> {
+        self.visibility()
+            .is_some_and(Visibility::reaches_beyond_file)
+            .then(|| self.type_decl())
+            .flatten()
+    }
+
     /// The head of a `struct`, `enum`, `variant`, `flags` or newtype: the
     /// declarations a Component Model interface can publish.
     pub fn type_decl(&self) -> Option<TypeDeclHead<'_>> {
@@ -4935,6 +4945,19 @@ pub struct InterfaceDecl {
     pub methods: Vec<Function>,
     pub doc: Option<String>,
     pub span: Span,
+}
+
+impl InterfaceDecl {
+    /// Whether the package declares the effect itself rather than binding a
+    /// Component Model interface with `#[cm]`. A library imports such an
+    /// effect, under names its own, where it leaves the effect unhandled.
+    #[must_use]
+    pub fn is_guest_effect(&self) -> bool {
+        !self
+            .methods
+            .iter()
+            .any(|m| cm_import_of(&m.attrs).is_some())
+    }
 }
 
 /// An associated type binding inside a trait bound, e.g., `Output = T` in `Builder<Output = T>`.

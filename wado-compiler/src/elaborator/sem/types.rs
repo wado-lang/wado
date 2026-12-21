@@ -828,6 +828,9 @@ pub(crate) struct FromCallFacts {
     /// The `From<…>` the callee's name carries: as the selected block writes
     /// it, or as the `?` asks it where no block is selected.
     pub(crate) trait_name: FqTraitName,
+    /// The type the error converts from: the `T` of the `From<T>` the `?`
+    /// asks.
+    pub(crate) from_type: TypeId,
     /// The target's arguments at a generic block, which the callee's name
     /// carries; empty for a concrete one.
     pub(crate) receiver_args: Vec<TypeId>,

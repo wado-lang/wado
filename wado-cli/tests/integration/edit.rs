@@ -1,0 +1,132 @@
+//! `wado edit`: a preview writes nothing, `--apply` writes the plan, and a
+//! rename that would change what the program means is refused.
+
+use std::fs;
+
+use predicates::prelude::*;
+
+use crate::common::wado_in;
+
+const LIB: &str = "pub fn helper() -> i32 { return 1; }\n";
+const MAIN: &str = "use { helper } from \"./lib.wado\";\nfn run() -> i32 { return helper(); }\n";
+
+fn workspace() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("lib.wado"), LIB).unwrap();
+    fs::write(dir.path().join("main.wado"), MAIN).unwrap();
+    dir
+}
+
+#[test]
+fn rename_previews_without_writing() {
+    let dir = workspace();
+    wado_in(dir.path())
+        .args(["edit", "rename", "./lib.wado#helper", "assist"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "lib.wado:1:8: `helper` -> `assist`",
+        ))
+        .stdout(predicate::str::contains(
+            "main.wado:1:7: `helper` -> `assist`",
+        ))
+        .stdout(predicate::str::contains(
+            "main.wado:2:26: `helper` -> `assist`",
+        ))
+        .stderr(predicate::str::contains("3 edits in 2 files"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("lib.wado")).unwrap(),
+        LIB
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("main.wado")).unwrap(),
+        MAIN
+    );
+}
+
+#[test]
+fn rename_applies_by_position() {
+    let dir = workspace();
+    wado_in(dir.path())
+        .args(["edit", "rename", "lib.wado:1:8", "assist", "--apply"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(dir.path().join("lib.wado")).unwrap(),
+        "pub fn assist() -> i32 { return 1; }\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("main.wado")).unwrap(),
+        "use { assist } from \"./lib.wado\";\nfn run() -> i32 { return assist(); }\n"
+    );
+}
+
+#[test]
+fn rename_from_a_subdirectory_reaches_the_whole_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write(
+        "wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\n",
+    );
+    write("src/lib.wado", LIB);
+    write(
+        "tests/t.wado",
+        "use { helper } from \"../src/lib.wado\";\nfn t() -> i32 { return helper(); }\n",
+    );
+    wado_in(&dir.path().join("src"))
+        .args(["edit", "rename", "./lib.wado#helper", "assist", "--apply"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(dir.path().join("tests/t.wado")).unwrap(),
+        "use { assist } from \"../src/lib.wado\";\nfn t() -> i32 { return assist(); }\n"
+    );
+}
+
+#[test]
+fn rename_refuses_a_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = "fn f() -> i32 {\n    let a = 1;\n    let b = 2;\n    return a + b;\n}\n";
+    fs::write(dir.path().join("a.wado"), src).unwrap();
+    wado_in(dir.path())
+        .args(["edit", "rename", "a.wado:2:9", "b", "--apply"])
+        .assert()
+        .failure();
+    assert_eq!(fs::read_to_string(dir.path().join("a.wado")).unwrap(), src);
+}
+
+#[test]
+fn rename_warns_of_a_wire_name_and_keeps_it_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = "struct P {\n    x: i32,\n}\n";
+    fs::write(dir.path().join("a.wado"), src).unwrap();
+    wado_in(dir.path())
+        .args(["edit", "rename", "a.wado:2:5", "xx"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "warning: `P::x` serializes as `xx`, not `x`",
+        ))
+        .stderr(predicate::str::contains("--keep-wire-name"));
+    wado_in(dir.path())
+        .args([
+            "edit",
+            "rename",
+            "a.wado:2:5",
+            "xx",
+            "--keep-wire-name",
+            "--apply",
+        ])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("serializes").not());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("a.wado")).unwrap(),
+        "struct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n}\n"
+    );
+}

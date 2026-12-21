@@ -1095,6 +1095,7 @@ impl MarkCell {
     const FORWARDED: u16 = 1024;
     const REPORTED: u16 = 2048;
     const ELEMENT_STORE: u16 = 4096;
+    const SUBSCRIPT: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1111,6 +1112,7 @@ impl MarkCell {
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
             element_store: bits & Self::ELEMENT_STORE != 0,
+            subscript: bits & Self::SUBSCRIPT != 0,
         }
     }
 
@@ -1129,6 +1131,7 @@ impl MarkCell {
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
             (marks.element_store, Self::ELEMENT_STORE),
+            (marks.subscript, Self::SUBSCRIPT),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1219,6 +1222,10 @@ pub struct ExprMarks {
     /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
     /// `&mut` use of the whole container.
     pub element_store: bool,
+    /// The accessor call lending a subscript's element, bound ahead of the
+    /// place that reads through it (`tir_place::hoist_place`). It is still the
+    /// subscript's, judged with the write through that place.
+    pub subscript: bool,
 }
 
 impl TirExpr {

@@ -198,9 +198,9 @@ pub struct Clash {
 }
 "#;
 
-/// Every entry-module type is published, `pub` or not, because a type an
-/// `export fn` names crosses the boundary whether or not it is marked. So a
-/// private entry type still claims its name against a submodule's.
+/// A file-private type is never published, since no signature that crosses the
+/// boundary may name it. So a private entry type leaves its name to a
+/// submodule's.
 const PRIVATE_ENTRY_TYPE_GENERATOR: &str = r#"
 use { Request, Response, Error } from "core:kiln";
 use { Rule } from "./rule.wado";
@@ -225,32 +225,34 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
 /// `Options` is reported where the author wrote `req`.
 #[test]
 fn unpublished_options_point_at_the_request_parameter() {
-    let source = TYPED_OPTIONS_GENERATOR.replace("export struct Options", "pub struct Options");
-    let host = in_memory_host(&[]);
-    let result = block_on(compile_with_options(
-        &source,
-        &host,
-        Some("generator.wado"),
-        kiln_options(),
-    ));
-    assert!(result.is_err(), "`Options` is not published");
+    for head in ["pub struct Options", "struct Options"] {
+        let source = TYPED_OPTIONS_GENERATOR.replace("export struct Options", head);
+        let host = in_memory_host(&[]);
+        let result = block_on(compile_with_options(
+            &source,
+            &host,
+            Some("generator.wado"),
+            kiln_options(),
+        ));
+        assert!(result.is_err(), "`{head}` is not published");
 
-    let diags = host.diagnostics();
-    let span = diags
-        .iter()
-        .find(|d| d.code == Code::CmBoundaryType && d.message.contains("`Options`"))
-        .and_then(|d| d.span.as_ref())
-        .unwrap_or_else(|| {
-            panic!(
-                "expected a located CM_BOUNDARY_TYPE:\n{}",
-                diag_list(&diags)
-            )
-        });
-    assert_eq!((span.line, span.column), (9, 20));
+        let diags = host.diagnostics();
+        let span = diags
+            .iter()
+            .find(|d| d.code == Code::CmBoundaryType && d.message.contains("`Options`"))
+            .and_then(|d| d.span.as_ref())
+            .unwrap_or_else(|| {
+                panic!(
+                    "`{head}`: expected a located CM_BOUNDARY_TYPE:\n{}",
+                    diag_list(&diags)
+                )
+            });
+        assert_eq!((span.line, span.column), (9, 20));
+    }
 }
 
 #[test]
-fn a_private_entry_type_still_claims_its_name_against_a_submodule() {
+fn a_private_entry_type_leaves_its_name_to_a_submodule() {
     let host = in_memory_host(&[("./rule.wado", DUPLICATE_TYPE_RULE)]);
     let result = block_on(compile_with_options(
         PRIVATE_ENTRY_TYPE_GENERATOR,
@@ -259,18 +261,9 @@ fn a_private_entry_type_still_claims_its_name_against_a_submodule() {
         kiln_options(),
     ));
     assert!(
-        result.is_err(),
-        "the name is claimed twice in one interface"
-    );
-
-    let diags = host.diagnostics();
-    let found = diags
-        .iter()
-        .any(|d| d.code == Code::DuplicateDefinition && d.message.contains("`Clash`"));
-    assert!(
-        found,
-        "expected DuplicateDefinition naming `Clash`, got:\n{}",
-        diag_list(&diags)
+        result.is_ok(),
+        "a file-private `Clash` is not published:\n{}",
+        diag_list(&host.diagnostics())
     );
 }
 

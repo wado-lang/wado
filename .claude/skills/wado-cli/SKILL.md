@@ -30,6 +30,7 @@ Commands:
   test [options] [files or dirs...]                  Run tests in Wado source files
   tool [options] <dependency | file.wado> [-- args]  Run a dependency's CLI, or a file with dev-dependencies
   format [options] <file.wado>...                    Format a Wado source file
+  edit <feature> [options] <operands>                Edit source by what it means, such as renaming a declaration
   doc [options] <file.wado | module>...              Generate or search the API reference of modules
   spec [options] [<name>[#section]]                  Read or search the bundled language specification
   dump [options] <file.wado>...                      Dump compiler internal state
@@ -389,6 +390,29 @@ bypasses the filters.
 
 What the formatter decides — width, wrapping, comment placement — is in
 `docs/formatter.md`.
+
+## Edit
+
+`wado edit <feature>` edits source by what it means. It prints each edit and
+writes nothing without `--apply`.
+
+```sh
+wado edit rename src/a.wado:3:12 total             # a position, its column in bytes
+wado edit rename ./src/a.wado#Point::x xx --apply  # a symbol notation, relative to --base
+```
+
+`rename` renames the declaration and every name that refers to it in the
+`.wado` files of the package holding `--base` (default `.`), or under `--base`
+outside a package. A trait or interface member renames
+with the same-named member of every impl. It refuses when any file there does
+not analyze, when a use lies outside the package, and when the renamed program
+fails to compile or resolves a name to another declaration.
+
+A rename warns of each name it changes outside the source: a field's or case's
+serialized name, `${…:?}` and `${…}` output, a component export, an effect a
+library imports, and a `#[param]` global's `-D` name.
+`--keep-wire-name` keeps a field's or case's serialized name instead, adding
+`#[wire(name = "…")]` to it.
 
 ## New Packages and Workspaces
 
