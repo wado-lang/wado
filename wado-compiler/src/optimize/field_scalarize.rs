@@ -3085,7 +3085,7 @@ fn is_immut_ref_arg(body: &Body, e: ExprId, type_table: &TypeTable) -> bool {
         } => true,
         ExprKind::Local { .. } => {
             matches!(type_table.get(body.exprs[e].type_id), ResolvedType::Ref(inner)
-                if !type_table.is_mut_ref(*inner))
+                if !type_table.is_spelled_mut_ref(*inner))
         }
         _ => false,
     }

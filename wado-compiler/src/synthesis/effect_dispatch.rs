@@ -2263,7 +2263,11 @@ fn forwarded_args(op: &TirEffectOp, span: Span) -> Vec<CallArg> {
 /// reference as it is, and a value as the `&mut` to the copy
 /// [`bind_handler`] makes.
 fn handler_reference_type(handler_type: TypeId, type_table: &RefCell<TypeTable>) -> TypeId {
-    if type_table.borrow().ref_pointee(handler_type).is_some() {
+    if type_table
+        .borrow()
+        .spelled_ref_pointee(handler_type)
+        .is_some()
+    {
         handler_type
     } else {
         type_table.borrow_mut().make_mut_ref(handler_type)
@@ -2733,7 +2737,7 @@ fn declaring_resource(method_info: &LocalMethodName) -> Option<DefId> {
 /// The type args of a resource type behind any `Ref`/`MutRef`, if the type is
 /// a resource.
 fn resource_type_args(type_id: TypeId, type_table: &TypeTable) -> Option<Vec<TypeId>> {
-    let head = type_table.peel_refs(type_id);
+    let head = type_table.peel_spelled_refs(type_id);
     type_table.resource_def_of(head)?;
     Some(type_table.generic_type_args(head).unwrap_or_default())
 }

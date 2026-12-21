@@ -1,0 +1,158 @@
+//! Reading the compiler's Rust sources as text, for the corpus checks: the
+//! sources a path pattern matches, comments blanked so a quoted name in a doc
+//! is no hit, and line numbers for a byte offset.
+
+use { eprintln, exit, Stderr, Exit } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// A Rust source file: its path from the repository root, and its text with
+/// every comment blanked ([`without_comments`]).
+pub struct RustSource {
+    pub path: fs::Path,
+    pub code: String,
+}
+
+/// Every file `pattern` matches, its comments blanked, or the failure that
+/// stopped the walk reported and the run ended.
+pub fn rust_sources(pattern: String) -> List<RustSource> with (Preopens, Stderr, Exit) {
+    let mut walk = match fs::glob(pattern) {
+        Ok(walk) => walk,
+        Err(e) => fail(`${e}`),
+    };
+    let mut sources: List<RustSource> = [];
+    for let walked of walk {
+        let entry = match walked {
+            Ok(entry) => entry,
+            Err(e) => fail(`${e}`),
+        };
+        let path = entry.path;
+        let code = match fs::read_to_string(&path) {
+            Ok(text) => without_comments(&text),
+            Err(e) => fail(`${e}`),
+        };
+        sources.push(RustSource { path, code });
+    }
+    return sources;
+}
+
+/// `source` with every comment's bytes but its newlines turned to spaces, so
+/// offsets and line numbers still match. String and character literals are
+/// kept.
+pub fn without_comments(source: &String) -> String {
+    let bytes = source.as_bytes();
+    let n = bytes.len();
+    let mut out = ByteList::with_capacity(n);
+    let mut i = 0;
+    while i < n {
+        let b = bytes[i];
+        let next = if i + 1 < n { bytes[i + 1] } else { 0 as u8 };
+        let mut end = i + 1;
+        if b == b'/' && next == b'/' {
+            end = i;
+            while end < n && bytes[end] != b'\n' {
+                end += 1;
+            }
+            blank(&mut out, &bytes, i, end);
+        } else if b == b'/' && next == b'*' {
+            let mut depth = 0;
+            end = i;
+            while end < n {
+                if end + 1 < n && bytes[end] == b'/' && bytes[end + 1] == b'*' {
+                    depth += 1;
+                    end += 2;
+                } else if end + 1 < n && bytes[end] == b'*' && bytes[end + 1] == b'/' {
+                    depth -= 1;
+                    end += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    end += 1;
+                }
+            }
+            blank(&mut out, &bytes, i, end);
+        } else {
+            if b == b'"' {
+                end = string_end(&bytes, i + 1, null);
+            } else if b == b'r'
+                && (next == b'"' || next == b'#')
+                && (i == 0 || !is_ident_byte(bytes[i - 1]) || bytes[i - 1] == b'b') {
+                let mut quote = i + 1;
+                while quote < n && bytes[quote] == b'#' {
+                    quote += 1;
+                }
+                if quote < n && bytes[quote] == b'"' {
+                    end = string_end(&bytes, quote + 1, Some(quote - i - 1));
+                }
+            } else if b == b'\'' && next == b'\\' {
+                end = i + 2;
+                while end < n && bytes[end] != b'\'' {
+                    end += 1;
+                }
+                end += 1;
+            } else if b == b'\'' && i + 2 < n && bytes[i + 2] == b'\'' {
+                end = i + 3;
+            }
+            for let k of i..<i32::min(end, n) {
+                out.push(bytes[k]);
+            }
+        }
+        i = end;
+    }
+    return String::from_utf8(out);
+}
+
+/// The offset just past the string literal whose text starts at `from`: a
+/// cooked one when `raw_hashes` is `None`, else a raw one closed by `"` and
+/// that many `#`s.
+fn string_end(bytes: &ByteSlice, from: i32, raw_hashes: Option<i32>) -> i32 {
+    let n = bytes.len();
+    let hashes = raw_hashes.unwrap_or(0);
+    let mut at = from;
+    while at < n {
+        if raw_hashes == null && bytes[at] == b'\\' {
+            at += 2;
+            continue;
+        }
+        if bytes[at] == b'"' {
+            let mut closing = 0;
+            while closing < hashes && at + 1 + closing < n && bytes[at + 1 + closing] == b'#' {
+                closing += 1;
+            }
+            if closing == hashes {
+                return at + 1 + hashes;
+            }
+        }
+        at += 1;
+    }
+    return n;
+}
+
+fn blank(out: &mut ByteList, bytes: &ByteSlice, from: i32, to: i32) {
+    for let k of from..<i32::min(to, bytes.len()) {
+        out.push(if bytes[k] == b'\n' { b'\n' } else { b' ' });
+    }
+}
+
+/// Whether `b` may appear in a Rust identifier.
+pub fn is_ident_byte(b: u8) -> bool {
+    return b == b'_' || b.is_ascii_alphanumeric();
+}
+
+/// The 1-based line of `text` that byte `offset` falls on.
+pub fn line_of(text: &String, offset: i32) -> i32 {
+    let mut line = 1;
+    for let b of text.as_str_slice().slice(0, offset).bytes() {
+        if b == b'\n' {
+            line += 1;
+        }
+    }
+    return line;
+}
+
+/// `message` on stderr, and the run ended with a failure.
+pub fn fail(message: String) -> ! with (Stderr, Exit) {
+    eprintln(message);
+    exit(1);
+}

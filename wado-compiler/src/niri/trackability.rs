@@ -420,7 +420,7 @@ pub(super) fn aggregate_safe_locals(
                 // mention.
                 if !reached.place_assigns.contains(e) {
                     disqualify_root(body, (*target).into(), &mut disqualified);
-                } else if !type_table.is_reference(body.exprs[*target].type_id) {
+                } else if !type_table.is_spelled_reference(body.exprs[*target].type_id) {
                     read_value((*target).into(), &mut value_reads);
                 }
             }
@@ -705,7 +705,7 @@ fn shared_reference_root(
     const_views: &LocalSet,
 ) -> Option<u32> {
     let e = op.as_expr()?;
-    if !type_table.is_reference(body.exprs[e].type_id) {
+    if !type_table.is_spelled_reference(body.exprs[e].type_id) {
         return None;
     }
     let ExprKind::Local { index, .. } = &body.exprs[body.strip_casts(e)].kind else {

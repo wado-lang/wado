@@ -476,7 +476,7 @@ impl Walker<'_> {
     /// Record a writable handle escaping into an aggregate as a write to what
     /// it references: the aggregate carries it past the expression that took it.
     fn record_handle_escape(&mut self, value: &TirExpr) {
-        if self.type_table.is_mut_ref(value.type_id) {
+        if self.type_table.is_spelled_mut_ref(value.type_id) {
             let names = self.resolver.names(value);
             self.record(&names, WholeOf::Handed(value.type_id));
         }
@@ -553,7 +553,7 @@ impl TirRefVisitor for Walker<'_> {
             // Re-seating a reference writes no storage.
             TirExprKind::Assign { target, .. } => {
                 let reseats = matches!(target.kind, TirExprKind::Local { .. })
-                    && self.type_table.is_reference(target.type_id);
+                    && self.type_table.is_spelled_reference(target.type_id);
                 if !reseats {
                     let names = self.resolver.names(target);
                     self.record(&names, WholeOf::CallerStorage);
@@ -588,7 +588,7 @@ impl TirRefVisitor for Walker<'_> {
                     for (position, arg) in args
                         .iter()
                         .enumerate()
-                        .filter(|(_, a)| self.type_table.is_mut_ref(a.expr.type_id))
+                        .filter(|(_, a)| self.type_table.is_spelled_mut_ref(a.expr.type_id))
                     {
                         let names = self.resolver.names(&arg.expr);
                         if known {
@@ -610,7 +610,7 @@ impl TirRefVisitor for Walker<'_> {
                 self.record(&names, WholeOf::Handed(callee.type_id));
                 for arg in args
                     .iter()
-                    .filter(|a| self.type_table.is_mut_ref(a.type_id))
+                    .filter(|a| self.type_table.is_spelled_mut_ref(a.type_id))
                 {
                     let names = self.resolver.names(arg);
                     self.record(&names, WholeOf::Handed(arg.type_id));

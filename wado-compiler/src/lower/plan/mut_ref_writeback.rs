@@ -608,7 +608,7 @@ impl WriteBack<'_> {
                 return false;
             }
         }
-        if !self.type_table.is_reference(sibling.type_id) {
+        if !self.type_table.is_spelled_reference(sibling.type_id) {
             return false;
         }
         place_root(sibling) == Some(root)

@@ -187,10 +187,7 @@ pub fn compute(
                 slots: func
                     .params
                     .iter()
-                    .map(|p| Slot {
-                        by_ref: type_table.is_reference(p.type_id),
-                        writes: type_table.is_mut_ref(p.type_id),
-                    })
+                    .map(|p| Slot::of(&type_table, p.type_id))
                     .collect(),
                 analyzed: func.body.is_some()
                     && !matches!(func.kind, FunctionKind::FnCanonicalDispatch { .. }),
@@ -215,7 +212,7 @@ pub fn compute(
         .filter_map(|func| {
             let func = func.borrow();
             let receiver = func.params.first().filter(|_| func.is_closure_call())?;
-            Some((type_table.peel_refs(receiver.type_id), id_of(&func)))
+            Some((type_table.peel_spelled_refs(receiver.type_id), id_of(&func)))
         })
         .collect();
     let mut package = Package {
@@ -310,7 +307,7 @@ fn shape(type_id: TypeId, type_table: &TypeTable) -> Shape {
         params,
         return_type,
         ..
-    } = type_table.get(type_table.peel_refs(type_id))
+    } = type_table.get(type_table.peel_spelled_refs(type_id))
     else {
         unreachable!("only a function value has a shape");
     };
@@ -402,14 +399,14 @@ fn summarize<'a>(
                 own,
                 arg,
                 deep,
-                by_value: !package.type_table.is_reference(p.type_id),
+                by_value: !package.type_table.is_spelled_reference(p.type_id),
             }
         })
         .collect();
     for (p, locs) in func.params.iter().zip(&params) {
         if let Some(&call) = package
             .calls_by_receiver
-            .get(&package.type_table.peel_refs(p.type_id))
+            .get(&package.type_table.peel_spelled_refs(p.type_id))
         {
             b.bind_closure_value(locs.arg, call);
         }
@@ -887,7 +884,7 @@ impl<'p, 'a> Body<'p, 'a> {
     }
 
     fn projected(&mut self, base: &TirExpr) -> Option<u32> {
-        if self.package.type_table.is_reference(base.type_id) {
+        if self.package.type_table.is_spelled_reference(base.type_id) {
             Some(self.referent(base))
         } else {
             self.place(base)
@@ -924,7 +921,7 @@ impl<'p, 'a> Body<'p, 'a> {
     /// storage where the argument is a place. A by-reference position over a
     /// value-typed place takes the place itself as what it names.
     fn hand(&mut self, arg: &TirExpr, slot: Slot) -> (Option<u32>, Option<u32>) {
-        if slot.by_ref && !self.package.type_table.is_reference(arg.type_id) {
+        if slot.by_ref && !self.package.type_table.is_spelled_reference(arg.type_id) {
             let (value, own) = self.operand(arg);
             return (own.or(value), own);
         }
@@ -1014,7 +1011,10 @@ impl<'p, 'a> Body<'p, 'a> {
         let result = self.g.node();
         if let Some(ReturnConvention::PartOf(params)) = &decl.returns {
             for &p in params {
-                let through_reference = self.package.type_table.is_reference(args[p].type_id)
+                let through_reference = self
+                    .package
+                    .type_table
+                    .is_spelled_reference(args[p].type_id)
                     || decl.reference_params.contains(&p);
                 // A value handed back is the argument's own storage, or part of
                 // what a reference names.
@@ -1080,7 +1080,11 @@ impl<'p, 'a> Body<'p, 'a> {
         }
         .unwrap_or(callee.type_id);
         let value = self.eval(callee).unwrap_or_else(|| self.g.node());
-        if let Some(&call) = self.package.calls_by_receiver.get(&tt.peel_refs(declared)) {
+        if let Some(&call) = self
+            .package
+            .calls_by_receiver
+            .get(&tt.peel_spelled_refs(declared))
+        {
             let slots = self.package.callees[call as usize].slots.clone();
             let mut handed = vec![(Some(value), None)];
             handed.extend(
@@ -1092,14 +1096,15 @@ impl<'p, 'a> Body<'p, 'a> {
             self.apply(call, &handed, result, Some(storage));
             return Some(result);
         }
-        let ResolvedType::Function { params, .. } = tt.get(tt.peel_refs(callee.type_id)) else {
+        let ResolvedType::Function { params, .. } = tt.get(tt.peel_spelled_refs(callee.type_id))
+        else {
             unreachable!("an indirect call's callee is a function value");
         };
         let slots: Vec<Slot> = params
             .iter()
             .map(|&p| Slot {
-                by_ref: tt.is_reference(p),
-                writes: tt.is_mut_ref(p),
+                by_ref: tt.is_spelled_reference(p),
+                writes: tt.is_spelled_mut_ref(p),
             })
             .collect();
         let handed: Vec<Option<u32>> = args
@@ -1180,7 +1185,7 @@ impl<'p, 'a> Body<'p, 'a> {
             | TirExprKind::Index { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Reinterpret { expr: inner } => {
-                if tt.is_reference(inner.type_id) {
+                if tt.is_spelled_reference(inner.type_id) {
                     value_of(self, inner)
                 } else {
                     self.storage_of(inner)
@@ -1272,7 +1277,10 @@ impl<'p, 'a> Body<'p, 'a> {
         if binds.is_empty() {
             return;
         }
-        let through_reference = self.package.type_table.is_reference(scrutinee.type_id);
+        let through_reference = self
+            .package
+            .type_table
+            .is_spelled_reference(scrutinee.type_id);
         let referent = if through_reference {
             self.deref(value)
         } else {
@@ -1388,7 +1396,7 @@ impl<'p, 'a> Body<'p, 'a> {
 
     fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
         let v = self.eval(whole);
-        if self.package.type_table.is_reference(whole.type_id) {
+        if self.package.type_table.is_spelled_reference(whole.type_id) {
             self.deref(v)
         } else {
             v
@@ -1429,7 +1437,8 @@ impl<'p, 'a> Body<'p, 'a> {
             | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
             TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
                 let v = self.eval(inner);
-                if tt.is_reference(inner.type_id) && !tt.is_reference(expr.type_id) {
+                if tt.is_spelled_reference(inner.type_id) && !tt.is_spelled_reference(expr.type_id)
+                {
                     self.deref(v)
                 } else {
                     v
@@ -1536,7 +1545,7 @@ impl<'p, 'a> Body<'p, 'a> {
                     match capture.source {
                         CaptureSource::Local(index) => {
                             let node = self.local(index);
-                            if tt.is_reference(capture.type_id) {
+                            if tt.is_spelled_reference(capture.type_id) {
                                 let named = self.naming(node);
                                 self.g.copy(named, object);
                             }

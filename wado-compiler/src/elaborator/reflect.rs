@@ -800,7 +800,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return false;
         }
         let arg_ty = arg_types[0];
-        let peeled = self.tysys.type_table.borrow().peel_refs(arg_ty);
+        let peeled = self.tysys.type_table.borrow().peel_spelled_refs(arg_ty);
         if arg_ty != TypeTable::ERROR && peeled != self_ty {
             let found = self.tysys.type_table.borrow().name(peeled);
             let _ = self.emit(TypeError::TypeMismatch {

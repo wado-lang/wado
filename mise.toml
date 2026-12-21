@@ -101,6 +101,7 @@ mise run check-gale-runtime
 mise run check-wadopoet-vocabulary
 mise run check-review-filters
 mise run check-minted-names
+mise run check-reference-shape
 """
 
 # `/distill` sweeps the branch for repeated shapes with it. A release of our own
@@ -209,6 +210,10 @@ mv "${out}" package-wadopoet/src/vocabulary.wado
 [tasks.check-minted-names]
 description = "Fail if a compiler source outside name.rs formats a minted name"
 run = "tools/dev-bin.sh wado run tools/minted_names.wado"
+
+[tasks.check-reference-shape]
+description = "Fail if a compiler source matches ResolvedType::Ref or ::MutRef by hand past its baseline"
+run = "tools/dev-bin.sh wado run tools/reference_shape.wado"
 
 [tasks.check-wadopoet-vocabulary]
 description = "Fail if package-wadopoet/src/vocabulary.wado drifts from the compiler's keywords and prelude"
