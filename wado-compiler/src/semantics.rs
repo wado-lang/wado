@@ -45,7 +45,9 @@ use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
+use crate::tir::{
+    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -833,7 +835,7 @@ impl Semantics {
     /// it selected, or, where it selected none (a dispatch through a bound,
     /// a method the compiler derives), the trait's own declaration of it.
     pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
-        if let Some(def) = func.template.as_ref().and_then(super::tir::TemplateId::def) {
+        if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
             return Some(def);
         }
         let method = func.method_info.as_ref()?;
