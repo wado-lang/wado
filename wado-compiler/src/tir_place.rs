@@ -369,7 +369,17 @@ fn hoist_steps(
     place: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
+    let element = place.marks().element;
     match &mut place.kind {
+        // A subscript's accessor stays the subscript's once bound. A
+        // `&mut xs[i]` the source wrote is a lend of its own instead.
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr,
+        } if element && lends_element(type_table, expr) && !expr.marks().element => {
+            expr.mark(|marks| marks.subscript = true);
+            hoist_base(type_table, slots_mut, expr, bind);
+        }
         TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::VariantPayload { expr, .. }
         | TirExprKind::Unary {
@@ -412,29 +422,42 @@ fn hoist_steps(
     }
 }
 
-/// [`hoist_place`] for `base`, a place read through rather than written: a
-/// reference or a cell is read once as a whole, unless it is a local nothing
-/// can rebind.
+/// [`hoist_place`] for `base`, a place read through rather than written.
 pub fn hoist_base(
     type_table: &TypeTable,
     slots_mut: &[bool],
     base: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
-    // A borrow, and an element an index accessor reads or lends shared, are
-    // taken afresh of a place, which is laid out instead.
-    let borrow = match &base.kind {
+    if read_once(type_table, slots_mut, base) {
+        bind(base, LetStorage::Aliased);
+    } else {
+        hoist_steps(type_table, slots_mut, base, bind);
+    }
+}
+
+/// Whether [`hoist_base`] reads `base` once as a whole: a reference or a cell,
+/// unless it is a local nothing can rebind. A borrow, and an element an index
+/// accessor reads or lends shared, are taken afresh of a place, which is laid
+/// out instead. A reborrow of a reference read once is read once with it.
+fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool {
+    if let TirExprKind::Local { index, .. } = base.kind
+        && !slots_mut[index as usize]
+    {
+        return false;
+    }
+    if !type_table.names_elsewhere(base.type_id) {
+        return false;
+    }
+    match &base.kind {
         TirExprKind::Call { func, .. } => {
-            is_index_accessor(func, type_table.compiler_items()) && !lends_element(type_table, base)
+            !is_index_accessor(func, type_table.compiler_items()) || lends_element(type_table, base)
         }
-        _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
-    };
-    match base.kind {
-        TirExprKind::Local { index, .. } if !slots_mut[index as usize] => {}
-        _ if type_table.names_elsewhere(base.type_id) && !borrow => {
-            bind(base, LetStorage::Aliased);
-        }
-        _ => hoist_steps(type_table, slots_mut, base, bind),
+        _ => match step(base) {
+            Some((Step::Ref | Step::MutRef, _)) => reborrowed(base)
+                .is_some_and(|reference| read_once(type_table, slots_mut, reference)),
+            _ => true,
+        },
     }
 }
 
