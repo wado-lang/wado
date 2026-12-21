@@ -424,11 +424,13 @@ impl Lowering {
     /// signatures differing only in a `with` clause are two types, and no two
     /// arities collide.
     fn fn_type(&self, is_mut: bool, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
-        let head = self
-            .known_type(&DeclKey::FnShape { is_mut })
-            .expect("`Lowering::new` interns both function heads");
         signature.push(row);
-        SolverType::Decl(head, signature)
+        SolverType::Decl(self.fn_head(is_mut), signature)
+    }
+
+    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
+        self.known_type(&DeclKey::FnShape { is_mut })
+            .expect("`Lowering::new` interns both function heads")
     }
 
     /// A row of named effects as the solver spells it, each variable read as
@@ -462,6 +464,25 @@ impl Lowering {
         } else {
             SolverType::OpenRow(as_set(heads))
         }
+    }
+
+    /// The bound `F: fn(..)` states over `shape`: a plain function meets it,
+    /// and a mutating one too where the bound is `fn mut`.
+    fn fn_bound(&self, shape: SolverType, is_mut: bool) -> FnBound {
+        let mut admits = vec![self.fn_head(false)];
+        if is_mut {
+            admits.push(self.fn_head(true));
+        }
+        FnBound { shape, admits }
+    }
+
+    /// The methods `header`'s body declares.
+    fn declared_methods(&mut self, header: &ImplHeader) -> Vec<MethodId> {
+        header
+            .methods
+            .iter()
+            .map(|m| self.method(&m.name))
+            .collect()
     }
 
     fn effect_head(&self, effect: &EffectRef) -> TypeDeclId {
@@ -1056,7 +1077,12 @@ pub(super) enum Headers<'a> {
 }
 
 impl Headers<'_> {
-    fn lower(self, lowering: &mut Lowering, block: DefId, header: &ImplHeader) -> Option<LoweredImpl> {
+    fn lower(
+        self,
+        lowering: &mut Lowering,
+        block: DefId,
+        header: &ImplHeader,
+    ) -> Option<LoweredImpl> {
         match self {
             Self::Written { env, resolutions } => lower_header(lowering, header, env, resolutions),
             Self::Resolved(tysys) => lower_resolved_header(lowering, tysys, block, header),
@@ -1120,16 +1146,7 @@ fn lower_header(
                 let shape = lowering
                     .ast_type(&Type::Function(Box::new(signature.clone())), &space)
                     .ok()?;
-                let head = |is_mut| {
-                    lowering
-                        .known_type(&DeclKey::FnShape { is_mut })
-                        .expect("`Lowering::new` interns both function heads")
-                };
-                let mut admits = vec![head(false)];
-                if signature.is_mut {
-                    admits.push(head(true));
-                }
-                def.fn_bound = Some(FnBound { shape, admits });
+                def.fn_bound = Some(lowering.fn_bound(shape, signature.is_mut));
             }
             for b in &p.bounds {
                 let Some(bound) = resolutions.bound_decl(b) else {
@@ -1162,16 +1179,9 @@ fn lower_header(
             Some(def)
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut methods = None;
+    let methods = implemented.map(|_| lowering.declared_methods(header));
     let mut assoc = Vec::new();
     if let Some(implemented) = implemented {
-        methods = Some(
-            header
-                .methods
-                .iter()
-                .map(|m| lowering.method(&m.name))
-                .collect(),
-        );
         let past = u32::try_from(header.type_params.len()).expect("fewer than 2^32 params");
         for binding in &header.associated_types {
             // A family's own parameters follow the impl's, as
@@ -1197,15 +1207,20 @@ fn lower_header(
             trait_args,
             target,
             params,
-            origin: if header.is_synthesize_request {
-                ImplOrigin::Marker
-            } else {
-                ImplOrigin::Written
-            },
+            origin: origin_of(header),
         },
         methods,
         assoc,
     })
+}
+
+/// Whether `header` is written out or a marker asking for a derivation.
+fn origin_of(header: &ImplHeader) -> ImplOrigin {
+    if header.is_synthesize_request {
+        ImplOrigin::Marker
+    } else {
+        ImplOrigin::Written
+    }
 }
 
 /// Impl block `block`'s header as the type table resolved it. A part already
@@ -1220,13 +1235,12 @@ fn lower_resolved_header(
     let table = tysys.type_table.borrow();
     let sig = tysys.signatures.impl_sig(block);
     let implemented = sig.trait_decl.map(|t| lowering.trait_decl(t));
-    let methods: Option<Vec<MethodId>> = implemented.map(|_| {
-        let names = header.methods.iter();
-        names.map(|m| lowering.method(&m.name)).collect()
-    });
+    let methods = implemented.map(|_| lowering.declared_methods(header));
     let assoc_ids: Vec<AssocId> = implemented.map_or_else(Vec::new, |implemented| {
         let names = sig.associated_types.keys();
-        names.map(|name| lowering.assoc(implemented, name)).collect()
+        names
+            .map(|name| lowering.assoc(implemented, name))
+            .collect()
     });
     let bound_ids: Vec<Vec<(TraitDeclId, Vec<AssocId>)>> = (sig.param_bounds.iter())
         .map(|bounds| {
@@ -1234,7 +1248,10 @@ fn lower_resolved_header(
                 .map(|bound| {
                     let trait_ = lowering.trait_decl(bound.trait_.decl);
                     let pins = bound.pins.iter();
-                    (trait_, pins.map(|(name, _)| lowering.assoc(trait_, name)).collect())
+                    (
+                        trait_,
+                        pins.map(|(name, _)| lowering.assoc(trait_, name)).collect(),
+                    )
                 })
                 .collect()
         })
@@ -1278,16 +1295,11 @@ fn lower_resolved_header(
             .and_then(|id| table.fn_bound(id));
         if let Some(signature) = fn_bound {
             let shape = lower(signature).ok()?;
-            let head = |is_mut| {
-                lowering
-                    .known_type(&DeclKey::FnShape { is_mut })
-                    .expect("`Lowering::new` interns both function heads")
-            };
-            let mut admits = vec![head(false)];
-            if matches!(table.get(signature), ResolvedType::Function { is_mut: true, .. }) {
-                admits.push(head(true));
-            }
-            def.fn_bound = Some(FnBound { shape, admits });
+            let is_mut = matches!(
+                table.get(signature),
+                ResolvedType::Function { is_mut: true, .. }
+            );
+            def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
         }
         for (bound, (trait_, pin_ids)) in bounds.iter().zip(ids) {
             let trait_ = *trait_;
@@ -1337,11 +1349,7 @@ fn lower_resolved_header(
             trait_args,
             target,
             params,
-            origin: if header.is_synthesize_request {
-                ImplOrigin::Marker
-            } else {
-                ImplOrigin::Written
-            },
+            origin: origin_of(header),
         },
         methods,
         assoc,
