@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797881643418,
+  "lastUpdate": 1797882685051,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98309,6 +98309,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2d37950fc01649070545fdfa74769283194d6b28"
         },
         "date": 1797881642034,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "48a890048b48e0714498a853559eefd9b065d245",
+          "message": "Merge pull request #3189 from wado-lang/claude/index-accessor-lend-once-1797844192\n\nfix: read an index accessor's `&mut` once, as any reference",
+          "timestamp": "2026-12-22T04:15:49+09:00",
+          "tree_id": "093193f1ff67c1dec17f642f08c6a4684a3c1bf8",
+          "url": "https://github.com/wado-lang/wado/commit/48a890048b48e0714498a853559eefd9b065d245"
+        },
+        "date": 1797882684036,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
