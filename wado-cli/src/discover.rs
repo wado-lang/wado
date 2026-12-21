@@ -14,6 +14,7 @@ use wado_path_pattern::{PathPattern, PathPatternError, Subpath, WadoPath};
 
 use crate::args::CliExit;
 use crate::git;
+use crate::init::current_dir;
 use crate::manifest::{self as project_manifest, absolute};
 
 /// Which filter layer a [`GlobSet`] is, selecting only its error variant.
@@ -491,7 +492,7 @@ impl CommandLinePatterns {
         if filters.is_empty() && excludes.is_empty() {
             return Ok(None);
         }
-        Self::at(filters, excludes, host_path(&crate::init::current_dir()?)?).map(Some)
+        Self::at(filters, excludes, host_path(&current_dir()?)?).map(Some)
     }
 
     fn at(filters: &[String], excludes: &[String], base: WadoPath) -> Result<Self, CliExit> {
@@ -1530,9 +1531,7 @@ mod tests {
         for name in ["README.md", "a.wado", "gen/b.md", "gen/b.wado", "notes.txt"] {
             fixture::touch(&root.join(name));
         }
-        let filters =
-            |pkg: &Path| filters_at(pkg, |m| (&m.test.exclude, &m.test.include), &[""; 0]);
-        let (files, markdown) = sources_in_dir(root, &filters).unwrap();
+        let (files, markdown) = sources_in_dir(root, &section_filters).unwrap();
         assert_eq!(files, [root.join("a.wado")]);
         assert_eq!(markdown, [root.join("README.md")]);
     }
