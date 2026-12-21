@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797833698794,
+  "lastUpdate": 1797840526305,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97825,6 +97825,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8f36cd484da3f4c483683381b3f03bca9b4cf579"
         },
         "date": 1797833697855,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3403,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7578,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25739,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343332,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "51dbceaa805db41b085a622a605e901be41f83f9",
+          "message": "Merge pull request #3178 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nrefactor(elaborator): one resolver decides a projection's bounds",
+          "timestamp": "2026-12-21T16:52:20+09:00",
+          "tree_id": "6886b265fdd9a6ee79e344722950354848473943",
+          "url": "https://github.com/wado-lang/wado/commit/51dbceaa805db41b085a622a605e901be41f83f9"
+        },
+        "date": 1797840525553,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
