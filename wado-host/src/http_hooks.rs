@@ -368,6 +368,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::current_thread_runtime;
 
     #[test]
     fn client_config_offers_h2_before_http11() {
@@ -396,11 +397,7 @@ mod tests {
 
     #[test]
     fn a_tls_handshake_with_a_silent_server_times_out() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        runtime.block_on(async {
+        current_thread_runtime().block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let tcp = TcpStream::connect(addr).await.unwrap();
@@ -418,11 +415,7 @@ mod tests {
 
     #[test]
     fn a_zero_between_bytes_timeout_fails_the_first_wait() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        runtime.block_on(async {
+        current_thread_runtime().block_on(async {
             let silent = http_body_util::StreamBody::new(futures::stream::pending::<
                 Result<http_body::Frame<Bytes>, hyper::Error>,
             >());

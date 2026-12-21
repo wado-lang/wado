@@ -1,6 +1,6 @@
 //! Method lookup, operator resolution, and indexing trait dispatch.
 
-use super::scope::{BinderInScope, ParamRef, Scope, ScopeParams, trait_params_from_impl};
+use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams, trait_params_from_impl};
 use super::trait_env::ImplTargetKey;
 use super::trait_query::{DerivedAt, SelfBinding, UnmetImplBound, UnmetKind, Unsettled};
 use super::type_resolution::ParamSpace;
@@ -782,7 +782,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         self_type_id: TypeId,
     ) -> Option<TypeId> {
-        let bounds = self.carried_bounds(self_type_id);
+        let bounds = self.frame_bounds(BoundsOf::Type(self_type_id));
         let (bound, declared) = bounds.iter().find_map(|bound| {
             let decl = self.trait_decl_of(bound)?;
             if decl != trait_ {
@@ -2378,44 +2378,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn writes_through_shared_ref(&self, ty: TypeId, place: Option<&ast::Expr>) -> bool {
         self.tysys.reference_mutability(ty) == Some(false)
             || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
-    }
-
-    /// Reject a `&mut self` method call whose receiver place is rooted at an
-    /// immutable reference: the callee's writes would land in a temporary
-    /// copy, never in the storage the caller reads. Mirrors the
-    /// assignment-side "cannot assign through immutable reference" rule. A
-    /// non-place receiver (call result, literal) stays legal — mutating an
-    /// owned temporary is well-defined.
-    pub(super) fn check_mut_receiver(
-        &self,
-        receiver: TypeId,
-        receiver_ast: Option<&ast::Expr>,
-        method_name: &str,
-        span: Span,
-        ctx: &mut FunctionContext,
-    ) {
-        if let Some(place) = receiver_ast {
-            self.record_mut_ref(place, ctx);
-        }
-        if self.writes_through_shared_ref(receiver, receiver_ast) {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot call `&mut self` method `{method_name}` through immutable reference"
-                ),
-                span,
-            });
-            return;
-        }
-        if let Some(binding) =
-            receiver_ast.and_then(|e| self.place_roots_at_immutable_binding(e, ctx))
-        {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!(
-                    "cannot call `&mut self` method `{method_name}` on immutable '{binding}'"
-                ),
-                span,
-            });
-        }
     }
 
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,

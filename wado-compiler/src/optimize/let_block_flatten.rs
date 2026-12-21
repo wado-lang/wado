@@ -5,11 +5,11 @@ use cranelift_entity::EntityRef;
 
 use crate::compiler_trace;
 use crate::nir::{FuncParts, NirUnaryOp};
-use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, Operand, StmtId, StmtKind};
+use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
 
-use super::arena_query::{block_contains_loop, strip_refs};
+use super::arena_query::{block_contains_loop, contains_loop, mentions_local_except, strip_refs};
 use super::assign_to_let::promote_lone_assignments;
 use super::gate::{FunctionGate, GatedPass};
 
@@ -81,8 +81,17 @@ impl Rule for LetBlockFlattenRule {
 /// Hoists the leading statements of the block `sid`'s value opens with out of
 /// it, and returns them; `None` where it opens with none to hoist.
 fn flatten(engine: &mut Engine, sid: StmtId) -> Option<Vec<StmtId>> {
-    let (block_expr, inner) = flattenable_inner_block(engine.body, sid)?;
+    let (block_expr, inner, opening) = flattenable_inner_block(engine.body, sid)?;
     let mut leading = engine.body.blocks[inner].stmts.clone();
+    if let Opening::Prefix(len) = opening {
+        let rest = leading.split_off(len);
+        compiler_trace!(
+            "let_block_flatten",
+            "flatten let stmt {sid:?}: hoist {len} stmt(s) ahead of a break"
+        );
+        engine.set_block_stmts(inner, rest);
+        return Some(leading);
+    }
     let tail_s = leading.pop().expect("a flattenable block has a tail");
     let StmtKind::Expr(tail_op) = engine.body.stmts[tail_s].kind else {
         unreachable!("a flattenable block's tail is a value");
@@ -109,15 +118,48 @@ fn flatten(engine: &mut Engine, sid: StmtId) -> Option<Vec<StmtId>> {
     Some(leading)
 }
 
-/// If the operand `sid` evaluates first runs an unbroken block with leading
-/// statements and a tail-value `Expr` statement, return the block wrapper
-/// expression and the block.
-fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId)> {
-    let bound = strip_refs(body, leading_operand(&body.stmts[sid].kind)?.as_expr()?);
+/// What of a block hoists out of it.
+#[derive(Clone, Copy)]
+enum Opening {
+    /// Every statement but the tail value, which the block's place takes.
+    Whole,
+    /// The statements ahead of the first one a `break` to the block leaves
+    /// from, which run whenever the block does; the block keeps the rest.
+    Prefix(usize),
+}
+
+/// If the operand `sid` evaluates first runs a block with leading statements
+/// to hoist, return the block wrapper expression, the block, and what of it
+/// hoists.
+fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId, Opening)> {
+    let bound = strip_refs(body, body.stmts[sid].kind.leading_operand()?.as_expr()?);
     let value_e = first_evaluated(body, bound);
-    // Flattening a block a `break` names would strip the target the jump needs.
-    let inner = body.unbroken_block(value_e)?;
-    let (&tail, leading) = body.blocks[inner].stmts.split_last()?;
+    let ExprKind::LabeledBlock { label, block, .. } = &body.exprs[value_e].kind else {
+        return None;
+    };
+    let inner = *block;
+    let stmts = &body.blocks[inner].stmts;
+    // Flattening a block a `break` names would strip the target the jump
+    // needs, so only what runs before the first such statement leaves it. Any
+    // shorter prefix runs whenever the block does too, so the hoist stops at
+    // the first statement it may not take rather than giving up. Nor does it
+    // part a binding from the statement after it that reads it: a pair the
+    // peephole rules fold (`labeled_block_fusion`, `aggregate_forward`) must
+    // stay side by side.
+    if let Some(first_break) = stmts
+        .iter()
+        .position(|&s| body.breaks_to(NodeRef::Stmt(s), label))
+    {
+        let mut len = stmts[..first_break]
+            .iter()
+            .position(|&s| contains_loop(body, NodeRef::Stmt(s)) || is_shadow_copy(body, s))
+            .unwrap_or(first_break);
+        while len > 0 && read_by(body, stmts[len - 1], stmts[len]) {
+            len -= 1;
+        }
+        return (len > 0).then_some((value_e, inner, Opening::Prefix(len)));
+    }
+    let (&tail, leading) = stmts.split_last()?;
     if leading.is_empty() {
         return None;
     }
@@ -139,49 +181,41 @@ fn flattenable_inner_block(body: &Body, sid: StmtId) -> Option<(ExprId, BlockId)
     if !literal_tail && block_contains_loop(body, inner) {
         return None;
     }
-    // Defer while a leading statement is a shadow a session dissolver owns: a
-    // immutable local copy (`let a = b`, the inliner's param binding, copy_prop's) or
-    // a reference to a *place* (`let r = &x`, ref_elim's). Hoisting one hands the
-    // same binding to several rules at once (observed: a hoisted `let self =
-    // get_x` stranded a `get_x.$capture_0` read after the functor was elided);
-    // once dissolved, the block flattens on a later iteration. A reference to a
-    // *fresh value* (`&String { … }`, `&f()`) is nobody's shadow — deferring
-    // would strand it block-wrapped forever — so the reference case gates on
-    // place referents only.
-    let no_shadow_copy = leading.iter().all(|s| {
-        let StmtKind::Let { value, is_mut, .. } = &body.stmts[*s].kind else {
-            return true;
-        };
-        !value
-            .and_then(Operand::as_expr)
-            .is_some_and(|e| match &body.exprs[e].kind {
-                ExprKind::Local { .. } => !is_mut,
-                ExprKind::Unary {
-                    op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
-                    expr: referent,
-                } => referent
-                    .as_expr()
-                    .is_some_and(|re| is_place_expr(&body.exprs[re].kind)),
-                _ => false,
-            })
-    });
-    no_shadow_copy.then_some((value_e, inner))
+    (!leading.iter().any(|&s| is_shadow_copy(body, s))).then_some((value_e, inner, Opening::Whole))
 }
 
-/// The operand a statement evaluates before it does anything else. A loop's
-/// body runs again, so nothing in it is first.
-fn leading_operand(kind: &StmtKind) -> Option<Operand> {
-    match kind {
-        StmtKind::LetDestructure { value, .. }
-        | StmtKind::Expr(value)
-        | StmtKind::If {
-            condition: value, ..
-        } => Some(*value),
-        StmtKind::Let { value, .. }
-        | StmtKind::Return { value }
-        | StmtKind::Break { value, .. } => *value,
-        StmtKind::Loop { .. } | StmtKind::Continue | StmtKind::LabeledBlock { .. } => None,
-    }
+/// Whether `binding` binds a local that `reader` reads.
+fn read_by(body: &Body, binding: StmtId, reader: StmtId) -> bool {
+    let StmtKind::Let { local_index, .. } = body.stmts[binding].kind else {
+        return false;
+    };
+    mentions_local_except(body, NodeRef::Stmt(reader), None, local_index)
+}
+
+/// Whether `stmt` is a shadow a session dissolver owns: an immutable local copy
+/// (`let a = b`, the inliner's param binding, `copy_prop`'s) or a reference to
+/// a *place* (`let r = &x`, `ref_elim`'s). Hoisting one hands the same binding
+/// to several rules at once (observed: a hoisted `let self = get_x` stranded a
+/// `get_x.$capture_0` read after the functor was elided); once dissolved, the
+/// block flattens on a later iteration. A reference to a *fresh value*
+/// (`&String { … }`, `&f()`) is nobody's shadow — deferring would strand it
+/// block-wrapped forever — so the reference case gates on place referents only.
+fn is_shadow_copy(body: &Body, stmt: StmtId) -> bool {
+    let StmtKind::Let { value, is_mut, .. } = &body.stmts[stmt].kind else {
+        return false;
+    };
+    value
+        .and_then(Operand::as_expr)
+        .is_some_and(|e| match &body.exprs[e].kind {
+            ExprKind::Local { .. } => !is_mut,
+            ExprKind::Unary {
+                op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+                expr: referent,
+            } => referent
+                .as_expr()
+                .is_some_and(|re| is_place_expr(&body.exprs[re].kind)),
+            _ => false,
+        })
 }
 
 /// The subexpression of `e` that runs first, which is where a block's leading
@@ -193,13 +227,18 @@ fn leading_operand(kind: &StmtKind) -> Option<Operand> {
 /// `f({ …; Slice { … } })` is what an inlined constructor leaves in argument
 /// position, and hoisting it hands the literal to the split parameter ABI.
 /// A field access's object is first: `{ …; $v_0 }.value` is what a call
-/// `sroa_param` narrowed leaves once inlined.
+/// `sroa_param` narrowed leaves once inlined. A binary operator's left operand
+/// is first, a short-circuiting one's too.
 fn first_evaluated(body: &Body, e: ExprId) -> ExprId {
     let args = match &body.exprs[e].kind {
         ExprKind::FieldAccess {
             expr: Operand::Expr(object),
             ..
         } => return first_evaluated(body, *object),
+        ExprKind::Binary {
+            left: Operand::Expr(left),
+            ..
+        } => return first_evaluated(body, *left),
         ExprKind::Call { args, .. } => args,
         _ => return e,
     };

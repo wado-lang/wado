@@ -20,7 +20,7 @@ use super::coercion::{
 use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
 use super::pending_selection::{PendingOp, PendingOperator};
-use super::scope::ScopedBound;
+use super::scope::{BoundsOf, ScopedBound};
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
@@ -1119,17 +1119,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.refuse_lost_writes(Write::Lend(&unary.expr));
             self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
-            if self.place_roots_at_immutable_ref(&unary.expr) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot take &mut through immutable reference".to_string(),
-                    span: unary.span,
-                });
-            } else if let Some(binding) = self.place_roots_at_immutable_binding(&unary.expr, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot take &mut of immutable variable '{binding}'"),
-                    span: unary.span,
-                });
-            }
         }
 
         if matches!(unary.op, UnaryOp::Neg | UnaryOp::BitNot) {
@@ -2428,7 +2417,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(BoundedOperand {
             receiver,
             spelled,
-            bounds: self.carried_bounds(ty),
+            bounds: self.frame_bounds(BoundsOf::Type(ty)),
         })
     }
 

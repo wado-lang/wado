@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use crate::hashmap::IndexMap;
 use crate::nir::NirBinaryOp;
 use crate::nir_arena::{ExprId, ExprKind, NodeRef, Operand, StmtKind};
-use crate::nir_engine::{Engine, Rule, visit_every_body};
+use crate::nir_engine::{Beside, Engine, Rule, visit_every_body};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::parallel::Executor;
@@ -243,13 +243,7 @@ impl UnsignedRangeCheckRule {
         let Some(NodeRef::Block(block)) = engine.parent_of(NodeRef::Stmt(def)) else {
             unreachable!("a `let` sits in a block");
         };
-        let mut stmts = engine.body.blocks[block].stmts.clone();
-        let at = stmts
-            .iter()
-            .position(|&s| s == def)
-            .expect("a statement is in its parent block");
-        stmts.insert(at + 1, bind);
-        engine.set_block_stmts(block, stmts);
+        engine.place_stmt(block, def, Beside::After, bind);
         let StmtKind::Let { local_index, .. } = engine.body.stmts[bind].kind else {
             unreachable!("`bind_minted` makes a `let`");
         };

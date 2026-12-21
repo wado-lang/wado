@@ -1,0 +1,40 @@
+// A field chain read before an index reuses its receiver for the element
+// read, though a branch before both calls through a `&mut` of a sibling field.
+// That call writes the field, never the root, so the root still holds one
+// value past the branch. The element read takes `&p.tokens.fields.repr`, a
+// place, which the pinned `p.tokens.fields` names as the slot does.
+
+use { println, Stdout } from "core:cli";
+
+struct Tokens { fields: List<i32> }
+struct Parser { tokens: Tokens, sites: List<i32>, site: i32, pos: i32 }
+
+fn enter(p: &mut Parser) -> bool {
+    if p.sites.len() > 100 { return false; }
+    p.sites.push(p.site);
+    return true;
+}
+
+#[inline(never)]
+fn at(p: &mut Parser) -> i32 {
+    if !enter(p) { return 0; }
+    return p.tokens.fields[p.pos * 2];
+}
+
+export fn run() with Stdout {
+    let mut p = builtin::black_box(Parser {
+        tokens: Tokens { fields: [1, 2, 3, 4] },
+        sites: [],
+        site: 3,
+        pos: 1,
+    });
+    println(`${at(&mut p)} ${p.sites.len()}`);
+}
+
+__DATA__
+{
+    "stdout": "3 1\n",
+    "wir_scope": "/at\"",
+    "wir_pass": {"O2": ["nir/load_reuse"]},
+    "wir_not_expect:O2": ["p.tokens.fields.repr"]
+}

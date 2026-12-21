@@ -58,7 +58,8 @@ pub(super) trait Observer {
 /// A write of locals, each by its [`WirLocalId::index`].
 pub(super) enum Store {
     /// A `LocalSet` or `LocalTee` by the node of pre-order number `id`;
-    /// `copy_of` is the local its value merely reads.
+    /// `copy_of` is the local its value equals, read or teed
+    /// ([`WirInstr::local_value`]).
     One {
         local: usize,
         id: u32,
@@ -216,7 +217,7 @@ impl WirRefVisitor for Flatten {
             }
             WirInstr::LocalSet { local, value } | WirInstr::LocalTee { local, value } => {
                 self.walk_instr(instr);
-                let copy_of = value.local_read().map(WirLocalId::index);
+                let copy_of = value.local_value().map(WirLocalId::index);
                 self.events.push(Event::Store(Store::One {
                     local: local.index(),
                     id,

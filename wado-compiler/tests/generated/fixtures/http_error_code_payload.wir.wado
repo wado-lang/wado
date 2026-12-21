@@ -206,14 +206,14 @@ fn "./http_error_code_payload.wado/$cm_export__handle"($p_0) {
 
 fn "./http_error_code_payload.wado/$cm_task_entry__handle"(request) {
     let $tv_6: i32;
-    let $load_0: i32;
+    let $local_24: i32;
     let $tv_7: i32;
     let $tv_4: i32;
     let $tv_8: i32;
     let $tv_3: i32;
     let $tv_9: i32;
-    let $tv_5: i64;
     let $err_val_12: ref "wasi:http/types.wado//ErrorCode";
+    let $tv_5: i64;
     let $local_15: ref null "core:prelude/string.wado//String";
     let s_171: ref "core:prelude/string.wado//String";
     let $local_44: ref "core:prelude/option.wado//Option<u32>";
@@ -232,40 +232,39 @@ fn "./http_error_code_payload.wado/$cm_task_entry__handle"(request) {
     $tv_7 = 0;
     $tv_8 = 0;
     $tv_9 = 0;
-    $tv_3 = local.tee $load_0(local.tee $err_val_12(ref.as_non_null($sroa_$task_ret_2_245)).discriminant);
-    if $load_0 == 0 {
+    $tv_3 = local.tee $err_val_12(ref.as_non_null($sroa_$task_ret_2_245)).discriminant;
+    if $err_val_12.discriminant == 0 {
     } else if ref.test "wasi:http/types.wado//ErrorCode::DnsError"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(local.tee $local_13(ref.cast "wasi:http/types.wado//ErrorCode::DnsError"($err_val_12).payload_0).rcode)) == 0;
         $tv_6 = 0;
         $tv_7 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $tv_7 = "mem/realloc"(0, 0, 1, $tv_6);
+            $tv_7 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
             "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $tv_7, $tv_6);
             $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($tv_7) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
             $tv_7 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_8 = ref.test "core:prelude/option.wado//Option<u16>::Some"(local.tee $local_22($local_13.info_code));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_8 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u16>::Some"($local_22).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u16>::Some"($local_22).payload_0;
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
-        $tv_8 = $load_0;
-    } else if $load_0 == 2 {
-    } else if $load_0 == 3 {
-    } else if $load_0 == 4 {
-    } else if $load_0 == 5 {
-    } else if $load_0 == 6 {
-    } else if $load_0 == 7 {
-    } else if $load_0 == 8 {
-    } else if $load_0 == 9 {
-    } else if $load_0 == 10 {
-    } else if $load_0 == 11 {
-    } else if $load_0 == 12 {
-    } else if $load_0 == 13 {
+        $tv_8 = $local_24;
+    } else if $err_val_12.discriminant == 2 {
+    } else if $err_val_12.discriminant == 3 {
+    } else if $err_val_12.discriminant == 4 {
+    } else if $err_val_12.discriminant == 5 {
+    } else if $err_val_12.discriminant == 6 {
+    } else if $err_val_12.discriminant == 7 {
+    } else if $err_val_12.discriminant == 8 {
+    } else if $err_val_12.discriminant == 9 {
+    } else if $err_val_12.discriminant == 10 {
+    } else if $err_val_12.discriminant == 11 {
+    } else if $err_val_12.discriminant == 12 {
+    } else if $err_val_12.discriminant == 13 {
     } else if ref.test "wasi:http/types.wado//ErrorCode::TlsAlertReceived"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u8>::Some"(local.tee $local_28(local.tee $local_26(ref.cast "wasi:http/types.wado//ErrorCode::TlsAlertReceived"($err_val_12).payload_0).alert_id));
         $tv_6 = 0;
@@ -274,120 +273,116 @@ fn "./http_error_code_payload.wado/$cm_task_entry__handle"(request) {
         }
         $tv_7 = ref.is_null(local.tee $local_15($local_26.alert_message)) == 0;
         $tv_8 = 0;
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_7 != 0 {
-            $tv_8 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $load_0 = "mem/realloc"(0, 0, 1, $tv_8);
-            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $load_0, $tv_8);
-            $tv_8 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($load_0) | (builtin::i64_extend_i32_s($tv_8) << 32_i64)));
-            $load_0 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
+            $local_24 = "mem/realloc"(0, 0, 1, local.tee $tv_8(local.tee s_171(ref.as_non_null($local_15)).used));
+            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $local_24, $tv_8);
+            $tv_8 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($local_24) | (builtin::i64_extend_i32_s($tv_8) << 32_i64)));
+            $local_24 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
-        $tv_8 = $load_0;
-    } else if $load_0 == 15 {
-    } else if $load_0 == 16 {
+        $tv_8 = $local_24;
+    } else if $err_val_12.discriminant == 15 {
+    } else if $err_val_12.discriminant == 16 {
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpRequestBodySize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u64>::Some"(local.tee $local_39(ref.cast "wasi:http/types.wado//ErrorCode::HttpRequestBodySize"($err_val_12).payload_0));
         $tv_5 = 0_i64;
         if $tv_4 != 0 {
             $tv_5 = ref.cast "core:prelude/option.wado//Option<u64>::Some"($local_39).payload_0;
         }
-    } else if $load_0 == 18 {
-    } else if $load_0 == 19 {
-    } else if $load_0 == 20 {
+    } else if $err_val_12.discriminant == 18 {
+    } else if $err_val_12.discriminant == 19 {
+    } else if $err_val_12.discriminant == 20 {
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpRequestHeaderSectionSize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44(ref.cast "wasi:http/types.wado//ErrorCode::HttpRequestHeaderSectionSize"($err_val_12).payload_0));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
-        $tv_5 = builtin::i64_extend_i32_s($load_0);
+        $tv_5 = builtin::i64_extend_i32_s($local_24);
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpRequestHeaderSize"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_49(ref.cast "wasi:http/types.wado//ErrorCode::HttpRequestHeaderSize"($err_val_12).payload_0)) == 0;
         $tv_6 = 0;
         $tv_7 = 0;
         $tv_8 = 0;
         $tv_9 = 0;
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
             $tv_6 = ref.is_null(local.tee $local_15(local.tee $local_57(ref.as_non_null($local_49)).field_name)) == 0;
             $tv_7 = 0;
             $tv_8 = 0;
             if $tv_6 != 0 {
-                $tv_7 = local.tee s_171(ref.as_non_null($local_15)).used;
-                $tv_8 = "mem/realloc"(0, 0, 1, $tv_7);
+                $tv_8 = "mem/realloc"(0, 0, 1, local.tee $tv_7(local.tee s_171(ref.as_non_null($local_15)).used));
                 "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $tv_8, $tv_7);
                 $tv_7 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($tv_8) | (builtin::i64_extend_i32_s($tv_7) << 32_i64)));
                 $tv_8 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
             }
             $tv_9 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44($local_57.field_size));
-            $load_0 = 0;
+            $local_24 = 0;
             if $tv_9 != 0 {
-                $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+                $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
             }
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
         $tv_8 = $tv_9;
-        $tv_9 = $load_0;
+        $tv_9 = $local_24;
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpRequestTrailerSectionSize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44(ref.cast "wasi:http/types.wado//ErrorCode::HttpRequestTrailerSectionSize"($err_val_12).payload_0));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
-        $tv_5 = builtin::i64_extend_i32_s($load_0);
+        $tv_5 = builtin::i64_extend_i32_s($local_24);
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpRequestTrailerSize"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(local.tee $local_57(ref.cast "wasi:http/types.wado//ErrorCode::HttpRequestTrailerSize"($err_val_12).payload_0).field_name)) == 0;
         $tv_6 = 0;
         $tv_7 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $tv_7 = "mem/realloc"(0, 0, 1, $tv_6);
+            $tv_7 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
             "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $tv_7, $tv_6);
             $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($tv_7) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
             $tv_7 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_8 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44($local_57.field_size));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_8 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
-        $tv_8 = $load_0;
-    } else if $load_0 == 25 {
+        $tv_8 = $local_24;
+    } else if $err_val_12.discriminant == 25 {
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseHeaderSectionSize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseHeaderSectionSize"($err_val_12).payload_0));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
-        $tv_5 = builtin::i64_extend_i32_s($load_0);
+        $tv_5 = builtin::i64_extend_i32_s($local_24);
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseHeaderSize"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(local.tee $local_57(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseHeaderSize"($err_val_12).payload_0).field_name)) == 0;
         $tv_6 = 0;
         $tv_7 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $tv_7 = "mem/realloc"(0, 0, 1, $tv_6);
+            $tv_7 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
             "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $tv_7, $tv_6);
             $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($tv_7) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
             $tv_7 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_8 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44($local_57.field_size));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_8 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
-        $tv_8 = $load_0;
+        $tv_8 = $local_24;
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseBodySize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u64>::Some"(local.tee $local_39(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseBodySize"($err_val_12).payload_0));
         $tv_5 = 0_i64;
@@ -396,75 +391,71 @@ fn "./http_error_code_payload.wado/$cm_task_entry__handle"(request) {
         }
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseTrailerSectionSize"($err_val_12) {
         $tv_4 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseTrailerSectionSize"($err_val_12).payload_0));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
-        $tv_5 = builtin::i64_extend_i32_s($load_0);
+        $tv_5 = builtin::i64_extend_i32_s($local_24);
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseTrailerSize"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(local.tee $local_57(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseTrailerSize"($err_val_12).payload_0).field_name)) == 0;
         $tv_6 = 0;
         $tv_7 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $tv_7 = "mem/realloc"(0, 0, 1, $tv_6);
+            $tv_7 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
             "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $tv_7, $tv_6);
             $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($tv_7) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
             $tv_7 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_8 = ref.test "core:prelude/option.wado//Option<u32>::Some"(local.tee $local_44($local_57.field_size));
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_8 != 0 {
-            $load_0 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
+            $local_24 = ref.cast "core:prelude/option.wado//Option<u32>::Some"($local_44).payload_0;
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
         $tv_6 = $tv_7;
         $tv_7 = $tv_8;
-        $tv_8 = $load_0;
+        $tv_8 = $local_24;
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseTransferCoding"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseTransferCoding"($err_val_12).payload_0)) == 0;
         $tv_6 = 0;
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $load_0 = "mem/realloc"(0, 0, 1, $tv_6);
-            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $load_0, $tv_6);
-            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($load_0) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
-            $load_0 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
+            $local_24 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
+            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $local_24, $tv_6);
+            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($local_24) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
+            $local_24 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
-        $tv_6 = $load_0;
+        $tv_6 = $local_24;
     } else if ref.test "wasi:http/types.wado//ErrorCode::HttpResponseContentCoding"($err_val_12) {
         $tv_4 = ref.is_null(local.tee $local_15(ref.cast "wasi:http/types.wado//ErrorCode::HttpResponseContentCoding"($err_val_12).payload_0)) == 0;
         $tv_6 = 0;
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $load_0 = "mem/realloc"(0, 0, 1, $tv_6);
-            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $load_0, $tv_6);
-            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($load_0) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
-            $load_0 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
+            $local_24 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
+            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $local_24, $tv_6);
+            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($local_24) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
+            $local_24 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
-        $tv_6 = $load_0;
-    } else if $load_0 == 33 {
-    } else if $load_0 == 34 {
-    } else if $load_0 == 35 {
-    } else if $load_0 == 36 {
-    } else if $load_0 == 37 {
+        $tv_6 = $local_24;
+    } else if $err_val_12.discriminant == 33 {
+    } else if $err_val_12.discriminant == 34 {
+    } else if $err_val_12.discriminant == 35 {
+    } else if $err_val_12.discriminant == 36 {
+    } else if $err_val_12.discriminant == 37 {
     } else {
         $tv_4 = ref.is_null(local.tee $local_15(ref.cast "wasi:http/types.wado//ErrorCode::InternalError"($err_val_12).payload_0)) == 0;
         $tv_6 = 0;
-        $load_0 = 0;
+        $local_24 = 0;
         if $tv_4 != 0 {
-            $tv_6 = local.tee s_171(ref.as_non_null($local_15)).used;
-            $load_0 = "mem/realloc"(0, 0, 1, $tv_6);
-            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $load_0, $tv_6);
-            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($load_0) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
-            $load_0 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
+            $local_24 = "mem/realloc"(0, 0, 1, local.tee $tv_6(local.tee s_171(ref.as_non_null($local_15)).used));
+            "core:rt/gc_array_to_memory$dae[src_start]"(s_171.repr, $local_24, $tv_6);
+            $tv_6 = builtin::i32_wrap_i64(local.tee $tv_5(builtin::i64_extend_i32_u($local_24) | (builtin::i64_extend_i32_s($tv_6) << 32_i64)));
+            $local_24 = builtin::i32_wrap_i64($tv_5 >> 32_i64);
         }
         $tv_5 = builtin::i64_extend_i32_s($tv_6);
-        $tv_6 = $load_0;
+        $tv_6 = $local_24;
     }
     "wasi/task-return:handle"(1, $tv_3, $tv_4, $tv_5, $tv_6, $tv_7, $tv_8, $tv_9);
     if $tv_3 == 1 {
@@ -533,34 +524,27 @@ fn "./http_error_code_payload.wado/$cm_task_entry__handle"(request) {
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let i: i32;
     let $licm_arith_9: i32;
-    let v: v128;
-    let w: i64;
     i = 0;
     $licm_arith_9 = len - 16;
     b89: block {
         l90: loop {
             break_if b89 i > $licm_arith_9;
-            v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15));
-            builtin::store_v128(ptr + i, v);
+            builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
             continue l90;
         };
     };
     if i <= (len - 8) {
-        w = ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64);
-        builtin::store_i64(ptr + i, w);
+        builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
     b92: block {
         l93: loop {
             break_if b92 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
-            i = i + 1;
-            builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
+            builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
             continue l93;
         };

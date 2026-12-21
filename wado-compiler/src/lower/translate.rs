@@ -2598,9 +2598,30 @@ impl FunctionTranslator<'_, '_> {
             TirExprKind::TupleZip { .. } => unreachable!(
                 "TirExprKind::TupleZip should be expanded by monomorphize before lower::translate runs"
             ),
-            TirExprKind::TupleLen { .. } => unreachable!(
-                "TirExprKind::TupleLen should be expanded by monomorphize before lower::translate runs"
-            ),
+            // The receiver is evaluated for its effects, then the arity.
+            TirExprKind::TupleLen { expr: receiver } => {
+                let span = receiver.span;
+                let arity = {
+                    let type_table = self.base.type_table.borrow();
+                    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+                    type_table
+                        .as_tuple(tuple)
+                        .expect("monomorphization leaves a tuple of known arity")
+                        .len()
+                };
+                let arity = TirExpr::new(
+                    TirExprKind::IntLiteral {
+                        value: arity as u64,
+                        repr: arity.to_string(),
+                    },
+                    TypeTable::I32,
+                    span,
+                );
+                let stmts = [receiver.as_ref(), &arity]
+                    .map(|e| self.alloc_stmt(StmtKind::Expr(self.convert_operand(e)), span))
+                    .into();
+                ExprKind::plain_block(self.alloc_block(stmts, span), result_type, "block")
+            }
             TirExprKind::TypePackExpansion { .. } => unreachable!(
                 "TirExprKind::TypePackExpansion should be expanded by monomorphize before lower::translate runs"
             ),

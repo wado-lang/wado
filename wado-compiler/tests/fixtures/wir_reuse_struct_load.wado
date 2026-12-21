@@ -64,12 +64,12 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "704\n11\n30\n40\n",
-    "wir_pass": {"O2": ["wir/reuse_loads"]},
+    "wir_pass": {"O2": ["nir/load_reuse"]},
     "wir_expect:O2": [
-        "w = local.tee $load_0(c.span).end - local.tee $load_2($load_0.start);",
-        "return ((w * 100) + $load_2) + $load_4;",
-        "return a + $load_2;",
-        "return $load_2 + $load_0.end;",
-        "return $load_1 + $load_1;"
+        "w = local.tee $load_{s}(c.span).end - local.tee $load_{}($load_{s}.start);",
+        "return ((w * 100) + $load_{}) + $load_{};",
+        "return a + $load_{};",
+        "return $load_{} + c.span.end;",
+        "return a + a;"
     ]
 }

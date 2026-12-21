@@ -187,14 +187,11 @@ mod tests {
     use crate::manifest::resolve_manifest;
     use std::assert_matches;
     use std::future::Future;
+    use wado_host::sync::current_thread_runtime;
     use wado_lsp::host::discovery::Disk;
 
     fn block_on<F: Future>(future: F) -> F::Output {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(future)
+        current_thread_runtime().block_on(future)
     }
 
     #[test]

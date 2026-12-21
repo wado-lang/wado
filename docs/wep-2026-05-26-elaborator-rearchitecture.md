@@ -1337,8 +1337,8 @@ reported once the walk's errors are fixed.
 
 - [x] Judge an assignment's target over TIR (`write_check`), and delete
   `check_write`'s classification of the target and `writes_into_temporary`.
-- [ ] Judge a `&mut` borrow and a `&mut self` receiver over TIR, and delete
-  their refusals in the walk and `place_roots_at_immutable_ref`.
+- [x] Judge a `&mut` borrow and a `&mut self` receiver over TIR, and delete
+  their refusals in the walk.
 - [ ] Judge a `for` over `&mut` over TIR, and delete its refusal in the walk.
 - [ ] Decide how a subscript is reached over TIR, and delete
   `mut_place_subscripts`, `receiver_subscripts` and the landing walks over the

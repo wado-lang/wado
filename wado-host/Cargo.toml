@@ -17,6 +17,7 @@ toolchain = [
     "dep:wado-compiler",
     "dep:wado-lsp",
     "dep:wado-manifest",
+    "dep:wado-path-pattern",
     "dep:serde_json",
 ]
 
@@ -24,7 +25,7 @@ toolchain = [
 wado-compiler = { path = "../wado-compiler", optional = true }
 wado-lsp = { path = "../wado-lsp", optional = true }
 wado-manifest = { path = "../wado-manifest", optional = true }
-wado-path-pattern = { path = "../wado-path-pattern" }
+wado-path-pattern = { path = "../wado-path-pattern", optional = true }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 futures = { workspace = true }
@@ -46,7 +47,7 @@ serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["net", "time", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "time", "signal"] }
 tokio-rustls = { workspace = true }
 toml = { workspace = true }
 webpki-roots = { workspace = true }
@@ -56,6 +57,9 @@ wasmtime-wasi-http = { workspace = true }
 wasmtime-wasi-tls = { workspace = true }
 wasmparser = { workspace = true }
 zlib-rs = { workspace = true }
+
+[dev-dependencies]
+wasm-encoder = { workspace = true }
 
 [lints]
 workspace = true

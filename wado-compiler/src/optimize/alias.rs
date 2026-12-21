@@ -15,6 +15,7 @@ use cranelift_entity::SecondaryMap;
 use crate::compiler_item::CompilerItem;
 use crate::graph::DisjointSets;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::lower::plan::value_copy::needs_value_copy;
 use crate::nir::{FuncId, NirLocal, NirUnaryOp, StructFieldTypes};
 use crate::nir_arena::{
     ArenaCallArg, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatId, PatKind, StmtKind,
@@ -25,6 +26,8 @@ use crate::niri::AliasClasses;
 use crate::parallel::{Executor, lock};
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
+
+use super::arena_query::{copy_edge, holds_reference, storage_root};
 
 /// Per-function alias annotations, computed once by [`build_alias_info`]:
 /// `aliased` are locals reachable through another handle, and `alias_groups`
@@ -160,28 +163,6 @@ pub(super) fn alias_classes(body: &Body, type_table: &TypeTable) -> AliasGroups 
     alias_groups_from_edges(edges)
 }
 
-/// The local `node` binds and the value it binds to it: `let dst = value` or
-/// `dst = value`. The one reader of the copy shape every alias collector asks
-/// about, so they cannot drift apart over which statements count.
-pub(super) fn copy_edge(body: &Body, node: NodeRef) -> Option<(u32, Operand)> {
-    match node {
-        NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            StmtKind::Let {
-                local_index, value, ..
-            } => Some((*local_index, (*value)?)),
-            _ => None,
-        },
-        NodeRef::Expr(e) => match &body.exprs[e].kind {
-            ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
-                ExprKind::Local { index, .. } => Some((*index, *value)),
-                _ => None,
-            },
-            _ => None,
-        },
-        NodeRef::Block(_) | NodeRef::Pat(_) => None,
-    }
-}
-
 /// The value a binding stores, and the local it binds when the shape names one.
 /// Widens [`copy_edge`] to the shapes that name none: a destructure, and a store
 /// into `x.f`.
@@ -203,13 +184,19 @@ pub(super) fn bound_value(body: &Body, node: NodeRef) -> Option<(Option<u32>, Op
 }
 
 /// A copy of a name that *is* the storage, by the same [`type_creates_alias`]
-/// the value graph seeds its own edges from.
+/// the value graph seeds its own edges from, and a binding that skips the copy
+/// of a place: a write through either name is a write through the other.
 fn collect_alias_edges_node(
     body: &Body,
     node: NodeRef,
     type_table: &TypeTable,
     edges: &mut Vec<(u32, u32)>,
 ) {
+    if let NodeRef::Stmt(s) = node
+        && let Some(binding) = body.interior_binding(s)
+    {
+        edges.push(binding);
+    }
     let Some((dst, value)) = copy_edge(body, node) else {
         return;
     };
@@ -573,8 +560,6 @@ impl TypeWalk {
         result
     }
 }
-
-use super::arena_query::{holds_reference, storage_root};
 
 /// The per-call verdicts the value-graph builder reads, from one walk. `pure`
 /// implies `receiver_immutable`.
@@ -1249,22 +1234,33 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             _ => None,
         }
     };
-    // A copy of a value with no reference in it shares nothing with its source.
+    // A copy of a value with no reference in it shares nothing with its source:
+    // a local, or a field of one, whose root then shares with the copy.
     let shared_local = |id: ExprId| -> Option<u32> {
-        local(id).filter(|_| holds_reference(type_table, body.exprs[id].type_id))
+        body.field_chain_root(id)
+            .filter(|_| holds_reference(type_table, body.exprs[id].type_id))
     };
     match node {
         NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            // `let dst = src` (Local→Local copy) → both share storage.
+            // `let dst = src` (a copy of a place) → both share storage.
             StmtKind::Let {
-                local_index, value, ..
+                local_index,
+                value,
+                type_id,
+                ..
             } => {
                 if let Some(src) = value.and_then(Operand::as_expr).and_then(shared_local) {
                     out.insert(*local_index);
                     out.insert(src);
                 }
+                if needs_value_copy(*type_id, type_table)
+                    && let Some((local, root)) = body.interior_binding(s)
+                {
+                    out.insert(local);
+                    out.insert(root);
+                }
             }
-            // `dst = src` (Assign Local→Local) — same aliasing.
+            // `dst = src` — same aliasing.
             StmtKind::Expr(Operand::Expr(expr)) => {
                 if let ExprKind::Assign { target, value } = &body.exprs[*expr].kind
                     && let Some(dst) = local(*target)
@@ -1284,16 +1280,30 @@ fn collect_aliased_node(body: &Body, node: NodeRef, type_table: &TypeTable, out:
             | StmtKind::Continue => {}
         },
         NodeRef::Expr(e) => match &body.exprs[e].kind {
-            // `&local` or `&mut local` escapes a reference. The OLD
-            // WIR-level pass distinguished by `stores` annotation, but
-            // at NIR we don't have a callee-level view here — be
-            // conservative and treat any Ref/MutRef on a Local as
-            // alias-creating.
+            // `&local` escapes a reference. With no view of what the
+            // reference's holder does, any one aliases the local.
             ExprKind::Unary {
-                op: NirUnaryOp::MutRef | NirUnaryOp::Ref,
+                op: NirUnaryOp::Ref,
                 expr: inner,
             } => {
                 if let Some(index) = inner.as_expr().and_then(local) {
+                    out.insert(index);
+                }
+            }
+            // `&mut` to a place inside a local (`&mut x.f.g`) lends that
+            // local's storage, as `&mut x` does. A place reached through a
+            // reference (`&mut r.f`) lends the pointee, which the local only
+            // points at.
+            ExprKind::Unary {
+                op: NirUnaryOp::MutRef,
+                expr: inner,
+            } => {
+                if let Some(ie) = inner.as_expr()
+                    && let Some(index) = local(ie).or_else(|| {
+                        storage_root(body, ie)
+                            .filter(|_| !body.place_crosses_reference(ie, type_table))
+                    })
+                {
                     out.insert(index);
                 }
             }

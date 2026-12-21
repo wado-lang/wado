@@ -599,26 +599,60 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
 }
 
 /// Whether `op` is `>= 0` because it holds some length, if not the current one:
-/// [`is_length_read`], or a local every write of which stores one. A write to
-/// the sequence after the `let` leaves [`Binds`] without the local but its
-/// value still a length.
+/// [`is_length_read`], or a local every write of which stores one, itself or
+/// through another such local, up to [`MAX_BIND_CHAIN`] deep. A write to the
+/// sequence after the `let` leaves [`Binds`] without the local but its value
+/// still a length.
 fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
+    length_valued_within(
+        engine,
+        binds,
+        op,
+        MAX_BIND_CHAIN,
+        &mut hashmap::IndexMap::default(),
+    )
+}
+
+/// [`is_length_valued`] within `depth` locals. `seen` holds the answer for each
+/// local and depth already asked, so a local that many writes store is
+/// walked once at each depth rather than once per path to it.
+fn length_valued_within(
+    engine: &mut Engine,
+    binds: &Binds,
+    op: Operand,
+    depth: usize,
+    seen: &mut hashmap::IndexMap<(u32, usize), bool>,
+) -> bool {
     if is_length_read(engine, binds, op) {
         return true;
     }
     let Some(local) = operand_local(engine.body, op) else {
         return false;
     };
-    let bound_to_length = sole_let(engine, local).is_some_and(|def| {
-        matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
-                if is_length_read(engine, binds, v))
-    });
-    // `is_length_read` takes the engine the assignments borrow.
-    bound_to_length
-        && engine
-            .local_assigned_values(local)
-            .map(Iterator::collect::<Vec<_>>)
-            .is_some_and(|values| values.into_iter().all(|v| is_length_read(engine, binds, v)))
+    if depth == 0 {
+        return false;
+    }
+    if let Some(&known) = seen.get(&(local, depth)) {
+        return known;
+    }
+    let Some(StmtKind::Let {
+        value: Some(bound), ..
+    }) = sole_let(engine, local).map(|def| engine.body.stmts[def].kind.clone())
+    else {
+        return false;
+    };
+    // The recursion takes the engine the assignments borrow.
+    let assigned = engine
+        .local_assigned_values(local)
+        .map(Iterator::collect::<Vec<_>>);
+    let valued = length_valued_within(engine, binds, bound, depth - 1, seen)
+        && assigned.is_some_and(|values| {
+            values
+                .into_iter()
+                .all(|v| length_valued_within(engine, binds, v, depth - 1, seen))
+        });
+    seen.insert((local, depth), valued);
+    valued
 }
 
 /// Whether `op` is `>= 0`: [`is_length_valued`], or a constant that is.
@@ -1335,12 +1369,15 @@ fn structural_loop_guard(
         GuardStrategy::SameOffset => below_type_max(engine, var),
         GuardStrategy::LeLocal(_) => None,
     };
+    // A guard on a snapshot of the counter floors what the counter entered the
+    // iteration with, which the snapshot holds.
+    let counter = snapshot_source(engine, head, var).unwrap_or(var);
     let floor = (goff == 0
         && (alone
             || matches!(strategy, GuardStrategy::LeLocal(gbl)
                 if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
-        && !modified_outside_guard_block(engine, loop_body, head, var))
-    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, var))
+        && !modified_outside_guard_block(engine, loop_body, head, counter))
+    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, counter))
     .flatten()
     .map(|lo| Floor { var, lo, alone, hi });
     // A `let c = var` under the guard holds what the guard proved of `var` for
@@ -3015,6 +3052,14 @@ pub(super) fn induction_step(
 fn is_snapshot_before_write(engine: &Engine, block: BlockId, copy: u32, var: u32) -> bool {
     sole_unconditional_write(engine, block, copy, first_write(engine, block, var))
         .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+}
+
+/// The counter `var` snapshots in `head`: `let var = counter` ahead of the
+/// first write to `counter`, as a read of the counter reused for the loop's
+/// guard binds.
+fn snapshot_source(engine: &Engine, head: BlockId, var: u32) -> Option<u32> {
+    let counter = operand_local(engine.body, immutable_let_value(engine, var)?)?;
+    is_snapshot_before_write(engine, head, var, counter).then_some(counter)
 }
 
 /// The first of `block`'s statements that writes `var`.

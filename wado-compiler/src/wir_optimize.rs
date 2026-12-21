@@ -2,7 +2,9 @@
 //! `wir_build` and `codegen::emit`. Each documents itself in its own module; the
 //! phase sequence in [`optimize_wir`] is the only statement of what runs in what
 //! order. `nullable_ref` is a mandatory representation lowering and runs at every
-//! `-O`; the rest are skipped at `-O0`. What is left here needs post-lowering shapes.
+//! `-O`; the rest are skipped at `-O0`. What is left here needs post-lowering shapes:
+//! an optimization NIR can express runs in NIR's fixed-point loop instead, where
+//! it and the other passes expose work to each other.
 
 pub(crate) mod array;
 mod branch_hint;
@@ -22,11 +24,9 @@ mod local_nullability;
 mod loop_unroll;
 mod nullability;
 mod nullable_ref;
-mod overwritten_stores;
 mod peephole;
 pub(crate) use peephole::SPECULATED_ARM_NODES;
 mod prune_dead_data;
-mod reuse_loads;
 mod share_constant_objects;
 mod sroa_variant_return;
 mod unbox_handle;
@@ -195,12 +195,6 @@ fn optimize_scoped(
     // flatten seq assignments so the copy propagation below sees the
     // destructures they hide. Leftover Nops/dead locals are cleaned in phase 7.
     in_span(profiler, &scope.name("phase5_peephole"), || {
-        wir_pass(scope, "reuse_loads", module, profiler, |m| {
-            reuse_loads::reuse_loads(m, exec);
-        });
-        wir_pass(scope, "elide_overwritten_stores", module, profiler, |m| {
-            overwritten_stores::elide_overwritten_stores(m, exec);
-        });
         wir_pass(scope, "run_peephole", module, profiler, |m| {
             run_peephole_everywhere(m, exec);
         });

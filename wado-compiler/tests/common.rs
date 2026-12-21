@@ -35,6 +35,7 @@ use wado_host::engine::{default_config, guest_store};
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
+use wado_host::sync::current_thread_runtime;
 pub use wado_host::test_host::TestReport;
 use wado_host::test_host::add_coverage_to_linker;
 use wado_host::timezone;
@@ -203,12 +204,7 @@ pub fn runtime() -> PooledRuntime {
         .lock()
         .expect("runtime pool is not poisoned")
         .pop();
-    PooledRuntime(Some(pooled.unwrap_or_else(|| {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("Failed to create tokio runtime")
-    })))
+    PooledRuntime(Some(pooled.unwrap_or_else(current_thread_runtime)))
 }
 
 // ---------------------------------------------------------------------------

@@ -1625,12 +1625,9 @@ pub enum TirExprKind {
         expr: Box<TirExpr>,
     },
 
-    /// Compile-time arity of a tuple whose type still contains a type pack
-    /// (`[..T].len()`). For a fully concrete tuple the elaborator folds `.len()`
-    /// to an integer literal immediately; when a `..T` pack is present the arity
-    /// is unknown until monomorphization, so it is deferred here and expanded to
-    /// an `IntLiteral` once the concrete arity is known. The `expr` is evaluated
-    /// only for its type (tuples are value types with no side effects in `len`).
+    /// `expr.len()` on a tuple: `expr` borrowed and evaluated, then the tuple's
+    /// arity. Lowering reads the arity, which a `..T` pack's is not until
+    /// monomorphization.
     TupleLen {
         expr: Box<TirExpr>,
     },

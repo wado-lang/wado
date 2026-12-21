@@ -29,8 +29,8 @@ use wado_lsp::host::install_dev_stdlib;
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::user_cache_dir;
 use crate::compile::render_error_diagnostics;
-use crate::eval_host::current_thread_runtime;
 use crate::fingerprint::{compiler_digest, hash_field};
+use wado_host::sync::current_thread_runtime;
 
 /// The checkout's Marl sources, which a build without `dist` reads.
 #[cfg(any(test, not(feature = "dist")))]
