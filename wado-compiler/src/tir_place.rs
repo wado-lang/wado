@@ -3,6 +3,7 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::name::RefKind;
 use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
 use crate::type_table::TypeTable;
 
@@ -326,13 +327,14 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 ///
 /// - A reference or a cell along the path is read once, where it is reached,
 ///   so the place names the object it named then. Below it nothing more is
-///   laid out: it is evaluated whole.
+///   laid out: it is evaluated whole. The `&mut` an index accessor lends is
+///   such a reference, so the accessor runs once.
 /// - A subscript is read once, unless nothing ahead of the place's second
 ///   spelling can change it: a literal, or a local whose slot is not `mut`.
 /// - A slot the path is rooted at holds the storage itself, so it is
 ///   re-read: a local, a capture, and a global.
-/// - A borrow along the path, and the element an index accessor lends, are
-///   taken afresh of a place, which is laid out instead.
+/// - A borrow along the path, and an element an index accessor reads or lends
+///   shared, are taken afresh of a place, which is laid out instead.
 ///
 /// The second spelling names what those steps reach then, whether it writes
 /// the place, reads through it, or stores back a scoped `&mut`, which the
@@ -419,10 +421,12 @@ pub fn hoist_base(
     base: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
-    // A borrow, and the element an index accessor lends, are taken afresh
-    // of a place, which is laid out instead.
+    // A borrow, and an element an index accessor reads or lends shared, are
+    // taken afresh of a place, which is laid out instead.
     let borrow = match &base.kind {
-        TirExprKind::Call { func, .. } => is_index_accessor(func, type_table.compiler_items()),
+        TirExprKind::Call { func, .. } => {
+            is_index_accessor(func, type_table.compiler_items()) && !lends_element(type_table, base)
+        }
         _ => matches!(step(base), Some((Step::Ref | Step::MutRef, _))),
     };
     match base.kind {
@@ -473,4 +477,16 @@ pub fn is_literal(expr: &TirExpr) -> bool {
             | TirExprKind::Unit
             | TirExprKind::Null
     )
+}
+
+/// Whether `expr` is a call handing out an element of its container.
+pub fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
+    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
+}
+
+/// Whether `expr` is a call lending an element of its container mutably: a
+/// reference like any `&mut`, read once.
+pub fn lends_element(type_table: &TypeTable, expr: &TirExpr) -> bool {
+    is_accessor_call(expr, type_table.compiler_items())
+        && type_table.ref_kind(expr.type_id) == Some(RefKind::Mut)
 }

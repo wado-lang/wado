@@ -26,7 +26,9 @@ use crate::tir::{
     CallArg, CaptureSource, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, borrowed, is_index_accessor, past_reinterprets, step};
+use crate::tir_place::{
+    Step, borrowed, is_accessor_call, is_index_accessor, lends_element, past_reinterprets, step,
+};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 
@@ -250,7 +252,7 @@ impl Checker<'_, '_> {
         {
             self.judge(site, place, self.lent_reach(place.type_id), span);
         } else if let TirExprKind::Call { args, .. } = &reference.kind
-            && self.lends_element(reference)
+            && lends_element(&self.sem.types, reference)
         {
             // The borrow of the container is this lend's own.
             self.judged.insert(from_ref(&args[0].expr));
@@ -281,12 +283,6 @@ impl Checker<'_, '_> {
         } else {
             Reach::Part
         }
-    }
-
-    /// Whether `expr` is a call lending an element of its container mutably.
-    fn lends_element(&self, expr: &TirExpr) -> bool {
-        is_accessor_call(expr, self.sem.types.compiler_items())
-            && self.sem.types.ref_kind(expr.type_id) == Some(RefKind::Mut)
     }
 
     /// How far a write into `reach` of `at` reaches once it goes through its
@@ -354,7 +350,7 @@ impl Checker<'_, '_> {
             } else {
                 break;
             };
-            if self.lends_element(base) && subscript_accessor(at, items).is_none() {
+            if lends_element(&self.sem.types, base) && subscript_accessor(at, items).is_none() {
                 return None;
             }
             reach = match self.through(at, base, reach) {
@@ -409,11 +405,6 @@ impl Checker<'_, '_> {
             })
             .expect("a global read names a global its module declares")
     }
-}
-
-/// Whether `expr` is a call handing out an element of its container.
-fn is_accessor_call(expr: &TirExpr, items: &CompilerItems) -> bool {
-    matches!(&expr.kind, TirExprKind::Call { func, .. } if is_index_accessor(func, items))
 }
 
 /// The accessor a subscript reads its element through, where `expr` is that
@@ -482,7 +473,7 @@ impl TirRefVisitor for Checker<'_, '_> {
             TirExprKind::Call { args, .. } if expr.marks().element_store => {
                 self.judge_lend(Site::Assignment, &args[0].expr, container(args).span);
             }
-            TirExprKind::Call { func, .. } if self.lends_element(expr) => {
+            TirExprKind::Call { func, .. } if lends_element(&self.sem.types, expr) => {
                 // `&mut xs[i]` lends the element; a call spelled out names
                 // the method.
                 let site = match &func.method_info {
