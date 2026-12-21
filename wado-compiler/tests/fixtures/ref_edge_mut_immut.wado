@@ -2,12 +2,16 @@
 
 use { println, Stdout } from "core:cli";
 
+struct Cell {
+    v: i32,
+}
+
 export fn run() with Stdout {
-    let a = 42;       // immutable
-    let r = &mut a;   // Error: can't take &mut of immutable
-    *r = 99;
-    println(`${a}`);
+    let a = Cell { v: 42 };   // immutable
+    let r = &mut a;           // Error: can't take &mut of immutable
+    r.v = 99;
+    println(`${a.v}`);
 }
 
 __DATA__
-{"compile_error": "mutable"}
+{"compile_error": ":11:13: analysis error: cannot take &mut of immutable variable 'a'"}

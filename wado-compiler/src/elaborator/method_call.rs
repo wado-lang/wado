@@ -1182,8 +1182,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // arm marks `address_taken_locals` on the TIR it emits); the body walk
         // has no node to mark, since `resolve_ident` answers with a type.
 
-        if self_kind == ast::SelfKind::MutRef && !is_ref_impl {
-            self.check_mut_receiver(receiver, receiver_ast, method_name, span, ctx);
+        if self_kind == ast::SelfKind::MutRef
+            && !is_ref_impl
+            && let Some(place) = receiver_ast
+        {
+            self.record_mut_ref(place, ctx);
         }
 
         // An impl the reference lookup adopted is for `&X`, whose `Self` holds
