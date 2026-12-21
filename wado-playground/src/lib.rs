@@ -277,7 +277,10 @@ pub unsafe extern "C" fn wado_compile(
     let source = unsafe { take_text(ptr, len) };
     let level = unsafe { take_text(level_ptr, level_len) };
     let Some(opt_level) = parse_opt_level(&level) else {
-        return encode(0, format!("unknown optimization level `{level}`").as_bytes());
+        return encode(
+            0,
+            format!("unknown optimization level `{level}`").as_bytes(),
+        );
     };
 
     let host = ProgressHost::new(report_phase);
@@ -433,7 +436,13 @@ mod tests {
         let (src_ptr, level_ptr) = (filled(src), filled(opt_level));
 
         let out = unsafe {
-            wado_compile(src_ptr, src.len(), level_ptr, opt_level.len(), report_phases)
+            wado_compile(
+                src_ptr,
+                src.len(),
+                level_ptr,
+                opt_level.len(),
+                report_phases,
+            )
         };
         let header = unsafe { std::slice::from_raw_parts(out, 8) };
         let status = u32::from_le_bytes(header[0..4].try_into().unwrap());
