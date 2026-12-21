@@ -595,16 +595,11 @@ impl OwnershipFacts for ReifyFacts<'_, '_> {
     }
 
     fn mut_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().represents_mut_ref(ty)
+        self.reify.tysys.type_table.borrow().is_mut_ref(ty)
     }
 
     fn shared_ref(&self, ty: TypeId) -> bool {
-        self.reify
-            .tysys
-            .type_table
-            .borrow()
-            .represented_ref_kind(ty)
-            == Some(RefKind::ImmutableReference)
+        self.reify.tysys.type_table.borrow().ref_kind(ty) == Some(RefKind::ImmutableReference)
     }
 
     fn template(&self, ty: TypeId) -> bool {
@@ -2783,7 +2778,7 @@ impl<'a> Reify<'a> {
         }) = conversion
         {
             let tt = self.tysys.type_table.borrow();
-            let layers = tt.ref_depth(tir.type_id) - depth;
+            let layers = tt.spelled_ref_depth(tir.type_id) - depth;
             let tir = deref_to_layers(tir, layers, &tt);
             return TirExpr::new(
                 TirExprKind::ListViewOf {
@@ -3762,10 +3757,10 @@ impl<'a> Reify<'a> {
 
         let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
         if operand.type_id != info.operand_type {
-            operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+            operand = self.as_walked(operand);
             assert_eq!(
                 operand.type_id, info.operand_type,
-                "only a cell walks as another type"
+                "only a cell or a newtype over a reference walks as another type"
             );
         }
         let iter_type = info.iter_type;
@@ -3781,12 +3776,7 @@ impl<'a> Reify<'a> {
             tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
             // The loop takes what it walks, though the receiver may lend it.
-            if !self
-                .tysys
-                .type_table
-                .borrow()
-                .represents_mut_ref(operand.type_id)
-            {
+            if !self.tysys.type_table.borrow().is_mut_ref(operand.type_id) {
                 operand.mark(|marks| marks.taken = true);
             }
             let walked = match &info.start {
@@ -3955,7 +3945,7 @@ impl<'a> Reify<'a> {
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        let operand = self.as_walked(operand);
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -4092,6 +4082,7 @@ impl<'a> Reify<'a> {
 
         let (actual_iterable, is_enumerate) = split_enumerate(&for_of.iterable);
         let iterable = self.reify_expr(actual_iterable, ctx, None);
+        let iterable = self.unwrapped_reference(iterable);
         let tuple_type_id = iterable.type_id;
         // Look through a `&`/`&mut` wrapper: `for v of &tuple` binds each
         // element by reference (`&T_k`), mirroring `resolve_tuple_for_of`.
@@ -4806,6 +4797,13 @@ impl<'a> Reify<'a> {
             recorded_type,
             if_expr.span,
         )
+    }
+
+    /// What a for-of walks `operand` as: a cell as its `&mut`, a newtype over
+    /// a reference as that reference, anything else as itself.
+    fn as_walked(&self, operand: TirExpr) -> TirExpr {
+        let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        self.unwrapped_reference(operand)
     }
 
     /// `expr` as the reference it is represented as, where its type is a
@@ -7397,10 +7395,23 @@ impl<'a> Reify<'a> {
             };
             let handler = self.reify_expr(&binding.handler, ctx, None);
             for entry in &facts.effects {
+                // A newtype over a reference answers by its own impl, else as
+                // the reference it wraps.
+                let own = entry.impl_def.is_some_and(|block| {
+                    self.tysys
+                        .type_table
+                        .borrow()
+                        .impl_on_newtype_link(block, handler.type_id)
+                });
+                let handler = if own {
+                    handler.clone()
+                } else {
+                    self.unwrapped_reference(handler.clone())
+                };
                 bindings.push(TirHandlerBinding {
                     effect: entry.effect.clone(),
                     trait_type_args: entry.trait_type_args.clone(),
-                    handler: handler.clone(),
+                    handler,
                     handler_type: facts.handler_type,
                     impl_def: entry.impl_def,
                     span: binding.span,
@@ -7611,7 +7622,7 @@ impl<'a> Reify<'a> {
             .tysys
             .type_table
             .borrow()
-            .is_reference(receiver.type_id);
+            .is_spelled_reference(receiver.type_id);
         if lent {
             self.lay_out_base(ctx, receiver, "recv", stmts)
         } else {
@@ -7708,7 +7719,12 @@ impl<'a> Reify<'a> {
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
     /// its own, and `*r` is `r`.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
-        if self.tysys.type_table.borrow().is_reference(place.type_id) {
+        if self
+            .tysys
+            .type_table
+            .borrow()
+            .is_spelled_reference(place.type_id)
+        {
             return place;
         }
         if let TirExprKind::Unary {
@@ -8601,27 +8617,33 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         recorded_type: TypeId,
     ) -> TirExpr {
-        // Synthetic-call shortcuts: `tuple.len()` / `tuple.zip()`
-        // bypass method dispatch entirely (the elaborator's
-        // `resolve_method_call_with` short-circuits at the
-        // receiver-type check, leaving no `method_dispatch` entry).
-        // Reify recognises tuple-typed receivers and emits the
-        // direct TIR shape. See WEP §"Synthetic call sites stay
-        // annotation-free by design".
         let raw_receiver = self.reify_expr(&method_call.receiver, ctx, None);
+        if let Some(dispatch) = self.ann_method_dispatch(method_call.id) {
+            return self.reify_dispatched_method_call(
+                method_call,
+                raw_receiver,
+                dispatch,
+                recorded_type,
+                ctx,
+            );
+        }
+        let receiver_type = raw_receiver.type_id;
+        // Synthetic-call shortcuts: `tuple.len()` / `tuple.zip()` bypass
+        // method dispatch entirely, so the elaborator records none for them.
+        // Reify emits the direct TIR shape. See WEP §"Synthetic call sites
+        // stay annotation-free by design".
         if matches!(method_call.method.as_str(), "len" | "zip") {
-            // Auto-deref through `&`/`&mut` so tuple `.len()` / `.zip()` work
-            // on a reference receiver, like any other method (mirrors the
-            // elaborator's `get_base_type`). The `receiver` expr is kept as-is
-            // for field access, which auto-derefs.
+            // The elaborator met the tuple through the reference a newtype
+            // wraps, and through `&`/`&mut`. The receiver keeps its
+            // references for field access, which auto-derefs.
+            let receiver = self.unwrapped_reference(raw_receiver);
             let base_type_id = self
                 .tysys
                 .type_table
                 .borrow()
-                .peel_refs(raw_receiver.type_id);
+                .peel_spelled_refs(receiver.type_id);
             let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
             if is_tuple_receiver {
-                let receiver = raw_receiver;
                 return match method_call.method.as_str() {
                     "len" => {
                         // A tuple type still carrying a `..T` pack has an arity
@@ -8697,23 +8719,17 @@ impl<'a> Reify<'a> {
             }
         }
 
-        let Some(dispatch) = self.ann_method_dispatch(method_call.id) else {
-            // A receiver whose type was already reported, wherever in it the
-            // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
-            // elaborator says nothing more of it; any other lookup that failed
-            // reported, which kept its body from reify.
-            assert!(
-                self.tysys
-                    .type_table
-                    .borrow()
-                    .mentions_error(raw_receiver.type_id),
-                "reify_method_call: dispatch annotation missing for `{}` — \
-                 annotate should have recorded or short-circuited via desugar",
-                method_call.method
-            );
-            return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span);
-        };
-        self.reify_dispatched_method_call(method_call, raw_receiver, dispatch, recorded_type, ctx)
+        // A receiver whose type was already reported, wherever in it the
+        // fault sits (`&Gone`, `Shared<Gone>`), dispatches nothing, and the
+        // elaborator says nothing more of it; any other lookup that failed
+        // reported, which kept its body from reify.
+        assert!(
+            self.tysys.type_table.borrow().mentions_error(receiver_type),
+            "reify_method_call: dispatch annotation missing for `{}` — \
+             annotate should have recorded or short-circuited via desugar",
+            method_call.method
+        );
+        TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, method_call.span)
     }
 
     /// The call `dispatch` names on `raw_receiver`, its arguments walked and
@@ -9542,7 +9558,7 @@ impl<'a> Reify<'a> {
         scrutinee_type: TypeId,
         ctx: &mut FunctionContext,
     ) -> TirPattern {
-        let scrutinee = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+        let scrutinee = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
         let mut constants = bounds.map(|bound| self.reify_pattern_constant(bound, ctx));
         let (origin, span) = bounds
             .into_iter()
@@ -9880,8 +9896,7 @@ impl<'a> Reify<'a> {
                         {
                             Some(convert_literal(literal(), conversion, *span))
                         } else if let Some(facts) = self.ann_from_call_facts(*id) {
-                            let target =
-                                self.tysys.type_table.borrow().matched_type(scrutinee_type);
+                            let target = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
                             Some(self.reify_from_call(target, literal(), *span, facts))
                         } else {
                             None
@@ -9940,7 +9955,7 @@ impl<'a> Reify<'a> {
                 // Destructuring through a reference (`let [a, b] = &t`)
                 // peels the ref for the element lookup, and each element
                 // binding inherits the reference kind (match ergonomics).
-                let peeled = self.tysys.type_table.borrow().matched_type(scrutinee_type);
+                let peeled = self.tysys.type_table.borrow().peel_refs(scrutinee_type);
                 let elem_types: Vec<TypeId> = self
                     .tysys
                     .type_table
@@ -10907,7 +10922,7 @@ impl TypeSystem {
     /// on a target that drops it.
     fn ascribed_binding_type(&self, scrutinee_type: TypeId, target: TypeId) -> TypeId {
         let tt = self.type_table.borrow();
-        if scrutinee_type == target || tt.matched_type(target) != target {
+        if scrutinee_type == target || tt.peel_refs(target) != target {
             return target;
         }
         drop(tt);
@@ -11077,8 +11092,8 @@ fn adjust_receiver_for_self_kind(
 ) -> TirExpr {
     let target = adjusted_receiver_type(receiver.type_id, self_kind, self_layers, type_table);
     let tt = type_table.borrow();
-    let held = tt.ref_depth(target);
-    if tt.ref_layers(receiver.type_id, held) == target {
+    let held = tt.spelled_ref_depth(target);
+    if tt.spelled_ref_layers(receiver.type_id, held) == target {
         return deref_to_layers(receiver, held, &tt);
     }
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)

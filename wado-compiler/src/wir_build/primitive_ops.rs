@@ -864,7 +864,9 @@ impl FunctionTranslator<'_, '_> {
         let arr = self.translate_operand(array_op);
         let idx = self.translate_operand(index_op);
 
-        let base_type_id = self.type_table.peel_refs(self.operand_type_id(array_op));
+        let base_type_id = self
+            .type_table
+            .peel_spelled_refs(self.operand_type_id(array_op));
 
         if let Some(element_type_id) = self.type_table.as_list(base_type_id) {
             self.build_list_get(arr, idx, base_type_id, element_type_id)
@@ -925,7 +927,9 @@ impl FunctionTranslator<'_, '_> {
         let arr = self.translate_operand(array_op);
         let idx = self.translate_operand(index_op);
 
-        let base_type_id = self.type_table.peel_refs(self.operand_type_id(array_op));
+        let base_type_id = self
+            .type_table
+            .peel_spelled_refs(self.operand_type_id(array_op));
 
         if let Some(element_type_id) = self.type_table.as_list(base_type_id) {
             let raw_type = self.ctx.array_type(self.type_table, element_type_id);

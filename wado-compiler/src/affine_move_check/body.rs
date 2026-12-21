@@ -238,12 +238,11 @@ fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
         .and_then(LocalMethodName::trait_decl)
         == Some(drop_trait);
     let receiver = function.params.first()?;
-    (implements_drop && receiver.is_self() && !sem.types.is_reference(receiver.type_id)).then_some(
-        Var::Local {
+    (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
+        .then_some(Var::Local {
             frame: 0,
             index: receiver.local_index,
-        },
-    )
+        })
 }
 
 /// A binding the check follows.
@@ -721,7 +720,7 @@ impl<'t, 's> Walker<'t, 's> {
                 frame: self.frame,
                 index,
             })
-            .filter(|&var| self.types().represents_mut_ref(self.local(var).type_id))
+            .filter(|&var| self.types().is_mut_ref(self.local(var).type_id))
             .map(|var| (var, self.var_name(var)))
             .collect()
     }
@@ -1693,7 +1692,7 @@ impl<'t, 's> Walker<'t, 's> {
     fn store_through_call(&mut self, call: &'t TirExpr) {
         let (callee, args) = call_operands(self.sem(), call);
         let through: Vec<usize> = (0..args.len())
-            .filter(|&i| self.types().represents_mut_ref(args[i].type_id))
+            .filter(|&i| self.types().is_mut_ref(args[i].type_id))
             .collect();
         let stores: Vec<(Vec<Root>, Owners)> = through
             .iter()
@@ -1901,7 +1900,7 @@ impl<'t, 's> Walker<'t, 's> {
         let (_, args) = call_operands(self.sem(), reference);
         let mut owners = Owners::default();
         for arg in args {
-            let held = if self.types().represented_ref_kind(arg.type_id).is_some() {
+            let held = if self.types().is_reference(arg.type_id) {
                 self.referent_contents(arg)
             } else {
                 self.owners_of(arg)

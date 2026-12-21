@@ -3176,9 +3176,9 @@ fn resolve_effect_params(
     if let (Some(receiver), Some(&self_type)) = (receiver, param_types.first())
         && skip == 1
     {
-        let declared = type_table.peel_refs(self_type);
+        let declared = type_table.peel_spelled_refs(self_type);
         for receiver_type in sem.expression_types(receiver.id()) {
-            let actual = type_table.peel_refs(receiver_type);
+            let actual = type_table.peel_spelled_refs(receiver_type);
             pair_effects(type_table, declared, actual, rows, &mut concrete);
         }
     }

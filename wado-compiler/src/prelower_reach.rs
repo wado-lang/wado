@@ -177,7 +177,7 @@ impl Entry {
 /// The head of a value's type, through references, which an impl header and a
 /// receiver share. `None` for a type a caller has yet to settle.
 pub(crate) fn type_head(type_table: &TypeTable, id: TypeId) -> Option<TypeHead> {
-    let id = type_table.peel_refs(id);
+    let id = type_table.peel_spelled_refs(id);
     match type_table.get(id) {
         ResolvedType::Primitive(_)
         | ResolvedType::Unit

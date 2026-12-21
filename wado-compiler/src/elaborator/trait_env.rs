@@ -2521,7 +2521,7 @@ pub(super) fn inherent_impl_overlaps(
             continue;
         }
         // An `impl &T` defines its methods on `T`, so it keys by the pointee.
-        let pointee = type_table.peel_refs(type_table.impl_target_whole(*def));
+        let pointee = type_table.peel_spelled_refs(type_table.impl_target_whole(*def));
         by_target
             .entry(type_table.impl_receiver_key(pointee))
             .or_default()

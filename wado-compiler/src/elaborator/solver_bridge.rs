@@ -925,7 +925,7 @@ impl Lowering {
                 said(elems.iter().map(|&a| tuple_elem(a))).map(SolverType::Tuple)
             }
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Ok(SolverType::Ref {
-                is_mut: table.is_mut_ref(id),
+                is_mut: table.is_spelled_mut_ref(id),
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),
@@ -3306,6 +3306,7 @@ impl SolverBridge {
     /// The link of `type_id`'s newtype chain where an impl the call site can
     /// name answers `method_name`, as [`Self::select`] asks it: where rank 1
     /// stops. An inherent method at that link or a nearer one shadows it.
+    /// `required_trait` keeps to that trait's impls.
     pub(super) fn answering_link(
         &self,
         tysys: &TypeSystem,
@@ -3314,6 +3315,7 @@ impl SolverBridge {
         type_id: TypeId,
         through_ref: Option<bool>,
         method_name: &str,
+        required_trait: Option<DefId>,
     ) -> Option<u32> {
         let (found, receiver) = self.call_candidates(
             tysys,
@@ -3322,7 +3324,7 @@ impl SolverBridge {
             type_id,
             through_ref,
             method_name,
-            None,
+            required_trait,
             &[],
         )?;
         answering_link(&self.program, &receiver, &found.in_scope).map(|(link, _)| link)

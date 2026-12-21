@@ -194,7 +194,7 @@ fn collect_and_validate(
             if func.retains.iter().any(|s| s == &param.name)
                 && types
                     .cell_payload(param.type_id)
-                    .is_none_or(|payload| types.ref_pointee(payload).is_none())
+                    .is_none_or(|payload| types.spelled_ref_pointee(payload).is_none())
             {
                 continue;
             }
@@ -553,7 +553,7 @@ fn struct_contents<'a>(
 /// handle — but its interior may still hand out a mutable reference, which
 /// [`mut_reachable_contains`] picks up.
 fn param_root_writable(param_type: TypeId, type_table: &TypeTable) -> bool {
-    type_table.is_mut_ref(param_type)
+    type_table.is_spelled_mut_ref(param_type)
 }
 
 /// Whether a write can land on a location reachable from `ty` whose heap
@@ -585,7 +585,7 @@ fn mut_reachable_contains(
         });
     }
     if let Some(payload) = type_table.cell_payload(ty) {
-        let cell_writable = type_table.is_mut_ref(ty);
+        let cell_writable = type_table.is_spelled_mut_ref(ty);
         if cell_writable && type_table.cell_key(ty) == target {
             return true;
         }

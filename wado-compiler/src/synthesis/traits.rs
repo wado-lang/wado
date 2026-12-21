@@ -3446,7 +3446,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
                 receiver: receiver.clone(),
                 method_info: method.clone(),
                 impl_type_params: func.impl_type_params.clone(),
-                self_type: tt.peel_refs(self_ref),
+                self_type: tt.peel_spelled_refs(self_ref),
                 span: func.span,
             })
         })
@@ -4181,7 +4181,12 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             if !is_inspect {
                 return;
             }
-            let receiver_type = self.tt.peel_refs(args[0].expr.type_id);
+            // `inspect` takes `&self`: the call is the fn type's only where
+            // `self` is one `&` over it, and `&fn` inspects through `&T`'s.
+            let receiver_type = self
+                .tt
+                .spelled_ref_pointee(args[0].expr.type_id)
+                .expect("`inspect` takes `&self`");
             let resolved = self.tt.get(receiver_type);
             let ResolvedType::Function {
                 params,

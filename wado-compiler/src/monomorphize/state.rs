@@ -110,7 +110,7 @@ impl FuncInstState {
         type_table: &TypeTable,
     ) -> Option<ModuleSource> {
         if let Some(trait_name) = &info.trait_name {
-            let instance = type_table.peel_refs(instance);
+            let instance = type_table.peel_spelled_refs(instance);
             if self.trait_env.has_any_methodful_impl_by_receiver(
                 &type_table.impl_receiver_key(instance),
                 trait_name.called_decl(),

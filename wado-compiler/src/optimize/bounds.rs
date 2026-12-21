@@ -282,7 +282,7 @@ impl<'a, 'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'a, F> {
     /// Whether every slot of the array `op` holds a value: a primitive element
     /// is a Wasm value type, while any other is stored nullable.
     fn elements_never_unset(&self, op: Operand) -> bool {
-        let array = self.types.peel_refs(self.body.operand_type(op));
+        let array = self.types.peel_spelled_refs(self.body.operand_type(op));
         let Some(ResolvedType::BuiltinArray(element)) = self.types.get_pruned(array) else {
             panic!("`#[side_effect(unset = ...)]` names a parameter that is not an `Array<T>`");
         };
