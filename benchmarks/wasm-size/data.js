@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797848879718,
+  "lastUpdate": 1797856853212,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98045,6 +98045,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/061a852e43803f516f9d21ba46d8c8da079bc6b5"
         },
         "date": 1797848878850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "95cf77dd018ee3d5b6d092dbdd8a26639b1ec9ec",
+          "message": "Merge pull request #3182 from wado-lang/claude/test-protocol\n\nfeat(test): `wado test --on <runner>` runs tests on a device host",
+          "timestamp": "2026-12-21T21:23:02+09:00",
+          "tree_id": "8aa7dad1047bd6cabfbc105d192e16b2d91fa556",
+          "url": "https://github.com/wado-lang/wado/commit/95cf77dd018ee3d5b6d092dbdd8a26639b1ec9ec"
+        },
+        "date": 1797856852073,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
