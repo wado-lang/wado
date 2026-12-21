@@ -1,5 +1,70 @@
 # Changelog
 
+## [v0.0.56](https://github.com/wado-lang/wado/compare/v0.0.55...v0.0.56) - 2026-12-21
+
+- feat(loam): lower the remaining elementwise operators by @gfx in https://github.com/wado-lang/wado/pull/3122
+- refactor(wir): give every function a body and end it in unreachable only where reachable by @gfx in https://github.com/wado-lang/wado/pull/3123
+- fix: a closure-type bound is an upper bound, and every impl match is the solver's by @gfx in https://github.com/wado-lang/wado/pull/3105
+- feat(example): report pull requests per month and year by Conventional Commits type by @gfx in https://github.com/wado-lang/wado/pull/3125
+- fix(compiler): a list element's field and a variant's field are places by @gfx in https://github.com/wado-lang/wado/pull/3092
+- fix(lean): prove inflate_table's pass again after the index hoist by @gfx in https://github.com/wado-lang/wado/pull/3127
+- feat(compiler): every package member is checked against the world it is given by @gfx in https://github.com/wado-lang/wado/pull/3126
+- feat(loam): lower the bitwise and logic operators, over integers and bools by @gfx in https://github.com/wado-lang/wado/pull/3131
+- feat(lean): check every proof's axioms, pin the checksums, state FHCRC by @gfx in https://github.com/wado-lang/wado/pull/3132
+- perf(gale): merge deferred stacks without rebasing them first by @gfx in https://github.com/wado-lang/wado/pull/3133
+- refactor(codegen): state each impossible case as unreachable, and refuse an asset embedding cannot take at load by @gfx in https://github.com/wado-lang/wado/pull/3134
+- fix(compiler): say to dereference a reference used as its value by @gfx in https://github.com/wado-lang/wado/pull/3129
+- chore(mise): install each tool only where it is used, on the newest releases by @gfx in https://github.com/wado-lang/wado/pull/3135
+- docs(lean): make lean/'s docs claim what the proofs show by @gfx in https://github.com/wado-lang/wado/pull/3137
+- refactor(codegen): emit every operands-then-op instruction through one helper by @gfx in https://github.com/wado-lang/wado/pull/3138
+- feat(core:fs)!: path patterns match PathNames, which `..` cannot reach, in linear time by @gfx in https://github.com/wado-lang/wado/pull/3139
+- feat(prelude): RefMut answers Ref, and a WEP for associated type bounds by @gfx in https://github.com/wado-lang/wado/pull/3140
+- chore(lean): build the proofs on Lean 4.37.1, with one axiom check by @gfx in https://github.com/wado-lang/wado/pull/3142
+- feat(zlib): refuse a compression level outside 0 to 9 where it enters by @gfx in https://github.com/wado-lang/wado/pull/3143
+- feat(remarks): report an `unchecked` the optimizer makes needless by @gfx in https://github.com/wado-lang/wado/pull/3146
+- feat(world-imports): judge a generic body once, as its template is written by @gfx in https://github.com/wado-lang/wado/pull/3141
+- fix(elaborator): an impl owes the pins of a supertrait clause and of a declared bound by @gfx in https://github.com/wado-lang/wado/pull/3144
+- perf(optimizer): fold the constants the late WIR passes leave by @gfx in https://github.com/wado-lang/wado/pull/3145
+- feat(core:fs)!: a path means what its spelling says by @gfx in https://github.com/wado-lang/wado/pull/3147
+- fix(affine): the move check judges a global's initializer by @gfx in https://github.com/wado-lang/wado/pull/3148
+- refactor(lean): make the deflate proofs independent of the inflate proofs by @gfx in https://github.com/wado-lang/wado/pull/3151
+- fix(elaborator): `Self::m()` answers the impl's parameters from `Self` by @gfx in https://github.com/wado-lang/wado/pull/3149
+- fix(remarks): judge a needless unchecked on the facts a shipping build has by @gfx in https://github.com/wado-lang/wado/pull/3154
+- fix(move-check): a read of a built tuple's element refers into that element alone by @gfx in https://github.com/wado-lang/wado/pull/3152
+- feat(loam): lower ReduceMax, ReduceMin and ReduceProd on every backend by @gfx in https://github.com/wado-lang/wado/pull/3153
+- fix(trait_solver): a projection satisfies its declared bound only at its trait arguments by @gfx in https://github.com/wado-lang/wado/pull/3155
+- refactor(lean): state each shared zlib proof fact once by @gfx in https://github.com/wado-lang/wado/pull/3159
+- feat!: a reference is read only where the syntax shows it by @gfx in https://github.com/wado-lang/wado/pull/3156
+- docs: a cast between types sharing a base names its operand's place by @gfx in https://github.com/wado-lang/wado/pull/3160
+- docs(wep): a tidied concurrency surface, judged by the base effect rules by @gfx in https://github.com/wado-lang/wado/pull/3161
+- fix(compiler): a newtype over a reference reads as the reference it wraps by @gfx in https://github.com/wado-lang/wado/pull/3158
+- feat!: mark a call whose contract the caller keeps `vouched` by @gfx in https://github.com/wado-lang/wado/pull/3164
+- refactor(loam): state each operator fact once, and name a reduce by its fold by @gfx in https://github.com/wado-lang/wado/pull/3163
+- refactor(traits): the solver is the one answerer of associated types by @gfx in https://github.com/wado-lang/wado/pull/3130
+- docs: what Wado can take from Rattle's contract verification by @gfx in https://github.com/wado-lang/wado/pull/3167
+- fix(lean): check the gzip header core:zlib decodes against the spec by @gfx in https://github.com/wado-lang/wado/pull/3166
+- refactor(compiler): judge an assignment's target over TIR by @gfx in https://github.com/wado-lang/wado/pull/3165
+- refactor!: a path is its folded text, ./ included, in core:fs and the toolchain by @gfx in https://github.com/wado-lang/wado/pull/3162
+- fix: a reflection kind's associated type reads at a concrete type by @gfx in https://github.com/wado-lang/wado/pull/3168
+- refactor(host): a runner can link what a test reaches by @gfx in https://github.com/wado-lang/wado/pull/3171
+- fix(compiler): read a newtype over a reference as that reference everywhere by @gfx in https://github.com/wado-lang/wado/pull/3173
+- docs(lean): develop lean/ toward translation validation by @gfx in https://github.com/wado-lang/wado/pull/3177
+- refactor(host): a runner can run what core:eval compiled by @gfx in https://github.com/wado-lang/wado/pull/3175
+- perf(optimize): reuse loads and elide overwritten stores at NIR by @gfx in https://github.com/wado-lang/wado/pull/3174
+- refactor(elaborator): one resolver decides a projection's bounds by @gfx in https://github.com/wado-lang/wado/pull/3178
+- feat(lsp): show a local's inferred type on hover by @gfx in https://github.com/wado-lang/wado/pull/3179
+- refactor(host): a runner can run one test as wado test does by @gfx in https://github.com/wado-lang/wado/pull/3180
+- fix(compiler): judge `&mut` borrows and `&mut self` receivers over TIR by @gfx in https://github.com/wado-lang/wado/pull/3176
+- refactor(prelude)!: waiting on a call or copy obeys the base effect rules by @gfx in https://github.com/wado-lang/wado/pull/3172
+- feat(test): `wado test --on <runner>` runs tests on a device host by @gfx in https://github.com/wado-lang/wado/pull/3182
+- feat(eddy): report findings without reproducing them by @gfx in https://github.com/wado-lang/wado/pull/3181
+- refactor!: one path type for the toolchain, matched as core:fs matches it by @gfx in https://github.com/wado-lang/wado/pull/3184
+- feat(edit): `wado edit rename` renames a declaration package-wide, refusing any rename that changes what a name means by @gfx in https://github.com/wado-lang/wado/pull/3187
+- feat(playground)!: let a page choose the optimization level by @gfx in https://github.com/wado-lang/wado/pull/3186
+- fix(monomorphize): dispatch a bound call at the trait arguments it was reached at by @gfx in https://github.com/wado-lang/wado/pull/3183
+- fix: read an index accessor's `&mut` once, as any reference by @gfx in https://github.com/wado-lang/wado/pull/3189
+- docs: a WEP for running tests on a runner's host by @gfx in https://github.com/wado-lang/wado/pull/3185
+
 ## [v0.0.55](https://github.com/wado-lang/wado/compare/v0.0.54...v0.0.55) - 2026-12-18
 
 - fix(zlib): pick deflate's cheapest block encoding on inputs past 2^28 bytes by @gfx in https://github.com/wado-lang/wado/pull/3055
