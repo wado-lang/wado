@@ -1088,6 +1088,28 @@ pub struct NirParam {
 }
 
 impl NirParam {
+    /// A parameter of `type_id` as declared, its `is_mut_ref` read off the
+    /// type; every parameter but a narrowed one is built here.
+    #[must_use]
+    pub fn declared(
+        name: String,
+        type_id: TypeId,
+        local_index: u32,
+        is_mut: bool,
+        span: Span,
+        type_table: &TypeTable,
+    ) -> Self {
+        Self {
+            name,
+            type_id,
+            local_index,
+            is_mut,
+            is_mut_ref: type_table.is_spelled_mut_ref(type_id),
+            span,
+            param_abi: ParamAbi::default(),
+        }
+    }
+
     /// Whether a write through this parameter reaches the caller's argument
     /// storage: it is a `&mut`, or was declared one before `sroa_param` narrowed
     /// it to a field that still references what the caller passed.

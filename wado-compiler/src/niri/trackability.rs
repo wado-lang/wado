@@ -853,7 +853,9 @@ impl Trackability {
             .filter(|p| !reassigned.contains(p.local_index))
         {
             match type_table.referent(p.type_id) {
-                Some(referent) if !p.is_mut_ref && !type_table.reaches_mut_ref(referent) => {
+                Some(referent)
+                    if !p.writes_caller(type_table) && !type_table.reaches_mut_ref(referent) =>
+                {
                     shared_params.insert(p.local_index);
                 }
                 Some(_) => {}
