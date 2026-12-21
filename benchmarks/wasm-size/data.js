@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797846426997,
+  "lastUpdate": 1797848879718,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98021,6 +98021,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343332,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "061a852e43803f516f9d21ba46d8c8da079bc6b5",
+          "message": "Merge pull request #3172 from wado-lang/ccr-07137d8c-u7dzk9\n\nrefactor(prelude)!: waiting on a call or copy obeys the base effect rules",
+          "timestamp": "2026-12-21T19:10:19+09:00",
+          "tree_id": "e9d4b7592de68f44ecfea3d40d0df2e03d2ebbae",
+          "url": "https://github.com/wado-lang/wado/commit/061a852e43803f516f9d21ba46d8c8da079bc6b5"
+        },
+        "date": 1797848878850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
             "unit": "bytes"
           }
         ]
