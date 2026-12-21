@@ -130,9 +130,6 @@ pub struct TypeTable {
     /// Each trait's own frame, which its signatures and references read. See
     /// [`TraitFrame`].
     trait_frames: IndexMap<DefId, Arc<TraitFrame>>,
-    /// What [`Self::projection_bounds`] answered for each projection, which
-    /// depends on nothing but the interned projection.
-    projection_bounds_cache: IndexMap<TypeId, Arc<[TraitRef]>>,
     /// What each type erases to, from erasure on: [`Self::erase_type`]'s
     /// answers.
     erasures: TypeMap<TypeId>,
@@ -354,7 +351,6 @@ impl TypeTable {
             reflected_generics: IndexSet::default(),
             assoc_type_sigs: IndexMap::default(),
             trait_frames: IndexMap::default(),
-            projection_bounds_cache: IndexMap::default(),
             erasures: TypeMap::default(),
             erased: false,
             solver: None,
@@ -2062,8 +2058,6 @@ impl TypeTable {
         // Punch holes for dropped ids; `TypeId`s are never renumbered, so
         // surviving entries keep their indices.
         self.types.retain(|id, _| effective_keep.contains(&id));
-        // Read off the types just pruned, so asked again where needed.
-        self.projection_bounds_cache.clear();
         // A pruned type's answers are asked again where needed.
         self.member_answers
             .retain(|question, _| effective_keep.contains(&question.base));
@@ -4190,7 +4184,7 @@ impl TypeTable {
 
     /// Whether `written`, one of `sig`'s refs, reads a parameter of the trait
     /// declaring it, and so means nothing where its arguments are unknown.
-    pub fn reads_trait_params(&self, sig: &AssocTypeSig, written: &TraitRef) -> bool {
+    fn reads_trait_params(&self, sig: &AssocTypeSig, written: &TraitRef) -> bool {
         let params: Vec<TypeId> = sig.frame.params.iter().flatten().copied().collect();
         written
             .args
@@ -4298,36 +4292,6 @@ impl TypeTable {
             }
             _ => a == b,
         }
-    }
-
-    /// The bounds the declaration puts on projection `id` (`type A: Bound`),
-    /// read at it: `Self` its base, the trait's parameters its trait arguments,
-    /// the family's its arguments. `None` while its signature is still being
-    /// built, which a reader inside that build meets.
-    pub fn projection_bounds(&mut self, id: TypeId) -> Option<Arc<[TraitRef]>> {
-        if let Some(bounds) = self.projection_bounds_cache.get(&id) {
-            return Some(Arc::clone(bounds));
-        }
-        let ResolvedType::AssocTypeProjection {
-            param_id,
-            assoc_name,
-            args,
-            owning_trait,
-            trait_args,
-            ..
-        } = self.get(id).clone()
-        else {
-            panic!(
-                "projection_bounds asked of {:?}, not a projection",
-                self.get(id)
-            );
-        };
-        let sig = Arc::clone(self.assoc_type_sig(owning_trait, &assoc_name)?);
-        let bounds: Arc<[TraitRef]> = self
-            .instantiate_trait_refs(&sig, &sig.bounds, param_id, trait_args.as_deref(), &args)
-            .into();
-        self.projection_bounds_cache.insert(id, Arc::clone(&bounds));
-        Some(bounds)
     }
 
     /// What `<base as owning_trait>::assoc_name<args>` is: what the impl the
