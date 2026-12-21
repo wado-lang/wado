@@ -1,7 +1,7 @@
 # Lean
 
 Lean 4 models of what parts of Wado must do, and proofs about them. The first
-subject is `core:zlib`.
+subject is `core:zlib`. [TODO.md](./TODO.md) lists the work not done yet.
 
 ## Translations
 
@@ -783,5 +783,3 @@ The bound is the proofs', not `core:zlib`'s. At up to 19 bits a byte, such an in
 through every proof that carries those counts. `core:zlib`'s own bit counts do
 not wrap: it prices a block in `i64`, and `BitWriter` holds fewer than 32
 unwritten bits.
-
-[TODO.md](./TODO.md) lists the work not done yet.
