@@ -28,7 +28,7 @@ use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
     TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype, TirPattern, TirStmt,
     TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt, hoist_block,
-    reinterpreted_value, transpose_tuple_expr, tuple_len,
+    reinterpreted_value, transpose_tuple_expr,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
@@ -8645,26 +8645,15 @@ impl<'a> Reify<'a> {
             let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
             if is_tuple_receiver {
                 return match method_call.method.as_str() {
-                    // A `..T` pack's arity is unknown until monomorphization,
-                    // which folds the `TupleLen` (mirrors the `zip` deferral).
-                    "len" => {
-                        let type_table = self.tysys.type_table.borrow();
-                        let arity = (!type_table.contains_type_pack(base_type_id))
-                            .then(|| type_table.as_tuple(base_type_id))
-                            .flatten()
-                            .map(|elems| elems.len());
-                        drop(type_table);
-                        match arity {
-                            Some(arity) => tuple_len(receiver, arity, method_call.span),
-                            None => TirExpr::new(
-                                TirExprKind::TupleLen {
-                                    expr: Box::new(receiver),
-                                },
-                                TypeTable::I32,
-                                method_call.span,
-                            ),
-                        }
-                    }
+                    // Lowering reads the arity, which a `..T` pack's is not
+                    // until monomorphization.
+                    "len" => TirExpr::new(
+                        TirExprKind::TupleLen {
+                            expr: Box::new(receiver),
+                        },
+                        TypeTable::I32,
+                        method_call.span,
+                    ),
                     "zip" => {
                         let span = method_call.span;
                         // Bound ahead of the branch so the deferred expansion

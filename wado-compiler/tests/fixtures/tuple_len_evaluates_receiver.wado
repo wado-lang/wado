@@ -27,3 +27,10 @@ test "a `&mut` receiver lends a mutable tuple" {
     let mut t = [1, 2, 3];
     assert (&mut t).len() == 3;
 }
+
+test "a `&mut` binding is borrowed, not moved" {
+    let mut t = [1, 2];
+    let r = &mut t;
+    assert r.len() == 2;
+    assert r.len() == 2;
+}
