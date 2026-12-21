@@ -35,11 +35,11 @@ fn first_byte(s: String) -> i32 {
 }
 
 export fn run() with Stdout {
-    assert sum_bytes("ABC") == 198;
-    assert sum_bytes("") == 0;
-    assert count_chars("hello") == 5;
-    assert first_byte("Z") == 90;
-    assert first_byte("") == -1;
+    assert sum_bytes(builtin::black_box("ABC")) == 198;
+    assert sum_bytes(builtin::black_box("")) == 0;
+    assert count_chars(builtin::black_box("hello")) == 5;
+    assert first_byte(builtin::black_box("Z")) == 90;
+    assert first_byte(builtin::black_box("")) == -1;
     println("ok");
 }
 
@@ -49,8 +49,7 @@ __DATA__
     "wir_pass": {"O1": ["nir/sroa_variant_return"]},
     "wir_expect:O1": [
         "-> [i32, char]",
-        "multivalue_bind [$mv$$match_4$0, $mv$$match_4$1] = \"core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]$specialized0\"(",
-        "if $mv$$match_4$0 == 1 {"
+        "multivalue_bind [$mv$s$used, $mv$$match_4$1] = \"core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]\"($iter_0);\n            if $mv$s$used == 1 {"
     ],
     "wir_not_expect:O1": [
         "ref.test"

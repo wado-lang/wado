@@ -1608,13 +1608,15 @@ fn try_simplify_ref_op(instr: &mut WirInstr, null: &Nullability) -> bool {
 
 /// How far a set-then-get fusion reaches.
 #[derive(Clone, Copy)]
-enum TeeReach {
+enum TeeReach<'a> {
     /// What the peephole folds read: a scalar local, never inside control
     /// flow. The passes after the round (copy propagation, variant-slot
     /// flattening, branch-hint inference) match the unfused shapes of the rest.
     Fold,
-    /// Every local, into any first-evaluated position outside a nested scope.
-    Final,
+    /// Every local, into any first-evaluated position outside a nested scope,
+    /// past the siblings [`Passable`] allows, asking the function's
+    /// nullability which of them may trap.
+    Final(&'a Nullability<'a>),
 }
 
 /// Run [`fuse_local_tee`] on every statement list in the trees, so a chain of
@@ -1636,7 +1638,7 @@ fn fuse_local_tees(instrs: &mut [WirInstr]) -> bool {
 pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
         TeeFuser {
-            reach: TeeReach::Final,
+            reach: TeeReach::Final(&Nullability::new(&func.locals)),
             only: None,
             changed: false,
         }
@@ -1670,7 +1672,7 @@ pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor
             .filter_map(|(local, n)| (n == 1).then_some(local))
             .collect();
         TeeFuser {
-            reach: TeeReach::Final,
+            reach: TeeReach::Final(&Nullability::new(&func.locals)),
             only: Some(&once),
             changed: false,
         }
@@ -1680,7 +1682,7 @@ pub(super) fn fuse_once_read_local_tees(module: &mut WirPackage, exec: &Executor
 
 /// Fuses in every statement list, dropping the `Nop` each fusion leaves.
 struct TeeFuser<'a> {
-    reach: TeeReach,
+    reach: TeeReach<'a>,
     /// The locals to fuse, where not every one.
     only: Option<&'a IndexSet<WirLocalId>>,
     changed: bool,
@@ -1705,17 +1707,30 @@ fn fuse_local_tee(
     only: Option<&IndexSet<WirLocalId>>,
 ) -> bool {
     let mut changed = false;
-    for i in 0..instrs.len() {
+    // The first statement after `i` that is not a `Nop`, kept as the sweep
+    // moves back rather than found again past every `Nop` a fusion left.
+    let mut next = None;
+    // Last first: a set fused into the instruction after it leaves that
+    // instruction next to the set before, `$a = x; $b = y; f($a, $b)` too.
+    for i in (0..instrs.len()).rev() {
+        let consumer = next;
+        if !matches!(instrs[i], WirInstr::Nop) {
+            next = Some(i);
+        }
         let &WirInstr::LocalSet { local, .. } = &instrs[i] else {
             continue;
         };
         if only.is_some_and(|only| !only.contains(&local)) {
             continue;
         }
-        let Some(consumer) = util::next_non_nop(instrs, i + 1) else {
+        let Some(consumer) = consumer else {
             continue;
         };
-        if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach) {
+        let WirInstr::LocalSet { value, .. } = &instrs[i] else {
+            unreachable!("matched a local.set above");
+        };
+        let passes = Passable::of(reach, value);
+        if !leftmost_leaf_is_local_get(&instrs[consumer], local, reach, &passes) {
             continue;
         }
         let value = match &mut instrs[i] {
@@ -1723,17 +1738,74 @@ fn fuse_local_tee(
             _ => unreachable!(),
         };
         let mut slot = Some(value);
-        let fused = fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach);
+        let fused =
+            fuse_into_leftmost_leaf(&mut instrs[consumer], local, &mut slot, reach, &passes);
         debug_assert!(fused, "leftmost check and fuse must agree");
         instrs[i] = WirInstr::Nop;
+        next = Some(consumer);
         changed = true;
     }
     changed
 }
 
-/// True if the first-evaluated leaf of `instr` is `local.get $local`. Mirrors
-/// the descent of [`fuse_into_leftmost_leaf`].
-fn leftmost_leaf_is_local_get(instr: &WirInstr, local: WirLocalId, reach: TeeReach) -> bool {
+/// What a subtree must not do for the set's value to move past it: a subtree
+/// that changes nothing and reads neither the local nor what the value writes
+/// gives the same answer run before the value as after it. A trap is seen too,
+/// so a subtree that may trap is passed only by a value that has no effect and
+/// cannot trap. A value that never finishes passes none: what follows it is
+/// unreachable, so a local read there need not be assigned. Only
+/// [`TeeReach::Final`] passes any: before it,
+/// `unroll_array_loops` reads a loop's step as a statement of its own, which a
+/// tee deep in the next one would hide.
+struct Passable<'a>(Option<ValueFootprint<'a>>);
+
+struct ValueFootprint<'a> {
+    writes: Footprint,
+    quiet: bool,
+    null: &'a Nullability<'a>,
+}
+
+impl<'a> Passable<'a> {
+    fn of(reach: TeeReach<'a>, value: &WirInstr) -> Self {
+        let TeeReach::Final(null) = reach else {
+            return Self(None);
+        };
+        if value.always_diverges() {
+            return Self(None);
+        }
+        Self(Some(ValueFootprint {
+            writes: Footprint::writes(value),
+            quiet: is_side_effect_free(value) && !may_trap_in(value, null),
+            null,
+        }))
+    }
+
+    /// Whether the descent may pass `child` for a later sibling. An `if` runs
+    /// only one child after its condition, so none is passed `in_if`.
+    fn passes(&self, in_if: bool, child: &WirInstr, local: WirLocalId) -> bool {
+        let Some(value) = &self.0 else {
+            return false;
+        };
+        if in_if || !is_side_effect_free(child) {
+            return false;
+        }
+        if !value.quiet && may_trap_in(child, value.null) {
+            return false;
+        }
+        let reads = Footprint::reads(child);
+        !reads.has_local(local) && !value.writes.overlaps(&reads)
+    }
+}
+
+/// True if the first-evaluated leaf of `instr`, past the reads `passes`
+/// allows, is `local.get $local`. Mirrors the descent of
+/// [`fuse_into_leftmost_leaf`].
+fn leftmost_leaf_is_local_get(
+    instr: &WirInstr,
+    local: WirLocalId,
+    reach: TeeReach,
+    passes: &Passable,
+) -> bool {
     if let WirInstr::LocalGet {
         local: got,
         result_ty,
@@ -1745,24 +1817,26 @@ fn leftmost_leaf_is_local_get(instr: &WirInstr, local: WirLocalId, reach: TeeRea
         return false;
     }
     let mut result = false;
-    let mut first = true;
+    let mut done = false;
+    let in_if = matches!(instr, WirInstr::If { .. });
     instr.for_each_child(&mut |child| {
-        if first {
-            first = false;
-            result = leftmost_leaf_is_local_get(child, local, reach);
+        if !done && !passes.passes(in_if, child, local) {
+            done = true;
+            result = leftmost_leaf_is_local_get(child, local, reach, passes);
         }
     });
     result
 }
 
-/// Replace the first-evaluated `local.get $local` leaf of `instr` with
-/// `local.tee $local (slot)`, taking the value out of `slot`. Returns whether
-/// the replacement happened.
+/// Replace the first-evaluated `local.get $local` leaf of `instr`, past the
+/// reads `passes` allows, with `local.tee $local (slot)`, taking the value out
+/// of `slot`. Returns whether the replacement happened.
 fn fuse_into_leftmost_leaf(
     instr: &mut WirInstr,
     local: WirLocalId,
     slot: &mut Option<Box<WirInstr>>,
     reach: TeeReach,
+    passes: &Passable,
 ) -> bool {
     if let WirInstr::LocalGet {
         local: got,
@@ -1782,11 +1856,12 @@ fn fuse_into_leftmost_leaf(
         return false;
     }
     let mut fused = false;
-    let mut first = true;
+    let mut done = false;
+    let in_if = matches!(instr, WirInstr::If { .. });
     instr.for_each_child_mut(&mut |child| {
-        if first {
-            first = false;
-            fused = fuse_into_leftmost_leaf(child, local, slot, reach);
+        if !done && !passes.passes(in_if, child, local) {
+            done = true;
+            fused = fuse_into_leftmost_leaf(child, local, slot, reach, passes);
         }
     });
     fused
@@ -1795,7 +1870,7 @@ fn fuse_into_leftmost_leaf(
 fn reaches_local(ty: &WirType, reach: TeeReach) -> bool {
     match reach {
         TeeReach::Fold => !ty.is_reference(),
-        TeeReach::Final => true,
+        TeeReach::Final(_) => true,
     }
 }
 
@@ -1819,7 +1894,7 @@ fn descent_blocked(instr: &WirInstr, reach: TeeReach) -> bool {
                 | WirInstr::Select { .. }
                 | WirInstr::MultiValueLocalBind { .. }
         ),
-        TeeReach::Final => matches!(instr, WirInstr::Block { .. } | WirInstr::Loop { .. }),
+        TeeReach::Final(_) => matches!(instr, WirInstr::Block { .. } | WirInstr::Loop { .. }),
     }
 }
 
@@ -2450,7 +2525,9 @@ mod tests {
             },
         ];
         assert!(!fuse_local_tee(&mut body, TeeReach::Fold, None));
-        assert!(fuse_local_tee(&mut body, TeeReach::Final, None));
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        assert!(fuse_local_tee(&mut body, final_reach, None));
         assert_matches!(body[0], WirInstr::Nop);
         let WirInstr::Return { value: Some(v) } = &body[1] else {
             panic!("expected the return to survive");
@@ -2477,11 +2554,69 @@ mod tests {
             },
         ];
         assert!(!fuse_local_tee(&mut body, TeeReach::Fold, None));
-        assert!(fuse_local_tee(&mut body, TeeReach::Final, None));
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        assert!(fuse_local_tee(&mut body, final_reach, None));
         let WirInstr::If { condition, .. } = &body[1] else {
             panic!("expected the if to survive");
         };
         assert_matches!(condition.peel_hint(), WirInstr::LocalTee { .. });
+    }
+
+    /// `$a = f(); g(x / y, $a)`: the tee would run `f` after the division,
+    /// which traps first where `y` is zero, so `f`'s effect is lost. A value
+    /// that neither has an effect nor traps passes the division.
+    #[test]
+    fn tee_passes_a_trap_only_with_a_quiet_value() {
+        let body_with = |value: WirInstr| {
+            vec![
+                WirInstr::LocalSet {
+                    local: id("a"),
+                    value: Box::new(value),
+                },
+                WirInstr::Call {
+                    func_id: WirFuncId::new(1, "g".into()),
+                    args: vec![
+                        WirInstr::I32DivS(
+                            Box::new(local_get("x", WirType::I32)),
+                            Box::new(local_get("y", WirType::I32)),
+                        ),
+                        local_get("a", WirType::I32),
+                    ],
+                },
+            ]
+        };
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        let call = WirInstr::Call {
+            func_id: WirFuncId::new(0, "f".into()),
+            args: vec![],
+        };
+        assert!(!fuse_local_tee(&mut body_with(call), final_reach, None));
+        let sum = WirInstr::I32Add(
+            Box::new(local_get("x", WirType::I32)),
+            Box::new(WirInstr::I32Const(1)),
+        );
+        assert!(fuse_local_tee(&mut body_with(sum), final_reach, None));
+    }
+
+    #[test]
+    fn tee_of_a_diverging_value_passes_nothing() {
+        // `x` is read only where the set's value has finished, so moving the
+        // value past it would run a read no path reached before.
+        let mut body = vec![
+            WirInstr::LocalSet {
+                local: id("a"),
+                value: Box::new(WirInstr::Unreachable),
+            },
+            WirInstr::Call {
+                func_id: WirFuncId::new(1, "g".into()),
+                args: vec![local_get("x", WirType::I32), local_get("a", WirType::I32)],
+            },
+        ];
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        assert!(!fuse_local_tee(&mut body, final_reach, None));
     }
 
     #[test]
@@ -2498,7 +2633,9 @@ mod tests {
                 body: vec![WirInstr::Drop(Box::new(local_get("t", WirType::I32)))],
             },
         ];
-        assert!(!fuse_local_tee(&mut body, TeeReach::Final, None));
+        let locals = i32_locals();
+        let final_reach = TeeReach::Final(&Nullability::new(&locals));
+        assert!(!fuse_local_tee(&mut body, final_reach, None));
     }
 
     #[test]

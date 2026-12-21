@@ -91,7 +91,7 @@ fn no_branch_hinting_flag_drops_every_hint() {
 }
 
 /// The flag measures what the hints are worth to the engine, so it must leave
-/// every pass alone. `reuse_loads` reads the marker in a cold arm.
+/// every pass alone. `nir/load_reuse` reads the marker in a cold region.
 #[test]
 fn no_branch_hinting_flag_changes_no_function_body() {
     let source = include_str!("../fixtures/wir_reuse_struct_load_across_call.wado");

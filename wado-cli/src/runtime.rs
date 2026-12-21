@@ -3,8 +3,9 @@ use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, InstanceAllocationStrategy, OptLevel, PoolingAllocationConfig, Store};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
-use crate::eval_host::{EvalSession, add_to_linker as add_eval_to_linker};
+use crate::eval_host::EvalSession;
 use crate::knobs::RuntimeKnobs;
+use wado_host::eval_program::add_to_linker as add_eval_to_linker;
 use wado_host::guest::{GuestState, create_config, host_linker};
 pub use wado_host::guest::{Preopens, fuel_spent, new_store};
 pub use wado_host::options::{ProfileMode, parse_profile};

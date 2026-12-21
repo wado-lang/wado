@@ -20,7 +20,7 @@ use wado_host::kiln::driver::{
 use wado_host::kiln::metadata as kiln_metadata;
 use wado_path_pattern::wado_path;
 
-use crate::common::runtime;
+use crate::common::current_thread_runtime;
 
 struct StubProvider {
     bytes: Vec<u8>,
@@ -124,7 +124,7 @@ fn run(
     provider: &StubProvider,
     inline: Vec<Invocation>,
 ) -> PipelineOutcome {
-    runtime()
+    current_thread_runtime()
         .block_on(async { run_pipeline(root, host, provider, inline, false).await })
         .unwrap()
 }
@@ -487,7 +487,7 @@ fn pipeline_invocations_feed_compiler_options_for_use_redirect() {
     );
     let provider = StubProvider::new(b"component-bytes".to_vec());
 
-    let outcome = runtime()
+    let outcome = current_thread_runtime()
         .block_on(async {
             run_pipeline(tmp.path(), &host, &provider, vec![inline_inv], false).await
         })
@@ -544,7 +544,7 @@ fn inline_invocation_populates_invocation_index_for_redirect() {
     );
     let provider = StubProvider::new(b"component-bytes".to_vec());
 
-    let outcome = runtime()
+    let outcome = current_thread_runtime()
         .block_on(async {
             run_pipeline(tmp.path(), &host, &provider, vec![inline_inv], false).await
         })

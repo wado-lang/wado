@@ -1,0 +1,41 @@
+// A pop through a nested field: the optimizer binds `p.b.open` to a local
+// without copying it, so the store to `used` through that local is a store to
+// `p.b.open.used`, and the element read after it sees the new length.
+
+use { println, Stdout } from "core:cli";
+
+struct Tree {
+    open: List<i32>,
+    id: List<i32>,
+    last: i32,
+}
+
+fn finish(t: &mut Tree, end: i32) {
+    let row = t.open.pop().unwrap();
+    t.id.push(t.id[row]);
+    t.id.push(end);
+    t.last = row;
+}
+
+struct Parser {
+    b: Tree,
+    sites: List<i32>,
+    pos: i32,
+}
+
+fn close(p: &mut Parser) {
+    finish(&mut p.b, p.pos);
+    p.sites.pop();
+}
+
+export fn run() with Stdout {
+    let mut p = Parser { b: Tree { open: [0, 1], id: [7, 8, 9], last: -1 }, sites: [1, 2], pos: 3 };
+    close(&mut p);
+    close(&mut p);
+    println(`${p.b.last} ${p.b.open.len()} ${p.b.id:?} ${p.sites.len()}`);
+}
+
+__DATA__
+{
+    "stdout": "0 0 [7, 8, 9, 8, 3, 7, 3] 0\n"
+}
