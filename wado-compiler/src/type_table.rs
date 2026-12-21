@@ -6045,12 +6045,6 @@ impl TypeTable {
         trait_args: &[TypeId],
     ) {
         let awaits = self.receiver_head_awaits_substitution(receiver);
-        if awaits && let Some(trait_name) = &info.trait_name {
-            assert!(
-                trait_args.len() >= trait_name.args().len(),
-                "a receiver awaiting substitution records each trait argument's type: {info:?}"
-            );
-        }
         info.is_type_param_receiver = awaits;
         info.receiver_type = awaits.then_some(receiver);
         info.trait_type_args = trait_args.to_vec();

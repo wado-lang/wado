@@ -2610,7 +2610,12 @@ impl Monomorphizer {
         else {
             return self.trait_rows_at_instance(info);
         };
-        let args: Vec<FqTypeName> = info.trait_type_args[..trait_name.args().len()]
+        let spelled = trait_name.args().len();
+        assert!(
+            info.trait_type_args.len() >= spelled,
+            "a receiver awaiting substitution records each trait argument's type: {info:?}"
+        );
+        let args: Vec<FqTypeName> = info.trait_type_args[..spelled]
             .iter()
             .map(|&arg| {
                 let at_instance = self.substitute_type(arg, substitution, type_table);
