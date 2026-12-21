@@ -370,17 +370,8 @@ fn hoist_steps(
     place: &mut TirExpr,
     bind: &mut PartBinder<'_>,
 ) {
-    let element = place.marks().element;
+    mark_subscript_lend(type_table, place);
     match &mut place.kind {
-        // A subscript's accessor stays the subscript's once bound. A
-        // `&mut xs[i]` the source wrote is a lend of its own instead.
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } if element && lends_element(type_table, expr) && !expr.marks().element => {
-            expr.mark(|marks| marks.subscript = true);
-            hoist_base(type_table, slots_mut, expr, bind);
-        }
         TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::VariantPayload { expr, .. }
         | TirExprKind::Unary {
@@ -431,6 +422,9 @@ pub fn hoist_base(
     bind: &mut PartBinder<'_>,
 ) {
     if read_once(type_table, slots_mut, base) {
+        if let Some(reborrowed) = borrowed(base) {
+            mark_subscript_lend(type_table, reborrowed);
+        }
         bind(base, LetStorage::Aliased);
     } else {
         hoist_steps(type_table, slots_mut, base, bind);
@@ -459,6 +453,22 @@ fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool
                 .is_some_and(|reference| read_once(type_table, slots_mut, reference)),
             _ => true,
         },
+    }
+}
+
+/// Mark the accessor call `place` dereferences where `place` is the element a
+/// subscript lends through it: bound ahead, the call stays the subscript's. A
+/// `&mut xs[i]` the source wrote is a lend of its own instead.
+fn mark_subscript_lend(type_table: &TypeTable, place: &TirExpr) {
+    if let TirExprKind::Unary {
+        op: TirUnaryOp::Deref,
+        expr: accessor,
+    } = &place.kind
+        && place.marks().element
+        && lends_element(type_table, accessor)
+        && !accessor.marks().element
+    {
+        accessor.mark(|marks| marks.subscript = true);
     }
 }
 

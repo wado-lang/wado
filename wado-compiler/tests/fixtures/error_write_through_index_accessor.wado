@@ -31,11 +31,16 @@ export fn run() {
     // A default reading an earlier argument binds the lend ahead of the call.
     let ws: List<Cell> = [Cell { n: 0 }];
     reset(&mut ws[0]);
+    ws[0].restore();
+}
+
+impl Cell {
+    fn restore(&mut self, to: i32 = self.n) { self.n = to; }
 }
 
 __DATA__
 {
-    "compile_error": ":16:5: analysis error: cannot assign through immutable reference; 23:5: cannot assign through immutable reference; 24:5: cannot call `&mut self` method `bump` through immutable reference; 25:9: cannot take &mut through immutable reference; 27:5: cannot assign into immutable 'ys'; 29:5: cannot assign into immutable 'zs'; 33:11: cannot take &mut of immutable variable 'ws'",
+    "compile_error": ":16:5: analysis error: cannot assign through immutable reference; 23:5: cannot assign through immutable reference; 24:5: cannot call `&mut self` method `bump` through immutable reference; 25:9: cannot take &mut through immutable reference; 27:5: cannot assign into immutable 'ys'; 29:5: cannot assign into immutable 'zs'; 33:11: cannot take &mut of immutable variable 'ws'; 34:5: cannot call `&mut self` method `restore` on immutable 'ws'",
     "compile_error_codes": ["IMMUTABLE_ASSIGNMENT"],
     "compile_errors_not_contains": ["index_ref_mut"]
 }
