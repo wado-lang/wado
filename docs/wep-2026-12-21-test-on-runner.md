@@ -11,8 +11,9 @@ wherever it reaches the device.
 A runner is a separate binary, and has to stay one:
 
 - `wado-run-webgpu` is a Cargo workspace of its own, so nothing at the
-  repository root builds wgpu. It must keep working when its wasmtime and
-  `wado`'s drift apart.
+  repository root builds wgpu. Its `wasi-webgpu-wasmtime` lags wasmtime's
+  releases, so nothing between a runner and `wado` may depend on wasmtime's
+  version.
 - A runner builds `wado-host` without its `toolchain` feature, so it holds no
   compiler. Linking one in would add to every CI and local build of a runner.
 
@@ -51,45 +52,49 @@ length, a big-endian `u32`, over the runner's stdin and stdout.
 - runner → `wado`: `Hello`, `Loaded`, `Eval`, `Ran`
 
 The encoding is `minicbor-serde`, so the messages are plain serde types. A
-component travels whole, as bytes, so a runner needs nothing but the pipe; that
-also leaves room for a runner on another machine.
+component travels whole, as its Wasm bytes, and the runner compiles it with its
+own wasmtime. No wasmtime artifact crosses the pipe, and a runner needs nothing
+but the pipe, which also leaves room for a runner on another machine.
 
 Messages carry no field numbers and no compatibility rules. Both ends must be
 the same Wado version. Each side sends its `CARGO_PKG_VERSION` in `Hello`, and
 any difference is refused before a test runs. A message may therefore change
 shape freely between versions. Two builds that share a version string but come
 from different commits can still disagree during development. That is
-accepted, and the mismatch shows up as a decode error naming the message.
+accepted: the end that cannot decode a message reports that the other broke
+the protocol, with the decoder's error.
 
-Every request either end waits on goes through one `Pending`. Once the other
-end is gone, it answers every waiting request, and every later one, with why. A
-runner that exits or breaks the protocol fails what waits on it with that
-reason instead of hanging the run. A panic on either side, including one
-answering an `eval`, ends the run.
+Each kind of request either end waits on goes through a `Pending`. Once the
+other end is gone, it answers every waiting request, and every later one, with
+why. A runner that exits or breaks the protocol fails what waits on it with that
+reason instead of hanging the run, and so does a panic in the runner, which
+exits it. A panic in `wado`, including one answering an `eval`, ends the run.
 
 ### What changes under `--on`
 
 - The runner runs its tests one at a time, so a device is never shared between
-  two tests. A test's reported duration is its own time on the runner, and
-  leaves out the wait for its turn.
-- Nothing is read from the test cache or recorded to it, since a pass on one
-  host says nothing of another.
+  two tests. A test the runner ran reports its own time on the runner, which
+  leaves out the wait for its turn. A test that failed because the runner went
+  away reports the time since `wado` sent it.
+- No test result is read from the test cache or recorded to it, since a pass
+  on one host says nothing of another. Compiled components and `core:eval`
+  outcomes are cached as under a plain `wado test`.
 - `--profile` is refused, because it samples a guest in `wado`'s own engine.
 - `--no-run` is refused, because there is nothing to run.
 - `-O`, `--log-level` and the runtime knobs reach the runner as flags.
 
 ### `core:eval` from a test on a runner
 
-The program a test evaluates compiles in `wado`, as under a plain `wado test`.
-Its sandbox is decided too: the evaluated program may reach the runner's device
-imports, and no filesystem or network. Until the roadmap's first item, the
-program runs on `wado`'s CPU, not on the runner.
+The program a test evaluates compiles and runs in `wado`, as under a plain
+`wado test`, so an import of a device comes back as `Unavailable`. Where it is
+to run is decided: on the runner, reaching the runner's device imports and no
+filesystem or network. The roadmap's first item builds that.
 
 ### Not chosen
 
 - A runner holding the compiler would run `wado test` whole. That brings the
-  compiler into every runner's build, and into `wado-run-webgpu`'s separate
-  workspace, whose wasmtime may differ from the compiler's.
+  compiler into every runner's build, `wado-run-webgpu`'s separate workspace
+  included, so CI and every local build would compile it once more.
 - Field numbers, or Protocol Buffers, would let two versions talk. Refusing
   every other version is safer, and leaves nothing to keep compatible.
 
@@ -102,7 +107,13 @@ program runs on `wado`'s CPU, not on the runner.
 
 ## Known gaps
 
-- Nothing is cached under `--on`, so every run reruns every test on the device.
+- No test result is cached under `--on`, so every run reruns every test on the
+  device.
+- A runner that stops answering without exiting hangs the run. `wado` sets no
+  deadline of its own, and the runner's epoch deadline cannot interrupt a call
+  blocked in native code, such as one into a PJRT plugin.
+- `<command>` is split at whitespace with no quoting, so neither the runner's
+  path nor an argument to it may hold a space.
 - A runner runs one test at a time, even where its device could run several.
 - Every `Load` sends the whole component, even one the runner already holds.
 - `--on` starts the runner on the local machine. A runner on another machine,
