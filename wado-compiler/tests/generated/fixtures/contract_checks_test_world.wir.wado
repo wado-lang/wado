@@ -368,7 +368,7 @@ type "functype//./contract_checks_test_world.wado/$cm_export__$test_trap_25_the_
 
 type "functype//./contract_checks_test_world.wado/$cm_export__$test_26_a_later_argument_replacing_a_local_does_not_move_what_the_clauses_read" = fn();  // TypeId(70)
 
-type "functype//./contract_checks_test_world.wado/$cm_export__$test_trap_27_a_later_argument_removing_an_element_leaves_the_store_back_no_element" = fn();  // TypeId(71)
+type "functype//./contract_checks_test_world.wado/$cm_export__$test_27_a_later_argument_removing_an_element_takes_the_store_back_with_it" = fn();  // TypeId(71)
 
 type "functype//./contract_checks_test_world.wado/$cm_export__$test_28_a_checked_call_lends_a_variant_s_field_and_stores_it_back" = fn();  // TypeId(72)
 
@@ -1681,25 +1681,25 @@ fn "./contract_checks_test_world.wado/$cm_export__$test_26_a_later_argument_repl
     "wasi/task-return"(0);
 }
 
-fn "./contract_checks_test_world.wado/$cm_export__$test_trap_27_a_later_argument_removing_an_element_leaves_the_store_back_no_element"() {
-    let $sroa_$write_back_2_value_35: i32;
-    let $before__4: i32;
-    let $write_back_place_1: ref "./contract_checks_test_world.wado//Pair";
+fn "./contract_checks_test_world.wado/$cm_export__$test_27_a_later_argument_removing_an_element_takes_the_store_back_with_it"() {
+    let $sroa_$write_back_3_value_37: i32;
+    let $before__5: i32;
+    let $write_back_place_2: ref "./contract_checks_test_world.wado//Pair";
     let elements: ref "Array<./contract_checks_test_world.wado/Pair>";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./contract_checks_test_world.wado::$modules_initialized);
         cold_path;
         "./contract_checks_test_world.wado/$initialize_modules$cold0"();
     };
-    $before__4 = local.tee $sroa_$write_back_2_value_35(local.tee $write_back_place_1(builtin::array_get_value<ref "./contract_checks_test_world.wado//Pair">(local.tee elements(array.new_fixed<ref "./contract_checks_test_world.wado//Pair">(struct.new "./contract_checks_test_world.wado//Pair" { x: 1 })), 0)).x);
+    $before__5 = local.tee $sroa_$write_back_3_value_37(local.tee $write_back_place_2(builtin::array_get_value<ref "./contract_checks_test_world.wado//Pair">(local.tee elements(array.new_fixed<ref "./contract_checks_test_world.wado//Pair">(struct.new "./contract_checks_test_world.wado//Pair" { x: 1 })), 0)).x);
     builtin::array_set<ref "./contract_checks_test_world.wado//Pair">(elements, 0, ref.null none);
-    if @unlikely($sroa_$write_back_2_value_35 < 0) {
+    if @unlikely($sroa_$write_back_3_value_37 < 0) {
         cold_path;
-        "./contract_checks_test_world.wado/bump$contract_report0"($sroa_$write_back_2_value_35, struct.new "core:prelude//$Cell<i32>" { value: $sroa_$write_back_2_value_35 }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./contract_checks_test_world.wado:234"), used: 37 });
+        "./contract_checks_test_world.wado/bump$contract_report0"($sroa_$write_back_3_value_37, struct.new "core:prelude//$Cell<i32>" { value: $sroa_$write_back_3_value_37 }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./contract_checks_test_world.wado:233"), used: 37 });
         unreachable;
     }
-    if local.tee $sroa_$write_back_2_value_35($sroa_$write_back_2_value_35 + 1) != $before__4 {
-        $write_back_place_1.x = $sroa_$write_back_2_value_35;
+    if local.tee $sroa_$write_back_3_value_37($sroa_$write_back_3_value_37 + 1) != $before__5 {
+        $write_back_place_2.x = $sroa_$write_back_3_value_37;
     }
     "wasi/task-return"(0);
 }
@@ -4701,6 +4701,6 @@ export fn "./contract_checks_test_world.wado/$cm_export__$test_23_a_checked_call
 export fn "./contract_checks_test_world.wado/$cm_export__$test_24_a_later_argument_replacing_a_global_does_not_move_what_the_clauses_read" as "$test_24_a_later_argument_replacing_a_global_does_not_move_what_the_clauses_read"
 export fn "./contract_checks_test_world.wado/$cm_export__$test_trap_25_the_clauses_read_a_borrowed_global_a_later_argument_replaced" as "$test_trap_25_the_clauses_read_a_borrowed_global_a_later_argument_replaced"
 export fn "./contract_checks_test_world.wado/$cm_export__$test_26_a_later_argument_replacing_a_local_does_not_move_what_the_clauses_read" as "$test_26_a_later_argument_replacing_a_local_does_not_move_what_the_clauses_read"
-export fn "./contract_checks_test_world.wado/$cm_export__$test_trap_27_a_later_argument_removing_an_element_leaves_the_store_back_no_element" as "$test_trap_27_a_later_argument_removing_an_element_leaves_the_store_back_no_element"
+export fn "./contract_checks_test_world.wado/$cm_export__$test_27_a_later_argument_removing_an_element_takes_the_store_back_with_it" as "$test_27_a_later_argument_removing_an_element_takes_the_store_back_with_it"
 export fn "./contract_checks_test_world.wado/$cm_export__$test_28_a_checked_call_lends_a_variant_s_field_and_stores_it_back" as "$test_28_a_checked_call_lends_a_variant_s_field_and_stores_it_back"
 export fn "./contract_checks_test_world.wado/$cm_export__$test_29_a_later_argument_replacing_a_variant_s_field_does_not_move_what_the_clauses_read" as "$test_29_a_later_argument_replacing_a_variant_s_field_does_not_move_what_the_clauses_read"
