@@ -126,6 +126,146 @@ fn via_pack<H: Packed<i32, bool>>(h: &H) -> i32 {
     return need::<[i32, bool], H::It>(&h.it(), [9, true]);
 }
 
+// A supertrait clause of the bound's trait, naming the projection's own
+// associated type: `Self::X` there is `H::It`'s, at the arguments `Lift` is
+// reached at.
+trait Wrap<Z> with () {
+    fn wrap(&self) -> Z;
+}
+
+trait Lift<V>: Wrap<Self::X> with () {
+    type X;
+
+    fn lift(&self) -> Self::X;
+}
+
+trait Lifter<U> with () {
+    type It: Lift<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Up {}
+
+impl Wrap<i32> for Up {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<bool> for Up {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 5;
+    }
+}
+
+impl Lifter<bool> for Box {
+    type It = Up;
+
+    fn it(&self) -> Up {
+        return Up {};
+    }
+}
+
+fn same<T>(_a: T, _b: T) -> i32 {
+    return 2;
+}
+
+fn via_supertrait<H: Lifter<bool>>(h: &H) -> i32 {
+    let it = h.it();
+    return same(it.wrap(), it.lift());
+}
+
+// The clause binds the projection's associated type to the trait's argument,
+// which the declared bound reads in its own trait's frame: `U` is `Pinned`'s,
+// not the reading function's.
+trait Pinned<U> with () {
+    type It: Lift<U, X = U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Down {}
+
+impl Wrap<i32> for Down {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<i32> for Down {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 5;
+    }
+}
+
+impl Pinned<i32> for Box {
+    type It = Down;
+
+    fn it(&self) -> Down {
+        return Down {};
+    }
+}
+
+fn via_clause_binding<U, H: Pinned<i32>>(h: &H) -> i32 {
+    return h.it().lift() + h.it().wrap();
+}
+
+// A binding on a supertrait clause, its argument the trait's own parameter.
+trait Sizes<W> with () {
+    type Y;
+
+    fn size(&self) -> Self::Y;
+}
+
+trait Measured<V>: Sizes<V, Y = V> with () {}
+
+trait Measurer<U> with () {
+    type It: Measured<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Ruler {}
+
+impl Sizes<i32> for Ruler {
+    type Y = i32;
+
+    fn size(&self) -> i32 {
+        return 6;
+    }
+}
+
+impl Measured<i32> for Ruler {}
+
+impl Measurer<i32> for Box {
+    type It = Ruler;
+
+    fn it(&self) -> Ruler {
+        return Ruler {};
+    }
+}
+
+fn via_inherited_binding<U, H: Measurer<i32>>(h: &H) -> i32 {
+    return h.it().size();
+}
+
+test "a supertrait clause reads the projection's associated type" {
+    assert via_supertrait(&Box { n: 1 }) == 2;
+}
+
+test "a binding on a projection's bound reads the bound's own frame" {
+    assert via_clause_binding::<String, Box>(&Box { n: 1 }) == 9;
+}
+
+test "a supertrait clause's binding reaches the projection" {
+    assert via_inherited_binding::<String, Box>(&Box { n: 1 }) == 6;
+}
+
 test "a projection's bound reads the trait's parameter pack" {
     assert via_pack(&Box { n: 1 }) == 9;
 }
