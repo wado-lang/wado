@@ -57,6 +57,25 @@ function that read path text: `join`, `parent`, `file_name`, `file_stem` and
 `extension`. `fs::normalize` is `Path::parse`. Every function that takes a path
 still takes text, and folds it first.
 
+The toolchain's path type is `WadoPath`, in `wado-path-pattern`, named apart
+from Rust's `std::path::Path`. It holds the folded spelling too, and may be
+rooted or lead with `..`. `WadoPath::of_host` is the one entry point for a path
+the operating system gives. `Subpath` is the toolchain's `core:fs` `Path`: a
+`WadoPath` below its base, neither rooted nor leading with `..`. The toolchain's
+`PathPattern::matches` takes a `Subpath`, so a path outside the base is refused
+where it becomes one, as `Path::parse` refuses it.
+
+A pattern is relative to where it is written: a manifest's to its directory,
+and one on the command line, such as `wado test`'s `--exclude` and `--filter`,
+to the working directory. A file outside the working directory is an error
+there. The working directory is the command line's base because it is what a
+user types against and what shell completion spells, and because `core:fs`
+under `wado run` reads from it too. The package root was weighed: a pattern
+would then mean the same from any directory, but would not mean what the user
+typed from a subdirectory. Before this, `--exclude` was matched from the root
+of each package a walk entered and `--filter` from the working directory, so
+one command line held two bases.
+
 A directory listing can hold a name the spelling would not keep as one name,
 such as `C:x` at the preopen. A walk yields such an entry as an error and goes
 on.

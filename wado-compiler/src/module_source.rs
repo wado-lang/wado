@@ -23,7 +23,7 @@ use crate::token::Span;
 use std::fmt;
 use std::sync::{Arc, LazyLock, Mutex};
 use unicode_normalization::UnicodeNormalization;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::{Subpath, WadoPath};
 
 /// Sentinel `Arc<str>` for `ModuleSource::default()` placeholders.
 /// Distinct identity from any real interned core name (no real module
@@ -374,7 +374,7 @@ impl ModuleSourceInterner {
     /// The file at `path` as the host places it: one name for every path that
     /// reaches it.
     fn host_file(&mut self, path: &str, host: &impl PackageHost) -> String {
-        join_dir(&self.dir_of(path, host).path, file_name(path))
+        join_dir(&self.dir_of(path, host).path, file_name(path)).into_string()
     }
 
     /// `source` named by where the host says its file lies, the host asked
@@ -407,14 +407,15 @@ impl ModuleSourceInterner {
     /// its name is spelled from. `None` for a module that is no such file: a
     /// generated, remote or Wasm module, or one outside that directory or
     /// tree.
-    pub fn package_path(&self, source: &ModuleSource) -> Option<String> {
+    pub fn package_path(&self, source: &ModuleSource) -> Option<Subpath> {
         let in_tree = |name: &str| {
             let file = match name.strip_suffix(".wado") {
                 Some(_) => name.to_string(),
                 None => format!("{name}.wado"),
             };
-            wado_path::fold(&file).expect("a stdlib module's name folds")
+            Subpath::parse(&file).expect("a stdlib module's name lies in its tree")
         };
+        let folded = |path: &str| WadoPath::parse(path).expect("the host writes paths that fold");
         match source {
             ModuleSource::Core { name } => Some(in_tree(name)),
             ModuleSource::Binding { interface, .. } => Some(in_tree(interface)),
@@ -426,16 +427,16 @@ impl ModuleSourceInterner {
                 let Some(package) = &dir.package else {
                     // The modules in no package share the scope a package
                     // would give them, rooted where their names are.
-                    let path =
-                        relative_from(&self.build_root, &join_dir(&dir.path, file_name(&file)));
-                    return (!path.starts_with("../")).then_some(path);
+                    return join_dir(&dir.path, file_name(&file))
+                        .subpath_of(&folded(&self.build_root));
                 };
                 let path = join_dir(&package.dir, file_name(&file));
                 if source.package_id() != PackageId::Core {
-                    return Some(path);
+                    return Some(
+                        Subpath::try_from(path).expect("a package's directory lies in it"),
+                    );
                 }
-                wado_path::relative(STDLIB_TEST_CORE_DIR, &path)
-                    .filter(|rest| rest.starts_with("./"))
+                path.subpath_of(&folded(STDLIB_TEST_CORE_DIR))
             }
             ModuleSource::Redirected { .. }
             | ModuleSource::Remote { .. }
@@ -469,9 +470,9 @@ impl ModuleSourceInterner {
                         ..
                     }),
                 ..
-            }) => packaged_module_name(coordinate, &join_dir(dir, file)),
+            }) => packaged_module_name(coordinate, join_dir(dir, file).as_str()),
             Some(ModuleDir { path: dir, .. }) => {
-                relative_from(&self.build_root, &join_dir(dir, file))
+                relative_from(&self.build_root, join_dir(dir, file).as_str())
             }
             None => relative_from(&self.build_root, path),
         };
@@ -1554,7 +1555,7 @@ fn shared_dir_len(path: &str, root: &str) -> usize {
 /// The package root, from a directory `path` that lies at `dir` inside it.
 fn climb(path: &str, dir: &str) -> String {
     let ups = dir.split('/').filter(|segment| !segment.is_empty()).count();
-    join_dir(path, &"../".repeat(ups))
+    join_dir(path, &"../".repeat(ups)).into_string()
 }
 
 /// Where the package of a stdlib test, the compiler crate's, holds the tree
@@ -1567,8 +1568,10 @@ fn file_name(path: &str) -> &str {
 }
 
 /// `file` in the directory `dir`, both relative paths the host wrote.
-fn join_dir(dir: &str, file: &str) -> String {
-    wado_path::join(dir, file).expect("the host writes paths that fold")
+fn join_dir(dir: &str, file: &str) -> WadoPath {
+    WadoPath::parse(dir)
+        .and_then(|dir| dir.join(file))
+        .expect("the host writes paths that fold")
 }
 
 /// The file a Kiln redirect's `uri` names, as the host reads it: a `kiln:` URI
@@ -1802,7 +1805,7 @@ mod tests {
 
     impl PackageHost for Tree {
         fn module_dir(&self, path: &str) -> ModuleDir {
-            let dir = wado_path::join(self.base, module_parent_dir(path)).unwrap();
+            let dir = join_dir(self.base, module_parent_dir(path)).into_string();
             let packages = [
                 ("app", Some("acme:app@0.1.0")),
                 ("dep", Some("acme:dep@0.2.0")),

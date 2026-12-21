@@ -22,6 +22,7 @@ use crate::name::packaged_module_name;
 use crate::parse;
 use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
+use wado_path_pattern::WadoPath;
 use wado_path_pattern::wado_path;
 
 /// Why the walk's `load` gave no text for a module.
@@ -534,7 +535,7 @@ fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Remot
 /// identity, a package on another drive, has no such path and is its own key.
 fn key_of(entry_key: &str, identity: &str) -> String {
     let key = if wado_path::is_rooted(identity) {
-        wado_path::fold(identity)
+        WadoPath::parse(identity).map(WadoPath::into_string)
     } else {
         resolve_module_path(entry_key, identity)
     };

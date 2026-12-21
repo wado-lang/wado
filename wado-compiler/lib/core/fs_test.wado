@@ -481,12 +481,6 @@ test "a path pattern agrees with the toolchain's on the shared cases" {
     }
 }
 
-test "a pattern matches a path where its spelling leads" {
-    let pattern = PathPattern::parse("src/**").unwrap();
-    assert !pattern.matches(&Path::parse("src/../secret").unwrap());
-    assert pattern.matches(&Path::parse("lib/../src/a").unwrap());
-}
-
 test "a malformed path pattern says what is wrong with it" {
     assert `${PathPattern::parse("").unwrap_err()}` == "a path pattern must not be empty";
     assert `${PathPattern::parse("a//b").unwrap_err()}` == "a path pattern must not hold an empty component";

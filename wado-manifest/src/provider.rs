@@ -3,7 +3,7 @@ use std::future::Future;
 
 use indexmap::IndexMap;
 
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 use crate::manifest::Manifest;
 use crate::version::Version;
@@ -219,8 +219,8 @@ impl InMemoryDependencyProvider {
 
     /// Add a manifest at a local path.
     pub fn add_path_manifest(&mut self, path: &str, manifest: Manifest) {
-        let key = wado_path::fold(path).expect("a provider serves a path that folds");
-        self.path_manifests.insert(key, manifest);
+        let key = WadoPath::parse(path).expect("a provider serves a path that folds");
+        self.path_manifests.insert(key.into_string(), manifest);
     }
 }
 
@@ -234,11 +234,11 @@ impl Default for InMemoryDependencyProvider {
 /// directory from its root: no leading `./`, and `""` for the root itself.
 /// `None` when it climbs out of the repository or the fold refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = wado_path::join(directory, path).ok()?;
-    if joined == "." {
-        return Some(String::new());
+    let joined = WadoPath::parse(directory).ok()?.join(path).ok()?;
+    match joined.as_str() {
+        "." => Some(String::new()),
+        joined => joined.strip_prefix("./").map(str::to_string),
     }
-    joined.strip_prefix("./").map(str::to_string)
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a
