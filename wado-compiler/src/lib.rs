@@ -2025,10 +2025,10 @@ fn build_after_load<H: CompilerHost>(
     let marked_regions = sem.marked_regions().to_vec();
 
     // Clone the WIT subset before `sem` is destructured into codegen (issue
-    // #1654), so it survives the move. Captured pre-`--lib`-registration to
-    // match the removed second-analysis path; `is_complete()` guarantees the
+    // #1654), so it survives the move. Its CM registry is replaced once the
+    // `--lib` registrations below complete it; `is_complete()` guarantees the
     // registries are built.
-    let wit_emit_snapshot = options.embed_wit_contract.as_ref().map(|contract| {
+    let mut wit_emit_snapshot = options.embed_wit_contract.as_ref().map(|contract| {
         wit_emit::WitEmitSnapshot::new(
             snapshot_tir_modules(&sem.tir_modules),
             sem.types.clone(),
@@ -2452,6 +2452,11 @@ fn build_after_load<H: CompilerHost>(
         guest_interfaces.extend(lib_surface.submodule_interfaces.iter());
         if let Err(msg) = registry.register_lib_guest_effect_imports(&guest_interfaces, fq) {
             return Err(bail_with(logger, Code::DuplicateDefinition, msg));
+        }
+        // The component imports and exports what these registered, so its
+        // WIT reads them too.
+        if let Some(snapshot) = &mut wit_emit_snapshot {
+            snapshot.set_cm_interface_registry(Arc::clone(&tysys.cm_interface_registry));
         }
     }
 

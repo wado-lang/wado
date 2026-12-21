@@ -371,9 +371,9 @@ told apart by the world that declared them.
 
 A component's type has no place for a world name. The only carrier is the
 `component-type` custom section, so whether the name survives is up to the
-producer. `wasm-tools component new` drops that section. Wado writes one, but
-the world in it has lost its package (#2426). The loader does not read the
-section either.
+producer. `wasm-tools component new` drops that section. Wado writes one, and
+a library's world keeps its package there. The loader does not read the
+section.
 
 ## References
 
