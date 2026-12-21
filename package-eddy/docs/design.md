@@ -6,9 +6,10 @@ research points. The evidence behind them is in
 
 ## Decisions
 
-- A reproduction agent is part of the pipeline. A severe finding is tried
-  in a local environment before it is posted, and the post says whether it
-  reproduced.
+- Eddy does not reproduce a finding. A reproducer per candidate took most of a
+  review's credits, and the agent that reads the finding tries it anyway. A
+  reviewer may still run code to see what it does: Wado is young, and its
+  documentation leaves much unsaid.
 - No agent calls `core:process`. Every capability an agent has reaches it as
   a tool or an MCP server, because current agentic models are trained to
   act through tool calls.
@@ -43,13 +44,10 @@ research points. The evidence behind them is in
 - The strongest model sits where findings merge, not where work is split.
   It receives structured, verified findings, so that its context holds
   evidence rather than transcripts.
-- Searching and reproducing are separate steps. Reviewers each search a
-  batch of the change's units, reading only, one call merges their candidates
-  and keeps the twenty most severe, and a reproducer per candidate tries it
-  with three runs. A reviewer that reproduced as it searched spent its turns on its first
-  suspicion and reported about one finding, and one reviewer confirming every
-  candidate dropped most by reading. The searches overlap in what they read,
-  but not in what they run, which costs the most.
+- Reviewers each search a batch of the change's units, and one call merges
+  their candidates and keeps the twenty most severe. A reviewer told to
+  reproduce as it searched spent its turns on its first suspicion and reported
+  about one finding.
 - A reviewer reads the definitions a change touched, whole, not the diff.
   Eddy picks them from the diff, so the reviewer's tokens go to logic rather
   than to a diff of hundreds of thousands of tokens, which cost each search
@@ -57,10 +55,6 @@ research points. The evidence behind them is in
   is not told apart: whether to fix it with the change is each project's
   call. On #1697 the culprit's defect lay in a whole function's logic that no
   diff-reading search named.
-- Only a finding a test reproduced is reported. One nobody reproduced
-  leaves the reproduction to whoever reads it, and when that reader fails to
-  reproduce it the review cost them twice; the reviewer and the programmer are
-  both models now, so the reviewer pays. The record keeps the rest.
 - Part of the offline evaluation set stays out of learning's reach. The
   outcomes learning feeds on are what the metrics count, so only a set the
   learning never saw tells improvement from fitting.
@@ -80,7 +74,7 @@ research points. The evidence behind them is in
     longer by what it thought.
 - The thresholds (the outcome window, the expiry, the weights) start as
   guesses and are tuned in operation, on outcomes outside the held-out set.
-- The reproduction agent reads `AGENTS.md` from the base revision, inside
+- A reviewer that runs code reads `AGENTS.md` from the base revision, inside
   its sandbox. A pull request can rewrite the file, and the agent runs what it
   says.
 - An outcome is tied to a finding by the symbol the language service
@@ -88,9 +82,6 @@ research points. The evidence behind them is in
 
 ## Leanings
 
-- Show `AGENTS.md` to the reproduction agent only. It holds how to build,
-  test and run the project, which reproduction needs; to a reviewer most of
-  it is noise that it would follow literally.
 - Choose the verifier by measurement, not by vendor. Across vendors errors
   still correlate; what pays is the pair that rarely misses the same defect on
   Eddy's evaluation set, a verifier no weaker than the code's author, and
@@ -164,13 +155,10 @@ the rest is direction, not decision.
 
 - Post less. Every comment should survive a refutation step against the
   repository and carry its evidence.
-- Reproduce what is severe. A reproducer written apart from the finding, run
-  where the code runs, turns a claim into evidence; the post says which.
-- Estimate severity before reproduction, to choose what to reproduce, and
-  decide it after, from what was demonstrated and what it reaches, read from
-  structured fields. A calibrated classifier such as Jev fits the decision,
-  with thresholds fitted on the project's own findings; it may lower a
-  severity, never revive a finding a check rejected.
+- Decide severity from what a finding reaches, read from structured fields.
+  A calibrated classifier such as Jev fits the decision, with thresholds
+  fitted on the project's own findings; it may lower a severity, never revive
+  a finding a check rejected.
 - Read what a reviewer covered from its transcript, not from its summary.
 
 ### Security
@@ -178,8 +166,7 @@ the rest is direction, not decision.
 - The agent that reads untrusted text (titles, bodies, comments, code) holds
   no secret and can neither post nor act. It returns structured data, and code
   validates and posts it.
-- The reproduction runs with no token, and with no network beyond what it
-  needs.
+- A reviewer's run has no token, and no network beyond what it needs.
 - Screen untrusted text and tool output with a classifier such as Jev, as one
   layer that fails closed. It catches with high precision and misses much at
   its default threshold, so it narrows the attack rather than stopping it.

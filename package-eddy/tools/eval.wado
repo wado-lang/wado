@@ -122,13 +122,10 @@ pub struct Entry {
 /// calls, usage and requests are the triage's, or in a file written before
 /// reviews were split the only reviewer's.
 pub struct Run {
-    /// What the review reports: where it reproduced candidates, only those a
-    /// test reproduced again alone.
     pub findings: List<Finding> = [],
     pub searches: List<Reviewed> = [],
     pub candidates: List<Finding> = [],
     pub triage_error: Option<String> = null,
-    pub reproductions: List<Reviewed> = [],
     pub turns: i32 = 0,
     pub calls: List<Call> = [],
     pub usage: Option<Usage> = null,
@@ -139,7 +136,8 @@ pub struct Run {
     pub report_error: Option<String> = null,
     pub grade: Option<Grade> = null,
     /// The grade of the candidates, which says whether the searches found the
-    /// defect where the findings miss it.
+    /// defect where the findings miss it. Only a file written while a test had
+    /// to reproduce each finding holds one.
     pub candidate_grade: Option<Grade> = null,
     pub error: Option<String> = null,
 }
@@ -151,7 +149,6 @@ impl Run {
             searches: r.searches,
             candidates: r.candidates,
             triage_error: r.triage_error,
-            reproductions: r.reproductions,
             turns: r.turns,
             calls: r.calls,
             usage: r.usage,
@@ -161,6 +158,16 @@ impl Run {
     }
 
     /// The review as `review` returned it.
+    /// Whether a candidate the triage kept names the known defect: graded
+    /// apart where the findings were only those a test reproduced, and
+    /// otherwise the findings' own grade, since they are the candidates.
+    pub fn candidates_hit(&self) -> bool {
+        return match &self.candidate_grade {
+            Some(c) => c.hit,
+            null => self.grade matches { Some(g) && g.hit },
+        };
+    }
+
     pub fn review(&self) -> Reviewed {
         return Reviewed {
             findings: self.findings,
@@ -172,7 +179,6 @@ impl Run {
             searches: self.searches,
             candidates: self.candidates,
             triage_error: self.triage_error,
-            reproductions: self.reproductions,
         };
     }
 }
@@ -253,6 +259,20 @@ fn pr_number(subject: &String) -> i32 {
         num = num * 10 + (c as i32 - b'0');
     }
     return num;
+}
+
+test "the candidates are graded apart only where a test had to reproduce each finding" {
+    let hit = Grade { hit: true, finding: 0, reason: "r" };
+    let miss = Grade { hit: false, finding: -1, reason: "r" };
+    assert Run { grade: Some(hit) }.candidates_hit();
+    assert Run {
+        grade: Some(miss),
+        candidate_grade: Some(hit),
+    }.candidates_hit();
+    assert !Run {
+        grade: Some(hit),
+        candidate_grade: Some(miss),
+    }.candidates_hit();
 }
 
 test "a merge subject names its pull request" {

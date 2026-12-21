@@ -41,9 +41,8 @@ and their stdlib uses would bury the ones a reviewer asks about.
 ## Running
 
 They are in `src/tools.wado`, and build the tree with the toolchain its
-`rust-toolchain.toml` names. A finding a check reproduces becomes evidence, and
-one the code refutes is dropped on what the code did, not on a chain of
-reasoning.
+`rust-toolchain.toml` names. A reviewer may use them to see what code does
+where the documentation does not say; a finding needs no run.
 
 - Write: a file into the tree, such as a test or a small program.
 - Run: a program at the tree's root, under a timeout, into one target
@@ -51,14 +50,6 @@ reasoning.
   set up, `mise` and each tool it has installed for the tree, which the
   harness lists and puts on `PATH`. They cover a Rust test, `wado` itself
   (`cargo run --bin wado -- run`, `test` or `dump`), a task of the project
-  (`mise run`) and a script (`node`). A review makes a bounded number of Runs,
-  so a defect that will not reproduce cannot spend its turns.
-
-What a reviewer reproduced becomes a finding's `repro`, in `src/report.wado`:
-the files it wrote, the run that fails, and a text that run prints. A second
-model names them from the reviewer's calls, and Eddy reads the files from the
-tree, as a patch against the reviewed commit.
-
-Eddy tries each `repro` alone after the review: its patch on a clean checkout,
-its run repeated. Only a run that fails with the expected text verifies the
-finding, so one that leans on another finding's files does not.
+  (`mise run`) and a script (`node`). A reviewer makes a bounded number of
+  Runs, so a run that will not show what it is after cannot spend its turns.
+  Each reviewer starts from the tree as checked out.
