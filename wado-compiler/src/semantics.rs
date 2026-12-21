@@ -830,11 +830,11 @@ impl Semantics {
     }
 
     /// The declaration whose signature a call of `func` instantiates: the one
-    /// it selected, or, for a dispatch through a bound, which selects none,
-    /// the trait's own declaration of the method.
+    /// it selected, or, where it selected none (a dispatch through a bound,
+    /// a method the compiler derives), the trait's own declaration of it.
     pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
-        if let Some(template) = &func.template {
-            return template.def();
+        if let Some(def) = func.template.as_ref().and_then(|template| template.def()) {
+            return Some(def);
         }
         let method = func.method_info.as_ref()?;
         let trait_ = method.trait_name.as_ref()?.canonical()?;

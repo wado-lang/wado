@@ -23,3 +23,10 @@ test "a `&self` method takes a `&mut` a `&` holds" {
     let r = &m;
     assert r.positive();
 }
+
+test "a derived `&self` method takes a `&mut` a `&` holds" {
+    let mut c = Cell { n: 3 };
+    let m = &mut c;
+    let r = &m;
+    assert r.eq(&Cell { n: 3 });
+}

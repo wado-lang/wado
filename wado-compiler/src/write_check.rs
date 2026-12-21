@@ -450,11 +450,13 @@ impl TirRefVisitor for Checker<'_, '_> {
             && value.marks().operand
         {
             // A write through the operand judges the accessors on the way to
-            // it; any other lend in it is judged where it is evaluated.
+            // it; any other lend in it, the operand itself among them, is
+            // judged where it is evaluated.
             let mut lends = Vec::new();
             let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
                 .map(|reach| self.refusal(value, reach, &mut lends));
             self.judged.extend(lends.into_iter().map(from_ref));
+            self.judged.shift_remove(&from_ref(value));
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
