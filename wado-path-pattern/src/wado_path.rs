@@ -117,7 +117,11 @@ impl WadoPath {
     /// `path` read from this directory, folded. A rooted `path` names itself.
     pub fn join(&self, path: &str) -> Result<Self, PathError> {
         match split_root(path)? {
-            (None, _) => Self::parse(&format!("{}/{path}", self.0)),
+            // A bare root ends in its `/`, which must not double into `//`.
+            (None, _) => Self::parse(&format!(
+                "{}/{path}",
+                self.0.strip_suffix('/').unwrap_or(&self.0)
+            )),
             (Some(_), _) => Self::parse(path),
         }
     }
@@ -369,6 +373,9 @@ mod tests {
             ("/repo", "/other/x", Some("/other/x")),
             ("C:/repo", "D:/x/../y", Some("D:/y")),
             ("//srv/share/a", "../../x", Some("//srv/share/x")),
+            ("/", "a", Some("/a")),
+            ("/", "../a", Some("/a")),
+            ("C:/", "a", Some("C:/a")),
             ("x", r"..\b", Some(r"./x/..\b")),
             ("x", "C:a", None),
             ("..", "C:a", None),
