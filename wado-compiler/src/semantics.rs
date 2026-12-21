@@ -812,7 +812,7 @@ impl Semantics {
             .tysys;
         match self.declared_callee(func) {
             Some(def) => tysys.takes_mut_receiver(def),
-            None => self.types.represented_ref_kind(receiver) == Some(RefKind::Mut),
+            None => self.types.ref_kind(receiver) == Some(RefKind::Mut),
         }
     }
 

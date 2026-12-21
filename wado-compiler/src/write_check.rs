@@ -259,7 +259,7 @@ impl Checker<'_, '_> {
                 .expect("an accessor lends a reference");
             self.judge(site, reference, self.lent_reach(element), span);
         } else {
-            match self.sem.types.represented_ref_kind(reference.type_id) {
+            match self.sem.types.ref_kind(reference.type_id) {
                 Some(RefKind::Mut) => self.judge(site, reference, Reach::Referent, span),
                 // A `&mut self` receiver handed a `&`.
                 Some(RefKind::ImmutableReference) => {
@@ -270,7 +270,6 @@ impl Checker<'_, '_> {
         }
     }
 
-<<<<<<< HEAD
     /// What a lend of a place of type `lent` writes: a place holding a
     /// reference or a cell is written in what it names, which no binding's
     /// `mut` governs.
@@ -285,7 +284,7 @@ impl Checker<'_, '_> {
     /// Whether `expr` is a call lending an element of its container mutably.
     fn lends_element(&self, expr: &TirExpr) -> bool {
         is_accessor_call(expr, self.sem.types.compiler_items())
-            && self.sem.types.represented_ref_kind(expr.type_id) == Some(RefKind::Mut)
+            && self.sem.types.ref_kind(expr.type_id) == Some(RefKind::Mut)
     }
 
     /// How far a write into `reach` of `at` reaches once it goes through its
@@ -298,7 +297,7 @@ impl Checker<'_, '_> {
     /// refused. Reached through, an accessor is never the place the write
     /// replaces whole.
     fn through(&self, at: &TirExpr, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
-        let kind = self.sem.types.represented_ref_kind(base.type_id);
+        let kind = self.sem.types.ref_kind(base.type_id);
         let items = self.sem.types.compiler_items();
         if is_accessor_call(base, items) {
             let settled = !matches!(reach, Reach::Whole) && subscript_accessor(at, items).is_some();
@@ -310,33 +309,6 @@ impl Checker<'_, '_> {
             };
         }
         match kind {
-||||||| dbd4499e99cf
-    /// How far a write into `reach` of a place reaches once it goes through
-    /// `base`, where `base` may be a reference: through a `&` it is refused,
-    /// and through a `&mut` it reaches the referent. A reference an index
-    /// accessor hands out is to a part of its container, which the walk goes
-    /// on to. A write landing past a `&mut` the element holds only reads the
-    /// element, so the accessor reify chose for the read refuses nothing.
-    fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
-        let accessor = is_accessor_call(base, self.sem.types.compiler_items());
-        match self.sem.types.represented_ref_kind(base.type_id) {
-            Some(RefKind::ImmutableReference) if accessor && matches!(reach, Reach::Referent) => {
-                Ok(reach)
-            }
-=======
-    /// How far a write into `reach` of a place reaches once it goes through
-    /// `base`, where `base` may be a reference: through a `&` it is refused,
-    /// and through a `&mut` it reaches the referent. A reference an index
-    /// accessor hands out is to a part of its container, which the walk goes
-    /// on to. A write landing past a `&mut` the element holds only reads the
-    /// element, so the accessor reify chose for the read refuses nothing.
-    fn through(&self, base: &TirExpr, reach: Reach) -> Result<Reach, Refusal> {
-        let accessor = is_accessor_call(base, self.sem.types.compiler_items());
-        match self.sem.types.ref_kind(base.type_id) {
-            Some(RefKind::ImmutableReference) if accessor && matches!(reach, Reach::Referent) => {
-                Ok(reach)
-            }
->>>>>>> origin/main
             Some(RefKind::ImmutableReference) => Err(Refusal::ThroughSharedReference),
             Some(RefKind::Mut) => Ok(Reach::Referent),
             None => Ok(reach),
