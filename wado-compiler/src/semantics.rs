@@ -833,7 +833,7 @@ impl Semantics {
     /// it selected, or, where it selected none (a dispatch through a bound,
     /// a method the compiler derives), the trait's own declaration of it.
     pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
-        if let Some(def) = func.template.as_ref().and_then(|template| template.def()) {
+        if let Some(def) = func.template.as_ref().and_then(super::tir::TemplateId::def) {
             return Some(def);
         }
         let method = func.method_info.as_ref()?;
