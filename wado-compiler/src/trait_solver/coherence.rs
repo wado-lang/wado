@@ -90,7 +90,8 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
 fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
     match def.target {
         SolverType::Param(index) => {
-            def.trait_.is_some() && def.params[index as usize].constrains_nothing()
+            let param = &def.params[index as usize];
+            def.trait_.is_some() && !param.refused && param.constrains_nothing()
         }
         SolverType::Decl(..)
         | SolverType::Pack(_)

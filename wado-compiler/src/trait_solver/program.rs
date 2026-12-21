@@ -698,6 +698,9 @@ pub struct ParamDef {
     /// The closure type the parameter is bounded by (`F: fn mut(I::Item) ->
     /// U`), which its argument's own function type fits under.
     pub fn_bound: Option<FnBound>,
+    /// Stands for a part of the header already refused, which no source
+    /// writes, so no rule about what a source writes judges it.
+    pub refused: bool,
 }
 
 /// A closure-type bound on an impl parameter: an upper bound, met by a

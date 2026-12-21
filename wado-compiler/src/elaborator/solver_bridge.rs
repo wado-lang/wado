@@ -1323,7 +1323,10 @@ fn lower_resolved_header(
         }
         params.push(def);
     }
-    params.extend((0..wildcards.get()).map(|_| ParamDef::default()));
+    params.extend((0..wildcards.get()).map(|_| ParamDef {
+        refused: true,
+        ..ParamDef::default()
+    }));
     // A family's own parameters follow the impl's, as
     // `Program::assoc_bindings` spells them.
     let past = u32::try_from(params.len()).expect("fewer than 2^32 params");
