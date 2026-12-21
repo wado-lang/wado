@@ -15,10 +15,11 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use wasmtime::Engine;
 use wasmtime::component::Component;
+use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::eval_program::Outcome;
 use crate::test_host::FuelRegion;
-use crate::test_run::Ended;
+use crate::test_run::{Ended, Ran};
 
 /// The version both ends must share.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -126,6 +127,21 @@ pub struct RanTest {
     pub stdout: Vec<u8>,
     #[serde(with = "serde_bytes")]
     pub stderr: Vec<u8>,
+}
+
+impl RanTest {
+    /// What `ran` gave, with what the test wrote to `stdout` and `stderr`.
+    #[must_use]
+    pub fn new(ran: Ran, stdout: &MemoryOutputPipe, stderr: &MemoryOutputPipe) -> Self {
+        Self {
+            ended: ran.ended,
+            fuel: ran.fuel,
+            fuel_regions: ran.fuel_regions,
+            coverage: ran.coverage,
+            stdout: stdout.contents().to_vec(),
+            stderr: stderr.contents().to_vec(),
+        }
+    }
 }
 
 /// Send `message`.

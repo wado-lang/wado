@@ -2062,14 +2062,7 @@ async fn run_in_wado(
         clock,
     )
     .await;
-    Ok(RanTest {
-        ended: ran.ended,
-        fuel: ran.fuel,
-        fuel_regions: ran.fuel_regions,
-        coverage: ran.coverage,
-        stdout: stdout.contents().to_vec(),
-        stderr: stderr.contents().to_vec(),
-    })
+    Ok(RanTest::new(ran, &stdout, &stderr))
 }
 
 /// Format a duration in human-readable form with appropriate units.

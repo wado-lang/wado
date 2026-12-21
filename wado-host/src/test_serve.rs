@@ -280,17 +280,13 @@ pub async fn serve<T: TestGuest>(
                 export,
                 timeout_ms,
             } => {
-                let loaded = &modules[&module];
                 let ran = run(
                     &engine,
                     &options.knobs,
-                    loaded,
+                    &wire,
+                    module,
+                    &modules[&module],
                     &make,
-                    RemoteEval {
-                        wire: Arc::clone(&wire),
-                        module,
-                        clock: None,
-                    },
                     &export,
                     Duration::from_millis(timeout_ms),
                 )
@@ -330,13 +326,15 @@ fn load<T: TestGuest>(
     Ok((component, linker, workers, interface))
 }
 
-/// Run the test function `export` of `module`, or say why it could not start.
+/// Run the test function `export` of `module`, numbered `id` on `wire`, or say
+/// why it could not start.
 async fn run<T: TestGuest>(
     engine: &Engine,
     knobs: &RuntimeKnobs,
+    wire: &Arc<Wire>,
+    id: u32,
     module: &Module<T>,
     make: &impl Fn(GuestState, TestParts) -> T,
-    eval: RemoteEval,
     export: &str,
     timeout: Duration,
 ) -> Result<RanTest, String> {
@@ -350,8 +348,9 @@ async fn run<T: TestGuest>(
     let parts = TestParts {
         test: TestState::default(),
         eval: RemoteEval {
+            wire: Arc::clone(wire),
+            module: id,
             clock: Some(Arc::clone(&clock)),
-            ..eval
         },
     };
     let store = new_store(engine, make(guest, parts), knobs.max_memory);
@@ -365,14 +364,7 @@ async fn run<T: TestGuest>(
         clock,
     )
     .await;
-    Ok(RanTest {
-        ended: ran.ended,
-        fuel: ran.fuel,
-        fuel_regions: ran.fuel_regions,
-        coverage: ran.coverage,
-        stdout: stdout.contents().to_vec(),
-        stderr: stderr.contents().to_vec(),
-    })
+    Ok(RanTest::new(ran, &stdout, &stderr))
 }
 
 #[cfg(test)]
