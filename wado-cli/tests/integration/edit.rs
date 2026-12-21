@@ -17,6 +17,18 @@ fn workspace() -> tempfile::TempDir {
     dir
 }
 
+/// Write `text` to `name` under `dir`, making its directories.
+fn write_under(dir: &tempfile::TempDir, name: &str, text: &str) {
+    let path = dir.path().join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A `wado.toml` for the package `name`, `rest` after its `[package]` table.
+fn manifest(name: &str, rest: &str) -> String {
+    format!("[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n{rest}")
+}
+
 #[test]
 fn rename_previews_without_writing() {
     let dir = workspace();
@@ -64,15 +76,8 @@ fn rename_applies_by_position() {
 #[test]
 fn rename_from_a_subdirectory_reaches_the_whole_package() {
     let dir = tempfile::tempdir().unwrap();
-    let write = |name: &str, text: &str| {
-        let path = dir.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    };
-    write(
-        "wado.toml",
-        "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\n",
-    );
+    let write = |name: &str, text: &str| write_under(&dir, name, text);
+    write("wado.toml", &manifest("reach", ""));
     write("src/lib.wado", LIB);
     write(
         "tests/t.wado",
@@ -93,14 +98,7 @@ fn rename_from_a_subdirectory_reaches_the_whole_package() {
 #[test]
 fn rename_leaves_a_nested_package_out() {
     let dir = tempfile::tempdir().unwrap();
-    let write = |name: &str, text: &str| {
-        let path = dir.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    };
-    let manifest = |name: &str, rest: &str| {
-        format!("[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n{rest}")
-    };
+    let write = |name: &str, text: &str| write_under(&dir, name, text);
     write("wado.toml", &manifest("outer", ""));
     write("src/lib.wado", LIB);
     write(
