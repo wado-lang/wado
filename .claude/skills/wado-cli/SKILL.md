@@ -408,8 +408,8 @@ not analyze, when a use lies outside the package, and when the renamed program
 fails to compile or resolves a name to another declaration.
 
 A rename warns of each name it changes outside the source: a field's or case's
-serialized name, `${…:?}` and `${…}` output, a component export, and a
-`#[param]` global's `-D` name.
+serialized name, `${…:?}` and `${…}` output, a component export, an effect a
+library imports, and a `#[param]` global's `-D` name.
 `--keep-wire-name` keeps a field's or case's serialized name instead, adding
 `#[wire(name = "…")]` to it.
 

@@ -4947,6 +4947,19 @@ pub struct InterfaceDecl {
     pub span: Span,
 }
 
+impl InterfaceDecl {
+    /// Whether the package declares the effect itself rather than binding a
+    /// Component Model interface with `#[cm]`. A library imports such an
+    /// effect, under names its own, where it leaves the effect unhandled.
+    #[must_use]
+    pub fn is_guest_effect(&self) -> bool {
+        !self
+            .methods
+            .iter()
+            .any(|m| cm_import_of(&m.attrs).is_some())
+    }
+}
+
 /// An associated type binding inside a trait bound, e.g., `Output = T` in `Builder<Output = T>`.
 #[derive(Debug, Clone)]
 pub struct AssocTypeBound {

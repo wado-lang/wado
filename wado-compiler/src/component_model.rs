@@ -2755,16 +2755,10 @@ impl CmInterfaceRegistry {
         let Some(base) = CmImport::parse(lib_fq) else {
             return Ok(());
         };
-        let is_guest_effect = |effect: &InterfaceDecl| {
-            !effect
-                .methods
-                .iter()
-                .any(|m| cm_import_of(&m.attrs).is_some())
-        };
         let collisions: Vec<&str> = interfaces
             .iter()
             .filter_map(|effect| {
-                (is_guest_effect(effect) && to_cm_name(&effect.name) == base.interface)
+                (effect.is_guest_effect() && to_cm_name(&effect.name) == base.interface)
                     .then_some(effect.name.as_str())
             })
             .collect();
@@ -2777,7 +2771,7 @@ impl CmInterfaceRegistry {
             ));
         }
         for effect in interfaces {
-            if !is_guest_effect(effect) {
+            if !effect.is_guest_effect() {
                 continue;
             }
             let cm_import = CmImport {

@@ -31,8 +31,8 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use wado_compiler::ast::{
     AstId, AstIdSpace, AstVisitor, Attribute, EnumCase, EnumDecl, Expr, FlagsDecl, FlagsVariant,
-    Function, GlobalDecl, Item, Module, NamePolicy, Pattern, StructDecl, StructField, VariantCase,
-    VariantDecl, walk_expr, walk_function, walk_item, walk_pattern,
+    Function, GlobalDecl, InterfaceDecl, Item, Module, NamePolicy, Pattern, StructDecl,
+    StructField, VariantCase, VariantDecl, walk_expr, walk_function, walk_item, walk_pattern,
 };
 use wado_compiler::attribute;
 use wado_compiler::lexer::is_valid_ident;
@@ -134,6 +134,9 @@ pub enum NameChange {
     Export,
     /// `-D` sets the `#[param]` global under the new name.
     BuildParam,
+    /// A library that leaves the effect unhandled imports it under the new
+    /// name.
+    Import,
 }
 
 impl fmt::Display for RenameNotice {
@@ -151,6 +154,10 @@ impl fmt::Display for RenameNotice {
             NameChange::BuildParam => {
                 write!(f, "`-D` sets `{declaration}` by its new name")
             }
+            NameChange::Import => write!(
+                f,
+                "a library that leaves the effect unhandled imports `{declaration}` by its new name"
+            ),
         }
     }
 }
@@ -808,6 +815,18 @@ enum Declared<'a> {
     /// A parameter, by the function that declares it.
     Param(&'a Function),
     Global(&'a GlobalDecl),
+    /// An effect, one of its operations, or one of an operation's parameters.
+    Effect {
+        effect: &'a InterfaceDecl,
+        member: EffectMember<'a>,
+    },
+}
+
+enum EffectMember<'a> {
+    Effect,
+    Operation,
+    /// A parameter, by the operation that declares it.
+    Param(&'a Function),
 }
 
 /// The names a declaration shows outside the source that a rename changes.
@@ -864,13 +883,27 @@ impl<'a> Declared<'a> {
                 .map(|m| Self::FlagsMember(f, m)),
             Item::Newtype(n) if n.id == def => Some(ty(&n.name, n.is_export, &n.attrs)),
             Item::Global(g) if g.id == def => Some(Self::Global(g)),
+            Item::Interface(effect) => {
+                let member = if effect.id == def {
+                    EffectMember::Effect
+                } else {
+                    effect.methods.iter().find_map(|op| {
+                        if op.id == def {
+                            Some(EffectMember::Operation)
+                        } else {
+                            (op.params.iter().any(|p| p.id == def))
+                                .then_some(EffectMember::Param(op))
+                        }
+                    })?
+                };
+                Some(Self::Effect { effect, member })
+            }
             Item::Use(_)
             | Item::Function(_)
             | Item::Newtype(_)
             | Item::Global(_)
             | Item::Impl(_)
             | Item::Trait(_)
-            | Item::Interface(_)
             | Item::TupleTypeDecl(_)
             | Item::BuiltinTypeDecl(_)
             | Item::Resource(_)
@@ -891,7 +924,8 @@ impl<'a> Declared<'a> {
             | Self::FlagsMember(..)
             | Self::Function(_)
             | Self::Param(..)
-            | Self::Global(_) => return None,
+            | Self::Global(_)
+            | Self::Effect { .. } => return None,
         };
         Some(span_bytes(span).start)
     }
@@ -955,6 +989,14 @@ impl<'a> Declared<'a> {
                 None,
             ),
             Self::Global(_) => (old.to_string(), false, None),
+            Self::Effect { effect, member } => {
+                let declaration = match member {
+                    EffectMember::Effect => old.to_string(),
+                    EffectMember::Operation => format!("{}::{old}", effect.name),
+                    EffectMember::Param(op) => format!("{}::{}({old})", effect.name, op.name),
+                };
+                (declaration, false, None)
+            }
         };
         let wire = wire_policy.and_then(|policy| {
             let old = NamePolicy::wire_name(None, policy, old);
@@ -988,6 +1030,11 @@ impl<'a> Declared<'a> {
         {
             shown.push(NameChange::BuildParam);
         }
+        if let Self::Effect { effect, .. } = self
+            && effect.is_guest_effect()
+        {
+            shown.push(NameChange::Import);
+        }
         Exposure {
             declaration,
             wire,
@@ -1010,10 +1057,14 @@ impl<'a> AstVisitor<'a> for FindDeclared<'a> {
     }
 
     fn visit_function(&mut self, function: &'a Function) {
-        if function.id == self.def {
-            self.found = Some(Declared::Function(function));
-        } else if function.params.iter().any(|p| p.id == self.def) {
-            self.found = Some(Declared::Param(function));
+        // An operation is a function too, but `of_item` has found it with its
+        // effect.
+        if self.found.is_none() {
+            if function.id == self.def {
+                self.found = Some(Declared::Function(function));
+            } else if function.params.iter().any(|p| p.id == self.def) {
+                self.found = Some(Declared::Param(function));
+            }
         }
         walk_function(self, function);
     }
@@ -1395,6 +1446,26 @@ mod tests {
             let err =
                 rename(&[("./a.wado", a)], &at("./a.wado", line, column), "total").unwrap_err();
             assert_eq!(err, RenameError::NoSymbol, "{line}:{column}");
+        }
+    }
+
+    #[test]
+    fn a_guest_effect_is_noted_as_an_import() {
+        let a = "interface Track {\n    fn read(node: i32) -> i32;\n}\nfn f() -> i32 with Track { return Track::read(1); }\n";
+        for ((line, column), declaration) in [
+            ((1, 11), "Track"),
+            ((2, 8), "Track::read"),
+            ((2, 13), "Track::read(node)"),
+        ] {
+            let renamed = plan(
+                &[("./a.wado", a)],
+                &at("./a.wado", line, column),
+                "other",
+                WireNames::Follow,
+            )
+            .unwrap();
+            assert_eq!(changes(&renamed), vec![NameChange::Import], "{declaration}");
+            assert_eq!(renamed.notices[0].declaration, declaration);
         }
     }
 
