@@ -757,18 +757,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.resolve_reflection_trait_call(head, dispatch, static_call, ctx);
         }
 
-        // Resolve the target type first to get struct name for parameter type
-        // lookup. A `_` in its turbofish is filled once the arguments answer it.
-        // `Tag::<Point>::tag()` names a trait, not a type, and not every path
-        // through it resolves the arguments.
+        // `Tag::<Point>::tag()` names a trait, not a type. Not every path
+        // through it resolves the arguments, so they resolve here for what
+        // they name, and a path that resolves them again answers its own `_`.
         if let Some(head) = &head
             && self
                 .decl_key_at(Some(head.site))
                 .is_some_and(|key| self.tysys.trait_env.declares_trait(&key))
         {
-            self.reject_unresolved_args(head.args);
+            for arg in self.resolve_turbofish_args(head.args) {
+                self.unwrite_holes_in(arg);
+            }
             return self.resolve_trait_headed_call(head, static_call, ctx, expected_type);
         }
+        // Resolve the target type first to get struct name for parameter type
+        // lookup. A `_` in its turbofish is filled once the arguments answer it.
         let mut target_type_id =
             self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
 

@@ -33,7 +33,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let mut fields = Vec::new();
                     for field in &struct_decl.fields {
                         let type_id = scope.resolve_type(&field.ty);
-                        scope.reject_written_annotation(&field.ty);
+                        scope.reject_non_pack_spreads(&field.ty);
                         fields.push((field.name.clone(), type_id, field.visibility));
                     }
                     let type_param_type_ids = slot_type_ids(
@@ -85,7 +85,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     );
 
                     let cases = VariantCaseData::collect(variant_decl, |payload_ty| {
-                        scope.reject_written_annotation(payload_ty);
+                        scope.reject_non_pack_spreads(payload_ty);
                         scope.resolve_type(payload_ty)
                     });
 

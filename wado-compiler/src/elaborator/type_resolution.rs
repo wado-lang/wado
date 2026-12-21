@@ -59,10 +59,22 @@ impl AssocTarget {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
-        if let Type::Named(NamedType { id, name, span, .. })
-        | Type::Generic(GenericType { id, name, span, .. })
-        | Type::TypePackSpread(NamedType { id, name, span, .. }) = ty
-            && let Some(error) = TypeError::not_a_type_at(&self.tysys.resolutions, *id, name, *span)
+        let head = match ty {
+            Type::Named(NamedType { id, name, span, .. })
+            | Type::Generic(GenericType { id, name, span, .. })
+            | Type::TypePackSpread(NamedType { id, name, span, .. }) => Some((*id, name, *span)),
+            Type::NamespacedGeneric(namespaced) => {
+                Some((namespaced.id, &namespaced.name, namespaced.name_span))
+            }
+            Type::Function(_)
+            | Type::Reference(_)
+            | Type::MutReference(_)
+            | Type::Tuple(_)
+            | Type::Infer(_)
+            | Type::Error(_) => None,
+        };
+        if let Some((id, name, span)) = head
+            && let Some(error) = TypeError::not_a_type_at(&self.tysys.resolutions, id, name, span)
         {
             let _ = self.emit(error);
             return TypeTable::ERROR;
@@ -710,52 +722,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let resolved = resolve(self);
         self.infer_holes.holes_writable = outer;
         resolved
-    }
-
-    /// Walk the named heads a written type reaches, outermost first. `head`
-    /// takes a head's site, name and span, and answers whether the walk stops
-    /// there.
-    pub(super) fn walk_type_heads(
-        &mut self,
-        ty: &Type,
-        head: &mut impl FnMut(&mut Self, AstId, &str, Span) -> bool,
-    ) {
-        match ty {
-            Type::Named(named) => {
-                head(self, named.id, &named.name, named.span);
-            }
-            Type::Generic(generic) => {
-                if head(self, generic.id, &generic.name, generic.span) {
-                    return;
-                }
-                for arg in &generic.args {
-                    self.walk_type_heads(arg, head);
-                }
-            }
-            Type::NamespacedGeneric(namespaced) => {
-                if head(self, namespaced.id, &namespaced.name, namespaced.name_span) {
-                    return;
-                }
-                for arg in &namespaced.args {
-                    self.walk_type_heads(arg, head);
-                }
-            }
-            Type::Function(func_ty) => {
-                for param in &func_ty.params {
-                    self.walk_type_heads(param, head);
-                }
-                self.walk_type_heads(&func_ty.return_type, head);
-            }
-            Type::Reference(inner) | Type::MutReference(inner) => {
-                self.walk_type_heads(inner, head);
-            }
-            Type::Tuple(elements) => {
-                for element in elements {
-                    self.walk_type_heads(element, head);
-                }
-            }
-            Type::TypePackSpread(_) | Type::Infer(_) | Type::Error(_) => {}
-        }
     }
 
     /// The type a named reference site resolves to.

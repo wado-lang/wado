@@ -122,10 +122,9 @@ pub(super) fn forward_type_param_defaults(params: &[ast::GenericParam]) -> Vec<(
         .collect()
 }
 
-/// Every named head `ty` reaches, as a reference site and its spelling. The
-/// scopeless twin of `Elaborator::walk_type_heads`: a `Self::` or `T::` prefix
-/// is collected like any other and left to `declaration_at`, which answers
-/// `None` for a binder.
+/// Every named head `ty` reaches, as a reference site and its spelling. A
+/// `Self::` or `T::` prefix is collected like any other and left to
+/// `declaration_at`, which answers `None` for a binder.
 fn collect_type_heads(ty: &ast::Type, out: &mut Vec<(AstId, String)>) {
     match ty {
         ast::Type::Named(named) => out.push((named.id, named.name.clone())),

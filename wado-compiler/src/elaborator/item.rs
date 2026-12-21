@@ -1987,7 +1987,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// reported.
     pub(super) fn resolve_struct_field(&mut self, field: &ast::StructField) -> TypeId {
         let type_id = self.resolve_type(&field.ty);
-        self.reject_written_annotation(&field.ty);
+        self.reject_non_pack_spreads(&field.ty);
         if let Some(serde_default) = field
             .attrs
             .iter()

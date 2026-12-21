@@ -12,8 +12,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
     self, AstId, AstVisitor, GenericParam, HandleClasses, Item, Module, Type,
-    declared_handle_classes, declares_extern_handle, walk_type,
-    world_import_of,
+    declared_handle_classes, declares_extern_handle, walk_type, world_import_of,
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
@@ -2445,7 +2444,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         sources.sort_by_cached_key(ToString::to_string);
         sources
     }
-
 }
 
 /// Whether `ms` is served from the snapshot: its facts and its pre-lowered

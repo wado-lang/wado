@@ -446,26 +446,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .fields = fields;
     }
 
-    /// Report what a signature's written types cannot mean. A receiver's
-    /// `Self` is the parser's, not written.
+    /// [`Self::reject_non_pack_spreads`] over a signature's written types. A
+    /// receiver's `Self` is the parser's, not written.
     pub(super) fn reject_signature_annotations(
-        &mut self,
+        &self,
         params: &[ast::Param],
         return_type: Option<&ast::Type>,
     ) {
         for param in params.iter().filter(|p| p.self_kind == ast::SelfKind::None) {
-            self.reject_written_annotation(&param.ty);
+            self.reject_non_pack_spreads(&param.ty);
         }
         if let Some(ty) = return_type {
-            self.reject_written_annotation(ty);
+            self.reject_non_pack_spreads(ty);
         }
-    }
-
-    /// Report what a written type cannot mean: a name no declaration answers,
-    /// then a `..X` naming something that is not a pack.
-    pub(super) fn reject_written_annotation(&mut self, ty: &ast::Type) {
-        self.reject_unresolved_annotation(ty);
-        self.reject_non_pack_spreads(ty);
     }
 
     /// Report every `..X` in a written type whose `X` no type parameter list
@@ -487,31 +480,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// [`Self::reject_unresolved_annotation`] over each of a turbofish's
-    /// arguments, which name types as an annotation does.
-    pub(super) fn reject_unresolved_args(&mut self, args: &[ast::Type]) {
-        for arg in args {
-            self.reject_unresolved_annotation(arg);
-        }
-    }
-
-    /// Report each head of a written type naming no type here, and say whether
-    /// one did. Unlike a bound or a signature it names no type parameter it
-    /// does not already have in scope, so the site's answer is decisive.
-    pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
-        let mut reported = false;
-        self.walk_type_heads(ty, &mut |scope, id, name, span| {
-            let Some(error) = TypeError::not_a_type_at(&scope.tysys.resolutions, id, name, span)
-            else {
-                return false;
-            };
-            let _ = scope.emit(error);
-            reported = true;
-            true
-        });
-        reported
-    }
-
     /// Resolve a local newtype, reporting whether its base came out known.
     ///
     /// An unknown base registers nothing: a newtype registered against
@@ -524,7 +492,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let def = self.tysys.def_at(newtype_decl.id);
         let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
-            self.reject_unresolved_annotation(&base);
+            // Resolved once in its own frame, as a module-level one is, for
+            // what the base names there.
+            self.enter_decl_params_scope(def, &newtype_decl.type_params)
+                .resolve_type(&base);
             self.sem
                 .decls
                 .local
