@@ -10,9 +10,11 @@ on the definitions and proofs here, and what gets past it.
 - Develop `lean/` for translation validation: a check, per build, that the
   Wasm build does what the translation does. Until that check exists, the
   agreement [the README](./README.md#translations) states is assumed. Keep each
-  translation and each theorem so that the check would carry it to the Wasm
-  build: a theorem is about what the build exports, and assumes nothing beyond
-  the agreement's conditions.
+  translation so that the check could hold it to the Wasm build, and state
+  each result about the build so that the check would carry it there: on what
+  the build exports, with hypotheses on the inputs and nothing else beyond the
+  agreement's conditions. A lemma about a function the build keeps internal is
+  a step toward such a result, not one.
 - A translation does what Wado does. Where the two differ, change the
   translation, as far as Lean can express what Wado does. Take the difference
   to the user instead where Lean cannot, or where what Wado does is unclear:
