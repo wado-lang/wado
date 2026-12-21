@@ -1523,7 +1523,7 @@ impl SolverBridge {
             .collect();
         // Before the impls, which drop the arguments they write as the
         // trait's defaults.
-        Self::state_traits(tysys, &mut lowering, &mut program);
+        Self::state_traits(tysys, &table, headers, &mut lowering, &mut program);
         let derivation_sources = Self::derivation_sources(tysys);
         for (&def, &kind) in &derivation_sources {
             let header = &tysys.trait_env.impl_headers[&def];
@@ -1926,14 +1926,46 @@ impl SolverBridge {
         program.not_inherited.insert(id);
     }
 
-    /// Each trait's supertraits, argument defaults and reference rule;
-    /// `Inspect` holds for all.
-    fn state_traits(tysys: &TypeSystem, lowering: &mut Lowering, program: &mut Program) {
+    /// Each trait's supertraits as the type table resolved them. An edge whose
+    /// arguments the lowering cannot say states nothing: answering it at the
+    /// supertrait's defaults would be a guess.
+    fn state_supertraits(
+        tysys: &TypeSystem,
+        table: &TypeTable,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
+        for (&trait_, sig) in &tysys.signatures.trait_sigs {
+            let slot = slot_of(trait_);
+            // `Self` takes the trait's first slot, and is the bounded type, as
+            // `Program::clause_at` reads it.
+            let place = |binder| slot(binder).map(|at| at.checked_sub(1).unwrap_or(CLAUSE_SELF));
+            let id = lowering.trait_decl(trait_);
+            program.traits.entry(id).or_default().supertraits = sig
+                .supertraits
+                .iter()
+                .filter_map(|bound| {
+                    let args = bound.trait_.args.iter();
+                    let args = said(args.map(|&arg| lowering.type_id(table, arg, &place))).ok()?;
+                    Some(ParamBound {
+                        trait_: lowering.trait_decl(bound.trait_.decl),
+                        args,
+                    })
+                })
+                .collect();
+        }
+    }
+
+    /// [`Self::state_supertraits`], as written.
+    fn state_written_supertraits(
+        tysys: &TypeSystem,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
         for (trait_, closure) in tysys.trait_env.supertrait_closures_in_own_space() {
             let id = lowering.trait_decl(*trait_);
             let own = tysys.trait_env.trait_type_params(*trait_);
             let place = |_, name: &str| ParamKind::of(own.iter().copied(), name);
-            // `Self` is the bounded type, as `Program::clause_at` reads it.
             let bounded = SolverType::Param(CLAUSE_SELF);
             let space = Written {
                 resolutions: &tysys.resolutions,
@@ -1944,8 +1976,6 @@ impl SolverBridge {
                 self_type: Some(&bounded),
                 row_params: RowParams::Binders,
             };
-            // An edge whose arguments the lowering cannot say states nothing:
-            // answering it at the supertrait's defaults would be a guess.
             program.traits.entry(id).or_default().supertraits = closure
                 .iter()
                 .filter(|b| b.via.is_empty())
@@ -1963,6 +1993,21 @@ impl SolverBridge {
                     })
                 })
                 .collect();
+        }
+    }
+
+    /// Each trait's supertraits, argument defaults and reference rule;
+    /// `Inspect` holds for all.
+    fn state_traits(
+        tysys: &TypeSystem,
+        table: &TypeTable,
+        headers: Headers,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
+        match headers {
+            Headers::Written { .. } => Self::state_written_supertraits(tysys, lowering, program),
+            Headers::Resolved(_) => Self::state_supertraits(tysys, table, lowering, program),
         }
         if let Some(inspect) = tysys.compiler_trait_def(CompilerItem::Inspect) {
             let id = lowering.trait_decl(inspect);
@@ -2135,17 +2180,22 @@ impl SolverBridge {
             }
         }
         for (&def, info) in &data.generic_newtypes {
-            let param = |_, name: &str| ParamKind::of(info.type_params.iter(), name);
-            let space = Written {
-                resolutions: &tysys.resolutions,
-                param: &param,
-                declaring: &|_, base, assoc| {
-                    declaring_among(tysys, info.type_params.iter(), base, assoc)
-                },
-                self_type: None,
-                row_params: RowParams::Binders,
+            let base = if let Some(base) = info.base_type {
+                lowering.type_id(table, base, &slot_of(def))
+            } else {
+                let param = |_, name: &str| ParamKind::of(info.type_params.iter(), name);
+                let space = Written {
+                    resolutions: &tysys.resolutions,
+                    param: &param,
+                    declaring: &|_, base, assoc| {
+                        declaring_among(tysys, info.type_params.iter(), base, assoc)
+                    },
+                    self_type: None,
+                    row_params: RowParams::Binders,
+                };
+                lowering.ast_type(&info.base_type_ast, &space)
             };
-            if let Ok(base) = lowering.ast_type(&info.base_type_ast, &space) {
+            if let Ok(base) = base {
                 let head = lowering.declared_type(def);
                 newtypes.push((head, info.type_params.len()));
                 newtype_base(head, base);
@@ -4787,6 +4837,14 @@ fn place_binder<'a>(
             Binder::Param(id) => table.type_param_id(held) == Some(id),
             Binder::Family(id) => held == id,
         })
+    }
+}
+
+/// The slot of `owner`'s own that a binder names.
+fn slot_of(owner: DefId) -> impl Fn(Binder) -> Option<u32> {
+    move |binder| match binder {
+        Binder::Param(id) if id.owner == owner => Some(id.index),
+        Binder::Param(_) | Binder::Family(_) => None,
     }
 }
 

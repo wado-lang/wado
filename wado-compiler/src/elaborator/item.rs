@@ -42,7 +42,7 @@ use crate::elaborator::method_lookup::{
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{ImplParamBound, ImplSig, TraitMethod, TraitSig, own_params_of};
+use crate::elaborator::sig::{HeaderBound, ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
@@ -825,7 +825,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         let param_bounds = impl_block
             .type_params
             .iter()
-            .map(|param| scope.impl_param_bounds(&param.bounds))
+            .map(|param| scope.resolve_header_bounds(&param.bounds))
             .collect();
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
@@ -1206,9 +1206,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         Some(TraitRef::new(decl, args))
     }
 
-    /// An impl parameter's `bounds` naming a trait, with the associated types
-    /// each pins, resolved in the block's frame.
-    fn impl_param_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<ImplParamBound> {
+    /// The `bounds` naming a trait among those a header writes, with the
+    /// associated types each pins, resolved in the header's frame.
+    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<HeaderBound> {
         bounds
             .iter()
             .filter_map(|bound| {
@@ -1218,7 +1218,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .iter()
                     .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
                     .collect();
-                Some(ImplParamBound { trait_, pins })
+                Some(HeaderBound { trait_, pins })
             })
             .collect()
     }
@@ -1574,10 +1574,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.validate_loop_jumps_ast(func.body.as_ref());
     }
 
-    /// Resolve one method parameter's type. A receiver comes from the impl
-    /// target — the parser desugars `self` / `&self` / `&mut self` into
-    /// `Self`-based annotations — and anything else from its annotation.
-    fn resolve_method_param_type(&mut self, param: &ast::Param) -> TypeId {
+    /// Resolve one parameter's type. A receiver's comes from the frame's
+    /// `Self` — the parser desugars `self` / `&self` / `&mut self` into
+    /// `Self`-based annotations — and anything else's from its annotation.
+    fn resolve_param_type(&mut self, param: &ast::Param) -> TypeId {
+        if param.self_kind == SelfKind::None {
+            return self.resolve_type(&param.ty);
+        }
         // The receiver takes the `Self` the impl frame already fixed, not a
         // re-resolution of the written target. By the time a parameter is
         // typed the method's own type parameters are in scope, and they are
@@ -1585,23 +1588,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // IterMap<I, U>` shadows the impl's `U`, so re-resolving `IterMap<I,
         // U>` here would answer with the method's slot and give the receiver a
         // type no caller can produce.
-        let self_type = || {
-            self.annotate_ctx
-                .trait_ctx
-                .self_type
-                .expect("impl frame entered before typing a receiver")
+        let Some(self_type) = self.annotate_ctx.trait_ctx.self_type else {
+            // An interface has no `Self`; its operation's receiver is refused
+            // where the operation is declared.
+            return TypeTable::ERROR;
         };
+        let mut table = self.tysys.type_table.borrow_mut();
         match param.self_kind {
-            ast::SelfKind::Value => self_type(),
-            ast::SelfKind::Ref => {
-                let inner = self_type();
-                self.tysys.type_table.borrow_mut().make_ref(inner)
-            }
-            ast::SelfKind::MutRef => {
-                let inner = self_type();
-                self.tysys.type_table.borrow_mut().make_mut_ref(inner)
-            }
-            ast::SelfKind::None => self.resolve_type(&param.ty),
+            SelfKind::Ref => table.make_ref(self_type),
+            SelfKind::MutRef => table.make_mut_ref(self_type),
+            SelfKind::Value | SelfKind::None => self_type,
         }
     }
 
@@ -1650,7 +1646,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let param_types: Vec<TypeId> = method
                 .params
                 .iter()
-                .map(|p| frame_scope.resolve_type(&p.ty))
+                .map(|p| frame_scope.resolve_param_type(p))
                 .collect();
             let return_type = method
                 .return_type
@@ -2370,12 +2366,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let ast::TraitHead::Fixed { effects, .. } = &trait_decl.head {
             scope.resolve_effects(effects);
         }
-        for supertrait in &trait_decl.supertraits {
-            let bindings = supertrait.assoc_types.iter().map(|binding| &binding.ty);
-            for ty in supertrait.type_args.iter().chain(bindings) {
-                scope.resolve_type(ty);
-            }
-        }
+        let supertraits = scope.resolve_header_bounds(&trait_decl.supertraits);
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
@@ -2403,7 +2394,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let param_types: Vec<TypeId> = method
                 .params
                 .iter()
-                .map(|p| method_scope.resolve_type(&p.ty))
+                .map(|p| method_scope.resolve_param_type(p))
                 .collect();
             let return_type = method
                 .return_type
@@ -2462,11 +2453,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let module = scope.current_module_source.clone();
         let trait_def = scope.tysys.def_at(trait_decl.id);
-        scope
-            .sem
-            .decls
-            .trait_sigs
-            .insert(trait_def, TraitSig { module, methods });
+        scope.sem.decls.trait_sigs.insert(
+            trait_def,
+            TraitSig {
+                module,
+                methods,
+                supertraits,
+            },
+        );
     }
 
     /// The scope an `interface` / `resource` declaration's operations resolve
@@ -2549,31 +2543,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut sig_params = Vec::with_capacity(method.params.len());
             let mut next_local: u32 = 0;
             for p in &method.params {
-                let type_id = match (p.self_kind, self_type) {
-                    (SelfKind::None, _) => scope.resolve_type(&p.ty),
-                    // `&self` / `&mut self` on a resource method:
-                    // synthesise the receiver as a first regular
-                    // parameter so the dispatch wrapper and the
-                    // cm_binding adapter agree on signature shape
-                    // `(self, ...)`. By-value self isn't representable
-                    // in the AST (`SelfKind` has no `Self_` variant),
-                    // so the match is exhaustive over the resource
-                    // case.
-                    (SelfKind::Ref, Some(self_t)) => {
-                        scope.tysys.type_table.borrow_mut().make_ref(self_t)
-                    }
-                    (SelfKind::MutRef, Some(self_t)) => {
-                        scope.tysys.type_table.borrow_mut().make_mut_ref(self_t)
-                    }
-                    // By-value `self` (consuming): the receiver is the resource
-                    // itself, transferred.
-                    (SelfKind::Value, Some(self_t)) => self_t,
-                    // No `Self` in scope (effect decls) — drop the
-                    // receiver as before; effect operations don't take
-                    // receivers and the elaborator should already have
-                    // diagnosed `&self` in an `effect` decl elsewhere.
-                    _ => continue,
-                };
+                // A resource method's receiver is its first regular parameter,
+                // so the dispatch wrapper and the cm_binding adapter agree on
+                // signature shape `(self, ...)`. An interface has no `Self`,
+                // and the receiver its operation writes is refused.
+                if p.self_kind != SelfKind::None && self_type.is_none() {
+                    continue;
+                }
+                let type_id = scope.resolve_param_type(p);
                 let name = if matches!(p.self_kind, SelfKind::None) {
                     sig_params.push(sig::Param {
                         name: p.name.clone(),
@@ -2817,7 +2794,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let decl = self.tysys.def_at(method.id);
         let mut earlier = Vec::new();
         for (index, param) in method.params.iter().enumerate() {
-            let type_id = self.resolve_type(&param.ty);
+            let type_id = self.resolve_param_type(param);
             if let Some(default_ast) = &param.default {
                 let of = DefaultOf { decl, index };
                 self.check_param_default(default_ast, type_id, type_params, &earlier, of, &mut ctx);
@@ -2927,7 +2904,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let param_types: Vec<TypeId> = func
             .params
             .iter()
-            .map(|p| scope.resolve_type(&p.ty))
+            .map(|p| scope.resolve_param_type(p))
             .collect();
         let return_type = func.return_type.as_ref().map(|t| scope.resolve_type(t));
         // The frame still holds this function's type parameters, so they are
@@ -3045,14 +3022,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let mut param_types = Vec::with_capacity(func.params.len());
         for param in &func.params {
-            // Only an interface operation's default body reaches here with a
-            // receiver, which is refused; its `Self` is the parser's, and
-            // names nothing there.
-            let type_id = if param.self_kind == ast::SelfKind::None {
-                scope.resolve_type(&param.ty)
-            } else {
-                TypeTable::ERROR
-            };
+            let type_id = scope.resolve_param_type(param);
             if func.is_export {
                 scope.check_published(
                     func,
@@ -3383,7 +3353,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             None => func
                 .params
                 .iter()
-                .map(|param| self.resolve_method_param_type(param))
+                .map(|param| self.resolve_param_type(param))
                 .collect(),
         };
 

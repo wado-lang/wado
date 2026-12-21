@@ -22,6 +22,7 @@ use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
+use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::solver_bridge::ImplAsk;
@@ -1348,12 +1349,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !ident.type_args_on_prefix {
                 return self.value_without_turbofish(ident, assoc.ty);
             }
-            // The constant reads no argument, so a `_` among them asks for
-            // nothing, as an omitted one does.
-            let owner_type = self.with_writable_holes(|e| {
+            // The constant reads no argument.
+            let owner_type = self.with_written_holes(WrittenHole::Omitted, |e| {
                 e.resolve_generic_type(owner.id, &owner.name, &ident.type_args, ident.span)
             });
-            self.unwrite_holes_in(owner_type);
             return if owner_type == TypeTable::ERROR {
                 TypeTable::ERROR
             } else {

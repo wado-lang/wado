@@ -537,6 +537,8 @@ pub(crate) struct TraitSig {
     pub(crate) module: ModuleSource,
     /// The trait's methods, in declaration order, by name.
     pub(crate) methods: IndexMap<String, TraitMethod>,
+    /// The supertraits the trait lists itself, resolved in its own frame.
+    pub(crate) supertraits: Vec<HeaderBound>,
 }
 
 /// One method of a `trait` declaration.
@@ -600,13 +602,13 @@ pub(crate) struct ImplSig {
     pub(crate) trait_decl: Option<DefId>,
     /// Each of the block's declared parameters' trait bounds, in declaration
     /// order, resolved against the same slots.
-    pub(crate) param_bounds: Vec<Vec<ImplParamBound>>,
+    pub(crate) param_bounds: Vec<Vec<HeaderBound>>,
 }
 
-/// A trait bound an `impl` block writes on one of its parameters, and the
-/// associated types it pins (`T: Iterator<Item = u8>`).
+/// A trait bound a header writes, on an `impl`'s parameter or as a `trait`'s
+/// supertrait, and the associated types it pins (`T: Iterator<Item = u8>`).
 #[derive(Clone, Debug)]
-pub(crate) struct ImplParamBound {
+pub(crate) struct HeaderBound {
     pub(crate) trait_: TraitRef,
     pub(crate) pins: Vec<(String, TypeId)>,
 }

@@ -412,6 +412,9 @@ pub(crate) struct GenericNewtypeInfo {
     /// [`StructFieldInfo::type_params`].
     pub(super) type_params: RealTypeParams,
     pub(super) base_type_ast: ast::Type,
+    /// The base in the declaration's own frame, once the decl pass resolves
+    /// it there.
+    pub(super) base_type: Option<TypeId>,
 }
 
 impl GenericNewtypeInfo {
@@ -420,6 +423,7 @@ impl GenericNewtypeInfo {
         Self {
             type_params: RealTypeParams::of(&decl.type_params),
             base_type_ast: base,
+            base_type: None,
         }
     }
 }
@@ -4807,6 +4811,9 @@ impl DataDecls {
             }
             if let Some(base) = from.newtypes.get(def) {
                 self.newtypes.insert(*def, *base);
+            }
+            if let Some(info) = from.generic_newtypes.get(def) {
+                self.generic_newtypes.insert(*def, info.clone());
             }
         }
     }

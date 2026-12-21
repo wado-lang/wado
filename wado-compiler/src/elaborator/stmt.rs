@@ -18,6 +18,7 @@ use crate::type_table::TypeTable;
 use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_pattern_source};
 
 use super::held_mut_ref::Holder;
+use super::infer_hole::WrittenHole;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
 use super::orchestration::{CircularNewtypes, refused_expanding};
@@ -249,19 +250,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.declare_local_struct(struct_decl);
             }
         }
-        let mut pending: Vec<&ast::Newtype> = items
-            .iter()
-            .filter_map(|item| match item {
+        let newtypes = || {
+            items.iter().filter_map(|item| match item {
                 ast::Item::Newtype(newtype_decl) => Some(newtype_decl),
                 _ => None,
             })
-            .collect();
+        };
+        let mut pending: Vec<&ast::Newtype> = newtypes().collect();
         while !pending.is_empty() {
             let before = pending.len();
             pending.retain(|newtype_decl| !self.resolve_local_newtype(newtype_decl));
             if pending.len() == before {
                 break;
             }
+        }
+        // A generic one is declared before its base resolves, which may name
+        // any newtype above.
+        for newtype_decl in newtypes().filter(|decl| !decl.type_params.is_empty()) {
+            self.resolve_generic_newtype_base(newtype_decl);
         }
         for item in items {
             self.resolve_local_item(item);
@@ -492,10 +498,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let def = self.tysys.def_at(newtype_decl.id);
         let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
-            // Resolved once in its own frame, as a module-level one is, for
-            // what the base names there.
-            self.enter_decl_params_scope(def, &newtype_decl.type_params)
-                .resolve_type(&base);
             self.sem
                 .decls
                 .local
@@ -1142,9 +1144,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether one written qualifier argument is the scrutinee's at that
     /// position.
     fn qualifier_arg_agrees(&mut self, written: &Type, scrutinee: TypeId) -> bool {
-        // A `_` asks for nothing: the scrutinee answers every argument.
-        let resolved = self.with_writable_holes(|e| e.resolve_type(written));
-        self.unwrite_holes_in(resolved);
+        let resolved = self.with_written_holes(WrittenHole::Omitted, |e| e.resolve_type(written));
         let tt = self.tysys.type_table.borrow();
         // A generic body's own parameter, an `_`, or a name that reached no
         // type names no instantiation, so it can disagree with none.

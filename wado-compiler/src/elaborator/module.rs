@@ -64,15 +64,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             base_type_id,
                         );
                     } else {
-                        // Each use instantiates the base from its AST; resolved
-                        // here once, in its own frame, for what it owes there.
-                        self.enter_decl_params_scope(def, &newtype_decl.type_params)
-                            .resolve_type(&base);
                         self.sem
                             .decls
                             .local
                             .generic_newtypes
                             .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
+                        self.resolve_generic_newtype_base(newtype_decl);
                     }
                 }
                 Item::Variant(variant_decl) => {

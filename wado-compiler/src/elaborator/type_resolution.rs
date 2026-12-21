@@ -13,6 +13,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::infer_hole::WrittenHole;
 use super::scope::{BinderInScope, BoundSelf, BoundsOf, FamilySite, ParamRef, ScopedBound};
 use super::static_call::ReceiverId;
 use super::trait_query::SelfBinding;
@@ -162,11 +163,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     TypeTable::ERROR
                 }
             }
-            Type::Infer(span) if self.infer_holes.holes_writable => self.written_hole(*span),
-            Type::Infer(span) => {
-                let _ = self.emit(TypeError::InferPlaceholderNotAllowed { span: *span });
-                TypeTable::ERROR
-            }
+            Type::Infer(span) => match self.infer_holes.written_as {
+                WrittenHole::Variable => self.written_hole(*span),
+                WrittenHole::Omitted => TypeTable::UNKNOWN,
+                WrittenHole::Refused => {
+                    let _ = self.emit(TypeError::InferPlaceholderNotAllowed { span: *span });
+                    TypeTable::ERROR
+                }
+            },
             // Parser error-recovery placeholder: the syntax error was already
             // reported, so resolve to the error type to suppress cascades.
             Type::Error(_) => TypeTable::ERROR,
@@ -718,9 +722,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Run `resolve` where a `_` the source wrote is a variable.
     pub(super) fn with_writable_holes<R>(&mut self, resolve: impl FnOnce(&mut Self) -> R) -> R {
-        let outer = std::mem::replace(&mut self.infer_holes.holes_writable, true);
+        self.with_written_holes(WrittenHole::Variable, resolve)
+    }
+
+    /// Run `resolve` where a `_` the source wrote means `written_as`.
+    pub(super) fn with_written_holes<R>(
+        &mut self,
+        written_as: WrittenHole,
+        resolve: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = std::mem::replace(&mut self.infer_holes.written_as, written_as);
         let resolved = resolve(self);
-        self.infer_holes.holes_writable = outer;
+        self.infer_holes.written_as = outer;
         resolved
     }
 
@@ -972,6 +985,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         TypeTable::UNKNOWN
+    }
+
+    /// Resolve the base of `decl`, a generic newtype this module declared, in
+    /// the declaration's own frame, and record it with the declaration.
+    pub(super) fn resolve_generic_newtype_base(&mut self, decl: &ast::Newtype) {
+        let def = self.tysys.def_at(decl.id);
+        let base = self.sem.decls.local.generic_newtypes[&def]
+            .base_type_ast
+            .clone();
+        let resolved = self
+            .enter_decl_params_scope(def, &decl.type_params)
+            .resolve_type(&base);
+        self.sem.decls.local.generic_newtypes[&def].base_type = Some(resolved);
     }
 
     /// The instance of the generic newtype `def` over `type_args`. Its base is a

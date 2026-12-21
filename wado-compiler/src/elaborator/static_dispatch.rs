@@ -757,17 +757,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.resolve_reflection_trait_call(head, dispatch, static_call, ctx);
         }
 
-        // `Tag::<Point>::tag()` names a trait, not a type. Not every path
-        // through it resolves the arguments, so they resolve here for what
-        // they name, and a path that resolves them again answers its own `_`.
+        // `Tag::<Point>::tag()` names a trait, not a type.
         if let Some(head) = &head
             && self
                 .decl_key_at(Some(head.site))
                 .is_some_and(|key| self.tysys.trait_env.declares_trait(&key))
         {
-            for arg in self.resolve_turbofish_args(head.args) {
-                self.unwrite_holes_in(arg);
-            }
             return self.resolve_trait_headed_call(head, static_call, ctx, expected_type);
         }
         // Resolve the target type first to get struct name for parameter type

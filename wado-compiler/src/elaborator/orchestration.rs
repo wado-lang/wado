@@ -1678,7 +1678,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .struct_fields
                 .keys()
                 .chain(local.variant_cases.keys())
-                .chain(local.newtypes.keys());
+                .chain(local.newtypes.keys())
+                .chain(local.generic_newtypes.keys());
             data.publish(local, defs);
         }
     }
