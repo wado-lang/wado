@@ -13,11 +13,11 @@ implemented yet.
 From the repository root, with `CLAUDE_API_KEY` set and the branch committed:
 
 ```sh
-mise run eddy-review             # the reviewers read; a reproducer per candidate writes a test and runs it
-mise run eddy-review --no-run    # the candidates are reported unreproduced
+mise run eddy-review             # the reviewers read, and may write and run code
+mise run eddy-review --no-run    # the reviewers only read
 ```
 
-A review takes three steps:
+A review takes two steps:
 
 1. Search. Eddy cuts the change into units: each definition it touched, read
    whole from the head with the lines it added and removed marked, and the
@@ -28,52 +28,28 @@ A review takes three steps:
    Up to `--reviewers` reviewers each read a batch of them, and the units past
    the last batch go unread. The most changed units are read twice, in two
    batches. Each reviewer reviews the logic as it stands, so a defect the
-   change left in place is a candidate too. They run nothing and report
-   candidates, the uncertain ones included. `tools/units.wado` prints the units
-   of a merge.
+   change left in place is a candidate too, and reports candidates, the
+   uncertain ones included. Wado is young and its documentation leaves much
+   unsaid, so a reviewer may write a test or a small program into the checkout
+   and run it with `cargo`, `mise` for a task of the project, or a tool `mise`
+   installed for it, to see what the code does. Each reviewer starts from the
+   checkout as committed. Before the review Eddy builds the `wado` binary and
+   the tests of each package the change touches, so a run does not build for
+   longer than the API keeps its cache. `tools/units.wado` prints the units of
+   a merge.
 2. Triage. One call merges the candidates that name one defect and keeps the
-   most severe. It reads the candidates alone, not the diff, and judges none of
-   them right or wrong. Where the call fails, the first candidates as the
-   searches found them go on.
-3. Reproduce. A reproducer per candidate kept reads the diff of the
-   candidate's file and has three runs to show it with a test. Reading settles
-   nothing: a candidate no run shows is not reported. Before the review Eddy
-   builds the `wado` binary and the tests of each package the change touches.
-   A reproducer's run then does not build for longer than the API keeps its
-   cache, which would have the whole conversation written to the cache again.
+   most severe as the findings. It reads the candidates alone, not the diff,
+   and judges none of them right or wrong. Where the call fails, the first
+   candidates as the searches found them go on.
 
-The steps run one after another, so a review takes longer than a single
-reviewer would.
+The findings go to stdout as JSON. Each is also written under
+`scratchpad/eddy/<head>/`, numbered from 1:
 
-The findings go to stdout as JSON. Each carries its `repro`, and only a finding
-whose test reproduced it again alone is reported; the record keeps the others.
-Under `--no-run` the candidates are reported unreproduced. A `repro` holds:
-
-- `patch` is the test it wrote, as a diff against the reviewed commit.
-- `run` is the command that runs it: `cargo`, `mise` for a task of the
-  project, or a tool `mise` installed for it such as `node`, and its
-  arguments.
-- `expect` is a text the failing run prints. It tells an assertion that failed
-  from a test that did not compile.
-- `verified` says whether the run failed with that text when Eddy tried the
-  patch alone in a clean checkout, after the review. The reviewer's word is not
-  taken for it.
-- `output` is what that run reported.
-
-The test asserts the right behaviour, so `git apply` and that command give
-the failing test to fix against.
-
-Each finding is also written under `scratchpad/eddy/<head>/`, numbered from 1:
-
-- `<n>.patch` is that patch, for `git apply`.
-- `<n>.md` is the body of a pull request comment for the finding. It says
-  whether the finding was reproduced, and holds one shell block that checks
-  out the reviewed commit, applies the patch and runs the test, so a reader
-  with the repository alone reproduces it.
+- `<n>.md` is the body of a pull request comment for the finding.
 - `review.md` is one comment for the whole review: a table of the findings and
   what the review cost, then each finding's comment folded. It names each kind
   of step that did not finish, and it is written when the review fails too,
-  with the error. A review fails when every search or every reproduction did.
+  with the error. A review fails when every search did.
 
 Eddy reads no generated, vendored or Markdown file. A change that touches only
 those is not reviewed: `review.md` says so, the report holds no finding, and
@@ -82,13 +58,11 @@ the run records nothing and prints no cost.
 A finding's `line` is a line the diff shows, which is where a pull request
 takes a comment on a line, or 0.
 
-The reviewers are asked for none of this. Their instructions hold the review
-alone: what to look for, and for a reproducer, to show a candidate with a test
-that asserts the right behaviour. A second, smaller model (`--reporter`)
-then reads each reproducer's finding, the files it wrote and the runs it made,
-and names the finding's line, its test and the run that failed. Anything
-about how a finding is reported goes into that second prompt, so it cannot
-cost the review its attention. `--report-again` reports the last recorded
+The reviewers are not asked for it. Their instructions hold the review alone:
+what to look for. A second, smaller model (`--reporter`) then reads the
+findings and the diff and names each finding's line. Anything about how a
+finding is reported goes into that second prompt, so it cannot cost the review
+its attention. `--report-again` reports the last recorded
 review of a commit once more, which tries another reporter on the same
 findings.
 
@@ -146,8 +120,8 @@ The `Eddy` check on a head says whether a review ran, not what it found:
 The workflow reviews the pull request's head and posts `review.md` as a
 comment. Eddy itself, `mise.toml` and every script come from the default
 branch, so the pull request's code runs only inside Eddy's confinement. The
-workflow pushes the record to the wiki, and the patches stay in the run's
-artifact for 90 days, as `eddy-<pr>-<head>`.
+workflow pushes the record to the wiki, and the findings' comments stay in the
+run's artifact for 90 days, as `eddy-<pr>-<head>`.
 
 The workflow holds no API key. With `ANTHROPIC_FEDERATION_RULE_ID` and the
 rest of a Workload Identity Federation rule in its environment, Eddy trades

@@ -2375,6 +2375,11 @@ impl TypeTable {
         self.make_resource(def)
     }
 
+    pub fn make_waitable_set(&mut self) -> TypeId {
+        let def = self.require_compiler_item_def(CompilerItem::WaitableSet);
+        self.make_resource(def)
+    }
+
     /// Unlike `Future<T>` and `Stream<T>` (which are CM handle resources),
     /// `AsyncCall<T>` is a Wado-level struct carrying both the raw subtask
     /// handle and the result buffer.

@@ -38,6 +38,7 @@ use crate::remote::{
 use crate::token::{Span, widen};
 use crate::wit_consume::{ComponentBindings, ExportedInterface, build_bindings};
 use crate::{bind, demanded_imports, hashmap, parser, stdlib};
+use wado_path_pattern::WadoPath;
 use wado_path_pattern::wado_path::{self, PathError};
 
 /// Error that can occur during module loading
@@ -699,31 +700,31 @@ pub struct LoadResult {
 use crate::compiler_host::LogLevel;
 
 /// The `kiln:` URI of an absolute path the operating system gave, read through
-/// [`wado_path::of_host`]. The CLI and the LSP both call it, so their redirect
+/// [`WadoPath::of_host`]. The CLI and the LSP both call it, so their redirect
 /// URIs match.
 pub fn host_path_to_kiln_uri(path: &std::path::Path) -> String {
-    path_to_kiln_uri(&wado_path::of_host(path).expect("an absolute host path folds"))
+    path_to_kiln_uri(&WadoPath::of_host(path).expect("an absolute host path folds"))
 }
 
-/// Build a `kiln:` URI from a rooted Wado path, folding and percent-encoding
-/// it so the result is valid even for URI-unsafe paths (e.g. spaces);
+/// Build a `kiln:` URI from a rooted Wado path, percent-encoding it so the
+/// result is valid even for URI-unsafe paths (e.g. spaces);
 /// `strip_kiln_scheme` reverses it losslessly.
 ///
 /// `kiln:` (not `file://`) avoids a spurious `//`, which the qualified-name
 /// format `{module_source}//{name}` treats as a boundary.
 #[must_use]
-pub fn path_to_kiln_uri(path: &str) -> String {
+pub fn path_to_kiln_uri(path: &WadoPath) -> String {
     use fluent_uri::pct_enc::{
         EString,
         encoder::{Data, Path},
     };
     assert!(
-        wado_path::is_rooted(path),
+        wado_path::is_rooted(path.as_str()),
         "a redirect names a rooted path: {path}"
     );
     // Encode per segment so `/` stays a separator.
-    let encoded = wado_path::fold(path)
-        .expect("a host path folds")
+    let encoded = path
+        .as_str()
         .split('/')
         .map(|segment| {
             let mut e = EString::<Path>::new();
@@ -1418,7 +1419,7 @@ mod tests {
             "/a/b+c/d#e.wado",
             "/plain/path.wado",
         ] {
-            let uri = path_to_kiln_uri(path);
+            let uri = path_to_kiln_uri(&WadoPath::parse(path).unwrap());
             assert!(uri.starts_with("kiln:"), "scheme must be kiln: in `{uri}`");
             assert!(
                 fluent_uri::UriRef::parse(uri.as_str()).is_ok(),
@@ -1436,7 +1437,7 @@ mod tests {
             ("D:/a/./b/../gen.wado", "D:/a/gen.wado"),
             ("//srv/share/gen.wado", "//srv/share/gen.wado"),
         ] {
-            let uri = path_to_kiln_uri(path);
+            let uri = path_to_kiln_uri(&WadoPath::parse(path).unwrap());
             assert!(
                 fluent_uri::UriRef::parse(uri.as_str()).is_ok(),
                 "must be a valid URI: `{uri}`"
@@ -2767,7 +2768,7 @@ fn resolve_include_path_impl(
 ) -> Result<String, PathError> {
     assert!(is_cwd_relative(include_path), "an include path is relative");
     if entry_module_source == Some(module_source_str) && !wado_path::is_rooted(module_source_str) {
-        return wado_path::fold(include_path);
+        return WadoPath::parse(include_path).map(WadoPath::into_string);
     }
     resolve_module_path(module_source_str, include_path)
 }

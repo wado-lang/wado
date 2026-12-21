@@ -87,7 +87,7 @@ fn text_fields(list: List<[String, String]>) -> List<[String, ByteList]> {
 }
 
 impl Client for MockHost {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
         self.method = Option::Some(request.get_method());
         self.scheme = request.get_scheme();
         self.authority = request.get_authority().unwrap_or("");

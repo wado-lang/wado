@@ -6,8 +6,10 @@ use wado_host::guest::GuestState;
 use wado_host::guest_views;
 use wado_host::options::CliExit;
 use wado_host::runner::{self, Program, RunOptions};
+use wado_host::test_serve::{self, ServeOptions, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
-use wasmtime::component::{HasData, Resource};
+use wasmtime::Engine;
+use wasmtime::component::{Component, HasData, Linker, Resource};
 
 pub use crate::plugin::{Buffer, Executable};
 use crate::plugin::{Client, Plugin};
@@ -34,6 +36,8 @@ struct Host {
     // still compiles for a topology.
     client: Option<Client>,
     plugin: Arc<Plugin>,
+    /// What a test's store holds; `None` under `run`.
+    test: Option<TestParts>,
 }
 
 guest_views!(Host, guest);
@@ -45,10 +49,23 @@ impl WorkerState for Host {
             guest: self.guest.for_worker(),
             client: None,
             plugin: Arc::clone(&self.plugin),
+            test: self.test.as_ref().map(TestParts::for_worker),
         }
     }
 
-    fn report(&mut self) {}
+    fn report(&mut self) {
+        if let Some(parts) = &mut self.test {
+            parts.test.report();
+        }
+    }
+}
+
+impl TestGuest for Host {
+    fn test_parts(&mut self) -> &mut TestParts {
+        self.test
+            .as_mut()
+            .expect("only a test's store links what reads its parts")
+    }
 }
 
 impl Host {
@@ -180,16 +197,35 @@ pub async fn run(
         guest: options.guest(program)?,
         client: None,
         plugin,
+        test: None,
     };
     runner::run(
         "wado-run-pjrt",
         &program.wasm,
         &options.engine(),
         host,
-        |_, _, linker| {
-            pjrt_host::add_to_linker::<Host, Pjrt>(linker, |host| host)?;
-            Ok(())
-        },
+        link,
     )
     .await
+}
+
+/// Serves `wado test` the tests it hands over, on `plugin`.
+pub async fn serve(options: ServeOptions, plugin: Arc<Plugin>) -> Result<(), CliExit> {
+    test_serve::serve(
+        options,
+        |guest, parts| Host {
+            guest,
+            client: None,
+            plugin: Arc::clone(&plugin),
+            test: Some(parts),
+        },
+        link,
+    )
+    .await
+}
+
+/// Adds `wado-lang:pjrt` to `linker`.
+fn link(_: &Engine, _: &Component, linker: &mut Linker<Host>) -> anyhow::Result<()> {
+    pjrt_host::add_to_linker::<Host, Pjrt>(linker, |host| host)?;
+    Ok(())
 }

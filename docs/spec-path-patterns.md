@@ -34,19 +34,24 @@ A match is case-sensitive, and a name starting with `.` is not special: `*`
 matches `.git`.
 
 A `.` component is skipped, in a pattern and in a path alike, so
-`./packages/*` is `packages/*`. The root of a rooted path is an empty first
-component, which only a leading `**` matches.
+`./packages/*` is `packages/*`.
 
 ## Paths Holding `..`
 
 A pattern is matched against a path as [Paths](./spec-paths.md) folds it, so a
 `..` that cancels a name is gone before the match: `src/**` does not take
-`src/../secret`, which is `secret`. A path whose folded spelling still starts
-with `..` lies outside what the pattern is relative to, and is not matched.
+`src/../secret`, which is `secret`.
 
-A path the user named, as an argument to `wado`, is matched and read alike:
-from the working directory where its folded spelling lies under it, as a rooted
-path where it does not.
+A pattern is matched only against a path below what it is relative to. A path
+that is rooted, or whose folded spelling still starts with `..`, is refused
+where it becomes a path to match, as `core:fs` refuses it in `Path::parse`. It
+is an error there, never a silent miss.
+
+A pattern is relative to where it is written. One in a manifest reads from
+the manifest's directory. One on the command line, such as `wado test`'s
+`--filter` and `--exclude`, reads from the working directory, as `core:fs`
+reads a path under `wado run`. A file outside the working directory is an
+error there.
 
 ## Reserved Characters and Escapes
 

@@ -113,6 +113,17 @@ const fn compiler_log_level(level: HostLogLevel) -> LogLevel {
     }
 }
 
+/// What [`compiler_log_level`] took `level` from, to pass it on as spelled.
+pub const fn host_log_level(level: LogLevel) -> HostLogLevel {
+    match level {
+        LogLevel::Off => HostLogLevel::Off,
+        LogLevel::Error => HostLogLevel::Error,
+        LogLevel::Warn => HostLogLevel::Warn,
+        LogLevel::Info => HostLogLevel::Info,
+        LogLevel::Debug => HostLogLevel::Debug,
+    }
+}
+
 pub fn parse_log_level_arg(parser: &mut Parser) -> Result<LogLevel, CliExit> {
     wado_host::options::parse_log_level_arg(parser).map(compiler_log_level)
 }

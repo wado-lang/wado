@@ -6,7 +6,7 @@ use { MonotonicClock } from "wasi:clocks";
 export fn run() with MonotonicClock {
     let call = MonotonicClock::wait_for(1_000_000_000);
     call.cancel();
-    let mut set = WaitableSet::<AsyncCall<()>>::new();
+    let mut set = Selector::<AsyncCall<()>>::new();
     set.insert(call);
 }
 

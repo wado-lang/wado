@@ -7,11 +7,13 @@
 
 use std::collections::BTreeSet;
 
+use wado_path_pattern::Subpath;
+
 use crate::ast::{AstId, Item, Visibility};
 use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::reach::{PathSet, Reach, Reaches, bound_attribute, package_names};
+use crate::reach::{PathSet, Reach, Reaches, bound_attribute};
 use crate::resolve::Resolutions;
 use crate::semantics::Semantics;
 use crate::token::Span;
@@ -75,6 +77,10 @@ pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
     let mut entries = Vec::new();
     let package = sem.entry_module_source.package_id();
     let package_paths = package_paths(sem, reaches);
+    let left_out: Vec<Subpath> = left_out
+        .iter()
+        .map(|path| Subpath::parse(path).expect("a left-out module lies in the package"))
+        .collect();
     let mut scoped: IndexMap<&ModuleSource, Vec<DefId>> = IndexMap::default();
     for def in defs.iter() {
         if matches!(defs.visibility(def), Visibility::Within(_)) {
@@ -94,7 +100,7 @@ pub fn reach_report(sem: &Semantics, left_out: &[String]) -> Vec<ReachEntry> {
             path,
             bound: reaches.bound(source),
             package: &package_paths,
-            left_out,
+            left_out: &left_out,
         };
         if let Some(bound) = report.bound {
             let span = bound_attribute(module)
@@ -153,13 +159,16 @@ pub fn reach_of(sem: &Semantics, def: AstId, left_out: &[String]) -> Option<Reac
     let home = sem.symbols.reaches().path(home)?;
     entries
         .into_iter()
-        .find(|e| e.subject == Subject::Bound && e.module == home)
+        .find(|e| e.subject == Subject::Bound && e.module == home.as_str())
 }
 
 /// The loaded modules of the entry's package but the entry, by path.
-fn package_paths<'s>(sem: &'s Semantics, reaches: &'s Reaches) -> Vec<(&'s ModuleSource, &'s str)> {
+fn package_paths<'s>(
+    sem: &'s Semantics,
+    reaches: &'s Reaches,
+) -> Vec<(&'s ModuleSource, &'s Subpath)> {
     let package = sem.entry_module_source.package_id();
-    let mut paths: Vec<(&ModuleSource, &str)> = sem
+    let mut paths: Vec<(&ModuleSource, &Subpath)> = sem
         .modules
         .keys()
         .filter(|module| **module != sem.entry_module_source && module.package_id() == package)
@@ -192,8 +201,16 @@ impl<'s> Users<'s> {
             if from == home || *from == sem.entry_module_source {
                 continue;
             }
-            users.by_def.entry(def).or_default().insert(from_path);
-            users.by_module.entry(home).or_default().insert(from_path);
+            users
+                .by_def
+                .entry(def)
+                .or_default()
+                .insert(from_path.as_str());
+            users
+                .by_module
+                .entry(home)
+                .or_default()
+                .insert(from_path.as_str());
         }
         users
     }
@@ -210,10 +227,10 @@ fn owned(paths: Option<&BTreeSet<&str>>) -> Vec<String> {
 struct Reporter<'s> {
     reaches: &'s Reaches,
     source: &'s ModuleSource,
-    path: &'s str,
+    path: &'s Subpath,
     bound: Option<&'s PathSet>,
-    package: &'s [(&'s ModuleSource, &'s str)],
-    left_out: &'s [String],
+    package: &'s [(&'s ModuleSource, &'s Subpath)],
+    left_out: &'s [Subpath],
 }
 
 impl Reporter<'_> {
@@ -237,8 +254,8 @@ impl Reporter<'_> {
                 .package
                 .iter()
                 .map(|(_, path)| *path)
-                .chain(self.left_out.iter().map(String::as_str))
-                .any(|path| pattern.matches(&package_names(path)));
+                .chain(self.left_out)
+                .any(|path| pattern.matches(path));
             if !matches_one && !unmatched.iter().any(|seen| seen == written) {
                 unmatched.push(written.to_string());
             }

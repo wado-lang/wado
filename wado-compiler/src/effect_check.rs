@@ -32,7 +32,6 @@ use crate::ast::{
     ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::compiler_item::CompilerItem;
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::ImplParamSlots;
 use crate::elaborator::orchestration::AnnotateState;
@@ -568,7 +567,7 @@ pub fn check_semantics(
     );
     run_purity_checks(sem, &index, &mut diags.purity);
     diags.exported_host_interfaces =
-        library_exports.map(|exports| exported_host_interfaces(sem, &index, exports));
+        library_exports.map(|exports| exported_host_interfaces(&index, exports));
     diags
 }
 
@@ -667,7 +666,7 @@ fn run_effect_checks(
                         .collect();
                     let mentioned: Option<Vec<EffectRef>> = trait_key
                         .and_then(|key| index.interfaces.get(&key))
-                        .map(|(effect, _)| index.mentions.implied(effect).cloned().collect());
+                        .map(|(effect, _)| index.handler_held.implied(effect).cloned().collect());
                     for method in &impl_block.methods {
                         let inherits_ambient = trait_key.is_some_and(|key| {
                             index
@@ -1101,8 +1100,7 @@ pub(crate) struct OwnedEffectData {
     resources: IndexSet<EffectRef>,
     drop_is_an_operation: IndexSet<DefId>,
     closure: Propagation,
-    mentions: Propagation,
-    waiting: IndexSet<EffectRef>,
+    handler_held: Propagation,
     /// Each interface and resource declaration's effect and `#[cm]` FQ.
     interfaces: IndexMap<DefId, (EffectRef, Option<String>)>,
     effect_by_cm_fq: IndexMap<String, EffectRef>,
@@ -1188,9 +1186,9 @@ impl OwnedEffectData {
         // resources `E`'s operations reference (e.g. `Stdout` → `Stream`).
         let members = MemberTables::collect(modules, state);
         let closure =
-            build_propagation_closure_sem(modules, types, state, &members, Families::Joined);
-        let mentions =
-            build_propagation_closure_sem(modules, types, state, &members, Families::Apart);
+            build_propagation_closure_sem(modules, types, state, &members, Holder::Function);
+        let handler_held =
+            build_propagation_closure_sem(modules, types, state, &members, Holder::Handler);
 
         // An empty entry is meaningful: the method exists and grants nothing.
         // A declaration has no body, so `fn_effects` holds nothing for it.
@@ -1243,8 +1241,6 @@ impl OwnedEffectData {
         let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
         let mut block_effects: IndexMap<DefId, IndexSet<EffectRef>> = IndexMap::default();
         let mut forwarding_blocks: IndexSet<DefId> = IndexSet::default();
-        let mut waiting: IndexSet<EffectRef> = IndexSet::default();
-        let async_call = types.compiler_item_def(CompilerItem::AsyncCall);
         for (src, module) in modules {
             let annotations = state.module_semantics.get(src).map(|m| &m.types);
             for item in &module.items {
@@ -1293,14 +1289,6 @@ impl OwnedEffectData {
                             }
                             brought
                         };
-                        // Waiting on an `AsyncCall` demands what its methods declare.
-                        if facts.is_some_and(|facts| {
-                            facts.trait_name.is_none()
-                                && async_call
-                                    .is_some_and(|def| facts.struct_name.head().def() == Some(def))
-                        }) {
-                            waiting.extend(declared.iter().cloned());
-                        }
                         if let Some(facts) = facts
                             && let Some(trait_name) = &facts.trait_name
                             && matches!(facts.struct_name.head(), TypeHead::Binder { .. })
@@ -1413,8 +1401,7 @@ impl OwnedEffectData {
             resources,
             drop_is_an_operation,
             closure,
-            mentions,
-            waiting,
+            handler_held,
             interfaces,
             effect_by_cm_fq,
             provided_import_fqs,
@@ -1447,8 +1434,7 @@ impl OwnedEffectData {
             resources: &self.resources,
             drop_is_an_operation: &self.drop_is_an_operation,
             closure: &self.closure,
-            mentions: &self.mentions,
-            waiting: &self.waiting,
+            handler_held: &self.handler_held,
             interfaces: &self.interfaces,
             effect_by_cm_fq: &self.effect_by_cm_fq,
             provided_import_fqs: &self.provided_import_fqs,
@@ -1504,11 +1490,8 @@ struct EffectIndex<'a> {
     drop_is_an_operation: &'a IndexSet<DefId>,
     /// Effect → implied resources propagation closure.
     closure: &'a Propagation,
-    /// The same closure through what operations mention alone, leaving out
-    /// the `extends` families: what a handler holds.
-    mentions: &'a Propagation,
-    /// What waiting on an `AsyncCall` demands, held where the call starts.
-    waiting: &'a IndexSet<EffectRef>,
+    /// What a handler of each effect holds ([`Holder::Handler`]).
+    handler_held: &'a Propagation,
     /// Interface or resource declaration → its effect and `#[cm]` FQ.
     interfaces: &'a IndexMap<DefId, (EffectRef, Option<String>)>,
     /// CM interface FQ → the effect it declares, for reconstructing a
@@ -1556,44 +1539,71 @@ fn binding_performed_effects(
     performed
 }
 
-/// The effects `with E => h do` grants to its body.
-fn binding_granted_effects(
+/// What `with E => h do` installs.
+struct Installs {
+    /// The effects a handler answers.
+    answered: Vec<EffectRef>,
+    /// What the body holds: the answered effects, and what a handler of them
+    /// holds ([`Holder::Handler`]). A body holds an effect as a function's
+    /// would, but what the effect implies is held, not answered: no handler
+    /// stands in for it.
+    granted: Vec<EffectRef>,
+}
+
+/// What `binding` installs, read from every walk that reached it.
+fn binding_installs(
     annotations: Option<&TypeAnnotations>,
     index: &EffectIndex,
     binding: &EffectHandlerBinding,
-) -> Vec<EffectRef> {
+) -> Installs {
     // One fact per walk that reached the binding. A handler installed in a
-    // tuple `for-of` body is bound once per element, and an effect only some
-    // elements grant does not cover the body — so the grant is what every walk
-    // agrees on.
-    let mut granted: Option<Vec<EffectRef>> = None;
-    for facts in annotations
+    // tuple `for-of` body is bound once per element, and what only some
+    // elements install does not cover the body, so each is what every walk
+    // agrees on. Two walks answering different effects may still both grant a
+    // resource the two imply.
+    let mut walks: Vec<Vec<EffectRef>> = annotations
         .into_iter()
         .flat_map(|a| a.all(|f| &f.handler_bindings, binding.id))
-    {
-        let walk: Vec<EffectRef> = facts
-            .effects
-            .iter()
-            .map(|entry| EffectRef::Concrete(entry.effect.clone()))
-            .filter(|effect| index.closure.declares(effect))
-            .collect();
-        granted = Some(match granted {
-            None => walk,
-            Some(prev) => prev.into_iter().filter(|e| walk.contains(e)).collect(),
-        });
-    }
-    if let Some(granted) = granted {
-        return granted;
-    }
-    binding
-        .effect
-        .as_ref()
-        .and_then(|ty| match ty {
-            ast::Type::Named(named) => index.resolutions.effect_at(named.id, &named.name),
-            _ => None,
+        .map(|facts| {
+            facts
+                .effects
+                .iter()
+                .map(|entry| EffectRef::Concrete(entry.effect.clone()))
+                .filter(|effect| index.closure.declares(effect))
+                .collect()
         })
-        .into_iter()
-        .collect()
+        .collect();
+    if walks.is_empty() {
+        walks.push(
+            binding
+                .effect
+                .as_ref()
+                .and_then(|ty| match ty {
+                    ast::Type::Named(named) => index.resolutions.effect_at(named.id, &named.name),
+                    _ => None,
+                })
+                .into_iter()
+                .collect(),
+        );
+    }
+    let granted = walks.iter().map(|answered| {
+        let answered: IndexSet<EffectRef> = answered.iter().cloned().collect();
+        expand_through_closure(&answered, index.handler_held)
+            .into_iter()
+            .collect()
+    });
+    Installs {
+        granted: agreed(granted),
+        answered: agreed(walks.into_iter()),
+    }
+}
+
+/// The effects every one of `walks` holds, in the first walk's order.
+fn agreed(mut walks: impl Iterator<Item = Vec<EffectRef>>) -> Vec<EffectRef> {
+    let first = walks.next().unwrap_or_default();
+    walks.fold(first, |agreed, walk| {
+        agreed.into_iter().filter(|e| walk.contains(e)).collect()
+    })
 }
 
 /// What a direct call of an operation of the interface or resource `owner`
@@ -1749,11 +1759,8 @@ fn check_function_effects_sem(
         Held::Every => (&[][..], &[][..]),
     };
     let mut current = held_by(
-        sem,
-        annotations,
         index,
         func,
-        body,
         admitted.into_iter().chain(listed.iter().cloned()),
     );
     current.extend(mentioned.iter().cloned());
@@ -1784,11 +1791,8 @@ fn check_function_effects_sem(
 /// through the propagation closure. A resource its signature names is not
 /// among them, so a body without `with` calls no host.
 fn held_by(
-    sem: &Semantics,
-    annotations: Option<&TypeAnnotations>,
     index: &EffectIndex,
     func: &Function,
-    body: &Block,
     granted: impl IntoIterator<Item = EffectRef>,
 ) -> IndexSet<EffectRef> {
     let mut current: IndexSet<EffectRef> = index
@@ -1799,14 +1803,15 @@ fn held_by(
         .into_iter()
         .collect();
     current.extend(granted);
-    held_in_body(annotations, index, &sem.types, current, Body::Block(body))
+    // What a held effect needs internally: a function holding `Stdout` may
+    // call operations that need `Stream`.
+    expand_through_closure(&current, index.closure)
 }
 
 /// The `wasi:*` interfaces some function of `exports` holds by what it
 /// declares, which a caller across the component boundary must hold too. A
 /// host import outside them is one only an `#[ambient]` body reaches.
 fn exported_host_interfaces(
-    sem: &Semantics,
     index: &EffectIndex,
     exports: &[(&ModuleSource, &Function)],
 ) -> IndexSet<String> {
@@ -1816,12 +1821,12 @@ fn exported_host_interfaces(
         .filter_map(|(effect, fq)| Some((effect, fq.as_deref()?)))
         .collect();
     let mut out = IndexSet::default();
-    for (src, func) in exports {
+    for (_, func) in exports {
         // The parser admits a bodyless function, which runs nothing.
-        let Some(body) = &func.body else {
+        if func.body.is_none() {
             continue;
-        };
-        let held = held_by(sem, module_annotations(sem, src), index, func, body, []);
+        }
+        let held = held_by(index, func, []);
         out.extend(
             held.iter()
                 .filter_map(|effect| interface_of.get(effect))
@@ -2064,17 +2069,25 @@ fn walk_body_effects(
     }
 }
 
-/// Whether a propagation closure treats each `extends` family as one effect.
+/// Whose holdings a propagation closure states.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Families {
-    Joined,
-    Apart,
+enum Holder {
+    /// A function declaring the effect: every resource its operations mention,
+    /// and each `extends` family as one effect. The function's callers hold
+    /// the effect for all of it.
+    Function,
+    /// A handler of the effect, and the body of the block installing it: what
+    /// its operations mention, each family member apart, since a handler
+    /// answers one. A resource a host implements is left out: nobody outside
+    /// holds the effect the handler answers, so an operation of that resource
+    /// would reach the host on no one's declaration.
+    Handler,
 }
 
 /// Build the effect / resource propagation closure from `Semantics`: for each
 /// effect or resource declaration, the resources its operations' parameter and
 /// return types reference, and for a resource its family under `extends`
-/// where `families` joins them, transitively closed. Reads the resolved
+/// where `holder` joins them, transitively closed. Reads the resolved
 /// operation signatures from the `effect_ops` facts; `members` lets resource
 /// detection descend into an operation type's own members.
 fn build_propagation_closure_sem(
@@ -2082,7 +2095,7 @@ fn build_propagation_closure_sem(
     types: &TypeTable,
     state: &AnnotateState,
     members: &MemberTables,
-    families: Families,
+    holder: Holder,
 ) -> Propagation {
     let resolutions = &*state.tysys.resolutions;
     let scan = ResourceScan {
@@ -2091,6 +2104,22 @@ fn build_propagation_closure_sem(
         members,
     };
     let mut direct: IndexMap<EffectRef, IndexSet<EffectRef>> = IndexMap::default();
+    // A resource whose `#[cm]` names an interface is one a host implements;
+    // `Stream<T>` and its kin bind canonical built-ins on their operations
+    // alone.
+    let host_resources: IndexSet<EffectRef> = match holder {
+        Holder::Function => IndexSet::default(),
+        Holder::Handler => modules
+            .values()
+            .flat_map(|module| &module.items)
+            .filter_map(|item| match item {
+                Item::Resource(decl) if cm_import_of(&decl.attrs).is_some() => Some(
+                    resource_effect(resolutions, resolutions.defs().def_at(decl.id)),
+                ),
+                _ => None,
+            })
+            .collect(),
+    };
 
     for (src, module) in modules {
         let Some(annotations) = state.module_semantics.get(src).map(|m| &m.types) else {
@@ -2106,7 +2135,7 @@ fn build_propagation_closure_sem(
             let key = resolutions
                 .effect_decl(def)
                 .expect("an interface or resource is an effect");
-            if is_resource && families == Families::Joined {
+            if is_resource && holder == Holder::Function {
                 // A family under `extends` is one effect: each member implies
                 // its parent and its parent implies it, so the closure reaches
                 // every member.
@@ -2133,14 +2162,11 @@ fn build_propagation_closure_sem(
                 // Holding `with R` already implies `R` — drop the self-reference.
                 refs.shift_remove(&key);
             }
-            let entry = direct.entry(key).or_default();
-            for r in refs {
-                entry.insert(r);
-            }
+            direct.entry(key).or_default().extend(refs);
         }
     }
 
-    Propagation::closing(&direct)
+    Propagation::closing(&direct, host_resources)
 }
 
 /// What each effect implies, transitively. An `extends` family is a cycle whose
@@ -2152,10 +2178,15 @@ struct Propagation {
     /// How many of `effects` are declarations.
     declared: usize,
     reach: Reachability,
+    /// What is reached but never implied. What it alone leads to still is.
+    withheld: IndexSet<EffectRef>,
 }
 
 impl Propagation {
-    fn closing(direct: &IndexMap<EffectRef, IndexSet<EffectRef>>) -> Self {
+    fn closing(
+        direct: &IndexMap<EffectRef, IndexSet<EffectRef>>,
+        withheld: IndexSet<EffectRef>,
+    ) -> Self {
         assert!(
             direct
                 .keys()
@@ -2177,6 +2208,7 @@ impl Propagation {
             declared: direct.len(),
             reach: Reachability::new(&successors),
             effects,
+            withheld,
         }
     }
 
@@ -2193,7 +2225,9 @@ impl Propagation {
         let node = self.effects.get_index_of(effect);
         node.into_iter().flat_map(move |node| {
             let reached = self.reach.reached_from(node).filter(move |&n| n != node);
-            reached.map(|n| &self.effects[n])
+            reached
+                .map(|n| &self.effects[n])
+                .filter(|effect| !self.withheld.contains(*effect))
         })
     }
 }
@@ -2220,84 +2254,6 @@ fn expand_through_closure(
         out.extend(closure.implied(effect).cloned());
     }
     out
-}
-
-/// Finds whether a body starts an async call, so it may wait on the call there.
-/// A closure is a body of its own, so the search stops at one.
-struct StartsAsyncCall<'a> {
-    annotations: &'a TypeAnnotations,
-    types: &'a TypeTable,
-    found: bool,
-}
-
-impl AstVisitor<'_> for StartsAsyncCall<'_> {
-    fn visit_expr(&mut self, expr: &Expr) {
-        if matches!(expr, Expr::Closure(_)) {
-            return;
-        }
-        if matches!(expr, Expr::Call(_) | Expr::MethodCall(_))
-            && self
-                .annotations
-                .all(|facts| &facts.expression_types, expr.id())
-                .any(|&ty| {
-                    self.types
-                        .is_compiler_item_type(ty, CompilerItem::AsyncCall)
-                })
-        {
-            self.found = true;
-        }
-        ast::walk_expr(self, expr);
-    }
-}
-
-/// A function's or a closure's body, walked alike.
-#[derive(Clone, Copy)]
-enum Body<'a> {
-    Block(&'a ast::Block),
-    Expr(&'a Expr),
-}
-
-impl Body<'_> {
-    fn walk<V: for<'ast> AstVisitor<'ast>>(self, v: &mut V) {
-        match self {
-            Body::Block(block) => ast::walk_block(v, block),
-            Body::Expr(expr) => v.visit_expr(expr),
-        }
-    }
-}
-
-/// What `body` holds, given `declared` from its signature: the waits on an
-/// async call it starts, what a held effect needs internally (a function
-/// holding `Stdout` may call operations that need `Stream`).
-fn held_in_body(
-    annotations: Option<&TypeAnnotations>,
-    index: &EffectIndex<'_>,
-    tt: &TypeTable,
-    mut declared: IndexSet<EffectRef>,
-    body: Body<'_>,
-) -> IndexSet<EffectRef> {
-    if starts_async_call(annotations, tt, |v| body.walk(v)) {
-        declared.extend(index.waiting.iter().cloned());
-    }
-    expand_through_closure(&declared, index.closure)
-}
-
-/// Whether the body `walk` visits starts an async call.
-fn starts_async_call(
-    annotations: Option<&TypeAnnotations>,
-    types: &TypeTable,
-    walk: impl FnOnce(&mut StartsAsyncCall),
-) -> bool {
-    let Some(annotations) = annotations else {
-        return false;
-    };
-    let mut starts = StartsAsyncCall {
-        annotations,
-        types,
-        found: false,
-    };
-    walk(&mut starts);
-    starts.found
 }
 
 /// The effects an `#[ambient(E, F)]` on `owner`, a function or a global,
@@ -3376,10 +3332,6 @@ fn type_arg_at<'a>(args: &'a [FqTypeName], path: &[usize]) -> Option<&'a FqTypeN
 }
 
 impl SemEffectWalker<'_> {
-    fn binding_granted_effects(&self, binding: &EffectHandlerBinding) -> Vec<EffectRef> {
-        binding_granted_effects(self.annotations, self.index, binding)
-    }
-
     fn report_missing(&mut self, effects: &[EffectRef], callee: &str, span: Span) {
         self.report_missing_as(effects, callee, span, EffectFault::Missing);
     }
@@ -3489,6 +3441,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                 // installs inside the ones before it, so its handler holds
                 // what they grant.
                 let mut granted: Vec<EffectRef> = Vec::new();
+                let mut installed: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
                     ast::walk_expr(self, &binding.handler);
                     for (handled, effects) in
@@ -3505,7 +3458,9 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                             EffectFault::MissingForHandler,
                         );
                     }
-                    granted.extend(self.binding_granted_effects(binding));
+                    let installs = binding_installs(self.annotations, self.index, binding);
+                    granted.extend(installs.granted);
+                    installed.extend(installs.answered);
                 }
                 let around = self
                     .reach
@@ -3514,7 +3469,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                     .flat_map(|scope| scope.installed.iter().cloned())
                     .collect();
                 self.reach.open.push(HandlerScope {
-                    installed: granted.clone(),
+                    installed,
                     around,
                     calls: Vec::new(),
                     span: with_handler.span,
@@ -3630,13 +3585,7 @@ impl SemEffectWalker<'_> {
         }
         // One type per walk that reached the literal, each with its own row.
         let closure_types = self.sem.expression_types(closure.id);
-        let current = held_in_body(
-            self.annotations,
-            self.index,
-            self.sem.types(),
-            IndexSet::default(),
-            Body::Expr(&closure.body),
-        );
+        let current = IndexSet::default();
         let mut scratch = Vec::new();
         let mut body = SemEffectWalker {
             sem: self.sem,
@@ -4354,7 +4303,8 @@ impl AstVisitor<'_> for PurityWalker<'_> {
                         }
                     }
                     added.extend(
-                        binding_granted_effects(self.annotations, self.index, binding)
+                        binding_installs(self.annotations, self.index, binding)
+                            .granted
                             .into_iter()
                             .filter(|effect| self.granted.insert(effect.clone())),
                     );

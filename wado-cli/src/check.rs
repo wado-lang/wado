@@ -14,7 +14,7 @@ use wado_compiler::Code;
 use wado_compiler::kiln::{GENERATOR_WORLD_FQ, InvocationIndex};
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 use crate::args::{self, CliExit};
 use crate::build;
@@ -253,13 +253,14 @@ async fn check_package(
         let Ok(inside) = path.strip_prefix(root) else {
             return Ok(None);
         };
-        let folded = wado_path::of_host(inside)
-            .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))?;
+        let folded = WadoPath::of_host(inside)
+            .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))?
+            .into_string();
         Ok(Some(folded).filter(|rel| rel != ".." && !rel.starts_with("../")))
     };
     // The members are the files `wado test` runs, and the entries, which a
     // `[test].exclude` may leave out of those.
-    let mut files = discover::package_files(root, &|pkg| test_filters(pkg, &[]))?;
+    let mut files = discover::package_files(root, &test_filters)?;
     let mut members: Vec<String> = Vec::with_capacity(files.len());
     for file in &files {
         members.push(relative(file)?.expect("a package's members lie under its root"));

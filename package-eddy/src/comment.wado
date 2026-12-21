@@ -1,43 +1,26 @@
 //! A finding as the body of a pull request comment, Markdown that stands
-//! alone: a reader with the repository and nothing else of Eddy's reproduces
-//! the finding by pasting one block into a shell.
+//! alone.
 
-use { Finding, Repro } from "./review.wado";
+use { Finding } from "./review.wado";
 
 /// GitHub refuses a comment past 65,536 characters; a byte is at most one.
 global BODY_LIMIT: i32 = 60_000;
 
 /// The most of a finding's summary and of its detail a comment holds, in
-/// bytes, so that a comment without its reproduction is always within
-/// `BODY_LIMIT`.
+/// bytes, so that a comment is always within `BODY_LIMIT`.
 global SUMMARY_LIMIT: i32 = 2_000;
 global DETAIL_LIMIT: i32 = 30_000;
 
 /// The most of a summary one row of the review's table holds, in bytes.
 global CELL_LIMIT: i32 = 200;
 
-/// How many lines of a run's output a comment shows on each side of the text
-/// that was expected.
-global EXCERPT_REACH: i32 = 12;
-
-/// The comment for `f`, found in a review of `commit`. `id` names the finding
-/// in a marker a reader does not see, which is all a later run may take from
-/// the comment: anyone can write one, so the rest is read from Eddy's record.
-pub fn comment(f: &Finding, commit: &String, id: &String) -> String {
-    return comment_within(f, commit, id, BODY_LIMIT).expect(
-        "SUMMARY_LIMIT and DETAIL_LIMIT keep a comment without its reproduction within BODY_LIMIT",
-    );
-}
-
-/// The comment for `f` in at most `limit` bytes: whole, or without its
-/// reproduction, or none.
-fn comment_within(f: &Finding, commit: &String, id: &String, limit: i32) -> Option<String> {
-    let whole = body(f, commit, id, true);
-    if whole.len() <= limit {
-        return Some(whole);
-    }
-    let short = body(f, commit, id, false);
-    return if short.len() <= limit { Some(short) } else { null };
+/// The comment for `f`. `id` names the finding in a marker a reader does not
+/// see, which is all a later run may take from the comment: anyone can write
+/// one, so the rest is read from Eddy's record.
+pub fn comment(f: &Finding, id: &String) -> String {
+    let text = body(f, id);
+    assert text.len() <= BODY_LIMIT, "SUMMARY_LIMIT and DETAIL_LIMIT keep a comment within BODY_LIMIT";
+    return text;
 }
 
 /// The id of finding `n`, from 1, of a review of `commit`.
@@ -49,23 +32,8 @@ fn short_sha(commit: &String) -> String {
     return commit.substr_bytes(0, i32::min(commit.len(), 9));
 }
 
-fn body(f: &Finding, commit: &String, id: &String, with_steps: bool) -> String {
-    let short = short_sha(commit);
-    let status = match &f.repro {
-        Some(r) && r.verified => `reproduced on \`${short}\``,
-        Some(r) && r.patch.is_empty() => `not reproduced: the reviewer's test could not be tried alone, since ${shortened(
-            &r.output,
-            SUMMARY_LIMIT,
-        )}`,
-        Some(_) => "not reproduced: the reviewer's test did not fail this way when tried alone",
-        null => "not reproduced",
-    };
-    let mut out = `**${shortened(&f.summary, SUMMARY_LIMIT)}** — ${status}\n\n${shortened(&f.detail, DETAIL_LIMIT)}\n\n`;
-    if let Some(r) = &f.repro && !r.patch.is_empty() {
-        out.push_str(if with_steps { steps(r, commit) } else { "The reproduction is too large for a comment.\n\n" });
-    }
-    out.push_str(`<!-- eddy ${*id} -->\n`);
-    return out;
+fn body(f: &Finding, id: &String) -> String {
+    return `**${shortened(&f.summary, SUMMARY_LIMIT)}**\n\n${shortened(&f.detail, DETAIL_LIMIT)}\n\n<!-- eddy ${*id} -->\n`;
 }
 
 /// The comment for a `commit` whose change Eddy reads none of.
@@ -99,11 +67,10 @@ pub fn review_comment(
     }
     let noun = if findings.len() == 1 { "finding" } else { "findings" };
     let mut out = `## Eddy\n\nReviewed \`${short}\`. ${findings.len()} ${noun}; ${*cost}\n\n${unfinished}`;
-    out.push_str("| # | Where | Finding | Reproduced |\n| - | - | - | - |\n");
+    out.push_str("| # | Where | Finding |\n| - | - | - |\n");
     for let [i, f] of findings.into_iter().enumerate() {
         let place = if f.line > 0 { `${f.file}:${f.line}` } else { f.file };
-        let reproduced = if f.repro matches { Some(r) && r.verified } { "yes" } else { "no" };
-        out.push_str(`| ${i + 1} | ${cell(&code_span(&place))} | ${cell(&f.summary)} | ${reproduced} |\n`);
+        out.push_str(`| ${i + 1} | ${cell(&code_span(&place))} | ${cell(&f.summary)} |\n`);
     }
     out.push_str("\n");
     // Room for the note even if it had to name every finding.
@@ -113,10 +80,11 @@ pub fn review_comment(
         let n = i + 1;
         let open = `<details><summary>Finding ${n}</summary>\n\n`;
         let close = "\n</details>\n\n";
-        let room = budget - out.len() - open.len() - close.len();
-        match comment_within(f, commit, &finding_id(commit, n), room) {
-            Some(text) => out.push_str(`${open}${text}${close}`),
-            null => omitted.push(n),
+        let text = body(f, &finding_id(commit, n));
+        if out.len() + open.len() + text.len() + close.len() <= budget {
+            out.push_str(`${open}${text}${close}`);
+        } else {
+            omitted.push(n);
         }
     }
     if !omitted.is_empty() {
@@ -159,47 +127,6 @@ fn shortened(text: &String, limit: i32) -> String {
     return if text.len() <= limit { *text } else { `${text.substr_bytes(0, text.floor_char_boundary(limit))}…` };
 }
 
-/// The block that reproduces `r`, and what its run printed. Each step runs
-/// only if the one before it succeeded, so a checkout or a patch that fails
-/// does not leave the test to pass or fail on another tree.
-fn steps(r: &Repro, commit: &String) -> String {
-    let mut end = "EDDY";
-    while r.patch.lines().any(|l| l == end) {
-        end.push_str("_");
-    }
-    assert !r.run.is_empty(), "a reproduction with a patch names its command";
-    let command = r.run.into_iter().map(|word| shell_word(&word)).collect().join(" ");
-    let script = `git checkout ${*commit} &&
-git apply <<'${end}' &&
-${r.patch.trim_suffix("\n")}
-${end}
-${command}
-`;
-    let shown = excerpt(&r.output, &r.expect);
-    let lead = if r.verified {
-        `Fails with ${code_span(&r.expect)}:`;
-    } else {
-        `It was to fail with ${code_span(&r.expect)}. Tried alone, it gave:`;
-    };
-    return `<details><summary>Reproduce</summary>
-
-${fenced(&script, "sh")}
-
-${lead}
-
-${fenced(&shown, "")}
-
-</details>
-
-`;
-}
-
-/// `text` in a code fence longer than any run of backticks in it.
-fn fenced(text: &String, language: String) -> String {
-    let fence = "`".repeat(i32::max(3, longest_backticks(text) + 1));
-    return `${fence}${language}\n${text.trim_suffix("\n")}\n${fence}`;
-}
-
 fn code_span(text: &String) -> String {
     let ticks = "`".repeat(longest_backticks(text) + 1);
     return `${ticks} ${*text} ${ticks}`;
@@ -214,161 +141,30 @@ fn longest_backticks(text: &String) -> i32 {
     return longest;
 }
 
-/// The lines of `output` around the first `expect`, or its last lines where
-/// `expect` is not in it.
-fn excerpt(output: &String, expect: &String) -> String {
-    let lines: List<String> = output.lines().map(|l| l.to_string()).collect();
-    let hit = match output.find(expect) {
-        Some(at) && !expect.is_empty() => output.substr_bytes(0, at).split("\n").count() - 1,
-        _ => lines.len() - 1,
-    };
-    let first = i32::max(0, hit - EXCERPT_REACH);
-    let last = i32::min(lines.len(), hit + EXCERPT_REACH + 1);
-    let mut out = if first > 0 { "…\n" } else { "" };
-    for let i of first..<last {
-        out.push_str(`${lines[i]}\n`);
-    }
-    if last < lines.len() {
-        out.push_str("…\n");
-    }
-    return out;
-}
-
-/// `arg` as one word of a POSIX shell.
-fn shell_word(arg: &String) -> String {
-    let plain = !arg.is_empty() && arg.chars().all(|c| c.is_ascii_alphanumeric() || "_-./:=@%+,".contains(`${c}`));
-    return if plain { *arg } else { `'${arg.replace("'", "'\\''")}'` };
-}
-
-test "a reproduced finding's comment holds one block that reproduces it" {
-    let f = Finding {
-        file: "src/a.rs",
-        summary: "S",
-        detail: "D",
-        repro: Some(Repro {
-            patch: "diff --git a/t.rs b/t.rs\n+x\n",
-            run: ["cargo", "test", "--test", "t", "a b"],
-            expect: "left: 1",
-            verified: true,
-            output: "exit code 101\nleft: 1\n",
-        }),
-    };
-    let text = comment(&f, &"0123456789abcdef", &"012345678-1");
-    assert text.starts_with("**S** — reproduced on `012345678`\n\nD\n\n");
-    assert text.contains(
-        "```sh\ngit checkout 0123456789abcdef &&\ngit apply <<'EDDY' &&\ndiff --git a/t.rs b/t.rs\n+x\nEDDY\ncargo test --test t 'a b'\n```",
-    );
-    assert text.contains("Fails with ` left: 1 `:\n\n```\nexit code 101\nleft: 1\n```");
-    assert text.ends_with("<!-- eddy 012345678-1 -->\n");
-}
-
-test "a comment says which findings were not reproduced" {
-    let mut f = Finding { file: "a", summary: "S", detail: "D" };
-    assert comment(&f, &"0123456789", &"i").starts_with("**S** — not reproduced\n");
-    assert !comment(&f, &"0123456789", &"i").contains("<details>");
-    f.repro = Some(Repro {
-        patch: "p\n",
-        run: ["cargo", "test"],
-        expect: "e",
-        verified: false,
-        output: "ok\n",
-    });
-    let text = comment(&f, &"0123456789", &"i");
-    assert text.contains("did not fail this way") && text.contains("It was to fail with ` e `. Tried alone, it gave:");
-    f.repro = Some(Repro {
-        patch: "",
-        run: [],
-        expect: "e",
-        verified: false,
-        output: "the reproduction names no command",
-    });
-    let untried = comment(&f, &"0123456789", &"i");
-    assert untried.starts_with(
-        "**S** — not reproduced: the reviewer's test could not be tried alone, since the reproduction names no command\n",
-    );
-    assert !untried.contains("<details>");
-}
-
-test "what a patch holds cannot close the block around it" {
-    let patch = "+let s = ```;\nEDDY\n";
-    let f = Finding {
-        file: "a",
-        summary: "S",
-        detail: "D",
-        repro: Some(Repro {
-            patch,
-            run: ["mise", "run", "t"],
-            expect: "`e`",
-            verified: true,
-            output: "`e`\n",
-        }),
-    };
-    let text = comment(&f, &"0123456789", &"i");
-    assert text.contains("````sh\n")
-        && text.contains("git apply <<'EDDY_' &&\n")
-        && text.contains("\nEDDY_\nmise run t\n````");
-    assert text.contains("Fails with `` `e` ``:");
-}
-
-test "a reproduction too large for a comment is named, not cut" {
-    let f = Finding {
-        file: "a",
-        summary: "S",
-        detail: "D",
-        repro: Some(Repro {
-            patch: "+x\n".repeat(30_000),
-            run: ["cargo", "test"],
-            expect: "e",
-            verified: true,
-            output: "e",
-        }),
-    };
-    let text = comment(&f, &"0123456789", &"i");
-    assert text.len() < BODY_LIMIT && text.contains("too large for a comment") && !text.contains("git apply");
+test "a finding's comment is its summary and detail, each cut to its limit" {
+    let f = Finding { file: "src/a.rs", summary: "S", detail: "D" };
+    assert comment(&f, &"012345678-1") == "**S**\n\nD\n\n<!-- eddy 012345678-1 -->\n";
 
     let wordy = Finding {
         file: "a",
         summary: "S".repeat(40_000),
         detail: "é".repeat(40_000),
     };
-    let cut = comment(&wordy, &"0123456789", &"i");
+    let cut = comment(&wordy, &"i");
     assert cut.len() < BODY_LIMIT && cut.ends_with("…\n\n<!-- eddy i -->\n");
-}
-
-test "an excerpt is the lines around what was expected" {
-    let mut output = "";
-    for let i of 0..<100 {
-        output.push_str(`line ${i}\n`);
-    }
-    let shown = excerpt(&output, &"line 50\n");
-    assert shown.starts_with("…\nline 38\n") && shown.ends_with("line 62\n…\n");
-    assert excerpt(&output, &"absent").ends_with("line 99\n")
-        && excerpt(&output, &"absent").starts_with("…\nline 87\n");
-    assert excerpt(&"one\n", &"one") == "one\n";
 }
 
 test "a review's comment tables the findings above each one's comment" {
     let findings: List<Finding> = [
         Finding { file: "src/a.rs", line: 7, summary: "a | b\nc", detail: "D" },
-        Finding {
-            file: "src/b.rs",
-            summary: "S",
-            detail: "D",
-            repro: Some(Repro {
-                patch: "p\n",
-                run: ["cargo", "test"],
-                expect: "e",
-                verified: true,
-                output: "e\n",
-            }),
-        },
+        Finding { file: "src/b.rs", summary: "S", detail: "D" },
     ];
     let text = review_comment(&findings, &"0123456789abcdef", &"cost: $0.6000 (m $0.6000)", &null, &[]);
     assert text.starts_with("## Eddy\n\nReviewed `012345678`. 2 findings; cost: $0.6000 (m $0.6000)\n\n| #");
     assert text.contains(
-        "| # | Where | Finding | Reproduced |\n| - | - | - | - |\n| 1 | ` src/a.rs:7 ` | a \\| b c | no |\n| 2 | ` src/b.rs ` | S | yes |\n",
+        "| # | Where | Finding |\n| - | - | - |\n| 1 | ` src/a.rs:7 ` | a \\| b c |\n| 2 | ` src/b.rs ` | S |\n",
     );
-    assert text.contains("<details><summary>Finding 1</summary>\n\n**a | b\nc** — not reproduced");
+    assert text.contains("<details><summary>Finding 1</summary>\n\n**a | b\nc**\n\nD");
     assert text.contains("<!-- eddy 012345678-2 -->\n");
 
     let unreported = review_comment(&findings, &"0123456789abcdef", &"cost: $0", &null, &["HTTP 529"]);
@@ -381,14 +177,14 @@ test "a table cell escapes what would end the cell or open a tag" {
     let piped = review_comment(&[
         Finding { file: "a|b", summary: "S", detail: "D" },
     ], &"0123456789", &"cost: $0", &null, &[]);
-    assert piped.contains("| 1 | ` a\\|b ` | S | no |\n");
+    assert piped.contains("| 1 | ` a\\|b ` | S |\n");
 }
 
 test "a review's comment with nothing found, or nothing finished, says so" {
     let none = review_comment(&[], &"0123456789", &"cost: $0.1000 (m $0.1000)", &null, &[]);
     assert none == "## Eddy\n\nReviewed `012345678`. No findings; cost: $0.1000 (m $0.1000)\n";
-    let unfinished = review_comment(&[], &"0123456789", &"cost: $0", &null, &["2 of 3 reproductions failed"]);
-    assert unfinished == "## Eddy\n\nReviewed `012345678`. No findings; cost: $0\n\n2 of 3 reproductions failed\n";
+    let unfinished = review_comment(&[], &"0123456789", &"cost: $0", &null, &["2 of 3 searches failed"]);
+    assert unfinished == "## Eddy\n\nReviewed `012345678`. No findings; cost: $0\n\n2 of 3 searches failed\n";
     let failed = review_comment(&[], &"0123456789", &"cost: $0.1000 (m $0.1000)", &Some("the API refused"), &[]);
     assert failed == "## Eddy\n\nThe review of `012345678` failed: the API refused\n\ncost: $0.1000 (m $0.1000)\n";
 }
@@ -400,27 +196,13 @@ test "a change with nothing to review says so and what was left out" {
 }
 
 test "a review's comment folds what fits within GitHub's limit" {
-    let big = Repro {
-        patch: "+x\n".repeat(20_000),
-        run: ["cargo", "test"],
-        expect: "e",
-        verified: true,
-        output: "e\n",
-    };
     let findings: List<Finding> = [
-        Finding { file: "a", summary: "S", detail: "D", repro: Some(big) },
         Finding { file: "a", summary: "S", detail: "é".repeat(15_000) },
         Finding { file: "a", summary: "S", detail: "é".repeat(15_000) },
         Finding { file: "a", summary: "S", detail: "D" },
     ];
     let text = review_comment(&findings, &"0123456789", &"cost: $0", &null, &[]);
     assert text.len() <= BODY_LIMIT;
-    assert text.contains("The reproduction is too large for a comment.");
-    assert text.contains("<!-- eddy 012345678-2 -->") && text.contains("<!-- eddy 012345678-4 -->");
-    assert !text.contains("<!-- eddy 012345678-3 -->") && text.ends_with("Finding 3 is in the run's artifact.\n");
-}
-
-test "a shell word is quoted where the shell would read it otherwise" {
-    assert shell_word(&"--test=a/b.rs") == "--test=a/b.rs";
-    assert shell_word(&"a b") == "'a b'" && shell_word(&"") == "''" && shell_word(&"it's") == "'it'\\''s'";
+    assert text.contains("<!-- eddy 012345678-1 -->") && text.contains("<!-- eddy 012345678-3 -->");
+    assert !text.contains("<!-- eddy 012345678-2 -->") && text.ends_with("Finding 2 is in the run's artifact.\n");
 }

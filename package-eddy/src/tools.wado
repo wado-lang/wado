@@ -49,10 +49,11 @@ pub struct Runner {
     pub programs: List<String> = ["cargo"],
     /// The directories of those tools, as a `PATH` to search first.
     pub tool_path: String = "",
-    /// The most Runs one review makes. Retrying a defect that does not
-    /// reproduce, such as a race, spends a review's turns on nothing, so past
-    /// this the reviewer answers from what it has.
-    pub runs: i32 = 12,
+    /// The most Runs one reviewer makes. Retrying a run that will not show what
+    /// it is after, such as a race, spends a review's turns on nothing, so past
+    /// this the reviewer answers from what it has. Twenty reviewers at three
+    /// each keep a review's runs within what `eddy.yml`'s timeout allows.
+    pub runs: i32 = 3,
 }
 
 /// Shell that moves into the tree at `$0` and has `mise` read that tree's
@@ -77,7 +78,7 @@ pub struct Ran {
 }
 
 /// How long one Run may take, in seconds, unless it asks for another time.
-pub global RUN_TIMEOUT: i32 = 900;
+global RUN_TIMEOUT: i32 = 900;
 
 /// The longest time, in seconds, a Run may ask for.
 global RUN_TIMEOUT_LIMIT: i32 = 1800;
@@ -90,20 +91,20 @@ global PREBUILD_TIMEOUT: i32 = 3600;
 /// error and a test's verdict come last.
 global RUN_TAIL: i32 = 20_000;
 
-pub struct WriteInput {
-    pub file_path: String,
-    pub content: String,
+struct WriteInput {
+    file_path: String,
+    content: String,
 }
 
-pub struct RunInput {
-    pub program: String = "cargo",
-    pub args: List<String>,
-    pub timeout: i32 = RUN_TIMEOUT,
+struct RunInput {
+    program: String = "cargo",
+    args: List<String>,
+    timeout: i32 = RUN_TIMEOUT,
 }
 
 impl RunInput {
     /// The program and then its arguments, as `run_command` takes them.
-    pub fn command(&self) -> List<String> {
+    fn command(&self) -> List<String> {
         let mut command = [self.program] as List<String>;
         command.extend(&self.args);
         return command;
@@ -611,7 +612,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     }
 
     /// `path` inside the root, or an error when it leaves the root.
-    pub fn resolve(&self, path: &String) -> Result<String, String> {
+    fn resolve(&self, path: &String) -> Result<String, String> {
         let root = fs::Path::parse(&self.root).unwrap();
         // Or no path would compare as inside it.
         assert root.as_str_slice() == self.root.as_str_slice(), "a workspace's root must be spelled as a Path spells it";

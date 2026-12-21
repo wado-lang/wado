@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wasmtime::StoreContextMut;
 use wasmtime::component::{HasSelf, Linker};
 
@@ -64,7 +64,7 @@ impl coverage_host::Host for TestReport {
 }
 
 /// A region a test measured with `core:fuel`'s `measure`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FuelRegion {
     pub label: String,
     pub fuel: u64,

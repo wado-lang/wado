@@ -7,8 +7,8 @@ description: "Applies to reviewing the branch with Eddy, the repository's own re
 
 Eddy reviews what the branch changes from its merge base with `origin/main`.
 It reads the diff and a checkout of `HEAD`, so an uncommitted change is not
-reviewed. It also writes tests into that checkout and runs them with `cargo`,
-`mise`, or a tool `mise` installed for the project.
+reviewed. Its reviewers may also write code into that checkout and run it with
+`cargo`, `mise`, or a tool `mise` installed for the project.
 
 1. Commit everything the review should see.
 2. Run the review in the background, its output in files:
@@ -18,8 +18,8 @@ reviewed. It also writes tests into that checkout and runs them with `cargo`,
    ```
 
    It takes the lock the test tasks take, so no test runs beside it. With
-   `no-run` as the skill's argument, add `--no-run`: the reviewer then only
-   reads, takes no lock, and no finding carries a `repro`.
+   `no-run` as the skill's argument, add `--no-run`: the reviewers then only
+   read, and it takes no lock.
 3. Read `scratchpad/eddy.json`. A failed review exits other than 0, and the
    line of `scratchpad/eddy.log` that starts with `eddy:` gives the reason.
    The line that starts with `cost:` gives what the review cost, in total and
@@ -47,21 +47,7 @@ reviewed. It also writes tests into that checkout and runs them with `cargo`,
 
 ## Reading a Finding
 
-A finding the reviewer reproduced carries a `repro`: a `patch` against the
-reviewed commit, the command in `run`, and `expect`, a text the failing run
-prints. `verified` says whether Eddy, after the review, applied
-that patch alone to a clean checkout and saw the run fail with that text.
-
-- With `verified` true, the finding is already reproduced. The log names the
-  directory that holds the patch of finding `<n>`, counted from 1:
-  `git apply scratchpad/eddy/<head>/<n>.patch`, and the command in `run` is the
-  failing test to fix against. Keep the test where it belongs in the tree once
-  it passes.
-- With `verified` false, `output` says why: the run passed, failed another way,
-  the patch did not stand alone, or, where `patch` is empty, the test could not
-  be tried at all. Verify the finding as any other claim.
-- With no `repro`, no test of the reviewer's was found to reproduce it, and
-  `detail` often says why.
+A finding is a reviewer's claim: verify it as any other.
 
 One review is not repeatable: on the evaluation set
 (`package-eddy/eval/README.md`) the same change gets different findings from

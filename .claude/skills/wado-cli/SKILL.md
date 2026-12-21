@@ -210,6 +210,7 @@ wado test --coverage=lcov,json      # also report what ran, into build/coverage/
 wado test --pgo                     # record the #[workload] tests into pgo/default.pgo
 wado test --no-cache                # also rerun the files that passed before
 wado test --explain-cache           # say on stderr why each file missed or was not stored
+wado test --on wado-run-pjrt f.wado # run the tests on a runner's host, such as its device
 ```
 
 A file that passed, or that runs no test, is skipped while nothing it read has
@@ -335,7 +336,7 @@ the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 `scip` takes a directory (default `.`) and writes a
 [SCIP](https://github.com/scip-code/scip) index of every `.wado` file under it,
 each analyzed as its own entry, to `--output` (default `index.scip`).
-`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to that directory, leaves files out:
+`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to the working directory, leaves files out:
 
 ```sh
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
