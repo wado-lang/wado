@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797868258023,
+  "lastUpdate": 1797871599197,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98177,6 +98177,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/04d4f0c0cb872aa3eb1bdafad2aaa36246da708b"
         },
         "date": 1797868256912,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fde454d58dd3453e0121f184c8c4a84a3a31509a",
+          "message": "Merge pull request #3187 from wado-lang/gfx/fervent-clarke-6varjo\n\nfeat(edit): `wado edit rename` renames a declaration package-wide, refusing any rename that changes what a name means",
+          "timestamp": "2026-12-22T01:16:03+09:00",
+          "tree_id": "8e9f346c23f976819285e12fe95b09d53d371f81",
+          "url": "https://github.com/wado-lang/wado/commit/fde454d58dd3453e0121f184c8c4a84a3a31509a"
+        },
+        "date": 1797871598500,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
