@@ -308,8 +308,8 @@ impl<'a> ParamShape<'a> {
         Self {
             name,
             carries_storage: may_carry_storage(ty, type_table),
-            is_reference: type_table.is_reference(ty),
-            is_mut_ref: type_table.is_mut_ref(ty),
+            is_reference: type_table.is_spelled_reference(ty),
+            is_mut_ref: type_table.is_spelled_mut_ref(ty),
             is_array: is_array(ty, type_table),
             is_integer: type_table.is_integer(ty),
         }
@@ -341,7 +341,7 @@ impl ReturnShape {
             returns_value: !matches!(resolved, ResolvedType::Unit | ResolvedType::Never),
             carries_storage: may_carry_storage(ty, type_table),
             is_array: is_array(ty, type_table),
-            is_reference: type_table.is_reference(ty),
+            is_reference: type_table.is_spelled_reference(ty),
             is_mut_ref: matches!(resolved, ResolvedType::MutRef(_)),
             is_never: matches!(resolved, ResolvedType::Never),
         }
@@ -350,7 +350,7 @@ impl ReturnShape {
 
 fn is_array(ty: TypeId, type_table: &TypeTable) -> bool {
     matches!(
-        type_table.get(type_table.peel_refs(ty)),
+        type_table.get(type_table.peel_spelled_refs(ty)),
         ResolvedType::BuiltinArray(_)
     )
 }

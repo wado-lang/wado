@@ -2217,7 +2217,7 @@ impl Body {
     pub fn place_crosses_reference(&self, e: ExprId, types: &TypeTable) -> bool {
         let mut cur = e;
         loop {
-            if types.is_reference(self.exprs[cur].type_id) {
+            if types.is_spelled_reference(self.exprs[cur].type_id) {
                 return true;
             }
             let inner = match &self.exprs[cur].kind {

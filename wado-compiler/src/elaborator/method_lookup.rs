@@ -350,16 +350,17 @@ fn target_arg_names(arg: &Type, name: &str) -> bool {
 }
 
 impl TypeSystem {
-    /// What a reference type refers to, `None` for anything else.
+    /// What a reference type spelled as one refers to, `None` for anything
+    /// else, a newtype over a reference included: the receiver whose own
+    /// impls answer before its base's.
     pub(crate) fn pointee_of(&self, id: TypeId) -> Option<TypeId> {
-        self.type_table.borrow().ref_pointee(id)
+        self.type_table.borrow().spelled_ref_pointee(id)
     }
 
     /// Whether `id` is a newtype over a reference (`type H = &mut T`).
     pub(crate) fn wraps_reference(&self, id: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        matches!(tt.get(id), ResolvedType::Newtype { .. })
-            && tt.ref_pointee(tt.representation_head(id)).is_some()
+        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.ref_pointee(id).is_some()
     }
 
     /// The reference a newtype over one wraps, or `id` itself.
@@ -375,21 +376,17 @@ impl TypeSystem {
     /// `&` grants reading alone to everything reached through it. A newtype
     /// over a `&mut T` is one too, and reads as the `&T` it wraps.
     pub(crate) fn shared_view(&self, id: TypeId) -> TypeId {
-        let inner = {
-            let tt = self.type_table.borrow();
-            match tt.get(tt.representation_head(id)) {
-                ResolvedType::MutRef(inner) => *inner,
-                _ => return id,
-            }
-        };
-        self.type_table.borrow_mut().make_ref(inner)
+        let reference = self.type_table.borrow().reference(id);
+        match reference {
+            Some((RefKind::Mut, inner)) => self.type_table.borrow_mut().make_ref(inner),
+            _ => id,
+        }
     }
 
     /// `id` read through one reference, if it is represented as one: a newtype
     /// over a reference is that reference.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        let tt = self.type_table.borrow();
-        tt.ref_pointee(tt.representation_head(id)).unwrap_or(id)
+        self.type_table.borrow().ref_pointee(id).unwrap_or(id)
     }
 
     /// The type whose impl of one of `traits` answers `id`: `id` read through
@@ -422,9 +419,9 @@ impl TypeSystem {
     /// a newtype: a write to what `subject` holds is then refused.
     pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
         let tt = self.type_table.borrow();
-        std::iter::successors(Some(id), |&link| tt.represented_referent(link))
+        std::iter::successors(Some(id), |&link| tt.referent(link))
             .take_while(|&link| link != subject)
-            .any(|link| tt.represented_ref_kind(link) == Some(RefKind::ImmutableReference))
+            .any(|link| tt.ref_kind(link) == Some(RefKind::ImmutableReference))
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
@@ -435,7 +432,7 @@ impl TypeSystem {
     /// [`TypeTable::function_target_position`] instead.
     pub(crate) fn impl_position_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
         let tt = self.type_table.borrow();
-        let pointee = tt.represented_referent(receiver).unwrap_or(receiver);
+        let pointee = tt.referent(receiver).unwrap_or(receiver);
         tt.nominal_type_args(tt.representation_head(pointee))
             .filter(|args| !args.is_empty())
     }
@@ -446,7 +443,7 @@ impl TypeSystem {
     /// mark promotes it to.
     pub(crate) fn mut_self_receiver_needs_box(&self, type_id: TypeId) -> bool {
         let table = self.type_table.borrow();
-        !table.is_reference(type_id)
+        !table.is_spelled_reference(type_id)
             && table.is_boxed_reference_target(table.representation_head(type_id))
     }
 
@@ -804,7 +801,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow_mut()
             .substitute_type_params(declared, &slots);
-        Some(self.tysys.type_table.borrow().peel_refs(substituted))
+        Some(
+            self.tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(substituted),
+        )
     }
 
     /// An operator whose receiver implements its trait at several right-hand
@@ -829,9 +831,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // (`Add<Feet>`), so render the head with the right-hand type: a
             // defaulted `Rhs = Self` impl then reads like a written one.
             .map(|info| match info.rhs_type {
-                Some(t) => {
-                    display_generic_name(info.trait_name.base_name(), &[tt.name(tt.peel_refs(t))])
-                }
+                Some(t) => display_generic_name(
+                    info.trait_name.base_name(),
+                    &[tt.name(tt.peel_spelled_refs(t))],
+                ),
                 None => info.trait_name.base_name().to_string(),
             })
             .collect();
@@ -1348,7 +1351,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let table = self.tysys.type_table.borrow();
             (
                 RefKind::from_resolved(table.get(receiver)),
-                table.peel_refs(receiver),
+                table.peel_spelled_refs(receiver),
             )
         };
         loop {
@@ -4391,7 +4394,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let binder = {
                         let table = s.tysys.type_table.borrow();
                         let referent = table
-                            .ref_pointee(table.impl_target_whole(impl_ref.0))
+                            .spelled_ref_pointee(table.impl_target_whole(impl_ref.0))
                             .expect("a reference key's blocks target a reference");
                         table.type_param_id(referent)
                     };
@@ -4854,7 +4857,9 @@ pub(super) fn adjusted_receiver_type(
     let mutable = match self_kind {
         // A by-value `self` is `Self`, which holds `self_layers` references.
         ast::SelfKind::None | ast::SelfKind::Value => {
-            return type_table.borrow().ref_layers(receiver, self_layers);
+            return type_table
+                .borrow()
+                .spelled_ref_layers(receiver, self_layers);
         }
         ast::SelfKind::Ref => false,
         ast::SelfKind::MutRef => true,
@@ -4864,15 +4869,15 @@ pub(super) fn adjusted_receiver_type(
     // `&mut T` satisfies `&self`. Any other gets the declaration's reference
     // over its own layers.
     let layers = self_layers + 1;
-    let held = type_table.borrow().ref_layers(receiver, layers);
+    let held = type_table.borrow().spelled_ref_layers(receiver, layers);
     let fits = {
         let tt = type_table.borrow();
-        tt.ref_depth(held) == layers && (!mutable || tt.is_mut_ref(held))
+        tt.spelled_ref_depth(held) == layers && (!mutable || tt.is_spelled_mut_ref(held))
     };
     if fits {
         return held;
     }
-    let own = type_table.borrow().ref_layers(receiver, layers - 1);
+    let own = type_table.borrow().spelled_ref_layers(receiver, layers - 1);
     if mutable {
         type_table.borrow_mut().make_mut_ref(own)
     } else {
