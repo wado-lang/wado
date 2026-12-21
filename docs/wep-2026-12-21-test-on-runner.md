@@ -116,7 +116,9 @@ filesystem or network. The roadmap's first item builds that.
   path nor an argument to it may hold a space.
 - A runner runs one test at a time, even where its device could run several.
 - Every `Load` sends the whole component, even one the runner already holds.
-- `--on` starts the runner on the local machine. A runner on another machine,
-  such as a TPU node, cannot be named.
+- `wado` has no transport of its own to another machine. A command that relays
+  the pipe, such as `ssh`, reaches a runner on a TPU node, but each `Load`
+  names the test's source and grants by their paths on `wado`'s machine, and
+  the runner opens those paths on its own.
 - A run sends every file to the one runner it names, so one run cannot cover
   the CPU, the GPU and a TPU.
