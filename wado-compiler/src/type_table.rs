@@ -1319,16 +1319,6 @@ impl TypeTable {
         }
     }
 
-    /// The type parameters shape `id` mentions, by the binder each spells: the
-    /// frame its synthesized methods are instantiated in at a substituted shape.
-    #[must_use]
-    pub fn anon_shape_type_params(&self, id: AnonStructId) -> IndexMap<FqTypeName, TypeParamId> {
-        self.anon_shape_params(id)
-            .into_iter()
-            .map(|(param, ty)| (self.fq_type_name(ty), param))
-            .collect()
-    }
-
     /// The type parameters and packs shape `id` mentions.
     fn anon_shape_params(&self, id: AnonStructId) -> TypeArgMap {
         let mut found = IndexMap::default();
@@ -4872,55 +4862,6 @@ impl TypeTable {
         )
     }
 
-    /// [`Self::instantiate_family`] at arguments given as names, for a reader
-    /// that names types without interning them, as mangling does: each
-    /// parameter replaced by its argument, all at once.
-    pub fn family_name_at(
-        &self,
-        owning_trait: DefId,
-        assoc_name: &str,
-        family: TypeId,
-        args: &[FqTypeName],
-    ) -> FqTypeName {
-        let mut params = Vec::new();
-        self.collect_assoc_params(family, &mut params);
-        let at_args: IndexMap<FqTypeName, FqTypeName> = params
-            .into_iter()
-            .filter_map(|param| {
-                let index = self.family_param_index(param, owning_trait, assoc_name)?;
-                Some((self.fq_type_name(param), args[index as usize].clone()))
-            })
-            .collect();
-        self.fq_type_name(family)
-            .rewrite(&|node| at_args.get(node).cloned())
-    }
-
-    /// The position of `id` among `owning_trait`'s `assoc_name` parameters, or
-    /// `None` where it is no parameter of that family.
-    fn family_param_index(&self, id: TypeId, owning_trait: DefId, assoc_name: &str) -> Option<u32> {
-        match self.get(id) {
-            ResolvedType::AssocParam(param)
-                if param.owning_trait == owning_trait && param.assoc_name == assoc_name =>
-            {
-                Some(param.index)
-            }
-            _ => None,
-        }
-    }
-
-    fn collect_assoc_params(&self, id: TypeId, out: &mut Vec<TypeId>) {
-        if let ResolvedType::AssocParam { .. } = self.get(id) {
-            if !out.contains(&id) {
-                out.push(id);
-            }
-            return;
-        }
-        self.any_constituent(id, &mut |t| {
-            self.collect_assoc_params(t, out);
-            false
-        });
-    }
-
     /// Push to `out` what the pack variable `var`, answered with `answer`,
     /// stands for in a tuple: each element of a tuple answer, mapped through
     /// `mapped_elem`, or the variable whose class it joined, still a pack.
@@ -6061,11 +6002,21 @@ impl TypeTable {
         }
     }
 
-    /// Mark `info` as received by a value of type `receiver`: whether its head
-    /// awaits substitution, and the parameter it is.
-    pub fn mark_receiver(&self, info: &mut name::LocalMethodName, receiver: TypeId) {
-        info.is_type_param_receiver = self.receiver_head_awaits_substitution(receiver);
-        info.receiver_param = self.substitution_slot(receiver);
+    /// Mark `info` as received by a value of type `receiver`, its trait reached
+    /// at `trait_args`: whether its head awaits substitution, and if so the
+    /// type it is. Monomorphization names such a call's trait from these
+    /// types, so each argument the trait's name spells has one; the name may
+    /// leave off a trailing run that restates the defaults.
+    pub fn mark_receiver(
+        &self,
+        info: &mut name::LocalMethodName,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+    ) {
+        let awaits = self.receiver_head_awaits_substitution(receiver);
+        info.is_type_param_receiver = awaits;
+        info.receiver_type = awaits.then_some(receiver);
+        info.trait_type_args = trait_args.to_vec();
     }
 
     /// Whether a receiver of type `id` names no dispatch head until
@@ -6127,14 +6078,23 @@ impl TypeTable {
 
     /// The parameters `id` (recursively) mentions, projections included.
     pub fn type_params_in(&self, id: TypeId) -> IndexSet<TypeParamId> {
+        self.type_param_types_in(id)
+            .into_iter()
+            .filter_map(|ty| self.type_param_id(ty))
+            .collect()
+    }
+
+    /// The types [`Self::type_params_in`] reads its parameters from, in the
+    /// order it meets them.
+    pub fn type_param_types_in(&self, id: TypeId) -> IndexSet<TypeId> {
         let mut params = IndexSet::default();
         self.collect_type_params_in(id, &mut params);
         params
     }
 
-    fn collect_type_params_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
-        if let Some(param) = self.type_param_id(id) {
-            params.insert(param);
+    fn collect_type_params_in(&self, id: TypeId, params: &mut IndexSet<TypeId>) {
+        if self.type_param_id(id).is_some() {
+            params.insert(id);
         }
         // A mapped pack's element is a constituent too: `[..T]` over a scalar
         // `T` mentions `T` as well as the pack repeating it.

@@ -5778,6 +5778,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 target_name: target_receiver,
                 type_param_receiver,
                 trait_name,
+                from_type,
                 receiver_args,
                 impl_type_args,
             },

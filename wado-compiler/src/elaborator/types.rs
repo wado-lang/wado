@@ -4816,7 +4816,10 @@ impl DataDecls {
             .insert(def, FlagsInfo::of_decl(flags_type, module_source, decl));
     }
 
-    /// Declare the concrete newtype `decl_id` over `base`, which is also a type name.
+    /// Declare the newtype `decl_id` over `base`, which is also a type name.
+    /// A local one over the enclosing function's or `impl`'s parameters takes
+    /// them as its arguments, so each instance of the function names its own
+    /// instance of the newtype, as a generic newtype's use does.
     pub(crate) fn declare_newtype(
         &mut self,
         type_table: &RefCell<TypeTable>,
@@ -4824,10 +4827,10 @@ impl DataDecls {
         decl_id: AstId,
         base: TypeId,
     ) {
-        let newtype_id = type_table.borrow_mut().make_newtype(def, base);
-        type_table
-            .borrow_mut()
-            .register_decl_type(decl_id, newtype_id);
+        let mut table = type_table.borrow_mut();
+        let captured = table.type_param_types_in(base).into_iter().collect();
+        let newtype_id = table.make_newtype_instance(def, captured, base);
+        table.register_decl_type(decl_id, newtype_id);
         self.newtypes.insert(def, newtype_id);
     }
 
