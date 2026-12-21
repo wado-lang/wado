@@ -2,32 +2,46 @@
 // tuple a `?` unwraps, once `sroa_variant_return` has split the callee's
 // `Result` into its case and its payloads.
 //
-// `#[inline(never)]` keeps the inliner out, so the fold is attributable to
-// niri.
+// `sum_fields` calls `split_at_comma` at a different offset each time round
+// its loop, so only a frame running the loop folds it. `#[inline(never)]` keeps
+// the inliner out, so the fold is attributable to niri.
 
 use { println, Stdout } from "core:cli";
 
 #[inline(never)]
-fn pair(i: i32) -> Result<[i64, i32], String> {
-    if i < 0 {
-        return Err("negative");
+fn split_at_comma(text: &StrSlice, start: i32) -> Result<[i32, i32], String> {
+    let mut i = start;
+    let mut value = 0;
+    while i < text.len() && vouched text.byte_at(i) != b',' {
+        value = value * 10 + (vouched text.byte_at(i) - b'0') as i32;
+        i += 1;
     }
-    return Ok([i as i64 * 10, i + 4]);
+    if i == start {
+        return Err("empty");
+    }
+    return Ok([value, i]);
 }
 
 #[inline(never)]
-fn sum_pair(i: i32) -> Result<i64, String> {
-    let [a, b] = pair(i)?;
-    return Ok(a + b as i64);
+fn sum_fields<S: AsStrSlice>(text: S) -> Result<i32, String> {
+    let view = text.as_str_slice();
+    let mut total = 0;
+    let mut i = 0;
+    while i < view.len() {
+        let [value, end] = split_at_comma(&view, i)?;
+        total += value;
+        i = end + 1;
+    }
+    return Ok(total);
 }
 
 export fn run() with Stdout {
-    println(`${sum_pair(3).unwrap()}`);
+    println(`${sum_fields("12,345,6789").unwrap()}`);
 }
 
 __DATA__
 {
-    "stdout": "37\n",
-    "wir_pass": {"O1": ["nir/peephole"]},
-    "wir_not_expect:O1": ["niri_variant_payload_fold.wado/sum_pair"]
+    "stdout": "7146\n",
+    "wir_pass": {"O2": ["nir/peephole"]},
+    "wir_not_expect:O2": ["niri_variant_payload_fold.wado/sum_fields"]
 }

@@ -2,9 +2,9 @@
 // read, not only where it stands as a statement: here it heads a `?`, whose
 // `match` reads the result after the call has written the cursor.
 //
-// `read_pair` runs only as a call from `run`, since its parameter is known
-// nowhere else. Its frame performs the call heading the `?` too, so the local
-// that call writes stays a value the frame holds.
+// `sum_numbers` calls `read_number` on a different view each time round its
+// loop, so only a frame running the loop folds it. The frame performs the call
+// heading the `?` too, so the local that call writes stays a value it holds.
 //
 // `#[inline(never)]` keeps the inliner out, so the fold is attributable to
 // niri.
@@ -32,49 +32,47 @@ fn walked() -> Result<i32, String> {
     return Ok(first * 1000 + second + c.pos);
 }
 
-struct Digits {
-    tens: i32 = 0,
-    ones: i32 = 0,
+struct Acc {
+    value: i32 = 0,
 }
 
 #[inline(never)]
-fn digit(text: &StrSlice, i: i32) -> i32 {
-    if i < 0 || i >= text.len() {
-        return 0;
+fn read_number(text: &StrSlice, out: &mut Acc) -> Result<i32, String> {
+    let mut i = 0;
+    while i < text.len() {
+        let b = vouched text.byte_at(i);
+        if b < b'0' || b > b'9' {
+            break;
+        }
+        out.value = out.value * 10 + (b - b'0') as i32;
+        i += 1;
     }
-    return (vouched text.byte_at(i) - b'0') as i32;
-}
-
-#[inline(never)]
-fn read_digits(text: &StrSlice, d: &mut Digits) -> Result<i32, String> {
-    if text.len() < 2 {
-        return Err("short");
+    if i == 0 {
+        return Err("no digits");
     }
-    d.tens = digit(text, 0);
-    d.ones = digit(text, 1);
-    return Ok(2);
+    return Ok(i);
 }
 
 #[inline(never)]
-fn read_pair<S: AsStrSlice>(text: S) -> Result<i32, String> {
-    let view = text.as_str_slice();
-    let mut d = Digits {};
-    let end = read_digits(&view, &mut d)?;
-    return Ok(end * 100 + d.tens * 10 + d.ones);
+fn sum_numbers(lines: List<String>) -> Result<i32, String> {
+    let mut total = 0;
+    for let line of lines {
+        let view = line.as_str_slice();
+        let mut acc = Acc {};
+        let digits = read_number(&view, &mut acc)?;
+        total += acc.value + digits;
+    }
+    return Ok(total);
 }
 
 export fn run() with Stdout {
     println(`${walked().unwrap()}`);
-    println(`${read_pair("42").unwrap()}`);
+    println(`${sum_numbers(["12", "345", "6789"]).unwrap()}`);
 }
 
 __DATA__
 {
-    "stdout": "3014\n242\n",
-    "wir_pass": {
-        "O1": ["nir/peephole"],
-        "O2": ["nir/peephole", "nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]
-    },
-    "wir_not_expect:O1": ["niri_value_position_writing_call.wado/read_pair"],
-    "wir_not_expect:O2": ["walked", "advance"]
+    "stdout": "3014\n7155\n",
+    "wir_pass": {"O2": ["nir/peephole", "nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]},
+    "wir_not_expect:O2": ["walked", "advance", "niri_value_position_writing_call.wado/sum_numbers"]
 }

@@ -1,9 +1,10 @@
-// A callee run at compile time reads through a `&` parameter, and through a
-// view of a by-value parameter: nothing in the callee writes either, so the
-// storage each names is the caller's constant.
+// A callee run at compile time reads through a `&` parameter: nothing in the
+// callee writes it, so the storage it names is the caller's constant.
 //
-// `bump` writes through a `&` to a cell, which the frame must see: the cell is
-// not settled storage, so its reads stay with the program.
+// `total_commas` calls `count_byte` on a different view each time round its
+// loop, so only a frame running the loop folds it. `bump` writes through a `&`
+// to a cell, which the frame must see: the cell is not settled storage, so its
+// reads stay with the program.
 //
 // `#[inline(never)]` keeps the inliner out, so the fold is attributable to
 // niri.
@@ -11,17 +12,24 @@
 use { println, Stdout } from "core:cli";
 
 #[inline(never)]
-fn at(text: &StrSlice, i: i32) -> u8 {
-    if i < 0 || i >= text.len() {
-        return 0;
+fn count_byte(text: &StrSlice, b: u8) -> i32 {
+    let mut n = 0;
+    for let mut i = 0; i < text.len(); i += 1 {
+        if vouched text.byte_at(i) == b {
+            n += 1;
+        }
     }
-    return vouched text.byte_at(i);
+    return n;
 }
 
 #[inline(never)]
-fn second(s: String) -> u8 {
-    let view = s.as_str_slice();
-    return at(&view, 1);
+fn total_commas(lines: List<String>) -> i32 {
+    let mut n = 0;
+    for let line of lines {
+        let view = line.as_str_slice();
+        n += count_byte(&view, b',');
+    }
+    return n;
 }
 
 #[inline(never)]
@@ -32,18 +40,14 @@ fn bump(c: &Shared<i32>) -> i32 {
 }
 
 export fn run() with Stdout {
-    let view = "abc".as_str_slice();
-    println(`${at(&view, 1)} ${second("xyz")}`);
+    println(`${total_commas(["a,b", "c,d,e", "f"])}`);
     let cell = Shared::new(4);
     println(`${bump(&cell)} ${*cell}`);
 }
 
 __DATA__
 {
-    "stdout": "98 121\n45 5\n",
-    "wir_pass": {"O1": ["nir/peephole"]},
-    "wir_not_expect:O1": [
-        "niri_shared_reference_parameter_fold.wado/at",
-        "niri_shared_reference_parameter_fold.wado/second"
-    ]
+    "stdout": "3\n45 5\n",
+    "wir_pass": {"O2": ["nir/peephole"]},
+    "wir_not_expect:O2": ["niri_shared_reference_parameter_fold.wado/total_commas"]
 }
