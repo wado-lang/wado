@@ -122,13 +122,10 @@ pub struct Entry {
 /// calls, usage and requests are the triage's, or in a file written before
 /// reviews were split the only reviewer's.
 pub struct Run {
-    /// What the review reports: where it reproduced candidates, only those a
-    /// test reproduced again alone.
     pub findings: List<Finding> = [],
     pub searches: List<Reviewed> = [],
     pub candidates: List<Finding> = [],
     pub triage_error: Option<String> = null,
-    pub reproductions: List<Reviewed> = [],
     pub turns: i32 = 0,
     pub calls: List<Call> = [],
     pub usage: Option<Usage> = null,
@@ -139,7 +136,8 @@ pub struct Run {
     pub report_error: Option<String> = null,
     pub grade: Option<Grade> = null,
     /// The grade of the candidates, which says whether the searches found the
-    /// defect where the findings miss it.
+    /// defect where the findings miss it. Only a file written while a test had
+    /// to reproduce each finding holds one.
     pub candidate_grade: Option<Grade> = null,
     pub error: Option<String> = null,
 }
@@ -151,7 +149,6 @@ impl Run {
             searches: r.searches,
             candidates: r.candidates,
             triage_error: r.triage_error,
-            reproductions: r.reproductions,
             turns: r.turns,
             calls: r.calls,
             usage: r.usage,
@@ -172,7 +169,6 @@ impl Run {
             searches: self.searches,
             candidates: self.candidates,
             triage_error: self.triage_error,
-            reproductions: self.reproductions,
         };
     }
 }
