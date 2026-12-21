@@ -364,18 +364,10 @@ fn future_stream_payload_site(tt: &TypeTable, expr: &TirExpr) -> Option<(TypeId,
 /// struct.
 fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let (receiver, _) = expr.kind.call_receiver()?;
-<<<<<<< HEAD
     // `type MyStream = Stream<u8>` names the same stream, so a newtype receiver
     // answers with the element as the stream does.
     let handle = tt.object_kind(receiver.type_id);
     tt.generic_type_args(handle)?.first().copied()
-||||||| dbd4499e99cf
-    let handle = tt.peel_refs(receiver.type_id);
-    Some((*tt.generic_type_args(handle)?.first()?, is_future))
-=======
-    let handle = tt.peel_spelled_refs(receiver.type_id);
-    Some((*tt.generic_type_args(handle)?.first()?, is_future))
->>>>>>> origin/main
 }
 
 /// A `--lib` entry declaration is registered under the package default

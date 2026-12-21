@@ -332,17 +332,7 @@ fn future_write_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     if cm_name_of(expr) != Some("future-write") {
         return None;
     }
-<<<<<<< HEAD
     receiver_payload(tt, expr)
-||||||| dbd4499e99cf
-    tt.generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()
-        .copied()
-=======
-    tt.generic_type_args(tt.peel_spelled_refs(receiver.type_id))?
-        .first()
-        .copied()
->>>>>>> origin/main
 }
 
 /// The `$cm_future_write_*` helper name for a payload type.
@@ -410,13 +400,7 @@ fn stream_write_value_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     if cm_name_of(expr) != Some("stream-write") {
         return None;
     }
-<<<<<<< HEAD
     let elem = receiver_payload(tt, expr)?;
-||||||| dbd4499e99cf
-    let elem = stream_receiver_element(tt, expr)?;
-=======
-    let elem = receiver_element(tt, expr)?;
->>>>>>> origin/main
     has_value_payload(tt, elem).then_some(elem)
 }
 
@@ -975,15 +959,7 @@ fn future_started_read_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId>
     if !matches!(cm_name_of(expr), Some("future-begin-read" | "future-lift")) {
         return None;
     }
-<<<<<<< HEAD
     receiver_payload(tt, expr)
-||||||| dbd4499e99cf
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let end = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
-    tt.generic_type_args(end)?.first().copied()
-=======
-    receiver_element(tt, expr)
->>>>>>> origin/main
 }
 
 /// Generate the `Future<T>::begin_read` bindings: `$cm_future_begin_read_<T>`,
@@ -1075,30 +1051,6 @@ fn record_stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     (!has_value_payload(tt, elem_type_id)).then_some(elem_type_id)
 }
 
-<<<<<<< HEAD
-||||||| dbd4499e99cf
-/// What the receiver of a stream `#[cm]` method streams. Never read off what
-/// the call returns: monomorphize replaces a `StartedRead<T>` with a struct.
-fn stream_receiver_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, _) = expr.kind.call_receiver()?;
-    // `type MyStream = Stream<u8>` names the same stream; the payload paths peel
-    // it too, so a newtype receiver must answer with the element, not nothing.
-    let recv = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
-    tt.generic_type_args(recv)?.first().copied()
-}
-
-=======
-/// What the stream or future a call's receiver is carries. Never read off what
-/// the call returns: monomorphize replaces a `StartedRead<T>` with a struct.
-/// `type MyStream = Stream<u8>` names the same stream; the payload paths peel
-/// it too, so a newtype receiver answers with the element, not nothing.
-fn receiver_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let end = peel_newtypes(tt, tt.peel_spelled_refs(receiver.type_id));
-    tt.generic_type_args(end)?.first().copied()
-}
-
->>>>>>> origin/main
 /// The `#[cm(...)]` name a call carries, if any.
 fn cm_name_of(expr: &TirExpr) -> Option<&str> {
     let TirExprKind::Call { func, .. } = &expr.kind else {
@@ -1114,13 +1066,7 @@ fn stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     if !matches!(cm_name_of(expr), Some("stream-read" | "stream-lift")) {
         return None;
     }
-<<<<<<< HEAD
     let elem = receiver_payload(tt, expr)?;
-||||||| dbd4499e99cf
-    let elem = stream_receiver_element(tt, expr)?;
-=======
-    let elem = receiver_element(tt, expr)?;
->>>>>>> origin/main
     (!is_u8_stream_element(tt, elem)).then_some(elem)
 }
 
@@ -1794,14 +1740,7 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
         // left of the stream surface is the hand-written `u8` path: an element
         // that got here unparameterized stays unbound and is reported.
         if cm_name.starts_with("stream-")
-<<<<<<< HEAD
             && !receiver_payload(self.tt, expr).is_some_and(|e| is_u8_stream_element(self.tt, e))
-||||||| dbd4499e99cf
-            && !stream_receiver_element(self.tt, expr)
-                .is_some_and(|e| is_u8_stream_element(self.tt, e))
-=======
-            && !receiver_element(self.tt, expr).is_some_and(|e| is_u8_stream_element(self.tt, e))
->>>>>>> origin/main
         {
             return;
         }
@@ -2048,21 +1987,7 @@ fn parameterize_future_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-<<<<<<< HEAD
     let payload = classify_future_payload(tt, receiver_payload(tt, expr)?);
-||||||| dbd4499e99cf
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let payload_tid = *tt
-        .generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()?;
-    let payload = classify_future_payload(tt, payload_tid);
-=======
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let payload_tid = *tt
-        .generic_type_args(tt.peel_spelled_refs(receiver.type_id))?
-        .first()?;
-    let payload = classify_future_payload(tt, payload_tid);
->>>>>>> origin/main
     CanonicalIntrinsic::future_op(cm_name, payload)
 }
 
@@ -2076,13 +2001,7 @@ fn parameterize_stream_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-<<<<<<< HEAD
     let elem = receiver_payload(tt, expr)?;
-||||||| dbd4499e99cf
-    let elem = stream_receiver_element(tt, expr)?;
-=======
-    let elem = receiver_element(tt, expr)?;
->>>>>>> origin/main
     // The same predicate the payload classification uses: a `type MyByte = u8`
     // stream must not drop under one canonical and read under another.
     if is_u8_stream_element(tt, elem) {
