@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
 import { SHIMS } from "./shims/map.js";
+import { OPT_LEVELS } from "./run-options.js";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const proc = globalThis.process;
@@ -74,6 +75,10 @@ for (const [key, bad] of [
     if (!producesExpected(CASES[0], await run(runOptions(CASES[0].src)))) throw new Error("the next run failed");
     return error.message;
   });
+}
+// The compiler takes every level `run` lets through.
+for (const optLevel of OPT_LEVELS) {
+  await check(`compiles at ${optLevel}`, async () => `${(await compile(CASES[0].src, optLevel)).length}B`);
 }
 // The stdlib's bindings are generated from the WIT the host implements, so the
 // functions they import are the ones a shim must serve, under jco's names: a
