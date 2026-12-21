@@ -150,10 +150,9 @@ struct DiscoveryResult {
 
 /// Discover all `*.wado` files reachable from `root`.
 ///
-/// `excludes` are path patterns matched against paths relative to `root`, and
-/// `command_line`'s against each path as it is returned. Returned paths are
-/// absolute (relative to whatever `root` was given) and sorted for stable
-/// output. Returned sub-package roots are sorted as well.
+/// `excludes` are path patterns matched against paths relative to `root`.
+/// Returned paths are absolute (relative to whatever `root` was given) and
+/// sorted for stable output. Returned sub-package roots are sorted as well.
 #[expect(
     clippy::disallowed_methods,
     reason = "the visited set guards against a link back up, so it holds where each directory really is"
@@ -162,7 +161,6 @@ fn discover_wado_files(
     root: &Path,
     excludes: &ExcludeSet,
     includes: &IncludeSet,
-    command_line: Option<&CommandLinePatterns>,
     listings: &mut GitListings,
 ) -> Result<DiscoveryResult, WalkError> {
     let walk_root = fs::canonicalize(root).map_err(|source| WalkError::Io {
@@ -179,10 +177,8 @@ fn discover_wado_files(
     };
     let walk = Walk {
         root: &walk_root,
-        shown_root: root,
         excludes,
         includes,
-        command_line,
     };
     walk_dir(
         &walk,
@@ -199,7 +195,10 @@ fn discover_wado_files(
         &mut result.subpackages,
     ] {
         for path in list.iter_mut() {
-            *path = walk.shown(path);
+            *path = root.join(
+                path.strip_prefix(&walk_root)
+                    .expect("walk stays under its root"),
+            );
         }
         list.sort();
     }
@@ -208,23 +207,9 @@ fn discover_wado_files(
 
 /// What a walk holds fixed from its root down.
 struct Walk<'a> {
-    /// Where the root really is, which the walk reads from.
     root: &'a Path,
-    /// The root as the caller named it, which the returned paths start with.
-    shown_root: &'a Path,
     excludes: &'a ExcludeSet,
     includes: &'a IncludeSet,
-    command_line: Option<&'a CommandLinePatterns>,
-}
-
-impl Walk<'_> {
-    /// `path`, reached from [`Self::root`], as it is returned.
-    fn shown(&self, path: &Path) -> PathBuf {
-        self.shown_root.join(
-            path.strip_prefix(self.root)
-                .expect("walk stays under its root"),
-        )
-    }
 }
 
 /// `git` is what git keeps where `dir` lies, or `None` where git does not
@@ -265,15 +250,6 @@ fn walk_dir(
         let is_dir = metadata.is_dir();
 
         if git.is_some_and(|scope| !scope.keeps(&path)) {
-            continue;
-        }
-
-        // The command line's `--exclude` prunes before the package's
-        // patterns, and no `[test].include` carves a file back out of it.
-        if walk
-            .command_line
-            .is_some_and(|command_line| command_line.excludes(&walk.shown(&path)))
-        {
             continue;
         }
 
@@ -367,35 +343,9 @@ pub struct PackageFiles {
     pub markdown: Vec<PathBuf>,
 }
 
-/// What a walk leaves out: a package's own patterns, and the command line's.
-#[derive(Clone, Copy)]
-pub struct Filters<'a> {
-    /// Asked once per package root reached, because the globs are written
-    /// relative to it. A subcommand's implementation is one [`filters_at`]
-    /// call.
-    package: &'a dyn Fn(&Path) -> Result<(ExcludeSet, IncludeSet), CliExit>,
-    command_line: Option<&'a CommandLinePatterns>,
-}
-
-impl<'a> Filters<'a> {
-    pub fn package(
-        package: &'a dyn Fn(&Path) -> Result<(ExcludeSet, IncludeSet), CliExit>,
-    ) -> Self {
-        Self {
-            package,
-            command_line: None,
-        }
-    }
-
-    /// These filters, and `command_line`'s `--exclude` too.
-    #[must_use]
-    pub fn and(self, command_line: Option<&'a CommandLinePatterns>) -> Self {
-        Self {
-            command_line,
-            ..self
-        }
-    }
-}
+/// Asked once per package root reached, because the globs are written
+/// relative to it. A subcommand's implementation is one [`filters_at`] call.
+pub type Filters<'a> = &'a dyn Fn(&Path) -> Result<(ExcludeSet, IncludeSet), CliExit>;
 
 /// The compiled filters for the package rooted exactly at `pkg_root`: its
 /// manifest's `section`, plus the subcommand's own `extra_excludes`. A
@@ -459,9 +409,8 @@ fn walk_package(
     filters: Filters<'_>,
     listings: &mut GitListings,
 ) -> Result<DiscoveryResult, CliExit> {
-    let (excludes, includes) = (filters.package)(root)?;
-    discover_wado_files(root, &excludes, &includes, filters.command_line, listings)
-        .map_err(CliExit::error)
+    let (excludes, includes) = filters(root)?;
+    discover_wado_files(root, &excludes, &includes, listings).map_err(CliExit::error)
 }
 
 /// The `*.wado` files one directory argument expands to. Matching nothing is
@@ -519,34 +468,33 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
     }
 }
 
-/// `p` folded as a Wado path, the form `wado test` names a file in. A name the
-/// fold refuses, a file `C:x` at the top of a relative walk, is shown as the
-/// host wrote it.
+/// `p` folded as a Wado path, the shape `wado test`'s `--filter` and the
+/// `exclude` patterns are matched against. A name the fold refuses, a file
+/// `C:x` at the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
     WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
 }
 
-/// `--filter` and `--exclude`: path patterns read from the working directory,
-/// as a pattern on the command line reads from where it is typed. A file
-/// outside that directory is an error, since no pattern written there reaches
-/// it.
+/// `--filter` and `--exclude`: path patterns matched against a file's path
+/// from the working directory, as a pattern on the command line reads from
+/// where it is typed. They apply to the files a walk found or the command
+/// line named, after the walk.
 pub struct CommandLinePatterns {
     filters: Vec<PathPattern>,
     excludes: ExcludeSet,
-    base: WorkingDir,
+    base: WadoPath,
 }
 
 impl CommandLinePatterns {
-    /// The patterns, or `None` where neither list holds one: then nothing is
-    /// read from the working directory.
+    /// The patterns, or `None` where neither list holds one.
     pub fn parse(filters: &[String], excludes: &[String]) -> Result<Option<Self>, CliExit> {
         if filters.is_empty() && excludes.is_empty() {
             return Ok(None);
         }
-        Self::at(filters, excludes, WorkingDir::current()?).map(Some)
+        Self::at(filters, excludes, host_path(&crate::init::current_dir()?)?).map(Some)
     }
 
-    fn at(filters: &[String], excludes: &[String], base: WorkingDir) -> Result<Self, CliExit> {
+    fn at(filters: &[String], excludes: &[String], base: WadoPath) -> Result<Self, CliExit> {
         let filters = filters
             .iter()
             .map(|s| {
@@ -562,12 +510,17 @@ impl CommandLinePatterns {
     }
 
     /// Keep the files that some filter matches, where any is given, and that
-    /// no exclude does. A walk has already left out what an exclude matches;
-    /// this also reaches a file the command line names.
+    /// no exclude does.
+    ///
+    /// # Errors
+    /// A file lies outside the working directory, where no pattern written
+    /// there reaches.
     pub fn retain<P: AsRef<Path>>(&self, files: &mut Vec<P>) -> Result<(), CliExit> {
         let mut kept = Vec::with_capacity(files.len());
         for file in files.drain(..) {
-            if self.keeps(file.as_ref()).map_err(CliExit::error)? {
+            let path = self.subpath(file.as_ref())?;
+            let wanted = self.filters.is_empty() || self.filters.iter().any(|p| p.matches(&path));
+            if wanted && !self.excludes.matches(&path) {
                 kept.push(file);
             }
         }
@@ -575,72 +528,23 @@ impl CommandLinePatterns {
         Ok(())
     }
 
-    fn keeps(&self, file: &Path) -> Result<bool, String> {
-        let path = self.base.subpath(file)?;
-        let wanted = self.filters.is_empty() || self.filters.iter().any(|p| p.matches(&path));
-        Ok(wanted && !self.excludes.matches(&path))
-    }
-
-    /// Whether an exclude matches `path`, a file or a directory a walk
-    /// reached. A path outside the working directory matches none: a walk
-    /// from a package root above it reaches one only to narrow it away, and
-    /// [`Self::retain`] refuses one that stays.
-    fn excludes(&self, path: &Path) -> bool {
-        self.base
-            .subpath(path)
-            .is_ok_and(|path| self.excludes.matches(&path))
-    }
-}
-
-/// The working directory: where the operating system says it is, and where
-/// `$PWD` says it is when that is another spelling of it, through a symbolic
-/// link, since a path the shell expands spells it so.
-struct WorkingDir {
-    physical: WadoPath,
-    logical: Option<WadoPath>,
-}
-
-impl WorkingDir {
-    fn current() -> Result<Self, CliExit> {
-        let physical = crate::init::current_dir()?;
-        let logical = std::env::var_os("PWD").map(PathBuf::from);
-        Ok(Self::at(&physical, logical.as_deref()))
-    }
-
-    /// `physical`, and `logical` where it names the same directory.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "`$PWD` is trusted only where it leads where the working directory is"
-    )]
-    fn at(physical: &Path, logical: Option<&Path>) -> Self {
-        let real = fs::canonicalize(physical).ok();
-        let logical = logical.filter(|logical| {
-            logical.is_absolute() && real.is_some() && fs::canonicalize(logical).ok() == real
-        });
-        let physical = WadoPath::of_host(physical).expect("the working directory folds");
-        // A spelling the fold refuses, such as bash's `//tmp`, is no base.
-        let logical = logical
-            .and_then(|logical| WadoPath::of_host(logical).ok())
-            .filter(|logical| *logical != physical);
-        Self { physical, logical }
-    }
-
-    /// `path` read from this directory.
-    fn subpath(&self, path: &Path) -> Result<Subpath, String> {
-        let folded = WadoPath::of_host(&absolute(path))
-            .map_err(|reason| format!("{}: {reason}", path.display()))?;
-        std::iter::once(&self.physical)
-            .chain(&self.logical)
-            .find_map(|base| folded.subpath_of(base))
+    fn subpath(&self, file: &Path) -> Result<Subpath, CliExit> {
+        host_path(&absolute(file))?
+            .subpath_of(&self.base)
             .ok_or_else(|| {
-                format!(
-                    "{}: a command-line pattern matches a file from the working directory {}, \
-                     and this file lies outside it",
-                    path.display(),
-                    self.physical
-                )
+                CliExit::error(format!(
+                    "{}: a command-line pattern matches a file from the working directory {}, and \
+                 this file lies outside it",
+                    file.display(),
+                    self.base
+                ))
             })
     }
+}
+
+fn host_path(path: &Path) -> Result<WadoPath, CliExit> {
+    WadoPath::of_host(path)
+        .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))
 }
 
 /// `arg`, a path the user named, in the one form every later step reads:
@@ -890,7 +794,7 @@ mod tests {
         excludes: &ExcludeSet,
         includes: &IncludeSet,
     ) -> Result<DiscoveryResult, WalkError> {
-        discover_with_listings(root, excludes, includes, None, &mut GitListings::default())
+        discover_with_listings(root, excludes, includes, &mut GitListings::default())
     }
 
     fn names_of(root: &Path, paths: &[PathBuf]) -> BTreeSet<String> {
@@ -1011,7 +915,6 @@ mod tests {
             &root.join("pkg"),
             &ExcludeSet::default(),
             &IncludeSet::default(),
-            None,
             &mut listings,
         )
         .unwrap();
@@ -1371,7 +1274,7 @@ mod tests {
         touch(&sub.join("source.wado"));
 
         for start in [root, sub.as_path()] {
-            let packages = discover_tree(start, Filters::package(&no_filters)).unwrap();
+            let packages = discover_tree(start, &no_filters).unwrap();
             let files: Vec<_> = packages.into_iter().flat_map(|p| p.files).collect();
             assert_eq!(
                 names_of(root, &files),
@@ -1393,7 +1296,7 @@ mod tests {
         git_init(&sub);
         touch(&sub.join("source.wado"));
 
-        let files = files_in_dir(&sub, Filters::package(&no_filters)).unwrap();
+        let files = files_in_dir(&sub, &no_filters).unwrap();
         assert_eq!(names_of(&sub, &files), one("source.wado"));
     }
 
@@ -1408,7 +1311,7 @@ mod tests {
         touch(&root.join("source.wado"));
         touch(&root.join("ignored.wado"));
 
-        let files: Vec<_> = discover_tree(root, Filters::package(&no_filters))
+        let files: Vec<_> = discover_tree(root, &no_filters)
             .unwrap()
             .into_iter()
             .flat_map(|package| package.files)
@@ -1439,7 +1342,7 @@ mod tests {
         // A sibling sharing the argument's name as a prefix stays out too.
         touch(&root.join("sub2/sibling.wado"));
 
-        let files = files_in_dir(&root.join("sub"), Filters::package(&section_filters)).unwrap();
+        let files = files_in_dir(&root.join("sub"), &section_filters).unwrap();
         assert_eq!(names_of(root, &files), one("sub/inside.wado"));
     }
 
@@ -1458,7 +1361,7 @@ mod tests {
             touch(&dir.join("skip.wado"));
         }
 
-        let packages = discover_tree(root, Filters::package(&section_filters)).unwrap();
+        let packages = discover_tree(root, &section_filters).unwrap();
         let roots: Vec<_> = packages.iter().map(|p| p.root.clone()).collect();
         assert_eq!(roots, vec![root.to_path_buf(), sub]);
         let files: Vec<_> = packages.into_iter().flat_map(|p| p.files).collect();
@@ -1480,7 +1383,7 @@ mod tests {
         write_manifest(root, "[test]\nexclude = [\"sub/**\"]\n");
         touch(&root.join("sub/skip.wado"));
 
-        let err = files_in_dir(&root.join("sub"), Filters::package(&section_filters)).unwrap_err();
+        let err = files_in_dir(&root.join("sub"), &section_filters).unwrap_err();
         assert!(err.message.contains("no .wado files found"), "{err:?}");
     }
 
@@ -1493,11 +1396,10 @@ mod tests {
         write_manifest(root, "");
         touch(&root.join("docs/guide.md"));
 
-        let (files, markdown) =
-            sources_in_dir(&root.join("docs"), Filters::package(&section_filters)).unwrap();
+        let (files, markdown) = sources_in_dir(&root.join("docs"), &section_filters).unwrap();
         assert_eq!(files, [] as [PathBuf; 0]);
         assert_eq!(markdown, [root.join("docs/guide.md")]);
-        let err = files_in_dir(&root.join("docs"), Filters::package(&section_filters)).unwrap_err();
+        let err = files_in_dir(&root.join("docs"), &section_filters).unwrap_err();
         assert!(err.message.contains("no .wado files found"), "{err:?}");
     }
 
@@ -1517,13 +1419,6 @@ mod tests {
         assert!(excludes.matches_path(Path::new("skip.wado")));
     }
 
-    fn command_line(filters: &[&str], excludes: &[&str], cwd: &Path) -> CommandLinePatterns {
-        let owned =
-            |patterns: &[&str]| patterns.iter().map(ToString::to_string).collect::<Vec<_>>();
-        CommandLinePatterns::at(&owned(filters), &owned(excludes), WorkingDir::at(cwd, None))
-            .unwrap()
-    }
-
     // A pattern on the command line reads a file from the working directory,
     // whatever package holds it, and a file outside that directory is refused.
     #[test]
@@ -1533,76 +1428,20 @@ mod tests {
         let file = cwd.join("pkg/src/b_test.wado");
         touch(&file);
         write_manifest(&cwd.join("pkg"), "");
-        let patterns = command_line(&["pkg/**/*_test.wado"], &[], &cwd);
-
-        let mut files = vec![file.clone(), cwd.join("pkg/src/c.wado")];
-        patterns.retain(&mut files).unwrap();
-        assert_eq!(files, [file]);
-        let mut outside = vec![tmp.path().join("other_test.wado")];
-        assert!(patterns.retain(&mut outside).is_err());
-    }
-
-    // `--exclude` keeps the walk out of a directory, so what lies there, a
-    // package whose manifest does not parse, is never read.
-    #[test]
-    fn a_command_line_exclude_prunes_the_walk() {
-        let tmp = tempfile::tempdir().unwrap();
-        let cwd = tmp.path();
-        write_manifest(cwd, "[test]\ninclude = [\"scratch/**\"]\n");
-        touch(&cwd.join("keep.wado"));
-        touch(&cwd.join("scratch/broken/a.wado"));
-        fs::write(cwd.join("scratch/broken/wado.toml"), "not toml [").unwrap();
-        let patterns = command_line(&[], &["scratch/**"], cwd);
-
-        let files: Vec<_> =
-            discover_tree(cwd, Filters::package(&section_filters).and(Some(&patterns)))
-                .unwrap()
-                .into_iter()
-                .flat_map(|package| package.files)
-                .collect();
-        assert_eq!(names_of(cwd, &files), one("keep.wado"));
-    }
-
-    // A directory argument inside a package is walked from the package root,
-    // which may lie above the working directory; what lies outside it is not
-    // the command line's to prune, and is narrowed away after the walk.
-    #[test]
-    fn a_walk_from_above_the_working_directory_prunes_only_below_it() {
-        let tmp = tempfile::tempdir().unwrap();
-        let pkg = tmp.path();
-        write_manifest(pkg, "");
-        let cwd = pkg.join("sub");
-        touch(&pkg.join("a.wado"));
-        touch(&cwd.join("b.wado"));
-        touch(&cwd.join("gen/c.wado"));
-        let patterns = command_line(&[], &["gen/**"], &cwd);
-
-        let files = files_in_dir(
-            &cwd,
-            Filters::package(&section_filters).and(Some(&patterns)),
+        let patterns = CommandLinePatterns::at(
+            &["pkg/**/*_test.wado".to_string()],
+            &["pkg/src/c_test.wado".to_string()],
+            WadoPath::of_host(&cwd).unwrap(),
         )
         .unwrap();
-        assert_eq!(names_of(pkg, &files), one("sub/b.wado"));
-    }
 
-    // A path the shell spelled through a symbolic link to the working
-    // directory still lies in it.
-    #[cfg(unix)]
-    #[test]
-    fn a_file_spelled_through_the_shell_s_working_directory_lies_in_it() {
-        let tmp = tempfile::tempdir().unwrap();
-        let real = tmp.path().join("real");
-        let link = tmp.path().join("link");
-        touch(&real.join("a_test.wado"));
-        std::os::unix::fs::symlink(&real, &link).unwrap();
-        let owned = vec!["*_test.wado".to_string()];
-        let patterns =
-            CommandLinePatterns::at(&owned, &[], WorkingDir::at(&real, Some(&link))).unwrap();
+        let excluded = cwd.join("pkg/src/c_test.wado");
+        let mut files = vec![file.clone(), cwd.join("pkg/src/d.wado"), excluded];
+        patterns.retain(&mut files).unwrap();
+        assert_eq!(files, [file]);
 
-        assert_eq!(patterns.keeps(&link.join("a_test.wado")), Ok(true));
-        assert_eq!(patterns.keeps(&real.join("a_test.wado")), Ok(true));
-        let elsewhere = WorkingDir::at(&real, Some(tmp.path()));
-        assert_eq!(elsewhere.logical, None);
+        let mut outside = vec![tmp.path().join("other_test.wado")];
+        assert!(patterns.retain(&mut outside).is_err());
     }
 
     // A `..` cancels the name before it as text, past a symbolic link too, so
@@ -1693,7 +1532,7 @@ mod tests {
         }
         let filters =
             |pkg: &Path| filters_at(pkg, |m| (&m.test.exclude, &m.test.include), &[""; 0]);
-        let (files, markdown) = sources_in_dir(root, Filters::package(&filters)).unwrap();
+        let (files, markdown) = sources_in_dir(root, &filters).unwrap();
         assert_eq!(files, [root.join("a.wado")]);
         assert_eq!(markdown, [root.join("README.md")]);
     }

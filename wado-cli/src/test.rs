@@ -425,10 +425,7 @@ fn relative_label(invocation_root: &Path, pkg_root: &Path) -> String {
 
 /// The `*.wado` files and the `*.md` files `paths` name, a directory expanded
 /// to what it holds.
-fn resolve_paths(
-    paths: Vec<String>,
-    filters: discover::Filters<'_>,
-) -> Result<(Vec<String>, Vec<String>), CliExit> {
+fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliExit> {
     // A file named twice, or named and also under a named directory, runs once.
     let mut resolved = IndexSet::default();
     let mut markdown = IndexSet::default();
@@ -436,7 +433,7 @@ fn resolve_paths(
         let path = discover::resolve_arg_path(&path)?;
         let p = Path::new(&path);
         if p.is_dir() {
-            let (files, docs) = discover::sources_in_dir(p, filters)?;
+            let (files, docs) = discover::sources_in_dir(p, &test_filters)?;
             resolved.extend(files.iter().map(|f| discover::display_path(f)));
             markdown.extend(docs.iter().map(|f| discover::display_path(f)));
         } else if p.extension().is_some_and(|ext| ext == "md") {
@@ -598,15 +595,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         }
     }
 
-    // `--filter` and `--exclude` are path patterns, as `[test].exclude` is, and
-    // are repeatable: a path is kept if any filter and no exclude matches it.
-    let patterns = discover::CommandLinePatterns::parse(&filters, &cli_excludes)?;
-    let walk_filters = discover::Filters::package(&test_filters).and(patterns.as_ref());
     // No args ⇒ project-wide recursion through every nested `wado.toml`.
     // With explicit args, collapse everything into one synthetic root run.
     let mut package_runs: Vec<PackageRun> = if paths.is_empty() {
         let root = Path::new(".");
-        discover::discover_tree(root, walk_filters)?
+        discover::discover_tree(root, &test_filters)?
             .into_iter()
             .map(|pkg| PackageRun {
                 label: relative_label(root, &pkg.root),
@@ -623,14 +616,17 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             })
             .collect()
     } else {
-        let (paths, markdown) = resolve_paths(paths, walk_filters)?;
+        let (paths, markdown) = resolve_paths(paths)?;
         vec![PackageRun {
             label: ".".to_string(),
             paths,
             markdown,
         }]
     };
-    if let Some(patterns) = &patterns {
+
+    // `--filter` and `--exclude` are path patterns, as `[test].exclude` is, and
+    // are repeatable: a path is kept if any filter and no exclude matches it.
+    if let Some(patterns) = discover::CommandLinePatterns::parse(&filters, &cli_excludes)? {
         for run in &mut package_runs {
             patterns.retain(&mut run.paths)?;
             patterns.retain(&mut run.markdown)?;
@@ -730,7 +726,7 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
         .filter_map(|file| package_root(file.parent().expect("a test file has a directory"), &Disk))
         .collect();
     for root in roots {
-        for file in discover::package_files(&root, discover::Filters::package(&test_filters))? {
+        for file in discover::package_files(&root, &test_filters)? {
             if !files.contains(&absolute(&file)) {
                 return Err(CliExit::error(format!(
                     "--pgo records all of a package's workloads into one profile, but this \
@@ -2967,7 +2963,7 @@ mod tests {
     }
 
     fn discovered_names(dir: &Path) -> std::collections::BTreeSet<String> {
-        discover::files_in_dir(dir, discover::Filters::package(&test_filters))
+        discover::files_in_dir(dir, &test_filters)
             .unwrap()
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())

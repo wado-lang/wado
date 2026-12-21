@@ -152,13 +152,11 @@ pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<()
     if !root_uri.ends_with('/') {
         root_uri.push('/');
     }
-    let excludes = discover::CommandLinePatterns::parse(&[], excludes)?;
-    let filters = discover::Filters::package(&discover::no_filters).and(excludes.as_ref());
-    let mut files: Vec<_> = discover::discover_tree(&root, filters)?
+    let mut files: Vec<_> = discover::discover_tree(&root, &discover::no_filters)?
         .into_iter()
         .flat_map(|pkg| pkg.files)
         .collect();
-    if let Some(excludes) = &excludes {
+    if let Some(excludes) = discover::CommandLinePatterns::parse(&[], excludes)? {
         excludes.retain(&mut files)?;
     }
     files.sort();
@@ -550,19 +548,18 @@ async fn file_analyzes(base_dir: &Path, host: &FilesystemCompilerHost, spec: &st
 /// imported by [`imports_with_target`] whatever this returns.
 fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
     let entry = root.join(QUERY_ENTRY);
-    let mut specs: Vec<String> =
-        discover::discover_tree(root, discover::Filters::package(&discover::no_filters))?
-            .into_iter()
-            .flat_map(|pkg| pkg.files)
-            .filter(|p| *p != entry)
-            .filter_map(|p| {
-                let rel = p
-                    .strip_prefix(root)
-                    .expect("discover_tree yields paths under the root it walked");
-                // A file no Wado path names is no module a `use` reaches.
-                WadoPath::of_host(rel).ok().map(WadoPath::into_string)
-            })
-            .collect();
+    let mut specs: Vec<String> = discover::discover_tree(root, &discover::no_filters)?
+        .into_iter()
+        .flat_map(|pkg| pkg.files)
+        .filter(|p| *p != entry)
+        .filter_map(|p| {
+            let rel = p
+                .strip_prefix(root)
+                .expect("discover_tree yields paths under the root it walked");
+            // A file no Wado path names is no module a `use` reaches.
+            WadoPath::of_host(rel).ok().map(WadoPath::into_string)
+        })
+        .collect();
     specs.sort();
     Ok(specs)
 }

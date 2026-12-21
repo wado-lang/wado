@@ -135,10 +135,7 @@ fn resolve_inputs(inputs: &[String]) -> Result<Vec<PathBuf>, CliExit> {
     for input in inputs {
         let path = Path::new(input);
         if path.is_dir() {
-            files.extend(discover::files_in_dir(
-                path,
-                discover::Filters::package(&format_filters),
-            )?);
+            files.extend(discover::files_in_dir(path, &format_filters)?);
         } else {
             files.push(path.to_path_buf());
         }

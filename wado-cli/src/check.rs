@@ -260,7 +260,7 @@ async fn check_package(
     };
     // The members are the files `wado test` runs, and the entries, which a
     // `[test].exclude` may leave out of those.
-    let mut files = discover::package_files(root, discover::Filters::package(&test_filters))?;
+    let mut files = discover::package_files(root, &test_filters)?;
     let mut members: Vec<String> = Vec::with_capacity(files.len());
     for file in &files {
         members.push(relative(file)?.expect("a package's members lie under its root"));
@@ -298,7 +298,7 @@ async fn check_package(
     // A generator a clause names by path is given its world, wherever in the
     // package the clause lies: a file the tests leave out names it too.
     let mut left_out = Vec::new();
-    for file in discover::package_files(root, discover::Filters::package(&discover::no_filters))? {
+    for file in discover::package_files(root, &discover::no_filters)? {
         if read.iter().any(|(read_file, _, _)| *read_file == file) {
             continue;
         }

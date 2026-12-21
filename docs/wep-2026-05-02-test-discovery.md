@@ -28,8 +28,7 @@ Walk the project root for `*.wado` files. Skip:
 - Subtrees rooted at a nested `wado.toml`. Each such directory is a separate
   package and is visited as its own `wado test` invocation (cargo workspace
   style).
-- Entries matched by `[test].exclude` in the package's `wado.toml`, or by
-  `--exclude <pattern>` on the CLI.
+- Entries matched by `[test].exclude` in the package's `wado.toml`.
 
 Symbolic links are followed; cycles are detected by tracking visited
 canonical paths.
@@ -52,10 +51,10 @@ include = [
 ```
 
 `exclude` is a list of shell-style glob patterns relative to the package
-root. The CLI's `--exclude <pattern>` flag (repeatable) drops more files at
-invocation time, matched from the working directory as `--filter` is. It
-keeps the walk out of a directory it matches, and `include` does not carve a
-file back out of it.
+root. The CLI's `--exclude <pattern>` flag (repeatable) is the converse of
+`--filter`: after the walk, it drops the files it matches from the working
+directory. It prunes no directory, and `include` does not carve a file back
+out of it.
 
 `*` honours path separators, so `src/*.wado` matches direct children of
 `src/` only. Use `**` to cross directories. As a convenience, `dir/**` also
