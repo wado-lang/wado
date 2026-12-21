@@ -4,8 +4,8 @@
 //! innermost AST node at the request position; `Cursor::def_symbol` chases
 //! the use→def edge and returns the binding's `Symbol` (or `None` if the
 //! cursor isn't on a recognised name). Locals render as `let` / param
-//! signatures (computed from the defining AST node); items delegate to
-//! `wado_compiler::unparse`.
+//! signatures from the defining AST node, with the inferred type where the
+//! source writes none; items delegate to `wado_compiler::unparse`.
 
 use serde::{Deserialize, Serialize};
 use wado_compiler::ast::{self, AstId, AstVisitor, Expr, Item, Stmt};
