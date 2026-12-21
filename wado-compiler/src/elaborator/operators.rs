@@ -2703,7 +2703,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_info.is_type_param_receiver = resolved.is_type_param_receiver;
         if resolved.is_type_param_receiver {
             let table = self.tysys.type_table.borrow();
-            method_info.receiver_param = table.substitution_slot(table.peel_spelled_refs(receiver));
+            method_info.receiver_type =
+                table.receiver_awaiting_substitution(table.peel_spelled_refs(receiver));
         }
         method_info.trait_type_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
 

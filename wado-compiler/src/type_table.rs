@@ -1323,16 +1323,6 @@ impl TypeTable {
         }
     }
 
-    /// The type parameters shape `id` mentions, by the binder each spells: the
-    /// frame its synthesized methods are instantiated in at a substituted shape.
-    #[must_use]
-    pub fn anon_shape_type_params(&self, id: AnonStructId) -> IndexMap<FqTypeName, TypeParamId> {
-        self.anon_shape_params(id)
-            .into_iter()
-            .map(|(param, ty)| (self.fq_type_name(ty), param))
-            .collect()
-    }
-
     /// The type parameters and packs shape `id` mentions.
     fn anon_shape_params(&self, id: AnonStructId) -> TypeArgMap {
         let mut found = IndexMap::default();
@@ -4903,55 +4893,6 @@ impl TypeTable {
         )
     }
 
-    /// [`Self::instantiate_family`] at arguments given as names, for a reader
-    /// that names types without interning them, as mangling does: each
-    /// parameter replaced by its argument, all at once.
-    pub fn family_name_at(
-        &self,
-        owning_trait: DefId,
-        assoc_name: &str,
-        family: TypeId,
-        args: &[FqTypeName],
-    ) -> FqTypeName {
-        let mut params = Vec::new();
-        self.collect_assoc_params(family, &mut params);
-        let at_args: IndexMap<FqTypeName, FqTypeName> = params
-            .into_iter()
-            .filter_map(|param| {
-                let index = self.family_param_index(param, owning_trait, assoc_name)?;
-                Some((self.fq_type_name(param), args[index as usize].clone()))
-            })
-            .collect();
-        self.fq_type_name(family)
-            .rewrite(&|node| at_args.get(node).cloned())
-    }
-
-    /// The position of `id` among `owning_trait`'s `assoc_name` parameters, or
-    /// `None` where it is no parameter of that family.
-    fn family_param_index(&self, id: TypeId, owning_trait: DefId, assoc_name: &str) -> Option<u32> {
-        match self.get(id) {
-            ResolvedType::AssocParam(param)
-                if param.owning_trait == owning_trait && param.assoc_name == assoc_name =>
-            {
-                Some(param.index)
-            }
-            _ => None,
-        }
-    }
-
-    fn collect_assoc_params(&self, id: TypeId, out: &mut Vec<TypeId>) {
-        if let ResolvedType::AssocParam { .. } = self.get(id) {
-            if !out.contains(&id) {
-                out.push(id);
-            }
-            return;
-        }
-        self.any_constituent(id, &mut |t| {
-            self.collect_assoc_params(t, out);
-            false
-        });
-    }
-
     /// Push to `out` what the pack variable `var`, answered with `answer`,
     /// stands for in a tuple: each element of a tuple answer, mapped through
     /// `mapped_elem`, or the variable whose class it joined, still a pack.
@@ -6093,10 +6034,16 @@ impl TypeTable {
     }
 
     /// Mark `info` as received by a value of type `receiver`: whether its head
-    /// awaits substitution, and the parameter it is.
+    /// awaits substitution, and if so the type it is.
     pub fn mark_receiver(&self, info: &mut name::LocalMethodName, receiver: TypeId) {
         info.is_type_param_receiver = self.receiver_head_awaits_substitution(receiver);
-        info.receiver_param = self.substitution_slot(receiver);
+        info.receiver_type = self.receiver_awaiting_substitution(receiver);
+    }
+
+    /// `id`, where a receiver of it names no dispatch head until substitution:
+    /// what [`crate::name::LocalMethodName::receiver_type`] records.
+    pub fn receiver_awaiting_substitution(&self, id: TypeId) -> Option<TypeId> {
+        self.receiver_head_awaits_substitution(id).then_some(id)
     }
 
     /// Whether a receiver of type `id` names no dispatch head until
