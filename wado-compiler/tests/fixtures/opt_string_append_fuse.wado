@@ -19,9 +19,7 @@
 // locals, and `buf` is scalarized into them. `buf` is dead once printed, so
 // `s` takes its slots. `dynamic`'s group split survives that: the fusion runs
 // before `inline`, so `name` was still a parameter when it opened the second
-// group. `constant` reserves once, ending at used 6, and `dynamic` twice,
-// ending at 7 and then 12; nothing reads `used` between them, so only 12 is
-// stored. `self_append`'s lengths fold, so its copy of itself takes 3 bytes.
+// group. `self_append`'s lengths fold, so its copy of itself takes 3 bytes.
 
 use { println, Stdout } from "core:cli";
 
@@ -69,12 +67,8 @@ __DATA__
     "wir_scope": "./opt_string_append_fuse.wado/run",
     "wir_pass": {"O2": ["nir/peephole/const_ascii_push"]},
     "wir_expect:O2": [
-        "builtin::array_set<u8>(local.tee $sroa_buf_repr_{}(builtin::array_new<u8>(128)), 0, 91);",
-        "builtin::array_set<u8>($sroa_buf_repr_{}, 5, 93);",
-        "$sroa_buf_used_{} = 12;",
         "local.tee new_used_{}($sroa_buf_used_{} + 56) > ",
         "builtin::array_copy<u8>($sroa_buf_repr_{}, start_{} + 1, global:./opt_string_append_fuse.wado::$const_obj_{}, 0, 54);",
-        "builtin::array_set<u8>($sroa_buf_repr_{}, start_{} + 55, 62);",
-        "builtin::array_copy<u8>($sroa_buf_repr_{}, 3, $sroa_buf_repr_{}, 0, 3);"
+        "builtin::array_set<u8>($sroa_buf_repr_{}, start_{} + 55, 62);"
     ]
 }

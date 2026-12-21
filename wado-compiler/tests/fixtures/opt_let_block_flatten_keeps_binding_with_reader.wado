@@ -1,0 +1,56 @@
+// A block a `break` leaves hoists the statements ahead of its first break, but
+// not a binding that the statement after it reads. `take` holds what
+// `stack.pop().unwrap()` inlines to once unwrap's panic is outlined: the cold
+// call reads the `Option` until its unused parameter is dropped, so
+// `labeled_block_fusion` folds the `let o` into the `match` only on a later
+// iteration. Hoisting `let o` out of `unwrap` first would part the pair for
+// good, and every call would allocate the `Option`.
+
+use { println, Stdout } from "core:cli";
+
+struct Stack { items: List<i32>, n: i32 }
+
+#[inline(never)]
+fn fail(_o: Option<i32>) -> i32 {
+    panic("empty");
+}
+
+#[inline(never)]
+fn take(st: &mut Stack, ids: &List<i32>) -> i32 {
+    let row = unwrap: {
+        let o: Option<i32> = pop: {
+            if st.n == 0 {
+                break pop: null;
+            }
+            st.n = st.n - 1;
+            break pop: Option::Some(at: {
+                let items = &mut st.items;
+                let i = st.n;
+                items[i]
+            });
+        };
+        match o {
+            Some(v) => { break unwrap: v; },
+            _ => {},
+        };
+        builtin::cold_path();
+        fail(o)
+    };
+    return ids[row];
+}
+
+export fn run() with Stdout {
+    let mut st = builtin::black_box(Stack { items: [0, 1], n: 2 });
+    let ids: List<i32> = [4, 7];
+    println(`${take(&mut st, &ids)} ${st.n}`);
+}
+
+__DATA__
+{
+    "stdout": "7 1\n",
+    "wir_scope": "/take$specialized0\"",
+    "wir_not_expect:O2": ["Option<i32>::Some\" {"],
+    "wir_contrast": {"O2": [
+        {"fn fail(_o: Option<i32>) -> i32 {\n    panic(\"empty\");": "fn fail(o: Option<i32>) -> i32 {\n    panic(`${o:?}`);"}
+    ]}
+}

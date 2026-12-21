@@ -28,14 +28,14 @@ export fn run() with Stdout {
     let mut b = Buf { v: 0, pad: 0 };
     let mut i = 0;
     while i < 4 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         match i % 2 {
             0 => b.v = b.v + 1,
             _ && i > 0 => external_inc(&mut b),
             _ => {},
         }
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${b.v}`);

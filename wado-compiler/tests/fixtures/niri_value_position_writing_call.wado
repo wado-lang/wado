@@ -1,0 +1,40 @@
+// A call that writes through a `&mut` parameter folds where its value is
+// read, not only where it stands as a statement: here it heads a `?`, whose
+// `match` reads the result after the call has written the cursor.
+//
+// `#[inline(never)]` keeps the inliner out, so the fold is attributable to
+// niri.
+
+use { println, Stdout } from "core:cli";
+
+struct Cursor {
+    pos: i32,
+}
+
+#[inline(never)]
+fn advance(c: &mut Cursor, by: i32) -> Result<i32, String> {
+    if by < 0 {
+        return Err("negative");
+    }
+    c.pos += by;
+    return Ok(c.pos);
+}
+
+#[inline(never)]
+fn walked() -> Result<i32, String> {
+    let mut c = Cursor { pos: 0 };
+    let first = advance(&mut c, 3)?;
+    let second = advance(&mut c, 4)?;
+    return Ok(first * 1000 + second + c.pos);
+}
+
+export fn run() with Stdout {
+    println(`${walked().unwrap()}`);
+}
+
+__DATA__
+{
+    "stdout": "3014\n",
+    "wir_pass": {"O2": ["nir/peephole", "nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]},
+    "wir_not_expect:O2": ["walked", "advance"]
+}

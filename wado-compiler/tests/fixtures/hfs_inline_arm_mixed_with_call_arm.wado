@@ -61,13 +61,13 @@ export fn run() with Stdout {
     let mut b = Buf { v: 0, pad: 0 };
     let mut i = 0;
     while i < 4 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         match i % 2 {
             0 => inlined_inc(&mut b),
             _ => external_inc(&mut b),
         }
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${b.v}`);

@@ -128,7 +128,9 @@ costs.
 `reuse_loads` treated every call as writing every struct field. `CalleeWrites`
 now gives each defined function the field names it may write, its callees
 included, so a load of any other field survives the call. A call in an arm
-holding `cold_path` (`is_cold_arm`) still forgets every field.
+holding `cold_path` (`is_cold_arm`) still forgets every field. The rule now
+lives in NIR's `load_reuse`, which keeps no value across a call in a cold
+region.
 
 The rule is the price of keeping a value live across a call. Wasmtime saves a
 callee-saved register for it on every entry to the function, whether or not

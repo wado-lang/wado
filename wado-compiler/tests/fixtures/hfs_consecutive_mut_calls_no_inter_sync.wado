@@ -19,7 +19,7 @@
 //   pre-call c: state=FieldOnly already, NO sync
 //   c(&mut b): b.v += 100, returns b.v
 //   sum += a + b + c
-//   end of iter: scalar update b.v = b.v + 0; back-edge force-Both
+//   end of iter: scalar update b.v = b.v + builtin::black_box(0); back-edge force-Both
 //
 // i=0: a:b=1 r=1, b:b=11 r=11, c:b=111 r=111. sum += 123. b=111.
 // i=1: a:b=112 r=112, b:b=122 r=122, c:b=222 r=222. sum += 456. b=222.
@@ -56,13 +56,13 @@ export fn run() with Stdout {
     let mut sum = 0;
     let mut i = 0;
     while i < 2 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         let a_ret = add1(&mut b);
         let b_ret = add10(&mut b);
         let c_ret = add100(&mut b);
         sum = sum + a_ret + b_ret + c_ret;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${sum} ${b.v}`);
@@ -73,7 +73,8 @@ __DATA__
     "stdout": "579 222\n",
     "wir_pass": {"O2": ["nir/field_scalarize"]},
     "wir_contrast": {"O2": [
-        {"        let a_ret = add1(&mut b);\n        let b_ret = add10(&mut b);\n": "        let a_ret = add1(&mut b);\n        b.v = b.v + 0;\n        let b_ret = add10(&mut b);\n        b.v = b.v + 0;\n"}
+        {"        let b_ret = add10(&mut b);\n        let c_ret = add100(&mut b);\n        sum = sum + a_ret + b_ret + c_ret;\n": "        sum = sum + a_ret;\n"},
+        {"        let c_ret = add100(&mut b);\n        sum = sum + a_ret + b_ret + c_ret;\n": "        sum = sum + a_ret + b_ret;\n"}
     ]},
     "wir_expect:O2": ["let $hfs_v_"],
     "wir_not_expect:O2": ["/add1\"(b);\n            $hfs_v_", "/add10\"(b);\n            $hfs_v_"]

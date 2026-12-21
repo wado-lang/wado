@@ -1,0 +1,33 @@
+// A second `let ... else` whose `else` is taken leaves the first binding
+// unread: the call reading both bindings never runs. The first binding's load
+// is dead and gone, so nothing may move that call's read of it ahead of the
+// second `else`'s exit.
+
+use { HashMap } from "core:collections";
+
+variant V {
+    Int(i64),
+    Obj(HashMap<String, V>),
+}
+
+fn fill(fields: &mut HashMap<String, V>, layer: &HashMap<String, V>) {
+    for let [key, value] of layer.entries() {
+        fields[*key] = *value;
+    }
+}
+
+fn merge(base: V, overlay: V) -> V {
+    let Obj(mut merged) = base else {
+        return overlay;
+    };
+    let Obj(layer) = overlay else {
+        return overlay;
+    };
+    fill(&mut merged, &layer);
+    return V::Obj(merged);
+}
+
+test "a non-object overlay replaces an object" {
+    let base = V::Obj({ a: V::Int(5) } as HashMap<String, V>);
+    assert merge(base, V::Int(5)) matches { Int(5) };
+}
