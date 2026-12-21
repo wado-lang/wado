@@ -2113,9 +2113,9 @@ fn build_propagation_closure_sem(
             .values()
             .flat_map(|module| &module.items)
             .filter_map(|item| match item {
-                Item::Resource(decl) if cm_import_of(&decl.attrs).is_some() => {
-                    Some(resource_effect(resolutions, resolutions.defs().def_at(decl.id)))
-                }
+                Item::Resource(decl) if cm_import_of(&decl.attrs).is_some() => Some(
+                    resource_effect(resolutions, resolutions.defs().def_at(decl.id)),
+                ),
                 _ => None,
             })
             .collect(),
