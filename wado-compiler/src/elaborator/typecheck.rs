@@ -161,8 +161,8 @@ fn check_at(
     }
     // Both refs: check inner compatibility
     if actual_is_ref && expected_is_ref {
-        let actual_is_mut = type_table.is_mut_ref(actual);
-        let expected_is_mut = type_table.is_mut_ref(expected);
+        let actual_is_mut = type_table.is_spelled_mut_ref(actual);
+        let expected_is_mut = type_table.is_spelled_mut_ref(expected);
         // &mut T -> &T is ok; &T -> &mut T is not. A cell passes for a `&T`,
         // and only a cell for a cell.
         let is_cell = |ty| matches!(type_table.get(ty), ResolvedType::Shared(_));
@@ -398,7 +398,8 @@ pub(super) fn meetings(
     let (actual_inner, actual_is_ref) = unwrap_ref(actual, type_table);
     let (expected_inner, expected_is_ref) = unwrap_ref(expected, type_table);
     if actual_is_ref || expected_is_ref {
-        let into_mut = !type_table.is_mut_ref(actual) && type_table.is_mut_ref(expected);
+        let into_mut =
+            !type_table.is_spelled_mut_ref(actual) && type_table.is_spelled_mut_ref(expected);
         if actual_is_ref && expected_is_ref && !into_mut {
             meetings(actual_inner, expected_inner, type_table, rules, out);
         }
@@ -865,7 +866,7 @@ fn packs_named(layout: &[TupleSlot]) -> Vec<TypeParamId> {
 /// Unwrap one layer of reference, a cell included, returning (`inner_type`,
 /// `was_ref`).
 fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
-    match type_table.ref_pointee(type_id) {
+    match type_table.spelled_ref_pointee(type_id) {
         Some(inner) => (inner, true),
         None => (type_id, false),
     }
@@ -1201,7 +1202,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let carries_pack = |ty: TypeId| {
             table.contains_type_pack(ty)
                 || matches!(
-                    table.get(table.peel_refs(ty)),
+                    table.get(table.peel_spelled_refs(ty)),
                     ResolvedType::PackElement { .. }
                 )
         };

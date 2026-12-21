@@ -194,7 +194,7 @@ fn collect_synthesised_impls(project: &Package) -> SynthesisedImpls {
 /// module synthesising its own stub, so a project-wide entry would mis-route.
 /// Every other type names one defining module.
 fn receiver_is_per_module_synth(receiver_type_id: tir::TypeId, tt: &TypeTable) -> bool {
-    match tt.get(tt.peel_refs(receiver_type_id)) {
+    match tt.get(tt.peel_spelled_refs(receiver_type_id)) {
         ResolvedType::Function { .. } => true,
         ResolvedType::Resource { type_args, .. } => !type_args.is_empty(),
         _ => false,

@@ -1496,7 +1496,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn struct_fields_of_type(&self, type_id: TypeId) -> Option<&StructFieldInfo> {
         let head = {
             let table = self.tysys.type_table.borrow();
-            match table.get(table.peel_refs(type_id)) {
+            match table.get(table.peel_spelled_refs(type_id)) {
                 ResolvedType::Struct { def, .. } => Some(*def),
                 _ => None,
             }
@@ -1516,7 +1516,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return trait_env::ImplTargetKey::of_decl(self.tysys.resolutions.defs(), def);
         }
         let tt = self.tysys.type_table.borrow();
-        let peeled = tt.peel_refs(type_id);
+        let peeled = tt.peel_spelled_refs(type_id);
         match tt.get(peeled) {
             tir::ResolvedType::TypeParam { id } => trait_env::ImplTargetKey::TypeParam {
                 owner: id.owner,
@@ -1582,7 +1582,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return self.tysys.resolutions.prelude_decl(&name);
         }
         let tt = self.tysys.type_table.borrow();
-        tt.nominal_def(tt.peel_refs(type_id))
+        tt.nominal_def(tt.peel_spelled_refs(type_id))
     }
 
     /// Decl identity of the link in `type_id`'s newtype chain that `impl_name`
@@ -1594,7 +1594,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         type_id: tir::TypeId,
         impl_name: &str,
     ) -> Option<DefId> {
-        let mut current = self.tysys.type_table.borrow().peel_refs(type_id);
+        let mut current = self.tysys.type_table.borrow().peel_spelled_refs(type_id);
         loop {
             // `impl_name` is a receiver name, so it carries its declaring
             // module. Build the same form from the candidate declaration
@@ -2201,7 +2201,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .impl_is_concrete_instantiation(&impl_block.ty, &impl_block.type_params)
         {
             let tt = self.tysys.type_table.borrow();
-            let peeled = tt.peel_refs(self_type);
+            let peeled = tt.peel_spelled_refs(self_type);
             let is_instantiation = match tt.get(peeled) {
                 ResolvedType::Newtype { type_args, .. } => !type_args.is_empty(),
                 // The shapes a call site mangles with their arguments.
@@ -2380,7 +2380,7 @@ impl TypeSystem {
     /// `Array<T>` under.
     fn builtin_type_name(&self, type_id: tir::TypeId) -> Option<String> {
         let tt = self.type_table.borrow();
-        match tt.get(tt.peel_refs(type_id)) {
+        match tt.get(tt.peel_spelled_refs(type_id)) {
             ResolvedType::Primitive(prim) => Some(prim.as_str().to_string()),
             ResolvedType::Unit => Some(name::UNIT_TYPE_NAME.to_string()),
             ResolvedType::Never => Some(name::NEVER_TYPE_NAME.to_string()),
