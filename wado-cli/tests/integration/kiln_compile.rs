@@ -21,7 +21,7 @@ use wado_compiler::kiln::{GeneratorModule, InvocationPath};
 use wado_compiler::{CompilerHost, GeneratorInputFile, GeneratorRequest, LogLevel};
 use wado_host::kiln::driver::{GeneratorProvider, ProviderError};
 
-use crate::common::runtime;
+use crate::common::current_thread_runtime;
 
 const MINIMAL_GENERATOR: &str = r#"
 use { Request, Response, Error } from "core:kiln";
@@ -103,7 +103,7 @@ fn first_run_compiles_second_run_hits_cache() {
         "provider starts with no compiles"
     );
 
-    let first = runtime()
+    let first = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("first compile should succeed");
     assert!(
@@ -144,7 +144,7 @@ fn first_run_compiles_second_run_hits_cache() {
     // return identical bytes, and leave the compile counter untouched.
     // No sleep needed — `compile_count` is the direct observation
     // point, not filesystem mtime.
-    let second = runtime()
+    let second = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("second compile should succeed from cache");
     // Wasm bytes and source hash must round-trip. Descriptor `span`
@@ -179,7 +179,7 @@ fn source_edit_invalidates_cache() {
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
 
-    let first = runtime()
+    let first = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("first compile should succeed");
     assert_eq!(provider.compile_count(), 1);
@@ -190,7 +190,7 @@ fn source_edit_invalidates_cache() {
     let edited = format!("{MINIMAL_GENERATOR}\nfn __touched() -> bool {{ return true; }}\n");
     std::fs::write(&gen_path, edited).unwrap();
 
-    let second = runtime()
+    let second = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("second compile after edit should succeed");
     assert_eq!(
@@ -222,7 +222,7 @@ fn adapter_generator_compiles_like_raw_request_generator() {
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./adapter_generator.wado"));
 
-    let component = runtime()
+    let component = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("adapter-form generator must compile");
     assert!(
@@ -249,7 +249,7 @@ fn no_options_generator_compiles_and_runs() {
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module =
         GeneratorModule::LocalPath(InvocationPath::normalize("./no_options_generator.wado"));
-    let resolved = runtime()
+    let resolved = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("no-options generator must compile");
     assert!(
@@ -271,7 +271,7 @@ fn no_options_generator_compiles_and_runs() {
         module: "wado-lang:proto/gen".to_string(),
         options: wado_compiler::kiln::CanonicalOptions::default(),
     };
-    let response = runtime()
+    let response = current_thread_runtime()
         .block_on(async { host.run_generator(&resolved.wasm, request).await })
         .expect("no-options generator must run");
     assert_eq!(response.files[0].content, "wado-lang:proto/gen tokenizer");
@@ -299,7 +299,7 @@ fn one_generator_has_one_identity_however_it_is_addressed() {
         std::fs::create_dir_all(&root).unwrap();
         let provider = CliGeneratorProvider::new(root);
         let module = GeneratorModule::LocalPath(InvocationPath::normalize(module));
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve should succeed")
     };
@@ -331,7 +331,7 @@ fn copies_of_one_generator_at_different_paths_build_identically() {
         std::fs::write(root.join("my_generator.wado"), MINIMAL_GENERATOR).unwrap();
         let provider = CliGeneratorProvider::new(root);
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
-        runtime()
+        current_thread_runtime()
             .block_on(async { provider.resolve(&module).await })
             .expect("resolve should succeed")
     };
@@ -377,7 +377,7 @@ fn concurrent_resolves_build_the_generator_once() {
                 let module =
                     GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
                 barrier.wait();
-                let resolved = runtime()
+                let resolved = current_thread_runtime()
                     .block_on(async { provider.resolve(&module).await })
                     .expect("concurrent resolve should succeed");
                 assert!(
@@ -408,7 +408,7 @@ fn concurrent_resolves_build_the_generator_once() {
 fn missing_local_path_surfaces_internal() {
     let provider = CliGeneratorProvider::new(PathBuf::from("/nonexistent-wado-kiln-root"));
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./nowhere.wado"));
-    let err = runtime()
+    let err = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect_err("missing path should fail");
     match err {
@@ -468,14 +468,14 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./entry.wado"));
 
-    let _first = runtime()
+    let _first = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("first compile should succeed");
     assert_eq!(provider.compile_count(), 1);
 
     // Cache hit on the entry file alone — the entry's SHA-256 is
     // unchanged, so an entry-file-only key kept pointing at the same WASM.
-    let _second = runtime()
+    let _second = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("second compile should succeed");
     assert_eq!(
@@ -495,7 +495,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     )
     .unwrap();
 
-    let _third = runtime()
+    let _third = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("third compile should succeed");
     assert_eq!(
@@ -506,7 +506,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
 
     // After the rebuild the new index should reflect the latest
     // helper hash, so a fourth call hits cache cleanly.
-    let _fourth = runtime()
+    let _fourth = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("fourth compile should succeed");
     assert_eq!(
@@ -552,7 +552,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./entry.wado"));
 
     // Run 1: cold cache.
-    let first = runtime()
+    let first = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("first compile should succeed");
     assert_eq!(provider.compile_count(), 1);
@@ -566,7 +566,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let _ = std::fs::remove_dir_all(tmp.join("build"));
 
     // Run 2: same source bytes, fresh compile.
-    let second = runtime()
+    let second = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("second compile should succeed");
     assert_eq!(
@@ -617,7 +617,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./entry.wado"));
 
-    let baseline = runtime()
+    let baseline = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("baseline compile should succeed");
     std::fs::write(
@@ -625,7 +625,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
         "// after\npub fn answer() -> i32 { return 42; }\n",
     )
     .unwrap();
-    let after = runtime()
+    let after = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("post-edit compile should succeed");
     assert_ne!(
@@ -671,14 +671,14 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./entry.wado"));
 
     // Step 1: compile at "HEAD" — capture the baseline hash.
-    let head = runtime()
+    let head = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("HEAD compile should succeed");
     let baseline = head.source_hash;
 
     // Step 2: edit the transitive helper to a different body.
     std::fs::write(&helper_path, "pub fn answer() -> i32 { return 99; }\n").unwrap();
-    let edited = runtime()
+    let edited = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("edited compile should succeed");
     assert_ne!(
@@ -689,7 +689,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
 
     // Step 3: revert the helper to its original byte content.
     std::fs::write(&helper_path, helper_original).unwrap();
-    let reverted = runtime()
+    let reverted = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("post-revert compile should succeed");
     assert_eq!(
@@ -722,7 +722,7 @@ fn host_caches_compiled_component_across_run_generator_calls() {
     // first call.
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
-    let resolved = runtime()
+    let resolved = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("generator compiles");
 
@@ -747,13 +747,13 @@ fn host_caches_compiled_component_across_run_generator_calls() {
     };
 
     // First call: cranelift AOT runs, count goes to 1.
-    runtime()
+    current_thread_runtime()
         .block_on(async { host.run_generator(&resolved.wasm, request()).await })
         .expect("first generator run");
     assert_eq!(host.kiln_component_compile_count(), 1);
 
     // Second call with the same bytes: cache must hit, count stays at 1.
-    runtime()
+    current_thread_runtime()
         .block_on(async { host.run_generator(&resolved.wasm, request()).await })
         .expect("second generator run");
     assert_eq!(
@@ -769,14 +769,14 @@ fn host_caches_compiled_component_across_run_generator_calls() {
     let alt_path = tmp.join("alt_generator.wado");
     std::fs::write(&alt_path, ADAPTER_GENERATOR).unwrap();
     let alt_module = GeneratorModule::LocalPath(InvocationPath::normalize("./alt_generator.wado"));
-    let alt = runtime()
+    let alt = current_thread_runtime()
         .block_on(async { provider.resolve(&alt_module).await })
         .expect("alt generator compiles");
     assert_ne!(
         resolved.wasm, alt.wasm,
         "distinct generators must produce distinct wasm"
     );
-    runtime()
+    current_thread_runtime()
         .block_on(async { host.run_generator(&alt.wasm, request()).await })
         .expect("alt generator run");
     assert_eq!(
@@ -805,7 +805,7 @@ fn a_run_cache_pins_the_generator_across_a_mid_run_edit() {
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
 
     let first_provider = CliGeneratorProvider::new(tmp.clone()).with_run_cache(run.clone());
-    let first = runtime()
+    let first = current_thread_runtime()
         .block_on(async { first_provider.resolve(&module).await })
         .expect("first compile should succeed");
     assert_eq!(first_provider.compile_count(), 1);
@@ -815,7 +815,7 @@ fn a_run_cache_pins_the_generator_across_a_mid_run_edit() {
     std::fs::write(&gen_path, edited).unwrap();
 
     let second_provider = CliGeneratorProvider::new(tmp.clone()).with_run_cache(run.clone());
-    let second = runtime()
+    let second = current_thread_runtime()
         .block_on(async { second_provider.resolve(&module).await })
         .expect("second resolve should succeed");
     assert_eq!(
@@ -854,14 +854,14 @@ fn a_provider_without_a_run_cache_still_sees_an_edit() {
 
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
-    let first = runtime()
+    let first = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("first compile should succeed");
 
     let edited = format!("{MINIMAL_GENERATOR}\nfn __touched() -> bool {{ return true; }}\n");
     std::fs::write(&gen_path, edited).unwrap();
 
-    let second = runtime()
+    let second = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("second compile should succeed");
     assert_ne!(
@@ -885,7 +885,7 @@ fn shared_kiln_cache_compiles_generator_once_across_hosts() {
 
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
-    let resolved = runtime()
+    let resolved = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("generator compiles");
 
@@ -914,10 +914,10 @@ fn shared_kiln_cache_compiles_generator_once_across_hosts() {
     let host_b = FilesystemCompilerHost::with_log_level(tmp.clone(), LogLevel::Off)
         .with_shared_run_cache(cache.clone());
 
-    runtime()
+    current_thread_runtime()
         .block_on(async { host_a.run_generator(&resolved.wasm, request()).await })
         .expect("first host generator run");
-    runtime()
+    current_thread_runtime()
         .block_on(async { host_b.run_generator(&resolved.wasm, request()).await })
         .expect("second host generator run");
 
@@ -945,7 +945,7 @@ fn shared_kiln_cache_compiles_generator_once_under_concurrency() {
 
     let provider = CliGeneratorProvider::new(tmp.clone());
     let module = GeneratorModule::LocalPath(InvocationPath::normalize("./my_generator.wado"));
-    let resolved = runtime()
+    let resolved = current_thread_runtime()
         .block_on(async { provider.resolve(&module).await })
         .expect("generator compiles");
 
@@ -979,7 +979,7 @@ fn shared_kiln_cache_compiles_generator_once_under_concurrency() {
                     },
                 };
                 barrier.wait();
-                runtime()
+                current_thread_runtime()
                     .block_on(async { host.run_generator(wasm, request).await })
                     .expect("concurrent generator run");
             });
