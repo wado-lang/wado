@@ -27,8 +27,9 @@ impl Client for PassClient {
     ..forward
 }
 
+// The mock builds its response on the host, so it declares what that reaches.
 impl Client for MockClient {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with Response {
         self.calls += 1;
         let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
         self.ends.push(trailers_tx);

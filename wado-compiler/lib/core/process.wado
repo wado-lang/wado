@@ -341,7 +341,9 @@ affine variant Exit {
     Ended(Result<ExitStatus, ErrorCode>),
 }
 
-fn exit_of(read: FutureReadCopy<Result<ExitStatus, ErrorCode>>) -> Result<ExitStatus, ErrorCode> with Future {
+fn exit_of(
+    read: FutureReadCopy<Result<ExitStatus, ErrorCode>>,
+) -> Result<ExitStatus, ErrorCode> with (Future, WaitableSet) {
     return read.finish().expect("a host reports how every child ended");
 }
 
@@ -378,7 +380,7 @@ impl Child {
         let ended = match self.exit.take().unwrap() {
             Ended(ended) => ended,
             Running(read) => {
-                let mut set = WaitableSet::<Race>::new();
+                let mut set = Selector::<Race>::new();
                 set.insert(Race::Read(read));
                 set.insert(Race::Timer(MonotonicClock::wait_for(how_long)));
                 if let Read(read) = set.wait().member {
@@ -450,7 +452,7 @@ impl Waitable for Pipe;
 /// filling one pipe never blocks against a parent reading the other.
 fn capture(child: &mut Child, limit: i32) -> Captured with Process {
     let mut captured = Captured { stdout: [], stderr: [], too_large: false };
-    let mut set = WaitableSet::<Pipe>::new();
+    let mut set = Selector::<Pipe>::new();
     set.insert(Pipe::Out(child.stdout.take().unwrap().start_read(STREAM_CHUNK_BYTES)));
     set.insert(Pipe::Err(child.stderr.take().unwrap().start_read(STREAM_CHUNK_BYTES)));
     while !set.is_empty() {

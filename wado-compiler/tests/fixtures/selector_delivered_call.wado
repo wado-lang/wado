@@ -7,7 +7,7 @@ use { MonotonicClock } from "wasi:clocks";
 /// A call the host resolves after it starts, handed back by the set that
 /// delivered its resolution.
 fn delivered() -> AsyncCall<()> with MonotonicClock {
-    let mut set = WaitableSet::<AsyncCall<()>>::new();
+    let mut set = Selector::<AsyncCall<()>>::new();
     set.insert(MonotonicClock::wait_for(1_000_000));
     loop {
         let ready = set.wait();
@@ -35,13 +35,13 @@ export fn run() with (Stdout, MonotonicClock) {
     builtin::drop(dropped);
     println("dropped");
 
-    let mut again = WaitableSet::<AsyncCall<()>>::new();
+    let mut again = Selector::<AsyncCall<()>>::new();
     again.insert(delivered());
     let ready = again.wait();
     ready.member.wait();
     println(`inserted again, ${again.len()} left`);
 
-    let mut timers = WaitableSet::<Timer>::new();
+    let mut timers = Selector::<Timer>::new();
     timers.insert(Timer::Only(MonotonicClock::wait_for(1_000_000)));
     let first = timers.wait();
     builtin::drop(first);

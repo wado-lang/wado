@@ -23,8 +23,10 @@ impl MockClient {
     }
 }
 
+// The mock builds its response on the host, so it declares what that reaches,
+// and the function installing it holds that too.
 impl Client for MockClient {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
         self.calls += 1;
         assert request.get_path_with_query() matches { Some("/upstream") };
         let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
@@ -53,7 +55,7 @@ fn status_of(response: Response) -> i32 with Response {
     return response.get_status_code() as i32;
 }
 
-export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
     let mut mock = MockClient { calls: 0 };
     let upstream = with Client => &mut mock do {
         fetch_upstream();

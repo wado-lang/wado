@@ -14,6 +14,11 @@ resource EventTarget {
 resource Node extends EventTarget {
     #[cm("test:dom/dom#name")]
     fn name(&self) -> String;
+
+    // Mentioning `EventTarget` makes `with Node` hold it, which answers none
+    // of its operations.
+    #[cm("test:dom/dom#target")]
+    fn target(&self) -> EventTarget;
 }
 
 #[cm("test:dom/dom#other", linearity = "unrestricted", repr = "externref", classes = "2..=2")]
@@ -77,6 +82,10 @@ impl EventTarget for Mock {
 impl Node for Mock {
     fn name(&self, this: &Node) -> String {
         resume "n"
+    }
+
+    fn target(&self, this: &Node) -> EventTarget {
+        resume EventTarget::backed_by(Mock {})
     }
 }
 
