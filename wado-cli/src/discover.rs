@@ -519,9 +519,9 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
     }
 }
 
-/// `p` folded as a Wado path, the shape `wado test`'s `--filter` and the
-/// `exclude` patterns are matched against. A name the fold refuses, a file
-/// `C:x` at the top of a relative walk, is shown as the host wrote it.
+/// `p` folded as a Wado path, the form `wado test` names a file in. A name the
+/// fold refuses, a file `C:x` at the top of a relative walk, is shown as the
+/// host wrote it.
 pub fn display_path(p: &Path) -> String {
     WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
 }
