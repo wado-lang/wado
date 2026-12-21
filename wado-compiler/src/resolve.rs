@@ -370,6 +370,7 @@ impl Resolutions {
                 symbols,
                 defs: &defs,
                 binders: Vec::new(),
+                first_visible_binder: 0,
                 locals: Vec::new(),
                 bindings: Vec::new(),
                 scopes: &scopes,
@@ -908,6 +909,11 @@ struct Resolver<'a> {
     /// Binders in scope, innermost last. A name found here is bound by an
     /// enclosing item, and no module scope is consulted for it.
     binders: Vec<IndexMap<String, Bound>>,
+    /// The first of `binders` a name may reach. A local struct, or a local
+    /// newtype with parameters, raises it past the enclosing items' scopes: it
+    /// is elaborated with its own parameters alone, so an outer one is an
+    /// unknown type there.
+    first_visible_binder: usize,
     effect_binders: &'a mut IndexMap<AstId, String>,
     binder_owners: &'a mut IndexMap<AstId, DefId>,
     packs: &'a mut hashmap::IndexSet<(DefId, String)>,
@@ -956,7 +962,7 @@ struct Resolver<'a> {
 
 impl Resolver<'_> {
     fn bound(&self, name: &str) -> Option<Bound> {
-        self.binders
+        self.binders[self.first_visible_binder..]
             .iter()
             .rev()
             .find_map(|scope| scope.get(name).copied())
@@ -1479,6 +1485,18 @@ impl AstVisitor<'_> for Resolver<'_> {
             | Item::Error(_) => (&[], None, None),
         };
         let owner = owner.map(|id| self.defs.def_at(id));
+        // A local newtype with no parameters of its own resolves its base in
+        // the enclosing scope; one with parameters, and a struct, with only
+        // their own.
+        let sealed = match item {
+            Item::Struct(_) => true,
+            Item::Newtype(n) => !n.type_params.is_empty(),
+            _ => false,
+        };
+        let outer_visible = self.first_visible_binder;
+        if sealed && !self.locals.is_empty() {
+            self.first_visible_binder = self.binders.len();
+        }
         // The item's attributes reach its type parameters too, so this walk
         // scopes them rather than `walk_item`.
         self.visit_attributed(item.attrs(), |s| {
@@ -1486,6 +1504,7 @@ impl AstVisitor<'_> for Resolver<'_> {
                 ast::walk_item_contents(s, item);
             });
         });
+        self.first_visible_binder = outer_visible;
     }
 
     /// A parameter's bounds read the names around the associated type, and

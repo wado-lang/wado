@@ -33,6 +33,26 @@ impl Holder {
     }
 }
 
+trait Depth {
+    fn base(&self) -> i32;
+
+    fn depth(&self) -> i32 {
+        struct Level {
+            n: i32,
+            up: Option<Self>,
+        }
+        let root = Level { n: self.base(), up: null };
+        let leaf = Level { n: 1, up: Some(root) };
+        return leaf.n + leaf.up.unwrap().n;
+    }
+}
+
+impl Depth for Holder {
+    fn base(&self) -> i32 {
+        return self.n;
+    }
+}
+
 test "a struct's Self is the struct" {
     let n = Node { v: 1, next: Some(Node { v: 2, next: null }) };
     assert n.next.unwrap().v == 2;
@@ -55,4 +75,5 @@ test "a local struct's Self is that struct" {
     let l = Local { next: Some(Local { next: null }) };
     assert l.next matches { Some(_) };
     assert Holder { n: 41 }.chain() == 42;
+    assert Holder { n: 2 }.depth() == 3;
 }

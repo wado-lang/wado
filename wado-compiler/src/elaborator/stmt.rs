@@ -487,32 +487,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Report a written type position naming a type no declaration answers
-    /// here, and say whether it did. Unlike a bound or a signature it names no
-    /// type parameter it does not already have in scope, so the site's answer
-    /// is decisive.
-    pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
-        !self.logger.has_errors() && self.reject_unresolved_heads(ty)
-    }
-
     /// [`Self::reject_unresolved_annotation`] over each of a turbofish's
-    /// arguments, which name types as an annotation does. Each is reported
-    /// whatever was reported before, as the call's own resolution reaches it.
+    /// arguments, which name types as an annotation does.
     pub(super) fn reject_unresolved_args(&mut self, args: &[ast::Type]) {
         for arg in args {
-            self.reject_unresolved_heads(arg);
+            self.reject_unresolved_annotation(arg);
         }
     }
 
-    /// Report each head of `ty` naming no type here, and say whether one did.
-    fn reject_unresolved_heads(&mut self, ty: &ast::Type) -> bool {
+    /// Report each head of a written type naming no type here, and say whether
+    /// one did. Unlike a bound or a signature it names no type parameter it
+    /// does not already have in scope, so the site's answer is decisive. A head
+    /// the early type-name check reported is not reported again.
+    pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
         let mut reported = false;
         self.walk_type_heads(ty, &mut |scope, id, name, span| {
             let Some(error) = TypeError::not_a_type_at(&scope.tysys.resolutions, id, name, span)
             else {
                 return false;
             };
-            let _ = scope.emit(error);
+            if !scope.tysys.unknown_type_sites.contains(&id) {
+                let _ = scope.emit(error);
+            }
             reported = true;
             true
         });
@@ -531,6 +527,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let def = self.tysys.def_at(newtype_decl.id);
         let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
+            self.reject_unresolved_annotation(&base);
             self.sem
                 .decls
                 .local
