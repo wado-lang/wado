@@ -10,6 +10,7 @@ use wado_host::guest_views;
 use wado_host::options::{CliExit, LogLevel};
 use wado_host::runner::{self, Program, RunOptions};
 use wado_host::sync;
+use wado_host::test_serve::{self, ServeOptions, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
@@ -39,6 +40,8 @@ struct Host {
     gpu: Arc<Gpu>,
     polls: Polls,
     log_level: LogLevel,
+    /// What a test's store holds; `None` under `run`.
+    test: Option<TestParts>,
 }
 
 guest_views!(Host, guest);
@@ -51,10 +54,23 @@ impl WorkerState for Host {
             gpu: Arc::clone(&self.gpu),
             polls: self.polls.clone(),
             log_level: self.log_level,
+            test: self.test.as_ref().map(TestParts::for_worker),
         }
     }
 
-    fn report(&mut self) {}
+    fn report(&mut self) {
+        if let Some(parts) = &mut self.test {
+            parts.test.report();
+        }
+    }
+}
+
+impl TestGuest for Host {
+    fn test_parts(&mut self) -> &mut TestParts {
+        self.test
+            .as_mut()
+            .expect("only a test's store links what reads its parts")
+    }
 }
 
 impl Host {
@@ -146,21 +162,53 @@ impl WasiWebGpuCtxView for Host {
 /// Run a component that exports `wasi:cli/run`, on the GPU already found.
 pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<(), CliExit> {
     let guest = options.guest(program)?;
+    polled(gpu, async |gpu, polls| {
+        let host = Host {
+            guest,
+            gpu,
+            polls,
+            log_level: options.log_level,
+            test: None,
+        };
+        runner::run(
+            "wado-run-webgpu",
+            &program.wasm,
+            &options.engine(),
+            host,
+            link,
+        )
+        .await
+    })
+    .await
+}
+
+/// Serve `wado test` the tests it hands over, on the GPU already found.
+pub async fn serve(options: ServeOptions, gpu: Gpu) -> Result<(), CliExit> {
+    let log_level = options.log_level;
+    polled(gpu, async |gpu, polls| {
+        test_serve::serve(
+            options,
+            |guest, parts| Host {
+                guest,
+                gpu: Arc::clone(&gpu),
+                polls: polls.clone(),
+                log_level,
+                test: Some(parts),
+            },
+            link,
+        )
+        .await
+    })
+    .await
+}
+
+/// `body`, on `gpu` and with a poller of its instance, which ends with it.
+async fn polled(
+    gpu: Gpu,
+    body: impl AsyncFnOnce(Arc<Gpu>, Polls) -> Result<(), CliExit>,
+) -> Result<(), CliExit> {
     let (polls, poller) = spawn_poller(Arc::clone(&gpu.instance)).map_err(anyhow::Error::from)?;
-    let host = Host {
-        guest,
-        gpu: Arc::new(gpu),
-        polls: polls.clone(),
-        log_level: options.log_level,
-    };
-    let ran = runner::run(
-        "wado-run-webgpu",
-        &program.wasm,
-        &options.engine(),
-        host,
-        link,
-    )
-    .await;
+    let ran = body(Arc::new(gpu), polls.clone()).await;
     // Joined rather than left to the exit: the driver's teardown at exit
     // deadlocks with a poll, or with the instance's drop, still running on
     // another thread. A worker still answering keeps a notifier, so the
