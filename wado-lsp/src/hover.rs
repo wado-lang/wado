@@ -172,6 +172,7 @@ fn render_local_binding(sem: &Semantics, def_id: AstId, name: &str) -> Option<St
     ast_search::find_in_module(
         module,
         LocalRenderer {
+            sem,
             target: def_id,
             name,
             result: None,
@@ -187,14 +188,31 @@ fn render_local_binding(sem: &Semantics, def_id: AstId, name: &str) -> Option<St
 /// Only the shapes carrying extra syntax are intercepted: `Stmt::Let` (for
 /// `mut` and the type annotation), function and closure parameters. Every
 /// other binding site — match arms, `if let` / `while let`, `for … of` —
-/// reaches [`Self::visit_pattern`] and renders as a bare `let name`.
+/// reaches [`Self::visit_pattern`] and renders as `let name: T`.
+///
+/// A type the source writes for the binding is shown as written; any other
+/// is the one the elaborator inferred, as the inlay hint shows it.
 struct LocalRenderer<'a> {
+    sem: &'a Semantics,
     target: AstId,
     name: &'a str,
     result: Option<String>,
 }
 
 impl LocalRenderer<'_> {
+    /// `: T` for the binding: `written` when the source states it, else the
+    /// inferred type. Nothing when neither is known (the elaborator did not
+    /// reach the binding).
+    fn push_type(&self, written: Option<&ast::Type>, out: &mut String) {
+        if let Some(ty) = written {
+            out.push_str(": ");
+            unparse::unparse_type_into(ty, out);
+        } else if let Some(name) = self.sem.local_type_name(self.target) {
+            out.push_str(": ");
+            out.push_str(&name);
+        }
+    }
+
     /// The declaring param of `params`, rendered as `name: T`.
     fn render_param(&self, params: &[ast::Param]) -> Option<String> {
         let param = params.iter().find(|p| p.id == self.target)?;
@@ -203,9 +221,9 @@ impl LocalRenderer<'_> {
         Some(out)
     }
 
-    /// `let [mut ]name[: T]`. The annotation is shown only for a simple
-    /// binding — for a destructuring pattern the annotation describes the
-    /// whole scrutinee, not the leaf the cursor sits on.
+    /// `let [mut ]name: T` for a `let` whose pattern is the binding itself.
+    /// A destructuring `let` falls through to [`Self::visit_pattern`]: its
+    /// annotation describes the whole value, not the leaf under the cursor.
     fn render_let(&self, l: &ast::LetStmt) -> Option<String> {
         if !pattern_binds(&l.pattern, self.target) {
             return None;
@@ -213,15 +231,7 @@ impl LocalRenderer<'_> {
         let mut out = String::new();
         out.push_str(if l.is_mut { "let mut " } else { "let " });
         out.push_str(self.name);
-        if let Some(ty) = &l.ty
-            && matches!(
-                &l.pattern,
-                ast::Pattern::Ident { .. } | ast::Pattern::MutIdent { .. }
-            )
-        {
-            out.push_str(": ");
-            unparse::unparse_type_into(ty, &mut out);
-        }
+        self.push_type(l.ty.as_ref(), &mut out);
         Some(out)
     }
 
@@ -230,10 +240,7 @@ impl LocalRenderer<'_> {
         let param = params.iter().find(|p| p.id == self.target)?;
         let mut out = String::from("|");
         out.push_str(&param.name);
-        if let Some(ty) = &param.ty {
-            out.push_str(": ");
-            unparse::unparse_type_into(ty, &mut out);
-        }
+        self.push_type(param.ty.as_ref(), &mut out);
         out.push('|');
         Some(out)
     }
@@ -295,7 +302,9 @@ impl AstVisitor<'_> for LocalRenderer<'_> {
             return;
         }
         if pattern_binds(pat, self.target) {
-            self.result = Some(format!("let {}", self.name));
+            let mut out = format!("let {}", self.name);
+            self.push_type(None, &mut out);
+            self.result = Some(out);
             return;
         }
         ast::walk_pattern(self, pat);
@@ -500,7 +509,35 @@ mod tests {
                 "}\n",
             );
             let result = hover_at(source, 3, 11).await.expect("hover on x");
-            assert_eq!(result.contents.value, "```wado\nlet x\n```");
+            assert_eq!(result.contents.value, "```wado\nlet x: i32\n```");
+        });
+    }
+
+    #[test]
+    fn unannotated_let_hover_shows_the_inferred_type() {
+        futures::executor::block_on(async {
+            let source = concat!(
+                "fn f() -> String {\n",
+                "    let name = \"world\";\n",
+                "    return `Hello, ${name}!`;\n",
+                "}\n",
+            );
+            let result = hover_at(source, 2, 21).await.expect("hover on name");
+            assert_eq!(result.contents.value, "```wado\nlet name: String\n```");
+        });
+    }
+
+    #[test]
+    fn untyped_closure_param_hover_shows_the_inferred_type() {
+        futures::executor::block_on(async {
+            let source = concat!(
+                "fn f() -> i32 {\n",
+                "    let g: fn(i32) -> i32 = |x| x + 1;\n",
+                "    return g(1);\n",
+                "}\n",
+            );
+            let result = hover_at(source, 1, 32).await.expect("hover on x");
+            assert_eq!(result.contents.value, "```wado\n|x: i32|\n```");
         });
     }
 
@@ -530,7 +567,7 @@ mod tests {
                 "}\n",
             );
             let result = hover_at(source, 2, 15).await.expect("hover on v");
-            assert_eq!(result.contents.value, "```wado\nlet v\n```");
+            assert_eq!(result.contents.value, "```wado\nlet v: i32\n```");
         });
     }
 
@@ -583,7 +620,7 @@ mod tests {
                 "}\n",
             );
             let result = hover_at(source, 2, 19).await.expect("hover on v");
-            assert_eq!(result.contents.value, "```wado\nlet v\n```");
+            assert_eq!(result.contents.value, "```wado\nlet v: i32\n```");
         });
     }
 
@@ -694,7 +731,7 @@ mod tests {
                 "    return apply(|n: i32| -> i32 { let doubled = n * 2; return doubled; });";
             let col = line.rfind("doubled").unwrap() as u32;
             let result = hover_at(source, 2, col).await.expect("hover on doubled");
-            assert_eq!(result.contents.value, "```wado\nlet doubled\n```");
+            assert_eq!(result.contents.value, "```wado\nlet doubled: i32\n```");
         });
     }
 
@@ -727,7 +764,7 @@ mod tests {
             let line = "    let _ = apply(|n: i32| -> i32 { let scaled = n * 3; return scaled; });";
             let col = line.rfind("scaled").unwrap() as u32;
             let result = hover_at(source, 3, col).await.expect("hover on scaled");
-            assert_eq!(result.contents.value, "```wado\nlet scaled\n```");
+            assert_eq!(result.contents.value, "```wado\nlet scaled: i32\n```");
         });
     }
 
