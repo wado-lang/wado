@@ -8,7 +8,9 @@
 //!
 //! A lend is a `&mut`, or a call of `IndexRefMut` lending an element of its
 //! container. One a `&mut self` method takes as its receiver is judged at the
-//! call, and one on the way to a place already judged is judged with it.
+//! call, and every other one where it is evaluated. A write's walk toward its
+//! storage stops at a lend on the way, which that lend's judgment covers; only
+//! a subscript's accessor is the subscript's, judged with the write.
 
 use std::ptr::from_ref;
 
@@ -192,7 +194,7 @@ impl Reach {
 struct Checker<'s, 'o> {
     sem: &'s Semantics,
     module: &'s ModuleSource,
-    /// The lends a judgment already took in, by node: each is judged once.
+    /// The lends already judged, by node: each is judged once.
     judged: IndexSet<*const TirExpr>,
     frames: Vec<Frame>,
     out: &'o mut Vec<WriteError>,
@@ -222,13 +224,9 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Judge `site`'s write into `reach` of `place`, reported at `span`, and
-    /// take in the lends on the way to it.
+    /// Judge `site`'s write into `reach` of `place`, reported at `span`.
     fn judge(&mut self, site: Site, place: &TirExpr, reach: Reach, span: Span) {
-        let mut lends = Vec::new();
-        let refusal = self.refusal(place, reach, &mut lends);
-        self.judged.extend(lends.into_iter().map(from_ref));
-        let refusal = match (&site, refusal) {
+        let refusal = match (&site, self.refusal(place, reach)) {
             (_, None) | (Site::Lend | Site::Receiver(_), Some(Refusal::Temporary)) => return,
             (_, Some(refusal)) => refusal,
         };
@@ -251,7 +249,11 @@ impl Checker<'_, '_> {
         } = &reference.kind
         {
             self.judge(site, place, self.lent_reach(place.type_id), span);
-        } else if self.lends_element(reference) {
+        } else if let TirExprKind::Call { args, .. } = &reference.kind
+            && self.lends_element(reference)
+        {
+            // The borrow of the container is this lend's own.
+            self.judged.insert(from_ref(&args[0].expr));
             let element = self
                 .sem
                 .types
@@ -318,15 +320,10 @@ impl Checker<'_, '_> {
     /// Why a write into `reach` of `at` is refused, if it is. The walk follows
     /// the place toward its storage, base by base, through every reference
     /// ([`Self::through`]): a `&` anywhere on the way refuses the write, even
-    /// past a `&mut`. The element an index accessor hands out is a part of its
-    /// container; each accessor the walk passes, with its receiver, goes into
-    /// `lends`.
-    fn refusal<'t>(
-        &self,
-        mut at: &'t TirExpr,
-        mut reach: Reach,
-        lends: &mut Vec<&'t TirExpr>,
-    ) -> Option<Refusal> {
+    /// past a `&mut`. The element a subscript's accessor hands out is a part
+    /// of its container. Any other lend on the way is judged on its own, so
+    /// the walk stops there.
+    fn refusal(&self, mut at: &TirExpr, mut reach: Reach) -> Option<Refusal> {
         let items = self.sem.types.compiler_items();
         loop {
             let base = if let TirExprKind::Call { func, args, .. } = &at.kind
@@ -338,7 +335,6 @@ impl Checker<'_, '_> {
                     break;
                 }
                 reach = reach.into_part();
-                lends.extend([at, &args[0].expr]);
                 container(args)
             } else if let Some((step_taken, base)) = step(at) {
                 match step_taken {
@@ -358,6 +354,9 @@ impl Checker<'_, '_> {
             } else {
                 break;
             };
+            if self.lends_element(base) && subscript_accessor(at, items).is_none() {
+                return None;
+            }
             reach = match self.through(at, base, reach) {
                 Ok(reach) => reach,
                 Err(refusal) => return Some(refusal),
@@ -449,14 +448,10 @@ impl TirRefVisitor for Checker<'_, '_> {
         } = &stmt.kind
             && value.marks().operand
         {
-            // A write through the operand judges the accessors on the way to
-            // it; any other lend in it, the operand itself among them, is
-            // judged where it is evaluated.
-            let mut lends = Vec::new();
-            let outcomes = [Reach::Whole, Reach::Part, Reach::Referent]
-                .map(|reach| self.refusal(value, reach, &mut lends));
-            self.judged.extend(lends.into_iter().map(from_ref));
-            self.judged.shift_remove(&from_ref(value));
+            // A write through the operand meets what a write into its value
+            // would.
+            let outcomes =
+                [Reach::Whole, Reach::Part, Reach::Referent].map(|reach| self.refusal(value, reach));
             self.frames
                 .last_mut()
                 .expect("a body is walked in its frame")
