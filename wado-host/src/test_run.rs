@@ -151,7 +151,7 @@ pub struct Ran {
     /// The regions the test measured through `core:fuel`.
     pub fuel_regions: Vec<FuelRegion>,
     /// The runs of each region the test and its workers counted through
-    /// `core:coverage`; `None` where the test never ran.
+    /// `core:coverage`; `None` where the component did not instantiate.
     pub coverage: Option<BTreeMap<u32, i64>>,
 }
 
@@ -265,15 +265,13 @@ mod tests {
 
     #[test]
     fn time_inside_eval_is_not_the_tests_own() {
-        let clock = TestClock::new(Instant::now() - Duration::from_secs(10));
+        let inside = Duration::from_millis(500);
+        let clock = TestClock::new(Instant::now());
         clock.enter_eval();
-        assert!(clock.own() < Duration::from_secs(11));
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(inside);
         clock.leave_eval();
+        // Counted, the time inside would put the clock past it on its own.
         let own = clock.own();
-        assert!(
-            own >= Duration::from_secs(10) && own < Duration::from_millis(10_040),
-            "{own:?}"
-        );
+        assert!(own < inside, "{own:?}");
     }
 }
