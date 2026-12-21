@@ -1,7 +1,8 @@
 // A block naming an unknown type answers any type where it names it, so a
 // call, a bound or a trait argument that block could answer reports nothing
 // more. The parts beside it still keep it from answering, as a `String` does
-// for a `Box<i32, bool>`.
+// for a `Box<i32, bool>`. A refused tuple element is one element, so the
+// `String` beside `Lost` keeps that block from an operand `[i32, bool]`.
 
 struct Box<T, U> { v: T, w: U }
 
@@ -33,7 +34,24 @@ fn pick_bool<T: Pick<bool>>(t: T) -> i32 {
     return t.pick();
 }
 
+struct Pt { n: i32 }
+
+impl Add<[Lost, String]> for Pt {
+    type Output = i32;
+    fn add(&self, _rhs: &[Lost, String]) -> i32 {
+        return 1;
+    }
+}
+
+impl Add<[i32, bool]> for Pt {
+    type Output = i32;
+    fn add(&self, _rhs: &[i32, bool]) -> i32 {
+        return 2;
+    }
+}
+
 test {
+    assert Pt { n: 0 } + [1, true] == 2;
     assert wrap(1, "one").tag() == 1;
     assert need(wrap(2, "two")) == 1;
     assert pick_bool(wrap(3, 4)) == 2;
@@ -43,10 +61,12 @@ test {
 __DATA__
 {
     "compile_error": "analysis error:",
-    "compile_error_count": 3,
+    "compile_error_count": 5,
     "compile_errors_contains": [
-        ":14:18: analysis error: unknown type 'Missing'",
-        ":22:11: analysis error: unknown type 'Absent'",
-        ":40:12: analysis error: no method 'tag' found on type 'Box<i32, bool>'"
+        ":15:18: analysis error: unknown type 'Missing'",
+        ":23:11: analysis error: unknown type 'Absent'",
+        ":39:11: analysis error: unknown type 'Lost'",
+        ":41:27: analysis error: unknown type 'Lost'",
+        ":58:12: analysis error: no method 'tag' found on type 'Box<i32, bool>'"
     ]
 }

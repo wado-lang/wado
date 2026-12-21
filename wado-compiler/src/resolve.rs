@@ -41,6 +41,16 @@ pub enum Resolution {
     Unresolved,
 }
 
+/// What a name in a type position denotes where it is written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Denotes {
+    Type,
+    /// A declaration sharing the type namespace without being a type, worded
+    /// by [`crate::defs::DefKind::non_type_wording`].
+    NonType(&'static str),
+    Nothing,
+}
+
 /// A binder that takes a name already reaching something else. Legal, and
 /// reported: the two declarations read alike at the use site.
 #[derive(Debug)]
@@ -749,6 +759,20 @@ impl Resolutions {
         self.refs.get(&site).copied().unwrap_or_else(|| {
             panic!("every reference site is resolved before elaboration, {site:?} was not")
         })
+    }
+
+    /// What the name written in a type position at `site` denotes there.
+    #[must_use]
+    pub fn denotes(&self, site: AstId) -> Denotes {
+        match self.get(site) {
+            Resolution::Def(def) => self
+                .defs()
+                .kind(def)
+                .non_type_wording()
+                .map_or(Denotes::Type, Denotes::NonType),
+            Resolution::Binder(_) | Resolution::Projection(_) => Denotes::Type,
+            Resolution::Unresolved => Denotes::Nothing,
+        }
     }
 
     #[must_use]

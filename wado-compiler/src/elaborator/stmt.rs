@@ -446,13 +446,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .fields = fields;
     }
 
-    /// Report what a signature's written types cannot mean.
+    /// Report what a signature's written types cannot mean. A receiver's
+    /// `Self` is the parser's, not written.
     pub(super) fn reject_signature_annotations(
         &mut self,
         params: &[ast::Param],
         return_type: Option<&ast::Type>,
     ) {
-        for param in params {
+        for param in params.iter().filter(|p| p.self_kind == ast::SelfKind::None) {
             self.reject_written_annotation(&param.ty);
         }
         if let Some(ty) = return_type {
@@ -506,26 +507,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Report each head of `ty` naming no type here, and say whether one did.
     fn reject_unresolved_heads(&mut self, ty: &ast::Type) -> bool {
         let mut reported = false;
-        self.walk_type_heads(ty, &mut |scope, id, name, span, has_args| {
-            if name == "Self" || scope.binder_at(id, name).is_some() {
+        self.walk_type_heads(ty, &mut |scope, id, name, span| {
+            let Some(error) = TypeError::not_a_type_at(&scope.tysys.resolutions, id, name, span)
+            else {
                 return false;
-            }
-            if scope.reject_non_type_decl(id, name, span) {
-                reported = true;
-                return true;
-            }
-            if scope.decl_key_at(Some(id)).is_some() {
-                return false;
-            }
-            // A bare name has tiers the module scope does not hold, `Self` and
-            // the frame's parameters among them. A head carrying arguments has none.
-            if !has_args && scope.resolve_named_type(id, name, span, false) != TypeTable::UNKNOWN {
-                return false;
-            }
-            let _ = scope.emit(TypeError::UnknownType {
-                name: name.to_string(),
-                span,
-            });
+            };
+            let _ = scope.emit(error);
             reported = true;
             true
         });

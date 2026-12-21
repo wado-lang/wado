@@ -4,7 +4,6 @@
 //! [`AnnotateState`] both the LSP and reify consume;
 //! [`Elaborator::build_tir_from_state`] reads it back for one [`TirModule`] each.
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,8 +11,8 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstVisitor, Block, Expr, GenericParam, HandleClasses, Item, Module, Pattern, Stmt,
-    Type, declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt, walk_type,
+    self, AstId, AstVisitor, Expr, GenericParam, HandleClasses, Item, Module, Pattern, Stmt, Type,
+    declared_handle_classes, declares_extern_handle, walk_expr, walk_stmt, walk_type,
     world_import_of,
 };
 use crate::bail_with;
@@ -66,12 +65,8 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-use crate::name::{
-    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
-    namespace_member_alias, split_namespace_member,
-};
-use crate::primitive::PrimitiveType;
-use crate::resolve::{Resolution, Resolutions, head_site};
+use crate::name::{FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias};
+use crate::resolve::{Denotes, Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
@@ -812,7 +807,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                         data.resource_types.insert(
                             def,
                             ResourceInfo {
-                                name: resource_decl.name.clone(),
                                 defined_at: resource_decl.id,
                                 type_params: RealTypeParams::of(&resource_decl.type_params),
                             },
@@ -1570,34 +1564,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let data = Rc::new(data);
 
-        // Every type name the program declares anywhere: the validator below
-        // rejects only a name no module declares. Scope is the resolver's.
-        let known_type_names: IndexSet<String> = data
-            .known_types()
-            .map(|def| resolutions.defs().name(def).to_string())
-            .chain(data.resource_types.values().map(|info| info.name.clone()))
-            .chain(
-                PrimitiveType::all_primitive_names()
-                    .iter()
-                    .map(ToString::to_string),
-            )
-            .chain(modules.values().flat_map(|module| {
-                module.items.iter().filter_map(|item| match item {
-                    Item::BuiltinTypeDecl(decl) => Some(decl.name.clone()),
-                    _ => None,
-                })
-            }))
-            .collect();
-
-        // Every module's type names are known here, so an unrecognized one is
-        // undefined rather than left to become UNKNOWN in pre-resolution.
-        let unknown_type_sites = Self::validate_type_definitions(
-            modules,
-            &known_type_names,
-            &resolutions,
-            logger,
-            &served,
-        )?;
+        // A name refused here is the error type in pre-resolution, rather than
+        // left to become UNKNOWN.
+        let unknown_type_sites =
+            Self::validate_type_definitions(modules, &resolutions, logger, &served)?;
 
         // Pre-build function name → index maps for all loaded modules (O(1) lookup)
         let loaded_module_func_indices: IndexMap<ModuleSource, IndexMap<String, usize>> = {
@@ -2487,7 +2457,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// second sub-pass when all type names from all modules have been collected.
     fn validate_type_definitions(
         modules: &IndexMap<ModuleSource, Module>,
-        known_type_names: &IndexSet<String>,
         resolutions: &Resolutions,
         logger: &Logger<'_, H>,
         served: &IndexSet<ModuleSource>,
@@ -2501,45 +2470,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             // attribute to this module.
             let logger = &logger.in_module(module_source);
 
-            // Build per-module known names: global names + import aliases + trait names
-            let mut module_known_names = known_type_names.clone();
             for item in &module.items {
-                match item {
-                    Item::Use(use_decl) => {
-                        for use_item in &use_decl.items {
-                            if let ast::UseItem::Simple { name, alias, .. } = use_item {
-                                module_known_names.insert(alias.as_ref().unwrap_or(name).clone());
-                            }
-                        }
-                    }
-                    // A `trait` and an `interface` are in the type namespace
-                    // without being types. Where one cannot stand, the check
-                    // reads its declaration and says what it is.
-                    Item::Trait(trait_decl) => {
-                        module_known_names.insert(trait_decl.name.clone());
-                    }
-                    Item::Interface(interface_decl) => {
-                        module_known_names.insert(interface_decl.name.clone());
-                    }
-                    _ => {}
-                }
-            }
-
-            for item in &module.items {
-                let mut check =
-                    TypeNameCheck::new(&module_known_names, resolutions, logger, &mut unknown);
+                let mut check = TypeNameCheck::new(resolutions, logger, &mut unknown);
                 match item {
                     Item::Struct(struct_decl) => {
-                        check.type_params = param_names(&struct_decl.type_params);
-                        check.type_params.push("Self");
                         check.bounds_of(&struct_decl.type_params);
                         for field in &struct_decl.fields {
                             check.visit_type(&field.ty);
                         }
                     }
                     Item::Variant(variant_decl) => {
-                        check.type_params = param_names(&variant_decl.type_params);
-                        check.type_params.push("Self");
                         check.bounds_of(&variant_decl.type_params);
                         for payload in variant_decl.cases.iter().filter_map(|c| c.payload.as_ref())
                         {
@@ -2547,18 +2487,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         }
                     }
                     Item::Newtype(newtype_decl) => {
-                        check.type_params = param_names(&newtype_decl.type_params);
                         check.bounds_of(&newtype_decl.type_params);
                         check.visit_type(&newtype_decl.ty);
                     }
-                    Item::Function(func) => {
-                        check.type_params = param_names(&func.type_params);
-                        check.function(func);
-                    }
+                    Item::Function(func) => check.function(func),
                     Item::Impl(impl_block) => {
-                        let mut type_params = param_names(&impl_block.type_params);
-                        type_params.push("Self");
-                        check.type_params.clone_from(&type_params);
                         check.bounds_of(&impl_block.type_params);
                         check.impl_target(&impl_block.ty);
                         // The trait's head names a trait, which resolution judges.
@@ -2568,33 +2501,22 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             }
                         }
                         for method in &impl_block.methods {
-                            check.type_params =
-                                [&type_params[..], &param_names(&method.type_params)].concat();
                             check.function(method);
                         }
                     }
                     Item::Trait(trait_decl) => {
-                        let mut type_params = param_names(&trait_decl.type_params);
-                        type_params.push("Self");
-                        type_params
-                            .extend(trait_decl.associated_types.iter().map(|a| a.name.as_str()));
-                        check.type_params.clone_from(&type_params);
                         check.bounds_of(&trait_decl.type_params);
                         check.visit_trait_bounds(&trait_decl.supertraits);
                         for assoc in &trait_decl.associated_types {
-                            check.type_params =
-                                [&type_params[..], &param_names(&assoc.type_params)].concat();
                             check.bounds_of(&assoc.type_params);
                             check.visit_trait_bounds(&assoc.bounds);
                         }
                         for method in &trait_decl.methods {
-                            check.type_params =
-                                [&type_params[..], &param_names(&method.type_params)].concat();
                             check.function(method);
                         }
                     }
                     Item::Global(global_decl) => check.visit_type(&global_decl.ty),
-                    Item::Test(test_decl) => check.visit_body(&test_decl.body),
+                    Item::Test(test_decl) => check.visit_block(&test_decl.body),
                     _ => {}
                 }
                 check.result?;
@@ -2830,44 +2752,12 @@ pub(crate) fn fold_component_interfaces(
     Ok(())
 }
 
-fn param_names(params: &[GenericParam]) -> Vec<&str> {
-    params.iter().map(|p| p.name.as_str()).collect()
-}
-
-/// The type names every local item in `body` declares, whatever block it sits in.
-fn local_item_names(body: &Block) -> IndexSet<String> {
-    struct LocalItems(IndexSet<String>);
-    impl AstVisitor<'_> for LocalItems {
-        fn visit_item(&mut self, item: &Item) {
-            let name = match item {
-                Item::Struct(d) => &d.name,
-                Item::Enum(d) => &d.name,
-                Item::Variant(d) => &d.name,
-                Item::Flags(d) => &d.name,
-                Item::Newtype(d) => &d.name,
-                Item::Trait(d) => &d.name,
-                _ => return,
-            };
-            self.0.insert(name.clone());
-        }
-    }
-    let mut items = LocalItems(IndexSet::default());
-    items.visit_block(body);
-    items.0
-}
-
-/// Reports each named type a declaration writes that neither the module's
-/// known names nor the type parameters in scope hold. A generic's head is left
-/// to resolution, which knows the builtins.
+/// Reports each named type a declaration writes that denotes no type where it
+/// is written, and records its site so resolution reads it as the error type.
 struct TypeNameCheck<'a, 'l, 'm, H: CompilerHost> {
-    known: Cow<'a, IndexSet<String>>,
     resolutions: &'a Resolutions,
-    type_params: Vec<&'a str>,
     logger: &'a ModuleDiag<'l, 'm, H>,
     allow_infer: bool,
-    /// Every name visited stands for a type, so a trait or an interface is
-    /// refused rather than left to the site that reads it.
-    types_only: bool,
     result: Result<(), Bail>,
     /// The sites it reported.
     unknown: &'a mut IndexSet<AstId>,
@@ -2875,18 +2765,14 @@ struct TypeNameCheck<'a, 'l, 'm, H: CompilerHost> {
 
 impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
     fn new(
-        known: &'a IndexSet<String>,
         resolutions: &'a Resolutions,
         logger: &'a ModuleDiag<'l, 'm, H>,
         unknown: &'a mut IndexSet<AstId>,
     ) -> Self {
         Self {
-            known: Cow::Borrowed(known),
             resolutions,
-            type_params: Vec::new(),
             logger,
             allow_infer: false,
-            types_only: false,
             result: Ok(()),
             unknown,
         }
@@ -2907,7 +2793,7 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
             self.visit_type(return_type);
         }
         if let Some(body) = &func.body {
-            self.visit_body(body);
+            self.visit_block(body);
         }
     }
 
@@ -2917,20 +2803,6 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
         for param in params {
             self.visit_trait_bounds(&param.bounds);
         }
-    }
-
-    /// Local items are not among the module's names. The widening ignores
-    /// block scoping, which elaboration enforces.
-    fn visit_body(&mut self, body: &Block) {
-        let locals = local_item_names(body);
-        if locals.is_empty() {
-            self.visit_block(body);
-            return;
-        }
-        let outer = self.known.clone();
-        self.known.to_mut().extend(locals);
-        self.visit_block(body);
-        self.known = outer;
     }
 
     /// A type an expression writes: a turbofish argument, on a call or on a
@@ -2946,56 +2818,30 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
     /// naming nothing is most likely a parameter the block forgot to declare,
     /// so it is reported as one.
     fn impl_target(&mut self, target: &Type) {
-        let outer = std::mem::replace(&mut self.types_only, true);
-        match target {
-            Type::Generic(generic) => {
-                for arg in &generic.args {
-                    match arg {
-                        Type::Named(named) if !self.names_a_type(&named.name) => {
-                            self.unknown.insert(named.id);
-                            self.report(TypeError::UndeclaredImplTypeParam {
-                                name: named.name.clone(),
-                                span: named.span,
-                            });
-                        }
-                        _ => self.visit_type(arg),
-                    }
+        let Type::Generic(generic) = target else {
+            self.visit_type(target);
+            return;
+        };
+        for arg in &generic.args {
+            match arg {
+                Type::Named(named) if self.resolutions.denotes(named.id) == Denotes::Nothing => {
+                    self.unknown.insert(named.id);
+                    self.report(TypeError::UndeclaredImplTypeParam {
+                        name: named.name.clone(),
+                        span: named.span,
+                    });
                 }
+                _ => self.visit_type(arg),
             }
-            _ => self.visit_type(target),
         }
-        self.types_only = outer;
-    }
-
-    fn names_a_type(&self, written: &str) -> bool {
-        // A synthesized `ns$member` names the member, as the `ns::member`
-        // an author writes does.
-        let name = split_namespace_member(written).map_or(written, |(_, member)| member);
-        matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME)
-            || self.type_params.contains(&name)
-            || self.known.contains(name)
     }
 
     fn check_type_name(&mut self, site: AstId, written: &str, span: Span) {
-        if self.types_only
-            && let Some(kind) = self
-                .resolutions
-                .declared_if_walked(site)
-                .and_then(|def| self.resolutions.defs().kind(def).non_type_wording())
-        {
-            self.unknown.insert(site);
-            self.report(TypeError::NotAType {
-                name: written.to_string(),
-                kind,
-                span,
-            });
-        } else if !self.names_a_type(written) {
-            self.unknown.insert(site);
-            self.report(TypeError::UnknownType {
-                name: written.to_string(),
-                span,
-            });
-        }
+        let Some(error) = TypeError::not_a_type_at(self.resolutions, site, written, span) else {
+            return;
+        };
+        self.unknown.insert(site);
+        self.report(error);
     }
 }
 

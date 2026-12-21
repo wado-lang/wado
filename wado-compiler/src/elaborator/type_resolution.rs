@@ -682,33 +682,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// What a type position's name denotes where it denotes no type: `an
-    /// interface` or `a trait`, both of which share the type namespace.
-    fn non_type_decl_kind(&self, site: AstId, name: &str) -> Option<&'static str> {
-        if name == "Self" || self.binder_at(site, name).is_some() {
-            return None;
-        }
-        self.tysys
-            .resolutions
-            .defs()
-            .kind(self.decl_key_at(Some(site))?)
-            .non_type_wording()
-    }
-
-    /// Report a type position naming an `interface` or a `trait`, and say
-    /// whether it did.
-    pub(super) fn reject_non_type_decl(&self, site: AstId, name: &str, span: Span) -> bool {
-        let Some(kind) = self.non_type_decl_kind(site, name) else {
-            return false;
-        };
-        let _ = self.emit(TypeError::NotAType {
-            name: name.to_string(),
-            kind,
-            span,
-        });
-        true
-    }
-
     /// The types a turbofish supplies, on a call or on a path segment
     /// (`Option::<i32>::None`, `Bx::<_>::make`). One naming what is not a type
     /// here, an `interface`, a `trait` or a type this module never imported,
@@ -728,19 +701,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Walk the named heads a written type reaches, outermost first. `head`
-    /// takes a head's site, name, span and whether it carries arguments, and
-    /// answers whether the walk stops there.
+    /// takes a head's site, name and span, and answers whether the walk stops
+    /// there.
     pub(super) fn walk_type_heads(
         &mut self,
         ty: &Type,
-        head: &mut impl FnMut(&mut Self, AstId, &str, Span, bool) -> bool,
+        head: &mut impl FnMut(&mut Self, AstId, &str, Span) -> bool,
     ) {
         match ty {
             Type::Named(named) => {
-                head(self, named.id, &named.name, named.span, false);
+                head(self, named.id, &named.name, named.span);
             }
             Type::Generic(generic) => {
-                if head(self, generic.id, &generic.name, generic.span, true) {
+                if head(self, generic.id, &generic.name, generic.span) {
                     return;
                 }
                 for arg in &generic.args {
@@ -748,18 +721,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
             Type::NamespacedGeneric(namespaced) => {
-                // `Self::Assoc` and `T::Assoc` project through a type rather
-                // than naming a declaration, and the projection is what
-                // answers for them.
-                if !self.projects(namespaced)
-                    && head(
-                        self,
-                        namespaced.id,
-                        &namespaced.name,
-                        namespaced.name_span,
-                        !namespaced.args.is_empty(),
-                    )
-                {
+                if head(self, namespaced.id, &namespaced.name, namespaced.name_span) {
                     return;
                 }
                 for arg in &namespaced.args {

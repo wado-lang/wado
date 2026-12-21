@@ -25,7 +25,7 @@ use crate::name::{
     FqTraitName, FqTypeName, minted_name, unalias_namespace_member, written_param_name,
 };
 use crate::reach::{Reach, Reaches};
-use crate::resolve::{Resolution, Resolutions};
+use crate::resolve::{Denotes, Resolution, Resolutions};
 use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
@@ -399,8 +399,6 @@ impl FlagsInfo {
 /// A declared `resource`, by its declaration.
 #[derive(Clone)]
 pub(crate) struct ResourceInfo {
-    /// Canonical type name (original declaration name, not import alias).
-    pub(super) name: String,
     /// `AstId` of the `resource` declaration (`ResourceDecl::id`).
     pub(super) defined_at: AstId,
     /// The declaration's real type parameters, like
@@ -1817,6 +1815,22 @@ pub(super) fn format_operator_not_applicable(
 }
 
 impl TypeError {
+    /// The refusal of `name`, written in a type position at `site`, where it
+    /// denotes no type.
+    pub(super) fn not_a_type_at(
+        resolutions: &Resolutions,
+        site: AstId,
+        name: &str,
+        span: Span,
+    ) -> Option<TypeError> {
+        let name = name.to_string();
+        match resolutions.denotes(site) {
+            Denotes::Type => None,
+            Denotes::NonType(kind) => Some(TypeError::NotAType { name, kind, span }),
+            Denotes::Nothing => Some(TypeError::UnknownType { name, span }),
+        }
+    }
+
     /// The one sentence every use site says when a type parameter goes
     /// unanswered. `owner` names the declaration and `turbofish` shows the
     /// spelling that would answer it, both already backticked.
