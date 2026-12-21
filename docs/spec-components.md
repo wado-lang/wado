@@ -307,7 +307,7 @@ returns the value at once.
 
 ```wado
 impl Client for MockClient {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with Response {
         resume Result::<Response, ErrorCode>::Ok(self.canned_response());
     }
 }
