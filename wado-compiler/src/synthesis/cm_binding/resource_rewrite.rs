@@ -567,7 +567,7 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
         vec![
             (
                 "buffer",
-                copy_buffer_literal(
+                copy_buffer(
                     local_ref(handle_idx, "handle", TypeTable::I32),
                     packed,
                     local_ref(ptr_local, "$list_base", TypeTable::I32),
@@ -1006,7 +1006,7 @@ fn synthesize_future_started_read_funcs(
     let ptr = || local_ref(ptr_idx, "ptr", TypeTable::I32);
     let allocate = alloc_payload_buffer(ptr_idx, size, align);
     let packed = cm_canonical_call(read_name, vec![handle(), ptr()], TypeTable::I32);
-    let buffer = copy_buffer_literal(handle(), packed, ptr(), i32_const(size), align, type_table);
+    let buffer = copy_buffer(handle(), packed, ptr(), i32_const(size), align, type_table);
     let begin = binding_function(
         FutureBeginRead.func_name(&mangled),
         &[handle_idx],
@@ -1188,7 +1188,7 @@ fn synthesize_stream_read_funcs(
         vec![
             (
                 "buffer",
-                copy_buffer_literal(
+                copy_buffer(
                     handle(),
                     packed,
                     ptr(),
@@ -1410,10 +1410,11 @@ fn list_with_capacity(
     )
 }
 
-/// `CopyBuffer { handle, packed, ptr, size, align }`: the linear memory the copy
-/// on `handle` moves through, which the canonical answered `packed` for. Field
-/// order follows the declaration, so the copy starts after `ptr` is allocated.
-fn copy_buffer_literal(
+/// The `CopyBuffer` of the copy on `handle` that the canonical answered `packed`
+/// for: the linear memory it moves through, and the set it waits through where
+/// it blocked. `packed` is evaluated after `ptr` is allocated, so the copy
+/// starts there.
+fn copy_buffer(
     handle: TirExpr,
     packed: TirExpr,
     ptr: TirExpr,
@@ -1422,20 +1423,10 @@ fn copy_buffer_literal(
     type_table: &RefCell<TypeTable>,
 ) -> TirExpr {
     let buffer_type = type_table.borrow_mut().make_copy_buffer();
-    let struct_name = type_table
-        .borrow()
-        .compiler_struct_name(CompilerItem::CopyBuffer)
-        .to_string();
-    struct_literal(
+    internal_call(
+        CompilerItem::CmCopyBuffer.attr_name(),
+        vec![handle, packed, ptr, size, i32_const(align)],
         buffer_type,
-        struct_name,
-        vec![
-            ("handle", handle),
-            ("packed", packed),
-            ("ptr", ptr),
-            ("size", size),
-            ("align", i32_const(align)),
-        ],
     )
 }
 
@@ -1570,6 +1561,9 @@ fn internal_cm_binding(cm_name: &str) -> Option<CompilerItem> {
         "error-context-debug-message" => CompilerItem::CmErrorContextDebugMessage,
         "waitable-set-wait" => CompilerItem::CmWaitableSetWait,
         "waitable-set-poll" => CompilerItem::CmWaitableSetPoll,
+        // The canonical takes the waitable first; the operation is the set's.
+        "waitable-join" => CompilerItem::CmWaitableJoin,
+        "waitable-leave" => CompilerItem::CmWaitableLeave,
         _ => return None,
     })
 }
@@ -2080,6 +2074,8 @@ mod cm_binding_tests {
         ("waitable-set-wait", Some("internal cm_waitable_set_wait")),
         ("waitable-set-poll", Some("internal cm_waitable_set_poll")),
         ("waitable-set-drop", Some("canonical waitable-set-drop")),
+        ("waitable-join", Some("internal cm_waitable_join")),
+        ("waitable-leave", Some("internal cm_waitable_leave")),
         ("subtask-drop", Some("canonical subtask-drop")),
         ("subtask-cancel", Some("canonical subtask-cancel")),
         ("error-context-new", Some("internal cm_error_context_new")),

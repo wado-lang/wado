@@ -1119,17 +1119,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.refuse_lost_writes(Write::Lend(&unary.expr));
             self.refuse_unscoped_elements(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
-            if self.place_roots_at_immutable_ref(&unary.expr) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot take &mut through immutable reference".to_string(),
-                    span: unary.span,
-                });
-            } else if let Some(binding) = self.place_roots_at_immutable_binding(&unary.expr, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot take &mut of immutable variable '{binding}'"),
-                    span: unary.span,
-                });
-            }
         }
 
         if matches!(unary.op, UnaryOp::Neg | UnaryOp::BitNot) {

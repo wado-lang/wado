@@ -38,13 +38,16 @@ use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
+use crate::name::RefKind;
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
+use crate::tir::{
+    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -800,6 +803,21 @@ impl Semantics {
         callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
     }
 
+    /// Whether a call of `func` takes its receiver `&mut`: the declaration
+    /// its signature instantiates says so, or, with none, the receiver's own
+    /// type, which reify gave the parameter's.
+    pub(crate) fn takes_mut_receiver(&self, func: &FunctionRef, receiver: TypeId) -> bool {
+        let tysys = &self
+            .state
+            .as_ref()
+            .expect("the write check runs on annotated semantics")
+            .tysys;
+        match self.declared_callee(func) {
+            Some(def) => tysys.takes_mut_receiver(def),
+            None => self.types.ref_kind(receiver) == Some(RefKind::Mut),
+        }
+    }
+
     /// Every function reify made of the module `source`, `module` in
     /// `tir_modules`, emitted or not.
     pub(crate) fn reified_functions<'s>(
@@ -814,11 +832,11 @@ impl Semantics {
     }
 
     /// The declaration whose signature a call of `func` instantiates: the one
-    /// it selected, or, for a dispatch through a bound, which selects none,
-    /// the trait's own declaration of the method.
+    /// it selected, or, where it selected none (a dispatch through a bound,
+    /// a method the compiler derives), the trait's own declaration of it.
     pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
-        if let Some(template) = &func.template {
-            return template.def();
+        if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
+            return Some(def);
         }
         let method = func.method_info.as_ref()?;
         let trait_ = method.trait_name.as_ref()?.canonical()?;

@@ -148,7 +148,7 @@ The answer a [`TypedResponder`] request will have.
 
 _Fields are private._
 
-#### `pub fn wait(self) -> Result<Resp, Failure<E>> with Subtask`
+#### `pub fn wait(self) -> Result<Resp, Failure<E>> with WaitableSet`
 
 Waits for the answer.
 

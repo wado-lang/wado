@@ -1,4 +1,4 @@
-// Started stream copies wait together in one `WaitableSet` (WEP: Concurrent
+// Started stream copies wait together in one `Selector` (WEP: Concurrent
 // Stream Copies). Both reads block at the start; the second one's writer moves
 // first, so the set reports them out of order. A copy dropped while it is in
 // flight is cancelled, inside a set or out of one, and its end drops with it,
@@ -29,7 +29,7 @@ fn report(ready: Ready<Pipe>) with Stdout {
 export fn run() with Stdout {
     let [bytes_rx, bytes_tx] = Stream::<u8>::new();
     let [words_rx, words_tx] = Stream::<i32>::new();
-    let mut set = WaitableSet::<Pipe>::new();
+    let mut set = Selector::<Pipe>::new();
     set.insert(Pipe::Bytes(bytes_rx.start_read(16)));
     set.insert(Pipe::Words(words_rx.start_read(16)));
 
@@ -50,7 +50,7 @@ export fn run() with Stdout {
     tx.drop();
 
     let [held_rx, held_tx] = Stream::<u8>::new();
-    let mut holding = WaitableSet::<ReadCopy<u8>>::new();
+    let mut holding = Selector::<ReadCopy<u8>>::new();
     holding.insert(held_rx.start_read(4));
     builtin::drop(holding);
     println(`after a dropped set ${held_tx.write_all([1])}`);

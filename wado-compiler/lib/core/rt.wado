@@ -24,6 +24,8 @@ use {
     StreamWritable,
     ReadyEvent,
     CopyBuffer,
+    WaitableSet,
+    ResourceId,
     ExternObject,
     ReadInto,
     StartedRead,
@@ -411,11 +413,47 @@ internal fn inspect_handle(f: &mut Formatter, name: String) {
 /// answered BLOCKED. Every caller starts the copy and waits on it at once, so no
 /// set can have reported it: `SETTLED_COPIES` never holds it.
 #[compiler_item("cm_await_blocked")]
-internal fn cm_await_blocked(handle: i32, packed: i32) -> i32 {
+internal fn cm_await_blocked(handle: i32, packed: i32) -> i32 with WaitableSet {
     if packed != CM_BLOCKED {
         return packed;
     }
     return cm_await_copy(handle);
+}
+
+/// The buffer of the copy on `handle` that answered `packed`, holding the `size`
+/// bytes at `ptr`. A copy that blocked owns a set of its own, which it waits
+/// through.
+#[compiler_item("cm_copy_buffer")]
+internal fn cm_copy_buffer(handle: i32, packed: i32, ptr: i32, size: i32, align: i32) -> CopyBuffer with WaitableSet {
+    return CopyBuffer { handle, packed, ptr, size, align, set: waiting_set(packed == CM_BLOCKED) };
+}
+
+/// The set the call whose subtask is `handle` waits through, or None for a call
+/// that completed synchronously, whose handle is 0.
+#[compiler_item("cm_call_set")]
+internal fn cm_call_set(handle: i32) -> Option<WaitableSet> with WaitableSet {
+    return waiting_set(handle != 0);
+}
+
+/// A new set where the call or copy `blocked`, None otherwise. The handle joins
+/// it only while a wait runs through it.
+fn waiting_set(blocked: bool) -> Option<WaitableSet> with WaitableSet {
+    if !blocked {
+        return null;
+    }
+    return Option::Some(WaitableSet::new());
+}
+
+/// `waitable-join` as `WaitableSet::join` takes it: the set first.
+#[compiler_item("cm_waitable_join")]
+internal fn cm_waitable_join(set: i32, id: ResourceId) {
+    builtin::waitable_join(id.handle, set);
+}
+
+/// `waitable-join` into set 0, which leaves whatever set holds `id`.
+#[compiler_item("cm_waitable_leave")]
+internal fn cm_waitable_leave(id: ResourceId) {
+    builtin::waitable_join(id.handle, 0);
 }
 
 /// How a future write whose packed result is `packed` ended, a BLOCKED one
@@ -456,11 +494,11 @@ internal fn cm_buffer_bytes(count: i32, elem_size: i32) -> i32 {
 
 /// CM adapter for stream.read(max, into) on Stream<u8>: one copy, started.
 #[compiler_item("cm_stream_read_u8")]
-internal fn cm_stream_read_u8(handle: i32, max: i32, into: ReadInto) -> StartedRead<u8> {
+internal fn cm_stream_read_u8(handle: i32, max: i32, into: ReadInto) -> StartedRead<u8> with WaitableSet {
     let [ptr, count, size] = into.landing(cm_buffer_bytes(cm_copy_count(max), 1));
     let packed = builtin::stream_read(handle, ptr, count);
     return StartedRead {
-        buffer: CopyBuffer { handle, packed, ptr, size, align: 1 },
+        buffer: cm_copy_buffer(handle, packed, ptr, size, 1),
         items: [],
     };
 }
@@ -480,26 +518,26 @@ internal fn memory_to_byte_list(ptr: i32, count: i32) -> List<u8> {
 
 /// CM adapter for stream.write(data) on Stream<u8>: one copy, started.
 #[compiler_item("cm_stream_write_u8")]
-internal fn cm_stream_write_u8(handle: i32, data: List<u8>) -> StartedWrite<u8> {
+internal fn cm_stream_write_u8(handle: i32, data: List<u8>) -> StartedWrite<u8> with WaitableSet {
     let len = data.len();
     let ptr = cm_lower_list_u8(data.internal_raw_data_ref(), 0, len) as i32;
     let packed = builtin::stream_write(handle, ptr, cm_copy_count(len));
     return StartedWrite {
-        buffer: CopyBuffer { handle, packed, ptr, size: len, align: 1 },
+        buffer: cm_copy_buffer(handle, packed, ptr, len, 1),
         data,
     };
 }
 
 /// One `stream.write` of up to `count` elements from `ptr`, awaiting a BLOCKED
 /// copy. Returns the packed result.
-internal fn cm_stream_write_once(handle: i32, ptr: i32, count: i32) -> i32 {
+internal fn cm_stream_write_once(handle: i32, ptr: i32, count: i32) -> i32 with WaitableSet {
     return cm_await_blocked(handle, builtin::stream_write(handle, ptr, cm_copy_count(count)));
 }
 
 /// CM adapter for stream.write_raw_all(slice) on Stream<u8>. The slice is
 /// lowered once, since a reader may take a short prefix of each copy.
 #[compiler_item("cm_stream_write_raw_all_u8")]
-internal fn cm_stream_write_raw_all_u8(handle: i32, data: Slice<u8>) -> CopyResult {
+internal fn cm_stream_write_raw_all_u8(handle: i32, data: Slice<u8>) -> CopyResult with WaitableSet {
     let len = data.len();
     if len == 0 {
         return CopyResult::Completed;

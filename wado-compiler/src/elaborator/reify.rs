@@ -8644,41 +8644,15 @@ impl<'a> Reify<'a> {
             let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
             if is_tuple_receiver {
                 return match method_call.method.as_str() {
-                    "len" => {
-                        // A tuple type still carrying a `..T` pack has an arity
-                        // unknown until monomorphization; defer folding to a
-                        // literal via `TupleLen` so it is not frozen at the
-                        // unsubstituted pack count (mirrors the `zip` deferral).
-                        if self
-                            .tysys
-                            .type_table
-                            .borrow()
-                            .contains_type_pack(base_type_id)
-                        {
-                            return TirExpr::new(
-                                TirExprKind::TupleLen {
-                                    expr: Box::new(receiver),
-                                },
-                                TypeTable::I32,
-                                method_call.span,
-                            );
-                        }
-                        let len = self
-                            .tysys
-                            .type_table
-                            .borrow()
-                            .as_tuple(base_type_id)
-                            .map(|elems| elems.len())
-                            .unwrap_or(0) as i64;
-                        TirExpr::new(
-                            TirExprKind::IntLiteral {
-                                value: len as u64,
-                                repr: len.to_string(),
-                            },
-                            TypeTable::I32,
-                            method_call.span,
-                        )
-                    }
+                    // Lowering reads the arity, which a `..T` pack's is not
+                    // until monomorphization.
+                    "len" => TirExpr::new(
+                        TirExprKind::TupleLen {
+                            expr: Box::new(receiver),
+                        },
+                        TypeTable::I32,
+                        method_call.span,
+                    ),
                     "zip" => {
                         let span = method_call.span;
                         // Bound ahead of the branch so the deferred expansion

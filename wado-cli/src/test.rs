@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -20,7 +20,7 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing}
 use wado_manifest::DevDependencies;
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
-use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
+use wasmtime::{Engine, GuestProfiler};
 
 use crate::args::{self, CliExit};
 use crate::compile::{self, CompileFlags};
@@ -29,7 +29,7 @@ use crate::coverage_report::{
     parse_coverage_include, profile_file,
 };
 use crate::discover;
-use crate::eval_host::{EvalHost, EvalSession, TestClock};
+use crate::eval_host::{EvalHost, EvalSession};
 use crate::fingerprint::Input;
 use crate::fuel_report;
 use crate::knobs::{
@@ -46,13 +46,14 @@ use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
 };
-use wado_host::guest::Guest;
 use wado_host::process_host::ProcessGrant;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock};
-use wado_host::test_host::{FuelRegion, Tested};
-use wado_host::ticker::Ticker;
-use wado_host::worker_host::{WorkerState, WorkersCtx};
+use wado_host::test_host::FuelRegion;
+use wado_host::test_run::{
+    Deadline, EPOCH_INTERVAL, Ended, EpochTicker, GuestProfilerSlot, TestClock, run_test,
+};
+use wado_host::worker_host::WorkersCtx;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What `--coverage` and `--pgo` multiply every test's timeout by: their
@@ -60,18 +61,6 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 /// a test that is not slow. `benchmark/gale_gen`'s workload runs at least 2.3x
 /// as long under `--pgo` as plainly.
 const MEASURED_TIMEOUT_SCALE: u32 = 4;
-// Coarse epoch interval to keep thread wake-ups down. Cost: up to 1s
-// overshoot, which is fine because timeouts only fire on runaway tests.
-const EPOCH_INTERVAL_MS: u64 = 1000;
-
-/// The epoch ticks `span` takes, rounded up and never zero.
-fn epoch_ticks(span: Duration) -> u64 {
-    let ticks = span
-        .as_millis()
-        .div_ceil(u128::from(EPOCH_INTERVAL_MS))
-        .max(1);
-    u64::try_from(ticks).expect("a timeout fits in u64 ticks")
-}
 
 pub struct TestOptions {
     /// First entry is the root package (label `"."` outside a `wado.toml`
@@ -813,10 +802,6 @@ struct LoadedModule {
     max_memory: Option<u64>,
     _module_permit: OwnedSemaphorePermit,
 }
-
-/// The `GuestProfiler` between the stores that sample into it and the run that
-/// takes it back out to write.
-type GuestProfilerSlot = Arc<Mutex<Option<GuestProfiler>>>;
 
 /// Non-TODO module that failed `Component::new`/`create_linker`. Counted on the
 /// `load` axis; does not abort the run.
@@ -1732,46 +1717,6 @@ struct PipelineOutcome {
     timings: StageTimings,
 }
 
-/// Increments the wasmtime epoch on every registered engine. The registry
-/// holds `Weak<Engine>`, so an engine is freed once the last `LoadedModule`
-/// for it drops, and the next tick prunes its entry: a run loading many
-/// modules does not accumulate engines.
-struct EpochTicker {
-    engines: Arc<Mutex<Vec<Weak<Engine>>>>,
-    _ticker: Ticker,
-}
-
-impl EpochTicker {
-    /// `interval` is the timeout's tick under a plain run and the profiler's
-    /// sampling period under `--profile`, the two sharing one epoch.
-    fn start(interval: Duration) -> Self {
-        let engines: Arc<Mutex<Vec<Weak<Engine>>>> = Arc::new(Mutex::new(Vec::new()));
-        let ticker = Ticker::start(interval, {
-            let engines = Arc::clone(&engines);
-            move || {
-                // Increment outside the lock: `register` takes it too, and
-                // must not block the load stage on per-engine work.
-                let live: Vec<Arc<Engine>> = {
-                    let mut guard = lock(&engines);
-                    guard.retain(|w| w.strong_count() > 0);
-                    guard.iter().filter_map(Weak::upgrade).collect()
-                };
-                for engine in &live {
-                    engine.increment_epoch();
-                }
-            }
-        });
-        Self {
-            engines,
-            _ticker: ticker,
-        }
-    }
-
-    fn register(&self, engine: &Arc<Engine>) {
-        lock(&self.engines).push(Arc::downgrade(engine));
-    }
-}
-
 /// Drive the three pipeline stages with bounded mpsc channels between
 /// them. Each stage runs concurrently; the channels apply backpressure
 /// so a slow stage keeps upstream from racing ahead. Sink channels
@@ -1960,7 +1905,7 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
     let module = job.module.as_ref();
     let clock = Arc::new(TestClock::new(start));
 
-    let (mut store, stdout_pipe, stderr_pipe) = match runtime::create_test_store(
+    let (store, stdout_pipe, stderr_pipe) = match runtime::create_test_store(
         &module.engine,
         &job.grants,
         &module.path,
@@ -1976,110 +1921,67 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         Ok(v) => v,
         Err(e) => return fail_result(job, format!("failed to set up store: {e:#}"), start, None),
     };
-    let (workers, workers_ended) = module.workers.clone().joined();
-    store.data_mut().guest_mut().offer_workers(workers);
-
-    // Profiling samples on every epoch tick, so it takes the deadline the
-    // timeout was counted in; `parse_args` says so on the flag.
-    let timeout = if let Some((slot, interval)) = module.profiler.clone() {
-        store.epoch_deadline_callback(move |store_ctx| {
-            if let Some(profiler) = lock(&slot).as_mut() {
-                profiler.sample(&store_ctx, interval);
-            }
-            Ok(UpdateDeadline::Continue(1))
-        });
-        store.set_epoch_deadline(1);
-        None
-    } else {
-        // Reaching the deadline grants what is left of the test's own time.
-        // It counts from the current epoch, which an `eval` may have carried
-        // far past the deadline.
-        let timeout = job.timeout;
-        let own = Arc::clone(&clock);
-        store.epoch_deadline_callback(move |_| {
-            let left = timeout.saturating_sub(own.own());
-            if left.is_zero() {
-                return Err(Trap::Interrupt.into());
-            }
-            Ok(UpdateDeadline::Continue(epoch_ticks(left)))
-        });
-        store.set_epoch_deadline(epoch_ticks(timeout));
-        Some(timeout)
+    // `parse_args` says on `--profile` that sampling takes the timeout's place.
+    let deadline = match module.profiler.clone() {
+        Some((slot, interval)) => Deadline::Sampled(slot, interval),
+        None => Deadline::Timeout(job.timeout),
     };
+    let ran = run_test(
+        store,
+        &module.linker,
+        &module.component,
+        module.workers.clone(),
+        &job.test_name,
+        deadline,
+        clock,
+    )
+    .await;
 
-    let instance = match module
-        .linker
-        .instantiate_async(&mut store, &module.component)
-        .await
-    {
-        Ok(inst) => inst,
-        Err(e) => {
-            let fuel = runtime::fuel_spent(&store);
-            return fail_result(job, format!("failed to instantiate: {e:#}"), start, fuel);
+    let (outcome, error) = match ran.ended {
+        Ended::NotInstantiated(e) => {
+            return fail_result(job, format!("failed to instantiate: {e}"), start, ran.fuel);
+        }
+        Ended::NoFunction(e) => (
+            TestOutcome::Fail,
+            Some(format!("failed to get test function: {e}")),
+        ),
+        Ended::Returned(Ok(())) => {
+            if let Some(mark) = job.todo {
+                (
+                    TestOutcome::TodoResolved,
+                    Some(mark.resolved_advice().to_string()),
+                )
+            } else if job.expect_trap {
+                (
+                    TestOutcome::Fail,
+                    Some("expected trap but test returned Ok(())".to_string()),
+                )
+            } else {
+                (TestOutcome::Pass, None)
+            }
+        }
+        Ended::Returned(Err(())) => (TestOutcome::Fail, Some("test returned error".to_string())),
+        Ended::TimedOut => (
+            TestOutcome::Fail,
+            Some(format!(
+                "test timed out after {}s (use #[timeout(seconds = N)] to increase)",
+                job.timeout.as_secs()
+            )),
+        ),
+        Ended::Trapped(e) => {
+            if job.todo.is_some() {
+                (TestOutcome::TodoPending, None)
+            } else if job.expect_trap {
+                (TestOutcome::Pass, None)
+            } else {
+                (TestOutcome::Fail, Some(e))
+            }
         }
     };
 
-    let test_func = instance.get_typed_func::<(), (Result<(), ()>,)>(&mut store, &job.test_name);
-
-    let (outcome, error) = match test_func {
-        // An epoch interrupts only running wasm, so a guest blocked on a host
-        // future is ended by the clock instead.
-        Ok(func) => match tokio::select! {
-            called = func.call_async(&mut store, ()) => called,
-            () = past(&clock, timeout) => Err(Trap::Interrupt.into()),
-        } {
-            Ok((Ok(()),)) => {
-                if let Some(mark) = job.todo {
-                    (
-                        TestOutcome::TodoResolved,
-                        Some(mark.resolved_advice().to_string()),
-                    )
-                } else if job.expect_trap {
-                    (
-                        TestOutcome::Fail,
-                        Some("expected trap but test returned Ok(())".to_string()),
-                    )
-                } else {
-                    (TestOutcome::Pass, None)
-                }
-            }
-            Ok((Err(()),)) => (TestOutcome::Fail, Some("test returned error".to_string())),
-            Err(e) => {
-                let is_timeout = is_epoch_deadline_error(&e);
-                if is_timeout {
-                    (
-                        TestOutcome::Fail,
-                        Some(format!(
-                            "test timed out after {}s (use #[timeout(seconds = N)] to increase)",
-                            job.timeout.as_secs()
-                        )),
-                    )
-                } else if job.todo.is_some() {
-                    (TestOutcome::TodoPending, None) // TODO test trapped as expected
-                } else if job.expect_trap {
-                    (TestOutcome::Pass, None) // expect_trap test trapped as expected
-                } else {
-                    (TestOutcome::Fail, Some(format!("{e:#}")))
-                }
-            }
-        },
-        Err(e) => (
-            TestOutcome::Fail,
-            Some(format!("failed to get test function: {e:#}")),
-        ),
-    };
-
-    let fuel = runtime::fuel_spent(&store);
-    let fuel_regions = std::mem::take(store.data_mut().test_state().fuel_regions());
-    store.data_mut().report();
-    let coverage = store.data_mut().test_state().tree_coverage();
-    // The test's workers end with its store, and what they ran and held is
-    // whole and released once they have.
-    drop(store);
-    workers_ended.wait().await;
-    if let Some((run, registration)) = &module.coverage {
+    if let (Some((run, registration)), Some(coverage)) = (&module.coverage, &ran.coverage) {
         let test = format!("{}::{}", module.path, job.display_name);
-        run.record(registration, &lock(&coverage), &test);
+        run.record(registration, coverage, &test);
     }
 
     TestResult {
@@ -2089,30 +1991,11 @@ async fn run_single_test(job: &TestJob, cpu_permit: OwnedSemaphorePermit) -> Tes
         outcome,
         error,
         duration: start.elapsed(),
-        fuel,
-        fuel_regions,
+        fuel: ran.fuel,
+        fuel_regions: ran.fuel_regions,
         stdout: String::from_utf8_lossy(&stdout_pipe.contents()).into_owned(),
         stderr: String::from_utf8_lossy(&stderr_pipe.contents()).into_owned(),
     }
-}
-
-/// Resolves once `clock` passes `timeout`; never without one.
-async fn past(clock: &TestClock, timeout: Option<Duration>) {
-    let Some(timeout) = timeout else {
-        return std::future::pending().await;
-    };
-    loop {
-        let left = timeout.saturating_sub(clock.own());
-        if left.is_zero() {
-            return;
-        }
-        tokio::time::sleep(left).await;
-    }
-}
-
-/// Check if an error is caused by an epoch deadline (timeout).
-fn is_epoch_deadline_error(err: &wasmtime::Error) -> bool {
-    err.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::Interrupt)
 }
 
 /// Format a duration in human-readable form with appropriate units.
@@ -2834,7 +2717,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     // no engine to tick.
     let tick = match &profile {
         ProfileMode::Guest(guest) => guest.interval,
-        _ => Duration::from_millis(EPOCH_INTERVAL_MS),
+        _ => EPOCH_INTERVAL,
     };
     let epoch_ticker = (!no_run).then(|| Arc::new(EpochTicker::start(tick)));
     // One package alone leaves cores idle while its last files finish.
