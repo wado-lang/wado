@@ -9,15 +9,19 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::oneshot;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 
 use crate::eval_program::Outcome;
+use crate::sync::lock;
 use crate::test_host::FuelRegion;
 use crate::test_run::{Ended, Ran};
 
@@ -127,13 +131,22 @@ pub struct RanTest {
     pub stdout: Vec<u8>,
     #[serde(with = "serde_bytes")]
     pub stderr: Vec<u8>,
+    /// How long the test ran on its host, the wait to start left out.
+    pub duration: Duration,
 }
 
 impl RanTest {
-    /// What `ran` gave, with what the test wrote to `stdout` and `stderr`.
+    /// What `ran` gave to a test that started at `start`, with what it wrote to
+    /// `stdout` and `stderr`.
     #[must_use]
-    pub fn new(ran: Ran, stdout: &MemoryOutputPipe, stderr: &MemoryOutputPipe) -> Self {
+    pub fn new(
+        ran: Ran,
+        start: Instant,
+        stdout: &MemoryOutputPipe,
+        stderr: &MemoryOutputPipe,
+    ) -> Self {
         Self {
+            duration: start.elapsed(),
             ended: ran.ended,
             fuel: ran.fuel,
             fuel_regions: ran.fuel_regions,
@@ -141,6 +154,95 @@ impl RanTest {
             stdout: stdout.contents().to_vec(),
             stderr: stderr.contents().to_vec(),
         }
+    }
+}
+
+/// The requests one end waits on the other to answer, each by its number.
+/// Once the other end is gone, every request waiting and every one made after
+/// is answered with why.
+pub struct Pending<T> {
+    state: Mutex<PendingState<T>>,
+}
+
+struct PendingState<T> {
+    next: u32,
+    waiting: BTreeMap<u32, oneshot::Sender<T>>,
+    /// Why nothing will answer, once the other end is gone.
+    closed: Option<String>,
+}
+
+impl<T> Default for Pending<T> {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(PendingState {
+                next: 0,
+                waiting: BTreeMap::new(),
+                closed: None,
+            }),
+        }
+    }
+}
+
+impl<T> Pending<T> {
+    /// A new request: its number, and its answer, or why none will come.
+    pub fn wait(&self) -> (u32, impl Future<Output = Result<T, String>> + '_) {
+        let (answer, answered) = oneshot::channel();
+        let mut state = lock(&self.state);
+        let id = state.next;
+        state.next += 1;
+        if state.closed.is_none() {
+            state.waiting.insert(id, answer);
+        }
+        drop(state);
+        (id, async move {
+            answered.await.map_err(|_| {
+                lock(&self.state)
+                    .closed
+                    .clone()
+                    .expect("only closing drops a request unanswered")
+            })
+        })
+    }
+
+    /// Answer request `id`: whether it was waiting. One whose waiter has gone
+    /// still was.
+    pub fn answer(&self, id: u32, value: T) -> bool {
+        let Some(answer) = lock(&self.state).waiting.remove(&id) else {
+            return false;
+        };
+        let _ = answer.send(value);
+        true
+    }
+
+    /// The other end is gone, for `reason`: answer every request with it. The
+    /// first reason given stands.
+    pub fn close(&self, reason: &str) {
+        let mut state = lock(&self.state);
+        state.closed.get_or_insert_with(|| reason.to_owned());
+        state.waiting.clear();
+    }
+
+    /// What closes these for `reason` once it drops, a panic's unwind
+    /// included, unless they were closed for another before. The task reading
+    /// the other end holds it, so no request outlives the reading.
+    #[must_use]
+    pub fn closing<'a>(&'a self, reason: &'a str) -> Closing<'a, T> {
+        Closing {
+            pending: self,
+            reason,
+        }
+    }
+}
+
+/// See [`Pending::closing`].
+pub struct Closing<'a, T> {
+    pending: &'a Pending<T>,
+    reason: &'a str,
+}
+
+impl<T> Drop for Closing<'_, T> {
+    fn drop(&mut self) {
+        self.pending.close(self.reason);
     }
 }
 
@@ -193,12 +295,16 @@ pub async fn receive<R: AsyncRead + Unpin, M: DeserializeOwned>(
 
 #[cfg(test)]
 mod tests {
-    use super::{FromRunner, RanTest, ToRunner, receive, send};
+    use std::time::Duration;
+
+    use tokio::io::duplex;
+
+    use super::{FromRunner, Pending, RanTest, ToRunner, receive, send};
     use crate::test_run::Ended;
 
     #[tokio::test]
     async fn a_message_arrives_as_it_was_sent() {
-        let (mut near, mut far) = tokio::io::duplex(64);
+        let (mut near, mut far) = duplex(64);
         let sent = ToRunner::Load {
             module: 3,
             path: "a/b_test.wado".into(),
@@ -218,6 +324,7 @@ mod tests {
                         coverage: Some([(7, 2)].into()),
                         stdout: b"out".to_vec(),
                         stderr: Vec::new(),
+                        duration: Duration::from_millis(5),
                     }),
                 },
             )
@@ -233,9 +340,26 @@ mod tests {
         assert_eq!(
             format!("{ran:?}"),
             "Ran { test: 1, ran: Ok(RanTest { ended: Returned(Err(())), fuel: None, \
-             fuel_regions: [], coverage: Some({7: 2}), stdout: [111, 117, 116], stderr: [] }) }"
+             fuel_regions: [], coverage: Some({7: 2}), stdout: [111, 117, 116], stderr: [], \
+             duration: 5ms }) }"
         );
         sending.await.unwrap();
         assert!(receive::<_, ToRunner>(&mut far).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn closing_answers_every_request_waiting_and_every_one_after() {
+        let pending = Pending::<u32>::default();
+        let (first, waiting) = pending.wait();
+        let (second, answered) = pending.wait();
+        assert!(pending.answer(second, 7));
+        assert_eq!(answered.await, Ok(7));
+        pending.close("gone");
+        pending.close("later");
+        let (third, after) = pending.wait();
+        assert_eq!(waiting.await, Err("gone".to_owned()));
+        assert_eq!(after.await, Err("gone".to_owned()));
+        assert!(!pending.answer(first, 1));
+        assert_eq!([first, second, third], [0, 1, 2]);
     }
 }

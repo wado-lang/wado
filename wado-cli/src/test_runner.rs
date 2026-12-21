@@ -3,18 +3,19 @@
 //! while `wado` compiles, judges and answers each `core:eval`.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::oneshot;
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::Mutex as AsyncMutex;
+use tokio::task::{JoinHandle, JoinSet};
 use wado_host::eval_program::eval_host::Host as _;
-use wado_host::options::{CliExit, OptLevel, RuntimeKnobs};
-use wado_host::sync::lock;
+use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
+use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    FLAG, FromRunner, Interface, RanTest, ToRunner, VERSION, receive, send,
+    FLAG, FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, receive, send,
 };
 use wado_host::test_serve::ServeOptions;
 use wado_manifest::DevDependencies;
@@ -24,8 +25,9 @@ use crate::eval_host::{Caller, EvalHost, EvalSession};
 /// A runner running a run's tests.
 pub(crate) struct Runner {
     wire: Arc<Wire>,
-    next_module: AtomicU32,
-    next_test: AtomicU32,
+    /// The task reading what the runner sends, until the first waiter it
+    /// failed joins it.
+    reader: AsyncMutex<Option<JoinHandle<()>>>,
     /// Ends the runner with the run.
     _child: Child,
 }
@@ -33,9 +35,9 @@ pub(crate) struct Runner {
 /// `wado`'s side of the pipe: what it writes, and each load and test waiting
 /// on the runner's answer.
 struct Wire {
-    to: tokio::sync::Mutex<ChildStdin>,
-    loads: Mutex<BTreeMap<u32, oneshot::Sender<Result<Interface, String>>>>,
-    runs: Mutex<BTreeMap<u32, oneshot::Sender<Result<RanTest, String>>>>,
+    to: AsyncMutex<ChildStdin>,
+    loads: Pending<Result<Interface, String>>,
+    runs: Pending<Result<RanTest, String>>,
     /// The file each loaded module was compiled from, which its `eval` calls
     /// are made for.
     paths: Mutex<BTreeMap<u32, String>>,
@@ -47,9 +49,15 @@ impl Wire {
     async fn send(&self, message: &ToRunner) {
         let _ = send(&mut *self.to.lock().await, message).await;
     }
+
+    /// Nothing more will come from the runner, for `reason`.
+    fn close(&self, reason: &str) {
+        self.loads.close(reason);
+        self.runs.close(reason);
+    }
 }
 
-/// What a module or a test that waited on a runner that exited gets.
+/// Why a module or a test fails that waited on a runner that exited.
 const EXITED: &str = "the runner exited";
 
 impl Runner {
@@ -63,6 +71,7 @@ impl Runner {
     pub(crate) async fn start(
         command: &str,
         opt_level: OptLevel,
+        log_level: LogLevel,
         knobs: &RuntimeKnobs,
         eval_host: Arc<EvalHost>,
     ) -> Result<Self, CliExit> {
@@ -73,7 +82,7 @@ impl Runner {
         let mut child = Command::new(program)
             .args(words)
             .arg(FLAG)
-            .args(ServeOptions::args(opt_level, knobs))
+            .args(ServeOptions::args(opt_level, log_level, knobs))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -81,9 +90,9 @@ impl Runner {
             .map_err(|e| CliExit::error(format!("--on {command}: {e}")))?;
         let mut from = child.stdout.take().expect("stdout is piped");
         let wire = Arc::new(Wire {
-            to: tokio::sync::Mutex::new(child.stdin.take().expect("stdin is piped")),
-            loads: Mutex::default(),
-            runs: Mutex::default(),
+            to: AsyncMutex::new(child.stdin.take().expect("stdin is piped")),
+            loads: Pending::default(),
+            runs: Pending::default(),
             paths: Mutex::default(),
         });
         wire.send(&ToRunner::Hello {
@@ -100,17 +109,17 @@ impl Runner {
                     "--on {command}: the runner is Wado {version}, and this wado {VERSION}"
                 )));
             }
-            Some(_) | None => {
+            Some(FromRunner::Loaded { .. } | FromRunner::Eval { .. } | FromRunner::Ran { .. })
+            | None => {
                 return Err(CliExit::error(format!(
                     "--on {command}: the runner did not answer with Hello"
                 )));
             }
         }
-        tokio::spawn(read(from, Arc::clone(&wire), eval_host));
+        let reader = tokio::spawn(read(from, Arc::clone(&wire), eval_host));
         Ok(Self {
             wire,
-            next_module: AtomicU32::new(0),
-            next_test: AtomicU32::new(0),
+            reader: AsyncMutex::new(Some(reader)),
             _child: child,
         })
     }
@@ -123,9 +132,7 @@ impl Runner {
         wasm: Vec<u8>,
         grants: Vec<(String, String)>,
     ) -> (RemoteModule, Result<Interface, String>) {
-        let module = self.next_module.fetch_add(1, Ordering::Relaxed);
-        let (answer, answered) = oneshot::channel();
-        lock(&self.wire.loads).insert(module, answer);
+        let (module, answered) = self.wire.loads.wait();
         lock(&self.wire.paths).insert(module, path.to_string());
         self.wire
             .send(&ToRunner::Load {
@@ -135,12 +142,23 @@ impl Runner {
                 grants,
             })
             .await;
-        let loaded = answered.await.unwrap_or_else(|_| Err(EXITED.to_string()));
+        let loaded = self.answer(answered.await).await;
         let module = RemoteModule {
             runner: Arc::clone(self),
             module,
         };
         (module, loaded)
+    }
+
+    /// What the runner answered. Where it can no longer answer, why: a panic
+    /// that ended the reading continues here first, ending the run.
+    async fn answer<T>(&self, answered: Result<Result<T, String>, String>) -> Result<T, String> {
+        if answered.is_err()
+            && let Some(reader) = self.reader.lock().await.take()
+        {
+            joined(reader.await);
+        }
+        answered.and_then(|answer| answer)
     }
 }
 
@@ -155,9 +173,7 @@ impl RemoteModule {
     /// `timeout`: how it went, or why it could not start.
     pub(crate) async fn run(&self, export: &str, timeout: Duration) -> Result<RanTest, String> {
         let wire = &self.runner.wire;
-        let test = self.runner.next_test.fetch_add(1, Ordering::Relaxed);
-        let (answer, answered) = oneshot::channel();
-        lock(&wire.runs).insert(test, answer);
+        let (test, answered) = wire.runs.wait();
         wire.send(&ToRunner::Run {
             test,
             module: self.module,
@@ -165,7 +181,7 @@ impl RemoteModule {
             timeout_ms: u64::try_from(timeout.as_millis()).expect("a timeout fits in u64 ms"),
         })
         .await;
-        answered.await.unwrap_or_else(|_| Err(EXITED.to_string()))
+        self.runner.answer(answered.await).await
     }
 }
 
@@ -179,48 +195,87 @@ impl Drop for RemoteModule {
 }
 
 /// Route what the runner sends until it closes: answers to their waiters, and
-/// each `eval` to `eval_host`. Closing drops every waiter, which then fails.
-async fn read(
-    mut from: impl tokio::io::AsyncRead + Unpin,
-    wire: Arc<Wire>,
-    eval_host: Arc<EvalHost>,
-) {
-    // A runner that breaks the protocol is ended as one that exited.
-    while let Ok(Some(message)) = receive(&mut from).await {
+/// each `eval` to `eval_host`. Ending, by a panic too, fails every waiter.
+async fn read(from: ChildStdout, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
+    let _closing = (wire.loads.closing(EXITED), wire.runs.closing(EXITED));
+    // Joined here, so a panic answering an `eval` ends the run.
+    let mut evals = JoinSet::new();
+    // Kept across an `eval` ending, which would otherwise drop a message
+    // half read.
+    let mut receiving = Box::pin(next_message(from));
+    loop {
+        let (from, message) = tokio::select! {
+            received = &mut receiving => received,
+            () = next_joined(&mut evals) => continue,
+        };
+        receiving = Box::pin(next_message(from));
         match message {
-            FromRunner::Loaded { module, loaded } => {
-                if let Some(answer) = lock(&wire.loads).remove(&module) {
-                    let _ = answer.send(loaded);
+            Ok(Some(message)) => {
+                if let Err(broken) = route(message, &wire, &eval_host, &mut evals) {
+                    wire.close(&format!("the runner broke the protocol: {broken}"));
+                    break;
                 }
             }
-            FromRunner::Ran { test, ran } => {
-                if let Some(answer) = lock(&wire.runs).remove(&test) {
-                    let _ = answer.send(ran);
-                }
+            Ok(None) => break,
+            Err(e) => {
+                wire.close(&format!("the runner broke the protocol: {e}"));
+                break;
             }
-            FromRunner::Eval {
-                eval,
-                module,
-                source,
-                fuel,
-            } => {
-                let path = lock(&wire.paths)
-                    .get(&module)
-                    .cloned()
-                    .expect("a runner evaluates only for a module it holds");
-                let wire = Arc::clone(&wire);
-                let mut session = EvalSession::for_program(
-                    Arc::clone(&eval_host),
-                    Caller::of_entry(path, DevDependencies::Imported),
-                );
-                tokio::spawn(async move {
-                    let outcome = session.run(source, fuel).await;
-                    wire.send(&ToRunner::Evaluated { eval, outcome }).await;
-                });
-            }
-            FromRunner::Hello { .. } => break,
         }
     }
-    lock(&wire.loads).clear();
-    lock(&wire.runs).clear();
+    wire.close(EXITED);
+    // What answers an `eval` the runner no longer waits on still ends, and
+    // its panic still ends the run.
+    while !evals.is_empty() {
+        next_joined(&mut evals).await;
+    }
+}
+
+/// The next message on `from`, and `from` to read the one after.
+async fn next_message(mut from: ChildStdout) -> (ChildStdout, io::Result<Option<FromRunner>>) {
+    let message = receive(&mut from).await;
+    (from, message)
+}
+
+/// Hand `message` to what waits on it, or say how it breaks the protocol.
+fn route(
+    message: FromRunner,
+    wire: &Arc<Wire>,
+    eval_host: &Arc<EvalHost>,
+    evals: &mut JoinSet<()>,
+) -> io::Result<()> {
+    let answered = match message {
+        FromRunner::Loaded { module, loaded } => wire.loads.answer(module, loaded),
+        FromRunner::Ran { test, ran } => wire.runs.answer(test, ran),
+        FromRunner::Eval {
+            eval,
+            module,
+            source,
+            fuel,
+        } => {
+            let Some(path) = lock(&wire.paths).get(&module).cloned() else {
+                return Err(broken(format!("an eval for module {module}, not loaded")));
+            };
+            let wire = Arc::clone(wire);
+            let mut session = EvalSession::for_program(
+                Arc::clone(eval_host),
+                Caller::of_entry(path, DevDependencies::Imported),
+            );
+            evals.spawn(async move {
+                let outcome = session.run(source, fuel).await;
+                wire.send(&ToRunner::Evaluated { eval, outcome }).await;
+            });
+            true
+        }
+        FromRunner::Hello { .. } => return Err(broken("a second Hello".to_owned())),
+    };
+    if answered {
+        Ok(())
+    } else {
+        Err(broken("an answer to nothing sent".to_owned()))
+    }
+}
+
+fn broken(what: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what)
 }

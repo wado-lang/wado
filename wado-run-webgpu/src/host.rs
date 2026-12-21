@@ -184,6 +184,7 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 
 /// Serve `wado test` the tests it hands over, on the GPU already found.
 pub async fn serve(options: ServeOptions, gpu: Gpu) -> Result<(), CliExit> {
+    let log_level = options.log_level;
     polled(gpu, async |gpu, polls| {
         test_serve::serve(
             options,
@@ -191,7 +192,7 @@ pub async fn serve(options: ServeOptions, gpu: Gpu) -> Result<(), CliExit> {
                 guest,
                 gpu: Arc::clone(&gpu),
                 polls: polls.clone(),
-                log_level: LogLevel::Warn,
+                log_level,
                 test: Some(parts),
             },
             link,

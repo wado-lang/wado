@@ -6,38 +6,46 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::io;
+use std::slice;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use lexopt::Arg::{Long, Short};
 use lexopt::Parser;
-use tokio::io::{Stdout, stdin, stdout};
-use tokio::sync::{mpsc, oneshot};
+use tokio::io::{Stdin, Stdout, stdin, stdout};
+use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::mpsc;
 use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
 use crate::eval_program::{self, Outcome, eval_host};
 use crate::guest::{GuestState, host_linker, new_store};
 use crate::options::{
-    CliExit, OptLevel, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
-    parse_opt_level_arg, unexpected_arg,
+    CliExit, LogLevel, OptLevel, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
+    parse_log_level_arg, parse_opt_level_arg, unexpected_arg,
 };
-use crate::sync::lock;
+use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
-use crate::test_protocol::{FromRunner, Interface, RanTest, ToRunner, VERSION, receive, send};
+use crate::test_protocol::{
+    FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, receive, send,
+};
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
 
 /// How the runner's engine is built, as `wado test` spelled it after the
 /// protocol's flag.
+#[derive(Debug, PartialEq, Eq)]
 pub struct ServeOptions {
     opt_level: OptLevel,
+    /// What the runner's host says of itself on stderr.
+    pub log_level: LogLevel,
     knobs: RuntimeKnobs,
 }
 
-const USAGE: &str =
-    "the arguments `wado test` passes after --test-protocol: -O<level> and the runtime knobs";
+const USAGE: &str = "the arguments `wado test` passes after --test-protocol: -O<level>, \
+                     --log-level and the runtime knobs";
 
 impl ServeOptions {
     /// Read the options `wado test` passed after the protocol's flag.
@@ -49,11 +57,14 @@ impl ServeOptions {
         let mut parser = Parser::from_args(args);
         let mut options = Self {
             opt_level: OptLevel::default(),
+            log_level: LogLevel::Warn,
             knobs: RuntimeKnobs::default(),
         };
         while let Some(arg) = next_arg(&mut parser)? {
-            if arg == lexopt::Arg::Short('O') {
+            if arg == Short('O') {
                 options.opt_level = parse_opt_level_arg(&mut parser)?;
+            } else if arg == Long(LOG_LEVEL) {
+                options.log_level = parse_log_level_arg(&mut parser)?;
             } else if let Some(opt) = match_opt(&arg, RuntimeKnobOpt::ALL, |o| o.spec()) {
                 options.knobs.apply(opt, &mut parser)?;
             } else {
@@ -65,12 +76,18 @@ impl ServeOptions {
 
     /// The arguments that give `wado test`'s choices to a runner.
     #[must_use]
-    pub fn args(opt_level: OptLevel, knobs: &RuntimeKnobs) -> Vec<OsString> {
-        let mut args = vec![OsString::from(opt_level.flag())];
+    pub fn args(opt_level: OptLevel, log_level: LogLevel, knobs: &RuntimeKnobs) -> Vec<OsString> {
+        let mut args = vec![
+            OsString::from(opt_level.flag()),
+            format!("--{LOG_LEVEL}").into(),
+            log_level.flag_value().into(),
+        ];
         args.extend(knobs.args());
         args
     }
 }
+
+const LOG_LEVEL: &str = "log-level";
 
 /// What a runner's store holds for a test beyond what its host serves.
 pub struct TestParts {
@@ -106,9 +123,8 @@ impl<T: TestGuest> Tested for T {
 /// The runner's side of the pipe: what it writes to `wado`, and each `eval`
 /// waiting on its answer.
 struct Wire {
-    out: tokio::sync::Mutex<Stdout>,
-    evals: Mutex<BTreeMap<u32, oneshot::Sender<Outcome>>>,
-    next_eval: AtomicU32,
+    out: AsyncMutex<Stdout>,
+    evals: Pending<Outcome>,
 }
 
 impl Wire {
@@ -146,9 +162,7 @@ impl eval_host::Host for RemoteEval {
         if let Some(clock) = &self.clock {
             clock.enter_eval();
         }
-        let eval = self.wire.next_eval.fetch_add(1, Ordering::Relaxed);
-        let (answer, answered) = oneshot::channel();
-        lock(&self.wire.evals).insert(eval, answer);
+        let (eval, answered) = self.wire.evals.wait();
         self.wire
             .send(&FromRunner::Eval {
                 eval,
@@ -157,9 +171,10 @@ impl eval_host::Host for RemoteEval {
                 fuel,
             })
             .await;
+        // Nothing is left to run a test for once `wado` is gone.
         let outcome = answered
             .await
-            .expect("wado answers every eval before it closes");
+            .unwrap_or_else(|reason| panic!("core:eval: {reason}"));
         if let Some(clock) = &self.clock {
             clock.leave_eval();
         }
@@ -190,9 +205,8 @@ pub async fn serve<T: TestGuest>(
 ) -> Result<(), CliExit> {
     let mut input = stdin();
     let wire = Arc::new(Wire {
-        out: tokio::sync::Mutex::new(stdout()),
-        evals: Mutex::default(),
-        next_eval: AtomicU32::new(0),
+        out: AsyncMutex::new(stdout()),
+        evals: Pending::default(),
     });
     let Some(ToRunner::Hello { version }) = receive(&mut input).await.map_err(protocol_error)?
     else {
@@ -225,23 +239,12 @@ pub async fn serve<T: TestGuest>(
     let reader = tokio::spawn({
         let wire = Arc::clone(&wire);
         async move {
-            while let Some(message) = receive(&mut input).await? {
-                match message {
-                    ToRunner::Evaluated { eval, outcome } => {
-                        let answer = lock(&wire.evals)
-                            .remove(&eval)
-                            .expect("wado answers only an eval it was sent");
-                        // A test that ended waits on no answer.
-                        let _ = answer.send(outcome);
-                    }
-                    job => {
-                        if jobs.send(job).is_err() {
-                            break;
-                        }
-                    }
-                }
+            let _closing = wire.evals.closing("wado test is gone");
+            let read = forward(&mut input, &wire.evals, &jobs).await;
+            if let Err(e) = &read {
+                wire.evals.close(&format!("reading from wado test: {e}"));
             }
-            std::io::Result::Ok(())
+            read
         }
     });
 
@@ -301,10 +304,39 @@ pub async fn serve<T: TestGuest>(
             }
         }
     }
-    crate::sync::joined(reader.await).map_err(protocol_error)
+    joined(reader.await).map_err(protocol_error)
 }
 
-fn protocol_error(error: std::io::Error) -> CliExit {
+/// Answer each `eval` in `evals` as `wado` does, and queue each job on `jobs`,
+/// until `wado` closes the pipe or the jobs are no longer taken.
+async fn forward(
+    input: &mut Stdin,
+    evals: &Pending<Outcome>,
+    jobs: &mpsc::UnboundedSender<ToRunner>,
+) -> io::Result<()> {
+    while let Some(message) = receive(input).await? {
+        match message {
+            ToRunner::Evaluated { eval, outcome } => {
+                if !evals.answer(eval, outcome) {
+                    return Err(broken(format!("an answer to eval {eval}, never sent")));
+                }
+            }
+            job @ (ToRunner::Load { .. } | ToRunner::Run { .. } | ToRunner::Unload { .. }) => {
+                if jobs.send(job).is_err() {
+                    return Ok(());
+                }
+            }
+            ToRunner::Hello { .. } => return Err(broken("a second Hello".to_owned())),
+        }
+    }
+    Ok(())
+}
+
+fn broken(what: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what)
+}
+
+fn protocol_error(error: io::Error) -> CliExit {
     CliExit::error(format!("reading from wado test: {error}"))
 }
 
@@ -338,10 +370,11 @@ async fn run<T: TestGuest>(
     export: &str,
     timeout: Duration,
 ) -> Result<RanTest, String> {
-    let clock = Arc::new(TestClock::new(Instant::now()));
+    let start = Instant::now();
+    let clock = Arc::new(TestClock::new(start));
     let (guest, stdout, stderr) = GuestState::new_capturing_stdio(
         &module.grants,
-        std::slice::from_ref(&module.path),
+        slice::from_ref(&module.path),
         knobs.process.clone(),
     )
     .map_err(|e| format!("failed to set up store: {e:#}"))?;
@@ -364,23 +397,26 @@ async fn run<T: TestGuest>(
         clock,
     )
     .await;
-    Ok(RanTest::new(ran, &stdout, &stderr))
+    Ok(RanTest::new(ran, start, &stdout, &stderr))
 }
 
 #[cfg(test)]
 mod tests {
     use super::ServeOptions;
-    use crate::options::{OptLevel, RuntimeKnobs};
+    use crate::options::{LogLevel, OptLevel, RuntimeKnobs};
 
     #[test]
     fn options_given_as_args_read_back_as_themselves() {
-        let knobs = RuntimeKnobs {
-            report_fuel: true,
-            max_memory: Some(1 << 30),
-            ..RuntimeKnobs::default()
+        let given = ServeOptions {
+            opt_level: OptLevel::O2,
+            log_level: LogLevel::Info,
+            knobs: RuntimeKnobs {
+                report_fuel: true,
+                max_memory: Some(1 << 30),
+                ..RuntimeKnobs::default()
+            },
         };
-        let read = ServeOptions::parse(ServeOptions::args(OptLevel::O2, &knobs)).unwrap();
-        assert_eq!(read.opt_level, OptLevel::O2);
-        assert_eq!(read.knobs, knobs);
+        let args = ServeOptions::args(given.opt_level, given.log_level, &given.knobs);
+        assert_eq!(ServeOptions::parse(args).unwrap(), given);
     }
 }

@@ -793,8 +793,8 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
 struct CompiledArtifact {
     path: String,
     /// `None` for a file without a `test` block, which runs nothing and so is
-    /// compiled only for what it reports.
-    wasm: Option<Vec<u8>>,
+    /// compiled only for what it reports. Shared with the load that reads it.
+    wasm: Option<Arc<[u8]>>,
     is_todo_module: bool,
     /// What the compile read, where none of it is untracked.
     reads: Option<Vec<Input>>,
@@ -1170,7 +1170,7 @@ async fn compile_artifact(
             reporter.on_compile(&path, CompileEvent::Ok, compile_duration);
             CompileOutcome::Compiled(CompiledArtifact {
                 path,
-                wasm: (!untested).then_some(result.wasm),
+                wasm: (!untested).then(|| Arc::from(result.wasm)),
                 is_todo_module: result.is_todo_module,
                 reads: scope.reads(),
             })
@@ -1541,7 +1541,9 @@ async fn run_load_stage(
                     .expect("a file without a test is never loaded");
                 let load_start = Instant::now();
                 let loaded = if let Some(runner) = runner {
-                    let (module, loaded) = runner.load(&artifact.path, wasm, grants.clone()).await;
+                    let (module, loaded) = runner
+                        .load(&artifact.path, wasm.to_vec(), grants.clone())
+                        .await;
                     loaded.map(|interface| (ModuleHost::Runner(module), interface))
                 } else {
                     // CPU permit (shared with compile + execute) so Cranelift
@@ -1917,14 +1919,14 @@ async fn collect_into_vec<T>(mut rx: mpsc::Receiver<T>) -> Vec<T> {
 }
 
 /// Build a `TestResult` for a setup-time failure (store/linker/instance/etc.).
-fn fail_result(job: &TestJob, error: String, start: Instant, fuel: Option<u64>) -> TestResult {
+fn fail_result(job: &TestJob, error: String, duration: Duration, fuel: Option<u64>) -> TestResult {
     TestResult {
         file_path: job.module.path.clone(),
         test_name: job.test_name.clone(),
         display_name: job.display_name.clone(),
         outcome: TestOutcome::Fail,
         error: Some(error),
-        duration: start.elapsed(),
+        duration,
         fuel,
         fuel_regions: Vec::new(),
         stdout: String::new(),
@@ -1959,12 +1961,17 @@ async fn run_single_test(job: &TestJob, cpu_budget: Arc<Semaphore>) -> TestResul
     };
     let ran = match ran {
         Ok(ran) => ran,
-        Err(e) => return fail_result(job, e, start, None),
+        Err(e) => return fail_result(job, e, start.elapsed(), None),
     };
 
     let (outcome, error) = match ran.ended {
         Ended::NotInstantiated(e) => {
-            return fail_result(job, format!("failed to instantiate: {e}"), start, ran.fuel);
+            return fail_result(
+                job,
+                format!("failed to instantiate: {e}"),
+                ran.duration,
+                ran.fuel,
+            );
         }
         Ended::NoFunction(e) => (
             TestOutcome::Fail,
@@ -2015,7 +2022,7 @@ async fn run_single_test(job: &TestJob, cpu_budget: Arc<Semaphore>) -> TestResul
         display_name: job.display_name.clone(),
         outcome,
         error,
-        duration: start.elapsed(),
+        duration: ran.duration,
         fuel: ran.fuel,
         fuel_regions: ran.fuel_regions,
         stdout: String::from_utf8_lossy(&ran.stdout).into_owned(),
@@ -2062,7 +2069,7 @@ async fn run_in_wado(
         clock,
     )
     .await;
-    Ok(RanTest::new(ran, &stdout, &stderr))
+    Ok(RanTest::new(ran, start, &stdout, &stderr))
 }
 
 /// Format a duration in human-readable form with appropriate units.
@@ -2794,6 +2801,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
             Runner::start(
                 command,
                 flags.knobs.opt_level,
+                args::host_log_level(flags.knobs.log_level),
                 &runtime_knobs,
                 Arc::clone(&eval_host),
             )
