@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797816848739,
+  "lastUpdate": 1797823365976,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97737,6 +97737,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b3dcb14005632c53eb21c6c87da1720cb05c17ae"
         },
         "date": 1797816847655,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90ac7e5afb2197a1516883b91da1bbaa05bb0a94",
+          "message": "Merge pull request #3175 from wado-lang/claude/eval-program-on-host\n\nrefactor(host): a runner can run what core:eval compiled",
+          "timestamp": "2026-12-21T11:55:40+09:00",
+          "tree_id": "87cad4f37141460b6a7402e20e63fc68fa1e0071",
+          "url": "https://github.com/wado-lang/wado/commit/90ac7e5afb2197a1516883b91da1bbaa05bb0a94"
+        },
+        "date": 1797823364865,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
