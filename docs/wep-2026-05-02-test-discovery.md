@@ -53,7 +53,9 @@ include = [
 
 `exclude` is a list of shell-style glob patterns relative to the package
 root. The CLI's `--exclude <pattern>` flag (repeatable) drops more files at
-invocation time, matched from the working directory as `--filter` is.
+invocation time, matched from the working directory as `--filter` is. It
+keeps the walk out of a directory it matches, and `include` does not carve a
+file back out of it.
 
 `*` honours path separators, so `src/*.wado` matches direct children of
 `src/` only. Use `**` to cross directories. As a convenience, `dir/**` also

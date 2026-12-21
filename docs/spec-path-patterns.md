@@ -51,7 +51,8 @@ A pattern is relative to where it is written. One in a manifest reads from
 the manifest's directory. One on the command line, such as `wado test`'s
 `--filter` and `--exclude`, reads from the working directory, as `core:fs`
 reads a path under `wado run`. A file outside the working directory is an
-error there.
+error there. Where the shell's `$PWD` reaches the working directory through a
+symbolic link, a path spelled from either lies in it.
 
 ## Reserved Characters and Escapes
 

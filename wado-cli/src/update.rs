@@ -220,7 +220,7 @@ fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
         .into_iter()
         .map(|target| target.entry)
         .collect();
-    for file in discover::package_files(&project.root, &test_filters)? {
+    for file in discover::package_files(&project.root, discover::Filters::package(&test_filters))? {
         if !entries.contains(&file) {
             entries.push(file);
         }

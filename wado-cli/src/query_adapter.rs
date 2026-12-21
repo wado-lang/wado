@@ -141,9 +141,9 @@ fn position_from_one_based(line: u32, column: u32) -> Position {
 /// Write a SCIP index of every `.wado` file under `dir` to `output`. Each file
 /// is analyzed as an entry of its own, so the references a file makes are
 /// found whether or not anything imports it. Unfiltered by `[test]` /
-/// `[format]`, as `references` is: only `excludes`, globs relative to `dir`,
-/// leave a file out. They match after the walk, so one glob reaches across
-/// the packages under `dir`.
+/// `[format]`, as `references` is: only `excludes`, path patterns read from
+/// the working directory as any on the command line is, leave a file out, so
+/// one pattern reaches across the packages under `dir`.
 pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<(), CliExit> {
     let root = absolute_existing(Path::new(dir))
         .map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
@@ -152,17 +152,15 @@ pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<()
     if !root_uri.ends_with('/') {
         root_uri.push('/');
     }
-    let excludes = discover::ExcludeSet::compile(excludes).map_err(CliExit::error)?;
-    let mut files: Vec<_> = discover::discover_tree(&root, &discover::no_filters)?
+    let excludes = discover::CommandLinePatterns::parse(&[], excludes)?;
+    let filters = discover::Filters::package(&discover::no_filters).and(excludes.as_ref());
+    let mut files: Vec<_> = discover::discover_tree(&root, filters)?
         .into_iter()
         .flat_map(|pkg| pkg.files)
-        .filter(|file| {
-            !excludes.matches_path(
-                file.strip_prefix(&root)
-                    .expect("discovery stays under its root"),
-            )
-        })
         .collect();
+    if let Some(excludes) = &excludes {
+        excludes.retain(&mut files)?;
+    }
     files.sort();
     let slots = Arc::new(Semaphore::new(cores()));
     let mut analyses = JoinSet::new();
@@ -552,18 +550,19 @@ async fn file_analyzes(base_dir: &Path, host: &FilesystemCompilerHost, spec: &st
 /// imported by [`imports_with_target`] whatever this returns.
 fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
     let entry = root.join(QUERY_ENTRY);
-    let mut specs: Vec<String> = discover::discover_tree(root, &discover::no_filters)?
-        .into_iter()
-        .flat_map(|pkg| pkg.files)
-        .filter(|p| *p != entry)
-        .filter_map(|p| {
-            let rel = p
-                .strip_prefix(root)
-                .expect("discover_tree yields paths under the root it walked");
-            // A file no Wado path names is no module a `use` reaches.
-            WadoPath::of_host(rel).ok().map(WadoPath::into_string)
-        })
-        .collect();
+    let mut specs: Vec<String> =
+        discover::discover_tree(root, discover::Filters::package(&discover::no_filters))?
+            .into_iter()
+            .flat_map(|pkg| pkg.files)
+            .filter(|p| *p != entry)
+            .filter_map(|p| {
+                let rel = p
+                    .strip_prefix(root)
+                    .expect("discover_tree yields paths under the root it walked");
+                // A file no Wado path names is no module a `use` reaches.
+                WadoPath::of_host(rel).ok().map(WadoPath::into_string)
+            })
+            .collect();
     specs.sort();
     Ok(specs)
 }

@@ -18,7 +18,6 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_manifest::DevDependencies;
-use wado_path_pattern::{PathPattern, WadoPath};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
 
@@ -406,7 +405,8 @@ fn format_usage() -> String {
 /// The package's `[test].exclude`, read from its root. `[test].include`
 /// overrides it, which is how a stdlib-style package keeps `*_test.wado`
 /// visible inside an excluded directory. `--exclude` is not among them: it
-/// reads from the working directory, so [`select_files`] applies it.
+/// reads from the working directory, so [`discover::CommandLinePatterns`]
+/// applies it.
 pub(crate) fn test_filters(
     pkg_root: &Path,
 ) -> Result<(discover::ExcludeSet, discover::IncludeSet), CliExit> {
@@ -423,33 +423,12 @@ fn relative_label(invocation_root: &Path, pkg_root: &Path) -> String {
     )
 }
 
-/// Keep the files of `runs` that some pattern of `filters` matches, where any
-/// is given, and that `excludes` does not, each read from `base`.
-fn select_files(
-    runs: &mut [PackageRun],
-    filters: &[PathPattern],
-    excludes: &discover::ExcludeSet,
-    base: &WadoPath,
-) -> Result<(), CliExit> {
-    for run in runs {
-        for list in [&mut run.paths, &mut run.markdown] {
-            let mut kept = Vec::with_capacity(list.len());
-            for path in list.drain(..) {
-                let subpath = discover::filter_subpath(Path::new(&path), base)?;
-                let wanted = filters.is_empty() || filters.iter().any(|pat| pat.matches(&subpath));
-                if wanted && !excludes.matches(&subpath) {
-                    kept.push(path);
-                }
-            }
-            *list = kept;
-        }
-    }
-    Ok(())
-}
-
 /// The `*.wado` files and the `*.md` files `paths` name, a directory expanded
 /// to what it holds.
-fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliExit> {
+fn resolve_paths(
+    paths: Vec<String>,
+    filters: discover::Filters<'_>,
+) -> Result<(Vec<String>, Vec<String>), CliExit> {
     // A file named twice, or named and also under a named directory, runs once.
     let mut resolved = IndexSet::default();
     let mut markdown = IndexSet::default();
@@ -457,7 +436,7 @@ fn resolve_paths(paths: Vec<String>) -> Result<(Vec<String>, Vec<String>), CliEx
         let path = discover::resolve_arg_path(&path)?;
         let p = Path::new(&path);
         if p.is_dir() {
-            let (files, docs) = discover::sources_in_dir(p, &test_filters)?;
+            let (files, docs) = discover::sources_in_dir(p, filters)?;
             resolved.extend(files.iter().map(|f| discover::display_path(f)));
             markdown.extend(docs.iter().map(|f| discover::display_path(f)));
         } else if p.extension().is_some_and(|ext| ext == "md") {
@@ -619,11 +598,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         }
     }
 
+    // `--filter` and `--exclude` are path patterns, as `[test].exclude` is, and
+    // are repeatable: a path is kept if any filter and no exclude matches it.
+    let patterns = discover::CommandLinePatterns::parse(&filters, &cli_excludes)?;
+    let walk_filters = discover::Filters::package(&test_filters).and(patterns.as_ref());
     // No args ⇒ project-wide recursion through every nested `wado.toml`.
     // With explicit args, collapse everything into one synthetic root run.
     let mut package_runs: Vec<PackageRun> = if paths.is_empty() {
         let root = Path::new(".");
-        discover::discover_tree(root, &test_filters)?
+        discover::discover_tree(root, walk_filters)?
             .into_iter()
             .map(|pkg| PackageRun {
                 label: relative_label(root, &pkg.root),
@@ -640,31 +623,18 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             })
             .collect()
     } else {
-        let (paths, markdown) = resolve_paths(paths)?;
+        let (paths, markdown) = resolve_paths(paths, walk_filters)?;
         vec![PackageRun {
             label: ".".to_string(),
             paths,
             markdown,
         }]
     };
-
-    // `--filter` and `--exclude` are path patterns, as `[test].exclude` is, and
-    // are repeatable: a path is kept if any filter and no exclude matches it.
-    if !filters.is_empty() || !cli_excludes.is_empty() {
-        let patterns: Vec<PathPattern> = filters
-            .iter()
-            .map(|s| {
-                PathPattern::parse(s)
-                    .map_err(|e| CliExit::error(format!("invalid --filter pattern {s:?}: {e}")))
-            })
-            .collect::<Result<_, _>>()?;
-        let excludes = discover::ExcludeSet::compile(&cli_excludes).map_err(CliExit::error)?;
-        select_files(
-            &mut package_runs,
-            &patterns,
-            &excludes,
-            &discover::filter_base()?,
-        )?;
+    if let Some(patterns) = &patterns {
+        for run in &mut package_runs {
+            patterns.retain(&mut run.paths)?;
+            patterns.retain(&mut run.markdown)?;
+        }
     }
     package_runs.retain(|run| !run.paths.is_empty() || !run.markdown.is_empty());
     let pgo_profiles = if pgo {
@@ -760,7 +730,7 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
         .filter_map(|file| package_root(file.parent().expect("a test file has a directory"), &Disk))
         .collect();
     for root in roots {
-        for file in discover::package_files(&root, &test_filters)? {
+        for file in discover::package_files(&root, discover::Filters::package(&test_filters))? {
             if !files.contains(&absolute(&file)) {
                 return Err(CliExit::error(format!(
                     "--pgo records all of a package's workloads into one profile, but this \
@@ -2997,7 +2967,7 @@ mod tests {
     }
 
     fn discovered_names(dir: &Path) -> std::collections::BTreeSet<String> {
-        discover::files_in_dir(dir, &test_filters)
+        discover::files_in_dir(dir, discover::Filters::package(&test_filters))
             .unwrap()
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
@@ -3018,28 +2988,5 @@ mod tests {
         touch(&root.join("sub/gen/impl_test.wado"));
 
         assert_eq!(discovered_names(&root.join("sub")), one("impl_test.wado"));
-    }
-
-    // `--filter` and `--exclude` read a file from the working directory, not
-    // from the root of the package holding it.
-    #[test]
-    fn the_command_line_patterns_read_from_the_working_directory() {
-        let tmp = tempfile::tempdir().unwrap();
-        let cwd = tmp.path();
-        std::fs::create_dir(cwd.join("pkg")).unwrap();
-        write_manifest(&cwd.join("pkg"), "");
-        let file = |name: &str| cwd.join("pkg").join(name).display().to_string();
-        let mut runs = [PackageRun {
-            label: ".".to_string(),
-            paths: vec![file("a_test.wado"), file("b_test.wado"), file("c.wado")],
-            markdown: vec![file("README.md")],
-        }];
-        let filters = [PathPattern::parse("pkg/*_test.wado").unwrap()];
-        let excludes = discover::ExcludeSet::compile(&["pkg/b_test.wado"]).unwrap();
-        let base = WadoPath::of_host(cwd).unwrap();
-
-        select_files(&mut runs, &filters, &excludes, &base).unwrap();
-        assert_eq!(runs[0].paths, vec![file("a_test.wado")]);
-        assert_eq!(runs[0].markdown, Vec::<String>::new());
     }
 }
