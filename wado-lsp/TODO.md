@@ -83,6 +83,17 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `window/workDoneProgress` (create / cancel)
 - [ ] `telemetry/event`
 
+## Package-Wide Analysis
+
+The synthetic entry that `wado edit`, `wado query` and the `wado lsp` rename
+analyze imports every module of a package. Kiln generators run only for the
+target module.
+
+- [ ] Every other module that imports a generated file fails to analyze. A
+  rename in such a package is refused, as one in `package-gale` is, and
+  `wado query references` leaves those modules out of its answer, warning of
+  each.
+
 ## Jump-to-Definition Follow-ups
 
 Known gaps and quality debts in `src/definition.rs` / `src/location.rs` not tied
