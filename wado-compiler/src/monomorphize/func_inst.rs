@@ -2594,12 +2594,10 @@ impl Monomorphizer {
             info.trait_type_args.len() >= spelled,
             "a receiver awaiting substitution records each trait argument's type: {info:?}"
         );
-        let args: Vec<FqTypeName> = info.trait_type_args[..spelled]
-            .iter()
-            .map(|&arg| {
-                let at_instance = self.substitute_type(arg, substitution, type_table);
-                type_table.fq_type_name(at_instance)
-            })
+        let args: Vec<FqTypeName> = self
+            .substitute_types(&info.trait_type_args[..spelled], substitution, type_table)
+            .into_iter()
+            .map(|arg| type_table.fq_type_name(arg))
             .collect();
         self.trait_rows_at_instance(info.with_trait_type_args(&args))
     }
@@ -2776,11 +2774,7 @@ impl Monomorphizer {
                 .as_ref()
                 .expect("a call on a projection's block records its slots");
             let [impl_type_args, method_type_args] = [&mi.impl_type_args, &mi.method_type_args]
-                .map(|args| {
-                    args.iter()
-                        .map(|&tid| self.substitute_type(tid, substitution, type_table))
-                        .collect::<Vec<_>>()
-                });
+                .map(|args| self.substitute_types(args, substitution, type_table));
             let names = |args: &[TypeId]| -> Vec<FqTypeName> {
                 args.iter()
                     .map(|&tid| type_table.fq_type_name(tid))
@@ -2956,10 +2950,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        info.trait_type_args
-            .iter()
-            .map(|&tid| self.substitute_type(tid, substitution, type_table))
-            .collect()
+        self.substitute_types(&info.trait_type_args, substitution, type_table)
     }
 
     /// Every slot of `template`'s block at `receiver`, where its trait reference

@@ -67,6 +67,19 @@ impl Monomorphizer {
         variants
     }
 
+    /// [`Self::substitute_type`] over each of `types`, in order.
+    pub fn substitute_types(
+        &self,
+        types: &[TypeId],
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+    ) -> Vec<TypeId> {
+        types
+            .iter()
+            .map(|&ty| self.substitute_type(ty, substitution, type_table))
+            .collect()
+    }
+
     /// Substitute type parameters in a type with concrete types, delegating the
     /// leaf cases to [`TypeTable::substitute_type_params`] and handling
     /// containers inline. A struct named with no arguments resolves through
@@ -96,10 +109,7 @@ impl Monomorphizer {
                 return_type,
                 effects,
             } => {
-                let new_params: Vec<TypeId> = params
-                    .iter()
-                    .map(|&p| self.substitute_type(p, substitution, type_table))
-                    .collect();
+                let new_params = self.substitute_types(&params, substitution, type_table);
                 let new_return_type = self.substitute_type(return_type, substitution, type_table);
                 let function =
                     type_table.make_function_with_mut(is_mut, new_params, new_return_type, effects);
@@ -114,10 +124,7 @@ impl Monomorphizer {
                 type_args,
                 base_type,
             } => {
-                let new_args: Vec<TypeId> = type_args
-                    .iter()
-                    .map(|&arg| self.substitute_type(arg, substitution, type_table))
-                    .collect();
+                let new_args = self.substitute_types(&type_args, substitution, type_table);
                 let new_base = self.substitute_type(base_type, substitution, type_table);
                 if new_args == type_args && new_base == base_type {
                     return type_id;
@@ -213,10 +220,7 @@ impl Monomorphizer {
             }
             | ResolvedType::Variant { def, type_args }
             | ResolvedType::Resource { def, type_args } => {
-                let new_args: Vec<TypeId> = type_args
-                    .iter()
-                    .map(|&arg| self.substitute_type(arg, substitution, type_table))
-                    .collect();
+                let new_args = self.substitute_types(&type_args, substitution, type_table);
                 type_table.make_generic_instance(def, new_args)
             }
             // Delegate leaf cases (TypeParam, TypePack,
