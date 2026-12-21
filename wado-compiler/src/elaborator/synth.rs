@@ -328,10 +328,15 @@ fn condition_binding_names(condition: &ast::Condition) -> Vec<String> {
 /// the reference conversion included: a `&mut T` or a cell argument answers a
 /// `&T` parameter, as [`unify`] binds it. A function answers what the argument's
 /// typecheck lets it fill, `fn` for `fn mut` and an open row included; one
-/// whose effects are still a variable answers every row of its shape.
+/// whose effects are still a variable answers every row of its shape. A part
+/// of `param` already refused answers whatever stands there, as the argument's
+/// typecheck and the solver read it.
 pub(super) fn param_takes(tt: &TypeTable, param: TypeId, arg: TypeId) -> bool {
     if param == arg {
         return true;
+    }
+    if tt.mentions_error(param) {
+        return check_assignable(arg, param, tt) != TypeCheckResult::Incompatible;
     }
     match (tt.get(param), tt.get(arg)) {
         (ResolvedType::Ref(p), ResolvedType::MutRef(a) | ResolvedType::Shared(a)) => p == a,
