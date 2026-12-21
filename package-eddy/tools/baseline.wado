@@ -242,7 +242,13 @@ fn review_once(
     let mut r = review(credential, CLAUDE_MODEL, review_prompt, ws, commit, REVIEWERS, MAX_TURNS, EFFORT);
     let mut report_usage = Usage {};
     let report_error: Option<String> = match ws {
-        Some(_) && r.error matches { null } => match report_all(credential, REPORTER, review_prompt, &mut r, &mut report_usage) {
+        Some(_) && r.error matches { null } => match report_all(
+            credential,
+            REPORTER,
+            review_prompt,
+            &mut r,
+            &mut report_usage,
+        ) {
             Ok(_) => null,
             Err(e) => Some(e),
         },
