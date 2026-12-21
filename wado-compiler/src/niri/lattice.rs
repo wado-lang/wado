@@ -288,7 +288,8 @@ impl Interpreter<'_> {
             }) => {
                 project(case_index, payload.as_deref()).map_or(Lattice::Unevaluated, Lattice::Const)
             }
-            Lattice::Const(_) | Lattice::Unevaluated => Lattice::Unevaluated,
+            Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
+            Lattice::Unevaluated => Lattice::Unevaluated,
             Lattice::NonConst => Lattice::NonConst,
         }
     }

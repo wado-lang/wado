@@ -844,14 +844,9 @@ impl Trackability {
         // argument reaching the same place. A cell beneath it is still written
         // through a `&`, so one whose referent reaches a writable handle is not.
         // A by-value parameter is storage of the body's own, as a `let` is.
-        // Either holds only while nothing rebinds the parameter.
-        let reassigned = reassigned_locals(body);
         let mut shared_params = LocalSet::default();
         let mut value_params = LocalSet::default();
-        for p in params
-            .iter()
-            .filter(|p| !reassigned.contains(p.local_index))
-        {
+        for p in params {
             match type_table.referent(p.type_id) {
                 Some(referent)
                     if !p.writes_caller(type_table) && !type_table.reaches_mut_ref(referent) =>
@@ -864,6 +859,7 @@ impl Trackability {
                 }
             }
         }
+        let reassigned = reassigned_locals(body);
         let reached = Reached::in_frame(body, facts, arena, &reassigned, type_table);
         let unwritten = unwritten_locals(body, facts, &reassigned, &value_params);
         let const_views = const_view_locals(body, facts, &reassigned, &unwritten, &shared_params);
