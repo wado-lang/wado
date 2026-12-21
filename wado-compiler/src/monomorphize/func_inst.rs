@@ -2601,17 +2601,16 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> LocalMethodName {
-        let respelled = info.is_type_param_receiver
-            && info
-                .trait_name
-                .as_ref()
-                .is_some_and(FqTraitName::args_mention_binder);
-        if !respelled {
+        let Some(trait_name) = info
+            .trait_name
+            .as_ref()
+            .filter(|name| info.is_type_param_receiver && name.args_mention_binder())
+        else {
             return self.trait_rows_at_instance(info);
-        }
+        };
         assert_eq!(
             info.trait_type_args.len(),
-            info.trait_name.as_ref().map_or(0, |name| name.args().len()),
+            trait_name.args().len(),
             "a call through a type-parameter receiver records each trait argument's type: {info:?}"
         );
         let args: Vec<FqTypeName> = self
