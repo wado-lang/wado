@@ -999,15 +999,15 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// A `&mut` use of the place `expr` writes through: of the local it is
-    /// rooted in, and of each affine local or temporary that local writes
-    /// through to.
+    /// A `&mut` use of the place `expr` writes through, or lends as a `&mut`:
+    /// of the local it is rooted in, and of each affine local or temporary that
+    /// local writes through to.
     fn disturb(&mut self, expr: &'t TirExpr) {
         let Some(Root::Var(via)) = self.write_root(expr) else {
             return;
         };
         let path = self
-            .place_of(expr)
+            .place_of(borrowed(expr).unwrap_or(expr))
             .map(|place| place.owned_fields())
             .unwrap_or_default();
         let at = self.event(expr.span);

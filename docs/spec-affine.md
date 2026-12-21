@@ -400,8 +400,9 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
 - a read of it after an assignment to a place holding what it reads, which
   drops the old value. A read of the assigned place itself is still allowed,
   since the assignment writes in place, unless that place had moved;
-- a read of it after a `&mut` use of the local other than through it, such as a
-  method taking `&mut self`, which may have moved out a part of the local. A
+- a read of it after a `&mut` use, other than through it, of a place of the
+  local that holds what it reads or lies inside that, such as a method taking
+  `&mut self`, which may have moved out a part of the local. A
   store into an element, `c[i] = v`, is one, whichever element or container the
   reference names; a swap `[c[i], c[j]] = [c[j], c[i]]` drops nothing and is
   not;
