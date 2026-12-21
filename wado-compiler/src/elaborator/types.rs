@@ -629,6 +629,21 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A trait reference leaving out a parameter that has no default.
+    UnwrittenTraitArgs {
+        name: String,
+        params: Vec<String>,
+        span: Span,
+    },
+
+    /// A bound's argument projecting through that bound (`T: Conv<T::Out>`).
+    ProjectionThroughOwnBound {
+        projection: String,
+        trait_name: String,
+        assoc_name: String,
+        span: Span,
+    },
+
     /// A variant's type arguments written on both its type and its case.
     CaseTurbofishOnBoth {
         type_name: String,
@@ -2050,6 +2065,33 @@ impl TypeError {
                         n => format!("{n} type arguments"),
                     },
                     if *found == 1 { "was" } else { "were" },
+                ),
+                *span,
+            ),
+            TypeError::UnwrittenTraitArgs { name, params, span } => {
+                let name = unalias_namespace_member(name);
+                let params = params
+                    .iter()
+                    .map(|p| format!("`{p}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let which = if params.contains(',') { "have" } else { "has" };
+                (
+                    Code::ArityMismatch,
+                    format!("`{name}` takes {params}, which {which} no default; write `{name}<…>`"),
+                    *span,
+                )
+            }
+            TypeError::ProjectionThroughOwnBound {
+                projection,
+                trait_name,
+                assoc_name,
+                span,
+            } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{projection}` projects through `{trait_name}`, the bound it is an argument of; \
+                     name it with a parameter of its own, bound by `{assoc_name} = …`"
                 ),
                 *span,
             ),

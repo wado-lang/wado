@@ -679,10 +679,15 @@ means the argument the trait is reached at. Under `S: Store<i32>`,
 `type Out: Into<X>` gives `H::Out` the methods of `Into<i32>`. A projection of
 `Holder<i32>`'s `Out` and one of `Holder<String>`'s are two types.
 
-A bound that writes no argument for a parameter without a default
-(`H: Holder`) leaves that parameter unknown. A bound or binding of the
-associated type that reads it, directly or through another of the trait's
-associated types, says nothing there: `H::Out` has no methods from `Into<X>`.
+A trait reference writes an argument for every parameter that has no default,
+so `H: Holder` is an error where `Holder`'s parameter has none. A projection
+therefore always names the arguments its trait is reached at.
+
+A bound's argument cannot project through that bound. In `T: Conv<T::Out>`,
+where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
+argument it is written in: a type defined by itself. The same holds for a
+supertrait, which bounds `Self`. A parameter of its own names the type instead:
+`T: Conv<O, Out = O>`.
 
 ### Blanket Implementations
 

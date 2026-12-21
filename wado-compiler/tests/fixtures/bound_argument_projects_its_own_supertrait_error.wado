@@ -1,0 +1,13 @@
+// A supertrait bounds `Self`, so its argument cannot project through it either:
+// `Self::Out` in `trait Foo: Conv<Self::Out>` is `Conv`'s own `Out`.
+
+trait Conv<X> with () {
+    type Out;
+}
+
+trait Foo: Conv<Self::Out> with () {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:17: analysis error: `Self::Out` projects through `Conv`, the bound it is an argument of"}

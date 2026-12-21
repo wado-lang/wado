@@ -68,7 +68,7 @@ use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
 use crate::name::{
     FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
-    namespace_member_alias, split_namespace_member,
+    namespace_member_alias, namespaced_name, split_namespace_member,
 };
 use crate::primitive::PrimitiveType;
 use crate::resolve::{Resolution, Resolutions, head_site};
@@ -95,18 +95,94 @@ struct BoundBindingsChecked<'a> {
     errors: Vec<TypeError>,
 }
 
+impl BoundBindingsChecked<'_> {
+    /// Report each projection off `base` that one of `bounds`, the bounds on
+    /// `base`, writes in its arguments and reaches through itself: `T::Out` in
+    /// `T: Conv<T::Out>` is `Conv`'s `Out` at that very argument, a type
+    /// written in terms of itself. A name another bound declares too is
+    /// ambiguous instead, and reported as such.
+    fn reject_projections_through_own_bound(&mut self, base: AstId, bounds: &[ast::TraitBound]) {
+        let declaring = |bound: &ast::TraitBound, name: &str| {
+            let trait_ = self.resolutions.bound_decl(bound)?;
+            self.trait_env.trait_declaring_assoc_type(&trait_, name)
+        };
+        let mut errors = Vec::new();
+        for bound in bounds {
+            let mut projections = ProjectionsOff {
+                base,
+                resolutions: self.resolutions,
+                found: Vec::new(),
+            };
+            for arg in &bound.type_args {
+                projections.visit_type(arg);
+            }
+            for projection in projections.found {
+                let Some(owner) = declaring(bound, &projection.name) else {
+                    continue;
+                };
+                let ambiguous = bounds
+                    .iter()
+                    .filter_map(|other| declaring(other, &projection.name))
+                    .any(|other| other != owner);
+                if !ambiguous {
+                    errors.push(TypeError::ProjectionThroughOwnBound {
+                        projection: namespaced_name(&projection.namespace, &projection.name),
+                        trait_name: bound.written_name(),
+                        assoc_name: projection.name.clone(),
+                        span: projection.span,
+                    });
+                }
+            }
+        }
+        self.errors.extend(errors);
+    }
+}
+
+/// The projections off one binder a type writes, at any depth.
+struct ProjectionsOff<'a, 'ast> {
+    base: AstId,
+    resolutions: &'a Resolutions,
+    found: Vec<&'ast ast::NamespacedGenericType>,
+}
+
+impl<'ast> AstVisitor<'ast> for ProjectionsOff<'_, 'ast> {
+    fn visit_type(&mut self, ty: &'ast Type) {
+        if let Type::NamespacedGeneric(namespaced) = ty
+            && self.resolutions.get(namespaced.id) == Resolution::Projection(self.base)
+        {
+            self.found.push(namespaced);
+        }
+        ast::walk_type(self, ty);
+    }
+}
+
 impl AstVisitor<'_> for BoundBindingsChecked<'_> {
+    fn visit_item(&mut self, item: &ast::Item) {
+        // A trait's supertraits bound its `Self`, which the trait binds.
+        if let ast::Item::Trait(decl) = item {
+            self.reject_projections_through_own_bound(decl.id, &decl.supertraits);
+        }
+        ast::walk_item(self, item);
+    }
+
+    fn visit_generic_params(&mut self, params: &[ast::GenericParam]) {
+        for param in params {
+            self.reject_projections_through_own_bound(param.id, &param.bounds);
+        }
+        ast::walk_generic_params(self, params);
+    }
+
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
             let Some(trait_) = self.resolutions.bound_decl(bound) else {
                 continue;
             };
-            if let Some(surplus) = self
+            if let Some(miscount) = self
                 .trait_env
                 .decl_header_of(&trait_)
-                .and_then(|header| header.surplus_type_args(bound.type_args.len(), bound.span))
+                .and_then(|header| header.type_arg_count_error(bound.type_args.len(), bound.span))
             {
-                self.errors.push(surplus);
+                self.errors.push(miscount);
             }
             for binding in &bound.assoc_types {
                 let declared = self
@@ -1163,10 +1239,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 continue;
             };
             if let Some(trait_ty) = header.trait_ty()
-                && let Some(surplus) =
-                    decl.surplus_type_args(written_arg_nodes(trait_ty).len(), trait_ty.span())
+                && let Some(miscount) =
+                    decl.type_arg_count_error(written_arg_nodes(trait_ty).len(), trait_ty.span())
             {
-                let _ = logger.error_in(&header.module, surplus);
+                let _ = logger.error_in(&header.module, miscount);
             }
             // A derivation request asks for an impl rather than writing one, so
             // it has no members to compare.

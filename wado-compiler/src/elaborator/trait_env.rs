@@ -572,18 +572,32 @@ pub(super) struct TraitDeclHeader {
 }
 
 impl TraitDeclHeader {
-    /// Report a reference to this trait writing more type arguments than it
-    /// declares parameters. An effect parameter takes none, and a pack takes
-    /// any surplus.
-    pub(super) fn surplus_type_args(&self, written: usize, span: Span) -> Option<TypeError> {
-        if self.type_params.iter().any(|p| p.is_pack) {
-            return None;
+    /// Report a reference to this trait writing other than its parameters
+    /// take: more than it declares, or none for a parameter without a default.
+    /// An effect parameter takes none, and a pack takes any surplus or none.
+    pub(super) fn type_arg_count_error(&self, written: usize, span: Span) -> Option<TypeError> {
+        let positional: Vec<&ast::GenericParam> =
+            self.type_params.iter().filter(|p| !p.is_effect).collect();
+        let has_pack = positional.iter().any(|p| p.is_pack);
+        if !has_pack && written > positional.len() {
+            return Some(TypeError::TypeArgumentCount {
+                name: self.name.clone(),
+                expected: positional.len(),
+                found: written,
+                span,
+            });
         }
-        let expected = self.type_params.iter().filter(|p| !p.is_effect).count();
-        (written > expected).then(|| TypeError::TypeArgumentCount {
+        // Written flat, a pack takes the run past the parameters before it.
+        let unwritten: Vec<String> = positional
+            .iter()
+            .take_while(|p| !p.is_pack)
+            .skip(written)
+            .filter(|p| p.default.is_none())
+            .map(|p| p.name.clone())
+            .collect();
+        (!unwritten.is_empty()).then(|| TypeError::UnwrittenTraitArgs {
             name: self.name.clone(),
-            expected,
-            found: written,
+            params: unwritten,
             span,
         })
     }
