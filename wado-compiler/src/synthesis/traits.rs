@@ -4850,12 +4850,9 @@ pub(super) fn trait_call_on_type(
     tt: &mut TypeTable,
     span: Span,
 ) -> TirExpr {
-    let trait_name = &trait_head.head_only().with_args(
-        trait_args
-            .iter()
-            .map(|&arg| tt.fq_type_name(arg))
-            .collect(),
-    );
+    let trait_name = &trait_head
+        .head_only()
+        .with_args(trait_args.iter().map(|&arg| tt.fq_type_name(arg)).collect());
     let ref_type = tt.make_ref(value_type);
     let receiver = ref_expr(value, ref_type, span);
 

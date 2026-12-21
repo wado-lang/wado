@@ -1708,10 +1708,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if keyed_by_slots {
             method_info.trait_type_args = trait_args;
         } else {
-            self.tysys
-                .type_table
-                .borrow()
-                .mark_receiver(&mut method_info, base_type_id, &trait_args);
+            self.tysys.type_table.borrow().mark_receiver(
+                &mut method_info,
+                base_type_id,
+                &trait_args,
+            );
         }
         method_info.is_ref_impl = is_ref_impl;
         method_info.cm_name = cm_name;
