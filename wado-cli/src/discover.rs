@@ -1064,7 +1064,7 @@ mod tests {
 
     #[test]
     fn dir_globstar_excludes_subpackage_root_too() {
-        // `--exclude package/**` must also stop the runner from recursing
+        // An exclude of `package/**` must also stop the runner from recursing
         // into the sub-package.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
