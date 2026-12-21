@@ -140,9 +140,9 @@ export const CASES = [
   },
 ];
 
-/** `run`'s options for `source` given `stdin`, `args` and `files`, ignoring every event. */
+/** `run`'s options for `source` at `O1` given `stdin`, `args` and `files`, ignoring every event. */
 export function runOptions(source, { stdin, args, files } = none) {
-  return { source, stdin, args, files, onEvent: () => {} };
+  return { source, optLevel: "O1", stdin, args, files, onEvent: () => {} };
 }
 
 /** Whether `out` ({ stdout, stderr, exitCode }) is what case `c` must produce. */
