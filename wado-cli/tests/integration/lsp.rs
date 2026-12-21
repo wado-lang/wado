@@ -878,10 +878,13 @@ fn wire_name_package() -> (tempfile::TempDir, String) {
 fn lsp_rename_asks_to_confirm_a_name_outside_the_source() {
     let (_tmpdir, uri) = wire_name_package();
     let mut session = LspSession::start();
-    session.initialize_with(json!({ "workspace": { "workspaceEdit": {
-        "documentChanges": true,
-        "changeAnnotationSupport": {},
-    } } }));
+    session.initialize_with(json!({
+        "workspace": { "workspaceEdit": {
+            "documentChanges": true,
+            "changeAnnotationSupport": {},
+        } },
+        "textDocument": { "rename": { "honorsChangeAnnotations": true } },
+    }));
     session.open_from_disk(&uri);
 
     let id = request_rename(&mut session, &uri, (2, 15), "xx");
@@ -904,12 +907,17 @@ fn lsp_rename_asks_to_confirm_a_name_outside_the_source() {
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 
-/// A client without annotated edits is warned in a message instead.
+/// A client that does not honor annotations on a rename is warned in a message
+/// instead.
 #[test]
 fn lsp_rename_warns_of_a_name_outside_the_source() {
     let (_tmpdir, uri) = wire_name_package();
     let mut session = LspSession::start();
-    session.initialize();
+    // Annotated edits, but not honored on a rename.
+    session.initialize_with(json!({ "workspace": { "workspaceEdit": {
+        "documentChanges": true,
+        "changeAnnotationSupport": {},
+    } } }));
     session.open_from_disk(&uri);
 
     let id = request_rename(&mut session, &uri, (2, 15), "xx");

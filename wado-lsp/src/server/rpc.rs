@@ -234,6 +234,8 @@ pub struct TextDocumentClientCapabilities {
 pub struct RenameClientCapabilities {
     #[serde(default)]
     pub prepare_support: bool,
+    #[serde(default)]
+    pub honors_change_annotations: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

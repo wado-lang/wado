@@ -2,7 +2,7 @@
 //!
 //! A document's own analysis reaches only what it imports, and a rename must
 //! edit every file that names the declaration. So the rename analyzes a
-//! synthetic entry importing each `.wado` file of the package, as the lister
+//! synthetic entry importing each module of the package, as the lister
 //! [`package_sources`] lists them, rooted at the nearest `wado.toml` or else
 //! at the document's directory. An open document is read as its buffer holds
 //! it, since the edits apply to what the editor shows.
@@ -63,17 +63,12 @@ pub(crate) async fn rename(
         .parent()
         .ok_or_else(|| format!("{uri} names no file"))?;
     let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
-    let files = package_sources::list(&root)
+    let specs = package_sources::list(&root)
         .ok_or("this server cannot list the package's files, which a rename edits")??;
 
     let target = module_spec(&root, &path)?;
     let mut imports: Vec<String> = vec![target.clone()];
-    for file in files {
-        let spec = module_spec(&root, &file)?;
-        if !imports.contains(&spec) {
-            imports.push(spec);
-        }
-    }
+    imports.extend(specs.into_iter().filter(|spec| *spec != target));
     let synthetic: String = imports
         .iter()
         .enumerate()
@@ -122,7 +117,8 @@ pub(crate) async fn rename(
     Ok(workspace_edit(&plan, encoding, notices))
 }
 
-/// The spec a `use` in the synthetic entry at `root` names `file` by.
+/// The spec a `use` in the synthetic entry at `root` names the document `file`
+/// by. Unsaved, it may be one the lister has not seen.
 fn module_spec(root: &Path, file: &Path) -> Result<String, String> {
     let rel = file
         .strip_prefix(root)

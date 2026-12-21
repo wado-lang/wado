@@ -155,18 +155,21 @@ pub async fn dispatch<W: Write>(
                     .unwrap_or_default();
                 let encoding = PositionEncoding::negotiate(&client_encodings);
                 engine.set_position_encoding(encoding);
-                let prepare_rename = parsed
+                let rename = parsed
                     .capabilities
                     .text_document
                     .as_ref()
-                    .and_then(|t| t.rename.as_ref())
-                    .is_some_and(|r| r.prepare_support);
-                let annotated = parsed
-                    .capabilities
-                    .workspace
-                    .as_ref()
-                    .and_then(|w| w.workspace_edit.as_ref())
-                    .is_some_and(|e| e.document_changes && e.change_annotation_support.is_some());
+                    .and_then(|t| t.rename.clone())
+                    .unwrap_or_default();
+                let annotated = rename.honors_change_annotations
+                    && parsed
+                        .capabilities
+                        .workspace
+                        .as_ref()
+                        .and_then(|w| w.workspace_edit.as_ref())
+                        .is_some_and(|e| {
+                            e.document_changes && e.change_annotation_support.is_some()
+                        });
                 lifecycle.notices = if annotated {
                     Notices::Confirm
                 } else {
@@ -174,13 +177,14 @@ pub async fn dispatch<W: Write>(
                 };
                 // A rename edits every file of the package, which only a
                 // server that can list them may offer.
-                let rename_provider = package_sources::available().then_some(if prepare_rename {
-                    RenameProvider::Options(RenameOptions {
-                        prepare_provider: true,
-                    })
-                } else {
-                    RenameProvider::Plain(true)
-                });
+                let rename_provider =
+                    package_sources::available().then_some(if rename.prepare_support {
+                        RenameProvider::Options(RenameOptions {
+                            prepare_provider: true,
+                        })
+                    } else {
+                        RenameProvider::Plain(true)
+                    });
                 let result = InitializeResult {
                     capabilities: ServerCapabilities {
                         position_encoding: Some(encoding.as_wire()),
