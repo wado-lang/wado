@@ -18,7 +18,7 @@ use super::trait_query::SelfBinding;
 use super::types::{ParamSlot, TypeError, TypeLookup, forward_type_param_defaults};
 use crate::ast;
 use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::trait_env::{
     ViaClause, non_default_arg_count, written_arg_nodes, written_type_arg,
 };
@@ -688,16 +688,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if name == "Self" || self.binder_at(site, name).is_some() {
             return None;
         }
-        match self
-            .tysys
+        self.tysys
             .resolutions
             .defs()
             .kind(self.decl_key_at(Some(site))?)
-        {
-            DefKind::Effect => Some("an interface"),
-            DefKind::Trait => Some("a trait"),
-            _ => None,
-        }
+            .non_type_wording()
     }
 
     /// Report a type position naming an `interface` or a `trait`, and say

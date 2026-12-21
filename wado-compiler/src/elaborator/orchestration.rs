@@ -1591,8 +1591,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Every module's type names are known here, so an unrecognized one is
         // undefined rather than left to become UNKNOWN in pre-resolution.
-        let unknown_type_sites =
-            Self::validate_type_definitions(modules, &known_type_names, logger, &served)?;
+        let unknown_type_sites = Self::validate_type_definitions(
+            modules,
+            &known_type_names,
+            &resolutions,
+            logger,
+            &served,
+        )?;
 
         // Pre-build function name → index maps for all loaded modules (O(1) lookup)
         let loaded_module_func_indices: IndexMap<ModuleSource, IndexMap<String, usize>> = {
@@ -2483,6 +2488,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn validate_type_definitions(
         modules: &IndexMap<ModuleSource, Module>,
         known_type_names: &IndexSet<String>,
+        resolutions: &Resolutions,
         logger: &Logger<'_, H>,
         served: &IndexSet<ModuleSource>,
     ) -> Result<IndexSet<AstId>, Bail> {
@@ -2507,9 +2513,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         }
                     }
                     // A `trait` and an `interface` are in the type namespace
-                    // without being types. This validator only knows names, so
-                    // it passes them on; `reject_unresolved_annotation` has the
-                    // declaration and says what each one is.
+                    // without being types. Where one cannot stand, the check
+                    // reads its declaration and says what it is.
                     Item::Trait(trait_decl) => {
                         module_known_names.insert(trait_decl.name.clone());
                     }
@@ -2521,7 +2526,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
 
             for item in &module.items {
-                let mut check = TypeNameCheck::new(&module_known_names, logger, &mut unknown);
+                let mut check =
+                    TypeNameCheck::new(&module_known_names, resolutions, logger, &mut unknown);
                 match item {
                     Item::Struct(struct_decl) => {
                         check.type_params = param_names(&struct_decl.type_params);
@@ -2552,17 +2558,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     Item::Impl(impl_block) => {
                         let mut type_params = param_names(&impl_block.type_params);
                         type_params.push("Self");
-                        // `impl Option<T>` declares `T` without `impl<T>`.
-                        if let Type::Generic(g) = &impl_block.ty {
-                            type_params.extend(g.args.iter().filter_map(|arg| match arg {
-                                Type::Named(n) if !module_known_names.contains(&n.name) => {
-                                    Some(n.name.as_str())
-                                }
-                                _ => None,
-                            }));
-                        }
                         check.type_params.clone_from(&type_params);
                         check.bounds_of(&impl_block.type_params);
+                        check.impl_target(&impl_block.ty);
                         // The trait's head names a trait, which resolution judges.
                         if let Some(trait_type) = &impl_block.trait_type {
                             for arg in written_arg_nodes(trait_type) {
@@ -2863,9 +2861,13 @@ fn local_item_names(body: &Block) -> IndexSet<String> {
 /// to resolution, which knows the builtins.
 struct TypeNameCheck<'a, 'l, 'm, H: CompilerHost> {
     known: Cow<'a, IndexSet<String>>,
+    resolutions: &'a Resolutions,
     type_params: Vec<&'a str>,
     logger: &'a ModuleDiag<'l, 'm, H>,
     allow_infer: bool,
+    /// Every name visited stands for a type, so a trait or an interface is
+    /// refused rather than left to the site that reads it.
+    types_only: bool,
     result: Result<(), Bail>,
     /// The sites it reported.
     unknown: &'a mut IndexSet<AstId>,
@@ -2874,14 +2876,17 @@ struct TypeNameCheck<'a, 'l, 'm, H: CompilerHost> {
 impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
     fn new(
         known: &'a IndexSet<String>,
+        resolutions: &'a Resolutions,
         logger: &'a ModuleDiag<'l, 'm, H>,
         unknown: &'a mut IndexSet<AstId>,
     ) -> Self {
         Self {
             known: Cow::Borrowed(known),
+            resolutions,
             type_params: Vec::new(),
             logger,
             allow_infer: false,
+            types_only: false,
             result: Ok(()),
             unknown,
         }
@@ -2937,14 +2942,54 @@ impl<'a, 'l, 'm, H: CompilerHost> TypeNameCheck<'a, 'l, 'm, H> {
         self.allow_infer = outer;
     }
 
-    fn check_type_name(&mut self, site: AstId, written: &str, span: Span) {
+    /// An impl's target, whose every name stands for a type. A bare argument
+    /// naming nothing is most likely a parameter the block forgot to declare,
+    /// so it is reported as one.
+    fn impl_target(&mut self, target: &Type) {
+        let outer = std::mem::replace(&mut self.types_only, true);
+        match target {
+            Type::Generic(generic) => {
+                for arg in &generic.args {
+                    match arg {
+                        Type::Named(named) if !self.names_a_type(&named.name) => {
+                            self.unknown.insert(named.id);
+                            self.report(TypeError::UndeclaredImplTypeParam {
+                                name: named.name.clone(),
+                                span: named.span,
+                            });
+                        }
+                        _ => self.visit_type(arg),
+                    }
+                }
+            }
+            _ => self.visit_type(target),
+        }
+        self.types_only = outer;
+    }
+
+    fn names_a_type(&self, written: &str) -> bool {
         // A synthesized `ns$member` names the member, as the `ns::member`
         // an author writes does.
         let name = split_namespace_member(written).map_or(written, |(_, member)| member);
-        if !matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME)
-            && !self.type_params.contains(&name)
-            && !self.known.contains(name)
+        matches!(name, UNIT_TYPE_NAME | NEVER_TYPE_NAME)
+            || self.type_params.contains(&name)
+            || self.known.contains(name)
+    }
+
+    fn check_type_name(&mut self, site: AstId, written: &str, span: Span) {
+        if self.types_only
+            && let Some(kind) = self
+                .resolutions
+                .declared_if_walked(site)
+                .and_then(|def| self.resolutions.defs().kind(def).non_type_wording())
         {
+            self.unknown.insert(site);
+            self.report(TypeError::NotAType {
+                name: written.to_string(),
+                kind,
+                span,
+            });
+        } else if !self.names_a_type(written) {
             self.unknown.insert(site);
             self.report(TypeError::UnknownType {
                 name: written.to_string(),

@@ -523,15 +523,9 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             if self.annotate_ctx.trait_ctx.type_params.contains_key(name) {
                 continue;
             }
+            // A name the block does not declare is a type the module does, or
+            // was refused before resolution began.
             if !self.tysys.is_impl_target_param(impl_declared_params, name) {
-                // A name the block does not declare has to be a type the module
-                // does; otherwise it names nothing at all.
-                if !self.names_type_at(named.id) {
-                    let _ = self.emit(TypeError::UndeclaredImplTypeParam {
-                        name: name.clone(),
-                        span: named.span,
-                    });
-                }
                 continue;
             }
             let Some(slot) = slots.of_name(name) else {

@@ -1002,9 +1002,8 @@ impl Lowering {
             },
             // A run of elements no answer has a length for yet.
             ResolvedType::PackVar { .. } => Err(Unsaid::Open),
-            // A name reaching nothing, or a type refused, was reported where it
-            // is written.
-            ResolvedType::Error | ResolvedType::Unknown => match variables {
+            // A type refused was reported where it is written.
+            ResolvedType::Error => match variables {
                 Variables::Asked {
                     refused: Some(refused),
                     ..
@@ -1014,6 +1013,7 @@ impl Lowering {
                 } => Ok(wildcard()),
                 _ => Err(Unsaid::Failed),
             },
+            ResolvedType::Unknown => Err(Unsaid::Failed),
         }
     }
 }
