@@ -595,6 +595,27 @@ pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExp
     )
 }
 
+/// `receiver.len()` on a tuple of `arity` elements: the receiver evaluated,
+/// then the arity.
+pub fn tuple_len(receiver: TirExpr, arity: usize, span: Span) -> TirExpr {
+    let arity = TirExpr::new(
+        TirExprKind::IntLiteral {
+            value: arity as u64,
+            repr: arity.to_string(),
+        },
+        TypeTable::I32,
+        span,
+    );
+    let stmts = [receiver, arity]
+        .map(|e| TirStmt::new(TirStmtKind::Expr(e), span))
+        .into();
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        TypeTable::I32,
+        span,
+    )
+}
+
 /// `expr` dereferenced through every reference its type is represented as, a
 /// newtype over one cast to it first: a value of [`TypeTable::peel_refs`].
 pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {

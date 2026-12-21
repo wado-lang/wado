@@ -1,0 +1,29 @@
+// A tuple's `.len()` is its arity, and its receiver is still evaluated once.
+
+global mut calls: i32 = 0;
+
+fn make() -> [i32, String] {
+    calls += 1;
+    return [1, "a"];
+}
+
+fn arity<..T>(x: [..T]) -> i32 {
+    return x.len();
+}
+
+test "a concrete tuple's receiver is evaluated" {
+    calls = 0;
+    assert make().len() == 2;
+    assert calls == 1;
+}
+
+test "a pack's receiver is evaluated" {
+    calls = 0;
+    assert arity(make()) == 2;
+    assert calls == 1;
+}
+
+test "a `&mut` receiver lends a mutable tuple" {
+    let mut t = [1, 2, 3];
+    assert (&mut t).len() == 3;
+}
