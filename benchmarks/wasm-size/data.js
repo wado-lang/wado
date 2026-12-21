@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797865597929,
+  "lastUpdate": 1797868258023,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98133,6 +98133,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/728b5daa7c76d3cce2c618448ec4f2e47f1ecdf3"
         },
         "date": 1797865596738,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04d4f0c0cb872aa3eb1bdafad2aaa36246da708b",
+          "message": "Merge pull request #3184 from wado-lang/gfx/ecstatic-faraday-431msd\n\nrefactor!: one path type for the toolchain, matched as core:fs matches it",
+          "timestamp": "2026-12-21T23:44:46+09:00",
+          "tree_id": "36f2080db5c300f18b399250ea0a73910d36b24c",
+          "url": "https://github.com/wado-lang/wado/commit/04d4f0c0cb872aa3eb1bdafad2aaa36246da708b"
+        },
+        "date": 1797868256912,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
