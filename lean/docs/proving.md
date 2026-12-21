@@ -4,8 +4,9 @@ Where Lean stalls on the definitions and proofs here, and what gets past it.
 
 ## Speed of compiled code
 
-- `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `* 2`, or
-  use `UInt8` and `UInt32` operations.
+- `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `x * 2`
+  for `x <<< 1` and `x / 2` for `x >>> 1`; otherwise use `UInt8` and `UInt32`
+  operations.
 - A `ReaderT`/`StateT`/`Except` stack allocates on every bind. A specification
   keeps it for readability. A fast version is a second definition, proved equal
   to the first, as `crcTable` is.
