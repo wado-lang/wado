@@ -1,0 +1,33 @@
+// A store of the value its field already holds changes nothing, so it is not
+// made. `b` escapes to `bump` as `&mut`, which keeps the overwritten-store
+// rule off it; the stores here are dropped because the value graph shows the
+// field holding the stored value.
+
+use { println, Stdout } from "core:cli";
+
+struct Buf {
+    v: i32,
+    w: i32,
+}
+
+#[inline(never)]
+fn bump(b: &mut Buf) {
+    b.w = b.w + 1;
+}
+
+export fn run() with Stdout {
+    let mut b = builtin::black_box(Buf { v: 3, w: 0 });
+    let t = b.v;
+    b.v = t;
+    bump(&mut b);
+    b.v = b.v;
+    println(`${b.v} ${b.w}`);
+}
+
+__DATA__
+{
+    "stdout": "3 1\n",
+    "wir_scope": "/run\"",
+    "wir_pass": {"O2": ["nir/load_reuse"]},
+    "wir_not_expect:O2": ["b.v = "]
+}

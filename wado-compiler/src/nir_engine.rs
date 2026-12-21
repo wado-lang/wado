@@ -21,7 +21,7 @@ use crate::nir_arena::{
 };
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::builder::{AliasSets, FieldFacts, ParamField};
-use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, builder, constant_kind};
+use crate::nir_value_graph::{HeapVersion, ValueId, ValueKind, ValuePool, builder, constant_kind};
 use crate::niri::CtfeBuiltinMap;
 use crate::optimize::arena_query::operand_local;
 use crate::parallel::Executor;
@@ -53,6 +53,15 @@ impl FieldValues {
             _ => false,
         }
     }
+}
+
+/// Where [`Engine::place_stmt`] puts a statement, relative to its anchor.
+#[derive(Clone, Copy)]
+pub enum Beside {
+    Before,
+    After,
+    /// In the anchor's place, which leaves the block.
+    Instead,
 }
 
 /// Per-local use information: where the local is defined and every node that
@@ -605,10 +614,8 @@ impl<'a> Engine<'a> {
         if forwardable.is_empty() && !include_fields {
             return Vec::new();
         }
-        let root = self.body.root();
         let live_base = self.body.values.len() as u32;
         let mut scratch = self.body.values.clone();
-        let empty = IndexMap::default();
         // The real alias sets, not a maximally-conservative `all`: with `all` as
         // `mut_escaped`, every call would bump every local to a fresh opaque
         // (`bump_call_effects`), destroying a local's reaching value across the
@@ -618,26 +625,13 @@ impl<'a> Engine<'a> {
         // ones for the same reason: a call this walk cannot call pure bumps
         // every escaped local's heap version, and a field read of one then
         // matches no store.
-        let vo = builder::build_scoped(
-            self.body,
-            root,
-            0,
-            seeded(&self.params, self.seeds_params),
-            &empty,
-            &self.alias,
-            self.type_table,
-            builder::CallFacts {
-                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
-                pure: &self.pure_calls,
-                receiver_immutable: &self.receiver_immutable_calls,
-                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
-                writes: &self.call_writes,
-                fields: self.field_facts,
-                param_fields: self.param_fields,
-            },
-            &mut scratch,
-            None,
+        let scoped = self.walk_body(&mut scratch);
+        let vo = builder::reintern_scoped(
+            scoped,
+            &scratch,
+            &mut self.body.values,
             live_base,
+            self.type_table,
         );
         let mut fields_seen = 0;
         let mut fields_const = 0;
@@ -678,29 +672,8 @@ impl<'a> Engine<'a> {
     /// `canonical_local(i)`, sound only where `i` holds one value, at a version
     /// above `max_heap_version` so it cannot collide with an existing triple.
     pub fn scoped_field_values(&mut self) -> FieldValues {
-        let root = self.body.root();
         let mut scratch = self.body.values.clone();
-        let empty = IndexMap::default();
-        let scoped = builder::walk_scoped(
-            self.body,
-            root,
-            0,
-            seeded(&self.params, self.seeds_params),
-            &empty,
-            &self.alias,
-            self.type_table,
-            builder::CallFacts {
-                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
-                pure: &self.pure_calls,
-                receiver_immutable: &self.receiver_immutable_calls,
-                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
-                writes: &self.call_writes,
-                fields: self.field_facts,
-                param_fields: self.param_fields,
-            },
-            &mut scratch,
-            None,
-        );
+        let scoped = self.walk_body(&mut scratch);
         // Collected before any live-pool mutation: `local_has_one_version`
         // borrows the engine.
         let mut classes: Vec<(ExprId, ValueId, u32, u32)> = Vec::new();
@@ -771,6 +744,28 @@ impl<'a> Engine<'a> {
         found
     }
 
+    /// A scratch walk of the whole body, its values living in `scratch`: which
+    /// expressions see one value, and the version counter at each statement's
+    /// entry. The ids mean nothing in the live pool.
+    pub(crate) fn walk_body(&self, scratch: &mut ValuePool) -> builder::ScopedWalk {
+        builder::walk_scoped(
+            self.body,
+            seeded(&self.params, self.seeds_params),
+            &self.alias,
+            self.type_table,
+            builder::CallFacts {
+                pure_builtin: self.pure_builtin_callees.unwrap_or(&NO_PURE_BUILTINS),
+                pure: &self.pure_calls,
+                receiver_immutable: &self.receiver_immutable_calls,
+                ctfe_builtins: self.ctfe_builtins.unwrap_or(&NO_CTFE_BUILTINS),
+                writes: &self.call_writes,
+                fields: self.field_facts,
+                param_fields: self.param_fields,
+            },
+            scratch,
+        )
+    }
+
     /// Drop the session's `&local` address-taken scan so the next
     /// [`Engine::body_address_taken`] recomputes it.
     pub fn invalidate_address_taken(&mut self) {
@@ -833,6 +828,12 @@ impl<'a> Engine<'a> {
     /// Record what each call may write behind a reference, for a scoped walk.
     pub fn set_call_writes(&mut self, call_writes: IndexMap<ExprId, ObjectTypes>) {
         self.call_writes = call_writes;
+    }
+
+    /// What the call `e` may write behind a reference, `None` where it may
+    /// write any object.
+    pub fn call_writes(&self, e: ExprId) -> Option<&ObjectTypes> {
+        self.call_writes.get(&e)
     }
 
     /// Record the function's alias sets so a scoped walk invalidates field
@@ -1491,6 +1492,21 @@ impl<'a> Engine<'a> {
         self.body.exprs[dst].type_id = type_id;
         self.body.exprs[dst].span = span;
         self.replace_expr_kind(dst, src_kind);
+    }
+
+    /// Edit API: put `stmt` into `block` beside `anchor`, a statement of it.
+    pub fn place_stmt(&mut self, block: BlockId, anchor: StmtId, beside: Beside, stmt: StmtId) {
+        let mut stmts = self.body.blocks[block].stmts.clone();
+        let at = stmts
+            .iter()
+            .position(|&s| s == anchor)
+            .expect("the anchor is a statement of the block");
+        match beside {
+            Beside::Before => stmts.insert(at, stmt),
+            Beside::After => stmts.insert(at + 1, stmt),
+            Beside::Instead => stmts[at] = stmt,
+        }
+        self.set_block_stmts(block, stmts);
     }
 
     /// Edit API: replace a block's statement list. Re-parents the new

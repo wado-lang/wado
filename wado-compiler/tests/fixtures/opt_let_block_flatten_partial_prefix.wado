@@ -1,0 +1,55 @@
+// A block a `break` leaves hoists the statements ahead of its first break, and
+// stops at the first one it may not take rather than hoisting none. Here that
+// one is the loop's `&xs` binding, a reference to a place. Hoisting the `match`
+// ahead of it puts the payload read next to the `Ok` that `begin` builds, so
+// `seq` scalarizes and no `Seq` is allocated.
+
+use { println, Stdout } from "core:cli";
+
+affine struct Seq { buf: &mut String, count: i32 }
+
+fn begin(buf: &mut String) -> Result<Seq, String> {
+    buf.push_str("[");
+    return Result::Ok(Seq { buf: buf, count: 0 });
+}
+
+fn emit(buf: &mut String, x: i32) -> Result<(), String> {
+    if x < 0 { return Result::Err("neg"); }
+    buf.push_str(`${x}`);
+    return Result::Ok(());
+}
+
+fn write_all(xs: &List<i32>, s: &mut String) -> Result<(), String> {
+    let r = done: {
+        let mut seq = match begin(s) {
+            Ok(v) => v,
+            Err(e) => { break done: Result::Err(e); },
+        };
+        for let x of xs {
+            if seq.count > 0 { seq.buf.push_str(","); }
+            if let Err(e) = emit(seq.buf, *x) { break done: Result::Err(e); }
+            seq.count += 1;
+        }
+        seq.buf.push_str("]");
+        Result::Ok(())
+    };
+    return r;
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = [1, 2, 3];
+    let mut s = "";
+    let r = write_all(&xs, &mut s);
+    println(`${s} ${r.is_ok()}`);
+    let bad: List<i32> = [4, -1];
+    let mut t = "";
+    let e = write_all(&bad, &mut t);
+    println(`${t} ${e.is_ok()}`);
+}
+
+__DATA__
+{
+    "stdout": "[1,2,3] true\n[4, false\n",
+    "wir_pass": {"O2": ["nir/let_block_flatten"]},
+    "wir_not_expect:O2": ["partial_prefix.wado//Seq\" { buf"]
+}

@@ -32,8 +32,8 @@ export fn run() with Stdout {
     let mut sum = 0;
     let mut i = 0;
     while i < 4 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         let val = match i % 2 {
             0 => {
                 b.v = b.v + 1;
@@ -42,7 +42,7 @@ export fn run() with Stdout {
             _ => external_inc_and_read(&mut b),
         };
         sum = sum + val;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${sum} ${b.v}`);
@@ -54,6 +54,6 @@ __DATA__
     "wir_pass": {"O2": ["nir/field_scalarize"]},
     "wir_expect:O2": [
         "let $hfs_v_",
-        "let $hfs_call_"
+        " = \"./hfs_match_let_value_non_unit.wado/external_inc_and_read\"(b);\n                $hfs_v_{} = b.v;"
     ]
 }

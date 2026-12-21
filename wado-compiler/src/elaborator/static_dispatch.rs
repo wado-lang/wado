@@ -35,6 +35,7 @@ use super::method_call::primitive_receiver_type;
 use super::method_call::static_call_symbol_name;
 use super::method_lookup::settled_impl_args;
 use super::pending_selection::PendingStatic;
+use super::scope::BoundsOf;
 use super::sem::types::CalleeParams;
 use super::sem::types::StaticMethodDispatch;
 use super::sig::MethodSig;
@@ -446,7 +447,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let arg_count = pretyped_args.map_or(call.args.len(), <[TypeId]>::len);
-        let bounds = self.carried_bounds(type_param_type_id);
+        let bounds = self.frame_bounds(BoundsOf::Type(type_param_type_id));
 
         if let Some((found_trait, method_info_result)) = {
             self.find_method_in_trait_bounds(

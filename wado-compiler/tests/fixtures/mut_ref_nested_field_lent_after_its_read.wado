@@ -1,0 +1,63 @@
+// A nested field read before a call that takes `&mut` to the field's holder
+// is read again after it: the call writes the field through the reference,
+// so the second read sees the write, however the reads share their prefix.
+
+struct Child {
+    n: i32,
+    m: i32,
+}
+
+struct Inner {
+    child: Child,
+    k: i32,
+}
+
+struct Outer {
+    inner: Inner,
+    z: i32,
+}
+
+#[inline(never)]
+fn bump(c: &mut Child) {
+    c.n += 1;
+}
+
+impl Child {
+    #[inline(never)]
+    fn bump_self(&mut self) {
+        self.n += 1;
+    }
+}
+
+#[inline(never)]
+fn make(n: i32) -> Outer {
+    return Outer { inner: Inner { child: Child { n, m: 0 }, k: 0 }, z: 0 };
+}
+
+test "a read after the call sees its write" {
+    let mut p = make(builtin::black_box(1));
+    let a = p.inner.child.n + p.inner.k;
+    bump(&mut p.inner.child);
+    let b = p.inner.child.n;
+    assert a == 1;
+    assert b == 2;
+}
+
+test "a read after two calls sees both writes" {
+    let mut p = make(builtin::black_box(1));
+    let a = p.inner.child.n;
+    let c = p.inner.child.m;
+    bump(&mut p.inner.child);
+    bump(&mut p.inner.child);
+    assert p.inner.child.n == a + 2;
+    assert c == 0;
+}
+
+test "a read after a `&mut self` call on the field sees its write" {
+    let mut p = make(builtin::black_box(1));
+    let a = p.inner.child.n + p.inner.k;
+    p.inner.child.bump_self();
+    let b = p.inner.child.n;
+    assert a == 1;
+    assert b == 2;
+}

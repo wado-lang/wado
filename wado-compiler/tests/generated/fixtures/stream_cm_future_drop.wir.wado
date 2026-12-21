@@ -85,8 +85,7 @@ fn "./stream_cm_future_drop.wado/$cm_binding__wasi:http/types@0.3.0#[static]resp
         $contents_inner_0 = $local_6.value;
     } else {
     }
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, $outptr);
+    "wasi/$wasi:http/types@0.3.0#[static]response.new"(headers, $contents_disc, $contents_inner_0, trailers, local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $local_6 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
     $lifted_result_9 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
     drop("mem/realloc"($outptr, 8, 4, 0));
@@ -107,8 +106,7 @@ fn "./stream_cm_future_drop.wado/$cm_export__handle"($p_0) {
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
     }
-    $sroa_$pattern_temp_0_0_183 = response.value;
-    "wasi/task-return:handle"(0, $sroa_$pattern_temp_0_0_183, 0, 0_i64, 0, 0, 0, 0);
+    "wasi/task-return:handle"(0, response.value, 0, 0_i64, 0, 0, 0, 0);
     "wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"($sroa_$pattern_temp_0_1_184);
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {

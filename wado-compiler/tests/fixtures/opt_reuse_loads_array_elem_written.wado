@@ -1,0 +1,49 @@
+// A write to an element between two reads of it keeps the second read: by an
+// index assignment, through a call, through another reference to the same
+// list, or later in a loop whose next iteration reads it again.
+
+#[inline(never)]
+fn poke(xs: &mut List<i32>, i: i32) {
+    xs[i] = xs[i] + 100;
+}
+
+#[inline(never)]
+fn read_write_read(a: &mut List<i32>, b: &List<i32>) -> i32 {
+    let first = b[0];
+    a[0] = 7;
+    return first + b[0];
+}
+
+test "an index assignment between the reads" {
+    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
+    let i = builtin::black_box(1);
+    let first = xs[i];
+    xs[i] = 20;
+    assert first + xs[i] == 22;
+}
+
+test "a call between the reads" {
+    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
+    let i = builtin::black_box(2);
+    let first = xs[i];
+    poke(&mut xs, i);
+    assert first + xs[i] == 106;
+}
+
+test "another reference to the list" {
+    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
+    assert read_write_read(&mut xs, &xs) == 8;
+}
+
+test "a write later in the loop" {
+    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
+    let i = builtin::black_box(0);
+    let first = xs[i];
+    let mut sum = 0;
+    for let _ of 0..<3 {
+        sum += xs[i];
+        xs[i] = xs[i] * 2;
+    }
+    assert first == 1;
+    assert sum == 7;
+}

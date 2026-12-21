@@ -64,6 +64,12 @@ impl Callee {
         self.mut_params.get(index).copied().unwrap_or(true)
     }
 
+    /// Whether any parameter reaches the caller's storage
+    /// ([`Self::writes_param`]).
+    pub(super) fn writes_any_param(&self) -> bool {
+        self.mut_params.contains(&true)
+    }
+
     /// A retained parameter outlives the call, so naming its referent is not the
     /// passing read the other arguments are.
     pub(super) fn reads_only(&self, index: usize) -> bool {

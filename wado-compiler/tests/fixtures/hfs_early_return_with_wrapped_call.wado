@@ -33,13 +33,13 @@ fn external_inc_and_read(b: &mut Buf) -> i32 {
 fn step(b: &mut Buf) -> i32 {
     let mut i = 0;
     while i < 100 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         if i >= 3 {
             return external_inc_and_read(b);
         }
         b.v = b.v + 1;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     return 0;
