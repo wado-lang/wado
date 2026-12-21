@@ -848,7 +848,10 @@ impl Trackability {
         let reassigned = reassigned_locals(body);
         let mut shared_params = LocalSet::default();
         let mut value_params = LocalSet::default();
-        for p in params.iter().filter(|p| !reassigned.contains(p.local_index)) {
+        for p in params
+            .iter()
+            .filter(|p| !reassigned.contains(p.local_index))
+        {
             match type_table.referent(p.type_id) {
                 Some(referent) if !p.is_mut_ref && !type_table.reaches_mut_ref(referent) => {
                     shared_params.insert(p.local_index);
