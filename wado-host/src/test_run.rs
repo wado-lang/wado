@@ -93,7 +93,7 @@ impl EpochTicker {
             let engines = Arc::clone(&engines);
             move || {
                 // Increment outside the lock: `register` takes it too, and
-                // must not block the load stage on per-engine work.
+                // must not wait on per-engine work.
                 let live: Vec<Arc<Engine>> = {
                     let mut guard = lock(&engines);
                     guard.retain(|w| w.strong_count() > 0);
