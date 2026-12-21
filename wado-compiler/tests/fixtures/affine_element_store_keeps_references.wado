@@ -1,0 +1,41 @@
+// A store into an element ends no reference taken after it, none into another
+// field, none the store itself goes through, and none into a list whose
+// elements drop nothing.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+affine struct Shelf {
+    toks: List<Tok>,
+    label: Tok,
+}
+
+test {
+    let mut toks: List<Tok> = [Tok { id: 1 }, Tok { id: 2 }];
+    toks[0] = Tok { id: 3 };
+    let first = &toks[0];
+    assert first.id == 3;
+
+    let mut shelf = Shelf { toks: [Tok { id: 1 }], label: Tok { id: 5 } };
+    let label = &shelf.label;
+    shelf.toks[0] = Tok { id: 3 };
+    assert label.id == 5;
+
+    let mut more: List<Tok> = [Tok { id: 1 }];
+    let whole = &mut more;
+    whole[0] = Tok { id: 4 };
+    assert whole.len() == 1;
+
+    let mut names: List<String> = ["a", "b"];
+    let all = &names;
+    names[0] = "c";
+    assert all[0] == "c";
+}
+
+__DATA__
+{"test": {}}

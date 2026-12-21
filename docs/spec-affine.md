@@ -400,7 +400,10 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
   drops the old value. A read of the assigned place itself is still allowed,
   since the assignment writes in place, unless that place had moved;
 - a read of it after a `&mut` use of the local other than through it, such as a
-  method taking `&mut self`, which may have moved out a part of the local;
+  method taking `&mut self`, which may have moved out a part of the local. A
+  store into an element, `c[i] = v`, is one, whichever element or container the
+  reference names; a swap `[c[i], c[j]] = [c[j], c[i]]` drops nothing and is
+  not;
 - a `return` of it from the body declaring the local;
 - a `&mut` parameter, or a closure's capture, left holding it when the body
   ends;
