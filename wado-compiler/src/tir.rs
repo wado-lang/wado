@@ -1096,6 +1096,7 @@ impl MarkCell {
     const REPORTED: u16 = 2048;
     const ELEMENT_STORE: u16 = 4096;
     const SUBSCRIPT: u16 = 8192;
+    const ELEMENT_SWAP: u16 = 16384;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1113,6 +1114,7 @@ impl MarkCell {
             reported: bits & Self::REPORTED != 0,
             element_store: bits & Self::ELEMENT_STORE != 0,
             subscript: bits & Self::SUBSCRIPT != 0,
+            element_swap: bits & Self::ELEMENT_SWAP != 0,
         }
     }
 
@@ -1132,6 +1134,7 @@ impl MarkCell {
             (marks.reported, Self::REPORTED),
             (marks.element_store, Self::ELEMENT_STORE),
             (marks.subscript, Self::SUBSCRIPT),
+            (marks.element_swap, Self::ELEMENT_SWAP),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1217,11 +1220,12 @@ pub struct ExprMarks {
     /// moved by then, and the report says so rather than reading it, so the
     /// move check takes the read for no use.
     pub reported: bool,
-    /// A call writing elements of its receiver in place: the `index_assign` a
-    /// subscript store `recv[i] = v` becomes, or the `index_swap` of
-    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
-    /// `&mut` use of the whole container.
+    /// The `index_assign` call a subscript store `recv[i] = v` becomes.
     pub element_store: bool,
+    /// The `index_swap` call `[c[i], c[j]] = [c[j], c[i]]` becomes. It drops
+    /// neither element, so the move check does not take it for a `&mut` use of
+    /// the container.
+    pub element_swap: bool,
     /// The accessor call lending a subscript's element, bound ahead of the
     /// place that reads through it (`tir_place::hoist_place`). It is still the
     /// subscript's, judged with the write through that place.

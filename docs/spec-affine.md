@@ -360,7 +360,8 @@ A value refers into a local when it is a reference to the local or to a place
 inside it, a closure capturing it, or a value built from one whose type may hold
 a reference: a struct or tuple holding one, or what a call returns when it was
 handed one. A call may store what any of its operands refers into through each
-`&mut` it takes.
+`&mut` it takes. A `let mut` tuple refers, in every element, into what any
+element does, since a store may land in any of them.
 
 A borrow `&x` or `&mut x` handed to a parameter declared `&P` or `&mut P` stays
 out of the result where the declared return type holds no reference that could

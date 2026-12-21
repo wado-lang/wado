@@ -502,7 +502,9 @@ impl TirRefVisitor for Checker<'_, '_> {
             }
             // The store spans the whole assignment; the target starts where
             // its container does.
-            TirExprKind::Call { args, .. } if expr.marks().element_store => {
+            TirExprKind::Call { args, .. }
+                if expr.marks().element_store || expr.marks().element_swap =>
+            {
                 self.judge_lend(Site::Assignment, &args[0].expr, container(args).span);
             }
             TirExprKind::Call { .. } if expr.marks().subscript => {

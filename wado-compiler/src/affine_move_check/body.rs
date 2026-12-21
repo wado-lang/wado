@@ -1701,7 +1701,7 @@ impl<'t, 's> Walker<'t, 's> {
                 (self.write_targets(args[i]), owners)
             })
             .collect();
-        let receiver_kept = call.marks().element_store;
+        let receiver_kept = call.marks().element_swap;
         for &i in &through {
             if !(receiver_kept && i == 0) {
                 self.disturb(args[i]);
