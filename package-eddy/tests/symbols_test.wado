@@ -79,7 +79,7 @@ fn shapes() -> scip::Index {
 }
 
 fn workspace() -> Workspace with Stream {
-    return Workspace { root: "src", symbols: Some(index_of([shapes()])) };
+    return Workspace { root: "./src", symbols: Some(index_of([shapes()])) };
 }
 
 fn tool_input(json: String) -> Value {
@@ -152,7 +152,7 @@ test "FindReferences tells declarations on one line apart" {
             ],
         },
     ]);
-    let ws = Workspace { root: "src", symbols: Some(symbols) };
+    let ws = Workspace { root: "./src", symbols: Some(symbols) };
     let out = ws.call(&"FindReferences", &tool_input(`{"name": "one"}`)).unwrap();
     assert out == "function one (oneline.rs:1): 2 references\noneline.rs:1 in two: \noneline.rs:1 in three: \n";
 }
@@ -175,14 +175,14 @@ test "an index cut short keeps the documents before the cut, by name too" {
     bytes.push(0x05);
     let mut symbols = empty_index();
     assert symbols.add(held(&bytes)).is_err();
-    let ws = Workspace { root: "src", symbols: Some(symbols) };
+    let ws = Workspace { root: "./src", symbols: Some(symbols) };
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "area"}`)).unwrap() == "testdata/shapes.rs:6-8: method Circle::area\n    pub fn area(&self) -> f64\n";
 }
 
 test "the symbol tools are offered only with an index" {
-    assert !Workspace { root: "src" }.tools().into_iter().any(|t| t.name == "FindSymbol");
+    assert !Workspace { root: "./src" }.tools().into_iter().any(|t| t.name == "FindSymbol");
     assert workspace().tools().into_iter().any(|t| t.name == "FindSymbol");
-    assert Workspace { root: "src" }.call(&"FindReferences", &tool_input(`{"name": "area"}`)).is_err();
+    assert Workspace { root: "./src" }.call(&"FindReferences", &tool_input(`{"name": "area"}`)).is_err();
 }
 
 test "typed ranges are read as packed ones are" {
@@ -241,7 +241,7 @@ test "typed ranges are read as packed ones are" {
             ],
         },
     ]);
-    let ws = Workspace { root: "src", symbols: Some(symbols) };
+    let ws = Workspace { root: "./src", symbols: Some(symbols) };
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "target"}`)).unwrap() == "typed.rs:2-4: function target\n";
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "other"}`)).unwrap() == "typed.rs:6-6: function other\n";
     assert ws.call(&"FindReferences", &tool_input(`{"name": "target"}`)).unwrap() == "function target (typed.rs:2): 1 references\ntyped.rs:3 in target: \n";
@@ -301,7 +301,7 @@ test "indexes merge references with definitions by symbol, not display name" {
             },
         ],
     };
-    let ws = Workspace { root: "src", symbols: Some(index_of([calls, items])) };
+    let ws = Workspace { root: "./src", symbols: Some(index_of([calls, items])) };
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "run"}`)).unwrap() == "defs/items.rs:1-1: method A::run\ndefs/items.rs:2-2: method B::run\n";
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "B.run", "path": "defs/items.rs"}`)).unwrap() == "defs/items.rs:2-2: method B::run\n";
     assert ws.call(&"FindSymbol", &tool_input(`{"name": "run", "path": "uses"}`)).unwrap() == "No symbols found";

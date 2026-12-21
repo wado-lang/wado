@@ -16,6 +16,16 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A runtime on the calling thread, for async work a blocking thread drives to
+/// its end.
+#[must_use]
+pub fn current_thread_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("building a current-thread runtime")
+}
+
 /// Wait on `condvar` while `condition` holds, recovering the guard as [`lock`]
 /// does.
 pub fn wait_while<'a, T>(

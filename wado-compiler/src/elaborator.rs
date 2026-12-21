@@ -89,7 +89,7 @@ use crate::elaborator::types::FunctionContext;
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::logger::{Bail, Logger};
-use crate::module_path::resolve_import_with_invocations;
+use crate::module_path::resolve_loaded_import;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{self as name, Receiver, RefKind};
 use crate::name::{FqTraitName, FqTypeName, global_name, namespace_member_alias};
@@ -1399,27 +1399,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(key, sem::types::CoercionChoice { kind, target_type });
     }
 
-    /// Record the assignment-target place classification for the identifier
-    /// at `ast_id`. Called from [`Self::resolve_ident`] at each
-    /// site that resolves to a place (local / `&mut`-deref-capture / global)
-    /// so [`Self::assign_to_target`] can validate l-values and global
-    /// mutability from the AST + this fact instead of the now-placeholder
-    /// resolved `target.kind`. See [`sem::types::AssignPlace`].
-    pub(super) fn record_assign_place(&mut self, ast_id: AstId, place: sem::types::AssignPlace) {
-        let key = ast_id;
-        self.sem.types.assign_places.insert(key, place);
-    }
-
     /// Record that the case construction at `site` is a case of `owner`.
     pub(super) fn record_case_owner(&mut self, site: AstId, owner: DefId) {
         self.sem.types.case_owners.insert(site, owner);
     }
 
-    /// Look up the recorded assignment-target place classification for the
-    /// identifier at `ast_id`. Returns `None` for idents that did not resolve
-    /// to a place (functions, variants, enums, flags, constants).
-    pub(super) fn assign_place_of(&self, ast_id: AstId) -> Option<&sem::types::AssignPlace> {
-        self.sem.types.assign_places.get(&ast_id)
+    /// Whether the identifier at `ast_id` reads a `global mut`.
+    pub(super) fn reads_mutable_global(&self, ast_id: AstId) -> bool {
+        self.sem.types.mutable_global_reads.contains(&ast_id)
     }
 
     /// Record a TIR-direct desugar tag for the AST node at `ast_id`.
@@ -1509,7 +1496,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn struct_fields_of_type(&self, type_id: TypeId) -> Option<&StructFieldInfo> {
         let head = {
             let table = self.tysys.type_table.borrow();
-            match table.get(table.peel_refs(type_id)) {
+            match table.get(table.peel_spelled_refs(type_id)) {
                 ResolvedType::Struct { def, .. } => Some(*def),
                 _ => None,
             }
@@ -1529,7 +1516,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return trait_env::ImplTargetKey::of_decl(self.tysys.resolutions.defs(), def);
         }
         let tt = self.tysys.type_table.borrow();
-        let peeled = tt.peel_refs(type_id);
+        let peeled = tt.peel_spelled_refs(type_id);
         match tt.get(peeled) {
             tir::ResolvedType::TypeParam { id } => trait_env::ImplTargetKey::TypeParam {
                 owner: id.owner,
@@ -1595,7 +1582,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return self.tysys.resolutions.prelude_decl(&name);
         }
         let tt = self.tysys.type_table.borrow();
-        tt.nominal_def(tt.peel_refs(type_id))
+        tt.nominal_def(tt.peel_spelled_refs(type_id))
     }
 
     /// Decl identity of the link in `type_id`'s newtype chain that `impl_name`
@@ -1607,7 +1594,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         type_id: tir::TypeId,
         impl_name: &str,
     ) -> Option<DefId> {
-        let mut current = self.tysys.type_table.borrow().peel_refs(type_id);
+        let mut current = self.tysys.type_table.borrow().peel_spelled_refs(type_id);
         loop {
             // `impl_name` is a receiver name, so it carries its declaring
             // module. Build the same form from the candidate declaration
@@ -1674,7 +1661,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// declarations, so the cursor on one jumps to its definition.
     fn record_use_specifier_references(&mut self, module: &Module) {
         for use_decl in module.use_decls() {
-            let source = resolve_import_with_invocations(
+            let source = resolve_loaded_import(
                 &mut self.interner.borrow_mut(),
                 &self.current_module_source,
                 use_decl,
@@ -2214,7 +2201,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .impl_is_concrete_instantiation(&impl_block.ty, &impl_block.type_params)
         {
             let tt = self.tysys.type_table.borrow();
-            let peeled = tt.peel_refs(self_type);
+            let peeled = tt.peel_spelled_refs(self_type);
             let is_instantiation = match tt.get(peeled) {
                 ResolvedType::Newtype { type_args, .. } => !type_args.is_empty(),
                 // The shapes a call site mangles with their arguments.
@@ -2393,7 +2380,7 @@ impl TypeSystem {
     /// `Array<T>` under.
     fn builtin_type_name(&self, type_id: tir::TypeId) -> Option<String> {
         let tt = self.type_table.borrow();
-        match tt.get(tt.peel_refs(type_id)) {
+        match tt.get(tt.peel_spelled_refs(type_id)) {
             ResolvedType::Primitive(prim) => Some(prim.as_str().to_string()),
             ResolvedType::Unit => Some(name::UNIT_TYPE_NAME.to_string()),
             ResolvedType::Never => Some(name::NEVER_TYPE_NAME.to_string()),

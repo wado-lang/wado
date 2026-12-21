@@ -261,7 +261,7 @@ fn record_applied_return(
 /// `arg` read through each reference to an extern handle it is. An adapter
 /// takes the handle, and a reference to one is a cell holding it.
 fn extern_handle_by_value(mut arg: TirExpr, type_table: &TypeTable) -> TirExpr {
-    if !type_table.is_extern_handle(type_table.peel_refs(arg.type_id)) {
+    if !type_table.is_extern_handle(type_table.peel_spelled_refs(arg.type_id)) {
         return arg;
     }
     while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = type_table.get(arg.type_id) {

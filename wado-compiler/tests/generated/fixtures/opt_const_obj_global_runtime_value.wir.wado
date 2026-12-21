@@ -27,11 +27,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//opt_const_obj_global_runtime_value.wado/sum" = fn(ref Array<i32>, i32) -> i32;  // TypeId(11)
+type "functype//./opt_const_obj_global_runtime_value.wado/sum" = fn(ref Array<i32>, i32) -> i32;  // TypeId(11)
 
-type "functype//opt_const_obj_global_runtime_value.wado/recur" = fn(i32) -> i32;  // TypeId(12)
+type "functype//./opt_const_obj_global_runtime_value.wado/recur" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//opt_const_obj_global_runtime_value.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./opt_const_obj_global_runtime_value.wado/$cm_export__run" = fn();  // TypeId(13)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(14)
 
@@ -45,7 +45,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
@@ -55,7 +55,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
-type "functype//opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//./opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -70,9 +70,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:opt_const_obj_global_runtime_value.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global mut global:./opt_const_obj_global_runtime_value.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
 
-fn "opt_const_obj_global_runtime_value.wado/sum"($mv$xs$repr, $mv$xs$used) {
+fn "./opt_const_obj_global_runtime_value.wado/sum"($mv$xs$repr, $mv$xs$used) {
     let i: i32;
     let s: i32;
     s = 0;
@@ -102,35 +102,35 @@ fn "opt_const_obj_global_runtime_value.wado/sum"($mv$xs$repr, $mv$xs$used) {
     return s;
 }
 
-fn "opt_const_obj_global_runtime_value.wado/recur"(depth) {
+fn "./opt_const_obj_global_runtime_value.wado/recur"(depth) {
     let elements: ref Array<i32>;
     elements = array.new_fixed<i32>(depth * 2, 7);
     depth = (if depth > 0 -> i32 {
-        "opt_const_obj_global_runtime_value.wado/recur"(depth - 1);
+        "./opt_const_obj_global_runtime_value.wado/recur"(depth - 1);
     } else {
         0;
     });
-    return "opt_const_obj_global_runtime_value.wado/sum"(elements, 2) + depth;
+    return "./opt_const_obj_global_runtime_value.wado/sum"(elements, 2) + depth;
 }
 
-fn "opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+fn "./opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "opt_const_obj_global_runtime_value.wado/$cm_export__run"() {
+fn "./opt_const_obj_global_runtime_value.wado/$cm_export__run"() {
     let self_29: i32;
     let $mv_used_2: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let $mv_repr_1: ref Array<u8>;
     let $cm_pair_7: i64;
-    if ref.is_null(global:opt_const_obj_global_runtime_value.wado::$const_obj_0) {
-        multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("opt_const_obj_global_runtime_value.wado/recur"(3));
-        global:opt_const_obj_global_runtime_value.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
+    if ref.is_null(global:./opt_const_obj_global_runtime_value.wado::$const_obj_0) {
+        multivalue_bind [$mv_repr_1, $mv_used_2] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"("./opt_const_obj_global_runtime_value.wado/recur"(3));
+        global:./opt_const_obj_global_runtime_value.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
     }
     $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $mv_used_2 = "opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_used_2);
-    builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee self_29(global:opt_const_obj_global_runtime_value.wado::$const_obj_0.used) + 1)), 0, global:opt_const_obj_global_runtime_value.wado::$const_obj_0.repr, 0, self_29);
+    $mv_used_2 = "./opt_const_obj_global_runtime_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_used_2);
+    builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee self_29(global:./opt_const_obj_global_runtime_value.wado::$const_obj_0.used) + 1)), 0, global:./opt_const_obj_global_runtime_value.wado::$const_obj_0.repr, 0, self_29);
     builtin::array_set<u8>($mv_repr_1, self_29, 10);
     self_29 = self_29 + 1;
     drop("core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $mv_repr_1, self_29));
@@ -260,7 +260,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
+fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_const_obj_global_runtime_value.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let x: i64;
     let q: u64;
     let is_negative_65: bool;
@@ -371,4 +371,4 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_o
     return $sroa_out_repr_303, $sroa_out_used_304;
 }
 
-export fn "opt_const_obj_global_runtime_value.wado/$cm_export__run" as "run"
+export fn "./opt_const_obj_global_runtime_value.wado/$cm_export__run" as "run"

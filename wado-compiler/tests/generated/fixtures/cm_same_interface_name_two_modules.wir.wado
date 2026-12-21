@@ -8,11 +8,11 @@ type "functype//wasi/$example:a/global#f" = fn() -> i32;  // TypeId(1)
 
 type "functype//wasi/$example:b/global#f" = fn() -> i64;  // TypeId(2)
 
-type "functype//cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f" = fn() -> i32;  // TypeId(3)
+type "functype//./cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f" = fn() -> i32;  // TypeId(3)
 
-type "functype//cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f" = fn() -> i64;  // TypeId(4)
+type "functype//./cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f" = fn() -> i64;  // TypeId(4)
 
-type "functype//cm_same_interface_name_two_modules.wado/$cm_export__run" = fn();  // TypeId(5)
+type "functype//./cm_same_interface_name_two_modules.wado/$cm_export__run" = fn();  // TypeId(5)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(6)
 
@@ -22,18 +22,18 @@ import fn wasi/$example:b/global#f from "wasi/$example:b/global#f";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f"() with Dom {
+fn "./cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f"() with Dom {
     return "wasi/$example:a/global#f"();
 }
 
-fn "cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f"() with Dom {
+fn "./cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f"() with Dom {
     return "wasi/$example:b/global#f"();
 }
 
-fn "cm_same_interface_name_two_modules.wado/$cm_export__run"() {
-    drop("cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f"());
-    drop("cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f"());
+fn "./cm_same_interface_name_two_modules.wado/$cm_export__run"() {
+    drop("./cm_same_interface_name_two_modules.wado/$cm_binding__example:a/global#f"());
+    drop("./cm_same_interface_name_two_modules.wado/$cm_binding__example:b/global#f"());
     "wasi/task-return"(0);
 }
 
-export fn "cm_same_interface_name_two_modules.wado/$cm_export__run" as "run"
+export fn "./cm_same_interface_name_two_modules.wado/$cm_export__run" as "run"

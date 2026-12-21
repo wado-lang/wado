@@ -10,7 +10,7 @@ use crate::ast::{
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, mangle_generic_name, split_local_method};
+use crate::name::{FqTraitName, RefKind, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -45,7 +45,7 @@ use crate::elaborator::control_flow::{
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{
-    AssignPlace, DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
+    DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
 };
 use crate::elaborator::types::{
     ImplMemberKind, RealTypeParams, StructFieldInfo, newtype_member_owner,
@@ -237,7 +237,7 @@ fn debug_assert_key_matches(impl_key: Option<TypeId>, elaborated: TypeId) {
 /// `(name, defining module, type arguments)`. Shared by the resolve and reify
 /// spread-field projections so both classify a base identically.
 pub(super) fn peel_to_struct(tt: &TypeTable, type_id: TypeId) -> Option<(StructDef, Vec<TypeId>)> {
-    let peeled = tt.peel_refs(type_id);
+    let peeled = tt.peel_spelled_refs(type_id);
     match tt.get(peeled) {
         // An anonymous shape names no declaration, so the head is what
         // answers for it — a `DefId` would drop the whole anon-composition
@@ -462,22 +462,13 @@ fn char_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<Stri
         .then(|| "char can only be cast to integer types".to_string())
 }
 
-/// Whether the reference `id` is `&mut`, and its referent.
-fn reference_parts(tt: &TypeTable, id: TypeId) -> Option<(bool, TypeId)> {
-    match tt.get(tt.representation_head(id)) {
-        ResolvedType::Ref(referent) => Some((false, *referent)),
-        ResolvedType::MutRef(referent) => Some((true, *referent)),
-        _ => None,
-    }
-}
-
 /// The reason a cast to a reference is refused: only a reference converts to
 /// one, whose referent it already is, and `&mut` narrows to `&`. A cast to
 /// anything else reads through its operand's references first.
 fn ref_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<String> {
-    let (to_mut, to) = reference_parts(tt, target)?;
-    match reference_parts(tt, source) {
-        Some((false, _)) if to_mut => {
+    let (to_kind, to) = tt.reference(target)?;
+    match tt.reference(source) {
+        Some((RefKind::ImmutableReference, _)) if to_kind == RefKind::Mut => {
             Some("`as` narrows `&mut` to `&`, never the reverse".to_string())
         }
         Some((_, from)) => representation_refusal(tt, from, to),
@@ -1290,10 +1281,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Reify rebuilds the `Local` (`reify_ident`);
-                    // record the place so `assign_to_target` can classify an
-                    // ident l-value without the resolved `kind`.
-                    self.record_assign_place(ident.id, AssignPlace::Local);
                     type_id
                 }
                 VarRef::Capture {
@@ -1302,30 +1289,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Reify rebuilds the `Capture`. A by-value
-                    // capture is not an l-value, so no place is recorded.
                     type_id
                 }
                 VarRef::DerefCapture {
                     index: _,
-                    ref_type_id,
+                    ref_type_id: _,
                     inner_type_id,
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Deref capture: `*self.$capture_N` where the field holds
-                    // `&mut T` (mutable closure capture). Reify
-                    // rebuilds the `*capture` shape; record the place so the
-                    // assign path can validate it (assignable iff the captured
-                    // reference is `&mut`, not a shared `&`).
-                    let through_mut_ref = !matches!(
-                        self.tysys.type_table.borrow().get(ref_type_id),
-                        ResolvedType::Ref(_)
-                    );
-                    self.record_assign_place(
-                        ident.id,
-                        AssignPlace::DerefCapture { through_mut_ref },
-                    );
                     inner_type_id
                 }
             };
@@ -1406,42 +1378,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return result;
         }
 
-        // Check for global variables in current module
-        if let Some(&(ty, mutable)) = self.sem.decls.current_module_globals.get(&ident.name) {
-            self.record_item_reference_by_name(ident.id, &ident.name);
-            // Reify rebuilds the `GlobalVarGet`; record the place so
-            // `assign_to_target` validates global mutability + emits the
-            // `GlobalVarSet` projection without the resolved `kind`.
-            self.record_assign_place(
-                ident.id,
-                AssignPlace::Global {
-                    name: ident.name.clone(),
-                    mutable,
-                },
-            );
-            return self.value_without_turbofish(ident, ty);
-        }
-
-        // Check for imported global variables
-        if let Some((original_name, ty, mutable)) = self
+        // A global of this module, or an imported one.
+        let global = (self
             .sem
             .decls
-            .imported_globals
+            .current_module_globals
             .get(&ident.name)
-            .map(|(_src, orig, ty, m)| (orig.clone(), *ty, *m))
-        {
+            .copied())
+        .or_else(|| {
+            (self.sem.decls.imported_globals.get(&ident.name))
+                .map(|&(_, _, ty, mutable)| (ty, mutable))
+        });
+        if let Some((ty, mutable)) = global {
             self.record_item_reference_by_name(ident.id, &ident.name);
-            // Reify rebuilds the imported `GlobalVarGet` (keyed by
-            // the original name); record the place for the assign path. Keep
-            // the original (source) name for the immutable-global diagnostic,
-            // matching the pre-7-B message that read it off `GlobalVarGet`.
-            self.record_assign_place(
-                ident.id,
-                AssignPlace::Global {
-                    name: original_name,
-                    mutable,
-                },
-            );
+            if mutable {
+                self.sem.types.mutable_global_reads.insert(ident.id);
+            }
             return self.value_without_turbofish(ident, ty);
         }
 
@@ -1845,7 +1797,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(expected) = expected_type
             && let Some(instance) = self.compute_func_ref_type_from_sig(sig, written)
         {
-            let expected = self.tysys.type_table.borrow().peel_refs(expected);
+            let expected = self.tysys.type_table.borrow().peel_spelled_refs(expected);
             self.equate(instance, expected);
         }
         let args: Vec<TypeId> = written
@@ -1890,7 +1842,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return type_id;
         }
-        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_refs(ty));
+        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_spelled_refs(ty));
         let Some(expected) = expected.filter(|&ty| {
             matches!(
                 self.tysys.type_table.borrow().get(ty),
@@ -3919,9 +3871,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // Only the outermost `&mut` narrows to `&`, as `ref_cast_hint`
                 // judges: through an inner one, a `&` stored in the slot would
                 // still read as `&mut` from the source.
-                match (reference_parts(&tt, source), reference_parts(&tt, target)) {
-                    (Some((from_mut, from)), Some((to_mut, to)))
-                        if from_mut == to_mut || (outermost && from_mut) =>
+                match (tt.reference(source), tt.reference(target)) {
+                    (Some((from_kind, from)), Some((to_kind, to)))
+                        if from_kind == to_kind || (outermost && from_kind == RefKind::Mut) =>
                     {
                         (source, target) = (from, to);
                         outermost = false;
@@ -4818,7 +4770,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow()
-                            .peel_refs(base_types[base_idx]),
+                            .peel_spelled_refs(base_types[base_idx]),
                     ),
                     field_name: name.clone(),
                     reach,

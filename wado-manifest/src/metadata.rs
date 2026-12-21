@@ -100,10 +100,7 @@ fn license_expression(pkg: &Package) -> Option<String> {
 /// base name with any character outside `[A-Za-z0-9.-]` replaced by `-`.
 #[must_use]
 pub fn license_ref_id(license_file: &str) -> String {
-    let base = license_file
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(license_file);
+    let base = license_file.rsplit('/').next().unwrap_or(license_file);
     base.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '.' || c == '-' {

@@ -25,9 +25,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//assert_inspect_char.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./assert_inspect_char.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//assert_inspect_char.wado/run$cold0$dae[c]" = fn();  // TypeId(11)
+type "functype//./assert_inspect_char.wado/run$cold0$dae[c]" = fn();  // TypeId(11)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
 
@@ -80,26 +80,26 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:assert_inspect_char.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(10);
-global mut global:assert_inspect_char.wado::$const_obj_1: ref null Array<u8> = ref.null none;
+global global:./assert_inspect_char.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(10);
+global mut global:./assert_inspect_char.wado::$const_obj_1: ref null Array<u8> = ref.null none;
 
-fn "assert_inspect_char.wado/$cm_export__run"() {
-    "assert_inspect_char.wado/run$cold0$dae[c]"();
+fn "./assert_inspect_char.wado/$cm_export__run"() {
+    "./assert_inspect_char.wado/run$cold0$dae[c]"();
     unreachable;
 }
 
-fn "assert_inspect_char.wado/run$cold0$dae[c]"() {
+fn "./assert_inspect_char.wado/run$cold0$dae[c]"() {
     let out_4: ref "core:prelude/string.wado//String";
     let new_used_81: i32;
     let start_82: i32;
     let $load_6: ref Array<u8>;
-    if ref.is_null(global:assert_inspect_char.wado::$const_obj_1) {
-        global:assert_inspect_char.wado::$const_obj_1 = array.new_data<u8>("Assertion failed in run at assert_inspect_char.wado:6
+    if ref.is_null(global:./assert_inspect_char.wado::$const_obj_1) {
+        global:./assert_inspect_char.wado::$const_obj_1 = array.new_data<u8>("Assertion failed in run at ./assert_inspect_char.wado:6
 condition: c == 'z'
 c: ");
     }
-    local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(94), used: 0 }).used = 77;
-    builtin::array_copy<u8>(out_4.repr, 0, global:assert_inspect_char.wado::$const_obj_1, 0, 77);
+    local.tee out_4(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(96), used: 0 }).used = 79;
+    builtin::array_copy<u8>(out_4.repr, 0, global:./assert_inspect_char.wado::$const_obj_1, 0, 79);
     "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(97, out_4);
     if @unlikely(local.tee new_used_81(out_4.used + 1) > builtin::array_len(out_4.repr)) {
         cold_path;
@@ -107,7 +107,7 @@ c: ");
     }
     start_82 = out_4.used;
     out_4.used = new_used_81;
-    builtin::array_copy<u8>(local.tee $load_6(out_4.repr), start_82, global:assert_inspect_char.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(local.tee $load_6(out_4.repr), start_82, global:./assert_inspect_char.wado::$const_obj_0, 0, 1);
     "core:rt/panic"($load_6, new_used_81);
     unreachable;
 }
@@ -383,4 +383,4 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
     builtin::array_set<u8>(f.repr, new_used_52, 39);
 }
 
-export fn "assert_inspect_char.wado/$cm_export__run" as "run"
+export fn "./assert_inspect_char.wado/$cm_export__run" as "run"

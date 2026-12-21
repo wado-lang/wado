@@ -90,6 +90,7 @@ mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
+mod write_check;
 mod write_sites;
 use crate::ast::{Item, Type, UseDecl, attrs_allow, inner_attrs_allow, lint};
 use std::sync::Arc;
@@ -192,6 +193,7 @@ pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
+pub use write_check::{WriteError, check_writes};
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -743,8 +745,8 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`compile_package`]. Each member is a path
-/// relative to `root`, `/`-separated.
+/// One package's source files, for [`compile_package`]. Each member is a
+/// folded path relative to `root`, which is also its `use` specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: String,
@@ -764,7 +766,7 @@ impl PackageSources {
     fn entry_source(&self) -> String {
         self.members
             .iter()
-            .map(|member| use_declaration("_", &format!("./{member}")))
+            .map(|member| use_declaration("_", member))
             .collect()
     }
 
@@ -812,7 +814,8 @@ impl PackageSources {
 
     /// The identity the package's load gives `member`.
     pub fn member_identity(&self, member: &str) -> String {
-        module_path::resolve_local_identity(&self.root, None, &format!("./{member}"))
+        module_path::resolve_local_identity(&self.root, None, member)
+            .expect("the package's load reported a member it cannot name")
     }
 
     /// Fold `index`, what a Kiln pipeline run with `member` as its entry
@@ -833,6 +836,7 @@ impl PackageSources {
                 member_identity.clone()
             } else {
                 module_path::resolve_local_identity(&self.root, Some(&member_identity), decl)
+                    .expect("a pipeline run names modules its load named")
             };
             into.insert(&decl, from, uri);
         }
@@ -1792,12 +1796,22 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let write_errors = {
+        let _span = logger.span("effect-check/writes");
+        write_check::check_writes(sem)
+    };
     let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
         scoped_places::scoped_place_diagnostics(sem, lints)
             .into_iter()
             .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    let had_error = !diags.is_empty()
+        || !move_errors.is_empty()
+        || !write_errors.is_empty()
+        || !scoped_errors.is_empty();
+    for error in write_errors {
+        let _ = logger.error(error);
+    }
     for error in scoped_errors {
         let _ = logger.error(error);
     }

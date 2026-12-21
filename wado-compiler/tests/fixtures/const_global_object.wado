@@ -7,7 +7,7 @@
 // - `NUMS` (array literal) lowers to a const `struct.new` wrapping
 //   `array.new_fixed`.
 //   Both become immutable Wasm globals with an eager init, so the
-//   `global:const_global_object.wado::ORIGIN = …` / `global:const_global_object.wado::NUMS = …` runtime assignments vanish from
+//   `global:./const_global_object.wado::ORIGIN = …` / `global:./const_global_object.wado::NUMS = …` runtime assignments vanish from
 //   `$initialize_module`.
 // - `GREET` (short string, ≤ 8 bytes) is also eager: short strings get a
 //   constant `array.new_fixed<u8>` repr (a valid Wasm constant instruction)
@@ -44,14 +44,14 @@ __DATA__
         {"\"welcome to wado\";": "\"wel\";"}
     ]},
     "wir_expect:O2": [
-        "global global:const_global_object.wado::ORIGIN",
-        "global global:const_global_object.wado::NUMS: ref \"core:prelude/list.wado//List<i32>\" = struct.new \"core:prelude/list.wado//List<i32>\" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 };",
-        "global global:const_global_object.wado::GREET: ref \"core:prelude/string.wado//String\" = struct.new \"core:prelude/string.wado//String\" { repr: array.new_fixed<u8>(104, 105), used: 2 };",
-        "global mut global:const_global_object.wado::BANNER"
+        "global global:./const_global_object.wado::ORIGIN",
+        "global global:./const_global_object.wado::NUMS: ref \"core:prelude/list.wado//List<i32>\" = struct.new \"core:prelude/list.wado//List<i32>\" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 };",
+        "global global:./const_global_object.wado::GREET: ref \"core:prelude/string.wado//String\" = struct.new \"core:prelude/string.wado//String\" { repr: array.new_fixed<u8>(104, 105), used: 2 };",
+        "global mut global:./const_global_object.wado::BANNER"
     ],
     "wir_not_expect:O2": [
-        "global mut global:const_global_object.wado::ORIGIN",
-        "global mut global:const_global_object.wado::NUMS",
-        "global mut global:const_global_object.wado::GREET"
+        "global mut global:./const_global_object.wado::ORIGIN",
+        "global mut global:./const_global_object.wado::NUMS",
+        "global mut global:./const_global_object.wado::GREET"
     ]
 }

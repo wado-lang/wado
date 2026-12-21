@@ -30,6 +30,7 @@ use crate::name::synthesized_module_path;
 use crate::remote::Integrity;
 use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib_snapshot::reparsed_snapshot_module;
+use crate::write_check::check_writes;
 
 /// The dependency modules a snapshot serves, each with the parse it was built
 /// over and what its imports resolved to, in a fixed order.
@@ -179,10 +180,12 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
         None,
         &IndexSet::default(),
     );
-    // A compile seeded from the snapshot skips its modules in the move check.
+    // A compile seeded from the snapshot skips its modules in the move and
+    // write checks.
     let clean = semantics.is_complete()
         && !build_host.failed.load(Ordering::Relaxed)
-        && check_affine_moves_semantic(&semantics).is_empty();
+        && check_affine_moves_semantic(&semantics).is_empty()
+        && check_writes(&semantics).is_empty();
     clean.then_some(semantics)
 }
 

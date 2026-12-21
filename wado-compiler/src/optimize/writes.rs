@@ -408,7 +408,7 @@ fn is_reference(engine: &Engine, local: u32) -> bool {
     engine
         .locals()
         .get(local as usize)
-        .is_none_or(|l| engine.type_table().is_reference(l.type_id))
+        .is_none_or(|l| engine.type_table().is_spelled_reference(l.type_id))
 }
 
 /// Whether anything under `node` may change what one of `roots` holds. A write

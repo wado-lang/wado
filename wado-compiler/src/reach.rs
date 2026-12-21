@@ -379,8 +379,12 @@ fn patterns(sets: &[Arc<PathSet>]) -> Vec<&[PathPattern]> {
 }
 
 fn literal(path: &str) -> PathPattern {
-    let names: Vec<&str> = path.split('/').collect();
-    PathPattern::literal(&names)
+    PathPattern::literal(&names_of(path))
+}
+
+/// The names of a module's path in its package, which starts with `./`.
+fn names_of(path: &str) -> Vec<&str> {
+    path.split('/').filter(|name| *name != ".").collect()
 }
 
 fn scope_paths(scope: &PathScope) -> Vec<(&str, Span)> {
@@ -496,7 +500,7 @@ fn resolve(
 /// paths of the package's modules: its leading `./` and `../` name the
 /// directory it starts from, and the rest is a path pattern below it.
 fn resolve_path(declaring: &str, written: &str) -> Result<PathPattern, String> {
-    let mut dir: Vec<&str> = declaring.split('/').collect();
+    let mut dir = names_of(declaring);
     dir.pop();
     let mut rest = written;
     let mut anchored = false;

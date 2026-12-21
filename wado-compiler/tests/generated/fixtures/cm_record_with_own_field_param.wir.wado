@@ -7,7 +7,7 @@ struct core:prelude//$Resource {  // TypeId(0)
     mut backing: ref null eq,
 }
 
-struct cm_record_with_own_field_param.wado//Slot {  // TypeId(1)
+struct ./cm_record_with_own_field_param.wado//Slot {  // TypeId(1)
     mut device: ref null "core:prelude//$Resource",
     mut index: u32,
 }
@@ -18,11 +18,11 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#pick" = fn(i32, i32) -> i32;  // TypeId(4)
 
-type "functype//cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(5)
+type "functype//./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(5)
 
-type "functype//cm_record_with_own_field_param.wado/$cm_export__run" = fn();  // TypeId(6)
+type "functype//./cm_record_with_own_field_param.wado/$cm_export__run" = fn();  // TypeId(6)
 
-type "functype//cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0" = fn(ref null "cm_record_with_own_field_param.wado//Slot") -> u32;  // TypeId(7)
+type "functype//./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0" = fn(ref null "./cm_record_with_own_field_param.wado//Slot") -> u32;  // TypeId(7)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(8)
 
@@ -32,20 +32,20 @@ import fn wasi/$wasi:demo/gfx@0.1.0#pick from "wasi/$wasi:demo/gfx@0.1.0#pick";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
+fn "./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-device"(), backing: ref.null eq };
 }
 
-fn "cm_record_with_own_field_param.wado/$cm_export__run"() {
-    drop("cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0"(struct.new "cm_record_with_own_field_param.wado//Slot" { device: "cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), index: 3 }));
+fn "./cm_record_with_own_field_param.wado/$cm_export__run"() {
+    drop("./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0"(struct.new "./cm_record_with_own_field_param.wado//Slot" { device: "./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"(), index: 3 }));
     "wasi/task-return"(0);
 }
 
-fn "cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0"(slot) with Gfx {
+fn "./cm_record_with_own_field_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick$specialized0"(slot) with Gfx {
     let $host_resource_1: ref null "core:prelude//$Resource";
     return "wasi/$wasi:demo/gfx@0.1.0#pick"(if @unlikely(ref.is_null(local.tee $host_resource_1(slot.device).backing) == 0) {
         unreachable;
     }; $host_resource_1.value, 3);
 }
 
-export fn "cm_record_with_own_field_param.wado/$cm_export__run" as "run"
+export fn "./cm_record_with_own_field_param.wado/$cm_export__run" as "run"

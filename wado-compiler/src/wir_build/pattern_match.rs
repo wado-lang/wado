@@ -1124,7 +1124,7 @@ impl FunctionTranslator<'_, '_> {
             }
             PatKind::Tuple(sub_patterns, _) => {
                 // A reference to a GC type is that type in Wasm (match ergonomics).
-                let scrut_type = self.type_table.peel_refs(scrut_type);
+                let scrut_type = self.type_table.peel_spelled_refs(scrut_type);
                 let wir_type = self.wir_type(scrut_type);
                 let type_id = &self.ref_type_id(scrut_type);
                 let element_types = self
@@ -1163,7 +1163,7 @@ impl FunctionTranslator<'_, '_> {
                 }
             }
             PatKind::Struct { fields, .. } => {
-                let scrut_type = self.type_table.peel_refs(scrut_type);
+                let scrut_type = self.type_table.peel_spelled_refs(scrut_type);
                 let wir_type = self.wir_type(scrut_type);
                 let type_id = &self.ref_type_id(scrut_type);
                 for field in fields {

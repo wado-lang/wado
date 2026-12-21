@@ -622,17 +622,32 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
         return Ok(full.to_string());
     }
 
-    /// ripgrep matches a glob with a `/` against the path from the current
-    /// directory, so such a glob is put under the root. One without matches
-    /// a file name anywhere.
+    /// ripgrep reads a glob as a `.gitignore` line, so one with a `/` is
+    /// matched against the path from the current directory, which a leading
+    /// `/` names: such a glob is put under the root. One without matches a
+    /// file name anywhere.
     fn anchor(&self, glob: &String) -> String {
         let [negation, body] = match glob.strip_prefix("!") {
             Some(rest) => ["!", rest.to_string()],
             null => ["", *glob],
         };
-        let rooted = if body.contains("/") { `${self.root}/${unrooted(&body)}` } else { body };
+        let rooted = if body.contains("/") { `${under_preopen(&self.root)}/${unrooted(&body)}` } else { body };
         return `${negation}${rooted}`;
     }
+}
+
+/// What `path` adds to the preopen's own path: `/` before each name it
+/// reaches, and nothing for the preopen itself. Appended to the host's path of
+/// the preopen, it is the host's path of `path`.
+internal fn under_preopen(path: &String) -> String {
+    let folded = fs::Path::parse(path).unwrap().to_string();
+    // A folded path is `.`, then `/` and a name for each name.
+    return folded.substr_bytes(1, folded.len());
+}
+
+test "a path adds its names to the preopen's own path" {
+    assert under_preopen(&"a/../b/c") == "/b/c";
+    assert under_preopen(&".") == "";
 }
 
 /// `path` without the leading `/` that names the root.

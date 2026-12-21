@@ -125,8 +125,8 @@ fn a_program_in_no_package_keeps_a_profile_of_its_own() {
         .success()
         .stdout(predicate::str::contains("pgo: wrote pgo/prog.pgo"));
     let profile = fs::read_to_string(tmp.path().join("pgo/prog.pgo")).unwrap();
-    assert!(profile.contains("\nmodule lib.wado\n"), "{profile}");
-    assert!(profile.contains("\nmodule prog.wado\n"), "{profile}");
+    assert!(profile.contains("\nmodule ./lib.wado\n"), "{profile}");
+    assert!(profile.contains("\nmodule ./prog.wado\n"), "{profile}");
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn pgo_runs_every_workload_of_a_package() {
         .failure()
         .stderr(predicate::str::contains(
             "--pgo records all of a package's workloads into one profile, but this run \
-             leaves out lib.wado of the package at",
+             leaves out ./lib.wado of the package at",
         ));
     wado_in(tmp.path())
         .args(["test", "--pgo", "--coverage"])

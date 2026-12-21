@@ -841,6 +841,7 @@ fn span_rss_suffix(rss: Option<RssSample>, start: Option<RssSample>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wado_host::sync::current_thread_runtime;
     use wado_lsp::host::discovery::Disk;
 
     /// An index is spelled from the base of the host that read it, so a
@@ -891,11 +892,11 @@ mod tests {
         let host = FilesystemCompilerHost::silent(tmp.path().join("a"));
         let sibling = host.rebased(tmp.path().join("b"));
 
-        let loaded = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(sibling.load_remote("http://127.0.0.1:1/missing.wado", None, None));
+        let loaded = current_thread_runtime().block_on(sibling.load_remote(
+            "http://127.0.0.1:1/missing.wado",
+            None,
+            None,
+        ));
 
         assert!(loaded.is_err());
         assert_eq!(host.walk_failures().len(), 1);

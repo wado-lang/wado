@@ -76,14 +76,7 @@ pub fn wado_in(dir: &Path) -> assert_cmd::Command {
     wado_process(dir).into()
 }
 
-/// Single-threaded Tokio runtime for tests that drive async APIs from a
-/// synchronous `#[test]`.
-pub fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
+pub use wado_host::sync::current_thread_runtime;
 
 /// A package `acme:{name}` at version 0.1.0 in `dir`, whose `wado.toml` goes
 /// on with `rest` and whose `src/{file}` is `source`.

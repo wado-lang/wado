@@ -35,6 +35,7 @@ use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib;
 use crate::tir::{FunctionKind, TirFunction, TirModule};
 use crate::type_table::TypeTable;
+use crate::write_check::check_writes;
 
 thread_local! {
     static SNAPSHOT: OnceCell<Rc<Semantics>> = const { OnceCell::new() };
@@ -198,11 +199,16 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         sem.is_complete(),
         "stdlib snapshot should compute semantics cleanly",
     );
-    // Every compile it seeds skips its modules in this check.
+    // Every compile it seeds skips its modules in these checks.
     let move_errors = check_affine_moves_semantic(&sem);
     assert!(
         move_errors.is_empty(),
         "the stdlib moves no affine value twice: {move_errors:?}"
+    );
+    let write_errors = check_writes(&sem);
+    assert!(
+        write_errors.is_empty(),
+        "the stdlib writes only places it may: {write_errors:?}"
     );
     sem
 }

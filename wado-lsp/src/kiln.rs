@@ -263,7 +263,9 @@ async fn resolve_invocation<H: CompilerHost>(
     }
 
     let abs_entry = entry_abs.expect("entry output presence verified above");
-    Ok(path_to_kiln_uri(&absolute(&abs_entry)))
+    Ok(wado_compiler::loader::host_path_to_kiln_uri(&absolute(
+        &abs_entry,
+    )))
 }
 
 /// The nearest ancestor of `start` whose `wado.toml` the host can load, short
@@ -334,15 +336,6 @@ fn safe_join(manifest_root: &Path, rel: &str) -> Option<PathBuf> {
         return None;
     }
     Some(joined)
-}
-
-/// Compose the `kiln:` redirect URI used by [`InvocationIndex`].
-///
-/// Thin wrapper over [`wado_compiler::loader::path_to_kiln_uri`] (the single
-/// producer shared with the CLI), so cache entries written by `wado compile`
-/// resolve identically in the LSP.
-fn path_to_kiln_uri(path: &Path) -> String {
-    wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
 }
 
 fn stale(invocation_id: &str, reason: &str, span: DiagnosticSpan) -> Diagnostic {
