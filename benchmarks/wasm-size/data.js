@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797856853212,
+  "lastUpdate": 1797865597929,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98089,6 +98089,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/95cf77dd018ee3d5b6d092dbdd8a26639b1ec9ec"
         },
         "date": 1797856852073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "728b5daa7c76d3cce2c618448ec4f2e47f1ecdf3",
+          "message": "Merge pull request #3181 from wado-lang/gfx/keen-gates-x1n0uk\n\nfeat(eddy): report findings without reproducing them",
+          "timestamp": "2026-12-21T23:43:46+09:00",
+          "tree_id": "aa06adabf5025e5096fbb0008d5a9125c6d758e2",
+          "url": "https://github.com/wado-lang/wado/commit/728b5daa7c76d3cce2c618448ec4f2e47f1ecdf3"
+        },
+        "date": 1797865596738,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
