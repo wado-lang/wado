@@ -189,18 +189,19 @@ import fn wasi/task-return from "wasi/task-return";
 global global:./opt_bce_loop_bound_through_tuple_field.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
 fn "./opt_bce_loop_bound_through_tuple_field.wado/bump"($mv$pair$0, $mv$pair$1) {
-    let $sroa_$iter_0_next_37: i32;
+    let $sroa_$iter_0_next_27: i32;
+    let self_10: i32;
     let current: i32;
-    let self_13: i32;
-    let $licm_repr_42: ref "Array<./opt_bce_loop_bound_through_tuple_field.wado/Cell>";
-    self_13 = $mv$pair$0.used;
-    $sroa_$iter_0_next_37 = 0;
-    $licm_repr_42 = $mv$pair$0.repr;
+    let $ca_1: ref "./opt_bce_loop_bound_through_tuple_field.wado//Cell";
+    let $licm_repr_32: ref "Array<./opt_bce_loop_bound_through_tuple_field.wado/Cell>";
+    self_10 = $mv$pair$0.used;
+    $sroa_$iter_0_next_27 = 0;
+    $licm_repr_32 = $mv$pair$0.repr;
     b0: block {
         l1: loop {
-            break_if b0 $sroa_$iter_0_next_37 >= self_13;
-            $sroa_$iter_0_next_37 = local.tee current($sroa_$iter_0_next_37) + 1;
-            builtin::array_get_value<ref "./opt_bce_loop_bound_through_tuple_field.wado//Cell">($licm_repr_42, current).acc = builtin::array_get_value<ref "./opt_bce_loop_bound_through_tuple_field.wado//Cell">($licm_repr_42, current).acc + $mv$pair$1;
+            break_if b0 $sroa_$iter_0_next_27 >= self_10;
+            $sroa_$iter_0_next_27 = local.tee current($sroa_$iter_0_next_27) + 1;
+            local.tee $ca_1(builtin::array_get_value<ref "./opt_bce_loop_bound_through_tuple_field.wado//Cell">($licm_repr_32, current)).acc = $ca_1.acc + $mv$pair$1;
             continue l1;
         };
     };
