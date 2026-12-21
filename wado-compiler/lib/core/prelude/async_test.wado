@@ -71,7 +71,7 @@ test "a copy a set reported finishes on what the set took" {
 
 test "a set hands back the data a member carries beside it" {
     let [reader, writer] = Stream::<u8>::new();
-    let mut set = WaitableSet::<[ReadCopy<u8>, String]>::new();
+    let mut set = Selector::<[ReadCopy<u8>, String]>::new();
     set.insert([reader.start_read(4), "tag"]);
     let writing = writer.start_write([3]);
     let [copy, tag] = set.wait().member;
