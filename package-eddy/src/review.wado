@@ -276,7 +276,7 @@ pub fn review(
 ) -> Reviewed with (Client, Preopens, Process, MonotonicClock) {
     assert 1 <= reviewers <= MAX_REVIEWERS;
     let parts: List<List<Unit>> = match ws {
-        Some(w) => batches(&units(&change.diff, &sources(w, &change.diff)), reviewers),
+        Some(w) => batches(&units(&change.diff, &as_checked_out(ws, commit, || sources(w, &change.diff))), reviewers),
         null => [],
     };
     let mut tasks: List<[String, Task]> = [];
@@ -293,7 +293,7 @@ pub fn review(
     let mut searches: List<Reviewed> = [];
     let mut candidates: List<Finding> = [];
     for let [focus, task] of tasks {
-        let mut search = alone(ws, commit, || ask::<Answer>(
+        let mut search = as_checked_out(ws, commit, || ask::<Answer>(
             credential,
             model,
             searching(ws),
@@ -317,19 +317,18 @@ pub fn review(
     return triage;
 }
 
-/// What `search` returns, the tree at `ws` back as `commit` checked it out
-/// after it where `ws` lets it write, so what one search wrote is never what
-/// another reads as the change.
-internal fn alone<T, effect E>(
+/// What `read` returns from the tree at `ws` as `commit` checked it out. Where
+/// `ws` runs code, a run may have written it since, whether a search's, a
+/// build before the review or an earlier review's, so it is reset first.
+internal fn as_checked_out<T, effect E>(
     ws: &Option<Workspace>,
     commit: &String,
-    search: fn() -> T with E,
+    read: fn() -> T with E,
 ) -> T with (E, Process, Preopens) {
-    let found = search();
     if let Some(w) = ws && w.runner matches { Some(_) } {
         reset_snapshot(&w.repo, &w.root, commit);
     }
-    return found;
+    return read();
 }
 
 /// The text of each file `diff` shows, as the tree at `w` holds it; a file the

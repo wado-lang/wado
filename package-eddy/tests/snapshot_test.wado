@@ -3,7 +3,7 @@ use { Preopens } from "core:fs";
 use { Process } from "core:process";
 use { git, try_git } from "../src/git.wado";
 use { checkout_at } from "../src/snapshot.wado";
-use { alone } from "../src/review.wado";
+use { as_checked_out } from "../src/review.wado";
 use { Runner, Workspace } from "../src/tools.wado";
 
 /// A repository at `repo` with one commit, and that commit. `wado test` lets
@@ -44,21 +44,21 @@ test "a tree is checked out again in place, and what a review left is gone" {
     assert !fs::exists(`${root}/left-behind.rs`);
 }
 
-test "a search that runs code leaves the tree as checked out, and one that only reads is not reset" {
-    let repo = "build/alone-test";
+test "what reads a tree a run may have written reads it as checked out, and a tree nothing runs in is not reset" {
+    let repo = "build/as-checked-out-test";
     let head = committed_repo(&repo);
     let root = checkout_at(&repo, &"tree", &head).root;
     let runner = Runner { target_dir: "build/target", cargo_home: "", rustup_home: "", mise_data_dir: "" };
     let running: Option<Workspace> = Some(Workspace { root, repo, runner: Some(runner) });
-    let wrote = alone(&running, &head, || {
-        fs::write(`${root}/left-behind.rs`, &"").unwrap();
-        return 7;
-    });
-    assert wrote == 7 && !fs::exists(`${root}/left-behind.rs`);
+    // As a build script run before the review might.
+    fs::write(`${root}/README.md`, &"rewritten").unwrap();
+    fs::write(`${root}/left-behind.rs`, &"").unwrap();
+    let read = as_checked_out(&running, &head, || fs::read_to_string(`${root}/README.md`).unwrap());
+    assert read == "read me" && !fs::exists(`${root}/left-behind.rs`);
 
     let reading: Option<Workspace> = Some(Workspace { root, repo });
-    alone(&reading, &head, || fs::write(`${root}/kept-by-hand.rs`, &"").unwrap());
-    assert fs::exists(`${root}/kept-by-hand.rs`);
+    fs::write(`${root}/kept-by-hand.rs`, &"").unwrap();
+    assert as_checked_out(&reading, &head, || fs::exists(`${root}/kept-by-hand.rs`));
 }
 
 test "a tree's own .git is not what checks it out again" {
