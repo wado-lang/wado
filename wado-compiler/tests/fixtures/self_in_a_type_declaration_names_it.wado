@@ -1,0 +1,58 @@
+// In a struct's field types and a variant's payload types, `Self` names the
+// declaration being written. A local struct's `Self` is that struct, even
+// inside an `impl` method, where `Self` otherwise names the `impl`'s type.
+
+struct Node {
+    v: i32,
+    next: Option<Self>,
+}
+
+struct Chain<T> {
+    head: T,
+    tail: Option<Self>,
+}
+
+variant Tree {
+    Leaf,
+    Branch(List<Self>),
+}
+
+struct Holder {
+    n: i32,
+}
+
+impl Holder {
+    fn chain(&self) -> i32 {
+        struct Link {
+            n: i32,
+            next: Option<Self>,
+        }
+        let tail = Link { n: self.n, next: null };
+        let head = Link { n: 1, next: Some(tail) };
+        return head.n + head.next.unwrap().n;
+    }
+}
+
+test "a struct's Self is the struct" {
+    let n = Node { v: 1, next: Some(Node { v: 2, next: null }) };
+    assert n.next.unwrap().v == 2;
+}
+
+test "a generic struct's Self is it over its own parameters" {
+    let c = Chain { head: "a", tail: Some(Chain { head: "b", tail: null }) };
+    assert c.tail.unwrap().head == "b";
+}
+
+test "a variant's Self is the variant" {
+    let t = Tree::Branch([Tree::Leaf, Tree::Leaf]);
+    assert t matches { Branch(xs) && xs.len() == 2 };
+}
+
+test "a local struct's Self is that struct" {
+    struct Local {
+        next: Option<Self>,
+    }
+    let l = Local { next: Some(Local { next: null }) };
+    assert l.next matches { Some(_) };
+    assert Holder { n: 41 }.chain() == 42;
+}

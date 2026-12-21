@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::ast::{AstId, Type};
 use crate::compiler_host::CompilerHost;
+use crate::resolve::Resolution;
 use crate::tir::{
     ProjectionAnswer, ResolvedType, SlotProjections, StructDef, TypeArgMap, TypeId, TypeParamId,
     positional_substitution,
@@ -939,6 +940,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         enforce_arity: bool,
     ) -> TypeId {
         if name == "Self" {
+            // A struct's or a variant's `Self` resolves to that declaration;
+            // a `trait`'s, an `impl`'s or a resource's to the type in scope.
+            if let Some(Resolution::Def(def)) =
+                site.and_then(|site| self.tysys.resolutions.walked(site))
+            {
+                return self.declared_self_type(def).unwrap_or(TypeTable::UNKNOWN);
+            }
             return self
                 .annotate_ctx
                 .trait_ctx
