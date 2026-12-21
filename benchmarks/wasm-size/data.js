@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797806487327,
+  "lastUpdate": 1797816848739,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -97693,6 +97693,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/dbd4499e99cf6edcca4e9cd88ab03056ca4500a0"
         },
         "date": 1797806486536,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3467,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7646,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25699,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346203,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b3dcb14005632c53eb21c6c87da1720cb05c17ae",
+          "message": "Merge pull request #3173 from wado-lang/gfx/one-reference-query\n\nfix(compiler): read a newtype over a reference as that reference everywhere",
+          "timestamp": "2026-12-21T10:09:45+09:00",
+          "tree_id": "dc474c462e38e85bf18f31c1ce092dee3dcebe9d",
+          "url": "https://github.com/wado-lang/wado/commit/b3dcb14005632c53eb21c6c87da1720cb05c17ae"
+        },
+        "date": 1797816847655,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
