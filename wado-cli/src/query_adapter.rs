@@ -384,14 +384,8 @@ async fn symbol_invocations(
     // string can't corrupt the generator's relative input resolution. A module
     // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
     // consume-only.
-<<<<<<< HEAD
-    let module_key = wado_compiler::module_path::normalize_module_path(module);
-||||||| f33b4b9af
-    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module);
-=======
-    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module)
+    let module_key = wado_compiler::module_path::normalize_module_path(module)
         .expect("parse_notation refused a module that does not fold");
->>>>>>> origin/main
     let target_abs = absolute(&env.base_dir.join(&module_key));
     if !target_abs.is_file() {
         return Ok(None);

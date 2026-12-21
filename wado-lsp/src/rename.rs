@@ -302,7 +302,9 @@ pub(crate) fn target_def(
                 module: notation.module.clone(),
             }),
             Err(SymbolResolveError::SymbolNotFound) => {
-                let module = sem.resolve_notation_module(&notation.module);
+                let module = sem
+                    .resolve_notation_module(&notation.module)
+                    .expect("the notation's module resolved, or it would not be loaded");
                 let available = match &notation.receiver {
                     Some(receiver) => sem.type_member_names(&module, receiver, false),
                     None => sem.module_symbol_names(&module, false),
@@ -315,12 +317,14 @@ pub(crate) fn target_def(
             line,
             column,
         } => {
-            let source = sem.resolve_notation_module(module);
-            if !sem.modules.contains_key(&source) {
+            let Some(source) = sem
+                .resolve_notation_module(module)
+                .filter(|source| sem.modules.contains_key(source))
+            else {
                 return Err(RenameError::ModuleNotFound {
                     module: (*module).to_string(),
                 });
-            }
+            };
             let text = text_of(&source).ok_or(RenameError::NoSymbol)?;
             let line_text = text
                 .split('\n')
