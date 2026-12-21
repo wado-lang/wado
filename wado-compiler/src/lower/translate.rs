@@ -2604,10 +2604,16 @@ impl FunctionTranslator<'_, '_> {
                 let arity = {
                     let type_table = self.base.type_table.borrow();
                     let tuple = type_table.peel_spelled_refs(receiver.type_id);
-                    type_table.as_tuple(tuple).expect("monomorphization leaves a tuple of known arity").len()
+                    type_table
+                        .as_tuple(tuple)
+                        .expect("monomorphization leaves a tuple of known arity")
+                        .len()
                 };
                 let arity = TirExpr::new(
-                    TirExprKind::IntLiteral { value: arity as u64, repr: arity.to_string() },
+                    TirExprKind::IntLiteral {
+                        value: arity as u64,
+                        repr: arity.to_string(),
+                    },
                     TypeTable::I32,
                     span,
                 );
