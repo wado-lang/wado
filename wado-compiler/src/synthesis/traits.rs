@@ -4579,6 +4579,7 @@ fn inspect_call(
         value,
         value_type,
         inspect_trait,
+        &[],
         inspect_method,
         TypeTable::UNIT,
         vec![fmt],
@@ -4834,10 +4835,12 @@ fn scalar_order_stmts(
 ///
 /// Handles type decomposition, method name mangling, impl module resolution,
 /// and Ref/MutRef monomorphization. The value is automatically wrapped in a reference.
+/// `trait_head` is reached at `trait_args`, which name it.
 pub(super) fn trait_call_on_type(
     value: TirExpr,
     value_type: TypeId,
-    trait_name: &FqTraitName,
+    trait_head: &FqTraitName,
+    trait_args: &[TypeId],
     method_name: &str,
     return_type: TypeId,
     args: Vec<TirExpr>,
@@ -4847,6 +4850,9 @@ pub(super) fn trait_call_on_type(
     tt: &mut TypeTable,
     span: Span,
 ) -> TirExpr {
+    let trait_name = &trait_head
+        .head_only()
+        .with_args(trait_args.iter().map(|&arg| tt.fq_type_name(arg)).collect());
     let ref_type = tt.make_ref(value_type);
     let receiver = ref_expr(value, ref_type, span);
 
@@ -4878,10 +4884,7 @@ pub(super) fn trait_call_on_type(
     if !type_arg_names.is_empty() {
         info = info.with_struct_type_args(&type_arg_names);
     }
-    info.is_type_param_receiver = is_type_param;
-    if is_type_param {
-        info.receiver_param = tt.substitution_slot(named);
-    }
+    tt.mark_receiver(&mut info, named, trait_args);
 
     let (impl_module, monomorph_info, template) =
         if let Some((mono, blanket_module, template)) = blanket {
@@ -4945,6 +4948,7 @@ fn eq_call_expr(
         self_field,
         field_type,
         &eq_trait_name,
+        &[],
         "eq",
         TypeTable::BOOL,
         vec![arg],
@@ -4974,6 +4978,7 @@ fn cmp_call_expr(
         self_field,
         field_type,
         &ord_trait_name,
+        &[],
         "cmp",
         ordering_type,
         vec![arg],

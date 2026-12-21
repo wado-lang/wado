@@ -31,50 +31,217 @@ impl fmt::Display for PathError {
 
 impl std::error::Error for PathError {}
 
-/// `path` folded: an empty or `.` component dropped, and `name/..` cancelled.
+/// A folded path: an empty or `.` component dropped, and `name/..` cancelled.
 /// A relative path keeps a leading `..`, a rooted one drops it, and the base
-/// is `.`. A relative path that starts with a name starts with `./`, so the
-/// folded path is also the specifier a `use` writes for it.
-pub fn fold(path: &str) -> Result<String, PathError> {
-    let (root, rest) = split_root(path)?;
-    let mut names: Vec<&str> = Vec::new();
-    for name in rest.split('/') {
-        match name {
-            "" | "." => {}
-            ".." => match names.last() {
-                Some(&last) if last != ".." => {
-                    names.pop();
-                }
-                Some(_) | None => {
-                    if root.is_none() {
-                        names.push("..");
+/// is `.`. A relative path that starts with a name starts with `./`, so its
+/// text is also the specifier a `use` writes for it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WadoPath(String);
+
+impl WadoPath {
+    /// `text` folded.
+    pub fn parse(text: &str) -> Result<Self, PathError> {
+        let (root, rest) = split_root(text)?;
+        let mut names: Vec<&str> = Vec::new();
+        for name in rest.split('/') {
+            match name {
+                "" | "." => {}
+                ".." => match names.last() {
+                    Some(&last) if last != ".." => {
+                        names.pop();
                     }
-                }
-            },
-            name => names.push(name),
+                    Some(_) | None => {
+                        if root.is_none() {
+                            names.push("..");
+                        }
+                    }
+                },
+                name => names.push(name),
+            }
+        }
+        // Judged again after folding: `./C:a` folds to `C:a`, and `a/../C:/x` to
+        // what reads as the root `C:/x`.
+        if root.is_none() && names.first().is_some_and(|first| reads_as_drive(first)) {
+            return Err(PathError::DriveRelative);
+        }
+        Ok(Self(match root {
+            Some(root) => format!("{root}/{}", names.join("/")),
+            None => relative_text(&names),
+        }))
+    }
+
+    /// `path` folded, a path the operating system gave: the one entry from the
+    /// host's paths into Wado paths. Elsewhere its text is folded as it is. On
+    /// Windows `\` separates too, a verbatim `\\?\C:\x` is `C:/x` and
+    /// `\\?\UNC\server\share\x` is `//server/share/x`, and a drive-relative
+    /// path is made absolute first, since the host alone knows the drive's
+    /// current directory.
+    ///
+    /// # Errors
+    /// The fold's refusal: on a host other than Windows, a relative path whose
+    /// first name starts as a drive does (a file named `C:x`).
+    pub fn of_host(path: &std::path::Path) -> Result<Self, PathError> {
+        #[cfg(windows)]
+        {
+            use std::path::Component;
+            let drive_relative =
+                matches!(path.components().next(), Some(Component::Prefix(_))) && !path.has_root();
+            let absolute;
+            let path = if drive_relative {
+                absolute = std::path::absolute(path).expect("a drive-relative path is not empty");
+                absolute.as_path()
+            } else {
+                path
+            };
+            Self::parse(&windows_text(&path.to_string_lossy()))
+        }
+        #[cfg(not(windows))]
+        Self::parse(&path.to_string_lossy())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn into_string(self) -> String {
+        self.0
+    }
+
+    /// The text, for a path written after a prefix that anchors it, such as a
+    /// URI's scheme or a package's coordinate: no `./` before its first name,
+    /// since the prefix stands where `.` would.
+    pub fn suffix(&self) -> &str {
+        self.0.strip_prefix("./").unwrap_or(&self.0)
+    }
+
+    /// `path` read from this directory, folded. A rooted `path` names itself.
+    pub fn join(&self, path: &str) -> Result<Self, PathError> {
+        match split_root(path)? {
+            // A bare root ends in its `/`, which must not double into `//`.
+            (None, _) => Self::parse(&format!(
+                "{}/{path}",
+                self.0.strip_suffix('/').unwrap_or(&self.0)
+            )),
+            (Some(_), _) => Self::parse(path),
         }
     }
-    // Judged again after folding: `./C:a` folds to `C:a`, and `a/../C:/x` to
-    // what reads as the root `C:/x`.
-    if root.is_none() && names.first().is_some_and(|first| reads_as_drive(first)) {
-        return Err(PathError::DriveRelative);
+
+    /// The relative path that names this one when read from the directory
+    /// `base`. `None` where no path does: the two under different roots, or
+    /// `base` past a `..` that this path does not climb, which would need the
+    /// names of the directories it climbed out of.
+    pub fn relative_to(&self, base: &WadoPath) -> Option<WadoPath> {
+        let (base_root, base_names) = base.root_and_names();
+        let (root, names) = self.root_and_names();
+        if base_root != root {
+            return None;
+        }
+        let common = base_names
+            .iter()
+            .zip(&names)
+            .take_while(|(a, b)| a == b)
+            .count();
+        if base_names[common..].contains(&"..") {
+            return None;
+        }
+        let mut out: Vec<&str> = vec![".."; base_names.len() - common];
+        out.extend(&names[common..]);
+        Some(Self(relative_text(&out)))
     }
-    let body = names.join("/");
-    Ok(match root {
-        Some(root) => format!("{root}/{body}"),
-        None => relative_text(&names),
-    })
+
+    /// This path read from the directory `base`, where it is `base` or lies
+    /// below it.
+    pub fn subpath_of(&self, base: &WadoPath) -> Option<Subpath> {
+        Subpath::try_from(self.relative_to(base)?).ok()
+    }
+
+    /// Whether `path` is this directory or lies below it.
+    pub fn contains(&self, path: &WadoPath) -> bool {
+        path.subpath_of(self).is_some()
+    }
+
+    /// The root without its closing `/`, or `None` for a relative path; and
+    /// the names after it, a leading `..` included.
+    fn root_and_names(&self) -> (Option<&str>, Vec<&str>) {
+        let (root, rest) = split_root(&self.0).expect("a folded path splits");
+        let names = rest.split('/').filter(|name| !matches!(*name, "" | "."));
+        (root, names.collect())
+    }
 }
 
-/// `path` folded, for a path written after a prefix that anchors it, such as a
-/// URI's scheme or a package's coordinate: no `./` before its first name, since
-/// the prefix stands where `.` would.
-pub fn fold_suffix(path: &str) -> Result<String, PathError> {
-    let folded = fold(path)?;
-    Ok(match folded.strip_prefix("./") {
-        Some(names) => names.to_string(),
-        None => folded,
-    })
+impl fmt::Display for WadoPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Why a path is no [`Subpath`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubpathError {
+    /// The text names no path.
+    Path(PathError),
+    /// `/a` or `C:/a`: it names its own root rather than a place below a base.
+    Rooted,
+    /// `../a`: it climbs out of its base.
+    Outside,
+}
+
+impl fmt::Display for SubpathError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SubpathError::Path(reason) => reason.fmt(f),
+            SubpathError::Rooted => write!(f, "a path below a base must not be rooted"),
+            SubpathError::Outside => write!(f, "a path below a base must not climb out of it"),
+        }
+    }
+}
+
+impl std::error::Error for SubpathError {}
+
+impl From<PathError> for SubpathError {
+    fn from(reason: PathError) -> Self {
+        SubpathError::Path(reason)
+    }
+}
+
+/// A folded path that is its base or lies below it: neither rooted nor
+/// starting with `..`. It is what a path pattern is matched against, and what
+/// `core:fs`'s `Path` is under its preopen.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Subpath(WadoPath);
+
+impl Subpath {
+    /// `text` folded, refused where the fold leaves it rooted or climbing.
+    pub fn parse(text: &str) -> Result<Self, SubpathError> {
+        Self::try_from(WadoPath::parse(text)?)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    /// The names below the base, in order; none for the base itself.
+    pub fn names(&self) -> Vec<&str> {
+        self.0.root_and_names().1
+    }
+}
+
+impl TryFrom<WadoPath> for Subpath {
+    type Error = SubpathError;
+
+    fn try_from(path: WadoPath) -> Result<Self, SubpathError> {
+        match path.root_and_names() {
+            (Some(_), _) => Err(SubpathError::Rooted),
+            (None, names) if names.first() == Some(&"..") => Err(SubpathError::Outside),
+            (None, _) => Ok(Self(path)),
+        }
+    }
+}
+
+impl fmt::Display for Subpath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
 }
 
 /// The relative path made of `names`: `.` for none, `./` before a leading name.
@@ -84,35 +251,6 @@ fn relative_text(names: &[&str]) -> String {
         Some(&"..") => names.join("/"),
         Some(_) => format!("./{}", names.join("/")),
     }
-}
-
-/// `path` folded, a path the operating system gave: the one entry from the
-/// host's paths into Wado paths. Elsewhere its text is folded as it is. On
-/// Windows `\` separates too, a verbatim `\\?\C:\x` is `C:/x` and
-/// `\\?\UNC\server\share\x` is `//server/share/x`, and a drive-relative path
-/// is made absolute first, since the host alone knows the drive's current
-/// directory.
-///
-/// # Errors
-/// The fold's refusal: on a host other than Windows, a relative path whose
-/// first name starts as a drive does (a file named `C:x`).
-pub fn of_host(path: &std::path::Path) -> Result<String, PathError> {
-    #[cfg(windows)]
-    {
-        use std::path::Component;
-        let drive_relative =
-            matches!(path.components().next(), Some(Component::Prefix(_))) && !path.has_root();
-        let absolute;
-        let path = if drive_relative {
-            absolute = std::path::absolute(path).expect("a drive-relative path is not empty");
-            absolute.as_path()
-        } else {
-            path
-        };
-        fold(&windows_text(&path.to_string_lossy()))
-    }
-    #[cfg(not(windows))]
-    fold(&path.to_string_lossy())
 }
 
 /// A Windows path's text with `/` separating, its verbatim prefix taken off,
@@ -131,58 +269,9 @@ fn windows_text(text: &str) -> String {
     text
 }
 
-/// `path` read from the directory `base`, folded. A rooted `path` names itself,
-/// and an empty `base` is `.`, as `fold` writes it.
-pub fn join(base: &str, path: &str) -> Result<String, PathError> {
-    match split_root(path)? {
-        (None, _) if !base.is_empty() => fold(&format!("{base}/{path}")),
-        _ => fold(path),
-    }
-}
-
 /// Whether `path` starts as a root does: `/`, or a drive's letter and `:`.
 pub fn is_rooted(path: &str) -> bool {
     path.starts_with('/') || reads_as_drive(path)
-}
-
-/// The relative path that names `target` when read from the directory `base`,
-/// both folded first. `None` where no path does: either refused, the two under
-/// different roots, or `base` past a `..` that `target` does not climb, which
-/// would need the names of the directories it climbed out of.
-pub fn relative(base: &str, target: &str) -> Option<String> {
-    let (base, target) = (fold(base).ok()?, fold(target).ok()?);
-    let (base_root, base_rest) = split_root(&base).ok()?;
-    let (target_root, target_rest) = split_root(&target).ok()?;
-    if base_root != target_root {
-        return None;
-    }
-    let base_names: Vec<&str> = base_rest.split('/').filter(|name| !is_base(name)).collect();
-    let target_names: Vec<&str> = target_rest
-        .split('/')
-        .filter(|name| !is_base(name))
-        .collect();
-    let common = base_names
-        .iter()
-        .zip(&target_names)
-        .take_while(|(a, b)| a == b)
-        .count();
-    if base_names[common..].contains(&"..") {
-        return None;
-    }
-    let mut out: Vec<&str> = vec![".."; base_names.len() - common];
-    out.extend(&target_names[common..]);
-    Some(relative_text(&out))
-}
-
-/// Whether `path` is the directory `dir` or lies below it, both folded first.
-pub fn contains(dir: &str, path: &str) -> bool {
-    relative(dir, path).is_some_and(|rest| rest == "." || rest.starts_with("./"))
-}
-
-/// Whether a component of a folded path is the base itself, which only a
-/// relative path or a bare root writes.
-fn is_base(name: &str) -> bool {
-    name.is_empty() || name == "."
 }
 
 /// `path`'s root without its closing `/` (empty for `/`, `C:`, or
@@ -222,6 +311,14 @@ fn reads_as_drive(name: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn fold(text: &str) -> Result<String, PathError> {
+        WadoPath::parse(text).map(WadoPath::into_string)
+    }
+
+    fn path(text: &str) -> WadoPath {
+        WadoPath::parse(text).expect("a test path folds")
+    }
+
     #[derive(serde::Deserialize)]
     struct Cases {
         folds: Vec<Case>,
@@ -230,9 +327,12 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct Case {
         path: String,
+        fs: Option<String>,
         toolchain: Option<String>,
     }
 
+    /// A `WadoPath` folds as the toolchain column says, and a `Subpath` as
+    /// `core:fs`'s `Path` does.
     #[test]
     fn the_shared_cases_fold_as_written() {
         let cases: Cases =
@@ -240,12 +340,30 @@ mod tests {
                 .expect("the shared cases must parse");
         for case in cases.folds {
             assert_eq!(fold(&case.path).ok(), case.toolchain, "{:?}", case.path);
+            let subpath = Subpath::parse(&case.path).ok();
+            assert_eq!(
+                subpath.as_ref().map(Subpath::as_str),
+                case.fs.as_deref(),
+                "{:?}",
+                case.path
+            );
         }
     }
 
     #[test]
+    fn a_subpath_says_why_it_is_refused() {
+        assert_eq!(Subpath::parse("/a"), Err(SubpathError::Rooted));
+        assert_eq!(Subpath::parse("C:/a"), Err(SubpathError::Rooted));
+        assert_eq!(Subpath::parse("a/../.."), Err(SubpathError::Outside));
+        assert_eq!(
+            Subpath::parse("C:a"),
+            Err(SubpathError::Path(PathError::DriveRelative))
+        );
+    }
+
+    #[test]
     fn a_path_joins_onto_its_base_unless_rooted() {
-        for (base, path, joined) in [
+        for (base, joined_path, joined) in [
             ("pkgs/a", "../b", Some("./pkgs/b")),
             (".", "./a", Some("./a")),
             ("", "./a", Some("./a")),
@@ -255,14 +373,21 @@ mod tests {
             ("/repo", "/other/x", Some("/other/x")),
             ("C:/repo", "D:/x/../y", Some("D:/y")),
             ("//srv/share/a", "../../x", Some("//srv/share/x")),
+            ("/", "a", Some("/a")),
+            ("/", "../a", Some("/a")),
+            ("C:/", "a", Some("C:/a")),
             ("x", r"..\b", Some(r"./x/..\b")),
             ("x", "C:a", None),
             ("..", "C:a", None),
         ] {
             assert_eq!(
-                join(base, path).ok().as_deref(),
+                path(base)
+                    .join(joined_path)
+                    .ok()
+                    .map(WadoPath::into_string)
+                    .as_deref(),
                 joined,
-                "{base:?} + {path:?}"
+                "{base:?} + {joined_path:?}"
             );
         }
     }
@@ -283,17 +408,17 @@ mod tests {
 
     #[test]
     fn a_host_path_folds_by_its_text() {
-        let path = std::path::Path::new("/a/./b/../c");
-        assert_eq!(of_host(path).as_deref(), Ok("/a/c"));
+        let host = std::path::Path::new("/a/./b/../c");
+        assert_eq!(WadoPath::of_host(host), Ok(path("/a/c")));
     }
 
     #[test]
     fn a_rooted_path_starts_as_a_root_does() {
-        for path in ["/", "/a", "//srv/share", "C:/a", "C:a", "c:"] {
-            assert!(is_rooted(path), "{path:?}");
+        for text in ["/", "/a", "//srv/share", "C:/a", "C:a", "c:"] {
+            assert!(is_rooted(text), "{text:?}");
         }
-        for path in ["a", "./a", "../a", r"\a", "ab:c", "a/C:b", ""] {
-            assert!(!is_rooted(path), "{path:?}");
+        for text in ["a", "./a", "../a", r"\a", "ab:c", "a/C:b", ""] {
+            assert!(!is_rooted(text), "{text:?}");
         }
     }
 
@@ -317,15 +442,19 @@ mod tests {
             ("C:/p", "D:/p", None),
             ("C:/p", "/p", None),
             ("//srv/share", "//srv/other", None),
-            ("a", "C:a", None),
         ] {
-            let relative = relative(base, target);
-            assert_eq!(relative.as_deref(), expected, "{target:?} from {base:?}");
+            let (base, target) = (path(base), path(target));
+            let relative = target.relative_to(&base);
+            assert_eq!(
+                relative.as_ref().map(WadoPath::as_str),
+                expected,
+                "{target} from {base}"
+            );
             if let Some(relative) = relative {
                 assert_eq!(
-                    join(base, &relative),
-                    fold(target),
-                    "{target:?} from {base:?}"
+                    base.join(relative.as_str()),
+                    Ok(target.clone()),
+                    "{target} from {base}"
                 );
             }
         }
@@ -333,7 +462,7 @@ mod tests {
 
     #[test]
     fn a_directory_contains_itself_and_what_lies_below_it() {
-        for (dir, path, expected) in [
+        for (dir, below, expected) in [
             ("./a", "./a", true),
             ("./a", "./a/b.wado", true),
             (".", "./a/b.wado", true),
@@ -343,19 +472,23 @@ mod tests {
             (".", "../a", false),
             ("/p", "./p/a", false),
         ] {
-            assert_eq!(contains(dir, path), expected, "{path:?} in {dir:?}");
+            assert_eq!(
+                path(dir).contains(&path(below)),
+                expected,
+                "{below:?} in {dir:?}"
+            );
         }
     }
 
     #[test]
-    fn a_suffix_folds_with_no_leading_dot() {
-        for (path, expected) in [
+    fn a_suffix_has_no_leading_dot() {
+        for (text, expected) in [
             ("src/./x.wado", "src/x.wado"),
             ("./x.wado", "x.wado"),
             ("../x.wado", "../x.wado"),
             (".", "."),
         ] {
-            assert_eq!(fold_suffix(path).as_deref(), Ok(expected), "{path:?}");
+            assert_eq!(path(text).suffix(), expected, "{text:?}");
         }
     }
 }

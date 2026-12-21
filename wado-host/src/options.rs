@@ -491,14 +491,27 @@ pub fn parse_profile(s: &str) -> Result<ProfileMode, CliExit> {
 ///
 /// Returns an error message if the collector name is unrecognized.
 pub fn parse_collector(s: &str) -> Result<Collector, String> {
-    match s {
-        "copying" => Ok(Collector::Copying),
-        "drc" => Ok(Collector::DeferredReferenceCounting),
-        "null" => Ok(Collector::Null),
-        other => Err(format!(
-            "unknown collector '{other}'. Use copying, drc, or null"
-        )),
-    }
+    COLLECTORS
+        .iter()
+        .find(|(name, _)| *name == s)
+        .map(|&(_, collector)| collector)
+        .ok_or_else(|| format!("unknown collector '{s}'. Use copying, drc, or null"))
+}
+
+/// Each collector `--collector` names, by its name there.
+const COLLECTORS: &[(&str, Collector)] = &[
+    ("copying", Collector::Copying),
+    ("drc", Collector::DeferredReferenceCounting),
+    ("null", Collector::Null),
+];
+
+/// What `--collector` calls `collector`, one [`parse_collector`] gave.
+fn collector_name(collector: Collector) -> &'static str {
+    COLLECTORS
+        .iter()
+        .find(|&&(_, named)| named == collector)
+        .map(|&(name, _)| name)
+        .expect("a knob holds only a collector `--collector` names")
 }
 
 /// Parse a `--gc-heap-initial` or `--max-memory` value: a byte count, or one
@@ -785,7 +798,7 @@ impl RuntimeKnobOpt {
 
 /// Every knob a guest-hosting subcommand parses and forwards to the wasmtime
 /// engine.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeKnobs {
     pub collector: Collector,
     pub gc_heap_initial_size: u64,
@@ -878,6 +891,47 @@ impl RuntimeKnobs {
             }
         }
         Ok(())
+    }
+
+    /// These knobs as flags, which [`Self::apply`] reads back into them in
+    /// another process, such as a runner `wado test` hands its tests to.
+    #[must_use]
+    pub fn args(&self) -> Vec<OsString> {
+        let flag = |opt: RuntimeKnobOpt| OsString::from(opt.spec().flag());
+        let mut args = vec![
+            flag(RuntimeKnobOpt::Collector),
+            collector_name(self.collector).into(),
+            flag(RuntimeKnobOpt::GcHeapInitial),
+            self.gc_heap_initial_size.to_string().into(),
+        ];
+        if let Some(bytes) = self.max_memory {
+            args.extend([flag(RuntimeKnobOpt::MaxMemory), bytes.to_string().into()]);
+        }
+        if let Some(bytes) = self.function_alignment {
+            args.extend([
+                flag(RuntimeKnobOpt::FunctionAlignment),
+                bytes.to_string().into(),
+            ]);
+        }
+        if self.no_spectre_mitigation {
+            args.push(flag(RuntimeKnobOpt::NoSpectreMitigation));
+        }
+        if self.report_fuel {
+            args.push(flag(RuntimeKnobOpt::ReportFuel));
+        }
+        match &self.process {
+            ProcessGrant::Denied => args.push(flag(RuntimeKnobOpt::DenyProcess)),
+            ProcessGrant::Offered { read, trace } => {
+                for path in read {
+                    args.extend([flag(RuntimeKnobOpt::ProcessRead), path.into()]);
+                }
+                match trace {
+                    Trace::Off => {}
+                    Trace::Files => args.push(flag(RuntimeKnobOpt::ProcessTrace)),
+                }
+            }
+        }
+        args
     }
 }
 
@@ -974,6 +1028,48 @@ mod tests {
                 .map_err(|e| e.message)?;
         }
         Ok(knobs)
+    }
+
+    /// What [`RuntimeKnobs::apply`] makes of `args`, each a knob.
+    fn read_runtime(args: Vec<OsString>) -> RuntimeKnobs {
+        let mut parser = Parser::from_args(args);
+        let mut knobs = RuntimeKnobs::default();
+        while let Some(arg) = parser.next().unwrap() {
+            let opt = match_opt(&arg, RuntimeKnobOpt::ALL, |o| o.spec()).unwrap();
+            knobs.apply(opt, &mut parser).unwrap();
+        }
+        knobs
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "`--process-read` keeps a path where its links lead"
+    )]
+    fn knobs_spelled_as_args_read_back_as_themselves() {
+        let read = std::env::temp_dir().canonicalize().unwrap();
+        for knobs in [
+            RuntimeKnobs::default(),
+            RuntimeKnobs {
+                collector: Collector::DeferredReferenceCounting,
+                gc_heap_initial_size: 3 << 20,
+                max_memory: Some(5 << 30),
+                function_alignment: Some(64),
+                no_spectre_mitigation: true,
+                report_fuel: true,
+                process: ProcessGrant::Offered {
+                    read: vec![read],
+                    trace: Trace::Files,
+                },
+            },
+            RuntimeKnobs {
+                collector: Collector::Null,
+                process: ProcessGrant::Denied,
+                ..RuntimeKnobs::default()
+            },
+        ] {
+            assert_eq!(read_runtime(knobs.args()), knobs);
+        }
     }
 
     #[test]

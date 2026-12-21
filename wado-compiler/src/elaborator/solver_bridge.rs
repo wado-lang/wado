@@ -1423,11 +1423,15 @@ fn representative(
 fn newtype_decls<'a>(
     data: &'a DataDecls,
     table: &'a TypeTable,
-) -> impl Iterator<Item = (DefId, TypeId)> + 'a {
+) -> impl Iterator<Item = (DefId, &'a [TypeId], TypeId)> + 'a {
     data.newtypes
         .iter()
         .filter_map(|(&def, &id)| match table.get(id) {
-            ResolvedType::Newtype { base_type, .. } => Some((def, *base_type)),
+            ResolvedType::Newtype {
+                type_args,
+                base_type,
+                ..
+            } => Some((def, type_args.as_slice(), *base_type)),
             _ => None,
         })
 }
@@ -2118,10 +2122,12 @@ impl SolverBridge {
             );
             stated.push(head);
         };
-        for (def, base_type) in newtype_decls(data, table) {
-            if let Ok(base) = lowering.type_id(table, base_type, &|_| None) {
+        // A local newtype's arguments are the outer parameters its base names,
+        // so they are its parameters here.
+        for (def, args, base_type) in newtype_decls(data, table) {
+            if let Ok(base) = lowering.type_id(table, base_type, &place_binder(args, table)) {
                 let head = lowering.declared_type(def);
-                newtypes.push((head, 0));
+                newtypes.push((head, args.len()));
                 newtype_base(head, base);
             }
         }
@@ -2470,7 +2476,7 @@ impl SolverBridge {
             }
         }
         let newtypes = newtype_decls(data, table)
-            .map(|(def, _)| def)
+            .map(|(def, ..)| def)
             .chain(data.generic_newtypes.keys().copied());
         for def in newtypes {
             if eligible(def) {

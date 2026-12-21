@@ -2065,6 +2065,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         }
                         None => TypeTable::ERROR,
                     };
+                    if head.is_some() {
+                        self.record_field_reference(scrutinee_type, &field.field_name, field.id);
+                    }
                     if head.is_some_and(|(_, type_name_matches)| type_name_matches) {
                         self.check_field_visibility(
                             scrutinee_type,

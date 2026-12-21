@@ -38,23 +38,29 @@ async function loadCompiler() {
 }
 
 /**
- * Compile Wado source → Component Model Wasm bytes (or throw with diagnostics).
+ * Compile Wado source → Component Model Wasm bytes (or throw with diagnostics),
+ * at `optLevel`, one of `OPT_LEVELS`.
  * `onPhase(name)`, if given, is called synchronously for each compiler phase
  * (`parse`, `monomorphize`, `codegen`, …) as compilation progresses.
  */
-export async function compile(source, onPhase) {
+export async function compile(source, optLevel, onPhase) {
   const { memory, wado_alloc, wado_compile, wado_free } = (await loadCompiler()).exports;
-  const src = new TextEncoder().encode(source);
-  const inPtr = wado_alloc(src.length);
-  new Uint8Array(memory.buffer, inPtr, src.length).set(src);
+  const copyIn = (text) => {
+    const bytes = new TextEncoder().encode(text);
+    const ptr = wado_alloc(bytes.length);
+    new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+    return [ptr, bytes.length];
+  };
+  const [srcPtr, srcLen] = copyIn(source);
+  const [levelPtr, levelLen] = copyIn(optLevel);
 
-  // wado_compile frees inPtr and returns an owned result buffer; copy, then
-  // free. Pass reportPhases=0 when no listener wants progress, so the compiler
-  // skips the per-phase debug stream entirely.
+  // wado_compile frees both inputs and returns an owned result buffer; copy,
+  // then free. Pass reportPhases=0 when no listener wants progress, so the
+  // compiler skips the per-phase debug stream entirely.
   _onPhase = onPhase ?? null;
   let outPtr;
   try {
-    outPtr = wado_compile(inPtr, src.length, onPhase ? 1 : 0);
+    outPtr = wado_compile(srcPtr, srcLen, levelPtr, levelLen, onPhase ? 1 : 0);
   } finally {
     _onPhase = null;
   }
@@ -136,7 +142,7 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
 /**
  * Compile, transpile and run `source`, resolving to `{ stdout, stderr,
  * exitCode }`. Every option is required, and a malformed one is refused.
- * `stdin` is a string or bytes, `args` follow the program name, and `files`
+ * `optLevel` is one of `OPT_LEVELS`, `stdin` is a string or bytes, `args` follow the program name, and `files`
  * maps a path relative to the program's `.` to its string or bytes; no path
  * may be another's directory.
  * `onEvent(event)` receives, as each happens, and must not throw:
@@ -147,10 +153,10 @@ async function execute(moduleUrl, { stdin, args, files }, onOutput) {
  */
 export async function run(options) {
   checkRunOptions(options);
-  const { source, onEvent } = options;
+  const { source, optLevel, onEvent } = options;
   const out = { stdout: "", stderr: "" };
   onEvent({ type: "stage", stage: "compiling" });
-  const component = await compile(source, (name) => onEvent({ type: "phase", name }));
+  const component = await compile(source, optLevel, (name) => onEvent({ type: "phase", name }));
   onEvent({ type: "stage", stage: "transpiling" });
   const moduleUrl = await transpileToModule(component);
   onEvent({ type: "stage", stage: "running" });

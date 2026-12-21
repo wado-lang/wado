@@ -1800,7 +1800,8 @@ boundaries (each sub-package is run in its own context). Add
 
 `--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
-match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
+match a file name at any depth, write `'**/*foo*'`. It matches a file's path
+from the working directory. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
 passed.
 

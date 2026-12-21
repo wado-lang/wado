@@ -79,6 +79,20 @@ test {
 - `wasi:random/insecure` and `wasi:random/insecure-seed` answer the same on every run, which both interfaces permit, so a test that hashes or draws from them behaves the same on every run
 - A test may start workers. [Under `wado test`](./spec-workers.md#under-wado-test) states how they count toward its timeout, coverage and profile, and what seeds them
 
+### Running on Another Host
+
+`wado test --on <runner>` runs every test on the host of a runner, such as
+`wado-run-pjrt` or `wado-run-webgpu`, so a test reaches what only that host
+serves, such as a device. `<runner>` is a command line, split at whitespace,
+and `wado` starts it once for the run.
+
+`wado` still discovers, compiles and judges each file, and compiles and runs
+each program a test hands to `core:eval`. The runner loads each component and
+runs each test in turn, one at a time. A runner of another Wado version is
+refused before any test runs.
+
+`--profile` and `--no-run` do not combine with `--on`.
+
 ### `#[expect_trap]` Attribute
 
 The `#[expect_trap]` attribute inverts a test's pass/fail condition: the test
@@ -193,8 +207,8 @@ insecure randomness: a clock, secure randomness, the filesystem, the network,
 or `core:eval` hands a test what no compile reads.
 
 `--no-cache` runs every file and still records the passes. `--coverage`,
-`--pgo`, `--profile`, `--report-fuel` and `--no-run` neither read nor record
-them.
+`--pgo`, `--profile`, `--report-fuel`, `--on` and `--no-run` neither read nor
+record them.
 
 `--explain-cache` writes to stderr why each file was not skipped, and why its
 result was not recorded, a failed compile included. It first writes the binary

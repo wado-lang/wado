@@ -51,13 +51,12 @@ impl TirOptVisitor for ListViewExpander<'_> {
             .list_view_ref_element(expr.type_id)
             .expect("a conversion is typed as the `&ListView<T>` it meets");
         let view = tt.make_list_view(element);
-        let list_arg = tt
-            .compiler_trait_fq(CompilerItem::ListArg)
-            .with_args(vec![tt.fq_type_name(element)]);
+        let list_arg = tt.compiler_trait_fq(CompilerItem::ListArg);
         let lowered = trait_call_on_type(
             *value,
             answering,
             &list_arg,
+            &[element],
             "lowered",
             view,
             vec![],

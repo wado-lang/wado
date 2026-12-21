@@ -30,6 +30,7 @@ enum Cmd {
     Test,
     Tool,
     Format,
+    Edit,
     Doc,
     Spec,
     Dump,
@@ -59,6 +60,7 @@ impl Cmd {
         Self::Test,
         Self::Tool,
         Self::Format,
+        Self::Edit,
         Self::Doc,
         Self::Spec,
         Self::Dump,
@@ -88,6 +90,7 @@ impl Cmd {
             Self::Test => "test",
             Self::Tool => "tool",
             Self::Format => "format",
+            Self::Edit => "edit",
             Self::Doc => "doc",
             Self::Spec => "spec",
             Self::Dump => "dump",
@@ -111,6 +114,7 @@ impl Cmd {
             Self::Test => "[options] [files or dirs...]",
             Self::Tool => "[options] <dependency | file.wado> [-- args]",
             Self::Format | Self::Dump => "[options] <file.wado>...",
+            Self::Edit => "<feature> [options] <operands>",
             Self::Doc => "[options] <file.wado | module>...",
             Self::Spec => "[options] [<name>[#section]]",
             Self::New => "<dir> [options]",
@@ -146,6 +150,7 @@ impl Cmd {
             Self::Test => "Run tests in Wado source files",
             Self::Tool => "Run a dependency's CLI, or a file with dev-dependencies",
             Self::Format => "Format a Wado source file",
+            Self::Edit => "Edit source by what it means, such as renaming a declaration",
             Self::Doc => "Generate or search the API reference of modules",
             Self::Spec => "Read or search the bundled language specification",
             Self::Dump => "Dump compiler internal state",
@@ -442,6 +447,11 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Format => {
             let opts = wado_cli::format::parse_args(parser)?;
             wado_cli::format::run(opts)
+        }
+        Cmd::Edit => {
+            let opts = wado_cli::edit::parse_args(parser)?;
+            opts.graph.install();
+            Box::pin(wado_cli::edit::run(opts)).await
         }
         Cmd::Doc => {
             let opts = wado_cli::doc::parse_args(parser)?;

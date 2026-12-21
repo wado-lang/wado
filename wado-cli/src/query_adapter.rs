@@ -17,7 +17,7 @@ use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
-use wado_path_pattern::wado_path;
+use wado_path_pattern::WadoPath;
 
 use crate::args::CliExit;
 use crate::compile::{
@@ -141,9 +141,9 @@ fn position_from_one_based(line: u32, column: u32) -> Position {
 /// Write a SCIP index of every `.wado` file under `dir` to `output`. Each file
 /// is analyzed as an entry of its own, so the references a file makes are
 /// found whether or not anything imports it. Unfiltered by `[test]` /
-/// `[format]`, as `references` is: only `excludes`, globs relative to `dir`,
-/// leave a file out. They match after the walk, so one glob reaches across
-/// the packages under `dir`.
+/// `[format]`, as `references` is: only `excludes`, path patterns read from
+/// the working directory as any on the command line is, leave a file out, so
+/// one pattern reaches across the packages under `dir`.
 pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<(), CliExit> {
     let root = absolute_existing(Path::new(dir))
         .map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
@@ -152,17 +152,13 @@ pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<()
     if !root_uri.ends_with('/') {
         root_uri.push('/');
     }
-    let excludes = discover::ExcludeSet::compile(excludes).map_err(CliExit::error)?;
     let mut files: Vec<_> = discover::discover_tree(&root, &discover::no_filters)?
         .into_iter()
         .flat_map(|pkg| pkg.files)
-        .filter(|file| {
-            !excludes.matches_path(
-                file.strip_prefix(&root)
-                    .expect("discovery stays under its root"),
-            )
-        })
         .collect();
+    if let Some(excludes) = discover::CommandLinePatterns::parse(&[], excludes)? {
+        excludes.retain(&mut files)?;
+    }
     files.sort();
     let slots = Arc::new(Semaphore::new(cores()));
     let mut analyses = JoinSet::new();
@@ -301,7 +297,7 @@ struct QueryEnv {
     uri: String,
 }
 
-fn parse_notation(
+pub(crate) fn parse_notation(
     notation: &str,
 ) -> Result<wado_compiler::symbol_notation::SymbolNotation, CliExit> {
     let parsed = wado_compiler::symbol_notation::parse(notation)
@@ -359,9 +355,9 @@ fn open_entry(
     engine
 }
 
-/// Run the generators declared in the notation's target module and return a
-/// redirect index keyed the way the loader sees that module when the synthetic
-/// entry imports it.
+/// Run the generators declared in the target `module` and return a redirect
+/// index keyed the way the loader sees that module when the synthetic entry
+/// imports it.
 ///
 /// The kiln `with` clause lives in the *target* module, not the synthetic
 /// entry. When the synthetic `EntryPoint` imports `./main.wado`, the loader
@@ -374,7 +370,7 @@ fn open_entry(
 /// / a dependency name) or the pipeline could not run, so the query degrades
 /// to consume-only. An invalid manifest governing the module is an error.
 async fn symbol_invocations(
-    parsed: &wado_compiler::symbol_notation::SymbolNotation,
+    module: &str,
     env: &QueryEnv,
 ) -> Result<Option<InvocationIndex>, CliExit> {
     // `module_key` is the loader's `decl_file` for the target when the
@@ -384,7 +380,7 @@ async fn symbol_invocations(
     // string can't corrupt the generator's relative input resolution. A module
     // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
     // consume-only.
-    let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module)
+    let module_key = wado_compiler::module_path::normalize_module_path(module)
         .expect("parse_notation refused a module that does not fold");
     let target_abs = absolute(&env.base_dir.join(&module_key));
     if !target_abs.is_file() {
@@ -417,7 +413,7 @@ async fn symbol_invocations(
 async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed, &env).await?;
+    let invocations = symbol_invocations(&parsed.module, &env).await?;
     let engine = open_entry(&env.uri, std::slice::from_ref(&parsed.module), invocations);
     Ok(SymbolQuery {
         parsed,
@@ -433,7 +429,7 @@ async fn prepare_symbol_query(notation: &str, base: &str) -> Result<SymbolQuery,
 async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQuery, CliExit> {
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
-    let invocations = symbol_invocations(&parsed, &env).await?;
+    let invocations = symbol_invocations(&parsed.module, &env).await?;
     let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
@@ -441,6 +437,26 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
         host: env.host,
         uri: env.uri,
     })
+}
+
+/// Every `.wado` under `base`, analyzed as one, for an edit that reaches
+/// wherever the target `module` is used: the engine, its host and the URI of
+/// its synthetic entry. Unlike a query, which answers for what analyzes, an
+/// edit refuses a workspace that leaves a file out, since what that file
+/// names would go unedited.
+pub(crate) async fn open_package_for_edit(
+    base: &str,
+    module: &str,
+) -> Result<(wado_lsp::Engine, FilesystemCompilerHost, String), CliExit> {
+    let env = query_env(base).await?;
+    let invocations = symbol_invocations(module, &env).await?;
+    let (engine, dropped) = open_workspace(&env, Some(module), invocations).await?;
+    if !dropped.is_empty() {
+        return Err(CliExit::error(
+            "the files above do not analyze, and an edit would miss what they name",
+        ));
+    }
+    Ok((engine, env.host, env.uri))
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every `.wado`
@@ -524,7 +540,7 @@ fn names_spec(base_dir: &Path, file: &str, spec: &str) -> bool {
     let relative = Path::new(file)
         .strip_prefix(base_dir)
         .unwrap_or(Path::new(file));
-    wado_path::of_host(relative).is_ok_and(|path| path == spec)
+    WadoPath::of_host(relative).is_ok_and(|path| path.as_str() == spec)
 }
 
 /// `[target, ...extra]` with `target` first and any duplicate of it dropped.
@@ -561,7 +577,7 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
                 .strip_prefix(root)
                 .expect("discover_tree yields paths under the root it walked");
             // A file no Wado path names is no module a `use` reaches.
-            wado_path::of_host(rel).ok()
+            WadoPath::of_host(rel).ok().map(WadoPath::into_string)
         })
         .collect();
     specs.sort();
@@ -839,8 +855,10 @@ pub async fn run_reach(
         let under = dir
             .strip_prefix(&env.base_dir)
             .expect("a package root encloses its directories");
-        let under = wado_path::of_host(under).map_err(|e| CliExit::error(format!("{e}")))?;
-        entries.retain(|entry| wado_path::contains(&under, &entry.module));
+        let under = WadoPath::of_host(under).map_err(|e| CliExit::error(format!("{e}")))?;
+        entries.retain(|entry| {
+            WadoPath::parse(&entry.module).is_ok_and(|module| under.contains(&module))
+        });
     }
     if let Some(from) = &from {
         entries.retain(|entry| entry.reaches.iter().any(|path| path == from));
@@ -868,7 +886,9 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
         return Err(missing());
     }
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
-    let module = wado_path::of_host(relative).map_err(|_| missing())?;
+    let module = WadoPath::of_host(relative)
+        .map_err(|_| missing())?
+        .into_string();
     let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
     if owner.as_deref().unwrap_or(root) != root || !workspace_module_specs(root)?.contains(&module)
     {

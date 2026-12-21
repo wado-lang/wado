@@ -12,7 +12,8 @@ use crate::path::is_cwd_relative;
 use crate::remote::{Integrity, is_remote};
 use crate::token::Span;
 use std::fmt;
-use wado_path_pattern::wado_path::{self, PathError};
+use wado_path_pattern::WadoPath;
+use wado_path_pattern::wado_path::PathError;
 
 /// The `core:kiln/generator` world FQ name: what a generator package declares
 /// in `[world]`, and the target world its source is analyzed under.
@@ -52,7 +53,7 @@ pub fn spec_key(spec: &str) -> &str {
 pub struct InvocationPath(pub String);
 
 impl InvocationPath {
-    /// `raw` folded by its text ([`wado_path::fold`]), refused where the fold
+    /// `raw` folded by its text ([`WadoPath::parse`]), refused where the fold
     /// refuses it. Full NFC normalization happens in [`crate::kiln::cache`] at
     /// cache-key time. A URL is kept as written: its `//` and its trailing `/`
     /// are the server's.
@@ -60,7 +61,7 @@ impl InvocationPath {
         if is_remote(raw) {
             return Ok(Self(raw.to_string()));
         }
-        wado_path::fold(raw).map(Self)
+        WadoPath::parse(raw).map(|path| Self(path.into_string()))
     }
 
     /// The literal a `use` wrote, as the key its redirect is found by: a `./`
@@ -71,9 +72,9 @@ impl InvocationPath {
     #[must_use]
     pub fn literal(raw: &str) -> Self {
         is_cwd_relative(raw)
-            .then(|| wado_path::fold(raw).ok())
+            .then(|| WadoPath::parse(raw).ok())
             .flatten()
-            .map_or_else(|| Self(raw.to_string()), Self)
+            .map_or_else(|| Self(raw.to_string()), |path| Self(path.into_string()))
     }
 
     /// [`Self::parse`] on a path the caller knows folds: one the compiler

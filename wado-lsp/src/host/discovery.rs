@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use wado_path_pattern::WadoPath;
 use wado_path_pattern::wado_path;
 
 use wado_manifest::dependency::{
@@ -141,7 +142,7 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 /// sits above it, and `.` for `base` itself. Where `target` has a root `base`
 /// lacks (another drive, or `base` relative), no relative path exists, and
 /// `target` is returned rooted. Both are host paths, read through
-/// [`wado_path::of_host`].
+/// [`WadoPath::of_host`].
 ///
 /// A relative `target` is read from the working directory alone, so `base`
 /// must be relative too and climb no higher than `target`: past that, the
@@ -149,18 +150,21 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 #[must_use]
 pub fn relative_path(base: &Path, target: &Path) -> String {
     let folded = |path: &Path| {
-        wado_path::of_host(path).unwrap_or_else(|reason| panic!("{}: {reason}", path.display()))
+        WadoPath::of_host(path).unwrap_or_else(|reason| panic!("{}: {reason}", path.display()))
     };
     let (base_path, target_path) = (folded(base), folded(target));
-    wado_path::relative(&base_path, &target_path).unwrap_or_else(|| {
-        assert!(
-            wado_path::is_rooted(&target_path),
-            "a relative target needs a base no higher than itself: {} from {}",
-            target.display(),
-            base.display()
-        );
-        target_path
-    })
+    target_path
+        .relative_to(&base_path)
+        .unwrap_or_else(|| {
+            assert!(
+                wado_path::is_rooted(target_path.as_str()),
+                "a relative target needs a base no higher than itself: {} from {}",
+                target.display(),
+                base.display()
+            );
+            target_path
+        })
+        .into_string()
 }
 
 /// A relative `path` with `/` between its segments on every OS, as a module's

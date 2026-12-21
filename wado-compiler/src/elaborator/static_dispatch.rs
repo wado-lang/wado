@@ -588,15 +588,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(found_trait),
                 method_name.to_string(),
             );
-            method_info.is_type_param_receiver = true;
-            method_info.receiver_param = self
-                .tysys
-                .type_table
-                .borrow()
-                .substitution_slot(type_param_type_id);
-            method_info
-                .trait_type_args
-                .clone_from(&method_info_result.trait_args);
+            self.tysys.type_table.borrow().mark_receiver(
+                &mut method_info,
+                type_param_type_id,
+                &method_info_result.trait_args,
+            );
             if !method_type_arg_names.is_empty() {
                 method_info.method_type_args = method_type_arg_names;
             }

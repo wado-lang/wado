@@ -9,7 +9,9 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command as Process, ExitCode, Stdio};
+#[cfg(feature = "cranelift")]
+use std::process::ExitCode;
+use std::process::{Command as Process, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,6 +39,10 @@ use crate::options::{
 use crate::path_search::find_program;
 use crate::process_host::ProcessGrant;
 use crate::sync::lock;
+#[cfg(feature = "cranelift")]
+use crate::test_protocol;
+#[cfg(feature = "cranelift")]
+use crate::test_serve::ServeOptions;
 use crate::ticker::Ticker;
 use crate::worker_host::{WorkerState, WorkersCtx};
 
@@ -289,6 +295,9 @@ pub struct RunOptions {
 /// What the command line asks for.
 pub enum Invocation {
     Run(Box<RunOptions>),
+    /// `wado test --on` started the runner to run its tests.
+    #[cfg(feature = "cranelift")]
+    Serve(ServeOptions),
     Help,
     Version,
 }
@@ -311,6 +320,8 @@ impl RunOptions {
         let mut opt_level = OptLevel::O1;
         let mut log_level = LogLevel::Warn;
         let mut compile_args: Vec<OsString> = Vec::new();
+        #[cfg(feature = "cranelift")]
+        let mut serve = None;
         let parsed = parse_run_command(
             &mut Parser::from_args(argv),
             usage,
@@ -334,10 +345,21 @@ impl RunOptions {
             |name, parser| match name {
                 "h" => Ok(OwnOption::Help),
                 "V" | "version" => Ok(OwnOption::Version),
+                // What follows the flag is `wado test`'s, and only that.
+                #[cfg(feature = "cranelift")]
+                _ if Some(name) == test_protocol::FLAG.strip_prefix("--") => {
+                    let rest: Vec<OsString> = parser.raw_args().map_err(CliExit::error)?.collect();
+                    serve = Some(ServeOptions::parse(rest)?);
+                    Ok(OwnOption::Taken)
+                }
                 _ if own(name, parser)? => Ok(OwnOption::Taken),
                 _ => Ok(OwnOption::Unknown),
             },
         )?;
+        #[cfg(feature = "cranelift")]
+        if let Some(serve) = serve {
+            return Ok(Invocation::Serve(serve));
+        }
         Ok(match parsed {
             Parsed::Run(command) => Invocation::Run(Box::new(Self {
                 command,
@@ -432,17 +454,23 @@ fn run_error(error: &anyhow::Error) -> CliExit {
 }
 
 /// A runner's `main`, from its parsed command line. `help` is what `--help`
-/// prints, and `run` makes the run, its `T` being what `parsed` adds to the
-/// options every runner takes.
+/// prints, `run` makes the run and `serve` serves `wado test`, their `T` being
+/// what `parsed` adds to the options every runner takes.
+#[cfg(feature = "cranelift")]
 pub async fn command_line<T>(
     runner: &str,
     version: &str,
     parsed: Result<(Invocation, T), CliExit>,
     help: impl FnOnce() -> String,
     run: impl AsyncFnOnce(RunOptions, T) -> Result<(), CliExit>,
+    serve: impl AsyncFnOnce(ServeOptions, T) -> Result<(), CliExit>,
 ) -> ExitCode {
     let exit = match parsed {
         Ok((Invocation::Run(options), own)) => match run(*options, own).await {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(exit) => exit,
+        },
+        Ok((Invocation::Serve(options), own)) => match serve(options, own).await {
             Ok(()) => return ExitCode::SUCCESS,
             Err(exit) => exit,
         },
@@ -815,6 +843,8 @@ mod tests {
     fn parse(argv: &[&str]) -> RunOptions {
         match try_parse(argv).expect("parsing") {
             Invocation::Run(run) => *run,
+            #[cfg(feature = "cranelift")]
+            Invocation::Serve(_) => panic!("no run to make"),
             Invocation::Help | Invocation::Version => panic!("no run to make"),
         }
     }
@@ -946,6 +976,23 @@ mod tests {
         );
         assert!(matches!(parsed, Ok(Invocation::Run(_))));
         assert!(try_parse(&["--own", "app.wado"]).is_err());
+    }
+
+    #[test]
+    #[cfg(feature = "cranelift")]
+    fn the_test_protocol_flag_serves_with_the_runners_own_options() {
+        let mut own = None;
+        let parsed = RunOptions::parse(
+            ["--own", "value", "--test-protocol", "-O2", "--report-fuel"].map(OsString::from),
+            "usage",
+            |_, parser| {
+                own = Some(require_string(parser)?);
+                Ok(true)
+            },
+        );
+        assert!(matches!(parsed, Ok(Invocation::Serve(_))));
+        assert_eq!(own.as_deref(), Some("value"));
+        assert!(try_parse(&["--test-protocol", "app.wado"]).is_err());
     }
 
     #[test]

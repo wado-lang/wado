@@ -234,6 +234,35 @@ fn a_compute_shader_writes_what_the_guest_reads_back() {
     assert!(!stderr.contains("request-adapter"), "stderr: {stderr}");
 }
 
+/// `wado test --on` runs each test on the runner's GPU. The tests are written
+/// here rather than kept as a fixture: a plain `wado test` of the repository
+/// would find them, with no GPU to serve them.
+#[test]
+fn a_test_handed_to_the_runner_reaches_the_gpu() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = dir.path().join("gpu_test.wado");
+    std::fs::write(
+        &path,
+        r#"use { Webgpu } from "wasi:webgpu";
+
+test "a test reaches an adapter" {
+    assert Webgpu::get_gpu().request_adapter(null).wait() matches { Some(_) };
+}
+"#,
+    )
+    .expect("writing the test");
+    let output = Command::new(&*WADO)
+        .arg("test")
+        .arg("--on")
+        .arg(env!("CARGO_BIN_EXE_wado-run-webgpu"))
+        .arg(&path)
+        .output()
+        .expect("running wado test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "stdout: {stdout}");
+    assert!(stdout.contains("1 passed, 0 failed"), "stdout: {stdout}");
+}
+
 #[test]
 fn a_guest_profile_is_written_where_the_option_names() {
     let dir = tempfile::tempdir().expect("a temporary directory");

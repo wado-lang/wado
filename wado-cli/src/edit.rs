@@ -1,0 +1,352 @@
+//! `wado edit`: edits to source that follow what the source means, not its
+//! text. Each feature prints what it would change and writes it only with
+//! `--apply`.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use lexopt::Arg::Value;
+use wado_compiler::symbol_notation::SymbolNotation;
+use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
+use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
+
+use crate::args::{self, CliExit};
+use crate::discover::display_path;
+use crate::init::current_dir;
+use crate::knobs::{GraphKnobOpt, GraphKnobs};
+use crate::query_adapter::{open_package_for_edit, parse_notation};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Feature {
+    Rename,
+}
+
+impl Feature {
+    /// Every feature, in the order the help lists them.
+    const ALL: &[Self] = &[Self::Rename];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Rename => "rename",
+        }
+    }
+
+    const fn args(self) -> &'static str {
+        match self {
+            Self::Rename => "<FILE:LINE:COLUMN | MODULE#SYMBOL> <NEW_NAME>",
+        }
+    }
+
+    const fn desc(self) -> &'static str {
+        match self {
+            Self::Rename => "Rename a declaration and every name that refers to it",
+        }
+    }
+
+    fn parse(name: &str) -> Result<Self, CliExit> {
+        args::pick_named(Self::ALL, Self::name, name, "edit")
+    }
+}
+
+pub struct EditOptions {
+    feature: Feature,
+    operands: Vec<String>,
+    base: Option<String>,
+    apply: bool,
+    wire: WireNames,
+    pub graph: GraphKnobs,
+}
+
+#[derive(Clone, Copy)]
+enum Opt {
+    Base,
+    Apply,
+    KeepWireName,
+    Help,
+}
+
+impl Opt {
+    const ALL: &[Self] = &[Self::Base, Self::Apply, Self::KeepWireName, Self::Help];
+
+    const fn spec(self) -> args::OptSpec {
+        match self {
+            Self::Base => args::OptSpec {
+                long: Some("base"),
+                short: None,
+                value: Some("<dir>"),
+                desc: "The directory a MODULE is relative to; the edit reaches its package's .wado files, or its own outside a package (default: .)",
+            },
+            Self::Apply => args::OptSpec {
+                long: Some("apply"),
+                short: None,
+                value: None,
+                desc: "Write the edit; without it, print what it changes and write nothing",
+            },
+            Self::KeepWireName => args::OptSpec {
+                long: Some("keep-wire-name"),
+                short: None,
+                value: None,
+                desc: "rename: keep a field's or case's serialized name, adding #[wire(name = \"...\")]",
+            },
+            Self::Help => args::HELP_SPEC,
+        }
+    }
+}
+
+fn format_usage() -> String {
+    let mut buf = String::new();
+    writeln!(buf, "Usage: wado edit <feature> [options] <operands>").unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "Edit source by what it means. Nothing is written without --apply."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(buf, "Features:").unwrap();
+    for feature in Feature::ALL {
+        writeln!(buf, "  {} {}", feature.name(), feature.args()).unwrap();
+        writeln!(buf, "      {}", feature.desc()).unwrap();
+    }
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "A position is 1-based, its column in bytes as `rg --column` prints it."
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "A symbol is a notation as `wado query --symbol` takes it (./a.wado#Point::x)."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(buf, "Options:").unwrap();
+    write!(
+        buf,
+        "{}",
+        args::OptsHelp::default()
+            .add(Opt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
+    )
+    .unwrap();
+    buf
+}
+
+pub fn parse_args(mut parser: lexopt::Parser) -> Result<EditOptions, CliExit> {
+    let usage = format_usage();
+    let mut feature: Option<Feature> = None;
+    let mut operands = Vec::new();
+    let mut base: Option<String> = None;
+    let mut apply = false;
+    let mut wire = WireNames::Follow;
+    let mut graph = GraphKnobs::default();
+
+    while let Some(arg) = args::next_arg(&mut parser)? {
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
+            match opt {
+                Opt::Base => base = Some(args::require_string(&mut parser)?),
+                Opt::Apply => apply = true,
+                Opt::KeepWireName => wire = WireNames::Keep,
+                Opt::Help => return Err(CliExit::help(usage)),
+            }
+        } else if let Value(val) = arg {
+            let val = val.to_string_lossy().into_owned();
+            if feature.is_none() {
+                feature = Some(Feature::parse(&val)?);
+            } else {
+                operands.push(val);
+            }
+        } else {
+            return Err(args::unexpected_arg(arg, &usage));
+        }
+    }
+
+    let feature =
+        feature.ok_or_else(|| CliExit::error_with_usage("missing edit feature", &usage))?;
+    match feature {
+        Feature::Rename => {
+            if operands.len() != 2 {
+                return Err(CliExit::error_with_usage(
+                    format!("`rename` takes {}", feature.args()),
+                    &usage,
+                ));
+            }
+        }
+    }
+    Ok(EditOptions {
+        feature,
+        operands,
+        base,
+        apply,
+        wire,
+        graph,
+    })
+}
+
+pub async fn run(opts: EditOptions) -> Result<(), CliExit> {
+    match opts.feature {
+        Feature::Rename => {
+            let [locator, new_name] = &opts.operands[..] else {
+                unreachable!("parse_args checks a rename's operands");
+            };
+            let base = opts.base.as_deref().unwrap_or(".");
+            let plan = rename(base, locator, new_name, opts.wire).await?;
+            print_rename(&plan, opts.wire)?;
+            if opts.apply {
+                write_rename(&plan)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// What a rename's locator names.
+enum Locator {
+    Position {
+        module: String,
+        line: usize,
+        column: usize,
+    },
+    Symbol(SymbolNotation),
+}
+
+impl Locator {
+    fn module(&self) -> &str {
+        match self {
+            Self::Position { module, .. } => module,
+            Self::Symbol(notation) => &notation.module,
+        }
+    }
+
+    fn target(&self) -> RenameTarget<'_> {
+        match self {
+            Self::Position {
+                module,
+                line,
+                column,
+            } => RenameTarget::Position {
+                module,
+                line: *line,
+                column: *column,
+            },
+            Self::Symbol(notation) => RenameTarget::Symbol(notation),
+        }
+    }
+}
+
+/// `FILE:LINE:COLUMN`, or a symbol notation whose local module is relative to
+/// `base`. Either names its module by a spec relative to `root`.
+fn parse_locator(base: &Path, root: &Path, locator: &str) -> Result<Locator, CliExit> {
+    // The module spec of `path` from `root`, which the rename reaches.
+    let spec = |path: &Path, written: &str| {
+        path.strip_prefix(root)
+            .map(|relative| format!("./{}", display_path(relative)))
+            .map_err(|_| {
+                CliExit::error(format!(
+                    "'{written}' is outside '{}', which the rename reaches",
+                    root.display()
+                ))
+            })
+    };
+    // From the right, so a Windows drive letter stays in the file.
+    let mut parts = locator.rsplitn(3, ':');
+    if let (Some(column), Some(line), Some(file)) = (parts.next(), parts.next(), parts.next())
+        && let (Ok(line), Ok(column)) = (line.parse::<usize>(), column.parse::<usize>())
+    {
+        return Ok(Locator::Position {
+            module: spec(&absolute(Path::new(file)), file)?,
+            line,
+            column,
+        });
+    }
+    if locator.contains('#') {
+        let mut notation = parse_notation(locator)?;
+        if notation.module.starts_with("./") || notation.module.starts_with("../") {
+            notation.module = spec(&absolute(&base.join(&notation.module)), &notation.module)?;
+        }
+        return Ok(Locator::Symbol(notation));
+    }
+    Err(CliExit::error(format!(
+        "'{locator}' is neither FILE:LINE:COLUMN nor MODULE#SYMBOL"
+    )))
+}
+
+async fn rename(
+    base: &str,
+    locator: &str,
+    new_name: &str,
+    wire: WireNames,
+) -> Result<RenamePlan, CliExit> {
+    let base_dir = absolute(Path::new(base));
+    // A rename edits its whole package, so it reads from the package's root;
+    // outside a package, from `base`.
+    let root = nearest_manifest_dir(&base_dir, &Disk).unwrap_or_else(|| base_dir.clone());
+    let locator = parse_locator(&base_dir, &root, locator)?;
+    let (engine, host, uri) =
+        open_package_for_edit(&root.to_string_lossy(), locator.module()).await?;
+    engine
+        .rename(&uri, &locator.target(), new_name, wire, &host)
+        .await
+        .map_err(|e| CliExit::error(e.to_string()))
+}
+
+/// Each edit as ``file:line:column: `old` -> `new` ``, the position 1-based in
+/// the file as it is, its column in bytes, and a line break in `new` as `\n`.
+/// Then each name the rename changes outside the source, as a warning.
+fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
+    let cwd = absolute(&current_dir()?);
+    let mut count = 0;
+    for file in &plan.files {
+        let display = display_from(&cwd, &path_of(&file.uri));
+        for edit in &file.edits {
+            let before = &file.text[..edit.start];
+            let line = before.matches('\n').count() + 1;
+            let column = edit.start - before.rfind('\n').map_or(0, |i| i + 1) + 1;
+            println!(
+                "{display}:{line}:{column}: `{}` -> `{}`",
+                &file.text[edit.start..edit.end],
+                edit.new_text.replace('\n', "\\n")
+            );
+            count += 1;
+        }
+    }
+    for notice in &plan.notices {
+        eprintln!("warning: {notice}");
+        if let (WireNames::Follow, NameChange::WireName { keepable: true, .. }) =
+            (wire, &notice.change)
+        {
+            eprintln!("  --keep-wire-name keeps the old one");
+        }
+    }
+    let files = plan.files.len();
+    eprintln!(
+        "{count} {} in {files} {}: `{}` -> `{}`",
+        if count == 1 { "edit" } else { "edits" },
+        if files == 1 { "file" } else { "files" },
+        plan.old_name,
+        plan.new_name
+    );
+    Ok(())
+}
+
+fn write_rename(plan: &RenamePlan) -> Result<(), CliExit> {
+    for file in &plan.files {
+        let path = path_of(&file.uri);
+        fs::write(&path, file.edited_text())
+            .map_err(|e| CliExit::error(format!("writing '{}': {e}", path.display())))?;
+    }
+    Ok(())
+}
+
+fn path_of(uri: &str) -> PathBuf {
+    PathBuf::from(Uri::new(uri).to_filename())
+}
+
+/// `path` relative to `cwd` where it lies under it.
+fn display_from(cwd: &Path, path: &Path) -> String {
+    display_path(path.strip_prefix(cwd).unwrap_or(path))
+}
