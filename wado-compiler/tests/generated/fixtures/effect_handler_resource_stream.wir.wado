@@ -657,64 +657,26 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-<<<<<<< HEAD
 fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) with WaitableSet {
-    let ptr_19: i32;
-||||||| b3dcb1400
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) {
-    let ptr_19: i32;
-=======
-fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $mv$data$end) {
->>>>>>> origin/main
     let count_20: i32;
     let ptr_13: i32;
-<<<<<<< HEAD
-||||||| b3dcb1400
-    let status: i32;
-=======
-    let evt_ptr: i32;
-    let status: i32;
->>>>>>> origin/main
+    let record: i32;
     if local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0 {
         return 0;
     }
     $mv$data$start = builtin::i32_wrap_i64("core:rt/gc_array_to_memory"($mv$data$repr, $mv$data$start, local.tee ptr_13("mem/realloc"(0, 0, 1, $mv$data$end)), $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     ptr_13 = 0;
     l54: loop {
-        evt_ptr = local.tee count_20($inline_cm_stream_write_once_5: block -> i32 {
+        record = local.tee count_20($inline_cm_stream_write_once_5: block -> i32 {
             if local.tee count_20("wasi/stream-write"(handle, $mv$data$start + ptr_13, select i32(count_20 < 268435455, local.tee count_20($mv$data$end - ptr_13), 268435455))) != -1 {
                 break $inline_cm_stream_write_once_5: count_20;
             }
-<<<<<<< HEAD
-            ptr_19 = "wasi/waitable-set-new"();
-            "wasi/waitable-join"(handle, ptr_19);
-            count_20 = "mem/realloc"(0, 0, 4, 8);
-            drop("wasi/waitable-set-wait"(ptr_19, count_20));
-            ptr_19 = builtin::load_i32(count_20 + 4);
-            drop("mem/realloc"(count_20, 8, 4, 0));
-||||||| b3dcb1400
-            ptr_19 = "wasi/waitable-set-new"();
-            "wasi/waitable-join"(handle, ptr_19);
-            count_20 = "mem/realloc"(0, 0, 4, 8);
-            drop("wasi/waitable-set-wait"(ptr_19, count_20));
-            status = builtin::load_i32(count_20 + 4);
-            drop("mem/realloc"(count_20, 8, 4, 0));
-=======
             "wasi/waitable-join"(handle, local.tee count_20("wasi/waitable-set-new"()));
-            drop("wasi/waitable-set-wait"(count_20, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-            status = builtin::load_i32(evt_ptr + 4);
-            drop("mem/realloc"(evt_ptr, 8, 4, 0));
->>>>>>> origin/main
+            drop("wasi/waitable-set-wait"(count_20, local.tee record("mem/realloc"(0, 0, 4, 8))));
+            count_20 = builtin::load_i32(record + 4);
+            drop("mem/realloc"(record, 8, 4, 0));
             "wasi/waitable-join"(handle, 0);
-<<<<<<< HEAD
-            break $inline_cm_stream_write_once_5: ptr_19;
-||||||| b3dcb1400
-            "wasi/waitable-set-drop"(ptr_19);
-            break $inline_cm_stream_write_once_5: status;
-=======
-            "wasi/waitable-set-drop"(count_20);
-            break $inline_cm_stream_write_once_5: status;
->>>>>>> origin/main
+            break $inline_cm_stream_write_once_5: count_20;
         }) >>u 4;
         if ((local.tee count_20((if local.tee count_20(count_20 & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
@@ -725,7 +687,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$start, $
         } else {
             "core:rt/unreachable"();
             unreachable;
-        })) != 0) | (evt_ptr <= 0)) | (local.tee ptr_13(ptr_13 + evt_ptr) >= $mv$data$end) {
+        })) != 0) | (record <= 0)) | (local.tee ptr_13(ptr_13 + record) >= $mv$data$end) {
             drop("mem/realloc"($mv$data$start, $mv$data$end, 1, 0));
             return count_20;
         }
@@ -1038,36 +1000,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
-<<<<<<< HEAD
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
-    b98: block {
-        l99: loop {
-||||||| b3dcb1400
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
-    b99: block {
-        l100: loop {
-=======
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b90: block {
-        l91: loop {
->>>>>>> origin/main
+    b89: block {
+        l90: loop {
             if i >= n {
-<<<<<<< HEAD
-                self.used = $hfs_used_33;
-                break b98;
-||||||| b3dcb1400
-                self.used = $hfs_used_33;
-                break b99;
-=======
                 self.used = $hfs_used_35;
-                break b90;
->>>>>>> origin/main
+                break b89;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -1091,13 +1031,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-<<<<<<< HEAD
-            continue l99;
-||||||| b3dcb1400
-            continue l100;
-=======
-            continue l91;
->>>>>>> origin/main
+            continue l90;
         };
     };
 }

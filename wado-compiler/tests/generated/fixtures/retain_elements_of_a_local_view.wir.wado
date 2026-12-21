@@ -352,36 +352,8 @@ fn "core:prelude/async.wado/copy_result"(packed) {
     });
 }
 
-<<<<<<< HEAD
 fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
     return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
-||||||| b3dcb1400
-fn "core:prelude/async.wado/cm_await_copy"(handle) {
-    let ws: i32;
-    let evt_ptr: i32;
-    let status: i32;
-    ws = "wasi/waitable-set-new"();
-    "wasi/waitable-join"(handle, ws);
-    evt_ptr = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(ws, evt_ptr));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(ws);
-    return status;
-=======
-fn "core:prelude/async.wado/cm_await_copy"(handle) {
-    let ws: i32;
-    let evt_ptr: i32;
-    let status: i32;
-    "wasi/waitable-join"(handle, local.tee ws("wasi/waitable-set-new"()));
-    drop("wasi/waitable-set-wait"(ws, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(ws);
-    return status;
->>>>>>> origin/main
 }
 
 fn "core:prelude/string.wado/encode_char"(repr, pos, code) {
@@ -592,8 +564,7 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(self, record));
+    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);
@@ -608,36 +579,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
-<<<<<<< HEAD
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
-    b49: block {
-        l50: loop {
-||||||| b3dcb1400
-    $licm_repr_30 = self.repr;
-    $licm_arith_31 = c <u 128;
-    $hfs_used_33 = self.used;
-    b48: block {
-        l49: loop {
-=======
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b48: block {
-        l49: loop {
->>>>>>> origin/main
+    b49: block {
+        l50: loop {
             if i >= n {
-<<<<<<< HEAD
-                self.used = $hfs_used_33;
-                break b49;
-||||||| b3dcb1400
-                self.used = $hfs_used_33;
-                break b48;
-=======
                 self.used = $hfs_used_35;
-                break b48;
->>>>>>> origin/main
+                break b49;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {

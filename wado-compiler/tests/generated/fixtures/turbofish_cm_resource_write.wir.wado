@@ -567,26 +567,10 @@ fn "./turbofish_cm_resource_write.wado/$cm_future_read_i32"(handle) {
         if local.tee packed_5("wasi/future-read:s32"(handle, ptr)) != -1 {
             break $inline_cm_await_blocked_0: packed_5;
         }
-<<<<<<< HEAD
-        packed_5 = "wasi/waitable-set-new"();
-        "wasi/waitable-join"(handle, packed_5);
-        record = "mem/realloc"(0, 0, 4, 8);
-        drop("wasi/waitable-set-wait"(packed_5, record));
+        "wasi/waitable-join"(handle, local.tee packed_5("wasi/waitable-set-new"()));
+        drop("wasi/waitable-set-wait"(packed_5, local.tee record("mem/realloc"(0, 0, 4, 8))));
         packed_5 = builtin::load_i32(record + 4);
         drop("mem/realloc"(record, 8, 4, 0));
-||||||| b3dcb1400
-        packed = "wasi/waitable-set-new"();
-        "wasi/waitable-join"(handle, packed);
-        evt_ptr = "mem/realloc"(0, 0, 4, 8);
-        drop("wasi/waitable-set-wait"(packed, evt_ptr));
-        status_10 = builtin::load_i32(evt_ptr + 4);
-        drop("mem/realloc"(evt_ptr, 8, 4, 0));
-=======
-        "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));
-        drop("wasi/waitable-set-wait"(packed, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-        status_10 = builtin::load_i32(evt_ptr + 4);
-        drop("mem/realloc"(evt_ptr, 8, 4, 0));
->>>>>>> origin/main
         "wasi/waitable-join"(handle, 0);
         break $inline_cm_await_blocked_0: packed_5;
     };
@@ -1075,26 +1059,10 @@ fn "core:rt/cm_await_blocked"(handle, packed) with WaitableSet {
     if packed != -1 {
         return packed;
     }
-<<<<<<< HEAD
-    packed = "wasi/waitable-set-new"();
-    "wasi/waitable-join"(handle, packed);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(packed, record));
+    "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));
+    drop("wasi/waitable-set-wait"(packed, local.tee record("mem/realloc"(0, 0, 4, 8))));
     packed = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
-||||||| b3dcb1400
-    packed = "wasi/waitable-set-new"();
-    "wasi/waitable-join"(handle, packed);
-    evt_ptr = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(packed, evt_ptr));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
-=======
-    "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));
-    drop("wasi/waitable-set-wait"(packed, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
->>>>>>> origin/main
     "wasi/waitable-join"(handle, 0);
     return packed;
 }

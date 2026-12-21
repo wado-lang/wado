@@ -313,25 +313,13 @@ type "functype//core:prelude/fpfmt.wado/unrounded_div$specialized0$dae[d]" = fn(
 
 type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized1$dae[start]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool, i32);  // TypeId(90)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool, i32);  // TypeId(91)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized2$dae[start,limit]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(91)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized2$sroa[f.buf]$dae[start,limit]" = fn(ref Array<i32>, i32, ref "core:prelude/string.wado//String", bool);  // TypeId(92)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool, i32);  // TypeId(92)
 
-<<<<<<< HEAD
 type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]$specialized0" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(93)
-||||||| b3dcb1400
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool, i32);  // TypeId(93)
-=======
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized2$dae[start,limit]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(93)
->>>>>>> origin/main
 
-<<<<<<< HEAD
 type "functype//./spec_literals_format.wado/./spec_literals_format.wado/$tmpl$ce9bda9252f81986^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "./spec_literals_format.wado//$tmpl$ce9bda9252f81986") -> [ref Array<u8>, i32, i32];  // TypeId(94)
-||||||| b3dcb1400
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized2$sroa[f.buf]$dae[start,limit]" = fn(ref Array<i32>, i32, ref "core:prelude/string.wado//String", bool);  // TypeId(94)
-=======
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<i32>$specialized0$dae[start]" = fn(ref Array<i32>, i32, ref null "core:prelude/format.wado//Formatter", bool, i32);  // TypeId(94)
->>>>>>> origin/main
 
 type "functype//./spec_literals_format.wado/./spec_literals_format.wado/$tmpl$782519a642d5178d^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "./spec_literals_format.wado//$tmpl$782519a642d5178d") -> [ref Array<u8>, i32, i32];  // TypeId(95)
 
@@ -1351,36 +1339,8 @@ fn "core:prelude/async.wado/copy_result"(packed) {
     });
 }
 
-<<<<<<< HEAD
 fn "core:prelude/async.wado/cm_await_copy"(handle) with WaitableSet {
     return "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"("wasi/waitable-set-new"(), handle);
-||||||| b3dcb1400
-fn "core:prelude/async.wado/cm_await_copy"(handle) {
-    let ws: i32;
-    let evt_ptr: i32;
-    let status: i32;
-    ws = "wasi/waitable-set-new"();
-    "wasi/waitable-join"(handle, ws);
-    evt_ptr = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(ws, evt_ptr));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(ws);
-    return status;
-=======
-fn "core:prelude/async.wado/cm_await_copy"(handle) {
-    let ws: i32;
-    let evt_ptr: i32;
-    let status: i32;
-    "wasi/waitable-join"(handle, local.tee ws("wasi/waitable-set-new"()));
-    drop("wasi/waitable-set-wait"(ws, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-    status = builtin::load_i32(evt_ptr + 4);
-    drop("mem/realloc"(evt_ptr, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    "wasi/waitable-set-drop"(ws);
-    return status;
->>>>>>> origin/main
 }
 
 fn "core:prelude/fpfmt.wado/pow10"(n) {
@@ -4869,8 +4829,7 @@ fn "core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/str
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]"(self, id) {
     let record: i32;
     "wasi/waitable-join"(id, self);
-    record = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(self, record));
+    drop("wasi/waitable-set-wait"(self, local.tee record("mem/realloc"(0, 0, 4, 8))));
     self = builtin::load_i32(record + 4);
     drop("mem/realloc"(record, 8, 4, 0));
     "wasi/waitable-join"(id, 0);

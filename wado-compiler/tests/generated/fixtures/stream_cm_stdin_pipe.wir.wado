@@ -111,26 +111,10 @@ fn "./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<
         if local.tee packed_9("wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode"(handle, ptr)) != -1 {
             break $inline_cm_await_blocked_0: packed_9;
         }
-<<<<<<< HEAD
-        packed_9 = "wasi/waitable-set-new"();
-        "wasi/waitable-join"(handle, packed_9);
-        record = "mem/realloc"(0, 0, 4, 8);
-        drop("wasi/waitable-set-wait"(packed_9, record));
+        "wasi/waitable-join"(handle, local.tee packed_9("wasi/waitable-set-new"()));
+        drop("wasi/waitable-set-wait"(packed_9, local.tee record("mem/realloc"(0, 0, 4, 8))));
         packed_9 = builtin::load_i32(record + 4);
         drop("mem/realloc"(record, 8, 4, 0));
-||||||| b3dcb1400
-        packed = "wasi/waitable-set-new"();
-        "wasi/waitable-join"(handle, packed);
-        evt_ptr = "mem/realloc"(0, 0, 4, 8);
-        drop("wasi/waitable-set-wait"(packed, evt_ptr));
-        status_14 = builtin::load_i32(evt_ptr + 4);
-        drop("mem/realloc"(evt_ptr, 8, 4, 0));
-=======
-        "wasi/waitable-join"(handle, local.tee packed("wasi/waitable-set-new"()));
-        drop("wasi/waitable-set-wait"(packed, local.tee evt_ptr("mem/realloc"(0, 0, 4, 8))));
-        status_14 = builtin::load_i32(evt_ptr + 4);
-        drop("mem/realloc"(evt_ptr, 8, 4, 0));
->>>>>>> origin/main
         "wasi/waitable-join"(handle, 0);
         break $inline_cm_await_blocked_0: packed_9;
     };
@@ -139,27 +123,13 @@ fn "./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<
         result = (if builtin::load_u8(ptr) == 0 -> ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" {
             global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0;
         } else {
-<<<<<<< HEAD
-            packed_9 = (if local.tee packed_9(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
-||||||| b3dcb1400
-            packed = (if local.tee packed(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
-=======
-            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: (if local.tee packed(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
->>>>>>> origin/main
+            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: (if local.tee packed_9(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
                 0;
             } else if packed_9 == 1 -> "wasi:cli/types.wado//enum:ErrorCode" {
                 1;
             } else {
                 2;
-<<<<<<< HEAD
-            });
-            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: packed_9 };
-||||||| b3dcb1400
-            });
-            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: packed };
-=======
             }) };
->>>>>>> origin/main
         });
     }
     drop("mem/realloc"(ptr, 2, 1, 0));
