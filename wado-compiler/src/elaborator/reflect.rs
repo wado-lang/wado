@@ -617,12 +617,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let receiver = self.tysys.type_table.borrow().fq_type_name(subject);
         let mut method_info = LocalMethodName::new(receiver, Some(reflect_trait_name), method);
-        method_info.is_type_param_receiver = true;
-        method_info.receiver_type = self
-            .tysys
+        // A reflect trait takes no arguments.
+        self.tysys
             .type_table
             .borrow()
-            .receiver_awaiting_substitution(subject);
+            .mark_receiver(&mut method_info, subject, &[]);
 
         let func_ref = FunctionRef {
             module_source: self.current_module_source.clone(),

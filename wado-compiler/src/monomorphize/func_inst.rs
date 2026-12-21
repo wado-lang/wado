@@ -891,7 +891,7 @@ impl Monomorphizer {
             return self.receiver_param_answer(info, substitution, type_table);
         }
         let answer = self.substitute_type(receiver, substitution, type_table);
-        (!type_table.receiver_head_awaits_substitution(answer)).then_some(answer)
+        (answer != receiver).then_some(answer)
     }
 
     /// What `substitution` fills the slot the call receiving `info` recorded
@@ -2594,7 +2594,9 @@ impl Monomorphizer {
     ///
     /// The arguments are spelled from the types the call recorded, not
     /// rewritten from their names: a name holding no parameter (`bool` in
-    /// `T::X` off `Lift<bool>`) does not say which type it is.
+    /// `T::X` off `Lift<bool>`) does not say which type it is. The name keeps
+    /// to the arguments it spelled, which
+    /// [`TypeTable::mark_receiver`] holds the recorded types to cover.
     fn trait_named_at_instance(
         &self,
         info: LocalMethodName,
@@ -2608,15 +2610,12 @@ impl Monomorphizer {
         else {
             return self.trait_rows_at_instance(info);
         };
-        assert_eq!(
-            info.trait_type_args.len(),
-            trait_name.args().len(),
-            "a call through a type-parameter receiver records each trait argument's type: {info:?}"
-        );
-        let args: Vec<FqTypeName> = self
-            .trait_args_at_instance(&info, substitution, type_table)
-            .into_iter()
-            .map(|arg| type_table.fq_type_name(arg))
+        let args: Vec<FqTypeName> = info.trait_type_args[..trait_name.args().len()]
+            .iter()
+            .map(|&arg| {
+                let at_instance = self.substitute_type(arg, substitution, type_table);
+                type_table.fq_type_name(at_instance)
+            })
             .collect();
         self.trait_rows_at_instance(info.with_trait_type_args(&args))
     }

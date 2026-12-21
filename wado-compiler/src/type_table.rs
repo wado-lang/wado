@@ -6033,17 +6033,27 @@ impl TypeTable {
         }
     }
 
-    /// Mark `info` as received by a value of type `receiver`: whether its head
-    /// awaits substitution, and if so the type it is.
-    pub fn mark_receiver(&self, info: &mut name::LocalMethodName, receiver: TypeId) {
-        info.is_type_param_receiver = self.receiver_head_awaits_substitution(receiver);
-        info.receiver_type = self.receiver_awaiting_substitution(receiver);
-    }
-
-    /// `id`, where a receiver of it names no dispatch head until substitution:
-    /// what [`crate::name::LocalMethodName::receiver_type`] records.
-    pub fn receiver_awaiting_substitution(&self, id: TypeId) -> Option<TypeId> {
-        self.receiver_head_awaits_substitution(id).then_some(id)
+    /// Mark `info` as received by a value of type `receiver`, its trait reached
+    /// at `trait_args`: whether its head awaits substitution, and if so the
+    /// type it is. Monomorphization names such a call's trait from these
+    /// types, so each argument the trait's name spells has one; the name may
+    /// leave off a trailing run that restates the defaults.
+    pub fn mark_receiver(
+        &self,
+        info: &mut name::LocalMethodName,
+        receiver: TypeId,
+        trait_args: &[TypeId],
+    ) {
+        let awaits = self.receiver_head_awaits_substitution(receiver);
+        if awaits && let Some(trait_name) = &info.trait_name {
+            assert!(
+                trait_args.len() >= trait_name.args().len(),
+                "a receiver awaiting substitution records each trait argument's type: {info:?}"
+            );
+        }
+        info.is_type_param_receiver = awaits;
+        info.receiver_type = awaits.then_some(receiver);
+        info.trait_type_args = trait_args.to_vec();
     }
 
     /// Whether a receiver of type `id` names no dispatch head until

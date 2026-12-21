@@ -16,6 +16,7 @@ fn to_code() -> Result<i32, Code> { return Ok(raw()?); }
 fn to_raw() -> Result<i32, i32> { return Ok(code()?); }
 fn widen<F: From<i32>>() -> Result<i32, F> { return Ok(raw()?); }
 fn same<E>(r: Result<i32, E>) -> Result<i32, E> { return Ok(r?); }
+fn convert<E, F: From<E>>(r: Result<i32, E>) -> Result<i32, F> { return Ok(r?); }
 
 test "across a newtype boundary" {
     assert to_code() matches { Err(7) };
@@ -26,6 +27,10 @@ test "through a bound" {
     assert widen::<Wide>() matches { Err(w) && w.e == 7 };
     assert widen::<i64>() matches { Err(7) };
     assert widen::<i32>() matches { Err(7) };
+}
+
+test "through a bound whose source is a type parameter" {
+    assert convert::<i32, Wide>(Err(9)) matches { Err(w) && w.e == 9 };
 }
 
 test "to the same type behind a type parameter" {

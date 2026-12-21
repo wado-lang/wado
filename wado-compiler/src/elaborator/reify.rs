@@ -7328,13 +7328,12 @@ impl<'a> Reify<'a> {
                 .collect()
         };
         let mut method_info = generic.with_type_args(&arg_names, &[]);
-        method_info.is_type_param_receiver = facts.type_param_receiver;
         if facts.type_param_receiver {
-            method_info.receiver_type = self
-                .tysys
-                .type_table
-                .borrow()
-                .receiver_awaiting_substitution(target_type);
+            self.tysys.type_table.borrow().mark_receiver(
+                &mut method_info,
+                target_type,
+                &[facts.from_type],
+            );
         }
         let monomorph_info = (!facts.impl_type_args.is_empty()).then(|| MonomorphInfo {
             generic_name: generic.to_mangled_name(),

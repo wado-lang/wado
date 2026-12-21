@@ -2700,13 +2700,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(resolved.trait_name.clone()),
             resolved.method_name.clone(),
         );
-        method_info.is_type_param_receiver = resolved.is_type_param_receiver;
+        let trait_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
         if resolved.is_type_param_receiver {
             let table = self.tysys.type_table.borrow();
-            method_info.receiver_type =
-                table.receiver_awaiting_substitution(table.peel_spelled_refs(receiver));
+            table.mark_receiver(
+                &mut method_info,
+                table.peel_spelled_refs(receiver),
+                &trait_args,
+            );
+        } else {
+            method_info.trait_type_args = trait_args;
         }
-        method_info.trait_type_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
 
         // Only a *concrete* block's function lives in the block's module: a
         // generic block's instance is materialised in the receiver type's,

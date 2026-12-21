@@ -1702,18 +1702,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut method_info =
             LocalMethodName::of(base_receiver, trait_name, method_name.to_string())
                 .with_type_args(&impl_type_arg_names, &method_type_arg_names);
-        if !keyed_by_slots {
-            self.tysys
-                .type_table
-                .borrow()
-                .mark_receiver(&mut method_info, base_type_id);
-        }
-        method_info.is_ref_impl = is_ref_impl;
-        method_info.cm_name = cm_name;
         // A receiver that is a type parameter is dispatched again at each
         // instance, and the trait arguments set the slots of the block found
         // there that only they name.
-        method_info.trait_type_args = trait_args;
+        if keyed_by_slots {
+            method_info.trait_type_args = trait_args;
+        } else {
+            self.tysys
+                .type_table
+                .borrow()
+                .mark_receiver(&mut method_info, base_type_id, &trait_args);
+        }
+        method_info.is_ref_impl = is_ref_impl;
+        method_info.cm_name = cm_name;
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
             (Some(def), Some(block)) => Some(TemplateId::in_block(def, block)),
