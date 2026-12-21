@@ -42,7 +42,7 @@ use crate::elaborator::method_lookup::{
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
+use crate::elaborator::sig::{ImplParamBound, ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
@@ -828,6 +828,11 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         // phase standing in the block's own frame.
         let target_fq = scope.impl_receiver_name(impl_block);
         let pinned = scope.impl_pinned_types(impl_block);
+        let param_bounds = impl_block
+            .type_params
+            .iter()
+            .map(|param| scope.impl_param_bounds(&param.bounds))
+            .collect();
         scope.tysys.type_table.borrow_mut().record_impl_target(
             impl_def,
             target,
@@ -840,6 +845,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             associated_types,
             target_fq,
             trait_decl,
+            param_bounds,
         };
         Rc::make_mut(&mut scope.tysys.signatures)
             .impl_sigs
@@ -1187,15 +1193,38 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn trait_refs_of(&mut self, bounds: &[ast::TraitBound]) -> Vec<TraitRef> {
         bounds
             .iter()
-            .filter(|bound| bound.names_a_trait())
+            .filter_map(|bound| self.trait_ref_of(bound))
+            .collect()
+    }
+
+    /// `bound` at the arguments it writes, resolved in this frame; `None` for
+    /// one naming no trait.
+    fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
+        if !bound.names_a_trait() {
+            return None;
+        }
+        let decl = self.tysys.resolutions.bound_decl(bound)?;
+        let args = bound
+            .type_args
+            .iter()
+            .map(|arg| self.resolve_type(arg))
+            .collect();
+        Some(TraitRef::new(decl, args))
+    }
+
+    /// An impl parameter's `bounds` naming a trait, with the associated types
+    /// each pins, resolved in the block's frame.
+    fn impl_param_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<ImplParamBound> {
+        bounds
+            .iter()
             .filter_map(|bound| {
-                let decl = self.tysys.resolutions.bound_decl(bound)?;
-                let args = bound
-                    .type_args
+                let trait_ = self.trait_ref_of(bound)?;
+                let pins = bound
+                    .assoc_types
                     .iter()
-                    .map(|arg| self.resolve_type(arg))
+                    .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
                     .collect();
-                Some(TraitRef::new(decl, args))
+                Some(ImplParamBound { trait_, pins })
             })
             .collect()
     }

@@ -211,6 +211,12 @@ enum Variables<'a> {
         literal: &'a dyn Fn(TypeId) -> bool,
         refused: Option<&'a dyn Fn(TypeId) -> Var>,
     },
+    /// An impl header's: an effect parameter leaves its row open, and a part
+    /// already refused is `wildcard`, a parameter of the impl's own that
+    /// answers any type, where one is given.
+    Header {
+        wildcard: Option<&'a dyn Fn() -> SolverType>,
+    },
 }
 
 /// The interning both directions share, so an impl lowered from its header
@@ -440,6 +446,22 @@ impl Lowering {
                 .map(|e| self.effect_head(e))
                 .collect(),
         )
+    }
+
+    /// [`Self::effect_row`] as an impl header states it: one naming an effect
+    /// parameter, or an effect already refused, is open, admitting any effects
+    /// beside the declared ones it names.
+    fn header_row(&self, table: &TypeTable, effects: &[EffectRef]) -> SolverType {
+        let row = table.read_effect_row(effects);
+        let (declared, open): (Vec<&EffectRef>, Vec<&EffectRef>) = row
+            .iter()
+            .partition(|e| matches!(e, EffectRef::Concrete(_)));
+        let heads = declared.into_iter().map(|e| self.effect_head(e)).collect();
+        if open.is_empty() {
+            closed_row(heads)
+        } else {
+            SolverType::OpenRow(as_set(heads))
+        }
     }
 
     fn effect_head(&self, effect: &EffectRef) -> TypeDeclId {
@@ -911,7 +933,11 @@ impl Lowering {
                         .chain(std::iter::once(return_type))
                         .map(|&a| lower(a)),
                 )?;
-                Ok(self.fn_type(*is_mut, signature, self.effect_row(table, effects)))
+                let row = match variables {
+                    Variables::Header { .. } => self.header_row(table, effects),
+                    _ => self.effect_row(table, effects),
+                };
+                Ok(self.fn_type(*is_mut, signature, row))
             }
             // `impl Inspect for !` is written in the prelude, so the receiver
             // side names the same shape.
@@ -947,7 +973,7 @@ impl Lowering {
                 .map(SolverType::Param)
                 .ok_or(Unsaid::Open),
             ResolvedType::InferVar(var) => match variables {
-                Variables::Refused => Err(Unsaid::Open),
+                Variables::Refused | Variables::Header { .. } => Err(Unsaid::Open),
                 Variables::Asked { literal, .. } => Ok(SolverType::Var(Var::Infer {
                     id: var.0,
                     literal: literal(id),
@@ -955,14 +981,18 @@ impl Lowering {
             },
             // A run of elements no answer has a length for yet.
             ResolvedType::PackVar { .. } => Err(Unsaid::Open),
-            ResolvedType::Error => match variables {
+            // A name reaching nothing, or a type refused, was reported where it
+            // is written.
+            ResolvedType::Error | ResolvedType::Unknown => match variables {
                 Variables::Asked {
                     refused: Some(refused),
                     ..
                 } => Ok(SolverType::Var(refused(id))),
+                Variables::Header {
+                    wildcard: Some(wildcard),
+                } => Ok(wildcard()),
                 _ => Err(Unsaid::Failed),
             },
-            ResolvedType::Unknown => Err(Unsaid::Failed),
         }
     }
 }
@@ -975,12 +1005,11 @@ pub(super) fn lower_impls<'a>(
     lowering: &mut Lowering,
     program: &mut Program,
     impl_headers: impl IntoIterator<Item = (&'a DefId, &'a ImplHeader)>,
-    env: &TraitEnv,
-    resolutions: &Resolutions,
+    headers: Headers,
 ) -> Vec<&'a ImplHeader> {
     let mut sources: Vec<&ImplHeader> = Vec::new();
     for (&def, header) in impl_headers {
-        let Some(lowered) = lower_header(lowering, header, env, resolutions) else {
+        let Some(lowered) = headers.lower(lowering, def, header) else {
             continue;
         };
         let id = program.push_impl(lowered.def);
@@ -1012,6 +1041,27 @@ fn as_set(mut heads: Vec<TypeDeclId>) -> Vec<TypeDeclId> {
     heads.sort_unstable();
     heads.dedup();
     heads
+}
+
+/// Where impl headers are read from.
+#[derive(Clone, Copy)]
+pub(super) enum Headers<'a> {
+    /// As written, before the type table resolves them.
+    Written {
+        env: &'a TraitEnv,
+        resolutions: &'a Resolutions,
+    },
+    /// As the type table resolved them, once every declaration is.
+    Resolved(&'a TypeSystem),
+}
+
+impl Headers<'_> {
+    fn lower(self, lowering: &mut Lowering, block: DefId, header: &ImplHeader) -> Option<LoweredImpl> {
+        match self {
+            Self::Written { env, resolutions } => lower_header(lowering, header, env, resolutions),
+            Self::Resolved(tysys) => lower_resolved_header(lowering, tysys, block, header),
+        }
+    }
 }
 
 /// An impl header as the program states it.
@@ -1158,6 +1208,146 @@ fn lower_header(
     })
 }
 
+/// Impl block `block`'s header as the type table resolved it. A part already
+/// refused is a parameter of the impl's own, answering any type. `None` where
+/// its target or its trait's arguments cannot be said.
+fn lower_resolved_header(
+    lowering: &mut Lowering,
+    tysys: &TypeSystem,
+    block: DefId,
+    header: &ImplHeader,
+) -> Option<LoweredImpl> {
+    let table = tysys.type_table.borrow();
+    let sig = tysys.signatures.impl_sig(block);
+    let implemented = sig.trait_decl.map(|t| lowering.trait_decl(t));
+    let methods: Option<Vec<MethodId>> = implemented.map(|_| {
+        let names = header.methods.iter();
+        names.map(|m| lowering.method(&m.name)).collect()
+    });
+    let assoc_ids: Vec<AssocId> = implemented.map_or_else(Vec::new, |implemented| {
+        let names = sig.associated_types.keys();
+        names.map(|name| lowering.assoc(implemented, name)).collect()
+    });
+    let bound_ids: Vec<Vec<(TraitDeclId, Vec<AssocId>)>> = (sig.param_bounds.iter())
+        .map(|bounds| {
+            (bounds.iter())
+                .map(|bound| {
+                    let trait_ = lowering.trait_decl(bound.trait_.decl);
+                    let pins = bound.pins.iter();
+                    (trait_, pins.map(|(name, _)| lowering.assoc(trait_, name)).collect())
+                })
+                .collect()
+        })
+        .collect();
+    let lowering = &*lowering;
+    let slots = &lowering.param_slots[&block];
+    let declared = u32::try_from(header.type_params.len()).expect("fewer than 2^32 params");
+    let wildcards = Cell::new(0);
+    let wildcard = || {
+        let at = declared + wildcards.get();
+        wildcards.set(wildcards.get() + 1);
+        SolverType::Param(at)
+    };
+    let header_vars = Variables::Header {
+        wildcard: Some(&wildcard),
+    };
+    let place = |binder: Binder| match binder {
+        Binder::Param(id) if id.owner == block => slots
+            .iter()
+            .position(|&slot| slot == Some(id.index))
+            .map(|at| u32::try_from(at).expect("fewer than 2^32 params")),
+        Binder::Param(_) | Binder::Family(_) => None,
+    };
+    let lower = |id: TypeId| lowering.lower_type(&table, id, &place, header_vars);
+    let target = lower(table.impl_target_whole(block)).ok()?;
+    let trait_args: WrittenArgs = said(sig.trait_type_args.iter().map(|&arg| lower(arg))).ok()?;
+    let mut params = Vec::with_capacity(header.type_params.len());
+    for ((param, bounds), ids) in (header.type_params.iter())
+        .zip(&sig.param_bounds)
+        .zip(&bound_ids)
+    {
+        let mut def = ParamDef {
+            copyable: !param.is_affine,
+            ..ParamDef::default()
+        };
+        let fn_bound = slots[params.len()]
+            .map(|index| TypeParamId {
+                owner: block,
+                index,
+            })
+            .and_then(|id| table.fn_bound(id));
+        if let Some(signature) = fn_bound {
+            let shape = lower(signature).ok()?;
+            let head = |is_mut| {
+                lowering
+                    .known_type(&DeclKey::FnShape { is_mut })
+                    .expect("`Lowering::new` interns both function heads")
+            };
+            let mut admits = vec![head(false)];
+            if matches!(table.get(signature), ResolvedType::Function { is_mut: true, .. }) {
+                admits.push(head(true));
+            }
+            def.fn_bound = Some(FnBound { shape, admits });
+        }
+        for (bound, (trait_, pin_ids)) in bounds.iter().zip(ids) {
+            let trait_ = *trait_;
+            // A bound the lowering cannot spell drops the header: any other
+            // reading says more or less than it writes.
+            let args: WrittenArgs = said(bound.trait_.args.iter().map(|&arg| lower(arg))).ok()?;
+            // A pin the lowering cannot spell is dropped, as the compiler's
+            // own check drops one to anything but the receiver.
+            for ((_, ty), &assoc) in bound.pins.iter().zip(pin_ids) {
+                let Ok(ty) = lower(*ty) else {
+                    continue;
+                };
+                def.pins.push(Pin {
+                    trait_,
+                    args: args.clone(),
+                    assoc,
+                    ty,
+                });
+            }
+            def.bounds.push(ParamBound { trait_, args });
+        }
+        params.push(def);
+    }
+    params.extend((0..wildcards.get()).map(|_| ParamDef::default()));
+    // A family's own parameters follow the impl's, as
+    // `Program::assoc_bindings` spells them.
+    let past = u32::try_from(params.len()).expect("fewer than 2^32 params");
+    let in_family = |binder: Binder| match binder {
+        Binder::Family(id) => match table.get(id) {
+            ResolvedType::AssocParam(param) => Some(past + param.index),
+            _ => None,
+        },
+        Binder::Param(_) => place(binder),
+    };
+    // A binding over a part already refused binds nothing: the impl's
+    // parameters are settled, so none is left to stand in.
+    let binding_vars = Variables::Header { wildcard: None };
+    let assoc = (sig.associated_types.values().zip(assoc_ids))
+        .filter_map(|(&ty, assoc)| {
+            let ty = lowering.lower_type(&table, ty, &in_family, binding_vars);
+            Some((assoc, ty.ok()?))
+        })
+        .collect();
+    Some(LoweredImpl {
+        def: ImplDef {
+            trait_: implemented,
+            trait_args,
+            target,
+            params,
+            origin: if header.is_synthesize_request {
+                ImplOrigin::Marker
+            } else {
+                ImplOrigin::Written
+            },
+        },
+        methods,
+        assoc,
+    })
+}
+
 /// A type standing for a lowered head, for what the compiler reads off a type
 /// rather than off an impl. `None` for a head that is no type (a trait), or
 /// whose type is minted after the program is built (a body-local struct).
@@ -1281,7 +1471,22 @@ impl SolverBridge {
         types
     }
 
+    /// The solver over every declaration, once the type table resolves them.
     pub(crate) fn build(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
+        Self::build_reading(tysys, modules, Headers::Resolved(tysys))
+    }
+
+    /// The solver over the impl headers as written, for what resolving the
+    /// declarations asks before the type table can answer.
+    pub(crate) fn build_over_written(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
+        let headers = Headers::Written {
+            env: &tysys.trait_env,
+            resolutions: &tysys.resolutions,
+        };
+        Self::build_reading(tysys, modules, headers)
+    }
+
+    fn build_reading(tysys: &TypeSystem, modules: &[ModuleSource], headers: Headers) -> Self {
         let mut lowering = Lowering::over(&tysys.resolutions);
         let mut program = Program::default();
         let table = tysys.type_table.borrow();
@@ -1314,7 +1519,7 @@ impl SolverBridge {
                     .compiler_trait_def(kind)
                     .map(|def| lowering.trait_decl(def))
                     .expect("a source's kind is the trait it bounds on");
-                if let Some(source) = Self::source(tysys, &mut lowering, def, header, kind) {
+                if let Some(source) = Self::source(&mut lowering, headers, def, header, kind) {
                     program.sources.entry(trait_).or_default().push(source);
                 }
             }
@@ -1327,8 +1532,7 @@ impl SolverBridge {
                 .impl_headers
                 .iter()
                 .filter(|(def, _)| !derivation_sources.contains_key(*def)),
-            &tysys.trait_env,
-            &tysys.resolutions,
+            headers,
         );
         Self::state_primitive_impls(tysys, &mut lowering, &mut program);
         mark_rejected(&mut program);
@@ -1340,8 +1544,7 @@ impl SolverBridge {
             derivation_sources
                 .keys()
                 .map(|def| (def, &tysys.trait_env.impl_headers[def])),
-            &tysys.trait_env,
-            &tysys.resolutions,
+            headers,
         );
         for def in derivation_sources.keys() {
             if let Some(&id) = lowering.written_impls.get(def) {
@@ -1547,13 +1750,13 @@ impl SolverBridge {
     /// the comparison table. `None` where the header cannot be said, which
     /// [`lower_impls`] drops too.
     fn source(
-        tysys: &TypeSystem,
         lowering: &mut Lowering,
+        headers: Headers,
         block: DefId,
         header: &ImplHeader,
         kind: TraitDeclId,
     ) -> Option<Source> {
-        let def = lower_header(lowering, header, &tysys.trait_env, &tysys.resolutions)?;
+        let def = headers.lower(lowering, block, header)?;
         let SolverType::Param(receiver) = def.def.target else {
             unreachable!("a derivation source is a value blanket");
         };

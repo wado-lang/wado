@@ -15,7 +15,7 @@ use crate::Span;
 use crate::ast;
 use crate::ast::SelfKind;
 use crate::name::FqTypeName;
-use crate::tir::SlotProjections;
+use crate::tir::{SlotProjections, TraitRef};
 
 /// What an `impl` block's `const NAME: T = expr;` declares.
 #[derive(Debug, Clone)]
@@ -598,6 +598,17 @@ pub(crate) struct ImplSig {
     /// Which trait declaration the block implements, answered by the header's
     /// own reference site. `None` for an inherent impl.
     pub(crate) trait_decl: Option<DefId>,
+    /// Each of the block's declared parameters' trait bounds, in declaration
+    /// order, resolved against the same slots.
+    pub(crate) param_bounds: Vec<Vec<ImplParamBound>>,
+}
+
+/// A trait bound an `impl` block writes on one of its parameters, and the
+/// associated types it pins (`T: Iterator<Item = u8>`).
+#[derive(Clone, Debug)]
+pub(crate) struct ImplParamBound {
+    pub(crate) trait_: TraitRef,
+    pub(crate) pins: Vec<(String, TypeId)>,
 }
 
 impl ImplSig {
@@ -864,6 +875,7 @@ mod tests {
             associated_types: [("Output".to_string(), v)].into_iter().collect(),
             target_fq: FqTypeName::builtin("Map"),
             trait_decl: None,
+            param_bounds: vec![Vec::new(), Vec::new()],
         }
     }
 

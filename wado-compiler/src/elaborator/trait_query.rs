@@ -25,7 +25,7 @@ use super::scope::{
     Scope, ScopedBound, TraitCheckFrame, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
-use super::solver_bridge::{ImplAsk, OwedBody};
+use super::solver_bridge::OwedBody;
 use super::trait_env::{
     ImplMethodHeader, InheritedBound, ViaClause, clause_writer, header_as_written,
     receiver_as_written,
@@ -3748,32 +3748,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if implements || !tied.is_empty() {
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;
-        }
-        if let Some(decl) = trait_.canonical() {
-            let args = self
-                .tysys
-                .type_table
-                .borrow()
-                .nominal_type_args(type_arg)
-                .unwrap_or_default();
-            let trait_env = &self.tysys.trait_env;
-            let blocks = trait_env
-                .all_impl_keys(&self.impl_target_of(type_arg))
-                .into_iter()
-                .filter(|def| {
-                    let header = &trait_env.impl_headers[def];
-                    header.trait_def() == Some(decl)
-                        && self.tysys.header_answers_bound_args(
-                            &self.annotate_ctx,
-                            *def,
-                            header,
-                            trait_.args(),
-                            Some(&args),
-                        )
-                });
-            if self.refused_block_reaches(blocks, ImplAsk::Positions(&args)) {
-                return false;
-            }
         }
         let type_name = self.tysys.type_id_to_string(type_arg);
         let reason = trait_

@@ -59,7 +59,7 @@ pub(super) fn namespace_imports_of(
 }
 
 use super::scope::ParamRef;
-use super::solver_bridge::{Lowering, lower_impls};
+use super::solver_bridge::{Headers, Lowering, lower_impls};
 use super::types::TypeError;
 use crate::trait_solver::{CoherenceError, ImplId, Program, coherence_errors};
 
@@ -2429,8 +2429,7 @@ fn check_impl_coherence(
         &mut lowering,
         &mut program,
         &env.impl_headers,
-        env,
-        resolutions,
+        Headers::Written { env, resolutions },
     );
     let header_of = |id: ImplId| -> &ImplHeader { sources[id.0 as usize] };
     let trait_name = |header: &ImplHeader| {

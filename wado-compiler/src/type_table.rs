@@ -3959,60 +3959,6 @@ impl TypeTable {
         ty == Self::ERROR || self.any_constituent(ty, &mut |t| self.mentions_error(t))
     }
 
-    /// `asked` with the error type wherever `written` holds it: what a type
-    /// written over a refused one still asks of `asked`. Where the two differ
-    /// in shape, `asked` stands as it is.
-    pub fn refused_over(&mut self, written: TypeId, asked: TypeId) -> TypeId {
-        if written == Self::ERROR {
-            return written;
-        }
-        if !self.mentions_error(written) {
-            return asked;
-        }
-        match (self.get(written).clone(), self.get(asked).clone()) {
-            (ResolvedType::Ref(w), ResolvedType::Ref(a)) => {
-                let inner = self.refused_over(w, a);
-                self.make_ref(inner)
-            }
-            (ResolvedType::MutRef(w), ResolvedType::MutRef(a)) => {
-                let inner = self.refused_over(w, a);
-                self.make_mut_ref(inner)
-            }
-            (ResolvedType::Shared(w), ResolvedType::Shared(a)) => {
-                let held = self.refused_over(w, a);
-                self.make_shared(held)
-            }
-            (ResolvedType::BuiltinArray(w), ResolvedType::BuiltinArray(a)) => {
-                let elem = self.refused_over(w, a);
-                self.intern(ResolvedType::BuiltinArray(elem))
-            }
-            _ => {
-                let parts = |table: &Self, id| {
-                    table
-                        .instance_parts(id)
-                        .map(|(def, args)| (def, args.to_vec()))
-                };
-                match (parts(self, written), parts(self, asked)) {
-                    (Some((w_def, w_args)), Some((a_def, a_args)))
-                        if w_def == a_def && w_args.len() == a_args.len() =>
-                    {
-                        let args = w_args
-                            .into_iter()
-                            .zip(a_args)
-                            .map(|(w, a)| self.refused_over(w, a))
-                            .collect();
-                        if self.is_tuple(asked) {
-                            self.make_tuple(args)
-                        } else {
-                            self.make_generic_instance(w_def, args)
-                        }
-                    }
-                    _ => asked,
-                }
-            }
-        }
-    }
-
     /// The one type every element of the run `pack` stands for is, where the
     /// run repeats one: a declared repeat, or a variable standing for it.
     pub fn run_element(&mut self, pack: TypeId) -> Option<TypeId> {

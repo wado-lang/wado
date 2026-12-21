@@ -1854,7 +1854,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
         // lower from their source alone, so the solver built over them picks
         // that impl while the declarations it does not know yet resolve.
-        let headers = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        let headers = SolverBridge::build_over_written(&state.tysys, &state.sorted_sources);
         state
             .tysys
             .type_table
