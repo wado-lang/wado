@@ -20,8 +20,7 @@ pub enum CoherenceError {
 
 /// Every coherence violation in `program`, in program order. The orphan rule
 /// still runs over the AST in `elaborator::trait_env`.
-#[must_use]
-pub fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
+fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
     let mut errors = Vec::new();
     let mut seen: IndexMap<ImplKey, ImplId> = IndexMap::default();
     for (&id, def) in program.impls() {
@@ -41,17 +40,16 @@ pub fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
     errors
 }
 
-/// Record every impl a coherence error rejects in [`Program::rejected`],
-/// which keeps it out of every candidate set: one written again after its
-/// first copy, and a value blanket with no bound to select it.
+/// Record every impl a coherence error rejects in [`Program::rejected`], under
+/// the first error found of it.
 pub fn mark_rejected(program: &mut Program) {
-    program.rejected = coherence_errors(program)
-        .into_iter()
-        .map(|error| match error {
+    for error in coherence_errors(program) {
+        let rejected = match error {
             CoherenceError::DuplicateImpl { second, .. } => second,
             CoherenceError::UnboundedValueBlanket { impl_ } => impl_,
-        })
-        .collect();
+        };
+        program.rejected.entry(rejected).or_insert(error);
+    }
 }
 
 /// What makes two impls one: trait, arguments at defaults, target, and each

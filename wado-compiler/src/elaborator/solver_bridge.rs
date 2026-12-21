@@ -21,13 +21,14 @@ use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, Declaration, Env, Fact,
-    FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead, MethodId, ModuleId, ModuleScope,
-    ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source,
-    TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs, answering_link, assoc_is,
-    bound_candidates, bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row,
-    derive, derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected,
-    member, owed, pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
+    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
+    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
+    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
+    answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
+    instance_candidates, mark_rejected, member, owed, pair_comparisons, rank, rank_open, sourced,
+    written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -222,7 +223,7 @@ enum Variables<'a> {
 /// The interning both directions share, so an impl lowered from its header
 /// and a receiver lowered from the type table name one declaration by one id.
 #[derive(Clone)]
-pub(super) struct Lowering {
+struct Lowering {
     decls: IndexMap<DeclKey, u32>,
     /// Each declared effect's head, by the reference a function type carries
     /// it by.
@@ -298,7 +299,7 @@ impl Lowering {
 
     /// A lowering with every head a written type can name interned: each
     /// type, trait and effect declaration, and each builtin shape.
-    pub(super) fn over(resolutions: &Resolutions) -> Self {
+    fn over(resolutions: &Resolutions) -> Self {
         let mut lowering = Self::new();
         let defs = resolutions.defs();
         for def in defs.iter() {
@@ -372,7 +373,7 @@ impl Lowering {
 
     /// Every trait's associated types, which a projection reads by the
     /// declaring trait.
-    pub(super) fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
+    fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
         for (&trait_, header) in trait_headers {
             let id = self.trait_decl(trait_);
             for assoc in &header.assoc_types {
@@ -1018,17 +1019,14 @@ impl Lowering {
     }
 }
 
-/// Lower the impl headers into the program, and hand back the header each
-/// [`ImplId`](crate::trait_solver::ImplId) stands for. A header the lowering
-/// cannot express is dropped, never approximated. A projection in a header
-/// reads the trait `env` says declares it.
-pub(super) fn lower_impls<'a>(
+/// Lower the impl headers into the program. A header the lowering cannot
+/// express is dropped, never approximated.
+fn lower_impls<'a>(
     lowering: &mut Lowering,
     program: &mut Program,
     impl_headers: impl IntoIterator<Item = (&'a DefId, &'a ImplHeader)>,
     headers: Headers,
-) -> Vec<&'a ImplHeader> {
-    let mut sources: Vec<&ImplHeader> = Vec::new();
+) {
     for (&def, header) in impl_headers {
         let Some(lowered) = headers.lower(lowering, def, header) else {
             continue;
@@ -1042,9 +1040,7 @@ pub(super) fn lower_impls<'a>(
                 program.assoc_bindings.insert(id, lowered.assoc);
             }
         }
-        sources.push(header);
     }
-    sources
 }
 
 /// A row naming the effects `heads`, as a set: one order, each once, so rows
@@ -1066,7 +1062,7 @@ fn as_set(mut heads: Vec<TypeDeclId>) -> Vec<TypeDeclId> {
 
 /// Where impl headers are read from.
 #[derive(Clone, Copy)]
-pub(super) enum Headers<'a> {
+enum Headers<'a> {
     /// As written, before the type table resolves them.
     Written {
         env: &'a TraitEnv,
@@ -3785,8 +3781,13 @@ impl SolverBridge {
     /// derived body the `Reflect*` blanket lookup collects for it. `None` for a
     /// body the compiler supplies with no block at all, which is how a
     /// `TraitMethodMatch` says it too.
-    fn impl_def_of(&self, impl_: ImplId) -> Option<DefId> {
+    pub(super) fn impl_def_of(&self, impl_: ImplId) -> Option<DefId> {
         self.lowering.impl_defs.get(&impl_).copied()
+    }
+
+    /// Why coherence rejects each impl it keeps out of every answer.
+    pub(super) fn coherence_errors(&self) -> impl Iterator<Item = &CoherenceError> {
+        self.program.rejected.values()
     }
 
     /// The solver's match of the written impl block `block` against the

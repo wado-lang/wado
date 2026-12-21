@@ -54,8 +54,8 @@ use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, TraitEnv, inherent_impl_overlaps, is_user_local,
-    namespace_imports_of, written_arg_nodes, written_type_source,
+    ImplHeader, ImplTargetKey, TraitEnv, impl_coherence_violations, inherent_impl_overlaps,
+    is_user_local, namespace_imports_of, written_arg_nodes, written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -2002,6 +2002,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Selection asks it, so it is built in every profile.
         // It replaces the one over the headers alone.
         let solver = SolverBridge::build(&state.tysys, &state.sorted_sources);
+        for (module_source, violation) in impl_coherence_violations(&state.tysys.trait_env, &solver)
+        {
+            let _ = logger.error_in(&module_source, violation);
+        }
         state
             .tysys
             .type_table
