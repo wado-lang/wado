@@ -205,6 +205,9 @@ mod tests {
             // cursor on `tick` in the interface
             let refs = refs_at(source, 0, 20, false).await;
             assert_eq!(ranges(&refs), vec![(2, 17, 2, 21)]);
+            // cursor on `Tick`: the dispatch's qualifier names the interface
+            let refs = refs_at(source, 0, 11, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 11, 2, 15)]);
         });
     }
 

@@ -2430,7 +2430,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // operation as a static method on the interface and mangles a body
         // nothing declares.
         if let Some(op) = effect_op {
-            self.record_prefix_receiver_reference(site, prefix);
+            // An interface is no receiver, so the qualifier is recorded here:
+            // the segment ahead of the operation names the interface.
+            if let [.., effect, _] = ident.segments.as_slice() {
+                let decl = self.tysys.resolutions.defs().ast_id(op.decl);
+                self.record_reference_to_def(effect.id, decl);
+            }
             let (use_id, span) = ident
                 .segments
                 .last()
