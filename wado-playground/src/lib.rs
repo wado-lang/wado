@@ -195,7 +195,7 @@ impl<F: Fn(&str) + Send + Sync> CompilerHost for ProgressHost<F> {
 /// span diagnostics per compile that nobody would read.
 fn playground_options(report_phases: bool) -> CompilerOptions {
     CompilerOptions {
-        opt_level: OptLevel::O2,
+        opt_level: OptLevel::O1,
         // V8/browsers do not implement the wide-arithmetic proposal.
         codegen_flags: vec!["no-wide-arithmetic".to_string()],
         log_level: Some(if report_phases {
