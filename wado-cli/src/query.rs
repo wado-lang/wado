@@ -82,17 +82,7 @@ impl QueryKind {
     }
 
     fn parse(name: &str) -> Result<Self, CliExit> {
-        Self::ALL
-            .iter()
-            .find(|kind| kind.name() == name)
-            .copied()
-            .ok_or_else(|| {
-                let available: Vec<&str> = Self::ALL.iter().map(|k| k.name()).collect();
-                CliExit::error(format!(
-                    "unknown query kind '{name}'. Available: {}",
-                    available.join(", ")
-                ))
-            })
+        args::pick_named(Self::ALL, Self::name, name, "query kind")
     }
 }
 

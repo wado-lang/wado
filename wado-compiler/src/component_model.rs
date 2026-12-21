@@ -2718,7 +2718,7 @@ impl CmInterfaceRegistry {
             .any(|import| import == fq)
     }
 
-    /// Register a `--lib` entry module's own named types under the synthesized
+    /// Register the types a `--lib` entry module may publish under the synthesized
     /// default-interface FQ. These carry no `#[cm(…)]` — they are the package's
     /// declarations, not WIT bindings — so CM names come from kebab-casing the
     /// Wado identifiers. Afterwards the export type plan and the CM type emitter
@@ -2735,11 +2735,10 @@ impl CmInterfaceRegistry {
         self.cm_interface_module_sources
             .insert(iface_fq.to_string(), entry_source);
 
-        // Every entry type is registered, not just the `pub` ones: a type an
-        // `export fn` names crosses the boundary whether or not it is marked,
-        // and nothing here computes that reachability.
         for item in &module.items {
-            self.register_lib_local_item(item, iface_fq);
+            if item.publishable_type_decl().is_some() {
+                self.register_lib_local_item(item, iface_fq);
+            }
         }
     }
 
@@ -2756,16 +2755,10 @@ impl CmInterfaceRegistry {
         let Some(base) = CmImport::parse(lib_fq) else {
             return Ok(());
         };
-        let is_guest_effect = |effect: &InterfaceDecl| {
-            !effect
-                .methods
-                .iter()
-                .any(|m| cm_import_of(&m.attrs).is_some())
-        };
         let collisions: Vec<&str> = interfaces
             .iter()
             .filter_map(|effect| {
-                (is_guest_effect(effect) && to_cm_name(&effect.name) == base.interface)
+                (effect.is_guest_effect() && to_cm_name(&effect.name) == base.interface)
                     .then_some(effect.name.as_str())
             })
             .collect();
@@ -2778,7 +2771,7 @@ impl CmInterfaceRegistry {
             ));
         }
         for effect in interfaces {
-            if !is_guest_effect(effect) {
+            if !effect.is_guest_effect() {
                 continue;
             }
             let cm_import = CmImport {

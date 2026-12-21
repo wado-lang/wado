@@ -24,6 +24,26 @@ pub fn require_inputs(inputs: Vec<String>, usage: &str) -> Result<Vec<String>, C
     }
 }
 
+/// The member of `all` that `name_of` calls `name`, or an error naming every
+/// one as a `what`.
+pub fn pick_named<T: Copy>(
+    all: &[T],
+    name_of: impl Fn(T) -> &'static str,
+    name: &str,
+    what: &str,
+) -> Result<T, CliExit> {
+    all.iter()
+        .copied()
+        .find(|&member| name_of(member) == name)
+        .ok_or_else(|| {
+            let available: Vec<&str> = all.iter().map(|&member| name_of(member)).collect();
+            CliExit::error(format!(
+                "unknown {what} '{name}'. Available: {}",
+                available.join(", ")
+            ))
+        })
+}
+
 /// Take `arg` as a subcommand's one directory operand, or reject it.
 pub fn take_dir_operand(
     arg: Arg<'_>,

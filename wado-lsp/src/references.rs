@@ -186,6 +186,32 @@ mod tests {
     }
 
     #[test]
+    fn field_references_include_struct_pattern_keys() {
+        futures::executor::block_on(async {
+            let source = "struct P { x: i32, y: i32 }\nfn f(p: P) -> i32 {\n    let { x: a, y } = p;\n    let P { x, .. } = p;\n    return a + y + x;\n}\n";
+            // cursor on `x` in `struct P { x: i32, y: i32 }`
+            let refs = refs_at(source, 0, 11, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 10, 2, 11), (3, 12, 3, 13)]);
+            // cursor on `y`: the shorthand key, which also binds `y`
+            let refs = refs_at(source, 0, 19, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 16, 2, 17)]);
+        });
+    }
+
+    #[test]
+    fn interface_operation_references_include_dispatch() {
+        futures::executor::block_on(async {
+            let source = "interface Tick { fn tick() -> i32; }\nfn f() -> i32 {\n    return Tick::tick();\n}\n";
+            // cursor on `tick` in the interface
+            let refs = refs_at(source, 0, 20, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 17, 2, 21)]);
+            // cursor on `Tick`: the dispatch's qualifier names the interface
+            let refs = refs_at(source, 0, 11, false).await;
+            assert_eq!(ranges(&refs), vec![(2, 11, 2, 15)]);
+        });
+    }
+
+    #[test]
     fn member_references_from_its_declaration_include_it() {
         futures::executor::block_on(async {
             let refs = refs_at(MEMBERS, 0, 11, true).await;

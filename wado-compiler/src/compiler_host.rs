@@ -481,6 +481,26 @@ pub struct Diagnostic {
     pub span: Option<DiagnosticSpan>,
 }
 
+impl Severity {
+    /// Whether a diagnostic of this severity fails the compile.
+    pub fn is_error(self) -> bool {
+        matches!(self, Self::Fatal | Self::Error)
+    }
+}
+
+impl Diagnostic {
+    /// The message prefixed with `file:line:column: `, where it has a span.
+    pub fn located_message(&self) -> String {
+        match &self.span {
+            Some(span) => format!(
+                "{}:{}:{}: {}",
+                span.file, span.line, span.column, self.message
+            ),
+            None => self.message.clone(),
+        }
+    }
+}
+
 /// Source location for a diagnostic
 #[derive(Debug, Clone)]
 pub struct DiagnosticSpan {
