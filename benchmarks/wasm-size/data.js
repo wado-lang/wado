@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797880350639,
+  "lastUpdate": 1797881643418,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98265,6 +98265,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0cf967ed4bf937cdd7d23a0a59c19da8f47bc084"
         },
         "date": 1797880349589,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d37950fc01649070545fdfa74769283194d6b28",
+          "message": "Merge pull request #3183 from wado-lang/claude/trait-arg-concrete-at-instance\n\nfix(monomorphize): dispatch a bound call at the trait arguments it was reached at",
+          "timestamp": "2026-12-22T03:41:04+09:00",
+          "tree_id": "0c458b815ca8d47386ccb3ec44b4d51df34432de",
+          "url": "https://github.com/wado-lang/wado/commit/2d37950fc01649070545fdfa74769283194d6b28"
+        },
+        "date": 1797881642034,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
