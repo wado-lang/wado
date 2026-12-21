@@ -6078,14 +6078,23 @@ impl TypeTable {
 
     /// The parameters `id` (recursively) mentions, projections included.
     pub fn type_params_in(&self, id: TypeId) -> IndexSet<TypeParamId> {
+        self.type_param_types_in(id)
+            .into_iter()
+            .filter_map(|ty| self.type_param_id(ty))
+            .collect()
+    }
+
+    /// The types [`Self::type_params_in`] reads its parameters from, in the
+    /// order it meets them.
+    pub fn type_param_types_in(&self, id: TypeId) -> IndexSet<TypeId> {
         let mut params = IndexSet::default();
         self.collect_type_params_in(id, &mut params);
         params
     }
 
-    fn collect_type_params_in(&self, id: TypeId, params: &mut IndexSet<TypeParamId>) {
-        if let Some(param) = self.type_param_id(id) {
-            params.insert(param);
+    fn collect_type_params_in(&self, id: TypeId, params: &mut IndexSet<TypeId>) {
+        if self.type_param_id(id).is_some() {
+            params.insert(id);
         }
         // A mapped pack's element is a constituent too: `[..T]` over a scalar
         // `T` mentions `T` as well as the pack repeating it.
