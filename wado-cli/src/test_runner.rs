@@ -4,43 +4,58 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::pin::pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::process::Command;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::{self, Instant};
 use wado_host::eval_program::eval_host::Host as _;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    FLAG, FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, broken, receive, send,
+    FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending, RUN_GRACE, RanTest, SILENCE,
+    ToRunner, VERSION, beat, broken, receive_within, send,
 };
+use wado_host::test_run::{EPOCH_INTERVAL, TestClock};
 use wado_host::test_serve::ServeOptions;
 use wado_manifest::DevDependencies;
 
 use crate::eval_host::{Caller, EvalHost, EvalSession};
 
+type Reader = Box<dyn AsyncRead + Send + Unpin>;
+type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+
 /// A runner running a run's tests.
 pub(crate) struct Runner {
     wire: Arc<Wire>,
+    /// Held across each load and each test, so the runner has one request at
+    /// a time to answer and each deadline counts from its send.
+    turn: AsyncMutex<()>,
     /// The task reading what the runner sends, until the first waiter it
     /// failed joins it.
     reader: AsyncMutex<Option<JoinHandle<()>>>,
-    /// Ends the runner with the run.
-    _child: Child,
+    heartbeat: JoinHandle<()>,
 }
 
 /// `wado`'s side of the pipe: what it writes, and each load and test waiting
 /// on the runner's answer.
 struct Wire {
-    to: AsyncMutex<ChildStdin>,
+    to: AsyncMutex<Writer>,
     loads: Pending<Result<Interface, String>>,
     runs: Pending<Result<RanTest, String>>,
     /// The file each loaded module was compiled from, which its `eval` calls
     /// are made for.
     paths: Mutex<BTreeMap<u32, String>>,
+    /// The clock of the test the runner is running, which the test's own
+    /// `eval` calls stop.
+    running: Mutex<Option<Arc<TestClock>>>,
+    /// Ends the runner.
+    stop: Box<dyn Fn() + Send + Sync>,
 }
 
 impl Wire {
@@ -54,6 +69,12 @@ impl Wire {
     fn close(&self, reason: &str) {
         self.loads.close(reason);
         self.runs.close(reason);
+    }
+
+    /// End the runner, which can no longer be trusted to answer, for `reason`.
+    fn give_up(&self, reason: &str) {
+        self.close(reason);
+        (self.stop)();
     }
 }
 
@@ -88,39 +109,64 @@ impl Runner {
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| CliExit::error(format!("--on {command}: {e}")))?;
-        let mut from = child.stdout.take().expect("stdout is piped");
+        let from = child.stdout.take().expect("stdout is piped");
+        let to = child.stdin.take().expect("stdin is piped");
+        let child = Mutex::new(child);
+        // A runner that has exited already is ended.
+        let stop = move || drop(lock(&child).start_kill());
+        Self::over(Box::new(from), Box::new(to), Box::new(stop), eval_host)
+            .await
+            .map_err(|e| CliExit::error(format!("--on {command}: {e}")))
+    }
+
+    /// The runner at the far end of `from` and `to`, which `stop` ends, once
+    /// it has answered `Hello` as this version of Wado.
+    async fn over(
+        mut from: Reader,
+        to: Writer,
+        stop: Box<dyn Fn() + Send + Sync>,
+        eval_host: Arc<EvalHost>,
+    ) -> Result<Self, String> {
         let wire = Arc::new(Wire {
-            to: AsyncMutex::new(child.stdin.take().expect("stdin is piped")),
+            to: AsyncMutex::new(to),
             loads: Pending::default(),
             runs: Pending::default(),
             paths: Mutex::default(),
+            running: Mutex::default(),
+            stop,
         });
         wire.send(&ToRunner::Hello {
             version: VERSION.to_string(),
         })
         .await;
-        let hello = receive(&mut from).await.map_err(|e| {
-            CliExit::error(format!("--on {command}: reading the runner's Hello: {e}"))
-        })?;
+        let hello = receive_within(&mut from, HELLO_WITHIN)
+            .await
+            .map_err(|e| format!("reading the runner's Hello: {e}"))?;
         match hello {
             Some(FromRunner::Hello { version }) if version == VERSION => {}
             Some(FromRunner::Hello { version }) => {
-                return Err(CliExit::error(format!(
-                    "--on {command}: the runner is Wado {version}, and this wado {VERSION}"
-                )));
+                return Err(format!(
+                    "the runner is Wado {version}, and this wado {VERSION}"
+                ));
             }
-            Some(FromRunner::Loaded { .. } | FromRunner::Eval { .. } | FromRunner::Ran { .. })
-            | None => {
-                return Err(CliExit::error(format!(
-                    "--on {command}: the runner did not answer with Hello"
-                )));
-            }
+            Some(
+                FromRunner::Alive
+                | FromRunner::Loaded { .. }
+                | FromRunner::Eval { .. }
+                | FromRunner::Ran { .. },
+            )
+            | None => return Err("the runner did not answer with Hello".to_owned()),
         }
         let reader = tokio::spawn(read(from, Arc::clone(&wire), eval_host));
+        let heartbeat = tokio::spawn({
+            let wire = Arc::clone(&wire);
+            async move { beat(&wire.to, ToRunner::Alive).await }
+        });
         Ok(Self {
             wire,
+            turn: AsyncMutex::new(()),
             reader: AsyncMutex::new(Some(reader)),
-            _child: child,
+            heartbeat,
         })
     }
 
@@ -132,8 +178,10 @@ impl Runner {
         wasm: Vec<u8>,
         grants: Vec<(String, String)>,
     ) -> (RemoteModule, Result<Interface, String>) {
+        let _turn = self.turn.lock().await;
         let (module, answered) = self.wire.loads.wait();
         lock(&self.wire.paths).insert(module, path.to_string());
+        let clock = TestClock::new(Instant::now());
         self.wire
             .send(&ToRunner::Load {
                 module,
@@ -142,7 +190,7 @@ impl Runner {
                 grants,
             })
             .await;
-        let loaded = self.answer(answered.await).await;
+        let loaded = self.answer(answered, &clock, LOAD_WITHIN, "a load").await;
         let module = RemoteModule {
             runner: Arc::clone(self),
             module,
@@ -150,15 +198,49 @@ impl Runner {
         (module, loaded)
     }
 
-    /// What the runner answered. Where it can no longer answer, why: a panic
-    /// that ended the reading continues here first, ending the run.
-    async fn answer<T>(&self, answered: Result<Result<T, String>, String>) -> Result<T, String> {
+    /// What the runner answered, once `clock` says it is within `within`.
+    /// Past that, the runner is ended and `what` fails. Where it can no longer
+    /// answer, why: a panic that ended the reading continues here first,
+    /// ending the run.
+    async fn answer<T>(
+        &self,
+        answered: impl Future<Output = Result<Result<T, String>, String>>,
+        clock: &TestClock,
+        within: Duration,
+        what: &str,
+    ) -> Result<T, String> {
+        let mut answered = pin!(answered);
+        let answered = tokio::select! {
+            answered = &mut answered => answered,
+            () = passed(clock, within) => {
+                self.wire.give_up(&format!(
+                    "the runner did not answer {what} within {}s",
+                    within.as_secs()
+                ));
+                answered.await
+            }
+        };
         if answered.is_err()
             && let Some(reader) = self.reader.lock().await.take()
         {
             joined(reader.await);
         }
         answered.and_then(|answer| answer)
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.heartbeat.abort();
+        (self.wire.stop)();
+    }
+}
+
+/// Once `clock` has passed `within`.
+async fn passed(clock: &TestClock, within: Duration) {
+    let mut every = time::interval(EPOCH_INTERVAL);
+    while clock.own() <= within {
+        every.tick().await;
     }
 }
 
@@ -172,8 +254,12 @@ impl RemoteModule {
     /// Run the test function `export`, failing it once its own time passes
     /// `timeout`: how it went, or why it could not start.
     pub(crate) async fn run(&self, export: &str, timeout: Duration) -> Result<RanTest, String> {
-        let wire = &self.runner.wire;
+        let runner = &self.runner;
+        let wire = &runner.wire;
+        let _turn = runner.turn.lock().await;
         let (test, answered) = wire.runs.wait();
+        let clock = Arc::new(TestClock::new(Instant::now()));
+        *lock(&wire.running) = Some(Arc::clone(&clock));
         wire.send(&ToRunner::Run {
             test,
             module: self.module,
@@ -181,7 +267,11 @@ impl RemoteModule {
             timeout_ms: u64::try_from(timeout.as_millis()).expect("a timeout fits in u64 ms"),
         })
         .await;
-        self.runner.answer(answered.await).await
+        let ran = runner
+            .answer(answered, &clock, timeout + RUN_GRACE, "the test")
+            .await;
+        *lock(&wire.running) = None;
+        ran
     }
 }
 
@@ -196,7 +286,7 @@ impl Drop for RemoteModule {
 
 /// Route what the runner sends until it closes: answers to their waiters, and
 /// each `eval` to `eval_host`. Ending, by a panic too, fails every waiter.
-async fn read(from: ChildStdout, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
+async fn read(from: Reader, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
     let _closing = (wire.loads.closing(EXITED), wire.runs.closing(EXITED));
     // Joined here, so a panic answering an `eval` ends the run.
     let mut evals = JoinSet::new();
@@ -209,19 +299,17 @@ async fn read(from: ChildStdout, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
             () = next_joined(&mut evals) => continue,
         };
         receiving = Box::pin(next_message(from));
-        match message {
-            Ok(Some(message)) => {
-                if let Err(broken) = route(message, &wire, &eval_host, &mut evals) {
-                    wire.close(&format!("the runner broke the protocol: {broken}"));
-                    break;
-                }
-            }
+        let broke = match message {
+            Ok(Some(message)) => match route(message, &wire, &eval_host, &mut evals) {
+                Ok(()) => continue,
+                Err(broken) => format!("the runner broke the protocol: {broken}"),
+            },
             Ok(None) => break,
-            Err(e) => {
-                wire.close(&format!("the runner broke the protocol: {e}"));
-                break;
-            }
-        }
+            Err(e) if e.kind() == io::ErrorKind::TimedOut => format!("the runner went silent: {e}"),
+            Err(e) => format!("the runner broke the protocol: {e}"),
+        };
+        wire.give_up(&broke);
+        break;
     }
     wire.close(EXITED);
     // What answers an `eval` the runner no longer waits on still ends, and
@@ -232,8 +320,8 @@ async fn read(from: ChildStdout, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
 }
 
 /// The next message on `from`, and `from` to read the one after.
-async fn next_message(mut from: ChildStdout) -> (ChildStdout, io::Result<Option<FromRunner>>) {
-    let message = receive(&mut from).await;
+async fn next_message(mut from: Reader) -> (Reader, io::Result<Option<FromRunner>>) {
+    let message = receive_within(&mut from, SILENCE).await;
     (from, message)
 }
 
@@ -245,16 +333,26 @@ fn route(
     evals: &mut JoinSet<()>,
 ) -> io::Result<()> {
     let answered = match message {
+        FromRunner::Alive => true,
         FromRunner::Loaded { module, loaded } => wire.loads.answer(module, loaded),
         FromRunner::Ran { test, ran } => wire.runs.answer(test, ran),
         FromRunner::Eval {
             eval,
             module,
+            by_test,
             source,
             fuel,
         } => {
             let Some(path) = lock(&wire.paths).get(&module).cloned() else {
                 return Err(broken(format!("an eval for module {module}, not loaded")));
+            };
+            let clock = if by_test {
+                let Some(clock) = lock(&wire.running).clone() else {
+                    return Err(broken("an eval by a test, while none runs".to_owned()));
+                };
+                Some(clock)
+            } else {
+                None
             };
             let wire = Arc::clone(wire);
             let mut session = EvalSession::for_program(
@@ -262,7 +360,13 @@ fn route(
                 Caller::of_entry(path, DevDependencies::Imported),
             );
             evals.spawn(async move {
+                if let Some(clock) = &clock {
+                    clock.enter_eval();
+                }
                 let outcome = session.run(source, fuel).await;
+                if let Some(clock) = &clock {
+                    clock.leave_eval();
+                }
                 wire.send(&ToRunner::Evaluated { eval, outcome }).await;
             });
             true
@@ -273,5 +377,140 @@ fn route(
         Ok(())
     } else {
         Err(broken("an answer to nothing sent".to_owned()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use tokio::io::{DuplexStream, duplex};
+    use tokio::sync::Notify;
+    use tokio::time;
+    use wado_host::test_protocol::{
+        FromRunner, HEARTBEAT, Interface, ToRunner, VERSION, receive, send,
+    };
+
+    use super::Runner;
+    use crate::eval_host::EvalHost;
+
+    /// A runner over a pipe, whose far end answers `Hello` and then hands each
+    /// message to `answer`, sending `Alive` where `beating`, until stopped:
+    /// the runner, and whether it was stopped.
+    async fn fake(
+        beating: bool,
+        answer: fn(ToRunner) -> Option<FromRunner>,
+    ) -> (Arc<Runner>, Arc<AtomicBool>) {
+        let (to_runner, mut runner_in) = duplex(1 << 16);
+        let (mut runner_out, from_runner) = duplex(1 << 16);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::new(Notify::new());
+        tokio::spawn({
+            let stopping = Arc::clone(&stopping);
+            async move {
+                let hello: Option<ToRunner> = receive(&mut runner_in).await.unwrap();
+                assert!(matches!(hello, Some(ToRunner::Hello { .. })));
+                let hello = FromRunner::Hello {
+                    version: VERSION.to_string(),
+                };
+                send(&mut runner_out, &hello).await.unwrap();
+                serve_fake(runner_in, runner_out, beating, answer, &stopping).await;
+            }
+        });
+        let stop = {
+            let stopped = Arc::clone(&stopped);
+            move || {
+                stopped.store(true, Ordering::SeqCst);
+                stopping.notify_one();
+            }
+        };
+        let eval_host = Arc::new(EvalHost::for_programs(&Default::default()));
+        let runner = Runner::over(
+            Box::new(from_runner),
+            Box::new(to_runner),
+            Box::new(stop),
+            eval_host,
+        )
+        .await
+        .unwrap();
+        (Arc::new(runner), stopped)
+    }
+
+    async fn serve_fake(
+        mut from: DuplexStream,
+        mut to: DuplexStream,
+        beating: bool,
+        answer: fn(ToRunner) -> Option<FromRunner>,
+        stopping: &Notify,
+    ) {
+        let mut every = time::interval(HEARTBEAT);
+        loop {
+            tokio::select! {
+                () = stopping.notified() => return,
+                _ = every.tick(), if beating => {
+                    send(&mut to, &FromRunner::Alive).await.unwrap();
+                }
+                message = receive(&mut from) => {
+                    let Some(message) = message.unwrap() else { return };
+                    if let Some(answer) = answer(message) {
+                        send(&mut to, &answer).await.unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    fn loads(message: ToRunner) -> Option<FromRunner> {
+        match message {
+            ToRunner::Load { module, .. } => Some(FromRunner::Loaded {
+                module,
+                loaded: Ok(Interface {
+                    exports: Vec::new(),
+                    imports: Vec::new(),
+                }),
+            }),
+            ToRunner::Hello { .. }
+            | ToRunner::Alive
+            | ToRunner::Run { .. }
+            | ToRunner::Unload { .. }
+            | ToRunner::Evaluated { .. } => None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_runner_gone_silent_fails_what_waits_on_it_and_is_stopped() {
+        let (runner, stopped) = fake(false, |_| None).await;
+        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        assert_eq!(
+            loaded.unwrap_err(),
+            "the runner went silent: nothing arrived for 15s"
+        );
+        assert!(stopped.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_test_the_runner_never_reports_fails_and_stops_the_runner() {
+        let (runner, stopped) = fake(true, loads).await;
+        let (module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        loaded.unwrap();
+        let ran = module.run("test", Duration::from_secs(1)).await;
+        assert_eq!(
+            ran.unwrap_err(),
+            "the runner did not answer the test within 11s"
+        );
+        assert!(stopped.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_runner_that_beats_is_waited_on() {
+        let (runner, stopped) = fake(true, |_| None).await;
+        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        assert_eq!(
+            loaded.unwrap_err(),
+            "the runner did not answer a load within 300s"
+        );
+        assert!(stopped.load(Ordering::SeqCst));
     }
 }

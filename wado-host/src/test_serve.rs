@@ -17,6 +17,7 @@ use lexopt::Parser;
 use tokio::io::{Stdin, Stdout, stdin, stdout};
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::mpsc;
+use tokio::time;
 use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
@@ -29,7 +30,8 @@ use crate::options::{
 use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
-    FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, broken, receive, send,
+    EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner,
+    VERSION, beat, broken, receive_within, send,
 };
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
@@ -167,13 +169,20 @@ impl eval_host::Host for RemoteEval {
             .send(&FromRunner::Eval {
                 eval,
                 module: self.module,
+                by_test: self.clock.is_some(),
                 source,
                 fuel,
             })
             .await;
         // Nothing is left to run a test for once `wado` is gone.
-        let outcome = answered
+        let outcome = time::timeout(EVAL_WITHIN, answered)
             .await
+            .unwrap_or_else(|_| {
+                give_up(&format!(
+                    "wado test did not answer core:eval within {}s",
+                    EVAL_WITHIN.as_secs()
+                ))
+            })
             .unwrap_or_else(|reason| panic!("core:eval: {reason}"));
         if let Some(clock) = &self.clock {
             clock.leave_eval();
@@ -208,7 +217,9 @@ pub async fn serve<T: TestGuest>(
         out: AsyncMutex::new(stdout()),
         evals: Pending::default(),
     });
-    let Some(ToRunner::Hello { version }) = receive(&mut input).await.map_err(protocol_error)?
+    let Some(ToRunner::Hello { version }) = receive_within(&mut input, HELLO_WITHIN)
+        .await
+        .map_err(protocol_error)?
     else {
         return Err(CliExit::error("wado test did not open with Hello"));
     };
@@ -221,6 +232,10 @@ pub async fn serve<T: TestGuest>(
             "wado {version} cannot hand tests to this runner of Wado {VERSION}"
         )));
     }
+    tokio::spawn({
+        let wire = Arc::clone(&wire);
+        async move { beat(&wire.out, FromRunner::Alive).await }
+    });
 
     let engine = Arc::new(
         test_engine(
@@ -240,11 +255,9 @@ pub async fn serve<T: TestGuest>(
         let wire = Arc::clone(&wire);
         async move {
             let _closing = wire.evals.closing("wado test is gone");
-            let read = forward(&mut input, &wire.evals, &jobs).await;
-            if let Err(e) = &read {
-                wire.evals.close(&format!("reading from wado test: {e}"));
+            if let Err(e) = forward(&mut input, &wire.evals, &jobs).await {
+                give_up(&format!("reading from wado test: {e}"));
             }
-            read
         }
     });
 
@@ -299,12 +312,20 @@ pub async fn serve<T: TestGuest>(
             ToRunner::Unload { module } => {
                 modules.remove(&module);
             }
-            ToRunner::Hello { .. } | ToRunner::Evaluated { .. } => {
+            ToRunner::Hello { .. } | ToRunner::Alive | ToRunner::Evaluated { .. } => {
                 unreachable!("the reader keeps these")
             }
         }
     }
-    joined(reader.await).map_err(protocol_error)
+    joined(reader.await);
+    Ok(())
+}
+
+/// End the runner for `reason`, the other end gone or broken. A test blocked
+/// in a native call, such as one into a device, holds the thread that would
+/// otherwise return, so nothing short of exiting ends the process.
+fn give_up(reason: &str) -> ! {
+    CliExit::error(reason).exit()
 }
 
 /// Answer each `eval` in `evals` as `wado` does, and queue each job on `jobs`,
@@ -314,8 +335,9 @@ async fn forward(
     evals: &Pending<Outcome>,
     jobs: &mpsc::UnboundedSender<ToRunner>,
 ) -> io::Result<()> {
-    while let Some(message) = receive(input).await? {
+    while let Some(message) = receive_within(input, SILENCE).await? {
         match message {
+            ToRunner::Alive => {}
             ToRunner::Evaluated { eval, outcome } => {
                 if !evals.answer(eval, outcome) {
                     return Err(broken(format!("an answer to eval {eval}, never sent")));
@@ -367,7 +389,7 @@ async fn run<T: TestGuest>(
     timeout: Duration,
 ) -> Result<RanTest, String> {
     let start = Instant::now();
-    let clock = Arc::new(TestClock::new(start));
+    let clock = Arc::new(TestClock::new(start.into()));
     let (guest, stdout, stderr) = GuestState::new_capturing_stdio(
         &module.grants,
         slice::from_ref(&module.path),

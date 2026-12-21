@@ -6,6 +6,12 @@
 //! runner's stdin and stdout. Both ends are one version of Wado: the runner
 //! answers `Hello` with its own version and `wado` refuses any other, so a
 //! message changes shape freely between versions.
+//!
+//! Neither end trusts the pipe to report the other gone: over a relay such as
+//! `ssh`, a lost network delivers no end of file. Each end sends `Alive` every
+//! [`HEARTBEAT`] and gives the other up after [`SILENCE`] without a message,
+//! and each request it waits on has a deadline of its own. Each end keeps at
+//! most one request outstanding, so every deadline counts from the send.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -15,7 +21,9 @@ use std::time::{Duration, Instant};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::oneshot;
+use tokio::time;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
@@ -35,12 +43,33 @@ pub const FLAG: &str = "--test-protocol";
 /// one anybody tests.
 const MAX_MESSAGE: u32 = 1 << 30;
 
+/// How often each end says it is still there.
+pub const HEARTBEAT: Duration = Duration::from_secs(5);
+
+/// How long an end hears nothing before it gives the other up.
+pub const SILENCE: Duration = Duration::from_secs(15);
+
+/// How long an end waits for the other's `Hello`.
+pub const HELLO_WITHIN: Duration = Duration::from_secs(30);
+
+/// How long `wado` waits for a runner to load a component, which it compiles.
+pub const LOAD_WITHIN: Duration = Duration::from_secs(300);
+
+/// How long a runner waits for `wado` to compile and run an `eval` program.
+pub const EVAL_WITHIN: Duration = Duration::from_secs(300);
+
+/// How long past a test's own timeout `wado` waits for the runner to report
+/// it: the time the runner takes to stop the test and clean up after it.
+pub const RUN_GRACE: Duration = Duration::from_secs(10);
+
 /// What `wado` sends a runner.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum ToRunner {
     Hello {
         version: String,
     },
+    /// `wado` is still there.
+    Alive,
     /// Load the component of the file at `path`, whose tests get `grants`, as
     /// `(host_path, guest_path)` pairs, and call it `module` from now on.
     Load {
@@ -75,15 +104,19 @@ pub enum FromRunner {
     Hello {
         version: String,
     },
+    /// The runner is still there.
+    Alive,
     /// The interface of the component `module` names, or why it did not load.
     Loaded {
         module: u32,
         loaded: Result<Interface, String>,
     },
-    /// A test of `module` called `core:eval`'s `run`.
+    /// A test of `module` called `core:eval`'s `run`: the test itself where
+    /// `by_test`, whose clock the call stops, and otherwise a worker it started.
     Eval {
         eval: u32,
         module: u32,
+        by_test: bool,
         source: String,
         fuel: u64,
     },
@@ -296,14 +329,75 @@ pub async fn receive<R: AsyncRead + Unpin, M: DeserializeOwned>(
         .map_err(|e| broken(e.to_string()))
 }
 
+/// [`receive`], failing with [`io::ErrorKind::TimedOut`] once nothing has
+/// arrived for `within`.
+///
+/// # Errors
+///
+/// Returns what [`receive`] does, or that the other end went silent.
+pub async fn receive_within<R: AsyncRead + Unpin, M: DeserializeOwned>(
+    reader: &mut R,
+    within: Duration,
+) -> io::Result<Option<M>> {
+    time::timeout(within, receive(reader))
+        .await
+        .unwrap_or_else(|_| {
+            Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("nothing arrived for {}s", within.as_secs()),
+            ))
+        })
+}
+
+/// Send `alive` on `to` every [`HEARTBEAT`], until the other end is gone.
+pub async fn beat<W: AsyncWrite + Unpin, M: Serialize>(to: &AsyncMutex<W>, alive: M) {
+    let mut every = time::interval_at(time::Instant::now() + HEARTBEAT, HEARTBEAT);
+    loop {
+        every.tick().await;
+        if send(&mut *to.lock().await, &alive).await.is_err() {
+            return;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use tokio::io::duplex;
+    use std::io;
 
-    use super::{FromRunner, Pending, RanTest, ToRunner, receive, send};
+    use tokio::io::duplex;
+    use tokio::sync::Mutex as AsyncMutex;
+
+    use super::{
+        FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, beat, receive, receive_within,
+        send,
+    };
     use crate::test_run::Ended;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_end_is_given_up() {
+        let (_near, mut far) = duplex(64);
+        let error = receive_within::<_, ToRunner>(&mut far, SILENCE)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_beating_end_is_not_given_up() {
+        let (near, mut far) = duplex(64);
+        let near = AsyncMutex::new(near);
+        tokio::select! {
+            () = beat(&near, ToRunner::Alive) => unreachable!("the far end is there"),
+            () = async {
+                for _ in 0..SILENCE.div_duration_f32(HEARTBEAT).ceil() as u32 * 3 {
+                    let alive = receive_within::<_, ToRunner>(&mut far, SILENCE).await.unwrap();
+                    assert!(matches!(alive, Some(ToRunner::Alive)));
+                }
+            } => {}
+        }
+    }
 
     #[tokio::test]
     async fn a_message_arrives_as_it_was_sent() {
