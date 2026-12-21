@@ -759,22 +759,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Resolve the target type first to get struct name for parameter type
         // lookup. A `_` in its turbofish is filled once the arguments answer it.
-        if let Some(head) = &head {
-            self.reject_unresolved_args(head.args);
-        }
-        let mut target_type_id =
-            self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
-
-        // `Tag::<Point>::tag()` where `Tag` is a trait resolves to no type;
-        // unreported it types `unknown` and lowering builds an invalid module.
-        if target_type_id == TypeTable::UNKNOWN
-            && let Some(head) = &head
+        // `Tag::<Point>::tag()` names a trait, not a type, and not every path
+        // through it resolves the arguments.
+        if let Some(head) = &head
             && self
                 .decl_key_at(Some(head.site))
                 .is_some_and(|key| self.tysys.trait_env.declares_trait(&key))
         {
+            self.reject_unresolved_args(head.args);
             return self.resolve_trait_headed_call(head, static_call, ctx, expected_type);
         }
+        let mut target_type_id =
+            self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
 
         if static_call.self_type.is_some() {
             let _ = self.emit(TypeError::SelfBindingOnType {

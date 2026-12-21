@@ -208,20 +208,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if let Item::Impl(impl_block) = item {
                 let mut scope = self.enter_impl_scope(impl_block);
 
-                // Resolve the trait type for its side effect of recording a
-                // use->def reference from the trait-name identifier in the
-                // impl header (`impl Greet for Bot`) to the trait decl. The
-                // resulting TypeId is unused because trait bounds are
-                // checked via trait_query, not via type substitution.
-                if let Some(trait_type) = &impl_block.trait_type {
-                    let _ = scope.resolve_type(trait_type);
-                }
-                // Resolve the implementing type for its reference-recording
-                // side effect (already performed when method signatures are
-                // later resolved, but doing it here ensures the ref is
-                // recorded even for impls with no methods referencing it).
-                let _ = scope.resolve_type(&impl_block.ty);
-
                 // The receiver is named by the module that declares it — the
                 // written name alone is not an identity.
                 let struct_name = scope.impl_receiver_name(impl_block);

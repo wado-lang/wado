@@ -1348,7 +1348,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !ident.type_args_on_prefix {
                 return self.value_without_turbofish(ident, assoc.ty);
             }
-            self.reject_unresolved_args(&ident.type_args);
             // The constant reads no argument, so a `_` among them asks for
             // nothing, as an omitted one does.
             let owner_type = self.with_writable_holes(|e| {
@@ -3906,13 +3905,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
+        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         // A cast names its own result type, so nothing downstream reports an
         // unresolved target: reify's `ann_expression_types` filters the
         // recorded `UNKNOWN` out and its `.expect` is what fails instead.
-        if self.reject_unresolved_annotation(&cast.target_type) {
-            return TypeTable::ERROR;
-        }
-        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         if target_type == TypeTable::UNKNOWN {
             let _ = self.emit(TypeError::UnknownType {
                 name: self.get_type_name_full(&cast.target_type),
@@ -4261,7 +4257,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .name_id
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
-            self.reject_unresolved_args(&struct_lit.type_args);
             self.with_writable_holes(|e| {
                 e.resolve_generic_type(site, written, &struct_lit.type_args, struct_lit.span)
             })

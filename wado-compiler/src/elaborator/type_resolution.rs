@@ -59,9 +59,12 @@ impl AssocTarget {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
-        if let Type::Named(NamedType { id, .. }) | Type::Generic(GenericType { id, .. }) = ty
-            && self.tysys.unknown_type_sites.contains(id)
+        if let Type::Named(NamedType { id, name, span, .. })
+        | Type::Generic(GenericType { id, name, span, .. })
+        | Type::TypePackSpread(NamedType { id, name, span, .. }) = ty
+            && let Some(error) = TypeError::not_a_type_at(&self.tysys.resolutions, *id, name, *span)
         {
+            let _ = self.emit(error);
             return TypeTable::ERROR;
         }
         match ty {
@@ -137,7 +140,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     }
                     table.plain_pack(type_id)
                 } else {
-                    // An unknown element is the name check's to report.
                     let element = self.resolve_named_type(spread.id, name, *span, false);
                     if element != TypeTable::UNKNOWN {
                         let _ = self.emit(TypeError::RepeatOutsideSignature {
@@ -149,8 +151,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
             Type::Infer(span) if self.infer_holes.holes_writable => self.written_hole(*span),
-            // A position that takes no `_` is rejected during validation.
-            Type::Infer(_) => TypeTable::UNKNOWN,
+            Type::Infer(span) => {
+                let _ = self.emit(TypeError::InferPlaceholderNotAllowed { span: *span });
+                TypeTable::ERROR
+            }
             // Parser error-recovery placeholder: the syntax error was already
             // reported, so resolve to the error type to suppress cascades.
             Type::Error(_) => TypeTable::ERROR,
@@ -435,7 +439,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(owner) = owner.filter(|_| !params.is_empty()) else {
             return Some(Vec::new());
         };
-        self.reject_unresolved_args(&namespaced.args);
         let args: Vec<TypeId> = namespaced
             .args
             .iter()
@@ -698,7 +701,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// is rejected as an annotation's is, since `unknown` would satisfy every
     /// bound in silence.
     pub(super) fn resolve_turbofish_args(&mut self, args: &[Type]) -> Vec<TypeId> {
-        self.reject_unresolved_args(args);
         self.with_writable_holes(|e| args.iter().map(|ty| e.resolve_type(ty)).collect())
     }
 

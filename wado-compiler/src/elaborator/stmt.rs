@@ -497,8 +497,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Report each head of a written type naming no type here, and say whether
     /// one did. Unlike a bound or a signature it names no type parameter it
-    /// does not already have in scope, so the site's answer is decisive. A head
-    /// the early type-name check reported is not reported again.
+    /// does not already have in scope, so the site's answer is decisive.
     pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
         let mut reported = false;
         self.walk_type_heads(ty, &mut |scope, id, name, span| {
@@ -506,9 +505,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             else {
                 return false;
             };
-            if !scope.tysys.unknown_type_sites.contains(&id) {
-                let _ = scope.emit(error);
-            }
+            let _ = scope.emit(error);
             reported = true;
             true
         });
@@ -600,7 +597,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Check for tuple literal to array coercion when type annotation is present
         let (value_type, type_id) = if let Some(annotated_type) = &let_stmt.ty {
             let target_type = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-            self.reject_unresolved_annotation(annotated_type);
             // Publish the resolved whole-pattern annotation so reify reads it
             // instead of re-running `resolve_type` against the AST.
             let key = let_stmt.id;
@@ -890,7 +886,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_ref()
             .expect("parser ensures type annotation for uninit let");
         let type_id = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-        self.reject_unresolved_annotation(annotated_type);
         match (&let_stmt.pattern, let_stmt.pattern.as_name()) {
             (_, Some(n)) => {
                 self.refuse_held_mut_ref(type_id, Holder::Held("a variable"), n.span);
@@ -1176,10 +1171,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether one written qualifier argument is the scrutinee's at that
     /// position.
     fn qualifier_arg_agrees(&mut self, written: &Type, scrutinee: TypeId) -> bool {
-        let resolved = self.resolve_type(written);
-        if resolved == TypeTable::UNKNOWN && !matches!(written, Type::Infer(_)) {
-            self.reject_unresolved_annotation(written);
-        }
+        // A `_` asks for nothing: the scrutinee answers every argument.
+        let resolved = self.with_writable_holes(|e| e.resolve_type(written));
+        self.unwrite_holes_in(resolved);
         let tt = self.tysys.type_table.borrow();
         // A generic body's own parameter, an `_`, or a name that reached no
         // type names no instantiation, so it can disagree with none.
@@ -2295,7 +2289,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Resolve the type a type pattern ascribes, and record it for reify.
     fn resolve_ascription(&mut self, id: AstId, ty: &Type) -> TypeId {
         let target = self.resolve_type(ty);
-        self.reject_unresolved_annotation(ty);
         self.sem.types.pattern_ascriptions.insert(id, target);
         target
     }

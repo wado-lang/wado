@@ -2370,6 +2370,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let ast::TraitHead::Fixed { effects, .. } = &trait_decl.head {
             scope.resolve_effects(effects);
         }
+        for supertrait in &trait_decl.supertraits {
+            let bindings = supertrait.assoc_types.iter().map(|binding| &binding.ty);
+            for ty in supertrait.type_args.iter().chain(bindings) {
+                scope.resolve_type(ty);
+            }
+        }
         let mut methods: hashmap::IndexMap<String, TraitMethod> = hashmap::IndexMap::default();
         for method in &trait_decl.methods {
             scope.reject_declaration_attrs_on_requirement(&trait_decl.name, method);
@@ -3039,7 +3045,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let mut param_types = Vec::with_capacity(func.params.len());
         for param in &func.params {
-            let type_id = scope.resolve_type(&param.ty);
+            // Only an interface operation's default body reaches here with a
+            // receiver, which is refused; its `Self` is the parser's, and
+            // names nothing there.
+            let type_id = if param.self_kind == ast::SelfKind::None {
+                scope.resolve_type(&param.ty)
+            } else {
+                TypeTable::ERROR
+            };
             if func.is_export {
                 scope.check_published(
                     func,
