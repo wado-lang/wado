@@ -328,7 +328,8 @@ pub fn mut_ref_detaches(type_table: &TypeTable, place: &TirExpr) -> bool {
 /// - A reference or a cell along the path is read once, where it is reached,
 ///   so the place names the object it named then. Below it nothing more is
 ///   laid out: it is evaluated whole. The `&mut` an index accessor lends is
-///   such a reference, so the accessor runs once.
+///   such a reference, so the accessor runs once. A reborrow of a reference
+///   read once is read once with it.
 /// - A subscript is read once, unless nothing ahead of the place's second
 ///   spelling can change it: a literal, or a local whose slot is not `mut`.
 /// - A slot the path is rooted at holds the storage itself, so it is
