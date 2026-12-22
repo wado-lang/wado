@@ -213,26 +213,21 @@ pub async fn dispatch<W: Write>(
                     .as_ref()
                     .and_then(|t| t.rename.clone())
                     .unwrap_or_default();
+                let workspace_edit = parsed
+                    .capabilities
+                    .workspace
+                    .as_ref()
+                    .and_then(|w| w.workspace_edit.clone())
+                    .unwrap_or_default();
+                lifecycle.rename.document_changes = workspace_edit.document_changes;
                 let annotated = rename.honors_change_annotations
-                    && parsed
-                        .capabilities
-                        .workspace
-                        .as_ref()
-                        .and_then(|w| w.workspace_edit.as_ref())
-                        .is_some_and(|e| {
-                            e.document_changes && e.change_annotation_support.is_some()
-                        });
+                    && workspace_edit.document_changes
+                    && workspace_edit.change_annotation_support.is_some();
                 lifecycle.rename.notices = if annotated {
                     Notices::Confirm
                 } else {
                     Notices::Warn
                 };
-                lifecycle.rename.document_changes = parsed
-                    .capabilities
-                    .workspace
-                    .as_ref()
-                    .and_then(|w| w.workspace_edit.as_ref())
-                    .is_some_and(|e| e.document_changes);
                 // A rename edits every file of the package, which only a
                 // server that can list them may offer.
                 let rename_provider =
