@@ -11,6 +11,7 @@
 //! `async` and are awaited between reads.
 
 pub mod dispatch;
+mod rename;
 pub mod rpc;
 pub mod transport;
 

@@ -8,6 +8,8 @@
 //! Spec reference:
 //! <https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/>.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -78,6 +80,78 @@ pub struct ReferenceContext {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RenameParams {
+    pub text_document: TextDocumentIdentifier,
+    pub position: Position,
+    pub new_name: String,
+}
+
+/// LSP `PrepareRenameResult`, in its `{ range, placeholder }` form.
+#[derive(Debug, Clone, Serialize)]
+pub struct PrepareRenameResult {
+    pub range: Range,
+    pub placeholder: String,
+}
+
+/// LSP `WorkspaceEdit`: `changes` for a client that takes no annotations,
+/// `document_changes` with `change_annotations` for one that does.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceEdit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changes: Option<BTreeMap<String, Vec<TextEdit>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_changes: Option<Vec<TextDocumentEdit>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change_annotations: Option<BTreeMap<String, ChangeAnnotation>>,
+}
+
+/// LSP `TextEdit`, or `AnnotatedTextEdit` where `annotation_id` is set.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextEdit {
+    pub range: Range,
+    pub new_text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub annotation_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextDocumentEdit {
+    pub text_document: OptionalVersionedTextDocumentIdentifier,
+    pub edits: Vec<TextEdit>,
+}
+
+/// A document named without a version: the edit applies to it as it stands.
+#[derive(Debug, Clone, Serialize)]
+pub struct OptionalVersionedTextDocumentIdentifier {
+    pub uri: String,
+    pub version: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeAnnotation {
+    pub label: String,
+    pub needs_confirmation: bool,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ShowMessageParams {
+    #[serde(rename = "type")]
+    pub kind: u32,
+    pub message: String,
+}
+
+/// LSP `MessageType`, the values the server sends.
+pub mod message_type {
+    pub const WARNING: u32 = 2;
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SemanticTokensParams {
     pub text_document: TextDocumentIdentifier,
 }
@@ -142,6 +216,44 @@ pub struct InitializeParams {
 pub struct ClientCapabilities {
     #[serde(default)]
     pub general: Option<GeneralClientCapabilities>,
+    #[serde(default)]
+    pub text_document: Option<TextDocumentClientCapabilities>,
+    #[serde(default)]
+    pub workspace: Option<WorkspaceClientCapabilities>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextDocumentClientCapabilities {
+    #[serde(default)]
+    pub rename: Option<RenameClientCapabilities>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameClientCapabilities {
+    #[serde(default)]
+    pub prepare_support: bool,
+    #[serde(default)]
+    pub honors_change_annotations: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceClientCapabilities {
+    #[serde(default)]
+    pub workspace_edit: Option<WorkspaceEditClientCapabilities>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceEditClientCapabilities {
+    #[serde(default)]
+    pub document_changes: bool,
+    /// Present when the client honors `changeAnnotations`; what it holds does
+    /// not matter here.
+    #[serde(default)]
+    pub change_annotation_support: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -174,11 +286,28 @@ pub struct ServerCapabilities {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_highlight_provider: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub rename_provider: Option<RenameProvider>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub semantic_tokens_provider: Option<SemanticTokensOptions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inlay_hint_provider: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace: Option<WorkspaceServerCapabilities>,
+}
+
+/// `true`, or `RenameOptions`, which the server may send only to a client
+/// that states `prepareSupport` (LSP 3.18 §rename).
+#[derive(Debug, Clone, Serialize)]
+#[serde(untagged)]
+pub enum RenameProvider {
+    Plain(bool),
+    Options(RenameOptions),
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameOptions {
+    pub prepare_provider: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

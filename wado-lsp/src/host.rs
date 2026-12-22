@@ -21,6 +21,7 @@ use wado_compiler::{
 use wado_manifest::DevDependencies;
 
 pub mod discovery;
+pub mod package_sources;
 pub mod prefetch;
 
 use discovery::{

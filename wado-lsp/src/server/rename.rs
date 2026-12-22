@@ -1,0 +1,193 @@
+//! `textDocument/rename` over the whole package.
+//!
+//! A document's own analysis reaches only what it imports, and a rename must
+//! edit every file that names the declaration. So the rename analyzes a
+//! synthetic entry importing each module of the package, as the lister
+//! [`package_sources`] lists them, rooted at the nearest `wado.toml` or else
+//! at the document's directory. An open document is read as its buffer holds
+//! it, since the edits apply to what the editor shows.
+//!
+//! The names a rename changes outside the source ([`RenameNotice`]) go to a
+//! client that confirms annotated edits as one annotation asking to confirm
+//! every edit, and to any other as a warning shown beside the edit.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use indexmap::IndexMap;
+use wado_compiler::use_declaration;
+use wado_manifest::DevDependencies;
+use wado_path_pattern::WadoPath;
+
+use crate::host::discovery::{Disk, nearest_manifest_dir, normalize_path};
+use crate::host::package_sources;
+use crate::rename::Overlay;
+use crate::server::rpc::{
+    ChangeAnnotation, OptionalVersionedTextDocumentIdentifier, RenameParams, TextDocumentEdit,
+    TextEdit, WorkspaceEdit,
+};
+use crate::text::{self, PositionEncoding};
+use crate::uri::Uri;
+use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames};
+
+/// The synthetic entry's file name, beside the package's root manifest. It is
+/// never read: its text is the imports.
+const EDIT_ENTRY: &str = "__wado_edit__.wado";
+
+/// The one annotation a confirmed rename's edits carry.
+const NOTICE_ANNOTATION: &str = "rename-notices";
+
+/// How the client takes the names a rename changes outside the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Notices {
+    /// In a warning shown beside the edit.
+    #[default]
+    Warn,
+    /// As an annotation the client asks to confirm.
+    Confirm,
+}
+
+/// The rename `params` asks for, against the documents `engine` holds open: the
+/// edit, and the warning to show with it. `Err` says why there is none.
+pub(crate) async fn rename(
+    engine: &Engine,
+    params: &RenameParams,
+    notices: Notices,
+) -> Result<(WorkspaceEdit, Option<String>), String> {
+    let uri = &params.text_document.uri;
+    let text = engine
+        .get_document(uri)
+        .ok_or_else(|| format!("{uri} is not open"))?;
+    let path = PathBuf::from(Uri::new(uri).to_filename());
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("{uri} names no file"))?;
+    let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
+    let specs = package_sources::list(&root)
+        .ok_or("this server cannot list the package's files, which a rename edits")??;
+
+    let target = module_spec(&root, &path)?;
+    let mut imports: Vec<String> = vec![target.clone()];
+    imports.extend(specs.into_iter().filter(|spec| *spec != target));
+    let synthetic: String = imports
+        .iter()
+        .enumerate()
+        .map(|(i, spec)| use_declaration(&format!("__wado_edit{i}"), spec))
+        .collect();
+    let entry_uri = Uri::from_file_path(&root.join(EDIT_ENTRY))
+        .as_str()
+        .to_string();
+    let encoding = engine.position_encoding();
+    let mut workspace = Engine::new();
+    workspace.set_position_encoding(encoding);
+    workspace.open_document(&entry_uri, synthetic);
+
+    let disk = FilesystemCompilerHost::new(root).with_dev_dependencies(DevDependencies::Imported);
+    let buffers: IndexMap<String, Vec<u8>> = engine
+        .open_documents()
+        .map(|(uri, text)| {
+            let path = normalize_path(Path::new(&Uri::new(uri).to_filename()));
+            (
+                path.to_string_lossy().into_owned(),
+                text.as_bytes().to_vec(),
+            )
+        })
+        .collect();
+    let host = Overlay::keyed(&disk, buffers, |disk, path| {
+        disk.file(path).to_string_lossy().into_owned()
+    });
+
+    let line = params.position.line as usize;
+    let line_text = text.split('\n').nth(line).unwrap_or("");
+    let column = text::character_to_byte_offset(line_text, params.position.character, encoding);
+    let plan = workspace
+        .rename(
+            &entry_uri,
+            &RenameTarget::Position {
+                module: &target,
+                line: line + 1,
+                column: column + 1,
+            },
+            &params.new_name,
+            WireNames::Follow,
+            &host,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(workspace_edit(&plan, encoding, notices))
+}
+
+/// The spec a `use` in the synthetic entry at `root` names the document `file`
+/// by. Unsaved, it may be one the lister has not seen.
+fn module_spec(root: &Path, file: &Path) -> Result<String, String> {
+    let rel = file
+        .strip_prefix(root)
+        .map_err(|_| format!("{} lies outside {}", file.display(), root.display()))?;
+    WadoPath::of_host(rel)
+        .map(WadoPath::into_string)
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// `plan` as the client takes it, with the warning to show beside it.
+fn workspace_edit(
+    plan: &RenamePlan,
+    encoding: PositionEncoding,
+    notices: Notices,
+) -> (WorkspaceEdit, Option<String>) {
+    let described: Vec<String> = plan.notices.iter().map(ToString::to_string).collect();
+    let summary = format!(
+        "Renaming `{}` to `{}` changes names outside the source:",
+        plan.old_name, plan.new_name
+    );
+    let confirm = !described.is_empty() && notices == Notices::Confirm;
+    let annotation_id = confirm.then(|| NOTICE_ANNOTATION.to_string());
+    let files: Vec<(String, Vec<TextEdit>)> = plan
+        .files
+        .iter()
+        .map(|file| {
+            let edits = file
+                .edits
+                .iter()
+                .map(|edit| TextEdit {
+                    range: text::byte_range_to_range(&file.text, edit.start..edit.end, encoding),
+                    new_text: edit.new_text.clone(),
+                    annotation_id: annotation_id.clone(),
+                })
+                .collect();
+            (file.uri.clone(), edits)
+        })
+        .collect();
+    if confirm {
+        let edit = WorkspaceEdit {
+            document_changes: Some(
+                files
+                    .into_iter()
+                    .map(|(uri, edits)| TextDocumentEdit {
+                        text_document: OptionalVersionedTextDocumentIdentifier {
+                            uri,
+                            version: None,
+                        },
+                        edits,
+                    })
+                    .collect(),
+            ),
+            change_annotations: Some(BTreeMap::from([(
+                NOTICE_ANNOTATION.to_string(),
+                ChangeAnnotation {
+                    label: summary,
+                    needs_confirmation: true,
+                    description: described.join("\n"),
+                },
+            )])),
+            ..WorkspaceEdit::default()
+        };
+        return (edit, None);
+    }
+    let edit = WorkspaceEdit {
+        changes: Some(files.into_iter().collect()),
+        ..WorkspaceEdit::default()
+    };
+    let warning =
+        (!described.is_empty()).then(|| format!("{summary}\n- {}", described.join("\n- ")));
+    (edit, warning)
+}

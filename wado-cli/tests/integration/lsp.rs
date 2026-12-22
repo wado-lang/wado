@@ -166,10 +166,21 @@ impl LspSession {
     /// `initialized`. Returns the `initialize` response for callers that want
     /// to inspect the advertised capabilities.
     fn initialize(&mut self) -> Value {
-        self.send_request("initialize", json!({ "capabilities": {} }));
+        self.initialize_with(json!({}))
+    }
+
+    /// [`Self::initialize`] for a client stating `capabilities`.
+    fn initialize_with(&mut self, capabilities: Value) -> Value {
+        self.send_request("initialize", json!({ "capabilities": capabilities }));
         let resp = self.read_message();
         self.send_notification("initialized", json!({}));
         resp
+    }
+
+    /// Open the `file:` document `uri` as it reads on disk.
+    fn open_from_disk(&mut self, uri: &str) -> Value {
+        let path = uri.strip_prefix("file://").expect("a file: URI");
+        self.open_doc(uri, &std::fs::read_to_string(path).unwrap())
     }
 
     /// Open a document and read+return the initial `publishDiagnostics`
@@ -684,6 +695,246 @@ fn lsp_document_highlight_classifies_read_write() {
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 
+/// A package of three files, `main.wado` among them, for the rename tests.
+/// `helper` is declared in one file and called from the other two.
+fn rename_package() -> (tempfile::TempDir, String) {
+    let tmpdir = tempfile::tempdir().unwrap();
+    let dir = tmpdir.path();
+    std::fs::write(
+        dir.join("helper.wado"),
+        "pub fn helper() -> i32 {\n    return 42;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("other.wado"),
+        "use { helper } from \"./helper.wado\";\n\npub fn twice() -> i32 {\n    return helper() + helper();\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("main.wado"),
+        "use { helper } from \"./helper.wado\";\n\nexport fn run() {\n    let _ = helper();\n}\n",
+    )
+    .unwrap();
+    let root = format!("file://{}", dir.display());
+    (tmpdir, root)
+}
+
+/// The text edits a `WorkspaceEdit.changes` holds for `uri`, as
+/// `(line, start, end, new text)`.
+fn edits_in(changes: &Value, uri: &str) -> Vec<(u64, u64, u64, String)> {
+    changes[uri]
+        .as_array()
+        .unwrap_or_else(|| panic!("no edits for {uri} in {changes}"))
+        .iter()
+        .map(|e| {
+            let range = &e["range"];
+            assert_eq!(range["start"]["line"], range["end"]["line"]);
+            (
+                range["start"]["line"].as_u64().unwrap(),
+                range["start"]["character"].as_u64().unwrap(),
+                range["end"]["character"].as_u64().unwrap(),
+                e["newText"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Ask to rename what is at the 0-based `(line, character)` of `uri`; the
+/// request's id.
+fn request_rename(
+    session: &mut LspSession,
+    uri: &str,
+    (line, character): (u32, u32),
+    new_name: &str,
+) -> i64 {
+    session.send_request(
+        "textDocument/rename",
+        json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": line, "character": character },
+            "newName": new_name,
+        }),
+    )
+}
+
+/// A rename edits every file of the package, the files no editor has open
+/// included, and edits an open file as its unsaved buffer reads.
+#[test]
+fn lsp_rename_edits_the_whole_package() {
+    let (_tmpdir, root) = rename_package();
+    let main_uri = format!("{root}/main.wado");
+    let mut session = LspSession::start();
+    session.initialize();
+    // Unsaved: a second call the file on disk does not have.
+    session.open_doc(
+        &main_uri,
+        "use { helper } from \"./helper.wado\";\n\nexport fn run() {\n    let _ = helper();\n    let _ = helper();\n}\n",
+    );
+
+    let id = request_rename(&mut session, &main_uri, (3, 14), "assist");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let changes = &resp["result"]["changes"];
+    let assist = || "assist".to_string();
+    assert_eq!(
+        edits_in(changes, &main_uri),
+        [
+            (0, 6, 12, assist()),
+            (3, 12, 18, assist()),
+            (4, 12, 18, assist())
+        ]
+    );
+    assert_eq!(
+        edits_in(changes, &format!("{root}/helper.wado")),
+        [(0, 7, 13, assist())]
+    );
+    assert_eq!(
+        edits_in(changes, &format!("{root}/other.wado")),
+        [
+            (0, 6, 12, assist()),
+            (3, 11, 17, assist()),
+            (3, 22, 28, assist())
+        ]
+    );
+    assert_eq!(changes.as_object().unwrap().len(), 3, "got: {changes}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A rename the engine refuses answers with an error that says why.
+#[test]
+fn lsp_rename_refusal_is_an_error() {
+    let (_tmpdir, root) = rename_package();
+    let main_uri = format!("{root}/main.wado");
+    let mut session = LspSession::start();
+    session.initialize();
+    session.open_from_disk(&main_uri);
+
+    let id = request_rename(&mut session, &main_uri, (3, 14), "1x");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(resp["error"]["code"], -32803, "got: {resp}");
+    assert_eq!(resp["error"]["message"], "`1x` is not an identifier");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// `prepareRename` names the range a rename at the position replaces, and
+/// answers `null` where nothing is renamable.
+#[test]
+fn lsp_prepare_rename_names_the_range() {
+    let (_tmpdir, root) = rename_package();
+    let main_uri = format!("{root}/main.wado");
+    let mut session = LspSession::start();
+    let init = session
+        .initialize_with(json!({ "textDocument": { "rename": { "prepareSupport": true } } }));
+    assert_eq!(
+        init["result"]["capabilities"]["renameProvider"],
+        json!({ "prepareProvider": true })
+    );
+    session.open_from_disk(&main_uri);
+
+    let prepare = |session: &mut LspSession, line: u32, character: u32| {
+        let id = session.send_request(
+            "textDocument/prepareRename",
+            json!({
+                "textDocument": { "uri": main_uri },
+                "position": { "line": line, "character": character },
+            }),
+        );
+        let resp = session.read_message();
+        assert_eq!(resp["id"], id, "got: {resp}");
+        resp["result"].clone()
+    };
+    assert_eq!(
+        prepare(&mut session, 3, 14),
+        json!({
+            "range": {
+                "start": { "line": 3, "character": 12 },
+                "end": { "line": 3, "character": 18 },
+            },
+            "placeholder": "helper",
+        })
+    );
+    // The `fn` keyword.
+    assert_eq!(prepare(&mut session, 2, 8), Value::Null);
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A package whose `Point` a format serializes, renaming `x` changes its
+/// wire name.
+fn wire_name_package() -> (tempfile::TempDir, String) {
+    let tmpdir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmpdir.path().join("main.wado"),
+        "use { to_string } from \"core:json\";\n\nstruct Point { x: i32 }\n\nexport fn run() {\n    let _ = to_string(&Point { x: 1 });\n}\n",
+    )
+    .unwrap();
+    let uri = format!("file://{}/main.wado", tmpdir.path().display());
+    (tmpdir, uri)
+}
+
+/// A client that confirms annotated edits is asked to confirm a rename that
+/// changes a name outside the source.
+#[test]
+fn lsp_rename_asks_to_confirm_a_name_outside_the_source() {
+    let (_tmpdir, uri) = wire_name_package();
+    let mut session = LspSession::start();
+    session.initialize_with(json!({
+        "workspace": { "workspaceEdit": {
+            "documentChanges": true,
+            "changeAnnotationSupport": {},
+        } },
+        "textDocument": { "rename": { "honorsChangeAnnotations": true } },
+    }));
+    session.open_from_disk(&uri);
+
+    let id = request_rename(&mut session, &uri, (2, 15), "xx");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let result = &resp["result"];
+    let document = &result["documentChanges"][0];
+    assert_eq!(document["textDocument"]["uri"], uri);
+    let edits = document["edits"].as_array().unwrap();
+    assert_eq!(edits.len(), 2, "got: {result}");
+    let annotation = edits[0]["annotationId"].as_str().unwrap();
+    assert!(edits.iter().all(|e| e["annotationId"] == annotation));
+    let note = &result["changeAnnotations"][annotation];
+    assert_eq!(note["needsConfirmation"], true, "got: {result}");
+    let description = note["description"].as_str().unwrap();
+    assert!(
+        description.contains("`Point::x` serializes as `xx`, not `x`"),
+        "got: {description}"
+    );
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A client that does not honor annotations on a rename is warned in a message
+/// instead.
+#[test]
+fn lsp_rename_warns_of_a_name_outside_the_source() {
+    let (_tmpdir, uri) = wire_name_package();
+    let mut session = LspSession::start();
+    // Annotated edits, but not honored on a rename.
+    session.initialize_with(json!({ "workspace": { "workspaceEdit": {
+        "documentChanges": true,
+        "changeAnnotationSupport": {},
+    } } }));
+    session.open_from_disk(&uri);
+
+    let id = request_rename(&mut session, &uri, (2, 15), "xx");
+    let warning = session.read_message();
+    assert_eq!(warning["method"], "window/showMessage", "got: {warning}");
+    assert_eq!(warning["params"]["type"], 2);
+    let message = warning["params"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("`Point::x` serializes as `xx`, not `x`"),
+        "got: {message}"
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(edits_in(&resp["result"]["changes"], &uri).len(), 2);
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
 #[test]
 fn lsp_unknown_method_returns_error() {
     let mut session = LspSession::start();
@@ -777,6 +1028,7 @@ fn lsp_initialize_advertises_all_providers() {
     assert_eq!(caps["hoverProvider"], true);
     assert_eq!(caps["referencesProvider"], true);
     assert_eq!(caps["documentHighlightProvider"], true);
+    assert_eq!(caps["renameProvider"], true);
     let st = &caps["semanticTokensProvider"];
     assert_eq!(st["full"], true);
     let types = st["legend"]["tokenTypes"].as_array().unwrap();
