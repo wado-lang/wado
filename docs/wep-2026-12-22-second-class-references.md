@@ -59,6 +59,17 @@ Four ideas cover everything:
 | A move      | handing a value over: `move`                 |
 | `Shared<T>` | the one mutable object with several holders  |
 
+The rules are kept few, and a rule has no exception for convenience. In
+particular, a literal is written as a variable is: a parameter that lends takes
+`&` whatever the argument.
+
+```wado
+f(&x);
+f(&[1, 2, 3]);
+xs.sort_by(&by_name);
+xs.sort_by(&|a, b| a.cmp(&b));
+```
+
 ### `&` and `&mut` are syntax
 
 A lend gives access to a place until a point the syntax fixes. It is written in
@@ -154,6 +165,9 @@ once or diverges. The result appears only where a lend may, so it cannot be
 kept. Every exit from the caller's use finishes the projection: its end, a
 `return`, a `break`, a `continue` and a `?`. A trap does not.
 
+A projection is called by name. It is not a value, so no `fn` type returns a
+lend.
+
 Indexing becomes one trait with a reading and a writing projection, in place of
 `IndexRef`, `IndexRefMut`, `IndexValue` and `IndexAssign`. `map[k].push(x)`
 looks `k` up once.
@@ -176,13 +190,37 @@ affine collection is walked by `for` or by a function taking a lent closure.
 
 ### Closures
 
-A closure is lent or it is a value, and that decides what it captures:
+How a closure is written decides what it captures, never where it stands:
 
-- A closure expression passed to a `&fn(…)` or `&mut fn(…)` parameter captures
-  places. It reads and writes the variables it names. Its callee cannot keep it.
-- Any other closure is a value. It captures values, taken where it is written,
-  and assigning to a capture is an error. Closures that share state hold a
-  `Shared<T>`.
+| Written        | Captures      | May be                                                  |
+| -------------- | ------------- | ------------------------------------------------------- |
+| `\|x\| …`      | the variables | called, bound by `let`, and lent                        |
+| `move \|x\| …` | their values  | also stored, returned and passed to a `fn(…)` parameter |
+
+So a closure means the same bound to a variable or not:
+
+```wado
+xs.each(&mut |x| count += x);
+
+let mut add = |x| count += x;
+xs.each(&mut add);
+```
+
+A `|x| …` that would leave the scope of a variable it captures is an error, and
+the diagnostic says to write `move`. Lending or calling one lends what it
+captures, and its `let` says what that is.
+
+`move |x| …` moves each variable it names, as `move x` does: the variable is not
+used afterwards. A program that goes on using one copies it first. Assigning to
+a capture of a `move` closure is an error, and closures that share state hold a
+`Shared<T>`:
+
+```wado
+let hits = Shared::new(0);
+let same = hits;
+on_click(move || hits.value += 1);
+on_reset(move || same.value = 0);
+```
 
 ### `Shared<T>`
 
@@ -200,7 +238,8 @@ pub struct Shared<T> {
 ```
 
 The mark means that a copy is the same object. So a deep copy stops there, a
-write to `value` needs no `mut`, and neither `Hash` nor `Serialize` is derived.
+write to `value` needs no `mut`, and no `Eq`, `Ord`, `Hash` or `Serialize` is
+derived, for a cell or for a `struct` holding one.
 Everything else is a plain field and plain `impl`s:
 
 ```wado
@@ -210,7 +249,10 @@ same.value += 1;       // hits.value is 1
 bump(&mut hits.value); // lent as any place is
 ```
 
-`ref_eq` takes two cells and nothing else, since only a cell has an identity.
+Two cells have no `==`, which could mean either of two things. The program says
+which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
+whether they are one. `ref_eq` takes cells and nothing else, since only a cell
+has an identity.
 
 ### A place written while it is lent
 
@@ -230,8 +272,7 @@ add(&c.value, c);
 What a local variable holds has no other route to it, so the source decides,
 and the rule is complete. In one call, or inside one scope, a place lent by
 `&mut` may not be used by an overlapping path, and one lent by `&` may not be
-written by one. A lent closure lends what it captures. Two fields of one value
-do not overlap. Two elements do unless their indexes are different constants.
+written by one. Two fields of one value do not overlap. Two elements do unless their indexes are different constants.
 
 A `Shared<T>` and a `global` can be reached from anywhere, so the whole program
 is analysed:
@@ -239,7 +280,11 @@ is analysed:
 - A call that certainly writes what it was lent is an error.
 - A call that may do so warns.
 - What the analysis leaves is unspecified: a read sees the value from before or
-  after the write, and never anything else.
+  after the write, and never anything else. A build that
+  [checks contracts](./spec-assertions.md#contract-checks) traps there instead.
+
+A suspension point counts as a call that may write any cell and any `global`,
+since another task may run there. A local variable lent across one is safe.
 
 An error rests on certainty alone, so a better analysis turns a warning into an
 error only for a program that was already wrong.
@@ -275,7 +320,7 @@ error only for a program that was already wrong.
 - [ ] Projections exist, and indexing is one trait.
 - [ ] `move` exists.
 - [ ] `Shared<T>` is a `struct` with `value`.
-- [ ] Closures are lent or are values.
+- [ ] A closure captures variables, and a `move` closure captures values.
 - [ ] Iterators and slices are values.
 - [ ] The corpus holds no stored or returned reference, one package at a time.
   Each package is benchmarked before and after, and what became slower picks
@@ -288,19 +333,8 @@ error only for a program that was already wrong.
 
 ## Known gaps
 
-Each is a choice this decision leaves open:
-
-- Whether a build that checks contracts traps where the analysis can neither
-  prove nor rule out a write to a lent cell. Without that, such a write goes
-  unreported beyond its warning.
-- Whether a closure expression passed to a `&fn(…)` parameter writes the `&`:
-  `xs.sort_by(&|a, b| …)` is consistent, and `xs.sort_by(|a, b| …)` is what
-  reads well.
-- Whether a function calls a projection it was given as a value, which needs a
-  `fn` type that returns a lend.
-- What `==` on two cells compares. Comparing what they hold is today's rule.
-- How a place lent across a suspension point of an `async` function is judged,
-  since another task may write a cell meanwhile.
+- An affine value moves without the word `move` and a copyable one does not, so
+  whether `f(x)` leaves `x` usable depends on its type.
 
 ## Supersedes
 
