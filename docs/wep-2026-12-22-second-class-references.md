@@ -122,7 +122,21 @@ error:
 let ctx = Ctx { names: move names, depth: 0 };
 ```
 
-An affine value moves without the word, as it does today.
+Every move out of a variable is written, whatever the type. An affine value
+moves today without a word, so `f(x)` leaves `x` usable or not depending on its
+type. Now the spelling alone decides:
+
+| Written              | Means                           |
+| -------------------- | ------------------------------- |
+| `f(x)`               | `f` receives a copy             |
+| `f(&x)`, `f(&mut x)` | `f` is lent `x`                 |
+| `f(move x)`          | `f` receives `x`, which is gone |
+
+An affine value has no copy, so `f(conn)` is an error, and the diagnostic names
+`f(move conn)` and `f(&conn)`. The rule is the same for `let b = move a;`,
+`return move conn;`, `match move opt { … }` and `for let c of move conns`. A
+value no variable holds, such as a call's result, is already the receiver's and
+takes no `move`.
 
 ### Other copies are elided where possible
 
@@ -310,6 +324,7 @@ error only for a program that was already wrong.
 - Turning a `&T` field into a `T` may add a copy where the source is read again.
 - A stored closure that writes a variable moves the variable into a cell.
 - Code that shares state writes `.value`.
+- Code that hands a resource on writes `move`.
 
 ## Roadmap
 
@@ -318,7 +333,7 @@ error only for a program that was already wrong.
   `Signal`, and a part of Gale that stores references.
 - [ ] The specification states every rule above.
 - [ ] Projections exist, and indexing is one trait.
-- [ ] `move` exists.
+- [ ] `move` exists, and no variable moves without it.
 - [ ] `Shared<T>` is a `struct` with `value`.
 - [ ] A closure captures variables, and a `move` closure captures values.
 - [ ] Iterators and slices are values.
@@ -333,8 +348,8 @@ error only for a program that was already wrong.
 
 ## Known gaps
 
-- An affine value moves without the word `move` and a copyable one does not, so
-  whether `f(x)` leaves `x` usable depends on its type.
+- How a method taking `self` by value is called on an affine variable. A receiver
+  writes no `&`, so whether it writes `move` is undecided.
 
 ## Supersedes
 
@@ -349,8 +364,8 @@ Once the roadmap lands:
   literal is still a `StrSlice` where one is expected.
 - [Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md):
   its rules on retention. Value semantics stand.
-- [Affine Types](./wep-2026-10-17-affine-types.md): what it says of references.
-  Affine values, their moves and their drops stand.
+- [Affine Types](./wep-2026-10-17-affine-types.md): what it says of references,
+  and the implicit move. Affine values and their drops stand.
 
 ## References
 
