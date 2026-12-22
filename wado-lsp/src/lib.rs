@@ -108,6 +108,9 @@ impl std::error::Error for SymbolQueryError {}
 /// until a document mutation invalidates the snapshots.
 pub struct Engine {
     documents: IndexMap<String, Document>,
+    /// The open documents of another language, such as a Markdown README: held
+    /// so an edit reaches them as the editor shows them, and never analyzed.
+    texts: IndexMap<String, String>,
     /// Position encoding negotiated with the LSP client. Defaults to
     /// `utf-16` per LSP 3.18 §general.positionEncodings; the stdio server
     /// updates this from the `initialize` request before dispatching any
@@ -221,6 +224,7 @@ impl Engine {
         install_dev_stdlib();
         Self {
             documents: IndexMap::new(),
+            texts: IndexMap::new(),
             position_encoding: PositionEncoding::default(),
             unused_diagnostics: true,
         }
@@ -270,7 +274,18 @@ impl Engine {
         );
     }
 
+    /// Open a document of another language than Wado. Its text is what an
+    /// edit reaching it reads ([`Engine::open_documents`]); nothing analyzes
+    /// it, so a query on it answers nothing.
+    pub fn open_text(&mut self, uri: &str, text: String) {
+        self.texts.insert(uri.to_string(), text);
+    }
+
     pub fn update_document(&mut self, uri: &str, text: String) {
+        if let Some(held) = self.texts.get_mut(uri) {
+            *held = text;
+            return;
+        }
         self.invalidate_all_snapshots();
         match self.documents.get_mut(uri) {
             Some(doc) => doc.replace_text(text),
@@ -281,6 +296,9 @@ impl Engine {
     }
 
     pub fn close_document(&mut self, uri: &str) {
+        if self.texts.shift_remove(uri).is_some() {
+            return;
+        }
         self.invalidate_all_snapshots();
         self.documents.shift_remove(uri);
     }
@@ -294,17 +312,22 @@ impl Engine {
         }
     }
 
-    /// Get the source text for an open document.
+    /// Get the source text for an open Wado document.
     #[must_use]
     pub fn get_document(&self, uri: &str) -> Option<&str> {
         self.documents.get(uri).map(|d| d.text.as_str())
     }
 
-    /// Each open document's URI and text.
+    /// Each open document's URI and text, of every language.
     pub fn open_documents(&self) -> impl Iterator<Item = (&str, &str)> {
         self.documents
             .iter()
             .map(|(uri, doc)| (uri.as_str(), doc.text.as_str()))
+            .chain(
+                self.texts
+                    .iter()
+                    .map(|(uri, text)| (uri.as_str(), text.as_str())),
+            )
     }
 
     /// The file of each error analysing the open document `uri` reports,

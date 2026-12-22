@@ -25,6 +25,10 @@ use crate::text::PositionEncoding;
 
 const STDLIB_SCHEMES: &[&str] = &["core", "wasi"];
 
+/// The `languageId` of a Wado document. A document of any other language is
+/// held as text, for a rename to edit, and never analyzed.
+const LANGUAGE_ID: &str = "wado";
+
 /// The document a request targets. [`query`] needs it before the handler
 /// runs, to root the request's [`FilesystemCompilerHost`].
 trait TargetDocument {
@@ -232,8 +236,14 @@ pub async fn dispatch<W: Write>(
                 return Ok(());
             };
             let uri = &p.text_document.uri;
-            engine.open_document(uri, p.text_document.text);
-            transport::publish_diagnostics(engine, uri, writer).await?;
+            // A client that names no language opens a Wado document.
+            match p.text_document.language_id.as_deref() {
+                None | Some(LANGUAGE_ID) => {
+                    engine.open_document(uri, p.text_document.text);
+                    transport::publish_diagnostics(engine, uri, writer).await?;
+                }
+                Some(_) => engine.open_text(uri, p.text_document.text),
+            }
         }
         "textDocument/didChange" => {
             let Ok(p) = serde_json::from_value::<DidChangeTextDocumentParams>(params) else {
@@ -242,7 +252,9 @@ pub async fn dispatch<W: Write>(
             let uri = &p.text_document.uri;
             if let Some(change) = p.content_changes.into_iter().last() {
                 engine.update_document(uri, change.text);
-                transport::publish_diagnostics(engine, uri, writer).await?;
+                if engine.get_document(uri).is_some() {
+                    transport::publish_diagnostics(engine, uri, writer).await?;
+                }
             }
         }
         "textDocument/definition" => {

@@ -186,18 +186,23 @@ impl LspSession {
     /// Open a document and read+return the initial `publishDiagnostics`
     /// notification that the server emits in response.
     fn open_doc(&mut self, uri: &str, text: &str) -> Value {
+        self.open_as(uri, "wado", text);
+        self.read_message()
+    }
+
+    /// Opens `uri` as a document of `language`, reading nothing back.
+    fn open_as(&mut self, uri: &str, language: &str, text: &str) {
         self.send_notification(
             "textDocument/didOpen",
             json!({
                 "textDocument": {
                     "uri": uri,
-                    "languageId": "wado",
+                    "languageId": language,
                     "version": 1,
                     "text": text,
                 }
             }),
         );
-        self.read_message()
     }
 
     fn send_notification(&mut self, method: &str, params: Value) {
@@ -813,10 +818,20 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
     let mut session = LspSession::start();
     session.initialize();
     // Unsaved: a heading the file on disk does not have.
-    session.open_doc(&readme_uri, &format!("# Docs\n\n{block}"));
+    let edited = format!("# Docs\n\n{block}");
+    session.open_as(&readme_uri, "markdown", &edited);
+    session.send_notification(
+        "textDocument/didChange",
+        json!({
+            "textDocument": { "uri": readme_uri, "version": 2 },
+            "contentChanges": [{ "text": edited }],
+        }),
+    );
     session.open_from_disk(&helper_uri);
 
     let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    // Markdown is held as text and never analyzed, so the response is the
+    // first message: no diagnostics were published for the README.
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
     let changes = &resp["result"]["changes"];
@@ -826,6 +841,25 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
         [(5, 7, 13, assist()), (5, 18, 24, assist())]
     );
     assert_eq!(changes.as_object().unwrap().len(), 4, "got: {changes}");
+
+    // A query on the README answers nothing.
+    let id = session.send_request(
+        "textDocument/hover",
+        json!({
+            "textDocument": { "uri": readme_uri },
+            "position": { "line": 5, "character": 8 },
+        }),
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(resp["result"], Value::Null, "got: {resp}");
+    let id = session.send_request(
+        "textDocument/semanticTokens/full",
+        json!({ "textDocument": { "uri": readme_uri } }),
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(resp["result"]["data"], json!([]), "got: {resp}");
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 

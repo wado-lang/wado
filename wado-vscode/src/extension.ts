@@ -164,7 +164,9 @@ async function startClientLocked(context: vscode.ExtensionContext): Promise<void
         return;
     }
     const clientOptions: LanguageClientOptions = {
-        documentSelector: [{ language: LANGUAGE_ID }],
+        // Markdown is synced so a rename edits its `wado` blocks as the editor
+        // holds them; the server analyzes none of it.
+        documentSelector: [{ language: LANGUAGE_ID }, { language: 'markdown' }],
         outputChannel,
         diagnosticCollectionName: LANGUAGE_ID,
         uriConverters: createUriConverters(),
