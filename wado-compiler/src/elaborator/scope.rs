@@ -1725,11 +1725,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         else {
             return;
         };
-        let trait_args: &[ast::Type] = match trait_type {
-            ast::Type::Generic(g) => &g.args,
-            _ => &[],
-        };
-        let written: Vec<TypeId> = trait_args.iter().map(|ty| self.resolve_type(ty)).collect();
+        let written = self.resolve_written_type_args(trait_type);
         // A header that does not fill the trait's parameters is reported where
         // it is written; the ones it does write still bind.
         let trait_args = self

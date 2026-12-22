@@ -1531,7 +1531,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Each argument list `bound`, on `decl`, reaches its supertrait `trait_`
     /// at on `base`: `T: Stacked` with `trait Stacked: Base<i32>` reaches
     /// `Base<i32>`, one list per path the closure inherits it by.
-    fn inherited_trait_args(
+    pub(super) fn inherited_trait_args(
         &mut self,
         base: TypeId,
         bound: &ScopedBound,

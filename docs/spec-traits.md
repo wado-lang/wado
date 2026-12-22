@@ -684,7 +684,8 @@ so `H: Holder` is an error where `Holder`'s parameter has none. This holds for
 a parameter after a pack too: under `trait Foo<..P, K>`, `T: Foo` writes no
 `K`. A projection therefore always names the arguments its trait is reached at.
 Inside a trait, `Self` reaches it at its own parameters: in
-`trait Derived<P>: Base<P>`, `Self::Item` is `Base<P>`'s `Item`.
+`trait Derived<P>: Base<P>`, an `Item` that only `Base` declares is `Base<P>`'s
+as `Self::Item`.
 
 A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
 where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very

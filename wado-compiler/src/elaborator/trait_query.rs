@@ -2451,15 +2451,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self_type_id: TypeId,
         candidate: &BoundCandidate,
     ) -> Vec<ProjectionAnswer> {
-        let bound_args = self.candidate_trait_args(candidate, self_type_id);
         let mut answers = Vec::with_capacity(assoc_types.len());
         let of = BoundsOf::Type(self_type_id);
         for (declaring, decl) in assoc_types {
-            let trait_args = if *declaring == candidate.decl {
-                bound_args.clone()
-            } else {
-                self.trait_args_for(of, *declaring)
-            };
+            let trait_args = self.candidate_args_on(candidate, self_type_id, *declaring);
             // Only what a bound reaching the trait at these arguments binds
             // answers: at others it is another instantiation.
             let known = self
@@ -2523,11 +2518,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         candidate: &BoundCandidate,
         self_type_id: TypeId,
     ) -> Option<Vec<TypeId>> {
+        self.candidate_args_on(candidate, self_type_id, candidate.decl)
+    }
+
+    /// The arguments `candidate` reaches `trait_` at on `self_type_id`: its own
+    /// trait, or a supertrait of it. Another bound reaching that supertrait has
+    /// no say, since `candidate`'s methods are declared against this one.
+    fn candidate_args_on(
+        &mut self,
+        candidate: &BoundCandidate,
+        self_type_id: TypeId,
+        trait_: DefId,
+    ) -> Option<Vec<TypeId>> {
         let read_as = ScopedBound::new(
             candidate.bound.clone(),
             candidate.written_self.at(self_type_id),
         );
-        self.bound_trait_args(self_type_id, &read_as, &candidate.space, candidate.decl)
+        let (space, decl) = (&candidate.space, candidate.decl);
+        if trait_ == decl {
+            return self.bound_trait_args(self_type_id, &read_as, space, decl);
+        }
+        self.inherited_trait_args(self_type_id, &read_as, space, decl, trait_)
+            .into_iter()
+            .next()
     }
 
     /// The candidates reaching their trait at `wanted`, the arguments a
