@@ -1,0 +1,42 @@
+// A type parameter or an associated type may fill a type's pack: it stands for
+// the tuple the caller settles.
+
+struct Held<..P> {
+    pack: [..P],
+}
+
+impl<T> Held<T> {
+    fn one(&self) -> i32 {
+        return 1;
+    }
+}
+
+trait Family with () {
+    type Items;
+
+    fn hold(&self) -> Held<Self::Items>;
+}
+
+impl Family for i32 {
+    type Items = [i32, bool];
+
+    fn hold(&self) -> Held<[i32, bool]> {
+        return Held { pack: [*self, true] };
+    }
+}
+
+fn hold_of<F: Family>(family: &F) -> Held<F::Items> {
+    return family.hold();
+}
+
+fn two<T>(_held: &Held<T>) -> i32 {
+    return 2;
+}
+
+test {
+    let three = 3;
+    let held = hold_of(&three);
+    assert held.pack.0 == 3;
+    assert held.one() == 1;
+    assert two(&held) == 2;
+}

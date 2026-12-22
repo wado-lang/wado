@@ -785,7 +785,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ///
     /// A written argument resolves at the use site and a default under the
     /// declaration, which is the whole point of filling them apart.
-    fn type_args_of_application(
+    pub(super) fn type_args_of_application(
         &mut self,
         def: DefId,
         name: &str,
@@ -848,6 +848,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let table = self.tysys.type_table.borrow();
         table.is_tuple(arg)
             || table.is_infer_var(arg)
+            || table.receiver_head_awaits_substitution(arg)
             || matches!(arg, TypeTable::ERROR | TypeTable::UNKNOWN)
     }
 
@@ -920,11 +921,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let params = self.type_lookup().declared_generic_params(def)?;
         let default = params.get(slot)?.default.clone()?;
         let space = ParamRef::space(params, settled, &self.tysys.resolutions);
-        let resolved = self.with_type_param_args(&space, |e| e.resolve_type(&default));
+        let (resolved, names_param) = self.with_type_param_args(&space, |e| {
+            let names_param = matches!(&default, Type::Named(named)
+                if e.binder_at(named.id, &named.name).is_some());
+            (e.resolve_type(&default), names_param)
+        });
         if resolved == TypeTable::ERROR {
             return None;
         }
-        if resolved == TypeTable::UNKNOWN {
+        // A parameter whose argument the site left open is known all the same.
+        if resolved == TypeTable::UNKNOWN && !names_param {
             // Nothing else reports a default: no application writes it, so the
             // name that reached nothing is named at the declaration instead.
             let _ = self.emit(TypeError::UnknownType {

@@ -27,7 +27,7 @@ use super::static_call::ReceiverId;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
-use super::type_resolution::ParamSpace;
+use super::type_resolution::{ArgList, ParamSpace};
 use super::typecheck::{Settles, TypeCheckResult, TypeMismatchPayload, borrows, check_assignable};
 use super::types::{FunctionContext, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
@@ -1316,29 +1316,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The type arguments a case path writes: those its prefix carries, which
-    /// leave no room for a turbofish, else the turbofish's, read by `resolve`.
-    /// A `_` standing for a whole slot omits it, as stopping short of it does,
-    /// which the construction then infers and reports as its own.
+    /// leave no room for a turbofish, else the turbofish's. A `_` standing for a
+    /// whole slot omits it, which the construction then infers and reports as
+    /// its own. `None` once a turbofish that does not fit is reported.
     pub(super) fn case_written(
         &mut self,
         owner: &CaseOwner,
         [prefix, case]: [&str; 2],
-        (turbofish, resolve): (&[ast::Type], fn(&mut Self, &[ast::Type]) -> Vec<TypeId>),
+        turbofish: &[ast::Type],
         span: Span,
     ) -> Option<Vec<TypeId>> {
         match &owner.carried {
             None => {
-                let args = resolve(self, turbofish);
-                let mut written = self.omit_bare_written_holes(args);
-                if !written.is_empty() {
-                    let declared = self.bare_generic_type_arity(owner.def).unwrap_or(0);
-                    written.resize(declared.max(written.len()), TypeTable::UNKNOWN);
+                if turbofish.is_empty() {
+                    return Some(Vec::new());
                 }
-                Some(written)
+                let args = self.with_writable_holes(|e| {
+                    let list = ArgList::Turbofish;
+                    e.type_args_of_application(owner.def, prefix, turbofish, list, span)
+                })?;
+                Some(self.omit_bare_written_holes(args))
             }
             Some(carried) if !owner.newtype_holes.is_empty() => {
                 let carried = carried.clone();
-                let args = resolve(self, turbofish);
+                let args = self.resolve_turbofish_args(turbofish);
                 let holes = owner.newtype_holes.clone();
                 if self.reject_surplus_turbofish(prefix, holes.len(), args.len(), span) {
                     return None;
@@ -1988,12 +1989,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (prefix, case_name) = spelled
             .rsplit_once("::")
             .expect("a case callee is qualified");
-        let Some(written) = self.case_written(
-            &owner,
-            [prefix, case_name],
-            (&call.type_args, Self::resolve_turbofish_args),
-            call.span,
-        ) else {
+        let Some(written) =
+            self.case_written(&owner, [prefix, case_name], &call.type_args, call.span)
+        else {
             return self.resolve_args_without_callee(&call.args, ctx);
         };
         let case = CaseSite {
@@ -4795,7 +4793,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         raw_args: &[Expr],
         type_args: Vec<TypeId>,
     ) -> TypeId {
-        if !self.check_case_site(case, args.len()) {
+        if !self.check_case_arity(case.case, args.len(), case.span) {
             return TypeTable::ERROR;
         }
         let variant_def = self.tysys.def_at(case.variant.defined_at);
@@ -4816,7 +4814,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         raw_args: &[Expr],
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        if !self.check_case_site(case, args.len()) {
+        if !self.check_case_arity(case.case, args.len(), case.span) {
             return TypeTable::ERROR;
         }
         self.meet_case_holes(case, expected_type);
@@ -4869,18 +4867,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .nominal_type_args(variant_type)
             .unwrap_or_default();
         self.finish_case_construction(case, args, raw_args, type_args, variant_type)
-    }
-
-    /// Whether the case takes `arg_count` arguments and the turbofish the
-    /// variant's parameters.
-    fn check_case_site(&self, case: &CaseSite<'_>, arg_count: usize) -> bool {
-        self.check_case_arity(case.case, arg_count, case.span)
-            && !self.reject_surplus_turbofish(
-                case.owner,
-                case.variant.type_params.len(),
-                case.written.len(),
-                case.span,
-            )
     }
 
     /// Checks the payload against the case at `type_args` and records the

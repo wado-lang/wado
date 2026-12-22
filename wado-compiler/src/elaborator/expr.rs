@@ -1541,12 +1541,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_case_path(ident, owner.def, case_data.ast_id);
             // A payload-less case has no payload to infer from, so what the
             // path writes is the only source besides the expected type.
-            let Some(written) = self.case_written(
-                &owner,
-                [prefix, case_name],
-                (&ident.type_args, Self::resolve_turbofish_args),
-                ident.span,
-            ) else {
+            let Some(written) =
+                self.case_written(&owner, [prefix, case_name], &ident.type_args, ident.span)
+            else {
                 return Some(TypeTable::ERROR);
             };
             let case = CaseSite {
@@ -1583,17 +1580,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         };
         self.record_case_path(ident, owner.def, case_ast_id);
-        let fits = self
-            .case_written(
-                &owner,
-                [prefix, case_name],
-                (&ident.type_args, Self::resolve_turbofish_args),
-                ident.span,
-            )
-            .is_some_and(|written| {
-                !self.reject_surplus_turbofish(prefix, 0, written.len(), ident.span)
-            });
-        if !fits {
+        let path = [prefix, case_name];
+        if self
+            .case_written(&owner, path, &ident.type_args, ident.span)
+            .is_none()
+        {
             return Some(TypeTable::ERROR);
         }
         // Reify rebuilds the `EnumConstruct` or the flags constant. Not an l-value.
