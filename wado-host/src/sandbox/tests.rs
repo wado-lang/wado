@@ -257,6 +257,56 @@ fn terminal() {
                 let foreground = unsafe { libc::tcgetpgrp(0) };
                 let held = pending(&File::open("/dev/fd/0").unwrap());
                 dump(&format!("stuck: foreground={foreground} pending={held}"));
+                let signals = |signals: &[libc::c_int]| {
+                    for &signal in signals {
+                        // SAFETY: plain system call.
+                        unsafe { libc::killpg(foreground, signal) };
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                };
+                let remedies: [(&str, &dyn Fn()); 6] = [
+                    ("SIGCONT", &|| signals(&[libc::SIGCONT])),
+                    ("SIGWINCH", &|| signals(&[libc::SIGWINCH])),
+                    ("tcsetattr", &|| {
+                        // SAFETY: `mode` is plain data the first call fills.
+                        unsafe {
+                            let mut mode: libc::termios = std::mem::zeroed();
+                            libc::tcgetattr(0, &raw mut mode);
+                            let mut ttou: libc::sigset_t = std::mem::zeroed();
+                            libc::sigemptyset(&raw mut ttou);
+                            libc::sigaddset(&raw mut ttou, libc::SIGTTOU);
+                            libc::pthread_sigmask(
+                                libc::SIG_BLOCK,
+                                &raw const ttou,
+                                std::ptr::null_mut(),
+                            );
+                            libc::tcsetattr(0, libc::TCSANOW, &raw const mode);
+                        }
+                    }),
+                    ("SIGTTIN, SIGCONT", &|| {
+                        signals(&[libc::SIGTTIN, libc::SIGCONT]);
+                    }),
+                    ("SIGSTOP, SIGCONT", &|| {
+                        signals(&[libc::SIGSTOP, libc::SIGCONT]);
+                    }),
+                    ("SIGTSTP, SIGCONT", &|| {
+                        signals(&[libc::SIGTSTP, libc::SIGCONT]);
+                    }),
+                ];
+                // Another remedy first each time, so none hides the next.
+                let start = foreground as usize % remedies.len();
+                for at in 0..remedies.len() {
+                    let (name, apply) = &remedies[(start + at) % remedies.len()];
+                    apply();
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let freed = TRACE.lock().unwrap().len() != now;
+                    std::io::stderr()
+                        .write_all(format!("--- {name}: freed={freed}\n").as_bytes())
+                        .unwrap();
+                    if freed {
+                        break;
+                    }
+                }
                 return;
             }
             seen = now;

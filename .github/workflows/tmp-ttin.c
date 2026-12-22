@@ -31,8 +31,10 @@ static int ends(pid_t pid, int ms, int *status) {
 }
 
 int main(int argc, char **argv) {
-    check(argc == 3, "usage");
-    int delay = atoi(argv[1]);
+    // A negative delay is random, up to its magnitude. A third argument runs a
+    // shell's `read` rather than a plain one.
+    check(argc >= 3, "usage");
+    int delay = atoi(argv[1]), shell = argc > 3;
     time_t end = time(NULL) + atoi(argv[2]);
     int master = posix_openpt(O_RDWR | O_NOCTTY);
     check(master >= 0 && grantpt(master) == 0 && unlockpt(master) == 0, "pty");
@@ -63,6 +65,11 @@ int main(int argc, char **argv) {
         pid_t pid = fork();
         if (pid == 0) {
             setpgid(0, 0);
+            if (shell) {
+                dup2(tty, 0);
+                execl("/bin/sh", "sh", "-c", "read line && test \"$line\" = line", (char *)NULL);
+                _exit(9);
+            }
             char buf[16];
             ssize_t n;
             do n = read(tty, buf, sizeof buf); while (n < 0 && errno == EINTR);
@@ -78,7 +85,8 @@ int main(int argc, char **argv) {
             waitid(P_PID, (id_t)pid, &info, WSTOPPED | WNOHANG);
             sigprocmask(SIG_BLOCK, &ttou, NULL);
             check(tcsetpgrp(tty, pid) == 0, "tcsetpgrp");
-            if (delay) usleep((useconds_t)delay);
+            int wait = delay < 0 ? rand() % -delay : delay;
+            if (wait) usleep((useconds_t)wait);
             killpg(pid, SIGCONT);
         }
         if (!ends(pid, 1500, &status)) {

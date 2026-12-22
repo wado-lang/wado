@@ -10,6 +10,27 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  isolate:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          cc -O2 -Wall -o ttin .github/workflows/tmp-ttin.c
+          round() {
+            for n in 1 2 3 4 5 6; do ./ttin "$1" 60 $2 > "out$1-$2-$3-$n" 2>&1 & done
+            for ((n = 0; n < $3; n++)); do (end=$((SECONDS + 60)); while [ $SECONDS -lt $end ]; do :; done) & done
+            wait
+          }
+          round 0 sh 0
+          round -500 sh 0
+          round 0 "" 6
+          round -500 "" 0
+          round 5000 sh 0
+          grep -H delay= out* | sort
+          grep -h remedy out* | sort | uniq -c | sort -rn | head -40
   hang:
     # Intel, whose queue the arm64 jobs of a pull request do not share.
     runs-on: macos-15-intel
@@ -34,7 +55,8 @@ jobs:
           worker() {
             local runs=0 bad=0
             while [ "$(date +%s)" -lt "$end" ] && [ "$bad" -lt 3 ]; do
-              if ! "$bin" --exact sandbox::tests::a_child_holds_the_terminal_it_inherits > "out/run-$1" 2>&1; then
+              "$bin" --exact sandbox::tests::a_child_holds_the_terminal_it_inherits > "out/run-$1" 2>&1 || true
+              if grep -q -E "stuck:|FAILED" "out/run-$1"; then
                 cp "out/run-$1" "out/trace-$1-$runs"
                 bad=$((bad + 1))
               fi
