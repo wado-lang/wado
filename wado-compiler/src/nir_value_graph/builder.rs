@@ -2070,14 +2070,6 @@ impl<'a> Builder<'a> {
             self.heap_state.versions.clone_from(pre);
             return;
         }
-        let default_changed = live
-            .iter()
-            .any(|a| a.default_version != pre.default_version);
-        let new_default = if default_changed {
-            self.heap_state.fresh()
-        } else {
-            pre.default_version
-        };
         // An arm that bumped it may have written the set, so the merge takes a
         // fresh version no pre-branch read can match.
         let mut join_generation = |version: fn(&HeapVersions) -> HeapVersion| {
@@ -2087,6 +2079,7 @@ impl<'a> Builder<'a> {
                 version(pre)
             }
         };
+        let new_default = join_generation(|h| h.default_version);
         let new_escaped = join_generation(|h| h.escaped_version);
         let new_reference_any = join_generation(|h| h.reference_any);
         let new_reference_by_type = self.join_overlay(
