@@ -110,7 +110,7 @@ impl Prov {
     }
 
     /// Whether the objects may come from more than one parameter, of `count`.
-    fn from_several_params(self, count: usize) -> bool {
+    fn spans_params(self, count: usize) -> bool {
         let slots = self.slots();
         (0..PARAM_SLOTS)
             .filter(|slot| slots & (1 << slot) != 0)
@@ -3004,8 +3004,7 @@ impl HeapFrame {
         let mut outside = self.classes.chain(RET);
         outside.push(self.classes.root(ELSEWHERE));
         let escaped = |chain: &[u32]| chain.iter().any(|c| outside.contains(c));
-        !prov.is_fresh()
-            && (escaped(&a) || escaped(&b) || prov.from_several_params(self.params.len()))
+        !prov.is_fresh() && (escaped(&a) || escaped(&b) || prov.spans_params(self.params.len()))
     }
 
     /// Whether an access at a site `at` accepts, other than one through a
