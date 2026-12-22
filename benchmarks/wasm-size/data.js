@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797944435267,
+  "lastUpdate": 1797965013002,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98793,6 +98793,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d02e8c3b696eab254a9a36010659ccc3929ba500"
         },
         "date": 1797944434513,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2601386ce0ab18a16a02e7ff9eaabafed9c0bbbb",
+          "message": "Merge pull request #3203 from wado-lang/gfx/sweet-sagan-nclgdd\n\nchore(ci): spare pull requests the wait for a Mac they do not need",
+          "timestamp": "2026-12-23T03:25:34+09:00",
+          "tree_id": "921e27a426f4033ebc53412bb0b23de157efaf75",
+          "url": "https://github.com/wado-lang/wado/commit/2601386ce0ab18a16a02e7ff9eaabafed9c0bbbb"
+        },
+        "date": 1797965011887,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
