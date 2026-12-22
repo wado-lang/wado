@@ -1440,6 +1440,12 @@ pub fn dispatch_wrapper_name(label: &str, op_name: &str) -> String {
     format!("$effect_dispatch__{label}__{op_name}")
 }
 
+/// The function lending each list of a guest callback to the dispatch `wrapper`
+/// that reads it as a view.
+pub fn dispatch_lending_name(wrapper: &str) -> String {
+    format!("{wrapper}__lending")
+}
+
 /// Build the dispatch struct's per-operation field name.
 ///
 /// Examples:

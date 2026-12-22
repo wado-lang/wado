@@ -126,6 +126,34 @@ export const CASES = [
     expect: "under constructor",
   },
   {
+    // A LinearArray64 is in the module's second memory.
+    name: "LinearArray64",
+    ...none,
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use { LinearArray64 } from "core:linear";`,
+      `export fn run() with Stdout {`,
+      `    let far = LinearArray64::<i64>::filled(5, -3);`,
+      "    println(`far=${far.at(4)}`);",
+      `}`,
+    ),
+    expect: "far=-3",
+  },
+  {
+    name: "core:message",
+    ...none,
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use { SharedBytes } from "core:message";`,
+      `export fn run() with (Stdout, SharedBytes) {`,
+      `    let shared = SharedBytes::new(b"wado");`,
+      `    let streamed = shared.read_via_stream(0, 3).read_to_end_bytes();`,
+      "    println(`len=${shared.len()} read=${shared.read(1, 2):?} streamed=${streamed:?}`);",
+      `}`,
+    ),
+    expect: "len=4 read=[97, 100] as ByteList streamed=[119, 97, 100] as ByteList",
+  },
+  {
     name: "exit",
     ...none,
     src: program(
