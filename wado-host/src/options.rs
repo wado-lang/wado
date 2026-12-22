@@ -18,9 +18,10 @@ use crate::process_host::{ProcessGrant, Trace};
 /// Outcome of a subcommand: a message to print and an exit code.
 ///
 /// Returned by both `parse_args()` and `run()` so the only `process::exit()`
-/// call lives in `main()`. `silent_failure` covers the case where the
-/// subcommand has already printed its own diagnostics and only needs to
-/// signal a non-zero exit.
+/// call lives in `main()`. The exception is a runner serving `wado test`,
+/// which a native call or its read of stdin could keep from returning.
+/// `silent_failure` covers the case where the subcommand has already printed
+/// its own diagnostics and only needs to signal a non-zero exit.
 #[derive(Debug)]
 pub struct CliExit {
     pub message: String,
@@ -48,6 +49,12 @@ impl CliExit {
             message: usage,
             exit_code: 0,
         }
+    }
+
+    /// A run that ended as it should, with nothing to say.
+    #[must_use]
+    pub const fn success() -> Self {
+        Self::silent_failure(0)
     }
 
     #[must_use]

@@ -528,7 +528,7 @@ pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
     let Some(state) = sem.state.as_ref() else {
         return out;
     };
-    let data = OwnedEffectData::of_semantics(sem, state, IndexSet::default());
+    let data = OwnedEffectData::of_semantics(sem, state);
     run_effect_checks(
         sem,
         &data.index(&sem.types),
@@ -547,7 +547,6 @@ pub fn check_effects_semantic(sem: &Semantics) -> Vec<EffectError> {
 #[must_use]
 pub fn check_semantics(
     sem: &Semantics,
-    provided_import_fqs: IndexSet<String>,
     library_exports: Option<&[(&ModuleSource, &Function)]>,
     lints: Lints,
 ) -> SemanticDiagnostics {
@@ -555,7 +554,7 @@ pub fn check_semantics(
     let Some(state) = sem.state.as_ref() else {
         return diags;
     };
-    let data = OwnedEffectData::of_semantics(sem, state, provided_import_fqs);
+    let data = OwnedEffectData::of_semantics(sem, state);
     let index = data.index(&sem.types);
     run_effect_checks(
         sem,
@@ -1112,12 +1111,13 @@ pub(crate) struct OwnedEffectData {
 }
 
 impl OwnedEffectData {
-    fn of_semantics(
-        sem: &Semantics,
-        state: &AnnotateState,
-        provided_import_fqs: IndexSet<String>,
-    ) -> Self {
-        Self::build(&sem.modules, &sem.types, state, provided_import_fqs)
+    fn of_semantics(sem: &Semantics, state: &AnnotateState) -> Self {
+        Self::build(
+            &sem.modules,
+            &sem.types,
+            state,
+            sem.provided_import_fqs.clone(),
+        )
     }
 
     pub(crate) fn build(
@@ -3905,7 +3905,7 @@ pub fn check_purity_semantic(sem: &Semantics) -> Vec<PurityError> {
     let Some(state) = sem.state.as_ref() else {
         return out;
     };
-    let data = OwnedEffectData::of_semantics(sem, state, IndexSet::default());
+    let data = OwnedEffectData::of_semantics(sem, state);
     run_purity_checks(sem, &data.index(&sem.types), &mut out);
     out
 }
@@ -3922,7 +3922,7 @@ impl<'a> EffectProbe<'a> {
     /// `None` where the elaborator left no state to answer from.
     pub(crate) fn new(sem: &'a Semantics) -> Option<Self> {
         let state = sem.state.as_ref()?;
-        let data = OwnedEffectData::of_semantics(sem, state, IndexSet::default());
+        let data = OwnedEffectData::of_semantics(sem, state);
         Some(Self { sem, state, data })
     }
 

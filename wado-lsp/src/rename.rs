@@ -46,6 +46,8 @@ use wado_compiler::{
     GeneratorRunnerError, ProbeRequest, SourceError, SourceReader, SymbolResolveError,
 };
 
+use crate::text::byte_line_column;
+
 /// What to rename.
 pub enum RenameTarget<'a> {
     /// The name at a position in a module the analysis loads. `module` is the
@@ -337,28 +339,48 @@ pub(crate) fn target_def(
                 .chars()
                 .count()
                 + 1;
-            let cursor = sem
-                .cursor_at(&source, *line, codepoint_column)
-                .ok_or(RenameError::NoSymbol)?;
-            let def = cursor.def_key().ok_or(RenameError::NoSymbol)?;
-            // A name reached through an alias or `Self` does not spell the
-            // declaration's, and renaming it is not what was pointed at.
-            let old = old_name(sem, def, &text_of).ok_or(RenameError::NoSymbol)?;
-            // On a declaration the cursor's node is the whole declaration, so
-            // only its name names it.
-            let span = if cursor.key() == def {
-                sem.name_span_of(def)
-                    .filter(|name| name.contains(*line, codepoint_column))
-            } else {
-                cursor.span()
-            }
-            .ok_or(RenameError::NoSymbol)?;
-            if spelled_at(&text, &span_bytes(&span), &old).is_none() {
-                return Err(RenameError::NoSymbol);
-            }
-            Ok(def)
+            name_at(sem, &source, &text, *line, codepoint_column, text_of)
+                .map(|(def, _)| def)
+                .ok_or(RenameError::NoSymbol)
         }
     }
+}
+
+/// The declaration a rename at the 1-based `line` and codepoint `column` of
+/// `module`, whose text is `text`, renames, and the bytes there spelling its
+/// name. `None` where no name there spells one: not on a name, or on one that
+/// reaches the declaration through an alias or `Self`, which renaming it is not
+/// what was pointed at.
+pub(crate) fn name_at(
+    sem: &Semantics,
+    module: &ModuleSource,
+    text: &str,
+    line: usize,
+    column: usize,
+    text_of: impl Fn(&ModuleSource) -> Option<String>,
+) -> Option<(AstId, Range<usize>)> {
+    let cursor = sem.cursor_at(module, line, column)?;
+    let def = cursor.def_key()?;
+    let old = old_name(sem, def, &text_of)?;
+    // On a declaration the cursor's node is the whole declaration, so only its
+    // name names it.
+    let span = if cursor.key() == def {
+        sem.name_span_of(def)
+            .filter(|name| name.contains(line, column))
+    } else {
+        cursor.span()
+    }?;
+    let name = spelled_at(text, &span_bytes(&span), &old)?;
+    Some((def, name))
+}
+
+/// Whether every declaration renaming `def` renames lies in the entry's
+/// package, which alone a rename edits.
+pub(crate) fn within_package(sem: &Semantics, def: AstId) -> bool {
+    sem.member_family(def).into_iter().all(|member| {
+        sem.module_of_id(member)
+            .is_some_and(ModuleSource::is_entry_package)
+    })
 }
 
 /// The edits renaming `def` to `new_name` makes, unchecked.
@@ -485,7 +507,7 @@ pub(crate) fn verify(
     let texts = draft.renamed_texts();
     // Every place, keyed by module and byte, with how to name it.
     let place = |module: &ModuleSource, start: usize| -> ((String, usize), String) {
-        let (line, column) = line_column(&texts[module], start);
+        let (line, column) = byte_line_column(&texts[module], start);
         (
             (module.to_string(), start),
             format!("{module}:{line}:{column}"),
@@ -501,7 +523,7 @@ pub(crate) fn verify(
         .iter()
         .find(|o| o.id == draft.def)
         .expect("a draft holds its declaration");
-    let (line, column) = line_column(&texts[&declaration.module], draft.moved(declaration));
+    let (line, column) = byte_line_column(&texts[&declaration.module], draft.moved(declaration));
     let renamed_def = renamed
         .cursor_at(&declaration.module, line, column)
         .and_then(|cursor| cursor.def_key());
@@ -636,16 +658,6 @@ fn span_bytes(span: &Span) -> Range<usize> {
     start..end
 }
 
-/// The 1-based line and codepoint column of `byte` in `text`.
-fn line_column(text: &str, byte: usize) -> (usize, usize) {
-    let before = &text[..byte];
-    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-    (
-        before.matches('\n').count() + 1,
-        before[line_start..].chars().count() + 1,
-    )
-}
-
 /// `text` with `edits`, sorted and disjoint, applied.
 fn apply(text: &str, edits: &[RenameEdit]) -> String {
     let mut out = String::with_capacity(text.len());
@@ -673,20 +685,37 @@ pub(crate) fn analysis_faults(diagnostics: &[CompilerDiagnostic], complete: bool
     faults
 }
 
-/// A host that reads `files`, by the path the loader asks for, in place of what
-/// `inner` holds there, and delegates everything else.
+/// A host that reads `files` in place of what `inner` holds there, and
+/// delegates everything else. A path the loader asks for is looked up by its
+/// key: the path itself, or what [`Overlay::keyed`] makes of it.
 pub(crate) struct Overlay<'a, H> {
     inner: &'a H,
     files: IndexMap<String, Vec<u8>>,
+    key: fn(&H, &str) -> String,
 }
 
 impl<'a, H> Overlay<'a, H> {
+    /// `files` keyed by the path the loader asks for.
     pub(crate) fn new(inner: &'a H, files: IndexMap<String, Vec<u8>>) -> Self {
-        Self { inner, files }
+        Self::keyed(inner, files, |_, path| path.to_string())
+    }
+
+    /// `files` keyed by what `key` makes of the path the loader asks for, for
+    /// files known by another spelling of their path.
+    pub(crate) fn keyed(
+        inner: &'a H,
+        files: IndexMap<String, Vec<u8>>,
+        key: fn(&H, &str) -> String,
+    ) -> Self {
+        Self { inner, files, key }
+    }
+
+    fn get(&self, path: &str) -> Option<&Vec<u8>> {
+        self.files.get(&(self.key)(self.inner, path))
     }
 
     fn prefix(&self, path: &str, extent: Option<u64>) -> Option<Vec<u8>> {
-        let bytes = self.files.get(path)?;
+        let bytes = self.get(path)?;
         let len = extent.map_or(bytes.len(), |n| {
             usize::try_from(n).unwrap_or(usize::MAX).min(bytes.len())
         });
@@ -697,14 +726,14 @@ impl<'a, H> Overlay<'a, H> {
 #[deny(clippy::missing_trait_methods)]
 impl<H: CompilerHost> CompilerHost for Overlay<'_, H> {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        match self.files.get(path) {
+        match self.get(path) {
             Some(bytes) => Ok(bytes.clone()),
             None => self.inner.load_source(path).await,
         }
     }
 
     async fn source_exists(&self, path: &str) -> bool {
-        self.files.contains_key(path) || self.inner.source_exists(path).await
+        self.get(path).is_some() || self.inner.source_exists(path).await
     }
 
     async fn open_source(
@@ -712,7 +741,7 @@ impl<H: CompilerHost> CompilerHost for Overlay<'_, H> {
         path: &str,
         integrity: Option<Integrity>,
     ) -> Result<Arc<dyn SourceReader>, SourceError> {
-        match self.files.get(path) {
+        match self.get(path) {
             Some(bytes) => Ok(Arc::new(bytes.clone()) as Arc<dyn SourceReader>),
             None => self.inner.open_source(path, integrity).await,
         }

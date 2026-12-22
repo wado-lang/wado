@@ -1,0 +1,44 @@
+// A list copied from one parameter into another shares no element with it,
+// however many parameters come before the two.
+
+struct Point {
+    x: i32,
+}
+
+struct Shelf {
+    items: List<Point>,
+}
+
+#[inline(never)]
+fn restock(
+    n0: i32, n1: i32, n2: i32, n3: i32, n4: i32, n5: i32, n6: i32, n7: i32,
+    n8: i32, n9: i32, n10: i32, n11: i32, n12: i32, n13: i32, n14: i32, n15: i32,
+    n16: i32, n17: i32, n18: i32, n19: i32, n20: i32, n21: i32, n22: i32, n23: i32,
+    n24: i32, n25: i32, n26: i32, n27: i32, n28: i32, n29: i32, n30: i32, n31: i32,
+    shelf: &mut Shelf,
+    stock: &List<Point>,
+) -> i32 {
+    let copy = *stock;
+    shelf.items = copy;
+    return n0 + n1 + n2 + n3 + n4 + n5 + n6 + n7
+        + n8 + n9 + n10 + n11 + n12 + n13 + n14 + n15
+        + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23
+        + n24 + n25 + n26 + n27 + n28 + n29 + n30 + n31;
+}
+
+test "a write through one parameter's list leaves the other's alone" {
+    let mut shelf = Shelf { items: [] };
+    let stock: List<Point> = [Point { x: 1 }, Point { x: 2 }];
+    let one = builtin::black_box(1);
+    let sum = restock(
+        one, one, one, one, one, one, one, one,
+        one, one, one, one, one, one, one, one,
+        one, one, one, one, one, one, one, one,
+        one, one, one, one, one, one, one, one,
+        &mut shelf,
+        &stock,
+    );
+    shelf.items[0].x = 9;
+    let kept = builtin::black_box(stock);
+    assert [sum, kept[0].x, shelf.items[0].x] == [32, 1, 9];
+}

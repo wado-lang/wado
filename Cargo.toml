@@ -42,7 +42,9 @@ serde = { version = "1", features = ["derive"] }
 serde_bytes = { version = "0.11" }
 serde_json = { version = "1" }
 minicbor-serde = { version = "0.7", features = ["std"] }
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync"] }
+# `test-util` lets a test pause the clock a deadline reads. Here rather than in
+# a crate's dev-dependencies, which would build tokio a second time.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "test-util"] }
 # Keep the wasm-tools family (wasmparser/wasm-encoder/wasmprinter/wit-parser/
 # wat) pinned to the same generation wasmtime depends on, so cargo dedupes
 # instead of carrying parallel 0.x trees. `wat` needs the tilde pin so a bare

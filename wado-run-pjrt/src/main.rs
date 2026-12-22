@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use wado_host::options::{CliExit, OptSpec, require_value};
 use wado_host::pinned_download::Pinned;
 use wado_host::runner::{Invocation, RunOptions, command_line, program_for, usage};
-use wado_host::test_serve::ServeOptions;
+use wado_host::test_serve::Session;
 
 /// The variable that names the plugin `--plugin` does not.
 const PLUGIN_VARIABLE: &str = "WADO_PJRT_PLUGIN";
@@ -103,7 +103,7 @@ async fn run(options: RunOptions, plugin: Option<PathBuf>) -> Result<(), CliExit
     host::run(&program, &options, plugin).await
 }
 
-async fn serve(options: ServeOptions, plugin: Option<PathBuf>) -> Result<(), CliExit> {
+async fn serve(session: Session, plugin: Option<PathBuf>) -> Result<(), CliExit> {
     let plugin = plugin::Plugin::open(&plugin_path(plugin).await?)?;
-    host::serve(options, plugin).await
+    host::serve(session, plugin).await
 }

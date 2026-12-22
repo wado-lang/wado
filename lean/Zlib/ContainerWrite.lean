@@ -112,10 +112,9 @@ theorem rawAt_stream (a b : List UInt8) (bs : List Block) (hne : bs ≠ []) (w :
   have hr := stream_runs w bs (8 * a.length) [] res ((packBits (bytesBits a ++ (stream 0 bs ++ post))).size * 8 + 1)
     hne hok hex (by omega) (bytesBits a) post (by rw [bytesBits_length])
   rw [stream_byte] at hr
-  simp only [rawAt, inflateAt]
+  simp only [rawAt, inflateAt, inflateRun]
   rw [show (ByteArray.empty) = bytesOf [] from rfl, Nat.mul_comm a.length 8, ← List.append_assoc]
   rw [← List.append_assoc] at hr hsize
-  simp only [ReaderT.run, StateT.run]
   rw [hr]
   simp [bind, Except.bind, pure, Except.pure, packBits_size]
   omega

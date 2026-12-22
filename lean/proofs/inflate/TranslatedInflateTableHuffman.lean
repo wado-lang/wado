@@ -167,7 +167,7 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
           some (pack (symEnt ct s).1 ((lensOf la lo n)[s]! - rootOf R0 (cntOf la lo n)) (symEnt ct s).2)) ∧
       ∀ (input out : ByteArray) (pos w : Nat), lsb input pos (lensOf la lo n)[s]! = b % 2 ^ (lensOf la lo n)[s]! →
         (pos + (lensOf la lo n)[s]! - 1) / 8 < input.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + (lensOf la lo n)[s]!, out⟩) := by
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + (lensOf la lo n)[s]!, out⟩ := by
   have hc16 := cnt_high la lo n hl16
   have hmn := offOf_cnt_le la lo n 16
   have hM := down_le (cntOf la lo n) 15

@@ -48,8 +48,8 @@ handle on `core:eval`.
 `wado_host::test_protocol` defines it. Each message is one CBOR item behind its
 length, a big-endian `u32`, over the runner's stdin and stdout.
 
-- `wado` → runner: `Hello`, `Load`, `Run`, `Unload`, `Evaluated`
-- runner → `wado`: `Hello`, `Loaded`, `Eval`, `Ran`
+- `wado` → runner: `Hello`, `Alive`, `Load`, `Run`, `Unload`, `Evaluated`
+- runner → `wado`: `Hello`, `Alive`, `Ready`, `Loaded`, `Eval`, `Ran`
 
 The encoding is `minicbor-serde`, so the messages are plain serde types. A
 component travels whole, as its Wasm bytes, and the runner compiles it with its
@@ -70,12 +70,57 @@ why. A runner that exits or breaks the protocol fails what waits on it with that
 reason instead of hanging the run, and so does a panic in the runner, which
 exits it. A panic in `wado`, including one answering an `eval`, ends the run.
 
+### Every wait has a deadline
+
+Neither end trusts the pipe to report the other gone. Over a relay such as
+`ssh`, a lost network delivers no end of file, and a test blocked in a native
+call, such as one into a PJRT plugin, is beyond the runner's own epoch
+deadline. So nothing either end waits on is unbounded.
+
+- Each end sends `Alive` every 5 s, and gives the other up after 15 s with no
+  byte at all. This catches a lost link, even while a long test runs or the
+  runner waits for `wado` to compile the next file. A large component still
+  arriving is not silence.
+- Each request's deadline counts from the start of its send, so a transfer that
+  stalls or crawls is bounded too. `wado` sends one load or test
+  at a time, so none waits in the runner's queue while its clock runs. The
+  runner runs one thing at a time anyway, so this costs only the overlap of the
+  next transfer with the current test.
+- A runner answers `Hello` before it sets up its host, which may fetch a PJRT
+  plugin, and says `Ready` once it has. `wado_host::runner::command_line`
+  greets before it calls a runner's own code, so no runner can set up first.
+
+| Request              | Who waits | Deadline                                    |
+| -------------------- | --------- | ------------------------------------------- |
+| `Hello`              | both      | 30 s                                        |
+| `Hello` → `Ready`    | `wado`    | 10 min, the runner's setup                  |
+| `Load` → `Loaded`    | `wado`    | 5 min, the runner's compile                 |
+| `Run` → `Ran`        | `wado`    | the test's timeout + 10 s, less its `eval`s |
+| `Eval` → `Evaluated` | runner    | 5 min, `wado`'s compile and run             |
+
+A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
+`Eval` says whether the test or one of its workers made it. Each value is one
+constant in `wado_host::test_protocol`, not an option. They are first guesses,
+to revisit once there are more users than Loam.
+
+Past a deadline, `wado` gives the runner up. It kills the runner and closes the
+runner's stdin, so a runner behind a wrapper the kill does not reach reads the
+end of its input. A test that missed its deadline reports as timed out, as
+under a plain `wado test`, and every other load and test waiting fails with
+why. From then on nothing of `wado`'s waits on the runner.
+
+Each end beats and watches the other from `Hello` on, the runner's setup
+included. Once `wado` is gone, by end of file, silence, a failed write or a
+missed `eval`, the runner exits at once, even with a test still blocked in a
+native call. It runs no exit handlers, since a GPU driver's deadlock with a
+call still in the driver.
+
 ### What changes under `--on`
 
 - The runner runs its tests one at a time, so a device is never shared between
-  two tests. A test the runner ran reports its own time on the runner, which
-  leaves out the wait for its turn. A test that failed because the runner went
-  away reports the time since `wado` sent it.
+  two tests. A test the runner ran reports its own time on the runner. A test
+  that failed because the runner went away reports the time since `wado` began
+  waiting for its turn.
 - No test result is read from the test cache or recorded to it, since a pass
   on one host says nothing of another. Compiled components and `core:eval`
   outcomes are cached as under a plain `wado test`.
@@ -104,14 +149,15 @@ filesystem or network. The roadmap's first item builds that.
    runner's device imports and no filesystem or network, and its cached outcome
    is keyed by the host. Done when a test on `wado-run-pjrt` can `eval` a
    program that reaches the device.
+2. Start the runner afresh. A runner given up for a missed deadline now ends
+   the run's other tests too, each failing with the reason. Instead, `wado`
+   starts the runner again, and the tests left run on it. Done when a run in
+   which one test blocks the runner reports every other test as it ran.
 
 ## Known gaps
 
 - No test result is cached under `--on`, so every run reruns every test on the
   device.
-- A runner that stops answering without exiting hangs the run. `wado` sets no
-  deadline of its own, and the runner's epoch deadline cannot interrupt a call
-  blocked in native code, such as one into a PJRT plugin.
 - `<command>` is split at whitespace with no quoting, so neither the runner's
   path nor an argument to it may hold a space.
 - A runner runs one test at a time, even where its device could run several.

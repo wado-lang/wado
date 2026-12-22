@@ -24,28 +24,22 @@ theorem foldl_copied (out : ByteArray) (dist : Nat) :
 
 theorem copyBack_ok (dist len : Nat) (input : ByteArray) (w pos : Nat) (out : ByteArray)
     (h1 : dist ≤ out.size) (h2 : dist ≤ w) :
-    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, copied out dist len⟩) := by
+    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok () ⟨pos, copied out dist len⟩ := by
   unfold copyBack
   simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, Std.Legacy.Range.size,
     Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one, foldl_copied, pure_bind]
-  simp [show ¬ dist > out.size by omega, show ¬ dist > w by omega, get, getThe, MonadStateOf.get,
-    StateT.get, read, readThe, MonadReaderOf.read, ReaderT.read, set, MonadStateOf.set,
-    StateT.set, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, bind, ReaderT.bind, StateT.bind,
-    Except.bind, pure, StateT.pure, Except.pure, monadLift, MonadLift.monadLift, liftM]
+  simp [show ¬ dist > out.size by omega, show ¬ dist > w by omega]
 
+/-- A copy reaching too far fails, with the state it started in. -/
 theorem copyBack_far (dist len : Nat) (input : ByteArray) (w pos : Nat) (out : ByteArray)
     (h : out.size < dist ∨ w < dist) :
-    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .error .distanceTooFar := by
+    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .error .distanceTooFar ⟨pos, out⟩ := by
   unfold copyBack
-  rcases h with h | h <;>
-  simp [h, get, getThe, MonadStateOf.get, StateT.get, read, readThe, MonadReaderOf.read, ReaderT.read, bind,
-    ReaderT.bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, monadLift, MonadLift.monadLift, liftM,
-    throw, throwThe, MonadExceptOf.throw, StateT.lift]
+  rcases h with h | h <;> simp [h]
 
 theorem emit_ok (b : UInt8) (env : Env) (pos : Nat) (out : ByteArray) :
-    emit b env ⟨pos, out⟩ = .ok ((), ⟨pos, out.push b⟩) := by
-  simp [emit, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, monadLift, MonadLift.monadLift,
-    pure, Except.pure]
+    emit b env ⟨pos, out⟩ = .ok () ⟨pos, out.push b⟩ := by
+  simp [emit]
 
 theorem copied_size (out : ByteArray) (dist : Nat) : ∀ n, (copied out dist n).size = out.size + n
   | 0 => rfl
@@ -106,7 +100,7 @@ theorem literal_runs (o : «core:zlib/Output») (P cap s mx c F : Nat) (out : By
     (env : Env) (pos : Nat) (hFr : BlkFramed P s cap Fr)
     (hp : o.bytes.block.ptr = Int32.ofNat P) (hl : o.len = Int32.ofNat (s + out.size)) (hm : o.max = Int32.ofNat mx)
     (hmx : s + out.size < mx) (h31 : mx < 2 ^ 31) (hroom : s + out.size < cap) (hc : c < 256) :
-    emit (UInt8.ofNat c) env ⟨pos, out⟩ = .ok ((), ⟨pos, out.push (UInt8.ofNat c)⟩) ∧
+    emit (UInt8.ofNat c) env ⟨pos, out⟩ = .ok () ⟨pos, out.push (UInt8.ofNat c)⟩ ∧
     Runs F («core:zlib/core:zlib/Output::literal» o (Int32.ofNat c))
       (.Ok, { o with len := Int32.ofNat (s + out.size + 1) })
       (Outs P cap s out Fr) (Outs P cap s (out.push (UInt8.ofNat c)) Fr) := by
@@ -306,7 +300,7 @@ theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat)
     (hd1 : 1 ≤ dist) (hd : dist ≤ out.size) (hdw : dist ≤ w) (hw31 : w < 2 ^ 31)
     (hmx : s + out.size + len ≤ mx) (hmx31 : mx < 2 ^ 31)
     (hroom : s + out.size + len + 15 ≤ cap) (hcap : cap < 2 ^ 31) (hF : len < F) :
-    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, copied out dist len⟩) ∧
+    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok () ⟨pos, copied out dist len⟩ ∧
     Runs F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Ok, { o with len := Int32.ofNat (s + out.size + len) })
       (Outs P cap s out Fr) (Outs P cap s (copied out dist len) Fr) := by
@@ -343,7 +337,7 @@ theorem copy_match_far (o : «core:zlib/Output») (s len dist F : Nat) (out inpu
     (H : Mem → Prop) (hs : o.start = Int32.ofNat s) (hl : o.len = Int32.ofNat (s + out.size))
     (hwin : o.window = Int32.ofNat w) (hd31 : dist < 2 ^ 31) (hw31 : w < 2 ^ 31) (hsz : s + out.size < 2 ^ 31)
     (h : out.size < dist ∨ w < dist) :
-    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .error .distanceTooFar ∧
+    copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .error .distanceTooFar ⟨pos, out⟩ ∧
     Yields F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Err .InvalidDeflateData, o) H := by
   refine ⟨copyBack_far dist len input w pos out h, ?_⟩

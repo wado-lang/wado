@@ -126,7 +126,10 @@ Infrastructure:
 
 ## Roadmap
 
-- Completion, formatting, rename, code actions.
+- Completion, formatting, code actions.
+- Rename. `wado lsp` serves it, but the bundled server and the `wado-lsp`
+  binary cannot list a package's files, which a rename edits, so neither offers
+  it.
 - Inlay hints for inferred types.
 - Workspace symbols and call hierarchy.
 - Single-file mount for imports outside any workspace folder (tracked as a

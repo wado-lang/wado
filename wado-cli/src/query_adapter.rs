@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::sync::Semaphore;
@@ -293,7 +293,7 @@ struct SymbolQuery {
 /// A synthetic entry at a base directory, before anything is imported into it.
 struct QueryEnv {
     host: FilesystemCompilerHost,
-    base_dir: std::path::PathBuf,
+    base_dir: PathBuf,
     uri: String,
 }
 
@@ -430,7 +430,8 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
     let parsed = parse_notation(notation)?;
     let env = query_env(base).await?;
     let invocations = symbol_invocations(&parsed.module, &env).await?;
-    let (engine, _) = open_workspace(&env, Some(&parsed.module), invocations).await?;
+    let loadable = workspace_module_specs(&env.base_dir)?;
+    let (engine, _) = open_workspace(&env, loadable, Some(&parsed.module), invocations).await?;
     Ok(SymbolQuery {
         parsed,
         engine,
@@ -450,7 +451,8 @@ pub(crate) async fn open_package_for_edit(
 ) -> Result<(wado_lsp::Engine, FilesystemCompilerHost, String), CliExit> {
     let env = query_env(base).await?;
     let invocations = symbol_invocations(module, &env).await?;
-    let (engine, dropped) = open_workspace(&env, Some(module), invocations).await?;
+    let loadable = package_module_specs(&env.base_dir)?;
+    let (engine, dropped) = open_workspace(&env, loadable, Some(module), invocations).await?;
     if !dropped.is_empty() {
         return Err(CliExit::error(
             "the files above do not analyze, and an edit would miss what they name",
@@ -459,8 +461,8 @@ pub(crate) async fn open_package_for_edit(
     Ok((engine, env.host, env.uri))
 }
 
-/// An engine on `env`'s entry importing `target`, when given, and every `.wado`
-/// under its base directory that the analysis completes with. An analysis an error stopped
+/// An engine on `env`'s entry importing `target`, when given, and every module
+/// of `loadable` that the analysis completes with. An analysis an error stopped
 /// answers for part of the workspace, so the files the errors name are left
 /// out and the rest analyzed again. Where the errors name none of them, the
 /// files are probed one by one, since two can disagree only together: two
@@ -470,13 +472,11 @@ pub(crate) async fn open_package_for_edit(
 /// the specs of the files left out.
 async fn open_workspace(
     env: &QueryEnv,
+    mut loadable: Vec<String>,
     target: Option<&str>,
     invocations: Option<InvocationIndex>,
 ) -> Result<(wado_lsp::Engine, Vec<String>), CliExit> {
-    let mut loadable: Vec<String> = workspace_module_specs(&env.base_dir)?
-        .into_iter()
-        .filter(|spec| Some(spec.as_str()) != target)
-        .collect();
+    loadable.retain(|spec| Some(spec.as_str()) != target);
     let mut dropped = Vec::new();
     loop {
         let engine = open_entry(
@@ -563,25 +563,41 @@ async fn file_analyzes(base_dir: &Path, host: &FilesystemCompilerHost, spec: &st
 }
 
 /// Relative module specs (`./sub/x.wado`) for every `.wado` file under `root`,
-/// sorted. Unfiltered by `[test]` / `[format]`: a fixture those sections
-/// exclude is still a place a symbol is used. The queried module itself is
-/// imported by [`imports_with_target`] whatever this returns.
+/// the packages nested there included, sorted: what a query reads. Unfiltered
+/// by `[test]` / `[format]`: a fixture those sections exclude is still a place
+/// a symbol is used. The queried module itself is imported by
+/// [`imports_with_target`] whatever this returns.
 fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
-    let entry = root.join(QUERY_ENTRY);
-    let mut specs: Vec<String> = discover::discover_tree(root, &discover::no_filters)?
+    let files = discover::discover_tree(root, &discover::no_filters)?
         .into_iter()
-        .flat_map(|pkg| pkg.files)
+        .flat_map(|pkg| pkg.files);
+    Ok(module_specs(root, files))
+}
+
+/// [`workspace_module_specs`] for the package at `root` alone, which an edit
+/// reads, and `wado lsp` lists for one: a package nested inside is one of its
+/// own, with dependencies this one lacks.
+pub(crate) fn package_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
+    let files = discover::package_files(root, &discover::no_filters)?;
+    Ok(module_specs(root, files))
+}
+
+/// The specs, sorted, of `files` under `root`, the synthetic entry left out.
+fn module_specs(root: &Path, files: impl IntoIterator<Item = PathBuf>) -> Vec<String> {
+    let entry = root.join(QUERY_ENTRY);
+    let mut specs: Vec<String> = files
+        .into_iter()
         .filter(|p| *p != entry)
         .filter_map(|p| {
             let rel = p
                 .strip_prefix(root)
-                .expect("discover_tree yields paths under the root it walked");
+                .expect("discovery yields paths under the root it walked");
             // A file no Wado path names is no module a `use` reaches.
             WadoPath::of_host(rel).ok().map(WadoPath::into_string)
         })
         .collect();
     specs.sort();
-    Ok(specs)
+    specs
 }
 
 /// Report a failed symbol resolution on stderr. For a missing symbol, list the
@@ -838,7 +854,8 @@ pub async fn run_reach(
         .map(|from| package_module(&env.base_dir, from))
         .transpose()?;
     let target = parsed.as_ref().map(|parsed| parsed.module.as_str());
-    let (engine, dropped) = open_workspace(&env, target, None).await?;
+    let loadable = workspace_module_specs(&env.base_dir)?;
+    let (engine, dropped) = open_workspace(&env, loadable, target, None).await?;
     let mut entries = match engine
         .reach_report(&env.uri, parsed.as_ref(), &dropped, &env.host)
         .await
@@ -889,9 +906,7 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
     let module = WadoPath::of_host(relative)
         .map_err(|_| missing())?
         .into_string();
-    let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));
-    if owner.as_deref().unwrap_or(root) != root || !workspace_module_specs(root)?.contains(&module)
-    {
+    if !package_module_specs(root)?.contains(&module) {
         return Err(missing());
     }
     Ok(module)
