@@ -155,7 +155,10 @@ pub struct Connection {
 }
 
 impl Connection {
-    pub fn new(limits: Limits) -> Connection {
+    pub fn new(limits: Limits) -> Connection
+        contract limits.max_frame >= MAX_CONTROL_PAYLOAD
+        contract limits.max_message >= 0
+    {
         return Connection {
             decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
             max_message: limits.max_message,

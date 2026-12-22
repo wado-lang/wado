@@ -402,6 +402,11 @@ test "limits too small for a control frame break listen's contract" {
 }
 
 #[expect_trap]
+test "a negative message limit breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { max_message: -1 });
+}
+
+#[expect_trap]
 test "a handshake timeout the clock cannot reach breaks listen's contract" {
     let _ = listen(loopback(0), Limits { handshake_timeout: u64::MAX as Duration });
 }

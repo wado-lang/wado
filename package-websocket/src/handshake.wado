@@ -418,13 +418,10 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
     if v[5] != b'1' {
         return Err(refuse(505, "the HTTP version is not 1"));
     }
-    // RFC 9112 §3: a method "longer than any that it implements SHOULD respond
-    // with a 501"; RFC 9110 §9.1: the method is case-sensitive.
+    // RFC 9110 §9.1: the method is case-sensitive, and one "that is
+    // unrecognized or not implemented SHOULD respond with the 501".
     if method != "GET" {
-        if method.len() > 3 {
-            return Err(refuse(501, "the method is longer than any served"));
-        }
-        return Err(refuse(405, "the method is not GET"));
+        return Err(refuse(501, "the method is not GET"));
     }
     return Ok([target_form(&target)?, v[7] == b'0']);
 }

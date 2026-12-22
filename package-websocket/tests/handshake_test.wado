@@ -154,17 +154,13 @@ test "an unknown field is ignored" {
     assert status(with_line("X-Anything: whatever")) == 0;
 }
 
-// RFC 9112 §3: a method "longer than any that it implements SHOULD respond with
-// a 501"; RFC 9110 §15.5.6: a 405 "MUST generate an Allow header field".
+// RFC 9110 §9.1: a method "that is unrecognized or not implemented SHOULD
+// respond with the 501", and the method is case-sensitive.
 
 test "a method other than GET is refused" {
-    assert status(SAMPLE.replace("GET ", "POST ")) == 501;
-    assert status(SAMPLE.replace("GET ", "PUT ")) == 405;
-    assert status(SAMPLE.replace("GET ", "get ")) == 405;
-    let Err(refusal) = read(SAMPLE.replace("GET ", "PUT ")) else {
-        unreachable();
-    };
-    assert text(refusal.response()).contains("\r\nAllow: GET\r\n");
+    for let method of ["POST", "PUT", "get", "FOO", "G"] as List<String> {
+        assert status(SAMPLE.replace("GET ", `${method} `)) == 501, method;
+    }
 }
 
 // RFC 9112 §3, §3.2.
