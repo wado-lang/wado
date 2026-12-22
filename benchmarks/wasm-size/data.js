@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797942690383,
+  "lastUpdate": 1797944435267,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98749,6 +98749,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7ec23f6b2565cbf0439a5ba81faa6a589b966027"
         },
         "date": 1797942689478,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d02e8c3b696eab254a9a36010659ccc3929ba500",
+          "message": "Merge pull request #3200 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): bound decompress_eq's output by what the spec writes, failing or not",
+          "timestamp": "2026-12-22T21:18:43+09:00",
+          "tree_id": "5d047516c4c263e0b9674d1f77e1377fb41954fe",
+          "url": "https://github.com/wado-lang/wado/commit/d02e8c3b696eab254a9a36010659ccc3929ba500"
+        },
+        "date": 1797944434513,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
