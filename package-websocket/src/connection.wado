@@ -340,7 +340,7 @@ impl Connection {
         // Data frames that arrive after this end sent its Close are still the
         // client's; they are delivered, and nothing more is sent.
         let message = if partial.opcode == Opcode::Text {
-            Message::Text(unchecked String::from_utf8(partial.data));
+            Message::Text(vouched String::from_utf8(partial.data));
         } else {
             Message::Binary(partial.data);
         };

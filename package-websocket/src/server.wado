@@ -98,7 +98,7 @@ struct Closing {
 
 /// The client's receive stream.
 affine variant Inlet {
-    /// A read is in flight; the server's waitable set holds the stream.
+    /// A read is in flight; the server's selector holds the stream.
     Reading,
     /// No read is in flight, while the program decides on the request.
     Paused(Stream<u8>),
@@ -111,7 +111,7 @@ affine variant Outlet {
     /// No write is in flight.
     Idle(StreamWritable<u8>),
     /// A write of this many bytes from `Client::sent` is in flight; the
-    /// server's waitable set holds the stream.
+    /// server's selector holds the stream.
     Writing(i32),
     /// The stream is dropped, which sent the FIN.
     Shut,
@@ -134,7 +134,7 @@ affine struct Client {
 
 /// The listener's stream of accepted sockets.
 affine variant Acceptor {
-    /// A read is in flight; the server's waitable set holds the stream.
+    /// A read is in flight; the server's selector holds the stream.
     Accepting,
     /// The server holds `Limits::max_clients`, so nothing is accepted until
     /// one leaves; the host's backlog holds the rest.
@@ -166,7 +166,7 @@ pub affine struct Server<affine W: Waitable = Nothing> {
     serial: i32,
     listener: TcpSocket,
     acceptor: Acceptor,
-    pending: WaitableSet<Pending<W>>,
+    pending: Selector<Pending<W>>,
     clients: List<Client>,
     /// What happened, oldest first, and below it in `ready` what `next`
     /// returns before any of it, newest first: popping from the end keeps
@@ -204,7 +204,7 @@ pub fn listen<affine W: Waitable = Nothing>(
         serial: SERVERS,
         listener,
         acceptor: Acceptor::Accepting,
-        pending: WaitableSet::<Pending<W>>::new(),
+        pending: Selector::<Pending<W>>::new(),
         clients: [],
         events: [],
         ready: [],
@@ -235,7 +235,7 @@ impl<affine W: Waitable> Server<W> {
     /// `Ready` event once it is ready. A program that answers a `Connecting`
     /// client only after waiting on something of its own hands it over here,
     /// and the other clients are served meanwhile.
-    pub fn wait_for(&mut self, waitable: W) {
+    pub fn wait_for(&mut self, waitable: W) with WaitableSet {
         self.programs += 1;
         self.pending.insert(Pending::Program(waitable));
     }
@@ -742,8 +742,8 @@ impl<affine W: Waitable> Server<W> {
         }
     }
 
-    /// Drops the members of the waitable set `unwanted` picks.
-    fn cancel(&mut self, unwanted: fn(&Pending<W>) -> bool) {
+    /// Drops the members of the selector `unwanted` picks.
+    fn cancel(&mut self, unwanted: fn(&Pending<W>) -> bool) with WaitableSet {
         for let member of self.pending.drain() {
             if unwanted(&member) {
                 builtin::drop(member);
