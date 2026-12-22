@@ -2012,7 +2012,7 @@ async fn run_in_wado(
     start: Instant,
 ) -> Result<RanTest, String> {
     let path = &job.module.path;
-    let clock = Arc::new(TestClock::new(start));
+    let clock = Arc::new(TestClock::new(start.into()));
     let (store, stdout, stderr) = runtime::create_test_store(
         &wado.engine,
         &job.module.grants,

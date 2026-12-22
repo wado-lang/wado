@@ -81,7 +81,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
   counts the test's own time and leaves out `eval`, the call, and how it ended.
   Whether that end passes the test is the caller's to judge.
 - `test_protocol.rs`, `test_serve.rs` — `wado test --on <runner>`: the messages
-  `wado` and a runner exchange over the runner's stdin and stdout, and the
+  `wado` and a runner exchange over the runner's stdin and stdout, each wait
+  under a deadline, and the
   runner's end, which loads each component, runs each test on its own host and
   sends each `core:eval` back to `wado`. Each side refuses a peer of another
   Wado version.
