@@ -64,21 +64,9 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-<<<<<<< HEAD
 use crate::name::{
-    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
-    namespace_member_alias, namespaced_name, split_namespace_member,
+    FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias, namespaced_name,
 };
-use crate::primitive::PrimitiveType;
-||||||| 48a890048b4
-use crate::name::{
-    FqTypeName, NEVER_TYPE_NAME, SHARED_TYPE_NAME, UNIT_TYPE_NAME, contract_holder_name,
-    namespace_member_alias, split_namespace_member,
-};
-use crate::primitive::PrimitiveType;
-=======
-use crate::name::{FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias};
->>>>>>> origin/main
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
