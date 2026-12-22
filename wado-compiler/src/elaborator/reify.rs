@@ -2911,7 +2911,9 @@ impl<'a> Reify<'a> {
                 call
             }
             ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Move => {
-                let place = self.reify_expr(&unary.expr, ctx, expected_type);
+                // What the target asks of the value is asked of the move: a
+                // conversion inside it would leave no place to move out of.
+                let place = self.reify_expr(&unary.expr, ctx, None);
                 if self.tysys.type_table.borrow().is_never(place.type_id) {
                     return place;
                 }

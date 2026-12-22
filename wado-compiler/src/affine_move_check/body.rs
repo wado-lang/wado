@@ -361,9 +361,7 @@ struct OwnerSite {
     region: Option<Region>,
     /// Where the reference was taken.
     span: Span,
-    /// Only an affine local moves, and only dropping one ends what a reference
-    /// into it reads.
-    affine: bool,
+    holding: Holding,
     /// Whether the value may write through to the local: a `&mut`, or a
     /// closure making a `&mut` use of its capture.
     writes: bool,
@@ -375,12 +373,27 @@ struct OwnerSite {
     elsewhere: IndexSet<u32>,
 }
 
+/// What a local holds of the place a reference reaches through it, which says
+/// what ends the reference.
+#[derive(Clone, Copy, PartialEq)]
+enum Holding {
+    /// An affine value: a move, a drop, and a `&mut` use that may move it out.
+    Affine,
+    /// A copyable value: only a written move.
+    Copyable,
+    /// A reference the place lies behind: nothing done to the local.
+    Referent,
+}
+
 impl OwnerSite {
-    /// Whether a reference so taken can raise anything: a move or a drop ends
-    /// only what reaches an affine local, and only a write through the value
-    /// disturbs one or stores into it.
+    fn is_affine(&self) -> bool {
+        self.holding == Holding::Affine
+    }
+
+    /// Whether a reference so taken can raise anything: one behind another
+    /// reference does only where a write through it stores into the local.
     fn matters(&self) -> bool {
-        self.affine || self.writes
+        self.holding != Holding::Referent || self.writes
     }
 }
 
@@ -928,17 +941,16 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// The affine owner's name, and why it no longer holds what `holder` reads
-    /// through it, if it does not.
+    /// The owner's name, and why it no longer holds what `holder` reads through
+    /// it, if it does not.
     fn site_gone(&self, holder: Var, owner: &Owner, site: &OwnerSite) -> Option<(String, Gone)> {
-        if !site.affine {
-            return None;
-        }
-        let gone = site.gone.or_else(|| match site.region {
-            Some(region) => self
+        let gone = site.gone.or_else(|| match (site.holding, site.region) {
+            (Holding::Referent, _) => None,
+            (Holding::Copyable, _) => self.moved_out(owner, &site.elsewhere),
+            (Holding::Affine, Some(region)) => self
                 .temporary_gone(region)
                 .or_else(|| self.disturbed_since(holder, owner, &site.elsewhere)),
-            None => self.owner_gone(holder, owner, &site.elsewhere),
+            (Holding::Affine, None) => self.owner_gone(holder, owner, &site.elsewhere),
         })?;
         Some((site.name.clone(), gone))
     }
@@ -973,14 +985,20 @@ impl<'t, 's> Walker<'t, 's> {
         {
             return Some(Gone::Ended);
         }
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        if let Some(moved) = self
-            .moves_overlapping(owner.var, &path)
-            .find(|event| !elsewhere.contains(&event.serial))
-        {
-            return Some(Gone::Moved(moved.span));
+        self.moved_out(owner, elsewhere)
+            .or_else(|| self.disturbed_since(holder, owner, elsewhere))
+    }
+
+    /// The move out of the binding `owner` names, if there is one other than
+    /// the events `elsewhere`.
+    fn moved_out(&self, owner: &Owner, elsewhere: &IndexSet<u32>) -> Option<Gone> {
+        if self.instance(owner.var) != owner.instance {
+            return None;
         }
-        self.disturbed_since(holder, owner, elsewhere)
+        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
+        self.moves_overlapping(owner.var, &path)
+            .find(|event| !elsewhere.contains(&event.serial))
+            .map(|event| Gone::Moved(event.span))
     }
 
     /// The `&mut` use, not through `holder`, that may have moved what `holder`
@@ -1325,7 +1343,8 @@ impl<'t, 's> Walker<'t, 's> {
                 })
                 .map(|(_, event)| Gone::Moved(event.span))
                 .or_else(|| {
-                    (owner.path.len() > place.fields.len()
+                    (site.is_affine()
+                        && owner.path.len() > place.fields.len()
                         && paths_overlap(&owner.path, &place.fields))
                     .then_some(Gone::Replaced(at))
                 });
@@ -1589,7 +1608,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             let writes = disturbed_captures.contains(&var);
             let site = OwnerSite {
-                affine: self.owns_drop_glue(var),
+                holding: self.holding(var),
                 name: format!("`{name}`"),
                 region: None,
                 span: closure.span,
@@ -1622,6 +1641,14 @@ impl<'t, 's> Walker<'t, 's> {
     fn owns_drop_glue(&self, var: Var) -> bool {
         self.local_type(var)
             .is_some_and(|ty| self.carries_drop_glue(ty))
+    }
+
+    fn holding(&self, var: Var) -> Holding {
+        if self.owns_drop_glue(var) {
+            Holding::Affine
+        } else {
+            Holding::Copyable
+        }
     }
 
     fn visit_assign(&mut self, target: &'t TirExpr, value: &'t TirExpr) {
@@ -1701,7 +1728,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// Refuse a store of a reference into an affine local in a global, which
     /// outlives every local.
     fn refuse_global_store(&mut self, global: &str, owners: &Owners) {
-        if let Some(site) = owners.values().find(|site| site.affine) {
+        if let Some(site) = owners.values().find(|site| site.is_affine()) {
             let (owner, span) = (site.name.clone(), site.span);
             self.report(
                 MoveError::GlobalHoldsReference {
@@ -1995,7 +2022,11 @@ impl<'t, 's> Walker<'t, 's> {
                     span: expr.span,
                     // A place reached through a reference is the referent's,
                     // which the local does not own.
-                    affine: self.owns_drop_glue(var) && !place.through_reference,
+                    holding: if place.through_reference {
+                        Holding::Referent
+                    } else {
+                        self.holding(var)
+                    },
                     writes,
                     gone: None,
                     elsewhere: IndexSet::default(),
@@ -2054,7 +2085,7 @@ impl<'t, 's> Walker<'t, 's> {
             name: format!("the temporary at {}:{}", span.line, span.column),
             region: Some(region),
             span,
-            affine: true,
+            holding: Holding::Affine,
             writes,
             gone: None,
             elsewhere: IndexSet::default(),
@@ -2174,7 +2205,7 @@ impl<'t, 's> Walker<'t, 's> {
                     Some(region) => region.serial >= self.own_regions_from,
                     None => self.is_own_local(owner.var),
                 };
-                site.affine && own
+                site.is_affine() && own
             })
             .map(|(_, site)| site.clone())
     }

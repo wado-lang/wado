@@ -1,0 +1,102 @@
+// `(move x)` lent as a `&mut` is written, and `x` shares nothing with the
+// copies made of it, nor with what it was copied from.
+struct Names { items: List<i32> }
+
+affine struct Token {}
+
+impl Drop for Token {
+    fn drop(self) {}
+}
+
+affine struct Conn { names: List<i32>, token: Token }
+
+impl Conn {
+    fn grow(&mut self) { self.names.push(9); }
+}
+
+fn grow(xs: List<i32>) { (move xs).push(2); }
+
+fn grow_generic<affine T: Default>(xs: List<T>) {
+    let ys = move xs;
+    (move ys).push(T::default());
+}
+
+global SHARED: List<i32> = [1];
+
+test "a copied binding" {
+    let xs: List<i32> = [1];
+    let ys = xs;
+    (move ys).push(2);
+    assert xs.len() == 1;
+}
+
+test "a parameter" {
+    let xs: List<i32> = [1];
+    grow(xs);
+    grow_generic(xs);
+    assert xs.len() == 1;
+}
+
+test "a closure's parameter" {
+    let f = |xs: List<i32>| { (move xs).push(1); };
+    let xs: List<i32> = [1];
+    f(xs);
+    assert xs.len() == 1;
+}
+
+test "a global's copy" {
+    let g = SHARED;
+    (move g).push(2);
+    assert SHARED.len() == 1;
+}
+
+test "a moved field" {
+    let c = Names { items: [1] };
+    let items = c.items;
+    (move c.items).push(1);
+    assert items.len() == 1;
+}
+
+test "a field of the value moved" {
+    let c = Names { items: [1] };
+    let d = c;
+    (move c).items.push(1);
+    assert d.items.len() == 1;
+}
+
+test "an element of the value moved" {
+    let rows: List<List<i32>> = [[1]];
+    let kept = rows;
+    (move rows)[0].push(1);
+    assert kept[0].len() == 1;
+}
+
+test "elements iterated by `&mut`" {
+    let rows: List<Names> = [Names { items: [1] }];
+    let kept = rows;
+    for let row of &mut (move rows) { row.items.push(1); }
+    assert kept[0].items.len() == 1;
+}
+
+test "a pattern's binding" {
+    let opt: Option<List<i32>> = Some([1]);
+    let kept = opt;
+    if let Some(xs) = opt { (move xs).push(1); }
+    assert kept.unwrap().len() == 1;
+}
+
+test "a copyable field of an affine value" {
+    let a = Conn { names: [1], token: Token {} };
+    let names = a.names;
+    (move a).grow();
+    let b = Conn { names: [1], token: Token {} };
+    let more = b.names;
+    (move b).names.push(1);
+    let c = Conn { names: [1], token: Token {} };
+    let last = c.names;
+    (move c.names).push(1);
+    assert names.len() + more.len() + last.len() == 3;
+}
+
+__DATA__
+{"test": {}}

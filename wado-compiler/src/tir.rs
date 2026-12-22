@@ -4119,12 +4119,12 @@ impl FrameLocals<'_> {
         u32::try_from(next).unwrap()
     }
 
-    pub fn alloc(&mut self, name: String, type_id: TypeId) -> u32 {
+    pub fn alloc(&mut self, name: String, type_id: TypeId, is_mut: bool) -> u32 {
         let index = self.next_index();
         let local = TirLocal {
             name,
             type_id,
-            is_mut: false,
+            is_mut,
             span: Span::default(),
         };
         match self {

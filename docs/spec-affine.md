@@ -105,7 +105,18 @@ given away whichever arm runs and whether the pattern matches or not. A
 
 `move x` gives the value of `x` away. It applies to a value of any type, so a
 copyable value given away is gone too: using `x` afterwards is an error until
-`x` is assigned again.
+`x` is assigned again. So is reading it through a reference or a closure that
+reached it before the move.
+
+<!-- {"fixture":"move_copyable_dangles_error.wado"} -->
+
+```wado
+fn through_closure(xs: List<i32>) -> i32 {
+    let count = || xs.len();
+    take(move xs);
+    return count();
+}
+```
 
 <!-- {"fixture":"move_prefix.wado"} -->
 
