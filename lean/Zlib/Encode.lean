@@ -164,10 +164,9 @@ theorem readMsb_msbBits (n : Nat) :
 
 /-- Lengths `Huffman.check` accepts ask for no more codes than there are. -/
 theorem check_left (h : Huffman) (d : Bool) (env : Env) (st st' : State)
-    (hok : h.check d env st = .ok ((), st')) : 0 ≤ h.left := by
+    (hok : h.check d env st = .ok () st') : 0 ≤ h.left := by
   by_cases hlt : h.left < 0
-  · simp [Huffman.check, hlt, throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift,
-      StateT.lift, bind, ReaderT.bind, StateT.bind, Except.bind] at hok
+  · simp [Huffman.check, hlt] at hok
   · omega
 
 /-- Lengths that ask for no more codes than there are, as `Huffman.check`
@@ -205,7 +204,7 @@ theorem decode_written (lengths : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths l
     (s : Nat) (hs : s < lengths.size) (hL1 : 1 ≤ lengths[s]!) (hL : lengths[s]! ≤ maxBits)
     (pre post : List Bool) (out : ByteArray) :
     (Huffman.ofLengths lengths).decode ⟨packBits (pre ++ codeBits lengths s ++ post), w⟩ ⟨pre.length, out⟩ =
-      .ok (s, ⟨pre.length + lengths[s]!, out⟩) := by
+      .ok s ⟨pre.length + lengths[s]!, out⟩ := by
   apply decode_canonical lengths s hs hL1 hL
   · rw [packBits_size]
     simp only [codeBits, List.length_append, msbBits_length]

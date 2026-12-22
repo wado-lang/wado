@@ -420,7 +420,7 @@ not all zero these are the ones `inflate_table` builds a table for; lengths
 all zero it refuses, where `inflate_table` builds `inflate_table_empty`'s
 table. -/
 theorem check_ok_iff (la : Array UInt16) (lo n : Nat) (isDistance : Bool) (env : Env) (st : Zlib.State) :
-    (Huffman.ofLengths (lensOf la lo n)).check isDistance env st = .ok ((), st) ↔
+    (Huffman.ofLengths (lensOf la lo n)).check isDistance env st = .ok () st ↔
       (∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D) ∧
         (lft (cntOf la lo n) 15 = 0 ∨
           (isDistance = true ∧ offOf (cntOf la lo n) 16 = 1 ∧ cntOf la lo n 1 = 1)) := by
@@ -432,19 +432,18 @@ theorem check_ok_iff (la : Array UInt16) (lo n : Nat) (isDistance : Bool) (env :
   rw [hneg]
   simp only [Huffman.check, left_eq, used_eq, count_eq la lo n 1 (Nat.le_refl _) (by decide)]
   by_cases h0 : lft (cntOf la lo n) 15 < 0
-  · simp [h0, throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind,
-      ReaderT.bind, StateT.bind, Except.bind]
+  · simp [h0]
     omega
-  · simp [h0, throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift, pure]
+  · simp [h0]
     split
     · rename_i hc
-      simp only [ReaderT.pure, StateT.pure, pure, Except.pure, true_iff]
+      simp only [Zlib.Dec.pure_run, true_iff]
       refine ⟨by omega, ?_⟩
       rcases hc with hc | ⟨⟨a, b⟩, d⟩
       · exact Or.inl hc
       · exact Or.inr ⟨a, b, d⟩
     · rename_i hc
-      simp only [StateT.lift, bind, Except.bind, reduceCtorEq, false_iff, not_and]
+      simp only [Zlib.Dec.throw_run, reduceCtorEq, false_iff, not_and]
       intro _ h
       rcases h with h | ⟨a, b, d⟩
       · exact hc (Or.inl h)
@@ -454,7 +453,7 @@ theorem check_ok_iff (la : Array UInt16) (lo n : Nat) (isDistance : Bool) (env :
 
 /-- A symbol `Huffman.decode` returns has a length, and so a nonzero count. -/
 theorem decode_counts (la : Array UInt16) (lo n : Nat) (input out : ByteArray) (pos w x : Nat) (st : Zlib.State)
-    (hok : (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
+    (hok : (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok x st) :
     x < n ∧ 1 ≤ la[lo + x]!.toNat ∧ la[lo + x]!.toNat ≤ 15 ∧ 0 < cntOf la lo n la[lo + x]!.toNat ∧
       readMsb input pos la[lo + x]!.toNat = code (lensOf la lo n) x := by
   obtain ⟨hx, h1, h15, -, hr, -⟩ := decode_sound (lensOf la lo n) input pos out x st hok
@@ -465,7 +464,7 @@ theorem decode_counts (la : Array UInt16) (lo n : Nat) (input out : ByteArray) (
 /-- With no lengths, `Huffman.decode` never returns a symbol. -/
 theorem empty_decodes (la : Array UInt16) (lo n : Nat) (hM0 : down (cntOf la lo n) 15 = 0)
     (input out : ByteArray) (pos w x : Nat) (st : Zlib.State) :
-    (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok (x, st) := by
+    (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st := by
   intro hok
   obtain ⟨-, h1, h15, hc, -⟩ := decode_counts la lo n input out pos w x st hok
   have := (down_spec (cntOf la lo n) 15).2 _ (by omega) h15
@@ -478,9 +477,9 @@ theorem one_decodes (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16) 
     ∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧
       tabOf 2 R0 ts la lo n wa0 ts = some (pack (symEnt 2 s).1 1 (symEnt 2 s).2) ∧
       (∀ (input out : ByteArray) (pos w : Nat), bitAt input pos = 0 → pos / 8 < input.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + 1, out⟩)) ∧
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) ∧
       (∀ (input out : ByteArray) (pos w x : Nat) (st : Zlib.State), bitAt input pos = 1 →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok (x, st)) := by
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st) := by
   obtain ⟨hz, hd1, hb1, hroot⟩ := one_facts _ hone hc1
   have hmn := offOf_cnt_le la lo n 16
   obtain ⟨hs, hL⟩ := sorted_at la wa0 lo n 0 hn (by omega) (by omega)
