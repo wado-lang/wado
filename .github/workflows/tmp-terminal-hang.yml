@@ -25,7 +25,9 @@ jobs:
       - name: Loop until it hangs
         run: |
           set -u
-          bin=$(ls -t target/debug/deps/wado_host-* | grep -v '\.' | head -n 1)
+          bin=$(cargo test --locked -p wado-host --lib --no-run --message-format=json 2> /dev/null |
+            jq -r 'select(.executable != null) | .executable' | tail -n 1)
+          test -x "$bin"
           mkdir -p out
           end=$(( $(date +%s) + 420 ))
           worker() {
