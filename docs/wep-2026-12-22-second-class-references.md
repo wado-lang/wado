@@ -125,10 +125,10 @@ This is a promise, not an optimization. A lend allocates nothing and copies no
 object. `&T` and `T` therefore say different things for a copyable type too. A
 `p: &T` looks at the caller's value, and a `p: T` receives a value of its own.
 
-A scrutinee and an iterable follow the same rule. Written plainly, what the
-pattern or the loop binds is a copy. Written with `&` or `&mut`, it is lent. A
-pattern that binds nothing copies nothing, so `opt matches { Some(_) }` works on
-an affine value.
+A scrutinee follows the same rule. Written plainly, what the pattern binds is a
+copy. Written with `&` or `&mut`, it is lent. A pattern that binds nothing copies
+nothing, so `opt matches { Some(_) }` works on an affine value. What a loop does
+follows from [the methods it calls](#iterators-and-slices-are-values).
 
 ### `move` hands a value over
 
@@ -154,8 +154,7 @@ for let c of move conns { … }
 A value no variable holds takes no `move`: `open()?.close()`. A `match move opt`
 gives `opt` away whichever arm runs, and so does an `if let` that does not match.
 
-A receiver leaves out only the `&` of a lend, which leaves the variable as it
-was.
+A receiver leaves out the `&` or `&mut` of a lend, and nothing else.
 
 A variable the body owns is moved, and so is a field path under one:
 `move h.conn`. Nothing is moved out of a lent name, an element, a `global`, a
@@ -248,13 +247,15 @@ A `Slice<T>` and a `StrSlice` are values too. A write to the collection or the
 string they came from does not show through them. The write copies the storage
 when it must. A slice copies in meaning, so its elements are of a copyable type.
 
-A loop follows from what its iterable is:
+A `for` is a way to write method calls, so its iterable stands where their
+receiver does, and means what a receiver means:
 
-- `for let v of xs` walks a copy, and `for let v of move xs` consumes `xs`.
+- `for let v of it` over an iterator calls `it.next()` each turn. The receiver of
+  `next` is `&mut self`, so the loop advances `it` where it is.
+- `for let v of xs` over a collection calls `xs.into_iter()` once, which takes
+  `self` by value. So it walks a copy, and `for let v of move xs` consumes `xs`.
 - `for let v of &xs` and `for let v of &mut xs` lend one element a turn of a
   sequence indexed by `i32`, through its projections, and copy nothing.
-- `for let v of &mut it` advances the iterator `it` where it is, and yields its
-  values. `for let v of it` walks a copy and leaves `it` where it stood.
 
 No iterator adapter takes a lend, so an affine collection is walked by `for`, or
 by a function that is lent a closure.
@@ -414,8 +415,8 @@ error only for a program that was already wrong.
 - A function returning an `Option<&T>` returns an `Option<T>`. One returning an
   `Option<&mut T>` splits into a test and a projection.
 - A stored closure that writes a variable moves the variable into a cell.
-- Two things change meaning without an error. A closure no longer sees a write
-  made after it, and `for let v of it` no longer advances `it`.
+- A closure no longer sees a write made to a variable after the closure was made,
+  and no error says so. The lint does.
 - No adapter advances an iterator in place, as `(&mut it).take(2)` does today.
 - Two elements of one list are not lent to one call by `&mut`.
 - Code that shares state writes `.value`.
