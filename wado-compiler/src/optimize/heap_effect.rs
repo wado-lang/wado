@@ -135,11 +135,6 @@ impl Prov {
         })
     }
 
-    /// The parameters the objects may come from, at any depth.
-    fn params_at_any_depth(self) -> u32 {
-        self.params.iter().fold(0, |all, &bits| all | bits)
-    }
-
     /// These origins, with parameter `i` numbered `to[i]`.
     fn renumbered(self, to: &[usize]) -> Self {
         let mut out = Self {
@@ -2999,8 +2994,7 @@ impl HeapFrame {
         let mut outside = self.classes.chain(RET);
         outside.push(self.classes.root(ELSEWHERE));
         let escaped = |chain: &[u32]| chain.iter().any(|c| outside.contains(c));
-        !prov.is_fresh()
-            && (escaped(&a) || escaped(&b) || prov.params_at_any_depth().count_ones() > 1)
+        !prov.is_fresh() && (escaped(&a) || escaped(&b) || prov.slots().count_ones() > 1)
     }
 
     /// Whether an access at a site `at` accepts, other than one through a
