@@ -202,8 +202,7 @@ pub fn listen<affine W: Waitable = Nothing>(
     limits: Limits = Limits {},
 ) -> Result<Server<W>, ErrorCode> with (TcpSocket, Stream)
     contract limits.max_head > 0
-    contract limits.max_frame >= MAX_CONTROL_PAYLOAD
-    contract limits.max_message >= 0
+    contract limits.admit_messages(), "the limits admit a control frame and an empty message"
     contract limits.max_backlog >= 0
     contract limits.max_clients > 0
     contract limits.handshake_timeout <= MAX_TIMEOUT

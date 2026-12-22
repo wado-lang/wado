@@ -99,6 +99,13 @@ pub struct Limits {
     pub close_timeout: Duration = 5_000_000_000,
 }
 
+impl Limits {
+    /// Whether a connection can run under the frame and message bounds.
+    internal fn admit_messages(&self) -> bool {
+        return self.max_frame >= MAX_CONTROL_PAYLOAD && self.max_message >= 0;
+    }
+}
+
 enum State {
     Open,
     /// This end sent a Close frame and waits for the client's.
@@ -156,8 +163,7 @@ pub struct Connection {
 
 impl Connection {
     pub fn new(limits: Limits) -> Connection
-        contract limits.max_frame >= MAX_CONTROL_PAYLOAD
-        contract limits.max_message >= 0
+        contract limits.admit_messages(), "the limits admit a control frame and an empty message"
     {
         return Connection {
             decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
