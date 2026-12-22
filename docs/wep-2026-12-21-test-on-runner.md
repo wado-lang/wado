@@ -100,8 +100,9 @@ deadline. So nothing either end waits on is unbounded.
 | `Evaluated` → `EvalRan` | `wado`    | 5 min, the runner's compile and run         |
 
 A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
-`Eval` says whether the test or one of its workers made the call. Each value is one constant in `wado_host::test_protocol`, not an option.
-They are first guesses, to revisit once there are more users than Loam.
+`Eval` says whether the test or one of its workers made the call. Each value is
+one constant in `wado_host::test_protocol`, not an option. They are first
+guesses, to revisit once there are more users than Loam.
 
 Past a deadline, `wado` gives the runner up. It kills the runner and closes the
 runner's stdin, so a runner behind a wrapper the kill does not reach reads the
@@ -142,10 +143,10 @@ generate a program for a device and check it there:
 
 An evaluation is a task of the runner's own, since its caller may end in the
 middle of one: a worker does whenever its test ends. A program whose caller has
-ended does not run, and `EvalRan` says so. One already running runs to its end,
-past the `Ran` of its test, whose deadline does not count it, unless the whole
-run ends first. `wado` hands over no load or test until it has ended, so no two
-tests ever share the device.
+ended does not run, and `EvalRan` says so. One already running goes on past the
+`Ran` of its test, whose deadline does not count it. Only its own deadline, which
+ends the runner, or the end of the whole run cuts it short. `wado` hands over no
+load or test until it has ended, so no two tests ever share the device.
 
 The program reaches what it does under a plain `wado test`
 ([WEP: Eval](./wep-2026-09-26-eval.md)), plus the runner's device: no file, no
@@ -188,7 +189,8 @@ device took part in it.
   neither does another accelerator under the same plugin file. Two machines
   reached over a relay share a key where the runner's binary and what it names
   as its device are alike. An outcome cached in one such setting answers in the
-  other. `--no-cache` avoids it.
+  other. A run under `--no-cache` reads no such outcome, but still caches its
+  own for later runs.
 - On `wado-run-pjrt`, an evaluated program opens a PJRT client of its own while
   the test may hold one. XLA's CPU plugin allows that. A TPU's is untried.
 - `<command>` is split at whitespace with no quoting, so neither the runner's
