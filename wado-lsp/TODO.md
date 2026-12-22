@@ -83,6 +83,14 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `window/workDoneProgress` (create / cancel)
 - [ ] `telemetry/event`
 
+## Open Buffers
+
+- [ ] A query reads the modules its document imports from disk, not from the
+  buffers the client holds open. Hover, definition and `prepareRename` then
+  answer from saved text: a declaration that exists only in an unsaved buffer
+  is unknown to them. So `prepareRename` refuses a name that `rename`, which
+  reads every open buffer, would rename.
+
 ## Package-Wide Analysis
 
 The synthetic entry that `wado edit`, `wado query` and the `wado lsp` rename
