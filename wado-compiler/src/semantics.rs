@@ -55,7 +55,7 @@ use crate::unparse::unparse_contract_clause_renamed;
 use crate::wit_emit::{WitContract, WitEmitInput};
 use crate::world_registry::{ExportMapping, ExportMappings, WorldRegistry, world_key};
 use crate::{
-    ast, load_erased, loader, parse, provided_imports, report_without_span, symbol_notation,
+    ast, load_erased, loader, parse, provider_directives, report_without_span, symbol_notation,
 };
 
 /// A ready-to-query analysis result.
@@ -1681,17 +1681,21 @@ fn semantics_of_erased(
     log_level: LogLevel,
 ) -> Semantics {
     let logger = Logger::new(host, log_level);
-    // A refused directive is reported, and supplies nothing.
-    let provided_import_fqs = provided_imports(&mut loaded, &logger).unwrap_or_default();
-    semantics_with_logger(
+    let (directives, refused) = provider_directives(&mut loaded);
+    let sem = semantics_with_logger(
         loaded,
         &logger,
         None,
         None,
         &LivenessScope::Compilation,
         None,
-        &provided_import_fqs,
-    )
+        &directives.into_iter().map(|d| d.fq).collect(),
+    );
+    // Reported last: a phase stops early on a logger that holds an error.
+    for error in refused {
+        let _ = logger.error(error);
+    }
+    sem
 }
 
 /// Which modules' walks recorded a fact at a node besides the module that
