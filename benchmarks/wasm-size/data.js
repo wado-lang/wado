@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797902466753,
+  "lastUpdate": 1797904639424,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98441,6 +98441,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fc352c73b653b3d0d25b89a56291b2d17d048bb6"
         },
         "date": 1797902465878,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "feb36b6699dd05df360e349ce3a3b0635ec5cfb7",
+          "message": "Merge pull request #3190 from wado-lang/claude/element-store-ends-references\n\nfix: a store into an element ends the references it may invalidate",
+          "timestamp": "2026-12-22T10:39:30+09:00",
+          "tree_id": "fcd96f2d4da5e89ac7524ef94a53a08bdfda0d02",
+          "url": "https://github.com/wado-lang/wado/commit/feb36b6699dd05df360e349ce3a3b0635ec5cfb7"
+        },
+        "date": 1797904638605,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
