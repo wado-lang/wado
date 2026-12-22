@@ -1765,6 +1765,17 @@ fn provider_directives<H: CompilerHost>(
     Ok(directives)
 }
 
+/// The interfaces the provider directives of the loaded modules supply.
+fn provided_imports<H: CompilerHost>(
+    load_result: &mut loader::LoadResult,
+    logger: &Logger<'_, H>,
+) -> Result<IndexSet<String>, Bail> {
+    Ok(provider_directives(load_result, logger)?
+        .into_iter()
+        .map(|directive| directive.fq)
+        .collect())
+}
+
 /// The effect, purity and affine move checks, which read `Semantics`: the AST,
 /// its recorded facts, and the TIR of every clean body, dead ones included, so
 /// they see every source function and share their logic with the LSP.
@@ -1773,7 +1784,6 @@ fn provider_directives<H: CompilerHost>(
 /// the library's exports hold.
 fn check_effects_and_moves<H: CompilerHost>(
     sem: &mut semantics::Semantics,
-    provided_import_fqs: hashmap::IndexSet<String>,
     exports: Exports,
     lints: Lints,
     logger: &Logger<'_, H>,
@@ -1783,7 +1793,7 @@ fn check_effects_and_moves<H: CompilerHost>(
         .then(|| lib_export_functions(&sem.entry_module_source, &sem.modules).collect());
     let diags = {
         let _span = logger.span("effect-check/effects");
-        effect_check::check_semantics(sem, provided_import_fqs, library_exports.as_deref(), lints)
+        effect_check::check_semantics(sem, library_exports.as_deref(), lints)
     };
     let move_errors = {
         let _span = logger.span("effect-check/moves");
@@ -1846,13 +1856,7 @@ pub fn check_analyzed<H: CompilerHost>(
     host: &H,
 ) -> Result<(), Bail> {
     let logger = Logger::new(host, LogLevel::default());
-    check_effects_and_moves(
-        sem,
-        IndexSet::default(),
-        Exports::Unrecorded,
-        Lints::Off,
-        &logger,
-    )?;
+    check_effects_and_moves(sem, Exports::Unrecorded, Lints::Off, &logger)?;
     Ok(())
 }
 
@@ -2141,7 +2145,6 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 6b: Effect, Purity and Move Checks ===
     let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
-        provided_import_fqs.clone(),
         if options.lib_world.is_some() && !is_kiln_generator {
             Exports::Recorded
         } else {
@@ -3136,10 +3139,7 @@ async fn dump_body(
                 Bail
             })?
     };
-    let provided_import_fqs = provider_directives(&mut load_result, &logger)?
-        .into_iter()
-        .map(|directive| directive.fq)
-        .collect();
+    let provided_import_fqs = provided_imports(&mut load_result, &logger)?;
     let implicit_modules = load_result.implicit_modules.iter().cloned().collect();
     let loaded_modules = load_result.modules.keys().cloned().collect();
 

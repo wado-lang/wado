@@ -319,6 +319,32 @@ fn test_doc_reports_what_the_body_checks_refuse() {
     }
 }
 
+/// A page needs no handler for the effect an import's `provider` supplies.
+#[test]
+fn test_doc_discharges_a_provided_effect() {
+    let fixtures = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../wado-compiler/tests/fixtures/sub"
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    for name in ["hlc.wasm", "hl_ext.wado"] {
+        std::fs::copy(format!("{fixtures}/{name}"), tmp.path().join(name)).unwrap();
+    }
+    let file = tmp.path().join("lib.wado");
+    std::fs::write(
+        &file,
+        "use { Hlc } from \"./hlc.wasm\" with { type: \"wasm\", provider: \"./hl_ext.wado\" };\n\
+         pub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }\n",
+    )
+    .unwrap();
+    wado()
+        .arg("doc")
+        .arg(&file)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("pub fn wrap"));
+}
+
 /// `wado spec` prints a bundled section by its anchor, and a hit of its search
 /// is that same argument.
 #[test]

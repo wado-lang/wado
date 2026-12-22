@@ -54,7 +54,9 @@ use crate::type_table::TypeTable;
 use crate::unparse::unparse_contract_clause_renamed;
 use crate::wit_emit::{WitContract, WitEmitInput};
 use crate::world_registry::{ExportMapping, ExportMappings, WorldRegistry, world_key};
-use crate::{ast, load_erased, loader, parse, report_without_span, symbol_notation};
+use crate::{
+    ast, load_erased, loader, parse, provided_imports, report_without_span, symbol_notation,
+};
 
 /// A ready-to-query analysis result.
 ///
@@ -139,6 +141,9 @@ pub struct Semantics {
     /// The modules served from the stdlib snapshot, whose own build checked
     /// them: a user's code cannot change what a check finds in one.
     pub(crate) snapshot_modules: IndexSet<ModuleSource>,
+    /// The CM interfaces a provider component supplies, whose effects the
+    /// program needs no handler for.
+    pub(crate) provided_import_fqs: IndexSet<String>,
 }
 
 /// A definition location, assembled from a symbol.
@@ -389,6 +394,7 @@ impl Semantics {
             coverage: None,
             marks: None,
             snapshot_modules: IndexSet::default(),
+            provided_import_fqs: IndexSet::default(),
         }
     }
 
@@ -1670,11 +1676,13 @@ pub fn semantics_of<H: CompilerHost>(
 }
 
 fn semantics_of_erased(
-    loaded: loader::LoadResult,
+    mut loaded: loader::LoadResult,
     host: &ErasedHost<'_>,
     log_level: LogLevel,
 ) -> Semantics {
     let logger = Logger::new(host, log_level);
+    // A refused directive is reported, and supplies nothing.
+    let provided_import_fqs = provided_imports(&mut loaded, &logger).unwrap_or_default();
     semantics_with_logger(
         loaded,
         &logger,
@@ -1682,7 +1690,7 @@ fn semantics_of_erased(
         None,
         &LivenessScope::Compilation,
         None,
-        &IndexSet::default(),
+        &provided_import_fqs,
     )
 }
 
@@ -1964,6 +1972,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         coverage,
         marks,
         snapshot_modules,
+        provided_import_fqs: provided_import_fqs.clone(),
     }
 }
 

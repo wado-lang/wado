@@ -144,12 +144,8 @@ impl Snapshot {
         if let Some(cached) = self.semantic.borrow().clone() {
             return cached;
         }
-        let checked = wado_compiler::check_semantics(
-            &self.sem,
-            wado_compiler::hashmap::IndexSet::default(),
-            None,
-            wado_compiler::Lints::default(),
-        );
+        let checked =
+            wado_compiler::check_semantics(&self.sem, None, wado_compiler::Lints::default());
         let mut out: Vec<CompilerDiagnostic> = checked
             .effects
             .into_iter()
