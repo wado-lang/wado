@@ -199,6 +199,48 @@ test "a member ready without the host comes back in insertion order" {
     assert ws.is_empty();
 }
 
+affine variant Busy {
+    Always,
+    Timer(AsyncCall<()>),
+}
+
+impl Waitable for Busy;
+
+/// A set of a timer beside a member that is ready whenever it is inserted.
+fn busy_set() -> Selector<Busy> with (MonotonicClock, WaitableSet) {
+    let mut set = Selector::<Busy>::new();
+    set.insert(Busy::Timer(MonotonicClock::wait_for(1_000_000)));
+    set.insert(Busy::Always);
+    return set;
+}
+
+test "waiting on a member that is always ready still lets the host resolve another" {
+    let mut set = busy_set();
+    let give_up = MonotonicClock::now() + 1_000_000_000;
+    while set.wait().member matches { _::Always } {
+        assert MonotonicClock::now() < give_up;
+        set.insert(Busy::Always);
+    }
+}
+
+test "polling a member that is always ready still lets the host resolve another" {
+    let mut set = busy_set();
+    let give_up = MonotonicClock::now() + 1_000_000_000;
+    while set.poll().unwrap().member matches { _::Always } {
+        assert MonotonicClock::now() < give_up;
+        set.insert(Busy::Always);
+    }
+}
+
+test "polling alone lets the host resolve a member" {
+    let mut set = Selector::<AsyncCall<()>>::new();
+    set.insert(MonotonicClock::wait_for(1_000_000));
+    let give_up = MonotonicClock::now() + 1_000_000_000;
+    while set.poll() matches { null } {
+        assert MonotonicClock::now() < give_up;
+    }
+}
+
 test "a drained set hands back every member, the ready ones first" {
     let mut ws = Selector::<Raced>::new();
     ws.insert(Raced::Timer(MonotonicClock::wait_for(60_000_000_000)));

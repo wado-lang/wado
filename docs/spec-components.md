@@ -235,7 +235,9 @@ A `Selector<W>` owns what it waits on. `insert` moves a member in, and
 `wait` blocks until one is ready, then moves that member back out in a
 `Ready<W>` beside the event. A call is ready once it resolved: an event that
 only moves it from `Starting` to `Started` keeps it waiting. `poll` asks
-without blocking. The event is a `ReadyEvent`: `Call` with the `CallState` a
+without blocking. Both let the host make progress and hand members out in the
+order they were found ready, so a member that is ready each time it is inserted
+holds no other back. The event is a `ReadyEvent`: `Call` with the `CallState` a
 call resolved in, `Copied` with the `CopyResult` a started stream or future
 copy ended on, or `Unreported` for a member that neither has a handle for the
 host to report nor an event of its own. A member whose event is already known

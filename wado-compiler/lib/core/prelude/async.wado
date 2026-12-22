@@ -850,9 +850,9 @@ pub affine struct Selector<affine W: Waitable> {
     set: WaitableSet,
     /// The members joined to `set`, which the host reports events for.
     members: List<W>,
-    /// The members the host has no event left to report for, in insertion order:
-    /// one it does not know, `Unreported`, or a subtask whose resolution a selector
-    /// already delivered, reported again.
+    /// The members the host has no event left to report for, in the order they
+    /// were found ready: one it does not know, `Unreported`, one it reported, or
+    /// a subtask whose resolution a selector already delivered, reported again.
     ready: List<Ready<W>>,
 }
 
@@ -881,10 +881,12 @@ impl<affine W: Waitable> Selector<W> {
     }
 
     /// Blocks until a member is ready, and moves it out: a copy once it
-    /// settled, a call once it resolved. A member ready without the host comes
-    /// first. Traps on an empty selector.
+    /// settled, a call once it resolved. Members come out in the order they
+    /// were found ready, so one that is ready each time it is inserted holds no
+    /// other back. Traps on an empty selector.
     pub fn wait(&mut self) -> Ready<W> with WaitableSet {
         assert !self.is_empty(), "a selector waits on a member";
+<<<<<<< HEAD
         if !self.ready.is_empty() {
             return self.ready.remove(0);
         }
@@ -892,30 +894,74 @@ impl<affine W: Waitable> Selector<W> {
             if let Some(ready) = self.take_reported(self.set.wait()) {
                 return move ready;
             }
+||||||| d02e8c3b6
+        if !self.ready.is_empty() {
+            return self.ready.remove(0);
         }
+        loop {
+            if let Some(ready) = self.take_reported(self.set.wait()) {
+                return ready;
+            }
+=======
+        while self.ready.is_empty() {
+            self.record(self.set.wait());
+>>>>>>> origin/main
+        }
+        self.collect_reported();
+        return self.ready.remove(0);
     }
 
     /// The member that is ready, as `wait` means it, moved out, or None where
     /// none is yet.
     pub fn poll(&mut self) -> Option<Ready<W>> with WaitableSet {
-        if !self.ready.is_empty() {
-            return Option::Some(self.ready.remove(0));
+        self.collect_reported();
+        if self.ready.is_empty() {
+            return null;
         }
+<<<<<<< HEAD
         while let Some(event) = self.set.poll() {
             if let Some(ready) = self.take_reported(event) {
                 return Option::Some(move ready);
             }
+||||||| d02e8c3b6
+        while let Some(event) = self.set.poll() {
+            if let Some(ready) = self.take_reported(event) {
+                return Option::Some(ready);
+            }
+=======
+        return Option::Some(self.ready.remove(0));
+    }
+
+    /// Gives the host a turn, and queues the members it reports behind those
+    /// already ready. The host makes no progress while the program runs, so
+    /// without the turn a loop that never blocks would never see one.
+    fn collect_reported(&mut self) with WaitableSet {
+        if self.members.is_empty() {
+            return;
         }
-        return null;
+        let _ = builtin::thread_yield();
+        while let Some(reported) = self.set.poll() {
+            self.record(reported);
+>>>>>>> origin/main
+        }
     }
 
     /// Moves every member out, the ready ones first, leaving the selector
     /// empty. A race keeps its losers this way, where dropping the selector
     /// would drop them.
     pub fn drain(&mut self) -> List<W> with WaitableSet {
+        self.collect_reported();
         let mut drained: List<W> = [];
+<<<<<<< HEAD
         while let Some(ready) = self.poll() {
             drained.push(move ready.member);
+||||||| d02e8c3b6
+        while let Some(ready) = self.poll() {
+            drained.push(ready.member);
+=======
+        for let ready of builtin::replace(&mut self.ready, []) {
+            drained.push(ready.member);
+>>>>>>> origin/main
         }
         for let member of builtin::replace(&mut self.members, []) {
             let Host(id) = member.wait_on() else {
@@ -935,16 +981,16 @@ impl<affine W: Waitable> Selector<W> {
         return self.len() == 0;
     }
 
-    /// The member `reported` settles, moved out, or None where it reports a
-    /// call that moved on without resolving, which stays joined: a member is
-    /// ready only once it has nothing left to wait for.
-    fn take_reported(&mut self, reported: WaitEvent) -> Option<Ready<W>> with WaitableSet {
+    /// Queues the member `reported` settles behind those already ready. A call
+    /// that moved on without resolving stays joined: a member is ready only once
+    /// it has nothing left to wait for.
+    fn record(&mut self, reported: WaitEvent) with WaitableSet {
         // Found before the event is recorded, which settles the member.
         let at = self.member_at(reported.handle);
         match reported.event {
             Call(state) => {
                 if !state.is_resolved() {
-                    return null;
+                    return;
                 }
                 DELIVERED.push(Resolution { handle: reported.handle, state });
             },
@@ -952,7 +998,7 @@ impl<affine W: Waitable> Selector<W> {
             _::Unreported => unreachable(),
         }
         WaitableSet::leave(ResourceId { handle: reported.handle });
-        return Option::Some(Ready { member: self.members.remove(at), event: reported.event });
+        self.ready.push(Ready { member: self.members.remove(at), event: reported.event });
     }
 
     fn member_at(&self, handle: i32) -> i32 {
