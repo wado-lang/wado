@@ -2442,9 +2442,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// one would not. A generic associated type's answer is its family, over
     /// its own parameters, which each projection's arguments then fill.
     ///
-    /// The trait `bound` names is reached at the arguments `slots` give it, so
-    /// of two bounds on it (`Holder<i32> + Holder<String>`) the one answering
-    /// is the one read.
+    /// Each trait is read at the arguments `candidate` reaches it at, so of two
+    /// bounds on it (`Holder<i32> + Holder<String>`) the one answering is the
+    /// one read.
     fn trait_assoc_answers(
         &mut self,
         assoc_types: &[DeclaredAssocType],
