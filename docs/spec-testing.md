@@ -90,9 +90,9 @@ and `wado` starts it once for the run.
 a test hands to `core:eval`. The runner loads each component and runs each test
 in turn, one at a time. It also runs each program a test evaluates, which
 reaches the device the test does. A runner of another Wado version is
-refused before any test runs. A runner that goes silent, or does not end a test
-shortly after its timeout, is stopped, and every test still waiting on it
-fails with the reason.
+refused before any test runs. A runner that goes silent, does not end a test
+shortly after its timeout, or runs an evaluated program for too long is
+stopped, and every test still waiting on it fails with the reason.
 
 `--profile` and `--no-run` do not combine with `--on`.
 

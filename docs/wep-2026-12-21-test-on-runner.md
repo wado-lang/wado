@@ -101,9 +101,8 @@ deadline. So nothing either end waits on is unbounded.
 
 A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
 `Eval` and an `EvalRan` say whether the test or one of its workers made the
-call. Each value is one
-constant in `wado_host::test_protocol`, not an option. They are first guesses,
-to revisit once there are more users than Loam.
+call. Each value is one constant in `wado_host::test_protocol`, not an option.
+They are first guesses, to revisit once there are more users than Loam.
 
 Past a deadline, `wado` gives the runner up. It kills the runner and closes the
 runner's stdin, so a runner behind a wrapper the kill does not reach reads the
