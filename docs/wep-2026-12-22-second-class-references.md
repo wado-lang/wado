@@ -46,7 +46,7 @@ cost of losing the first two jobs:
 | A function cannot return a reference     | It returns a value, or [projects](#a-projection-lends-a-part) a part |
 | Trees and graphs become pools of indices | A tree is a value, and a graph holds [`Shared<T>`](#sharedt)         |
 | An interned string needs its pool        | A `StrSlice` is a value                                              |
-| What a closure may capture is unclear    | A [lent closure](#closures) follows the one rule                     |
+| What a closure may capture is unclear    | [What it reads is copied, what it writes is lent](#closures)         |
 
 ## Decision
 
@@ -208,14 +208,14 @@ affine collection is walked by `for` or by a function taking a lent closure.
 
 ### Closures
 
-How a closure is written decides what it captures, never where it stands:
+A closure copies the variables it reads, and is lent the ones it writes. A
+variable of an affine type has no copy, so it is always lent.
 
-| Written        | Captures      | May be                                                  |
-| -------------- | ------------- | ------------------------------------------------------- |
-| `\|x\| …`      | the variables | called, bound by `let`, and lent                        |
-| `move \|x\| …` | their values  | also stored, returned and passed to a `fn(…)` parameter |
-
-So a closure means the same bound to a variable or not:
+This follows from the rules above: a plain use of a variable copies it, and what
+was lent cannot be kept. So a closure that is lent a variable is called, bound
+by `let` and lent, and it is an error to store it, return it or pass it by
+value. The closure's body decides, never where it stands, so a closure means
+the same bound to a variable or not:
 
 ```wado
 xs.each(&mut |x| count += x);
@@ -224,21 +224,33 @@ let mut add = |x| count += x;
 xs.each(&mut add);
 ```
 
-A `|x| …` that would leave the scope of a variable it captures is an error, and
-the diagnostic says to write `move`. Lending or calling one lends what it
-captures, and its `let` says what that is.
+Calling such a closure or lending it lends what it captured, and its `let` says
+what that is.
 
-`move |x| …` moves each variable it names, as `move x` does: the variable is not
-used afterwards. A program that goes on using one copies it first. Assigning to
-a capture of a `move` closure is an error, and closures that share state hold a
-`Shared<T>`:
+There is no `fn mut` type. A closure that writes a variable is bound by
+`let mut` and lent by `&mut`, as any value that is written:
+
+| Parameter       | The callee    | The closure may write a variable |
+| --------------- | ------------- | -------------------------------- |
+| `f: fn(T)`      | may keep it   | no                               |
+| `f: &fn(T)`     | only calls it | no                               |
+| `f: &mut fn(T)` | only calls it | yes                              |
+
+State that travels with a closure lives in a `Shared<T>`. Writing what a cell
+holds does not write the variable holding the cell, so the closure copies the
+cell and may be kept:
 
 ```wado
 let hits = Shared::new(0);
-let same = hits;
-on_click(move || hits.value += 1);
-on_reset(move || same.value = 0);
+on_click(|| hits.value += 1);
+on_reset(|| hits.value = 0);
 ```
+
+Its type does not show the state, as the type of a closure writing a cell does
+not today. The `Shared` where it is made does.
+
+A closure reads a variable as it was when the closure was made. A lint warns
+where the variable is written after that and the closure is then called.
 
 ### `Shared<T>`
 
@@ -327,6 +339,7 @@ error only for a program that was already wrong.
   takes the lend at each call, or holds a cell.
 - Turning a `&T` field into a `T` may add a copy where the source is read again.
 - A stored closure that writes a variable moves the variable into a cell.
+- A closure no longer sees a write made to a variable after the closure was made.
 - Code that shares state writes `.value`.
 - Code that hands a resource on writes `move`.
 
@@ -339,7 +352,8 @@ error only for a program that was already wrong.
 - [ ] Projections exist, and indexing is one trait.
 - [ ] `move` exists, and no variable moves without it.
 - [ ] `Shared<T>` is a `struct` with `value`.
-- [ ] A closure captures variables, and a `move` closure captures values.
+- [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
+  gone.
 - [ ] Iterators and slices are values.
 - [ ] The corpus holds no stored or returned reference, one package at a time.
   Each package is benchmarked before and after, and what became slower picks
@@ -350,16 +364,12 @@ error only for a program that was already wrong.
 - [ ] The analyses that existed for stored references are deleted.
 - [ ] The first promises of no copy enter the specification.
 
-## Known gaps
-
-- A `move` closure takes a variable away, so a cell two stored closures share is
-  bound to a new name for each. Rill's `memo` hands one `core` to two closures
-  and a `struct`, and an app hands one signal to every binding that reads it.
-
 ## Supersedes
 
 Once the roadmap lands:
 
+- [Closure Implementation](./wep-2026-01-16-closure-implementation.md): capture
+  of the variable itself, and `fn mut`.
 - [Writable References](./wep-2026-11-27-writable-references.md)
 - [Reference Representation and Mutation Write-Back](./wep-2026-06-13-reference-representation.md)
 - [Iterator Reference Model](./wep-2026-07-05-iterator-reference-model.md)
