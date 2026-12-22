@@ -23,20 +23,5 @@ A row names the test that holds the rule.
 
 ## Tests
 
-`tests/server_test.wado` drives a real client from a `core:worker` worker
-against a server on the loopback address.
-
-```sh
-wado test package-websocket
-```
-
-Autobahn|Testsuite's `fuzzingclient` is the black-box oracle. The `autobahn`
-task in this package's `mise.toml` serves `tools/echo_server.wado`, runs the
-suite against it in Docker, and fails on any case Autobahn does not judge `OK`
-or `INFORMATIONAL`. It needs a running Docker daemon. A shell runs Docker
-because `core:process` refuses a child a UNIX socket, Docker's included. The
-suite skips cases 12 and 13, which need `permessage-deflate`.
-
-```sh
-cd package-websocket && mise run autobahn
-```
+[Testing](./docs/testing.md) says how to run the package's tests and Autobahn's,
+which CI does not run: run it for a change to what goes over the wire.

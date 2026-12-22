@@ -256,6 +256,19 @@ test "Upgrade and Connection are token lists, matched case-insensitively" {
     assert status(with_field("Upgrade", "Upgrade: h2c, WebSocket")) == 0;
     assert status(with_field("Connection", "Connection: keep-alive, upgrade")) == 0;
     assert status(with_field("Connection", "Connection: keep-alive\r\nConnection: UPGRADE")) == 0;
+    assert status(with_field("Connection", "Connection: ,Upgrade, ,")) == 0;
+    assert status(with_field("Upgrade", "Upgrade: HTTP/2.0, websocket")) == 0;
+}
+
+test "an Upgrade or Connection member that breaks its grammar is malformed" {
+    for let line of ["Connection: Upgrade, bad option", "Connection: Upgrade, a/b", "Connection: Upgrade, \u{e9}"] as List<String> {
+        assert status(with_field("Connection", line)) == 400, line;
+    }
+    for let line of [
+        "Upgrade: websocket, /", "Upgrade: websocket, h2/", "Upgrade: websocket, a/b/c", "Upgrade: websocket, h2 c",
+    ] as List<String> {
+        assert status(with_field("Upgrade", line)) == 400, line;
+    }
 }
 
 // RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and "A sender of

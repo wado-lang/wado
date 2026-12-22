@@ -359,7 +359,7 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
     if http_1_0 {
         return Err(refuse(426, "an HTTP/1.0 request cannot upgrade"));
     }
-    if !list_has(&fields, "connection", "upgrade") || !list_has(&fields, "upgrade", "websocket") {
+    if !asks_to_upgrade(&fields)? {
         return Err(refuse(426, "the request does not ask to upgrade to websocket"));
     }
 
@@ -517,8 +517,16 @@ fn single(fields: &List<Field>, name: String) -> Result<String, Refusal> {
 }
 
 /// The members of a list-based field, empty ones left out (RFC 9110
-/// §5.6.1.2), or None where the request does not carry it.
-fn members(fields: &List<Field>, name: String) -> Option<List<String>> {
+/// §5.6.1.2), or None where the request does not carry it. A member `valid`
+/// does not admit is refused with `refusal`, whichever member the caller is
+/// after: "any violations of the ABNF grammar" end the handshake (RFC 6455
+/// §4.2.1).
+fn members(
+    fields: &List<Field>,
+    name: String,
+    valid: fn(&String) -> bool,
+    refusal: Refusal,
+) -> Result<Option<List<String>>, Refusal> {
     let mut out: Option<List<String>> = null;
     for let field of fields {
         if field.name != name {
@@ -528,46 +536,70 @@ fn members(fields: &List<Field>, name: String) -> Option<List<String>> {
         for let member of split(&(field.value as ByteList), b',') {
             let trimmed = trim_ows(member.as_byte_slice());
             if !trimmed.is_empty() {
-                list.push(String::from_utf8_lossy(trimmed));
+                let text = String::from_utf8_lossy(trimmed);
+                if !valid(&text) {
+                    return Err(refusal);
+                }
+                list.push(text);
             }
         }
         out = Option::Some(list);
     }
-    return out;
+    return Ok(out);
 }
 
-/// Whether the list field `name` has `token` as a member, compared
+/// Whether the request asks to upgrade to websocket: `Connection` lists
+/// "Upgrade" and `Upgrade` lists "websocket", each compared
 /// case-insensitively (RFC 6455 §4.2.1 items 3–4, RFC 9110 §7.8).
-fn list_has(fields: &List<Field>, name: String, token: String) -> bool {
-    let Some(list) = members(fields, name) else {
+fn asks_to_upgrade(fields: &List<Field>) -> Result<bool, Refusal> {
+    // RFC 9110 §7.6.1: `connection-option = token`.
+    let options = members(
+        fields,
+        "connection",
+        |option| is_token(option),
+        refuse(400, "Connection holds a member that is no token"),
+    )?;
+    let offered = members(
+        fields,
+        "upgrade",
+        |protocol| is_protocol(protocol),
+        refuse(400, "Upgrade holds a member that is no protocol"),
+    )?;
+    return Ok(lists(&options, "upgrade") && lists(&offered, "websocket"));
+}
+
+/// RFC 9110 §7.8: `protocol = protocol-name ["/" protocol-version]`, each a
+/// token.
+fn is_protocol(text: &String) -> bool {
+    let parts: List<String> = text.split("/").map(|part| part.to_string()).collect();
+    return parts.len() <= 2 && parts.into_iter().all(|part| is_token(&part));
+}
+
+/// Whether `list` holds `wanted`, which is lowercase, in any case.
+fn lists(list: &Option<List<String>>, wanted: String) -> bool {
+    let Some(list) = list else {
         return false;
     };
-    for let member of list {
-        if member.to_ascii_lowercase() == token {
-            return true;
-        }
-    }
-    return false;
+    return list.into_iter().any(|member| member.to_ascii_lowercase() == wanted);
 }
 
 /// RFC 9112 §6.3: a request is framed by Transfer-Encoding or by a valid
 /// Content-Length. The handshake describes no content (RFC 6455 §4.2.1), so
 /// only a Content-Length of 0 is admitted.
 fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
-    if members(fields, "transfer-encoding") matches { Some(_) } {
+    if fields.position(|field| field.name == "transfer-encoding") matches { Some(_) } {
         return Err(refuse(400, "the request carries content"));
     }
+    let lengths = members(
+        fields,
+        "content-length",
+        |length| is_digits(length) && i64::from_str(length) matches { Ok(0) },
+        refuse(400, "the request carries content"),
+    )?;
     // RFC 9110 §8.6: `Content-Length = 1*DIGIT`, so a field listing no length
     // is invalid.
-    if let Some(lengths) = members(fields, "content-length") {
-        if lengths.is_empty() {
-            return Err(refuse(400, "Content-Length lists no length"));
-        }
-        for let length of lengths {
-            if !is_digits(&length) || !i64::from_str(&length) matches { Ok(0) } {
-                return Err(refuse(400, "the request carries content"));
-            }
-        }
+    if lengths matches { Some(list) && list.is_empty() } {
+        return Err(refuse(400, "Content-Length lists no length"));
     }
     return Ok(());
 }
@@ -575,16 +607,14 @@ fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
 /// Whether the client expects a 100 (Continue); RFC 9110 §10.1.1 allows a 417
 /// for any other expectation.
 fn expectation(fields: &List<Field>) -> Result<bool, Refusal> {
-    let Some(list) = members(fields, "expect") else {
-        return Ok(false);
-    };
-    for let member of &list {
-        if member.to_ascii_lowercase() != "100-continue" {
-            return Err(refuse(417, "an expectation other than 100-continue"));
-        }
-    }
+    let expected = members(
+        fields,
+        "expect",
+        |member| member.to_ascii_lowercase() == "100-continue",
+        refuse(417, "an expectation other than 100-continue"),
+    )?;
     // `Expect = #expectation` may list nothing, which expects nothing.
-    return Ok(!list.is_empty());
+    return Ok(expected matches { Some(list) && !list.is_empty() });
 }
 
 /// RFC 6455 §4.3: `version = DIGIT | (NZDIGIT DIGIT) | ("1" DIGIT DIGIT) |
@@ -626,18 +656,16 @@ fn is_key(key: &String) -> bool {
 
 /// RFC 6455 §4.3: `Sec-WebSocket-Protocol-Client = 1#token`.
 fn protocols(fields: &List<Field>) -> Result<List<String>, Refusal> {
-    let Some(list) = members(fields, "sec-websocket-protocol") else {
-        return Ok([]);
-    };
-    if list.is_empty() {
+    let offered = members(
+        fields,
+        "sec-websocket-protocol",
+        |protocol| is_token(protocol),
+        refuse(400, "Sec-WebSocket-Protocol holds a member that is no token"),
+    )?;
+    if offered matches { Some(list) && list.is_empty() } {
         return Err(refuse(400, "Sec-WebSocket-Protocol lists nothing"));
     }
-    for let member of &list {
-        if !is_token(member) {
-            return Err(refuse(400, "Sec-WebSocket-Protocol holds a member that is no token"));
-        }
-    }
-    return Ok(list);
+    return Ok(offered.unwrap_or([]));
 }
 
 /// A lexical item of `Sec-WebSocket-Extensions`: RFC 2616's words and

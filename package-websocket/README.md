@@ -93,9 +93,12 @@ These hold nothing back:
   server sends no Ping of its own and has no idle timeout; the program decides,
   with `Server::ping` and `Server::close`.
 - The bounds are per client, not per address or in total. One host can take
-  every one of `max_clients`, and the memory a server may hold is each client's
-  bound times `max_clients`. With the defaults that is tens of GiB, so lower
-  them to what the host can hold.
+  every one of `max_clients`, and what the clients may make a server hold is
+  each client's bound times `max_clients`. With the defaults that is tens of
+  GiB, so lower them to what the host can hold.
+- `max_backlog` does not bound one message the program sends. A client under its
+  backlog is sent the whole message, however large, so the program bounds the
+  size of what it sends.
 - The server checks no `Origin`. A browser lets any page open a WebSocket to
   any server, sending the cookies it holds for that server, so a server that
   authenticates by cookie reads `request.field("origin")` and refuses an origin
