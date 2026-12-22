@@ -46,8 +46,8 @@ pub use hover::{HoverResult, MarkupContent, MarkupKind};
 pub use inlay_hints::{InlayHint, InlayHintKind};
 pub use references::ReferenceLocation;
 pub use rename::{
-    FileRename, MarkdownLeft, MarkdownNotice, NameChange, RenameEdit, RenameError, RenameNotice,
-    RenamePlan, RenameTarget, WireNames,
+    Carry, FileRename, MarkdownLeft, MarkdownNotice, NameChange, RenameEdit, RenameError,
+    RenameNotice, RenamePlan, RenameTarget, WireNames,
 };
 pub use text::PositionEncoding;
 pub use trace_sink::install_stderr_trace_sink;
@@ -111,6 +111,8 @@ pub struct Engine {
     /// The open documents of another language, such as a Markdown README: held
     /// so an edit reaches them as the editor shows them, and never analyzed.
     texts: IndexMap<String, String>,
+    /// The version the client last gave each open document, of any language.
+    versions: IndexMap<String, i32>,
     /// Position encoding negotiated with the LSP client. Defaults to
     /// `utf-16` per LSP 3.18 §general.positionEncodings; the stdio server
     /// updates this from the `initialize` request before dispatching any
@@ -225,6 +227,7 @@ impl Engine {
         Self {
             documents: IndexMap::new(),
             texts: IndexMap::new(),
+            versions: IndexMap::new(),
             position_encoding: PositionEncoding::default(),
             unused_diagnostics: true,
         }
@@ -295,7 +298,21 @@ impl Engine {
         }
     }
 
+    /// Record the version the client gave the open document `uri`, for an edit
+    /// computed against its text to name.
+    pub fn set_document_version(&mut self, uri: &str, version: i32) {
+        self.versions.insert(uri.to_string(), version);
+    }
+
+    /// The version the client last gave the open document `uri`; `None` for
+    /// one it gave none or that is not open.
+    #[must_use]
+    pub fn document_version(&self, uri: &str) -> Option<i32> {
+        self.versions.get(uri).copied()
+    }
+
     pub fn close_document(&mut self, uri: &str) {
+        self.versions.shift_remove(uri);
         if self.texts.shift_remove(uri).is_some() {
             return;
         }

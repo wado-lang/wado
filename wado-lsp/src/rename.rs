@@ -50,7 +50,7 @@ use crate::text::byte_line_column;
 
 mod markdown;
 
-pub use markdown::{MarkdownLeft, MarkdownNotice};
+pub use markdown::{Carry, MarkdownLeft, MarkdownNotice};
 
 /// What to rename.
 pub enum RenameTarget<'a> {

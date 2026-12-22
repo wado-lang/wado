@@ -21,6 +21,12 @@ pub struct TextDocumentIdentifier {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionedTextDocumentIdentifier {
+    pub uri: String,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextDocumentItem {
     pub uri: String,
@@ -40,7 +46,7 @@ pub struct DidOpenTextDocumentParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DidChangeTextDocumentParams {
-    pub text_document: TextDocumentIdentifier,
+    pub text_document: VersionedTextDocumentIdentifier,
     pub content_changes: Vec<TextDocumentContentChangeEvent>,
 }
 
@@ -399,7 +405,8 @@ pub enum IncomingMessage {
 }
 
 /// The client's response to a request the server sent. The server waits on
-/// none, so what it holds is never read.
+/// none; [`Lifecycle::receive`](super::dispatch::Lifecycle::receive) takes it
+/// when it comes.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JsonRpcIncomingResponse {

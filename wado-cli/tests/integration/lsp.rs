@@ -1,5 +1,6 @@
 //! Integration tests for `wado lsp` and `wado query` subcommands.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -744,6 +745,57 @@ fn edits_in(changes: &Value, uri: &str) -> Vec<(u64, u64, u64, String)> {
         .collect()
 }
 
+/// Each document a `WorkspaceEdit.documentChanges` edits: its version, and its
+/// edits keyed by `""` for [`edits_in`].
+fn versioned_changes(edit: &Value) -> BTreeMap<String, (Value, Value)> {
+    edit["documentChanges"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no documentChanges in {edit}"))
+        .iter()
+        .map(|change| {
+            let document = &change["textDocument"];
+            (
+                document["uri"].as_str().unwrap().to_string(),
+                (document["version"].clone(), json!({ "": change["edits"] })),
+            )
+        })
+        .collect()
+}
+
+/// A client that does not sync Markdown gets no edit of it, since the server
+/// cannot know what its buffer holds; the rename warns of each file instead.
+#[test]
+fn lsp_rename_withholds_markdown_a_client_does_not_sync() {
+    let (tmpdir, root) = rename_package();
+    std::fs::write(
+        tmpdir.path().join("README.md"),
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n",
+    )
+    .unwrap();
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize();
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    let warning = session.read_message();
+    assert_eq!(warning["method"], "window/showMessage", "got: {warning}");
+    let message = warning["params"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("README.md: this editor does not share its Markdown"),
+        "got: {message}"
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let changes = resp["result"]["changes"].as_object().unwrap();
+    assert!(
+        !changes.contains_key(&format!("{root}/README.md")),
+        "got: {resp}"
+    );
+    assert_eq!(changes.len(), 3, "got: {resp}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
 /// Ask to rename what is at the 0-based `(line, character)` of `uri`; the
 /// request's id.
 fn request_rename(
@@ -817,7 +869,8 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
     let helper_uri = format!("{root}/helper.wado");
     let mut session = LspSession::start();
     session.initialize_with(json!({
-        "textDocument": { "synchronization": { "dynamicRegistration": true } }
+        "textDocument": { "synchronization": { "dynamicRegistration": true } },
+        "workspace": { "workspaceEdit": { "documentChanges": true } },
     }));
     // The server asks for Markdown to be synced, and offers it nothing else.
     let register = session.read_message();
@@ -863,13 +916,18 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
     // first message: no diagnostics were published for the README.
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
-    let changes = &resp["result"]["changes"];
+    // Each edit names the version it was computed against: an open document's
+    // as the client last sent it, and none for a file read from disk.
+    let changes = versioned_changes(&resp["result"]);
     let assist = || "assist".to_string();
+    assert_eq!(changes[&readme_uri].0, json!(2));
+    assert_eq!(changes[&helper_uri].0, json!(1));
+    assert_eq!(changes[&format!("{root}/main.wado")].0, Value::Null);
     assert_eq!(
-        edits_in(changes, &readme_uri),
+        edits_in(&changes[&readme_uri].1, ""),
         [(5, 7, 13, assist()), (5, 18, 24, assist())]
     );
-    assert_eq!(changes.as_object().unwrap().len(), 4, "got: {changes}");
+    assert_eq!(changes.len(), 4, "got: {resp}");
 
     // A query on the README answers nothing.
     let id = session.send_request(
@@ -1049,7 +1107,10 @@ fn lsp_rename_warns_of_a_name_outside_the_source() {
     );
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
-    assert_eq!(edits_in(&resp["result"]["changes"], &uri).len(), 2);
+    let changes = versioned_changes(&resp["result"]);
+    assert_eq!(changes[&uri].0, json!(1));
+    assert_eq!(edits_in(&changes[&uri].1, "").len(), 2);
+    assert_eq!(resp["result"]["changeAnnotations"], Value::Null);
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 

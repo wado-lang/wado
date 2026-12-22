@@ -8,7 +8,10 @@
 //! package's Markdown that quote an edited file
 //! ([`RenamePlan::carry_into_markdown`]). An open document, source or Markdown,
 //! is read as its buffer holds it, since the edits apply to what the editor
-//! shows: the server asks the client to sync Markdown for this alone.
+//! shows: the server asks the client to sync Markdown for this alone, and edits
+//! no Markdown for a client that declines. Where the client takes
+//! `documentChanges`, each document's edits name the version they were
+//! computed against, so a client refuses them once the buffer has moved on.
 //!
 //! The names a rename changes outside the source ([`RenameNotice`]), and the
 //! Markdown it leaves as it is ([`MarkdownNotice`]), go to a client that
@@ -32,7 +35,7 @@ use crate::server::rpc::{
 };
 use crate::text::{self, PositionEncoding};
 use crate::uri::Uri;
-use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames};
+use crate::{Carry, Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames};
 
 /// The synthetic entry's file name, beside the package's root manifest. It is
 /// never read: its text is the imports.
@@ -51,12 +54,24 @@ pub enum Notices {
     Confirm,
 }
 
+/// What the client has said that shapes a rename's answer.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RenameClient {
+    pub notices: Notices,
+    /// It takes `documentChanges`, whose edits name the version of each
+    /// document they were computed against, so a stale one is refused.
+    pub document_changes: bool,
+    /// It shares its Markdown buffers: it took the server's registration. Else
+    /// the server cannot know what a Markdown buffer holds, and edits none.
+    pub markdown_synced: bool,
+}
+
 /// The rename `params` asks for, against the documents `engine` holds open: the
 /// edit, and the warning to show with it. `Err` says why there is none.
 pub(crate) async fn rename(
     engine: &Engine,
     params: &RenameParams,
-    notices: Notices,
+    client: RenameClient,
 ) -> Result<(WorkspaceEdit, Option<String>), String> {
     let uri = &params.text_document.uri;
     let text = engine
@@ -118,8 +133,16 @@ pub(crate) async fn rename(
         )
         .await
         .map_err(|e| e.to_string())?;
-    plan.carry_into_markdown(&sources.markdown, &host).await;
-    Ok(workspace_edit(&plan, encoding, notices))
+    let carry = if client.markdown_synced {
+        Carry::Edit
+    } else {
+        Carry::Withhold
+    };
+    plan.carry_into_markdown(&sources.markdown, &host, carry)
+        .await;
+    Ok(workspace_edit(&plan, encoding, client, |uri| {
+        engine.document_version(uri)
+    }))
 }
 
 /// The spec a `use` in the synthetic entry at `root` names the document `file`
@@ -133,11 +156,13 @@ fn module_spec(root: &Path, file: &Path) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// `plan` as the client takes it, with the warning to show beside it.
+/// `plan` as the client takes it, with the warning to show beside it. Each
+/// document's edits name its `version`, where the client takes versions.
 fn workspace_edit(
     plan: &RenamePlan,
     encoding: PositionEncoding,
-    notices: Notices,
+    client: RenameClient,
+    version: impl Fn(&str) -> Option<i32>,
 ) -> (WorkspaceEdit, Option<String>) {
     let described: Vec<String> = plan
         .notices
@@ -155,7 +180,7 @@ fn workspace_edit(
         "Renaming `{}` to `{}` reaches past its edits:",
         plan.old_name, plan.new_name
     );
-    let confirm = !described.is_empty() && notices == Notices::Confirm;
+    let confirm = !described.is_empty() && client.notices == Notices::Confirm;
     let annotation_id = confirm.then(|| NOTICE_ANNOTATION.to_string());
     let files: Vec<(String, Vec<TextEdit>)> = plan
         .files
@@ -173,36 +198,34 @@ fn workspace_edit(
             (file.uri.clone(), edits)
         })
         .collect();
+    let mut edit = WorkspaceEdit::default();
+    if client.document_changes {
+        edit.document_changes = Some(
+            files
+                .into_iter()
+                .map(|(uri, edits)| TextDocumentEdit {
+                    text_document: OptionalVersionedTextDocumentIdentifier {
+                        version: version(&uri),
+                        uri,
+                    },
+                    edits,
+                })
+                .collect(),
+        );
+    } else {
+        edit.changes = Some(files.into_iter().collect());
+    }
     if confirm {
-        let edit = WorkspaceEdit {
-            document_changes: Some(
-                files
-                    .into_iter()
-                    .map(|(uri, edits)| TextDocumentEdit {
-                        text_document: OptionalVersionedTextDocumentIdentifier {
-                            uri,
-                            version: None,
-                        },
-                        edits,
-                    })
-                    .collect(),
-            ),
-            change_annotations: Some(BTreeMap::from([(
-                NOTICE_ANNOTATION.to_string(),
-                ChangeAnnotation {
-                    label: summary,
-                    needs_confirmation: true,
-                    description: described.join("\n"),
-                },
-            )])),
-            ..WorkspaceEdit::default()
-        };
+        edit.change_annotations = Some(BTreeMap::from([(
+            NOTICE_ANNOTATION.to_string(),
+            ChangeAnnotation {
+                label: summary,
+                needs_confirmation: true,
+                description: described.join("\n"),
+            },
+        )]));
         return (edit, None);
     }
-    let edit = WorkspaceEdit {
-        changes: Some(files.into_iter().collect()),
-        ..WorkspaceEdit::default()
-    };
     let warning =
         (!described.is_empty()).then(|| format!("{summary}\n- {}", described.join("\n- ")));
     (edit, warning)

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
-use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
+use wado_lsp::{Carry, NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
 use crate::discover::display_path;
@@ -292,7 +292,8 @@ async fn rename(
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
         .map_err(|e| CliExit::error(e.to_string()))?;
-    plan.carry_into_markdown(&markdown, &host).await;
+    plan.carry_into_markdown(&markdown, &host, Carry::Edit)
+        .await;
     Ok(plan)
 }
 
@@ -342,11 +343,29 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
     Ok(())
 }
 
+/// Writes `plan` once every file it edits still reads as the plan read it and
+/// opens for writing, so a file changed since, or one that cannot be written,
+/// stops every write rather than leaving a source and its quotation apart.
 fn write_rename(plan: &RenamePlan) -> Result<(), CliExit> {
+    let failed = |path: &Path, e: std::io::Error| {
+        CliExit::error(format!("writing '{}': {e}", path.display()))
+    };
     for file in &plan.files {
         let path = path_of(&file.uri);
-        fs::write(&path, file.edited_text())
-            .map_err(|e| CliExit::error(format!("writing '{}': {e}", path.display())))?;
+        if fs::read_to_string(&path).map_err(|e| failed(&path, e))? != file.text {
+            return Err(CliExit::error(format!(
+                "'{}' changed since the rename read it, so nothing is written",
+                path.display()
+            )));
+        }
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .map_err(|e| failed(&path, e))?;
+    }
+    for file in &plan.files {
+        let path = path_of(&file.uri);
+        fs::write(&path, file.edited_text()).map_err(|e| failed(&path, e))?;
     }
     Ok(())
 }
@@ -358,4 +377,61 @@ fn path_of(uri: &str) -> PathBuf {
 /// `path` relative to `cwd` where it lies under it.
 fn display_from(cwd: &Path, path: &Path) -> String {
     display_path(path.strip_prefix(cwd).unwrap_or(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use wado_lsp::{FileRename, RenameEdit};
+
+    use super::*;
+
+    fn renaming(dir: &Path, files: &[(&str, &str)]) -> RenamePlan {
+        RenamePlan {
+            old_name: "a".to_string(),
+            new_name: "b".to_string(),
+            files: files
+                .iter()
+                .map(|(name, text)| FileRename {
+                    uri: Uri::from_file_path(&dir.join(name)).as_str().to_string(),
+                    text: (*text).to_string(),
+                    edits: vec![RenameEdit {
+                        start: 0,
+                        end: 1,
+                        new_text: "b".to_string(),
+                    }],
+                })
+                .collect(),
+            notices: Vec::new(),
+            markdown: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_file_changed_since_the_plan_stops_every_write() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x.wado"), "a x").unwrap();
+        fs::write(dir.path().join("y.md"), "a y, edited since").unwrap();
+        let plan = renaming(dir.path(), &[("x.wado", "a x"), ("y.md", "a y")]);
+        let err = write_rename(&plan).unwrap_err();
+        assert!(err.message.contains("y.md"), "{}", err.message);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("x.wado")).unwrap(),
+            "a x"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("y.md")).unwrap(),
+            "a y, edited since"
+        );
+    }
+
+    #[test]
+    fn a_plan_still_current_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x.wado"), "a x").unwrap();
+        write_rename(&renaming(dir.path(), &[("x.wado", "a x")])).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("x.wado")).unwrap(),
+            "b x"
+        );
+    }
 }

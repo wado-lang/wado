@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use wado_compiler::CompilerHost;
 use wado_compiler::lexer::lex;
-use wado_compiler::token::TokenKind;
+use wado_compiler::token::{TemplateTokenPart, TokenKind};
 
 use super::{FileRename, RenameEdit, RenamePlan, apply};
 use crate::host::discovery::normalize_path;
@@ -49,6 +49,19 @@ pub enum MarkdownLeft {
     },
     /// The file cannot be read, so none of its blocks is looked at.
     Unread { reason: String },
+    /// The file's blocks would take edits, but where the client applies them
+    /// the plan cannot know what its buffer holds ([`Carry::Withhold`]).
+    Withheld,
+}
+
+/// What becomes of the edits a Markdown file's blocks would take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carry {
+    /// They join the plan.
+    Edit,
+    /// They are left out, and the file is noted: for a client that does not
+    /// share its Markdown buffers, whose copy may not be the one read.
+    Withhold,
 }
 
 impl MarkdownNotice {
@@ -57,7 +70,7 @@ impl MarkdownNotice {
     pub fn line(&self) -> Option<usize> {
         match &self.left {
             MarkdownLeft::Unnamed { line, .. } | MarkdownLeft::Unquoted { line, .. } => Some(*line),
-            MarkdownLeft::Unread { .. } => None,
+            MarkdownLeft::Unread { .. } | MarkdownLeft::Withheld => None,
         }
     }
 }
@@ -76,6 +89,9 @@ impl fmt::Display for MarkdownNotice {
             MarkdownLeft::Unread { reason } => {
                 write!(f, "{reason}, so its `wado` blocks are left as they are")
             }
+            MarkdownLeft::Withheld => f.write_str(
+                "this editor does not share its Markdown, so its `wado` blocks are left as they are",
+            ),
         }
     }
 }
@@ -83,9 +99,14 @@ impl fmt::Display for MarkdownNotice {
 impl RenamePlan {
     /// Carries the plan's edits into the `wado` blocks of the Markdown files at
     /// `paths`, read through `host`, that quote a file it edits, and notes what
-    /// it leaves: each block left spelling the old name, and each file it
-    /// cannot read.
-    pub async fn carry_into_markdown<H: CompilerHost>(&mut self, paths: &[PathBuf], host: &H) {
+    /// it leaves: each block left spelling the old name, each file it cannot
+    /// read, and under [`Carry::Withhold`] each file it would edit.
+    pub async fn carry_into_markdown<H: CompilerHost>(
+        &mut self,
+        paths: &[PathBuf],
+        host: &H,
+        carry: Carry,
+    ) {
         let mut files = Vec::new();
         for path in paths {
             let uri = Uri::from_file_path(path).as_str().to_string();
@@ -101,18 +122,25 @@ impl RenamePlan {
                 }),
             }
         }
-        self.carry(&files);
+        self.carry(&files, carry);
     }
 
-    fn carry(&mut self, markdown: &[MarkdownFile]) {
+    fn carry(&mut self, markdown: &[MarkdownFile], carry: Carry) {
         for file in markdown {
             let edits = self.block_edits(file);
-            if !edits.is_empty() {
-                self.files.push(FileRename {
+            if edits.is_empty() {
+                continue;
+            }
+            match carry {
+                Carry::Edit => self.files.push(FileRename {
                     uri: file.uri.clone(),
                     text: file.text.clone(),
                     edits,
-                });
+                }),
+                Carry::Withhold => self.markdown.push(MarkdownNotice {
+                    uri: file.uri.clone(),
+                    left: MarkdownLeft::Withheld,
+                }),
             }
         }
         self.files.sort_by(|a, b| a.uri.cmp(&b.uri));
@@ -219,12 +247,17 @@ fn line_spans(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Whether `code` lexes `name` as an identifier.
+/// Whether `code` holds `name` as an identifier, a template's holes included:
+/// the lexer leaves each hole's expression as text, so it is lexed in turn.
 fn spells(code: &str, name: &str) -> bool {
-    lex(code)
-        .tokens
-        .iter()
-        .any(|token| matches!(&token.kind, TokenKind::Ident(ident) if ident == name))
+    lex(code).tokens.iter().any(|token| match &token.kind {
+        TokenKind::Ident(ident) => ident == name,
+        TokenKind::TemplateStringLit { parts, .. } => parts.iter().any(|part| match part {
+            TemplateTokenPart::Interpolation { expr, .. } => spells(expr, name),
+            TemplateTokenPart::Literal(_) => false,
+        }),
+        _ => false,
+    })
 }
 
 #[cfg(test)]
@@ -266,10 +299,13 @@ mod tests {
 
     fn carry(plan: &mut RenamePlan, markdown: &str) -> Option<String> {
         let md = uri("/pkg/README.md");
-        plan.carry(&[MarkdownFile {
-            uri: md.clone(),
-            text: markdown.to_string(),
-        }]);
+        plan.carry(
+            &[MarkdownFile {
+                uri: md.clone(),
+                text: markdown.to_string(),
+            }],
+            Carry::Edit,
+        );
         plan.files
             .iter()
             .find(|f| f.uri == md)
@@ -313,6 +349,13 @@ mod tests {
         let markdown = "<!-- {\"source\": \"./tests/b.wado\"} -->\n```wado\nhelper();\n```\n";
         assert_eq!(carry(&mut renamed, markdown), None);
         assert_eq!(renamed.markdown, []);
+    }
+
+    #[test]
+    fn a_name_in_a_template_hole_is_spelled() {
+        assert!(spells("let s = `${helper()}`;", "helper"));
+        assert!(spells("let s = `a ${`b ${helper}`}`;", "helper"));
+        assert!(!spells("let s = `helper ${1}`;", "helper"));
     }
 
     #[test]

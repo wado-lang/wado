@@ -420,6 +420,9 @@ quotes, so `wado test` still finds it verbatim. A block that names no source,
 or no longer quotes the one it names, is left as it is, with a warning where it
 spells the old name; so is a Markdown file the rename cannot read.
 
+`--apply` writes nothing when a file it edits has changed since the rename read
+it, or cannot be written.
+
 ## New Packages and Workspaces
 
 `wado init` lays out a package in the current directory, as the standard package

@@ -41,8 +41,10 @@ pub async fn run_stdio() -> i32 {
     loop {
         let request = match transport::read_message(&mut reader) {
             Ok(Some(IncomingMessage::Request(request))) => request,
-            // The server waits on no reply to a request it sends.
-            Ok(Some(IncomingMessage::Response(_))) => continue,
+            Ok(Some(IncomingMessage::Response(response))) => {
+                lifecycle.receive(&response);
+                continue;
+            }
             Ok(None) => break, // EOF
             Err(ReadError::Parse(msg)) => {
                 // Per JSON-RPC 2.0 §5.1: respond with ParseError (id: null)

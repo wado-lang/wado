@@ -9,11 +9,11 @@ use crate::Engine;
 use crate::host::FilesystemCompilerHost;
 use crate::host::package_sources;
 use crate::semantic_tokens::{TOKEN_MODIFIERS, TOKEN_TYPES};
-use crate::server::rename::{self, Notices};
+use crate::server::rename::{self, Notices, RenameClient};
 use crate::server::rpc::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFilter, InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest,
-    PrepareRenameResult, PublishDiagnosticsParams, ReferenceParams, Registration,
+    DocumentFilter, InitializeParams, InitializeResult, InlayHintParams, JsonRpcIncomingResponse,
+    JsonRpcRequest, PrepareRenameResult, PublishDiagnosticsParams, ReferenceParams, Registration,
     RegistrationParams, RenameOptions, RenameParams, RenameProvider, SemanticTokens,
     SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
     ServerInfo, ShowMessageParams, TextDocumentContentOptions, TextDocumentContentParams,
@@ -32,6 +32,10 @@ const STDLIB_SCHEMES: &[&str] = &["core", "wasi"];
 const MARKDOWN: &str = "markdown";
 
 const MARKDOWN_SELECTOR: &[DocumentFilter] = &[DocumentFilter { language: MARKDOWN }];
+
+/// The id of the request carrying [`markdown_sync`], by which its reply is
+/// known.
+const MARKDOWN_SYNC_ID: &str = "register-markdown-sync";
 
 /// The registration asking the client to sync Markdown, sent once
 /// `initialized` arrives.
@@ -120,16 +124,26 @@ where
 ///   `std::process::exit` itself — `wado lsp` invokes it inside a
 ///   longer-lived process — so the owning loop reads this and returns.
 ///
-/// It also holds what the client said at `initialize` that later requests
-/// answer by: `notices` is how a rename's notices reach it, and
-/// `markdown_sync` whether to ask it to sync Markdown.
+/// It also holds what the client has said that later requests answer by:
+/// `rename` shapes a rename's answer, and `markdown_sync` is whether to ask it
+/// to sync Markdown.
 #[derive(Default)]
 pub struct Lifecycle {
     pub initialized: bool,
     pub shutdown_requested: bool,
     pub exit_code: Option<i32>,
-    pub notices: Notices,
+    pub rename: RenameClient,
     pub markdown_sync: bool,
+}
+
+impl Lifecycle {
+    /// Takes the client's reply to a request the server sent: Markdown is
+    /// synced once the client accepts the registration asking for it.
+    pub fn receive(&mut self, response: &JsonRpcIncomingResponse) {
+        if response.id == MARKDOWN_SYNC_ID && response.error.is_none() {
+            self.rename.markdown_synced = true;
+        }
+    }
 }
 
 pub async fn dispatch<W: Write>(
@@ -208,11 +222,17 @@ pub async fn dispatch<W: Write>(
                         .is_some_and(|e| {
                             e.document_changes && e.change_annotation_support.is_some()
                         });
-                lifecycle.notices = if annotated {
+                lifecycle.rename.notices = if annotated {
                     Notices::Confirm
                 } else {
                     Notices::Warn
                 };
+                lifecycle.rename.document_changes = parsed
+                    .capabilities
+                    .workspace
+                    .as_ref()
+                    .and_then(|w| w.workspace_edit.as_ref())
+                    .is_some_and(|e| e.document_changes);
                 // A rename edits every file of the package, which only a
                 // server that can list them may offer.
                 let rename_provider =
@@ -271,7 +291,7 @@ pub async fn dispatch<W: Write>(
             if lifecycle.markdown_sync {
                 transport::send_request(
                     writer,
-                    "register-markdown-sync",
+                    MARKDOWN_SYNC_ID,
                     "client/registerCapability",
                     markdown_sync(),
                 )?;
@@ -288,6 +308,9 @@ pub async fn dispatch<W: Write>(
                 return Ok(());
             };
             let uri = &p.text_document.uri;
+            if let Some(version) = p.text_document.version {
+                engine.set_document_version(uri, version);
+            }
             if p.text_document.language_id.as_deref() == Some(MARKDOWN) {
                 engine.open_text(uri, p.text_document.text);
             } else {
@@ -300,6 +323,7 @@ pub async fn dispatch<W: Write>(
                 return Ok(());
             };
             let uri = &p.text_document.uri;
+            engine.set_document_version(uri, p.text_document.version);
             if let Some(change) = p.content_changes.into_iter().last() {
                 engine.update_document(uri, change.text);
                 if engine.get_document(uri).is_some() {
@@ -382,7 +406,7 @@ pub async fn dispatch<W: Write>(
                 else {
                     return Ok(());
                 };
-                match rename::rename(engine, &p, lifecycle.notices).await {
+                match rename::rename(engine, &p, lifecycle.rename).await {
                     Ok((edit, warning)) => {
                         if let Some(message) = warning {
                             let params = ShowMessageParams {
@@ -477,6 +501,29 @@ pub async fn dispatch<W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Markdown is synced once the client accepts the registration, and not
+    /// when it declines it or answers another request.
+    #[test]
+    fn markdown_is_synced_by_an_accepted_registration_alone() {
+        let reply = |id: &str, error: Option<Value>| JsonRpcIncomingResponse {
+            jsonrpc: "2.0".to_string(),
+            id: Value::from(id),
+            result: None,
+            error,
+        };
+        let synced = |response| {
+            let mut lifecycle = Lifecycle::default();
+            lifecycle.receive(&response);
+            lifecycle.rename.markdown_synced
+        };
+        assert!(synced(reply(MARKDOWN_SYNC_ID, None)));
+        assert!(!synced(reply(
+            MARKDOWN_SYNC_ID,
+            Some(Value::from("declined"))
+        )));
+        assert!(!synced(reply("another", None)));
+    }
 
     /// A server no lister was installed in, as the wasm build is, cannot read
     /// the package a rename edits, so it does not offer one.
