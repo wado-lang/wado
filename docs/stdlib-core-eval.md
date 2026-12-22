@@ -21,9 +21,9 @@ not link stops the program before it runs, as [`EvalError::Unavailable`].
 Its `use` items may name the standard library (`core:*` and `wasi:*`) and
 the calling package's `[dependencies]`, and nothing else. An outcome is
 cached, keyed by the compiler, the knobs, the budget, the source, the
-dependency files it read and the runner. A compile timeout is not, nor is a
-program that ran on a runner and did not exit with 0. See WEP 2026-09-26
-(Eval).
+dependency files it read and the runner. A compile timeout is never cached, and
+an outcome from a runner only where the program exited with 0. See WEP
+2026-09-26 (Eval).
 
 ## Synopsis
 

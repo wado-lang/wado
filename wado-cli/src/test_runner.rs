@@ -242,7 +242,9 @@ impl Runner {
 
     /// The turn to hand the runner a load or a test, once every program an
     /// earlier test left running has ended. Each has a deadline of its own, so
-    /// this waits no longer than that.
+    /// this waits no longer than that. A program still compiling is not waited
+    /// for: the test's stores had dropped by its `Ran`, so the runner does not
+    /// run it.
     async fn take_turn(&self) -> MutexGuard<'_, ()> {
         let turn = self.turn.lock().await;
         drop(self.wire.evaluating.write().await);
