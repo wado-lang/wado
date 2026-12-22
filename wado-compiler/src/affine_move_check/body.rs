@@ -836,8 +836,28 @@ impl<'t, 's> Walker<'t, 's> {
         };
         self.local_use(var, place);
         if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
-            let name = self.var_name(var);
-            self.report(MoveError::UseAfterMove { name, moved_at }, place.root_span);
+            let value = self.named_value(var);
+            self.report(MoveError::UseAfterMove { value, moved_at }, place.root_span);
+        }
+    }
+
+    /// `var` as a message names the value it held.
+    fn named_value(&self, var: Var) -> String {
+        let name = self.var_name(var);
+        if self.local_type(var).is_some_and(|ty| self.is_affine(ty)) {
+            format!("affine value `{name}`")
+        } else {
+            format!("`{name}`")
+        }
+    }
+
+    /// `ty` as a message names the type of a value moved.
+    fn moved_type(&self, ty: TypeId) -> String {
+        let name = self.type_name(ty);
+        if self.is_affine(ty) {
+            format!("affine type `{name}`")
+        } else {
+            format!("`{name}`")
         }
     }
 
@@ -1057,8 +1077,8 @@ impl<'t, 's> Walker<'t, 's> {
 
     // ---- moves ------------------------------------------------------------
 
-    /// The take a `Move` of `moved` makes.
-    fn take(&mut self, moved: &'t TirExpr) {
+    /// The take a `Move` of `moved`, spanning `span`, makes.
+    fn take(&mut self, moved: &'t TirExpr, span: Span) {
         // Taking what the binding reborrowed leaves its operand usable.
         if self
             .operand_kept(moved)
@@ -1073,17 +1093,24 @@ impl<'t, 's> Walker<'t, 's> {
         self.walk(moved);
         // The value stays with its owner: the read would be a second one.
         if held_elsewhere(moved) {
-            let type_name = self.type_name(moved.type_id);
-            self.report(MoveError::MoveOutOfReference { type_name }, moved.span);
+            let named = self.moved_type(moved.type_id);
+            self.report(MoveError::MoveOutOfReference { moved: named }, moved.span);
+        } else {
+            self.report(MoveError::MovesNoVariable, span);
         }
     }
 
-    /// A by-value use of the place `moved` names, whose value is affine.
+    /// A move of the place `moved` names.
     fn consume(&mut self, moved: &'t TirExpr, place: &Place<'t>) {
         let var = match &place.root {
             Root::Global(name) => {
                 let name = name.clone();
-                self.report(MoveError::GlobalByValue { name }, place.root_span);
+                let kind = if self.is_affine(moved.type_id) {
+                    MoveError::GlobalByValue { name }
+                } else {
+                    MoveError::MovesGlobal { name }
+                };
+                self.report(kind, place.root_span);
                 return;
             }
             Root::Var(var) => *var,
@@ -1091,8 +1118,8 @@ impl<'t, 's> Walker<'t, 's> {
         self.local_use(var, place);
         let name = self.var_name(var);
         if place.through_reference {
-            let type_name = self.type_name(moved.type_id);
-            self.report(MoveError::MoveOutOfReference { type_name }, moved.span);
+            let named = self.moved_type(moved.type_id);
+            self.report(MoveError::MoveOutOfReference { moved: named }, moved.span);
             return;
         }
         if self.guard_bindings.contains(&var) {
@@ -1104,7 +1131,8 @@ impl<'t, 's> Walker<'t, 's> {
             return;
         }
         if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
-            self.report(MoveError::UseAfterMove { name, moved_at }, place.root_span);
+            let value = self.named_value(var);
+            self.report(MoveError::UseAfterMove { value, moved_at }, place.root_span);
             return;
         }
         if self.drop_self == Some(var)
@@ -1329,7 +1357,7 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Local { .. }
             | TirExprKind::Capture { .. }
             | TirExprKind::GlobalVarGet { .. } => unreachable!("a place is read above"),
-            TirExprKind::Move { expr: moved } => self.take(moved),
+            TirExprKind::Move { expr: moved } => self.take(moved, expr.span),
             TirExprKind::GlobalVarSet { name, value, .. } => {
                 self.walk_value(value);
                 let owners = self.owners_of(value);

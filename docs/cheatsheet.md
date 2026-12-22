@@ -649,6 +649,9 @@ let a = Conn { socket, retries: 0 };
 let b = a;                              // moves; `a` is unusable now
 builtin::drop(b);                       // drops here rather than at scope exit
 
+let c = move conn;                      // the same, written; for a copyable value too,
+(move conn).close();                    // whose variable is then gone as well
+
 fn first<affine T>(xs: List<T>) -> Option<T> { ... }  // `affine T` admits one
 let t = slot.take();                    // `Option::take` moves out through `&mut`
 for let c of conns { ... }              // consumes the list; `&conns` borrows it

@@ -492,6 +492,9 @@ impl<'a> CaptureScanner<'a> {
             Expr::Unary(u) if u.op == UnaryOp::Vouched && self.scan_call_operands(&u.expr) => {
                 self.add(unparse_expr_source(expr), ast_id, false, pos);
             }
+            // The value is gone once the condition ran, and quoting it first
+            // would read it.
+            Expr::Unary(u) if u.op == UnaryOp::Move => {}
             Expr::Unary(u) => {
                 // A binding would type `-50` as `i32`, losing the bidirectional
                 // coercion `i64 == -50` needs.

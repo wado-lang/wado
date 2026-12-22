@@ -2404,7 +2404,9 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
     }
     matches!(
         expr.kind,
-        TirExprKind::Call { .. }
+        // A place given away is no longer its owner's.
+        TirExprKind::Move { .. }
+            | TirExprKind::Call { .. }
             | TirExprKind::CmRawCall { .. }
             | TirExprKind::IndirectCall { .. }
             | TirExprKind::StructLiteral { .. }

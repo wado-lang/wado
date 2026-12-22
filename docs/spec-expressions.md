@@ -501,7 +501,7 @@ From the tightest binding to the loosest:
 | Operators                                       | Kind           | Associativity                   |
 | ----------------------------------------------- | -------------- | ------------------------------- |
 | `.`, `::`, `()`, `[]`, `?`                      | Postfix        | Left                            |
-| `-`, `~`, `*`, `&`, `&mut`                      | Prefix unary   | Right                           |
+| `-`, `~`, `*`, `&`, `&mut`, `move`              | Prefix unary   | Right                           |
 | `as Type`                                       | Type cast      | Left                            |
 | `*`, `/`, `%`                                   | Multiplicative | Left                            |
 | `+`, `-`                                        | Additive       | Left                            |

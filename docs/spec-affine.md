@@ -88,7 +88,49 @@ functions.
 A `match` or `if let` consumes its scrutinee as an arm is entered. A refutable
 pattern that fails consumes nothing, so the `else` of an `if let` or a
 `let ... else` still holds the scrutinee. A `matches` consumes nothing, whether
-it matches or not.
+it matches or not. A scrutinee written `move opt` is given away in all of these,
+whichever arm runs and whether the pattern matches or not.
+
+### The `move` Operator
+
+`move x` gives the value of `x` away. It applies to a value of any type, so a
+copyable value given away is gone too: using `x` afterwards is an error until
+`x` is assigned again.
+
+<!-- {"fixture":"move_prefix.wado"} -->
+
+```wado
+let names: List<String> = ["a", "b"];
+let ctx = Ctx { names: move names, depth: 0 };
+assert ctx.names.len() == 2;
+```
+
+The result is a value no place holds. It may be taken, or lent as any such value
+is, and then it drops as the statement ends:
+
+<!-- {"fixture":"move_prefix.wado"} -->
+
+```wado
+let d = keep(Conn { id: 3 });
+assert (move d).peek() == 3;
+assert dropped() == "3;";
+```
+
+The operand is a variable the body owns, or a field path under one. It is an
+error to `move` anything else: a value a call returns, which is given away as it
+is, or what the body does not own, which is a value behind a reference, an
+element, a `global`, or a closure's capture.
+
+<!-- {"fixture":"move_out_of_what_is_not_owned_error.wado"} -->
+
+```wado
+fn lent(n: &Named) -> i32 {
+    return count(move n.name);
+}
+```
+
+A postfix operator binds tighter than `move`, so `move a.close()` moves the
+result of the call and is an error. Write `(move a).close()`.
 
 ### No Move Out of a Reference
 

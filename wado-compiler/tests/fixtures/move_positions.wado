@@ -1,0 +1,165 @@
+// `move` in every other position a value is taken: `?`, a functional update,
+// a tuple's field, a destructuring assignment, a closure's own local, a
+// refutable `let`, a borrow, a template hole and an assertion (WEP:
+// Second-Class References).
+
+global mut DROPPED: String = "";
+
+affine struct Conn {
+    id: i32,
+}
+
+impl Drop for Conn {
+    fn drop(self) {
+        DROPPED.push_str(`${self.id};`);
+    }
+}
+
+affine struct Holder {
+    conn: Conn,
+    depth: i32 = 0,
+}
+
+fn dropped() -> String {
+    let log = DROPPED;
+    DROPPED = "";
+    return log;
+}
+
+fn take(c: Conn) -> i32 {
+    return c.id;
+}
+
+fn peek(c: &Conn) -> i32 {
+    return c.id;
+}
+
+fn tried(r: Result<Conn, String>) -> Result<i32, String> {
+    return Ok(take((move r)?));
+}
+
+test "a try" {
+    assert tried(Ok(Conn { id: 1 })) == Ok(1);
+    assert tried(Err("no")) == Err("no");
+    assert dropped() == "1;";
+}
+
+test "a functional update" {
+    let base = Holder { conn: Conn { id: 1 } };
+    let deep = Holder { ..move base, depth: 2 };
+    assert deep.depth == 2;
+    assert take(move deep.conn) == 1;
+    assert dropped() == "1;";
+}
+
+test "a field of a tuple and of a value given away" {
+    let pair = [Conn { id: 1 }, Conn { id: 2 }];
+    assert take(move pair.0) == 1;
+    assert take(move pair[1]) == 2;
+    assert dropped() == "1;2;";
+
+    let h = Holder { conn: Conn { id: 3 } };
+    assert take((move h).conn) == 3;
+    assert dropped() == "3;";
+}
+
+test "a destructuring assignment" {
+    let mut a = Conn { id: 1 };
+    let mut b = Conn { id: 2 };
+    [a, b] = [move b, move a];
+    assert a.id == 2;
+    assert b.id == 1;
+    assert dropped() == "";
+
+    let mut xs: List<i32> = [1];
+    let mut ys: List<i32> = [2, 3];
+    [xs, ys] = [move ys, move xs];
+    assert xs.len() == 2;
+    assert ys.len() == 1;
+}
+
+test "a closure" {
+    let close = |c: Conn| {
+        let kept = move c;
+        return take(move kept);
+    };
+    assert close(Conn { id: 1 }) == 1;
+    assert dropped() == "1;";
+
+    let double = |n: i32| n * 2;
+    let given = move double;
+    assert given(2) == 4;
+}
+
+fn first(opt: Option<Conn>) -> i32 {
+    let Some(c) = move opt else {
+        return 0;
+    };
+    return take(move c);
+}
+
+fn or_dropped(r: Result<Conn, Conn>) -> String {
+    let Ok(_) = move r else {
+        return dropped();
+    };
+    return "ok";
+}
+
+test "a refutable let" {
+    assert first(Some(Conn { id: 1 })) == 1;
+    assert first(null) == 0;
+    assert dropped() == "1;";
+    assert or_dropped(Err(Conn { id: 2 })) == "2;";
+}
+
+test "a loop condition" {
+    let mut next = Option::Some(Conn { id: 3 });
+    while let Some(c) = move next {
+        next = if c.id > 1 { Some(Conn { id: c.id - 1 }) } else { null };
+    }
+    assert dropped() == "3;2;1;";
+}
+
+test "a borrow and a hole" {
+    let a = Conn { id: 1 };
+    assert peek(&move a) == 1;
+    assert dropped() == "1;";
+
+    let text = "b";
+    assert `${move text}` == "b";
+}
+
+fn bump(n: &mut Conn) {
+    let again = move n;
+    again.id += 1;
+}
+
+test "a reference" {
+    let mut c = Conn { id: 1 };
+    bump(&mut c);
+    assert c.id == 2;
+}
+
+test "an iterator" {
+    let mut it = ([1, 2, 3] as List<i32>).into_iter();
+    it.next();
+    let mut sum = 0;
+    for let x of move it {
+        sum += x;
+    }
+    assert sum == 5;
+}
+
+fn wrap<affine T>(t: T) -> Option<T> {
+    return Some(move t);
+}
+
+test "a generic body" {
+    assert wrap(1) == Some(1);
+    let c = wrap(Conn { id: 1 });
+    let id = if let Some(c) = move c { take(move c) } else { 0 };
+    assert id == 1;
+}
+
+__DATA__
+{"test": {}}

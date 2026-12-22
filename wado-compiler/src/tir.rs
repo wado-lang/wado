@@ -1893,9 +1893,10 @@ pub struct TirMatchArm {
     pub guard: Option<TirExpr>,
     pub body: TirExpr,
     pub span: Span,
-    /// Whether entering the arm consumes the scrutinee. Only the path a
-    /// refutable `let` takes when its pattern fails to match does not: it
-    /// leaves the scrutinee to its owner (WEP: Affine Types).
+    /// Whether entering the arm consumes the scrutinee. Without a written
+    /// `move`, two arms do not: a `matches`'s, and the one a refutable `let`
+    /// takes where its pattern fails, which leaves the scrutinee to its owner
+    /// (WEP: Affine Types).
     pub consumes: bool,
 }
 

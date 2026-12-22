@@ -2435,7 +2435,7 @@ impl<'a> Reify<'a> {
                 guard: None,
                 body: else_body,
                 span: else_span,
-                consumes: false,
+                consumes: value_ast.is_move(),
             },
         ];
         let value = TirExpr::new(
@@ -2909,6 +2909,17 @@ impl<'a> Reify<'a> {
                 let mut call = self.reify_expr(&unary.expr, ctx, expected_type);
                 retarget_to_unchecked_twin(&mut call, unary.expr.span());
                 call
+            }
+            ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::Move => {
+                let place = self.reify_expr(&unary.expr, ctx, expected_type);
+                if self.tysys.type_table.borrow().is_never(place.type_id) {
+                    return place;
+                }
+                let type_id = place.type_id;
+                let kind = TirExprKind::Move {
+                    expr: Box::new(place),
+                };
+                TirExpr::new(kind, type_id, span)
             }
             ast::Expr::Unary(unary) => {
                 // `&mut [1, 2] as List<i32>` parses as `(&mut [1, 2]) as …`,
@@ -4683,7 +4694,7 @@ impl<'a> Reify<'a> {
                             guard: None,
                             body: else_body,
                             span: else_arm_span,
-                            consumes: false,
+                            consumes: expr.is_move(),
                         },
                         Vec::new(),
                     ),
@@ -7483,7 +7494,7 @@ impl<'a> Reify<'a> {
                     guard: None,
                     body: arm_body,
                     span: m.span,
-                    consumes: false,
+                    consumes: m.expr.is_move(),
                 },
                 held,
             ),
@@ -7493,7 +7504,7 @@ impl<'a> Reify<'a> {
                     guard: None,
                     body: bool_lit(false, m.span),
                     span: m.span,
-                    consumes: false,
+                    consumes: m.expr.is_move(),
                 },
                 Vec::new(),
             ),
@@ -11592,6 +11603,7 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
         ast::UnaryOp::Deref => TirUnaryOp::Deref,
         ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
+        ast::UnaryOp::Move => panic!("`move` is reified as a move, not an operator"),
     }
 }
 
