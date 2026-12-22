@@ -145,12 +145,16 @@ impl Error for Refusal {
 /// the server does not serve (RFC 6455 §4.2.2 /origin/) or 404 for an unknown
 /// resource (/resource name/).
 pub fn reject(status: i32) -> ByteList
-    contract status >= 400 && status < 600, "a refusal is a client or server error"
-    // RFC 9110 §15.5.2: "The server generating a 401 response MUST send a
-    // WWW-Authenticate header field", whose challenge only the program knows.
-    contract status != 401, "a 401 carries a challenge"
+    contract can_reject_with(status), "a refusal is a client or server error, and no 401"
 {
     return refuse(status, "").response();
+}
+
+/// Whether `reject` can refuse with `status`. RFC 9110 §15.5.2: "The server
+/// generating a 401 response MUST send a WWW-Authenticate header field", whose
+/// challenge only the program knows.
+internal fn can_reject_with(status: i32) -> bool {
+    return status >= 400 && status < 600 && status != 401;
 }
 
 fn status_line(status: i32) -> String {
@@ -292,13 +296,16 @@ impl RequestReader {
         while line_end < self.buffer.len() && self.buffer[line_end] != b'\n' {
             line_end += 1;
         }
-        if line_end < self.max_head {
+        if line_end - start < self.max_head {
             return refuse(431, "the request head is too long");
         }
         // The method is what is long where no space ends it within the limit.
-        for let mut i = start; i < line_end && i < self.max_head; i += 1 {
+        for let i of start..<start + self.max_head {
             if self.buffer[i] == b' ' {
                 return refuse(414, "the request target is too long");
+            }
+            if !is_tchar(self.buffer[i]) {
+                return refuse(400, "the method is no token");
             }
         }
         return refuse(501, "the method is longer than any served");
@@ -341,24 +348,25 @@ fn parse(head: &ByteList) -> Result<Request, Refusal> {
         fields.push(field_line(&all[i])?);
     }
 
-    // RFC 9112 §3.2: a Host is required, once and valid, even where an
-    // absolute-form target overrides it (§3.2.2).
-    let host_field = single(&fields, "host")?;
-    let [host, target] = match form {
-        Absolute(parts) => parts,
-        Origin(path) => [host_field, path],
-    };
-    if !is_authority(&host) || !is_authority(&host_field) {
+    // RFC 9112 §3.2: "any request message" must not repeat its Host or carry
+    // an invalid one, even where an absolute-form target overrides it (§3.2.2).
+    let host_field = at_most_one(&fields, "host")?;
+    if host_field matches { Some(host) && !is_authority(&host) } {
         return Err(refuse(400, "an invalid Host"));
     }
-
     content_framing(&fields)?;
-    let continues = expectation(&fields)?;
 
     // RFC 9110 §7.8: an HTTP/1.0 server "MUST ignore that Upgrade field".
     if http_1_0 {
         return Err(refuse(426, "an HTTP/1.0 request cannot upgrade"));
     }
+    // RFC 9112 §3.2: "any HTTP/1.1 request message" must carry a Host.
+    let named = required(host_field, "host")?;
+    let [host, target] = match form {
+        Absolute(parts) => parts,
+        Origin(path) => [named, path],
+    };
+    let continues = expectation(&fields)?;
     if !asks_to_upgrade(&fields)? {
         return Err(refuse(426, "the request does not ask to upgrade to websocket"));
     }
@@ -449,6 +457,9 @@ fn target_form(target: &String) -> Result<TargetForm, Refusal> {
         }
     }
     let authority = rest.substr_bytes(0, authority_end);
+    if !is_authority(&authority) {
+        return Err(refuse(400, "the request target names no valid host"));
+    }
     let mut path = rest.substr_bytes(authority_end, rest.len());
     if !path.starts_with("/") {
         path = `/${path}`;
@@ -497,6 +508,15 @@ fn field_line(line: &ByteList) -> Result<Field, Refusal> {
 
 /// The value of a field the request must carry exactly once.
 fn single(fields: &List<Field>, name: String) -> Result<String, Refusal> {
+    return required(at_most_one(fields, name)?, name);
+}
+
+fn required(value: Option<String>, name: String) -> Result<String, Refusal> {
+    return value.ok_or(refuse(400, `${name} is missing`));
+}
+
+/// The value of a field the request may carry once, or None where it does not.
+fn at_most_one(fields: &List<Field>, name: String) -> Result<Option<String>, Refusal> {
     let mut found: Option<String> = null;
     for let field of fields {
         if field.name != name {
@@ -510,10 +530,7 @@ fn single(fields: &List<Field>, name: String) -> Result<String, Refusal> {
         };
         found = Option::Some(text);
     }
-    let Some(value) = found else {
-        return Err(refuse(400, `${name} is missing`));
-    };
-    return Ok(value);
+    return Ok(found);
 }
 
 /// The members of a list-based field, empty ones left out (RFC 9110

@@ -1,6 +1,6 @@
 use { spawn_typed } from "core:worker";
 use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
-use { MonotonicClock } from "wasi:clocks";
+use { MonotonicClock, Duration } from "wasi:clocks";
 use { ClientId, Frame, FrameDecoder, Limits, Opcode, SendError, Sender, Server, listen } from "../src/lib.wado";
 
 fn loopback(port: u16) -> IpSocketAddress {
@@ -268,11 +268,11 @@ test "a client that never reads stalls no other, and its cutoff ends its connect
     assert server.next() matches { Some(Closed([other, closure])) && other != id && closure.code == 1006 };
     assert server.next() matches { Some(Message([_, Text(text)])) && text == "hi" };
 
-    // The echo of its Close does, so it is reported closed by the cutoff,
-    // not cleanly.
+    // The echo of its Close does, so it is reported closed with its code
+    // (RFC 6455 §7.1.5), but not cleanly.
     stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
     assert server.next() matches { Some(Closed([closed, closure])) && closed == id
-        && closure.code == 1008
+        && closure.code == 1000
         && !closure.clean };
     // The write waiting on the client is cancelled, so the FIN follows what
     // it wrote, with no `next` to finish it.
@@ -399,6 +399,44 @@ test "a negative backlog breaks listen's contract" {
 #[expect_trap]
 test "limits too small for a control frame break listen's contract" {
     let _ = listen(loopback(0), Limits { max_frame: 64 });
+}
+
+#[expect_trap]
+test "a handshake timeout the clock cannot reach breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { handshake_timeout: u64::MAX as Duration });
+}
+
+#[expect_trap]
+test "a close timeout the clock cannot reach breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { close_timeout: u64::MAX as Duration });
+}
+
+/// A server, and the id of a client it cut off: what is sent to it goes
+/// nowhere, so only the called method's own contract can trap.
+fn cut_off() -> [Server, ClientId] with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [_stalled, id] = accept_stalled(&mut server);
+    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
+    }
+    return [server, id];
+}
+
+test "a client cut off is sent nothing more" {
+    let [mut server, id] = cut_off();
+    assert server.ping(&id, []) matches { Err(_::Closed) };
+    assert server.close(&id, 1000, "") matches { Err(_::Closed) };
+}
+
+#[expect_trap]
+test "a ping past 125 bytes breaks the server's contract" {
+    let [mut server, id] = cut_off();
+    let _ = server.ping(&id, ByteList::filled(126, 0));
+}
+
+#[expect_trap]
+test "a close code a server never sends breaks the server's contract" {
+    let [mut server, id] = cut_off();
+    let _ = server.close(&id, 1005, "");
 }
 
 #[expect_trap]

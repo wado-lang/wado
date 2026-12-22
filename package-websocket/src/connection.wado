@@ -71,6 +71,10 @@ impl Display for SendError {
 impl Error for SendError {
 }
 
+/// The longest timeout `Limits` takes, 146 years, so that the clock can reach
+/// the end of one.
+pub global MAX_TIMEOUT: Duration = 1 << 62;
+
 /// Bounds on what a client may cost: what it may send (§10.4), what it may
 /// leave unread, and how long it may take. A `Connection` reads the frame and
 /// message bounds; a `Server` reads them all.
@@ -87,7 +91,8 @@ pub struct Limits {
     pub max_backlog: i32 = 1 << 26,
     /// The most clients a `Server` holds at once, in any stage.
     pub max_clients: i32 = 1024,
-    /// How long a client may take to send its request head, in nanoseconds.
+    /// How long a client may take to send its request head, in nanoseconds: at
+    /// most `MAX_TIMEOUT`, as `close_timeout` is.
     pub handshake_timeout: Duration = 10_000_000_000,
     /// How long a client may take to answer this end's Close, and then to
     /// close its side of the TCP connection, in nanoseconds.
@@ -430,7 +435,7 @@ fn close_payload<S: AsStrSlice>(code: u16, reason: S) -> ByteList {
 }
 
 /// Whether a server may send `code`: 1010 "is not used by the server" (§7.4.1).
-fn server_sends(code: u16) -> bool {
+internal fn server_sends(code: u16) -> bool {
     return is_sendable_code(code) && code != MANDATORY_EXTENSION;
 }
 

@@ -93,7 +93,8 @@ or failed. An open client whose read ends is closing from then on.
 - `max_frame` and `max_message`: what a client may send (RFC 6455 §10.4). Past
   either, the connection fails with 1009.
 - `max_backlog`: what a client may leave unread. A send to a client already
-  past it cuts the client off with 1008. A single message larger than it is
+  past it cuts the client off with 1008, or with the code its connection had
+  closed with, whose Close then goes unsent. A single message larger than it is
   still sent whole.
 - `max_clients`: how many clients the server holds at once, in any state. The
   listener is not accepted from while the server is full, so the kernel's

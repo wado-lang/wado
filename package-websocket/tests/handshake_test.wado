@@ -185,6 +185,11 @@ test "a request line that breaks its grammar is malformed" {
 
 test "a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served" {
     assert status(SAMPLE.replace("HTTP/1.1", "HTTP/1.0")) == 426;
+    // RFC 9112 §3.2 requires a Host of "any HTTP/1.1 request message", but a
+    // single valid one of "any request message".
+    assert status(with_field("Host", "").replace("HTTP/1.1", "HTTP/1.0")) == 426;
+    assert status(with_line("Host: again").replace("HTTP/1.1", "HTTP/1.0")) == 400;
+    assert status(with_field("Host", "Host: a b").replace("HTTP/1.1", "HTTP/1.0")) == 400;
     assert status(SAMPLE.replace("HTTP/1.1", "HTTP/1.2")) == 0;
     assert status(SAMPLE.replace("HTTP/1.1", "HTTP/2.0")) == 505;
 }
@@ -198,6 +203,10 @@ test "a head past the limit is refused, by its target where that is what is long
     assert limited(`${long} /chat HTTP/1.1\r\n`) == 501;
     assert limited(with_line(`X-Note: ${long}`)) == 431;
     assert limited("\r\n".repeat(200)) == 400;
+    // What comes before the request line is not the request line's length.
+    assert limited(`${"\r\n".repeat(200)}GET / HTTP/1.1`) == 431;
+    assert limited(`${"\r\n".repeat(60)}GET /${"a".repeat(150)} HTTP/1.1\r\nHost: x`) == 431;
+    assert limited("\r".repeat(300)) == 400;
 }
 
 /// The status a head is refused with by a reader that takes 256 bytes.

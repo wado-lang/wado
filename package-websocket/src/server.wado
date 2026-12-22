@@ -4,8 +4,18 @@
 
 use { TcpSocket, IpSocketAddress, IpAddressFamily, ErrorCode } from "wasi:sockets";
 use { MonotonicClock, Mark, Duration } from "wasi:clocks";
-use { Request, RequestReader, reject } from "./handshake.wado";
-use { Connection, Message, Closure, Limits, SendError, ABNORMAL, POLICY_VIOLATION } from "./connection.wado";
+use { Request, RequestReader, reject, can_reject_with } from "./handshake.wado";
+use {
+    Connection,
+    Message,
+    Closure,
+    Limits,
+    SendError,
+    ABNORMAL,
+    MAX_TIMEOUT,
+    POLICY_VIOLATION,
+    server_sends,
+} from "./connection.wado";
 use { MAX_CONTROL_PAYLOAD } from "./frame.wado";
 
 /// Bytes one read asks the host for.
@@ -195,6 +205,8 @@ pub fn listen<affine W: Waitable = Nothing>(
     contract limits.max_frame >= MAX_CONTROL_PAYLOAD
     contract limits.max_backlog >= 0
     contract limits.max_clients > 0
+    contract limits.handshake_timeout <= MAX_TIMEOUT
+    contract limits.close_timeout <= MAX_TIMEOUT
 {
     let listener = TcpSocket::create(family_of(&address))?;
     listener.bind(address)?;
@@ -319,7 +331,7 @@ impl<affine W: Waitable> Server<W> {
     }
 
     /// Accepts a `Connecting` client's handshake, with `protocol` as the
-    /// subprotocol: None, or one the request offers.
+    /// subprotocol: None, or one the request offers, as `Request::offers` says.
     pub fn accept(&mut self, id: &ClientId, protocol: Option<String>) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
@@ -337,6 +349,7 @@ impl<affine W: Waitable> Server<W> {
     /// as 403 for an origin the server does not serve (§4.2.2).
     pub fn reject(&mut self, id: &ClientId, status: i32) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
+        contract can_reject_with(status), "a refusal is a client or server error, and no 401"
     {
         let at = self.deciding(id);
         let _ = self.write(at, reject(status));
@@ -363,13 +376,15 @@ impl<affine W: Waitable> Server<W> {
         return self.send(id, |connection| connection.send_binary(data));
     }
 
-    /// Sends a Ping; the client's Pong comes back as a `Pong` event.
+    /// Sends a Ping carrying `data`, at most `MAX_CONTROL_PAYLOAD` bytes; the
+    /// client's Pong comes back as a `Pong` event.
     pub fn ping(
         &mut self,
         id: &ClientId,
         data: ByteList,
     ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
+        contract data.len() <= MAX_CONTROL_PAYLOAD
     {
         return self.send(id, |connection| connection.ping(data));
     }
@@ -383,6 +398,7 @@ impl<affine W: Waitable> Server<W> {
         reason: S,
     ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
+        contract server_sends(code), "the close code must be one a server may send"
     {
         self.send(id, |connection| connection.close(code, reason))?;
         let Open(open) = &mut self.clients[self.open(id)].stage else {
@@ -546,7 +562,15 @@ impl<affine W: Waitable> Server<W> {
         let outgoing = open.connection.take_outgoing();
         let closed = open.connection.is_closed();
         if !self.write(at, outgoing) {
-            self.report(at, Closure { code: POLICY_VIOLATION, reason: "the client reads too slowly", clean: false });
+            // The connection may have closed already, though its Close goes
+            // unsent: then that is how it ended (§7.1.5).
+            let mut ended = closure.unwrap_or(Closure {
+                code: POLICY_VIOLATION,
+                reason: "the client reads too slowly",
+                clean: false,
+            });
+            ended.clean = false;
+            self.report(at, ended);
             self.shut_down(at, null);
             return false;
         }
