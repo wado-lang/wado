@@ -62,8 +62,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_type_writing(ty, ArgList::Type)
     }
 
-    /// The type a turbofish names (`Box::<i32>::new`), its arguments standing
-    /// for `_` where it stops short.
+    /// The type a turbofish names (`Box::<i32>::new`), with a `_` for each
+    /// parameter it stops short of.
     pub(super) fn resolve_turbofish_type(&mut self, ty: &Type) -> TypeId {
         self.with_writable_holes(|e| e.resolve_type_writing(ty, ArgList::Turbofish))
     }
