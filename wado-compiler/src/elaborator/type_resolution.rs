@@ -1207,7 +1207,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Every bound `of` names a projection may be answered from, each with the
     /// parameter space it was written in answered at this frame. A supertrait
-    /// binds an assoc type too, so one walk serves every lookup.
+    /// binds an assoc type too, so one walk serves every lookup. The bounds
+    /// `of` carries itself come first, ahead of every clause they inherit, as
+    /// [`TraitEnv::bound_answering_assoc_type`] ranks them.
     fn bound_closure_of(&mut self, of: BoundsOf) -> Option<Vec<FrameBound>> {
         // A bound's arguments are read while this closure is built, so
         // `T: Uses<T::Item>` asks for it again. The closure cannot answer
@@ -1226,6 +1228,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             binder,
             |e| {
                 let mut out: Vec<FrameBound> = Vec::new();
+                let mut reached: Vec<FrameBound> = Vec::new();
                 for bound in bounds {
                     let Some(decl) = e.trait_decl_of(&bound) else {
                         out.push((bound, Vec::new()));
@@ -1235,12 +1238,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let at_decl = e.param_space_of(decl, &written);
                     out.push((bound, at_decl));
                     let inherited = e.inherited_clauses(decl, &written, binder);
-                    out.extend(
+                    reached.extend(
                         inherited
                             .into_iter()
                             .map(|(_, clause, space)| (clause, space)),
                     );
                 }
+                out.extend(reached);
                 Some(out)
             },
         )
@@ -2145,64 +2149,58 @@ impl TypeLookup<'_> {
         .collect()
     }
 
-    /// The arguments `owning_trait` is reached at on `base` through `bounds`,
-    /// the bounds written on it in `frame`: the bound naming it, or a bound
-    /// whose supertrait clauses reach it, each clause read in the trait that
+    /// The arguments `owning_trait` is reached at on `base` through `bound`,
+    /// written on it in `frame`: the bound's own where it names the trait, or
+    /// what its supertrait clauses reach, each clause read in the trait that
     /// wrote it at the arguments the step before reached that trait at.
     fn reached_trait_args(
         &self,
-        bounds: &[ast::TraitBound],
+        bound: &ast::TraitBound,
         owning_trait: DefId,
         base: TypeId,
         frame: DeclParams<'_>,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        for bound in bounds {
-            let Some(decl) = self.resolutions.bound_decl(bound) else {
-                continue;
+        let decl = self
+            .resolutions
+            .bound_decl(bound)
+            .expect("a bound answering for a name names a trait");
+        let path: Vec<(&ast::TraitBound, DefId)> = if decl == owning_trait {
+            Vec::new()
+        } else {
+            let inherited = self
+                .decls
+                .supertrait_closure(&decl)
+                .iter()
+                .find(|inherited| inherited.decl == owning_trait)
+                .expect("a bound answers for its own trait or a supertrait of it");
+            (inherited.via.iter().map(|step| (&step.bound, step.decl)))
+                .chain(std::iter::once((&inherited.bound, inherited.decl)))
+                .collect()
+        };
+        let written = (bound.type_args.iter())
+            .map(|arg| self.resolve_in(arg, type_table, Some(frame)))
+            .collect();
+        let mut at = (
+            decl,
+            self.fill_declared_trait_args(decl, base, written, type_table),
+        );
+        for (clause, named) in path {
+            let (writer, writer_args) = at;
+            let slots = self.trait_slots(writer);
+            let writer_frame = DeclParams {
+                owner: writer,
+                slots: &slots,
             };
-            let path: Vec<(&ast::TraitBound, DefId)> = if decl == owning_trait {
-                Vec::new()
-            } else {
-                let Some(inherited) = self
-                    .decls
-                    .supertrait_closure(&decl)
-                    .iter()
-                    .find(|inherited| inherited.decl == owning_trait)
-                else {
-                    continue;
-                };
-                (inherited.via.iter().map(|step| (&step.bound, step.decl)))
-                    .chain(std::iter::once((&inherited.bound, inherited.decl)))
-                    .collect()
-            };
-            let written = (bound.type_args.iter())
-                .map(|arg| self.resolve_in(arg, type_table, Some(frame)))
+            let written = (clause.type_args.iter())
+                .map(|arg| self.resolve_at_trait(arg, writer_frame, base, &writer_args, type_table))
                 .collect();
-            let mut at = (
-                decl,
-                self.fill_declared_trait_args(decl, base, written, type_table),
+            at = (
+                named,
+                self.fill_declared_trait_args(named, base, written, type_table),
             );
-            for (clause, named) in path {
-                let (writer, writer_args) = at;
-                let slots = self.trait_slots(writer);
-                let writer_frame = DeclParams {
-                    owner: writer,
-                    slots: &slots,
-                };
-                let written = (clause.type_args.iter())
-                    .map(|arg| {
-                        self.resolve_at_trait(arg, writer_frame, base, &writer_args, type_table)
-                    })
-                    .collect();
-                at = (
-                    named,
-                    self.fill_declared_trait_args(named, base, written, type_table),
-                );
-            }
-            return at.1;
         }
-        unreachable!("a bound on the parameter declares the name")
+        at.1
     }
 
     /// The type a struct, resource, variant, enum or flags declaration `def` declares,
@@ -2352,8 +2350,8 @@ impl TypeLookup<'_> {
                             let own = slot_type_ids(frame.owner, frame.slots, type_table);
                             (frame.owner, own[1..].to_vec())
                         } else {
-                            let Some(owning_trait) =
-                                self.bound_declaring_assoc_type(bounds, &namespaced.name)
+                            let Some((bound, owning_trait)) =
+                                self.bound_answering_assoc_type(bounds, &namespaced.name)
                             else {
                                 return TypeTable::UNKNOWN;
                             };
@@ -2364,7 +2362,7 @@ impl TypeLookup<'_> {
                                 return TypeTable::ERROR;
                             }
                             let trait_args = self.reached_trait_args(
-                                bounds,
+                                bound,
                                 owning_trait,
                                 param_id,
                                 frame,

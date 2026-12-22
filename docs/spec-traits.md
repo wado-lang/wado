@@ -1042,7 +1042,10 @@ arguments reach, `impl Mix<i32>`. The call never names `P`. Where the call does
 settle `P` through an argument, the two must agree.
 
 `T::Out` is ambiguous where two of `T`'s bounds declare `Out`, whatever they
-pin it to. Two argument lists of one trait are two such bounds. Where both pin
+pin it to. Two argument lists of one trait are two such bounds. A bound whose
+trait declares `Out` answers ahead of one inheriting it, whichever is written
+first: under `T: Sub + Root<bool>` with `trait Sub: Root<i32>`, `T::Out` is
+`Root<bool>`'s. Where both pin
 `Out` to one type, the signature writes that type, as in
 `T: Add<Output = T> + Mul<Output = T>` returning `T`. Wado has no qualified
 form such as `<T as Mix<i32>>::Out`. A signature pins each `Out` to a parameter

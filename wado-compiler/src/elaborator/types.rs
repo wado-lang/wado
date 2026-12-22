@@ -5169,14 +5169,15 @@ impl<'a> TypeLookup<'a> {
         self.data_of(def, |d| &d.newtypes).copied()
     }
 
-    /// Which of `bounds` declares `assoc_name`.
-    pub(super) fn bound_declaring_assoc_type(
+    /// Which of `bounds` answers for `assoc_name`, and the trait declaring it.
+    pub(super) fn bound_answering_assoc_type<'b>(
         &self,
-        bounds: &[ast::TraitBound],
+        bounds: &'b [ast::TraitBound],
         assoc_name: &str,
-    ) -> Option<DefId> {
+    ) -> Option<(&'b ast::TraitBound, DefId)> {
         self.decls
-            .bound_declaring_assoc_type(bounds, assoc_name, self.resolutions)
+            .bound_answering_assoc_type(bounds, assoc_name, self.resolutions)
+            .map(|(at, declaring)| (&bounds[at], declaring))
     }
 
     /// The declaration a type reference names.

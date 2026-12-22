@@ -1908,11 +1908,22 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<DefId> {
-        let decls: Vec<DefId> = bounds
-            .iter()
-            .filter_map(|bound| resolutions.bound_decl(bound.borrow()))
+        self.bound_answering_assoc_type(bounds, assoc_name, resolutions)
+            .map(|(_, declaring)| declaring)
+    }
+
+    /// Which of `bounds` answers for `assoc_name`, by its position, and the
+    /// trait declaring the name: the bound's own, or a supertrait of it.
+    pub(super) fn bound_answering_assoc_type<B: Borrow<ast::TraitBound>>(
+        &self,
+        bounds: &[B],
+        assoc_name: &str,
+        resolutions: &Resolutions,
+    ) -> Option<(usize, DefId)> {
+        let decls: Vec<(usize, DefId)> = (bounds.iter().enumerate())
+            .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
             .collect();
-        self.trait_among_declaring_assoc_type(&decls, assoc_name)
+        self.answering_assoc_type(&decls, assoc_name)
     }
 
     /// Which of `decls`, or of their supertraits, declares `assoc_name`.
@@ -1921,16 +1932,25 @@ impl TraitEnv {
         decls: &[DefId],
         assoc_name: &str,
     ) -> Option<DefId> {
-        decls
-            .iter()
-            .copied()
-            .find(|decl| self.declares_assoc_type(decl, assoc_name))
-            // Searched after every direct bound, so a trait redeclaring the
-            // name still wins for itself.
+        let decls: Vec<(usize, DefId)> = decls.iter().copied().enumerate().collect();
+        self.answering_assoc_type(&decls, assoc_name)
+            .map(|(_, declaring)| declaring)
+    }
+
+    /// The one rule for which trait answers for a name: a trait declaring it
+    /// ahead of every trait inheriting it, whatever order they are written in,
+    /// so a trait redeclaring the name still wins for itself.
+    fn answering_assoc_type(
+        &self,
+        decls: &[(usize, DefId)],
+        assoc_name: &str,
+    ) -> Option<(usize, DefId)> {
+        (decls.iter().copied())
+            .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
             .or_else(|| {
-                decls
-                    .iter()
-                    .find_map(|decl| self.supertrait_declaring_assoc_type(decl, assoc_name))
+                decls.iter().find_map(|(at, decl)| {
+                    Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
+                })
             })
     }
 

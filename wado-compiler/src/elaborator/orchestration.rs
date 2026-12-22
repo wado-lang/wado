@@ -182,24 +182,22 @@ impl BoundBindingsChecked<'_> {
     ) -> Option<usize> {
         let name = &projection.name;
         let declares = |trait_: &DefId| self.trait_env.declares_assoc_type(trait_, name);
-        let on_base: Vec<(usize, DefId)> = (bounds.iter().enumerate())
+        let (positions, on_base): (Vec<usize>, Vec<&ast::TraitBound>) = (bounds.iter().enumerate())
             .filter(|(_, (binder, _))| {
                 binder.binder == base && !binder.own.as_ref().is_some_and(declares)
             })
-            .filter_map(|(at, (_, bound))| Some((at, self.resolutions.bound_decl(bound)?)))
-            .collect();
-        let mut direct = on_base.iter().filter(|(_, trait_)| declares(trait_));
-        match (direct.next(), direct.next()) {
-            (Some(&(at, _)), None) => Some(at),
-            (Some(_), Some(_)) => None,
-            (None, _) => (on_base.iter())
-                .find(|(_, trait_)| {
-                    self.trait_env
-                        .supertrait_declaring_assoc_type(trait_, name)
-                        .is_some()
-                })
-                .map(|&(at, _)| at),
+            .map(|(at, &(_, bound))| (at, bound))
+            .unzip();
+        let declaring = (on_base.iter())
+            .filter_map(|bound| self.resolutions.bound_decl(bound))
+            .filter(declares)
+            .count();
+        if declaring > 1 {
+            return None;
         }
+        self.trait_env
+            .bound_answering_assoc_type(&on_base, name, self.resolutions)
+            .map(|(at, _)| positions[at])
     }
 }
 
