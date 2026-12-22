@@ -2099,9 +2099,10 @@ impl TypeLookup<'_> {
         written: Vec<TypeId>,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        let Some(header) = self.decls.decl_header_of(&trait_) else {
-            return written;
-        };
+        let header = self
+            .decls
+            .decl_header_of(&trait_)
+            .expect("a trait a bound names is declared");
         let defaults: Vec<Type> = RealTypeParams::borrowed(&header.type_params)
             .iter()
             .skip(written.len())
