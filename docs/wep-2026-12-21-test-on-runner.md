@@ -96,12 +96,11 @@ deadline. So nothing either end waits on is unbounded.
 | `Hello` → `Ready`       | `wado`    | 10 min, the runner's setup                  |
 | `Load` → `Loaded`       | `wado`    | 5 min, the runner's compile                 |
 | `Run` → `Ran`           | `wado`    | the test's timeout + 10 s, less its `eval`s |
-| `Eval` → `Evaluated`    | runner    | 5 min, `wado`'s compile                     |
+| `Eval` → `Evaluated`    | runner    | 5 min, `wado`'s compile and wait for a CPU  |
 | `Evaluated` → `EvalRan` | `wado`    | 5 min, the runner's compile and run         |
 
 A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
-`Eval` and an `EvalRan` say whether the test or one of its workers made the
-call. Each value is one constant in `wado_host::test_protocol`, not an option.
+`Eval` says whether the test or one of its workers made the call. Each value is one constant in `wado_host::test_protocol`, not an option.
 They are first guesses, to revisit once there are more users than Loam.
 
 Past a deadline, `wado` gives the runner up. It kills the runner and closes the
@@ -141,10 +140,11 @@ generate a program for a device and check it there:
 3. The runner runs the component on its own host, sends the outcome to `wado`
    with `EvalRan`, for the cache, and gives it to the test.
 
-An evaluation is a task of the runner's own, since a worker may end in the
-middle of one. A program whose worker has ended does not run, and `EvalRan`
-says so. One already running then runs to its end, and the runner reports the
-test only after it, so no two tests ever share the device.
+An evaluation is a task of the runner's own, since its caller may end in the
+middle of one: a worker does whenever its test ends. A program whose caller has
+ended does not run, and `EvalRan` says so. One already running runs to its end,
+past the `Ran` of its test, whose deadline does not count it. `wado` hands over
+no load or test until it has ended, so no two tests ever share the device.
 
 The program reaches what it does under a plain `wado test`
 ([WEP: Eval](./wep-2026-09-26-eval.md)), plus the runner's device: no file, no

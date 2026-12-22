@@ -3,7 +3,8 @@
 //! to on the runner's own host, and there too each program a test evaluates,
 //! once `wado` has compiled it.
 //!
-//! The tests run one at a time, so a device is never shared between two.
+//! `wado` hands over one test at a time, and none while a program of the last
+//! one runs, so a device is never shared between two.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -153,10 +154,10 @@ struct Programs {
     wire: Arc<Wire>,
     run: RunProgram,
     runtime: Handle,
-    /// Held for reading by an evaluation while it starts and while its program
-    /// runs, and taken for writing once a test's stores have dropped. No
-    /// evaluation the test left behind touches the device after that.
-    device: RwLock<()>,
+    /// Held for reading by an evaluation while it asks `wado`, and taken for
+    /// writing once a test's stores have dropped, so no `Eval` follows the
+    /// `Ran` of its test.
+    asking: RwLock<()>,
 }
 
 impl Programs {
@@ -170,7 +171,7 @@ impl Programs {
         fuel: u64,
         caller: oneshot::Sender<Outcome>,
     ) {
-        let starting = self.device.read().await;
+        let asking = self.asking.read().await;
         if caller.is_closed() {
             return;
         }
@@ -184,7 +185,7 @@ impl Programs {
         };
         let asked = async {
             self.wire.send(&request).await;
-            drop(starting);
+            drop(asking);
             answered.await
         };
         // Nothing is left to run a test for once `wado` is gone.
@@ -200,7 +201,6 @@ impl Programs {
         let outcome = match answer {
             EvalAnswer::Settled(outcome) => Some(outcome),
             EvalAnswer::Run { program, wasm } => {
-                let _running = self.device.read().await;
                 let outcome = if caller.is_closed() {
                     None
                 } else {
@@ -213,7 +213,6 @@ impl Programs {
                 self.wire
                     .send(&FromRunner::EvalRan {
                         program,
-                        by_test,
                         outcome: outcome.clone(),
                     })
                     .await;
@@ -226,10 +225,9 @@ impl Programs {
         }
     }
 
-    /// Once no program runs for a test whose stores have all dropped, and none
-    /// will.
-    async fn ended(&self) {
-        drop(self.device.write().await);
+    /// Once a test whose stores have all dropped has sent its last `Eval`.
+    async fn asked(&self) {
+        drop(self.asking.write().await);
     }
 }
 
@@ -415,7 +413,7 @@ pub async fn serve<T: TestGuest>(
         wire: Arc::clone(&wire),
         run: Box::new(move |wasm, fuel| program_runner.run(wasm, fuel)),
         runtime: Handle::current(),
-        device: RwLock::default(),
+        asking: RwLock::default(),
     });
     wire.send(&FromRunner::Ready {
         host: format!("{binary} {device}"),
@@ -472,7 +470,7 @@ pub async fn serve<T: TestGuest>(
                     Duration::from_millis(timeout_ms),
                 )
                 .await;
-                programs.ended().await;
+                programs.asked().await;
                 wire.send(&FromRunner::Ran { test, ran }).await;
             }
             ToRunner::Unload { module } => {
@@ -588,7 +586,6 @@ async fn run<T: TestGuest>(
 
 #[cfg(test)]
 mod tests {
-    use std::pin::pin;
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
@@ -618,7 +615,7 @@ mod tests {
                 wire: Arc::clone(&wire),
                 run: Box::new(run),
                 runtime: Handle::current(),
-                device: RwLock::default(),
+                asking: RwLock::default(),
             }),
             module: 0,
             clock: None,
@@ -667,7 +664,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_test_has_not_ended_while_a_program_it_left_behind_runs() {
+    async fn a_program_running_as_its_caller_goes_is_reported_once_it_ends() {
         let (started, starting) = oneshot::channel();
         let started = Mutex::new(Some(started));
         let (finish, finishing) = mpsc::channel::<()>();
@@ -678,7 +675,6 @@ mod tests {
             finishing.lock().unwrap().recv().unwrap();
             Outcome::CompileTimedOut
         });
-        let programs = Arc::clone(&remote.programs);
         tokio::select! {
             _ = remote.run(String::new(), 1) => panic!("the program never finished"),
             () = async {
@@ -687,12 +683,7 @@ mod tests {
                 starting.await.unwrap();
             } => {}
         }
-        let mut ended = pin!(programs.ended());
-        time::timeout(Duration::from_millis(50), &mut ended)
-            .await
-            .expect_err("the program still runs");
         finish.send(()).unwrap();
-        ended.await;
         assert!(reported(&mut far).await.is_some());
     }
 

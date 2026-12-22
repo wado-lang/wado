@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::Command;
-use tokio::sync::{Mutex as AsyncMutex, watch};
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard, RwLock, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{self, Instant};
 use wado_host::eval_program::Outcome;
@@ -52,6 +52,12 @@ struct Wire {
     loads: Pending<Result<Interface, String>>,
     runs: Pending<Result<RanTest, String>>,
     programs: Pending<Option<Outcome>>,
+    /// Held for reading while the runner has a program to run, which may be
+    /// longer than it runs the test that evaluated it.
+    evaluating: RwLock<()>,
+    /// The clock of the test that evaluated each program the runner has, which
+    /// the program's report restarts. A worker's program stops none.
+    stopped: Mutex<BTreeMap<u32, Arc<TestClock>>>,
     /// The file each loaded module was compiled from, which its `eval` calls
     /// are made for.
     paths: Mutex<BTreeMap<u32, String>>,
@@ -110,13 +116,6 @@ impl Wire {
         self.give_up(&reason);
         reason
     }
-
-    /// The clock of the test the runner is running, which `what` came from.
-    fn running_clock(&self, what: &str) -> io::Result<Arc<TestClock>> {
-        lock(&self.running)
-            .clone()
-            .ok_or_else(|| broken(format!("{what} by a test, while none runs")))
-    }
 }
 
 /// Why a module or a test fails that waited on a runner that exited.
@@ -174,6 +173,8 @@ impl Runner {
             loads: Pending::default(),
             runs: Pending::default(),
             programs: Pending::default(),
+            evaluating: RwLock::default(),
+            stopped: Mutex::default(),
             paths: Mutex::default(),
             running: Mutex::default(),
             stop,
@@ -239,6 +240,15 @@ impl Runner {
         Ok(runner)
     }
 
+    /// The turn to hand the runner a load or a test, once every program an
+    /// earlier test left running has ended. Each has a deadline of its own, so
+    /// this waits no longer than that.
+    async fn take_turn(&self) -> MutexGuard<'_, ()> {
+        let turn = self.turn.lock().await;
+        drop(self.wire.evaluating.write().await);
+        turn
+    }
+
     /// Load `wasm`, compiled from `path`, for tests granted `grants`: the
     /// module, and its interface or why it did not load.
     pub(crate) async fn load(
@@ -247,7 +257,7 @@ impl Runner {
         wasm: Vec<u8>,
         grants: Vec<(String, String)>,
     ) -> (RemoteModule, Result<Interface, String>) {
-        let _turn = self.turn.lock().await;
+        let _turn = self.take_turn().await;
         let (module, answered) = self.wire.loads.wait();
         lock(&self.wire.paths).insert(module, path.to_string());
         let clock = TestClock::new(Instant::now());
@@ -354,7 +364,7 @@ impl RemoteModule {
     pub(crate) async fn run(&self, export: &str, timeout: Duration) -> Result<RanTest, String> {
         let runner = &self.runner;
         let wire = &runner.wire;
-        let _turn = runner.turn.lock().await;
+        let _turn = runner.take_turn().await;
         let (test, answered) = wire.runs.wait();
         let clock = Arc::new(TestClock::new(Instant::now()));
         *lock(&wire.running) = Some(Arc::clone(&clock));
@@ -428,7 +438,11 @@ impl Programs {
             }
             Prepared::Program { wasm, record } => (wasm, record),
         };
+        let _evaluating = wire.evaluating.read().await;
         let (program, ran) = wire.programs.wait();
+        if let Some(clock) = clock {
+            lock(&wire.stopped).insert(program, clock);
+        }
         let answer = EvalAnswer::Run { program, wasm };
         let asked = async {
             wire.send(&ToRunner::Evaluated { eval, answer }).await;
@@ -516,7 +530,9 @@ fn route(
             // test can call `eval` again: in the task ahead of a settled
             // answer's send, and otherwise on `EvalRan`.
             let clock = if by_test {
-                let clock = wire.running_clock("an eval")?;
+                let Some(clock) = lock(&wire.running).clone() else {
+                    return Err(broken("an eval by a test, while none runs".to_owned()));
+                };
                 clock.enter_eval();
                 Some(clock)
             } else {
@@ -532,16 +548,11 @@ fn route(
             });
             true
         }
-        FromRunner::EvalRan {
-            program,
-            by_test,
-            outcome,
-        } => {
-            let answered = wire.programs.answer(program, outcome);
-            if answered && by_test {
-                wire.running_clock("an evaluated program")?.leave_eval();
+        FromRunner::EvalRan { program, outcome } => {
+            if let Some(clock) = lock(&wire.stopped).remove(&program) {
+                clock.leave_eval();
             }
-            answered
+            wire.programs.answer(program, outcome)
         }
         FromRunner::Hello { .. } => return Err(broken("a second Hello".to_owned())),
         FromRunner::Ready { .. } => return Err(broken("a second Ready".to_owned())),
@@ -707,13 +718,7 @@ mod tests {
         Far::Answers(Box::new(move |message| match message {
             ToRunner::Run { test, module, .. } => {
                 running = test;
-                vec![FromRunner::Eval {
-                    eval: 0,
-                    module,
-                    by_test: true,
-                    source: "export fn run() {}".to_owned(),
-                    fuel: 1,
-                }]
+                vec![eval(module, true)]
             }
             ToRunner::Evaluated {
                 answer: EvalAnswer::Settled(_),
@@ -726,7 +731,6 @@ mod tests {
                 vec![
                     FromRunner::EvalRan {
                         program,
-                        by_test: true,
                         outcome: Some(outcome),
                     },
                     printed(running, "ran"),
@@ -794,6 +798,96 @@ mod tests {
         loaded.unwrap();
         let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
         assert_eq!(ran.stdout, b"ran");
+    }
+
+    fn eval(module: u32, by_test: bool) -> FromRunner {
+        FromRunner::Eval {
+            eval: 0,
+            module,
+            by_test,
+            source: "export fn run() {}".to_owned(),
+            fuel: 1,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_eval_that_outlasts_its_test_leaves_the_next_tests_clock_alone() {
+        let (_package, path) = package();
+        let mut running = None;
+        let far = Far::Answers(Box::new(move |message| match message {
+            // Out of time as it called `eval`, whose program is compiling yet.
+            ToRunner::Run { test, module, .. } if running.is_none() => {
+                running = Some(test);
+                vec![eval(module, true), printed(test, "first")]
+            }
+            ToRunner::Run { test, .. } => {
+                running = Some(test);
+                Vec::new()
+            }
+            ToRunner::Evaluated {
+                answer: EvalAnswer::Run { program, .. },
+                ..
+            } => vec![
+                FromRunner::EvalRan {
+                    program,
+                    outcome: None,
+                },
+                printed(running.expect("a test ran"), "second"),
+            ],
+            message => loads(message),
+        }));
+        let (runner, _) = fake(Duration::ZERO, far).await;
+        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
+        loaded.unwrap();
+        for printed in ["first", "second"] {
+            let ran = module.run("test", Duration::from_secs(60)).await.unwrap();
+            assert_eq!(String::from_utf8(ran.stdout).unwrap(), printed);
+        }
+    }
+
+    #[tokio::test]
+    async fn no_test_starts_while_a_program_of_the_last_one_runs() {
+        let (_package, path) = package();
+        let mut first = None;
+        let mut running = None;
+        let far = Far::Answers(Box::new(move |message| match message {
+            ToRunner::Run { test, module, .. } if first.is_none() => {
+                first = Some(test);
+                vec![eval(module, false)]
+            }
+            // The test returns, and its worker's program runs until `wado`
+            // next beats.
+            ToRunner::Evaluated {
+                answer: EvalAnswer::Run { program, .. },
+                ..
+            } => {
+                // Paused only here, since the compile before it takes real time.
+                time::pause();
+                running = Some(program);
+                vec![printed(first.expect("a test ran"), "first")]
+            }
+            ToRunner::Alive => running
+                .take()
+                .map(|program| FromRunner::EvalRan {
+                    program,
+                    outcome: Some(exited(0)),
+                })
+                .into_iter()
+                .collect(),
+            ToRunner::Run { test, .. } => {
+                assert_eq!(running, None, "the device is taken");
+                vec![printed(test, "second")]
+            }
+            message => loads(message),
+        }));
+        let (runner, stopped) = fake(Duration::ZERO, far).await;
+        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
+        loaded.unwrap();
+        for printed in ["first", "second"] {
+            let ran = module.run("test", Duration::from_secs(60)).await.unwrap();
+            assert_eq!(String::from_utf8(ran.stdout).unwrap(), printed);
+        }
+        assert!(!stopped.load(Ordering::SeqCst));
     }
 
     #[tokio::test]

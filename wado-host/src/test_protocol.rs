@@ -16,8 +16,9 @@
 //! and each request it waits on has a deadline of its own, counted from its
 //! send. A runner answers `Hello` before it sets up its host, which may fetch
 //! a plugin, and says `Ready` once it has, so no deadline but
-//! [`SETUP_WITHIN`] counts the setup. `wado` sends one load or test at a time, so none waits in the
-//! runner's queue while its deadline runs.
+//! [`SETUP_WITHIN`] counts the setup. `wado` sends one load or test at a time,
+//! and none while an evaluated program runs, so none waits in the runner's
+//! queue while its deadline runs.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -152,12 +153,10 @@ pub enum FromRunner {
         source: String,
         fuel: u64,
     },
-    /// What `program` came to, evaluated by the test itself where `by_test`.
-    /// `None` where it did not run, since the worker that evaluated it had
-    /// ended.
+    /// What `program` came to, maybe after the `Ran` of the test that evaluated
+    /// it. `None` where it did not run, since its caller had ended.
     EvalRan {
         program: u32,
-        by_test: bool,
         outcome: Option<Outcome>,
     },
     /// How `test` went, or why it could not start.
