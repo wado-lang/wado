@@ -17,6 +17,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use super::terminal::give_terminal;
 use super::{Access, Availability, Child, Command, Network, Policy, Refusals, Spawned, Stdio};
@@ -314,6 +315,50 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
         refusals: Refusals::default(),
         unobserved: Some("Seatbelt reports nothing it refuses to the host"),
     })
+}
+
+/// Wait until every stopped process of `group` has come to rest. Darwin reports
+/// a stop while the thread that read the terminal from the background still
+/// runs in the kernel, on its way to sleep. A `SIGCONT` before it sleeps is
+/// lost on it, and the read never returns, whatever is typed.
+pub(super) fn settle(group: libc::pid_t) {
+    while members(group).into_iter().any(is_stopping) {
+        std::thread::sleep(Duration::from_micros(100));
+    }
+}
+
+fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
+    let mut pids: Vec<libc::pid_t> = vec![0; 64];
+    loop {
+        let size = size_of_val(pids.as_slice()) as libc::c_int;
+        // SAFETY: the call writes at most `size` bytes into `pids`.
+        let count = unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size) };
+        let count = count.max(0) as usize;
+        if count < pids.len() {
+            pids.truncate(count);
+            return pids;
+        }
+        pids.resize(pids.len() * 2, 0);
+    }
+}
+
+/// Whether `pid` is stopped with a thread still running. A process that ended
+/// answers nothing, and is not.
+fn is_stopping(pid: libc::pid_t) -> bool {
+    // SAFETY: `info` is plain data the call fills.
+    let mut info: libc::proc_taskallinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&info) as libc::c_int;
+    // SAFETY: the call writes at most `size` bytes into `info`.
+    let filled = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTASKALLINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    filled == size && info.pbsd.pbi_status == libc::SSTOP && info.ptinfo.pti_numrunning > 0
 }
 
 fn null_terminated(strings: &[CString]) -> Vec<*mut libc::c_char> {

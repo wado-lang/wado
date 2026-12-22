@@ -589,7 +589,11 @@ impl Child {
             // Taken, unless the child moved on since: waiting for that stop
             // alone would then wait forever.
             self.wait_id(libc::WSTOPPED | libc::WNOHANG)?;
-            let resume = terminal::follow_stop(fd, self.pid);
+            #[cfg(target_os = "macos")]
+            if std::env::var_os("TMP_NO_SETTLE").is_none() {
+                backend::settle(self.pid);
+            }
+            let resume =terminal::follow_stop(fd, self.pid);
             match resume {
                 terminal::Resume::Continue => self.signal_group(libc::SIGCONT)?,
                 terminal::Resume::Stay => {}

@@ -331,7 +331,13 @@ fn terminal() {
     // One child holds the terminal at a time; the next reads it in its turn.
     for lap in 0..LAPS {
         let first = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
-        let second = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
+        // Every other lap a grandchild reads, in the group its parent leads.
+        let script = if lap % 2 == 0 {
+            "read line && printf %s \"$line\""
+        } else {
+            "(read line && printf %s \"$line\"); :"
+        };
+        let second = on_terminal("/bin/sh", script).unwrap();
         trace(&format!(
             "lap {lap}: first {}, second {}",
             first.child.pid(),
