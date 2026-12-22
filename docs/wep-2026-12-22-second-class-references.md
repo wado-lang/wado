@@ -350,6 +350,12 @@ error only for a program that was already wrong.
 - [ ] The analyses that existed for stored references are deleted.
 - [ ] The first promises of no copy enter the specification.
 
+## Known gaps
+
+- A `move` closure takes a variable away, so a cell two stored closures share is
+  bound to a new name for each. Rill's `memo` hands one `core` to two closures
+  and a `struct`, and an app hands one signal to every binding that reads it.
+
 ## Supersedes
 
 Once the roadmap lands:
