@@ -210,24 +210,24 @@ theorem lsb_succ (data : ByteArray) (pos n : Nat) :
 /-- The spec reads the same `n` bits, least significant first. -/
 theorem bits_run (input : ByteArray) (w : Nat) :
     ∀ n (s : Zlib.State), s.pos + n ≤ input.size * 8 →
-      Zlib.bits n ⟨input, w⟩ s = .ok (lsb input s.pos n, { s with pos := s.pos + n })
-  | 0, s, _ => by simp [Zlib.bits, lsb, pure, ReaderT.pure, StateT.pure, Except.pure]
+      Zlib.bits n ⟨input, w⟩ s = .ok (lsb input s.pos n) { s with pos := s.pos + n }
+  | 0, s, _ => by simp [Zlib.bits, lsb]
   | n + 1, s, h => by
     have hs : s.pos / 8 < input.size := by omega
-    simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hs]
+    simp only [Zlib.bits, Zlib.Dec.bind_run, bit_run input s hs]
     rw [bits_run input w n _ (by dsimp only; omega)]
-    simp only [lsb_succ, pure, ReaderT.pure, StateT.pure, Except.pure, Nat.add_assoc,
-      Nat.add_comm 1 n]
+    simp only [lsb_succ, Zlib.Dec.pure_run, Nat.add_assoc, Nat.add_comm 1 n]
 
-/-- The spec fails where the input holds fewer than `n` bits from the position. -/
+/-- The spec fails where the input holds fewer than `n` bits from the position,
+one bit past the input's end and with its output kept. -/
 theorem bits_trunc (input : ByteArray) (w : Nat) :
     ∀ n (s : Zlib.State), s.pos ≤ input.size * 8 → input.size * 8 < s.pos + n →
-      Zlib.bits n ⟨input, w⟩ s = .error .truncated
+      Zlib.bits n ⟨input, w⟩ s = .error .truncated { s with pos := input.size * 8 + 1 }
   | 0, s, _, h => by omega
   | n + 1, s, _, h => by
     by_cases hs : s.pos / 8 < input.size
-    · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hs]
+    · simp only [Zlib.bits, Zlib.Dec.bind_run, bit_run input s hs]
       rw [bits_trunc input w n _ (by dsimp only; omega) (by dsimp only; omega)]
-    · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hs]
+    · simp only [Zlib.bits, Zlib.Dec.bind_run, bit_trunc input s hs, show s.pos = input.size * 8 by omega]
 
 end TranslatedInflateBits

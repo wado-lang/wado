@@ -81,6 +81,9 @@ export async function transpileToModule(componentBytes, name = "program") {
     wasiShim: false,
     // Inline every core Wasm as base64 so the output is a single JS module.
     base64Cutoff: 1 << 30,
+    // A `LinearArray64` is in a second memory. V8 has multi-memory, and jco's
+    // rewrite for an engine without it refuses a module with GC types.
+    multiMemory: true,
     map: shimMap(BASE),
   });
 

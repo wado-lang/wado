@@ -24,37 +24,32 @@ namespace Zlib.Fuel
 /-- Bits of input after the position: what a loop's fuel must exceed. -/
 def left (e : Env) (s : State) : Nat := e.input.size * 8 - s.pos
 
-/-- Run from `s`, `m` fails for a reason other than fuel, or succeeds no
-earlier in the input and with no less output. -/
+/-- Run from `s`, `m` fails for a reason other than fuel or succeeds no
+earlier in the input, and either way ends with no less output. -/
 def SafeAt (m : Dec α) (e : Env) (s : State) : Prop :=
-  m e s ≠ .error .outOfFuel ∧ ∀ a s', m e s = .ok (a, s') → s.pos ≤ s'.pos ∧ s.out.size ≤ s'.out.size
+  (∀ s', m e s ≠ .error .outOfFuel s') ∧ s.out.size ≤ (Result.state (m e s)).out.size ∧
+    ∀ a s', m e s = .ok a s' → s.pos ≤ s'.pos
 
 def Safe (m : Dec α) : Prop := ∀ e s, SafeAt m e s
 
 /-- Safe, and a success reads at least one bit of the input. -/
 def Eats (m : Dec α) : Prop :=
-  ∀ e s, m e s ≠ .error .outOfFuel ∧ ∀ a s', m e s = .ok (a, s') →
-    s.pos ≤ s'.pos ∧ s.out.size ≤ s'.out.size ∧ left e s' < left e s
+  ∀ e s, SafeAt m e s ∧ ∀ a s', m e s = .ok a s' → left e s' < left e s
 
 /-- Safe from every state with fewer than `n` bits left: what a loop given `n`
 units of fuel is. -/
 def Within (n : Nat) (m : Dec α) : Prop := ∀ e s, left e s < n → SafeAt m e s
 
-theorem bind_run (m : Dec α) (f : α → Dec β) (e : Env) (s : State) :
-    (m >>= f) e s = match m e s with
-      | .ok (a, s') => f a e s'
-      | .error err => .error err := by
-  simp only [bind, ReaderT.bind, StateT.bind, Except.bind]
-  cases m e s <;> rfl
-
 theorem SafeAt.bind {m : Dec α} {f : α → Dec β} {e s} (hm : SafeAt m e s)
-    (hf : ∀ a s', m e s = .ok (a, s') → SafeAt (f a) e s') : SafeAt (m >>= f) e s := by
-  rw [SafeAt, bind_run]
-  rcases hr : m e s with err | ⟨a, s'⟩
-  · have := hm.1; rw [hr] at this; exact ⟨by simpa using this, by simp⟩
-  · obtain ⟨g1, g2⟩ := hf a s' hr
-    exact ⟨g1, fun b s'' h => ⟨Nat.le_trans (hm.2 a s' hr).1 (g2 b s'' h).1,
-      Nat.le_trans (hm.2 a s' hr).2 (g2 b s'' h).2⟩⟩
+    (hf : ∀ a s', m e s = .ok a s' → SafeAt (f a) e s') : SafeAt (m >>= f) e s := by
+  obtain ⟨h1, h2, h3⟩ := hm
+  rw [SafeAt, Dec.bind_run]
+  rcases hr : m e s with ⟨a, s'⟩ | ⟨err, s'⟩
+  · obtain ⟨g1, g2, g3⟩ := hf a s' hr
+    rw [hr] at h2
+    exact ⟨g1, Nat.le_trans h2 g2, fun b s'' h => Nat.le_trans (h3 a s' hr) (g3 b s'' h)⟩
+  · rw [hr] at h1 h2
+    exact ⟨fun s'' hc => by cases hc; exact h1 _ rfl, h2, fun _ _ h => nomatch h⟩
 
 theorem Safe.bind {m : Dec α} {f : α → Dec β} (hm : Safe m) (hf : ∀ a, Safe (f a)) : Safe (m >>= f) :=
   fun e s => (hm e s).bind fun a s' _ => hf a e s'
@@ -63,8 +58,7 @@ theorem Safe.at {m : Dec α} (h : Safe m) {e s} : SafeAt m e s := h e s
 
 theorem Safe.within {m : Dec α} (h : Safe m) (n : Nat) : Within n m := fun e s _ => h e s
 
-theorem Eats.safe {m : Dec α} (h : Eats m) : Safe m :=
-  fun e s => ⟨(h e s).1, fun a s' hr => ⟨((h e s).2 a s' hr).1, ((h e s).2 a s' hr).2.1⟩⟩
+theorem Eats.safe {m : Dec α} (h : Eats m) : Safe m := fun e s => (h e s).1
 
 theorem left_le {e : Env} {s s' : State} (h : s.pos ≤ s'.pos) : left e s' ≤ left e s := by
   unfold left; omega
@@ -75,85 +69,71 @@ theorem Safe.of_within {m : Dec α} (h : ∀ n, Within n m) : Safe m :=
 theorem Within.bind {m : Dec α} {f : α → Dec β} (hm : Within n m) (hf : ∀ a, Within n (f a)) :
     Within n (m >>= f) :=
   fun e s hs => (hm e s hs).bind fun a s' hr =>
-    hf a e s' (Nat.lt_of_le_of_lt (left_le ((hm e s hs).2 a s' hr).1) hs)
+    hf a e s' (Nat.lt_of_le_of_lt (left_le ((hm e s hs).2.2 a s' hr)) hs)
 
 theorem Within.bind_eats {m : Dec α} {f : α → Dec β} (hm : Eats m) (hf : ∀ a, Within n (f a)) :
     Within (n + 1) (m >>= f) :=
-  fun e s hs => (hm.safe e s).bind fun a s' hr => hf a e s' (by have := ((hm e s).2 a s' hr).2.2; omega)
+  fun e s hs => (hm.safe e s).bind fun a s' hr => hf a e s' (by have := (hm e s).2 a s' hr; omega)
 
 theorem Eats.bind {m : Dec α} {f : α → Dec β} (hm : Eats m) (hf : ∀ a, Safe (f a)) : Eats (m >>= f) := by
   intro e s
-  have h := (hm.safe.bind hf) e s
-  refine ⟨h.1, fun b s'' hr => ⟨(h.2 b s'' hr).1, (h.2 b s'' hr).2, ?_⟩⟩
-  rw [bind_run] at hr
-  rcases hm' : m e s with err | ⟨a, s'⟩ <;> rw [hm'] at hr
+  refine ⟨(hm.safe.bind hf) e s, fun b s'' hr => ?_⟩
+  rw [Dec.bind_run] at hr
+  rcases hm' : m e s with ⟨a, s'⟩ | ⟨err, s'⟩ <;> rw [hm'] at hr
+  · exact Nat.lt_of_le_of_lt (left_le ((hf a e s').2.2 b s'' hr)) ((hm e s).2 a s' hm')
   · cases hr
-  · exact Nat.lt_of_le_of_lt (left_le ((hf a e s').2 b s'' hr).1) ((hm e s).2 a s' hm').2.2
 
 /-! ## The primitive steps -/
 
 theorem pure_safe (a : α) : Safe (pure a : Dec α) := by
-  intro e s; simp [SafeAt, pure, ReaderT.pure, StateT.pure, Except.pure]
-
-theorem throw_run (err : Error) (e : Env) (s : State) : (throw err : Dec α) e s = .error err := by
-  simp [throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind,
-    Except.bind]
+  intro e s; simp [SafeAt]
 
 theorem throw_eats (err : Error) (h : err ≠ .outOfFuel) : Eats (throw err : Dec α) := by
-  intro e s; simp [throw_run, h]
+  intro e s; simp [SafeAt, h]
 
 theorem throw_safe (err : Error) (h : err ≠ .outOfFuel) : Safe (throw err : Dec α) :=
   (throw_eats err h).safe
 
-theorem read_run (e : Env) (s : State) : (read : Dec Env) e s = .ok (e, s) := by
-  simp [read, MonadReader.read, MonadReaderOf.read, readThe, ReaderT.read, pure, StateT.pure, Except.pure]
-
-theorem get_run (e : Env) (s : State) : (get : Dec State) e s = .ok (s, s) := by
-  simp [get, MonadState.get, MonadStateOf.get, getThe, StateT.get, liftM, monadLift, MonadLift.monadLift,
-    pure, Except.pure]
-
 theorem read_bindAt {f : Env → Dec β} {e s} (h : SafeAt (f e) e s) : SafeAt (read >>= f) e s := by
-  rw [SafeAt, bind_run, read_run]; exact h
+  rw [SafeAt, Dec.bind_run, Dec.read_run]; exact h
 
 theorem throw_bindAt (err : Error) (h : err ≠ .outOfFuel) {f : α → Dec β} {e s} :
     SafeAt (throw err >>= f) e s :=
-  (throw_safe err h e s).bind fun _ _ hr => by rw [throw_run] at hr; cases hr
+  (throw_safe err h e s).bind fun _ _ hr => by rw [Dec.throw_run] at hr; cases hr
 
 theorem read_safe : Safe (read : Dec Env) := by
-  intro e s; simp [SafeAt, read_run]
+  intro e s; simp [SafeAt]
 
 /-- What `get` hands on is the state the rest of the action starts from. -/
 theorem get_bind {f : State → Dec β} (h : ∀ e s, left e s < n → SafeAt (f s) e s) : Within n (get >>= f) := by
-  intro e s hs; rw [SafeAt, bind_run, get_run]; exact h e s hs
+  intro e s hs; rw [SafeAt, Dec.bind_run, Dec.get_run]; exact h e s hs
 
 theorem modify_safe (g : State → State) (h : ∀ s, s.pos ≤ (g s).pos ∧ s.out.size ≤ (g s).out.size) :
     Safe (modify g : Dec Unit) := by
   intro e s
-  simp [SafeAt, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, MonadState.modifyGet,
-    monadLift, MonadLift.monadLift, pure, Except.pure, h]
-
-theorem set_run (t : State) (e : Env) (s : State) : (set t : Dec PUnit) e s = .ok (⟨⟩, t) := by
-  simp [set, MonadStateOf.set, StateT.set, liftM, monadLift, MonadLift.monadLift, pure, Except.pure]
+  simp only [SafeAt, Dec.modify_run, Result.state]
+  exact ⟨(fun _ hr => nomatch hr), (h s).2, fun _ _ hr => by cases hr; exact (h s).1⟩
 
 theorem set_safeAt {t : State} {e s} (h : s.pos ≤ t.pos ∧ s.out.size ≤ t.out.size) :
     SafeAt (set t : Dec PUnit) e s := by
-  simp [SafeAt, set_run, h]
+  simp only [SafeAt, Dec.set_run, Result.state]
+  exact ⟨(fun _ hr => nomatch hr), h.2, fun _ _ hr => by cases hr; exact h.1⟩
 
 theorem set_bindAt {t : State} {f : PUnit → Dec β} {e s} (h : s.pos ≤ t.pos ∧ s.out.size ≤ t.out.size)
     (hf : SafeAt (f ⟨⟩) e t) :
     SafeAt (set t >>= f) e s :=
   (set_safeAt h).bind fun a s' hr => by
-    rw [set_run] at hr; cases hr; exact hf
+    rw [Dec.set_run] at hr; cases hr; exact hf
 
 theorem bit_eats : Eats bit := by
   rintro ⟨input, w⟩ s
+  unfold SafeAt
   by_cases h : s.pos / 8 < input.size
   · rw [Canonical.bit_run input s h]
-    refine ⟨by simp, fun a s' hr => ?_⟩
-    simp only [Except.ok.injEq, Prod.mk.injEq] at hr
-    rw [← hr.2]; unfold left; dsimp only; exact ⟨by omega, Nat.le_refl _, by omega⟩
+    refine ⟨⟨(fun _ hr => nomatch hr), Nat.le_refl _, fun a s' hr => ?_⟩, fun a s' hr => ?_⟩ <;>
+      (cases hr; simp only [left]; omega)
   · rw [Canonical.bit_trunc input s h]
-    exact ⟨by simp, by simp⟩
+    exact ⟨⟨(fun _ hr => by cases hr), Nat.le_refl _, (fun _ _ hr => nomatch hr)⟩, fun _ _ hr => nomatch hr⟩
 
 theorem forIn_safe (l : List Nat) (init : β) (f : Nat → β → Dec (ForInStep β)) (hf : ∀ a b, Safe (f a b)) :
     Safe (forIn l init f) := by
@@ -195,15 +175,16 @@ theorem decode_eats (h : Huffman) : Eats h.decode := go_eats h 1 0 0 0
 
 theorem emit_safe (b : UInt8) : Safe (emit b) := modify_safe _ fun _ => ⟨Nat.le_refl _, by simp⟩
 
+theorem bitsLeft_run (e : Env) (s : State) : bitsLeft e s = .ok (left e s) s := by
+  simp only [bitsLeft, Dec.bind_run, Dec.read_run, Dec.get_run]; rfl
+
 /-- A loop given one more unit of fuel than there are bits left. -/
 theorem fueled {g : Nat → Dec α} {k : α → Dec β} (hg : ∀ x, Within (x + 1) (g x)) (hk : ∀ a, Within n (k a)) :
     Within n (bitsLeft >>= fun x => g x >>= k) := by
   intro e s hs
-  have : bitsLeft e s = .ok (left e s, s) := by
-    simp only [bitsLeft, bind_run, read_run, get_run]; rfl
-  rw [SafeAt, bind_run, this]
+  rw [SafeAt, Dec.bind_run, bitsLeft_run]
   exact (hg _ e s (Nat.lt_succ_self _)).bind fun a s' hr =>
-    hk a e s' (Nat.lt_of_le_of_lt (left_le ((hg _ e s (Nat.lt_succ_self _)).2 a s' hr).1) hs)
+    hk a e s' (Nat.lt_of_le_of_lt (left_le ((hg _ e s (Nat.lt_succ_self _)).2.2 a s' hr)) hs)
 
 /-- Closes `Safe m` for a step proved safe; each such theorem below adds a rule. -/
 syntax "safe_step" : tactic
@@ -260,14 +241,8 @@ theorem copyBack_safe (dist len : Nat) : Safe (copyBack dist len) := by
   unfold copyBack
   simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind]
   by_cases h : dist > out.size ∨ dist > w
-  · rcases h with h | h <;>
-    simp [SafeAt, h, get, getThe, MonadStateOf.get, StateT.get, read, readThe, MonadReaderOf.read, ReaderT.read,
-      bind, ReaderT.bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, monadLift, MonadLift.monadLift,
-      liftM, throw, throwThe, MonadExceptOf.throw, StateT.lift]
-  · simp [SafeAt, show ¬ dist > out.size by omega, show ¬ dist > w by omega, get, getThe, MonadStateOf.get,
-      StateT.get, read, readThe, MonadReaderOf.read, ReaderT.read, set, MonadStateOf.set, StateT.set, modify,
-      modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, bind, ReaderT.bind, StateT.bind, Except.bind, pure,
-      StateT.pure, Except.pure, monadLift, MonadLift.monadLift, liftM]
+  · rcases h with h | h <;> simp [SafeAt, h]
+  · simp [SafeAt, show ¬ dist > out.size by omega, show ¬ dist > w by omega]
     exact foldl_push_size dist _ out
 
 macro_rules | `(tactic| safe_step) => `(tactic| exact copyBack_safe _ _)
@@ -315,14 +290,14 @@ theorem blocks_within : ∀ fuel, Within fuel (blocks fuel)
 theorem inflateAt_fuel (input : ByteArray) (start window : Nat) :
     inflateAt input start window ≠ .error .outOfFuel ∧
       ∀ out pos, inflateAt input start window = .ok (out, pos) → start * 8 ≤ pos := by
-  obtain ⟨h1, h2⟩ := blocks_within (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩
+  obtain ⟨h1, -, h2⟩ := blocks_within (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩
     (by unfold left; dsimp only; omega)
-  unfold inflateAt
-  simp only [ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure]
-  rcases hr : blocks (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩ with err | ⟨a, s⟩
-  · rw [hr] at h1; exact ⟨by simpa using h1, by simp⟩
+  unfold inflateAt inflateRun
+  rcases hr : blocks (input.size * 8 + 1) ⟨input, window⟩ ⟨start * 8, .empty⟩ with ⟨a, s⟩ | ⟨err, s⟩
   · have := h2 a s hr
     simp_all
+  · rw [hr] at h1
+    exact ⟨fun h => h1 s (by cases h; rfl), by simp⟩
 
 /-! ## The containers -/
 

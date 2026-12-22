@@ -16,19 +16,18 @@ namespace TranslatedInflateStored
 /-! ## The spec -/
 
 /-- A stored block from `pos`: LEN and NLEN from the next byte boundary `p`,
-then LEN bytes from byte `p / 8 + 4`. -/
+then LEN bytes from byte `p / 8 + 4`. A failure keeps the output. -/
 theorem stored_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos ≤ data.size * 8) :
     Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ =
-      if data.size * 8 < (pos + 7) / 8 * 8 + 32 then .error .truncated
+      if data.size * 8 < (pos + 7) / 8 * 8 + 32 then .error .truncated ⟨data.size * 8 + 1, out⟩
       else if lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 0xFFFF then
-        .error .storedLengthMismatch
-      else if data.size < (pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16 then .error .truncated
-      else .ok ((), ⟨(pos + 7) / 8 * 8 + 32 + lsb data ((pos + 7) / 8 * 8) 16 * 8,
-        out ++ data.extract ((pos + 7) / 8 + 4) ((pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16)⟩) := by
-  have hm : ∀ (s : Zlib.State), (modify (fun s : Zlib.State => { s with pos := (s.pos + 7) / 8 * 8 }) : Dec Unit)
-      ⟨data, w⟩ s = .ok ((), { s with pos := (s.pos + 7) / 8 * 8 }) := fun s => rfl
+        .error .storedLengthMismatch ⟨(pos + 7) / 8 * 8 + 32, out⟩
+      else if data.size < (pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16 then
+        .error .truncated ⟨(pos + 7) / 8 * 8 + 32, out⟩
+      else .ok () ⟨(pos + 7) / 8 * 8 + 32 + lsb data ((pos + 7) / 8 * 8) 16 * 8,
+        out ++ data.extract ((pos + 7) / 8 + 4) ((pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16)⟩ := by
   unfold Zlib.stored
-  simp only [bind, ReaderT.bind, StateT.bind, Except.bind, hm]
+  simp only [Dec.bind_run, Dec.modify_run]
   by_cases h1 : data.size * 8 < (pos + 7) / 8 * 8 + 16
   · rw [bits_trunc data w 16 _ (by dsimp only; omega) (by dsimp only; omega)]
     simp only [show data.size * 8 < (pos + 7) / 8 * 8 + 32 by omega, ↓reduceIte]
@@ -42,15 +41,10 @@ theorem stored_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : p
       have e1 : ((pos + 7) / 8 * 8 + 16 + 16) / 8 = (pos + 7) / 8 + 4 := by omega
       have e2 : (pos + 7) / 8 * 8 + 16 + 16 = (pos + 7) / 8 * 8 + 32 := by omega
       by_cases h3 : lsb data ((pos + 7) / 8 * 8 + 16) 16 ≠ lsb data ((pos + 7) / 8 * 8) 16 ^^^ 65535
-      · simp [h3, ReaderT.bind, throw, throwThe, MonadExceptOf.throw, StateT.bind, Except.bind, StateT.lift,
-          liftM, monadLift, MonadLift.monadLift, bind, Except.bind]
+      · simp [h3, e2]
       · by_cases h4 : data.size < (pos + 7) / 8 + 4 + lsb data ((pos + 7) / 8 * 8) 16
-        · simp [h3, h4, ReaderT.bind, read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe,
-            MonadStateOf.get, StateT.get, StateT.bind, StateT.pure, e1, throw, throwThe, MonadExceptOf.throw,
-            StateT.lift, liftM, monadLift, MonadLift.monadLift, bind, Except.bind, pure, Except.pure]
-        · simp [h3, h4, ReaderT.bind, read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe,
-            MonadStateOf.get, StateT.get, StateT.bind, StateT.pure, e1, e2, set, MonadStateOf.set, StateT.set, bind,
-            Except.bind, pure, Except.pure, liftM, monadLift, MonadLift.monadLift]
+        · simp [h3, h4, e1, e2]
+        · simp [h3, h4, e1, e2]
 
 /-! ## The translation -/
 
@@ -106,7 +100,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     {Pi base s mx M F : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop}
     (c : Ctx st input o data Pi mx Fr) (rm : Room base M F S Fr) (hpre : pre.size ≤ s) (w pos b : Nat) (bytes : Arr) (out out' : ByteArray) (pos' : Nat)
     (hf : Fits data pos b) (hb : b < 40)
-    (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩)) (hmx : s + out'.size ≤ mx)
+    (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩) (hmx : s + out'.size ≤ mx)
     (hM : s + out'.size ≤ M) :
     Reaches F («core:zlib/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S Fr bytes out)
@@ -125,7 +119,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   split at hok
   · cases hok
   rename_i h1 h2 h3
-  simp only [Except.ok.injEq, Prod.mk.injEq, Zlib.State.mk.injEq, true_and] at hok
+  simp only [EStateM.Result.ok.injEq, Zlib.State.mk.injEq, true_and] at hok
   obtain ⟨rfl, rfl⟩ := hok
   have hL16 : L < 2 ^ 16 := hL ▸ lsb_lt data p 16
   have hsz : (data.extract (p / 8 + 4) (p / 8 + 4 + L)).size = L := by
@@ -186,10 +180,10 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
     (w pos b F : Nat) (out : ByteArray)
     (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hs : s + out.size ≤ mx)
     (hF : 8 < F)
-    (hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩) → mx < s + out'.size) :
+    (hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok () ⟨pos', out'⟩ → mx < s + out'.size) :
     ∃ e p' b', Yields F («core:zlib/inflate_stored» (seek st data pos b) input o) (.Err e, seek st data p' b', o)
         (Holds Pi data 0 data.size) ∧
-      (e = .OutputExceedsMax ∨ ∃ e', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .error e') := by
+      (e = .OutputExceedsMax ∨ ∃ e' st', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .error e' st') := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
   have hspec := stored_spec data w pos out (by omega)
   obtain ⟨p, hp⟩ : ∃ p, p = (pos + 7) / 8 * 8 := ⟨_, rfl⟩
@@ -242,13 +236,13 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
           exact Yields.pure_of_eq (by simp only [r, h1, h2, h3, ↓reduceIte])
   · rw [hspec]
     by_cases h1 : data.size * 8 < p + 32
-    · exact .inr ⟨.truncated, by simp only [h1, ↓reduceIte]⟩
+    · exact .inr ⟨.truncated, _, by simp only [h1, ↓reduceIte]; rfl⟩
     by_cases h2 : lsb data (p + 16) 16 ≠ L ^^^ 65535
-    · exact .inr ⟨.storedLengthMismatch, by simp only [h1, h2, ne_eq, not_false_eq_true, ↓reduceIte]⟩
+    · exact .inr ⟨.storedLengthMismatch, _, by simp only [h1, h2, ne_eq, not_false_eq_true, ↓reduceIte]; rfl⟩
     by_cases h3 : mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8)
     · exact .inl (by simp only [r, h1, h2, h3, ↓reduceIte])
     · have h4 : data.size < p / 8 + 4 + L := Nat.lt_of_not_le fun h => by
         have := hfull h1 h2 h; omega
-      exact .inr ⟨.truncated, by simp only [h1, h2, h4, ↓reduceIte]⟩
+      exact .inr ⟨.truncated, _, by simp only [h1, h2, h4, ↓reduceIte]; rfl⟩
 
 end TranslatedInflateStored

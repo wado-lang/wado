@@ -1,4 +1,5 @@
 import TranslatedInflateGrow
+import Zlib.Fuel
 
 /-!
 # `inflate_fast` reads the spec's symbols
@@ -77,7 +78,7 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
     (hH : ∀ mem, H mem → Words Q (t.words ct) mem) (hq : codes.block.ptr = Int32.ofNat Q)
     (hn : 15 ≤ n) (hn64 : n ≤ 64) (hin : p + n ≤ data.size * 8) :
     ∃ s, s < t.n ∧ 1 ≤ t.lens[s]! ∧ t.lens[s]! ≤ 15 ∧
-      t.huff.decode ⟨data, w⟩ ⟨p, out⟩ = .ok (s, ⟨p + t.lens[s]!, out⟩) ∧
+      t.huff.decode ⟨data, w⟩ ⟨p, out⟩ = .ok s ⟨p + t.lens[s]!, out⟩ ∧
       Yields F («core:zlib/decode_entry» codes (Int32.ofNat t.ts) (Int32.ofNat t.root) (UInt64.ofNat (lsb data p n)))
         (Int32.ofNat (decEnt ct t.root t.lens[s]! s), Int32.ofNat t.lens[s]!) H := by
   obtain ⟨s, hs, hL1, hL15, -, hdec, hy⟩ := lookup_yields h codes Q t.ts (lsb data p n) F H hH hq
@@ -86,92 +87,77 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
 
 /-! ## The spec's run -/
 
-/-- The spec's `codes`, run from `pos` and `out` with some fuel, ends in `R`,
-or `R` ran out of fuel; and `out` holds at most a symbol's 258 bytes per bit
-read. -/
-def Rel (lt dt : Tab) (data : ByteArray) (w : Nat) (R : Except Error (Unit × Zlib.State)) (pos : Nat)
-    (out : ByteArray) : Prop :=
-  out.size ≤ 258 * pos ∧ (R = .error .outOfFuel ∨ ∃ f, codes lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩ = R)
+/-- The spec's `codes`, run from `pos` and `out` with more fuel than there are
+bits left, ends in `R`. -/
+def Rel (lt dt : Tab) (data : ByteArray) (w : Nat) (R : Zlib.Result Unit) (pos : Nat) (out : ByteArray) : Prop :=
+  ∃ f, data.size * 8 - pos < f ∧ codes lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩ = R
 
-/-- A bound `Lc` on the output the spec's run `R` passes through: its end where
-it succeeds, or else 258 bytes per bit of input. -/
-def CapOk (R : Except Error (Unit × Zlib.State)) (s Lc : Nat) (data : ByteArray) : Prop :=
-  (∃ st, R = .ok ((), st) ∧ s + st.out.size ≤ Lc) ∨ s + 258 * (data.size * 8) ≤ Lc
+/-- A bound `Lc` on the output the spec's run `R` passes through: what it
+holds where it stops, failing or not. -/
+def CapOk (R : Zlib.Result Unit) (s Lc : Nat) : Prop := s + R.state.out.size ≤ Lc
 
-/-- An output on the way to `R`'s end, within 258 bytes per bit read, is
-within `CapOk`'s bound. -/
-theorem cap_of {R : Except Error (Unit × Zlib.State)} {s Lc pos : Nat} {data out : ByteArray}
-    (hmono : ∀ st, R = .ok ((), st) → out.size ≤ st.out.size) (ht : out.size ≤ 258 * pos)
-    (hp : pos ≤ data.size * 8) (hc : CapOk R s Lc data) : s + out.size ≤ Lc := by
-  rcases hc with ⟨st, hst, hle⟩ | h
-  · have := hmono st hst; omega
-  · have := Nat.mul_le_mul_left 258 hp; omega
+theorem CapOk.run (R : Zlib.Result Unit) (s : Nat) : CapOk R s (s + R.state.out.size) := Nat.le_refl _
+
+/-- An output on the way to `R`'s end is within `CapOk`'s bound. -/
+theorem cap_of {R : Zlib.Result Unit} {s Lc : Nat} {out : ByteArray} (hmono : out.size ≤ R.state.out.size)
+    (hc : CapOk R s Lc) : s + out.size ≤ Lc := by
+  unfold CapOk at hc; omega
 
 /-- An error the translation may report for the spec's result `R`: any where
 the spec errs, and `OutputExceedsMax` where the spec's output passes `max`. -/
-def ErrOk (R : Except Error (Unit × Zlib.State)) (s mx : Nat) (e : «core:zlib/ZlibError») : Prop :=
+def ErrOk (R : Zlib.Result Unit) (s mx : Nat) (e : «core:zlib/ZlibError») : Prop :=
   match R with
-  | .ok ((), st) => mx < s + st.out.size ∧ e = .OutputExceedsMax
-  | .error _ => True
+  | .ok () st => mx < s + st.out.size ∧ e = .OutputExceedsMax
+  | .error _ _ => True
 
 /-- An output past `max` on the way to `R`'s end is past it at the end. -/
-theorem errOk_full {R : Except Error (Unit × Zlib.State)} {s mx : Nat} {out : ByteArray}
-    (hg : ∀ st, R = .ok ((), st) → out.size ≤ st.out.size) (hmx : mx < s + out.size) :
-    ErrOk R s mx .OutputExceedsMax :=
+theorem errOk_full {R : Zlib.Result Unit} {s mx : Nat} {out : ByteArray} (hg : out.size ≤ R.state.out.size)
+    (hmx : mx < s + out.size) : ErrOk R s mx .OutputExceedsMax :=
   match R, hg with
-  | .error _, _ => trivial
-  | .ok ((), st), hg => ⟨by have := hg st rfl; omega, rfl⟩
+  | .error _ _, _ => trivial
+  | .ok () st, hg => ⟨by simp only [Result.state] at hg; omega, rfl⟩
 
 section
-variable {lt dt : Tab} {data : ByteArray} {w : Nat} {R : Except Error (Unit × Zlib.State)} {pos : Nat}
-  {out : ByteArray}
+variable {lt dt : Tab} {data : ByteArray} {w : Nat} {R : Zlib.Result Unit} {pos : Nat} {out : ByteArray}
+
+/-- `codes`, given more fuel than there are bits left, ends with more fuel
+than it has bits left. -/
+theorem Rel.succ (h : Rel lt dt data w R pos out) :
+    ∃ f, data.size * 8 - pos < f + 1 ∧ codes lt.huff dt.huff (f + 1) ⟨data, w⟩ ⟨pos, out⟩ = R := by
+  obtain ⟨f, hlt, hf⟩ := h
+  obtain ⟨f, rfl⟩ : ∃ g, f = g + 1 := ⟨f - 1, by omega⟩
+  exact ⟨f, hlt, hf⟩
 
 theorem Rel.next (h : Rel lt dt data w R pos out) {st : Zlib.State}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok (false, st)) : Rel lt dt data w R st.pos st.out := by
-  obtain ⟨ht, h⟩ := h
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok false st) : Rel lt dt data w R st.pos st.out := by
+  obtain ⟨f, hlt, hf⟩ := h.succ
   have := symbol_moves lt.lens dt.lens data w pos out false st hs
-  refine ⟨by omega, ?_⟩
-  rcases h with h | ⟨f, hf⟩
-  · exact .inl h
-  cases f with
-  | zero => exact .inl (by rw [← hf]; rfl)
-  | succ f => rw [codes_symbol, hs] at hf; exact .inr ⟨f, hf⟩
+  rw [codes_symbol, hs] at hf
+  exact ⟨f, by omega, hf⟩
 
 theorem Rel.stop (h : Rel lt dt data w R pos out) {st : Zlib.State}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok (true, st)) :
-    st.out.size ≤ 258 * st.pos ∧ (R = .error .outOfFuel ∨ R = .ok ((), st)) := by
-  obtain ⟨ht, h⟩ := h
-  have := symbol_moves lt.lens dt.lens data w pos out true st hs
-  refine ⟨by omega, ?_⟩
-  rcases h with h | ⟨f, hf⟩
-  · exact .inl h
-  cases f with
-  | zero => exact .inl (by rw [← hf]; rfl)
-  | succ f => rw [codes_symbol, hs] at hf; exact .inr hf.symm
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok true st) : R = .ok () st := by
+  obtain ⟨f, -, hf⟩ := h.succ
+  rw [codes_symbol, hs] at hf; exact hf.symm
 
-theorem Rel.err (h : Rel lt dt data w R pos out) {e : Error}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e) (s mx : Nat) (e' : «core:zlib/ZlibError») :
+theorem Rel.err (h : Rel lt dt data w R pos out) {e : Error} {st : Zlib.State}
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .error e st) (s mx : Nat) (e' : «core:zlib/ZlibError») :
     ErrOk R s mx e' := by
-  rcases h with ⟨-, h | ⟨f, hf⟩⟩
-  · subst h; trivial
-  cases f with
-  | zero => rw [← hf]; trivial
-  | succ f => rw [codes_symbol, hs] at hf; rw [← hf]; trivial
+  obtain ⟨f, -, hf⟩ := h.succ
+  rw [codes_symbol, hs] at hf; rw [← hf]; trivial
 
-theorem Rel.grows (h : Rel lt dt data w R pos out) : ∀ st, R = .ok ((), st) → out.size ≤ st.out.size := by
-  intro st hst
-  rcases h with ⟨-, h | ⟨f, hf⟩⟩
-  · rw [h] at hst; cases hst
-  · rw [hst] at hf; exact codes_grows lt.lens dt.lens data w f pos out st hf
+theorem Rel.grows (h : Rel lt dt data w R pos out) : out.size ≤ R.state.out.size := by
+  obtain ⟨f, hlt, hf⟩ := h
+  have := (Zlib.Fuel.codes_within lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩ hlt).2.1
+  rwa [hf] at this
 
 theorem Rel.full (h : Rel lt dt data w R pos out) {s mx : Nat} (hmx : mx < s + out.size) :
     ErrOk R s mx .OutputExceedsMax :=
   errOk_full h.grows hmx
 
 /-- The output on the way to `R`'s end is within `CapOk`'s bound. -/
-theorem Rel.cap (h : Rel lt dt data w R pos out) {s Lc : Nat} (hp : pos ≤ data.size * 8)
-    (hc : CapOk R s Lc data) : s + out.size ≤ Lc :=
-  cap_of h.grows h.1 hp hc
+theorem Rel.cap (h : Rel lt dt data w R pos out) {s Lc : Nat} (hc : CapOk R s Lc) : s + out.size ≤ Lc :=
+  cap_of h.grows hc
 
 end
 
@@ -287,15 +273,15 @@ def Buf (data : ByteArray) (pos c m : Nat) : Prop :=
 /-- What a fast pass reading one symbol leaves, by what the spec's `symbol`
 does. -/
 def FastPost (data : ByteArray) (o : Output) (s mx P cap : Nat) (Fr : Mem → Prop) (ret : Bool') (out : ByteArray) :
-    Except Error (Bool × Zlib.State) → Step FT → Mem → Prop
-  | .ok (false, ⟨pos', out'⟩), r, mem =>
+    Zlib.Result Bool → Step FT → Mem → Prop
+  | .ok false ⟨pos', out'⟩, r, mem =>
     (s + out'.size ≤ mx → ∃ c' m', Buf data pos' c' m' ∧
       r = .next (fastAt o s out' data pos' c' m' false ret) ∧ Outs P cap s out' Fr mem) ∧
     (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2.2.2.2 = .Err .OutputExceedsMax ∧
       x.1 = outAt o (s + out.size) ∧ Outs P cap s out Fr mem)
-  | .ok (true, ⟨pos', out'⟩), r, mem => out' = out ∧ ∃ c' m', Buf data pos' c' m' ∧
+  | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ c' m', Buf data pos' c' m' ∧
       r = .done 0 (fastAt o s out data pos' c' m' true ret) ∧ Outs P cap s out Fr mem
-  | .error _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2.2.2.2 = .Err e ∧ x.1 = outAt o (s + out.size) ∧
+  | .error _ _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2.2.2.2 = .Err e ∧ x.1 = outAt o (s + out.size) ∧
       Outs P cap s out Fr mem
 
 theorem whole_ops : ∀ c, c < 64 →
@@ -415,7 +401,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     have hh : row.high < row.low + x := by simpa [hbadl] using hhx
     simp only [hh, ↓reduceIte] at hvr
     refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
-    simp only [hvr, bind, ReaderT.bind, StateT.bind, Except.bind]
+    simp only [hvr, Dec.bind_run]
     exact ⟨_, _, rfl, rfl, rfl, hm⟩
   have hok : (if decide (row.low + x = 258) = true then decide (row.extra = 5) else false) = false := by
     by_cases h258 : row.low + x = 258
@@ -426,7 +412,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   simp (disch := omega) only [hok, Bool.false_eq_true, ↓reduceIte, pure_bind,
     u64_shr _ _ (lsb_lt_pow data (pos + L) (64 - L) 64 (by omega)) (show row.extra < 64 by omega),
     lsb_div data (pos + L) row.extra (64 - L) (by omega), i32_sub _ _ (show row.extra ≤ c2 - L by omega)]
-  rw [dec_bind, hvr]
+  rw [Dec.bind_run, hvr]
   dsimp only
   rw [cc.hdo, cc.hdb]
   rcases dfast_decode cc.hdc st.codes data Q dt.ts (pos + L + row.extra) (64 - L - row.extra) F w out
@@ -435,9 +421,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   rotate_left
   · refine Reaches.bind_yields hdy (fun _ h => h) ?_
     cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
-    | ok r => exact absurd hdd (hno r.1 r.2)
-    | error e =>
-      rw [dec_bind, hdd]
+    | ok r st' => exact absurd hdd (hno r st')
+    | error e _ =>
+      rw [Dec.bind_run, hdd]
       simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
         show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
       exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, rfl, hm⟩
@@ -446,9 +432,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   change 1 ≤ dt.lens[d]! at hD1
   change dt.lens[d]! ≤ 15 at hD15
   change Yields F _ (Int32.ofNat (decEnt 2 dt.droot dt.lens[d]! d), Int32.ofNat dt.lens[d]!) _ at hdy
-  change dt.huff.decode _ _ = .ok (d, ⟨_ + dt.lens[d]!, out⟩) at hdd
+  change dt.huff.decode _ _ = .ok d ⟨_ + dt.lens[d]!, out⟩ at hdd
   refine Reaches.bind_yields hdy (fun _ h => h) ?_
-  rw [dec_bind, hdd]
+  rw [Dec.bind_run, hdd]
   dsimp only
   have hd32 : d < 32 := by have := cc.hdc.hsym; omega
   obtain ⟨-, hdo2, hdval⟩ := symEnt_ok 2 d (by simpa using hd32)
@@ -484,9 +470,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       i32_sub _ _ (show drow.extra ≤ c2 - L - row.extra - L2 by omega), i32_add]
     generalize lsb data (pos + L + row.extra + L2) drow.extra = x2 at hx2 hvr2 ⊢
     simp only [show ¬ drow.high < drow.low + x2 by omega, ↓reduceIte] at hvr2
-    rw [dec_bind, hvr2]
+    rw [Dec.bind_run, hvr2]
     dsimp only
-    rw [dec_bind]
+    rw [Dec.bind_run]
     have hlen : row.low + x ≤ 258 := by omega
     have hq' : (pos + L + row.extra + L2 + drow.extra + (c2 - L - row.extra - L2 - drow.extra)) / 8 = q2 := by omega
     have hbuf2 : Buf data (pos + L + row.extra + L2 + drow.extra) (c2 - L - row.extra - L2 - drow.extra)
@@ -534,11 +520,10 @@ theorem fast_stop (input : Input) (codes : «core:linear/LinearArray<i32>») (lo
 /-- How the fast loop leaves: at the end of the block or short of input, with
 the buffer and output where the spec is; or with an error `ErrOk` allows. -/
 def FastQ (data : ByteArray) (o : Output) (base s mx : Nat) (pre : ByteArray) (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab)
-    (w : Nat) (R : Except Error (Unit × Zlib.State)) (pos0 : Nat) : Nat × FT → Mem → Prop
+    (w : Nat) (R : Zlib.Result Unit) (pos0 : Nat) : Nat × FT → Mem → Prop
   | (0, t), mem => ∃ pos c m out ended bytes, t = fastAt (outWith o bytes 0) s out data pos c m ended default ∧
       Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
-      (ended = false → Rel lt dt data w R pos out) ∧
-      (ended = true → out.size ≤ 258 * pos ∧ (R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩)))
+      (ended = false → Rel lt dt data w R pos out) ∧ (ended = true → R = .ok () ⟨pos, out⟩)
   | (1, t), mem => ∃ e bytes out, t.2.2.2.2.2 = .Err e ∧ ErrOk R s mx e ∧ t.1 = outWith o bytes (s + out.size) ∧
       OutG base s pre S Fr bytes out mem
   | _, _ => False
@@ -546,12 +531,11 @@ def FastQ (data : ByteArray) (o : Output) (base s mx : Nat) (pre : ByteArray) (S
 /-- `inflate_fast`'s result: the state and output where the spec is, at the end
 of the block or short of input; or an error `ErrOk` allows. -/
 def FastRes (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (base s mx : Nat) (pre : ByteArray)
-    (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Except Error (Unit × Zlib.State))
+    (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (pos0 : Nat) : Bool' × TranslatedInflateBits.State × Output → Mem → Prop
   | (.Ok ended, st', o'), mem => ∃ pos b out bytes, pos0 ≤ pos ∧ Fits data pos b ∧ b < 8 ∧ st' = seek st data pos b ∧
       o' = outWith o bytes (s + out.size) ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
-      (ended = false → Rel lt dt data w R pos out) ∧
-      (ended = true → out.size ≤ 258 * pos ∧ (R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩)))
+      (ended = false → Rel lt dt data w R pos out) ∧ (ended = true → R = .ok () ⟨pos, out⟩)
   | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
       OutG base s pre S Fr bytes out mem
 
@@ -576,7 +560,7 @@ theorem fastBody_moved (input : Input) (codes : «core:linear/LinearArray<i32>»
 theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
-    (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (pos0 : Nat) (hF : data.size * 8 + 258 < F) :
+    (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos0 : Nat) (hF : data.size * 8 + 258 < F) :
     ∀ n t, n < F → Reaches F (Wado.loop t (fastBody input st.codes st.lencode_off st.distcode_off st.lenbits
         st.distbits st.«end»))
       (fun mem => ∃ pos c m out bytes, t = fastAt (outWith o bytes 0) s out data pos c m false default ∧
@@ -596,7 +580,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       pass_grows (fun o' => fastBody input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits st.«end»
         (o', UInt64.ofNat (lsb data pos m), Int32.ofNat c, Int32.ofNat ((pos + c) / 8), false, default)) o bytes out
         (fun bytes' P B cap => FastPost data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) default out
-          (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre (Nat.le_min.mpr ⟨hs, hR.cap (by omega) hc⟩)
+          (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre (Nat.le_min.mpr ⟨hs, hR.cap hc⟩)
         (fun o2 mem1 mem2 h1 h2 => by
           rw [cc.he]; exact fastBody_moved _ _ _ _ _ _ data _ o2 _ _ _ _ _ mem1 mem2 F hsz hin h1 h2)
         (fun bytes' P B cap hb hc hroom hcB hB31 => fast_pass (cc.frame fun _ h => h.1)
@@ -604,12 +588,12 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         mem hO
     refine ⟨a, mem', e, ?_⟩
     cases hsym : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ with
-    | error err =>
+    | error err _ =>
       rw [hsym] at hq
       obtain ⟨x, e', rfl, hx, hx1, hO'⟩ := hq
       exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hB4, hO'⟩
-    | ok r =>
-      obtain ⟨ended, ⟨pos', out'⟩⟩ := r
+    | ok ended st' =>
+      obtain ⟨pos', out'⟩ := st'
       have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
       simp only at hmv
       cases ended with
@@ -637,7 +621,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
 theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
     {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
-    (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
+    (R : Zlib.Result Unit) (hc : CapOk R s Lc) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
     (hF : data.size * 8 + 258 < F) (hR : Rel lt dt data w R pos out) :
     Reaches F («core:zlib/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s pre S Fr bytes out) (FastRes st data o base s mx pre S Fr lt dt w R pos) := by

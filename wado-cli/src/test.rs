@@ -351,8 +351,8 @@ impl Opt {
                 short: None,
                 value: Some("<command>"),
                 desc: "Run the tests on the runner <command> starts, such as\n\
-                       \"wado run-pjrt\", one at a time; wado compiles them, answers\n\
-                       their core:eval, and caches no result",
+                       \"wado run-pjrt\", one at a time; wado compiles them and what\n\
+                       they evaluate, and caches no test's result",
             },
             Self::Help => args::HELP_SPEC,
         }

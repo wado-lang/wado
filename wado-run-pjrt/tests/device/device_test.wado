@@ -1,0 +1,33 @@
+//! Tests `wado test --on wado-run-pjrt` hands to the runner: each reaches the
+//! device, and so does a program one evaluates.
+
+use { eval } from "core:eval";
+use { PjrtHost } from "wado-lang:pjrt";
+
+test "a test reaches the device" {
+    assert PjrtHost::platform().unwrap() == "cpu";
+}
+
+test "a program a test evaluates prints" {
+    let out = eval(`use { println, Stdout } from "core:cli";
+export fn run() with Stdout { println("evaluated"); }`).unwrap();
+    assert out.stdout == "evaluated\n";
+}
+
+test "an evaluated program reaches the device" {
+    let out = eval(`use { println, Stdout } from "core:cli";
+use { PjrtHost } from "wado-lang:pjrt";
+export fn run() with (Stdout, PjrtHost) { println(PjrtHost::platform().unwrap()); }`).unwrap();
+    assert out.stdout == "cpu\n", `${out.status} ${out.stderr}`;
+}
+
+test "an evaluated program reaches no file" {
+    let refused = eval(`use { Preopens } from "wasi:filesystem";
+export fn run() with Preopens { assert Preopens::get_directories().is_empty(); }`);
+    assert refused matches { Err(Unavailable(name)) && name.starts_with("wasi:filesystem/") }, `${refused:?}`;
+}
+
+#[expect_trap]
+test "a trap on the runner is the test's" {
+    PjrtHost::compile("not a module").unwrap();
+}

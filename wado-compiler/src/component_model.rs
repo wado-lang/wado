@@ -3972,6 +3972,13 @@ impl CmInterfaceRegistry {
         self.resolve_type_impl(ty, true, false)
     }
 
+    /// The boundary's view of `ty`, which a type or a function `owner` declares
+    /// names. An imported interface's WIT fixes its names, so a local newtype
+    /// its binding uses, such as `ByteList`, peels there.
+    pub fn resolve_member_type(&self, owner: &str, ty: &Type) -> Type {
+        self.resolve_type_impl(ty, !self.is_cm_source(owner), false)
+    }
+
     fn resolve_type_impl(&self, ty: &Type, preserve_local: bool, keep_handles: bool) -> Type {
         match ty {
             Type::Named(named) => {
@@ -4436,7 +4443,7 @@ impl CmTypeGen {
             .iter()
             .map(|case| {
                 case.payload.as_ref().map(|ty| {
-                    let resolved = cm_interface_registry.resolve_type_preserving_local_newtypes(ty);
+                    let resolved = cm_interface_registry.resolve_member_type(owner, ty);
                     self.ast_type_to_cm(sink, &resolved, cm_interface_registry, resource_exports)
                 })
             })
@@ -4507,8 +4514,7 @@ impl CmTypeGen {
         let field_cm_types: Vec<(String, ComponentValType)> = fields
             .iter()
             .map(|(field_name, field_ty)| {
-                let resolved =
-                    cm_interface_registry.resolve_type_preserving_local_newtypes(field_ty);
+                let resolved = cm_interface_registry.resolve_member_type(owner, field_ty);
                 let cm_type =
                     self.ast_type_to_cm(sink, &resolved, cm_interface_registry, resource_exports);
                 (field_name.clone(), cm_type)

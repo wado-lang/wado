@@ -6315,8 +6315,9 @@ host has an event left for it is settled here.
 #### `pub fn wait(&mut self) -> Ready<W> with WaitableSet`
 
 Blocks until a member is ready, and moves it out: a copy once it
-settled, a call once it resolved. A member ready without the host comes
-first. Traps on an empty selector.
+settled, a call once it resolved. Members come out in the order they
+were found ready, so one that is ready each time it is inserted holds no
+other back. Traps on an empty selector.
 
 #### `pub fn poll(&mut self) -> Option<Ready<W>> with WaitableSet`
 

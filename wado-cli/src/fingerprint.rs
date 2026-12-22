@@ -4,11 +4,11 @@
 //! keep.
 
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use wado_host::atomic_write::write_atomic;
+use wado_host::file_identity::running_binary;
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::kiln_provider::hex32;
@@ -24,15 +24,8 @@ pub(crate) fn write_entry(path: &Path, entry: &impl Serialize) {
 
 /// What every outcome depends on beyond its own inputs: the running `wado`
 /// binary, which links the compiler and wasmtime, and the stdlib it compiles
-/// against, which a dev build reads from disk.
-///
-/// The binary is known by its size and modification time, as ccache knows a
-/// compiler by default. Hashing its contents costs seconds for a dev build,
-/// and every rebuild changes both anyway.
-///
-/// A rebuild beneath a long `wado test` replaces the file at the binary's
-/// path, which then describes another compiler, so the digest is read when the
-/// run starts, and on Linux through the running image itself.
+/// against, which a dev build reads from disk. Read it when the run starts, as
+/// [`running_binary`] says.
 pub(crate) fn compiler_digest() -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(binary_digest());
@@ -43,31 +36,7 @@ pub(crate) fn compiler_digest() -> [u8; 32] {
 /// [`compiler_digest`] without the stdlib, for a cache that records the stdlib
 /// modules each compile took as inputs of their own.
 pub(crate) fn binary_digest() -> [u8; 32] {
-    let exe = running_exe();
-    let stat = std::fs::metadata(&exe)
-        .unwrap_or_else(|e| panic!("reading the running `wado` binary {}: {e}", exe.display()));
-    let modified = stat
-        .modified()
-        .expect("the platform reports a modification time");
-    let nanos_since_epoch = match modified.duration_since(UNIX_EPOCH) {
-        Ok(after) => i128::try_from(after.as_nanos()),
-        Err(before) => i128::try_from(before.duration().as_nanos()).map(|nanos| -nanos),
-    }
-    .expect("a modification time within i128 nanoseconds of 1970");
-    let mut hasher = Sha256::new();
-    hasher.update(stat.len().to_le_bytes());
-    hasher.update(nanos_since_epoch.to_le_bytes());
-    hasher.finalize().into()
-}
-
-#[cfg(target_os = "linux")]
-fn running_exe() -> PathBuf {
-    PathBuf::from("/proc/self/exe")
-}
-
-#[cfg(not(target_os = "linux"))]
-fn running_exe() -> PathBuf {
-    std::env::current_exe().expect("locating the running `wado` binary")
+    Sha256::digest(running_binary()).into()
 }
 
 #[cfg(not(feature = "dist"))]

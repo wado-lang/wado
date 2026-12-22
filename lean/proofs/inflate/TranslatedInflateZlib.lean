@@ -191,25 +191,27 @@ theorem u32be_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u
   · simp [h0, h1, show t < data.size by omega, bind, Except.bind, pure, Except.pure]
   · simp [h0, h1, show t < data.size by omega, show t + 1 < data.size by omega, bind, Except.bind, pure, Except.pure]
 
+/-- The blocks of the zlib stream at the start of `data`, from byte 2. -/
+abbrev zlibRun (data : ByteArray) : Zlib.Result Unit := inflateRun data 2 (2 ^ (data[0]!.toNat / 16 + 8))
+
 /-- The spec's zlib stream past a good header: the blocks from byte 2, then
 the trailer. -/
 theorem zlibAt_run (data : ByteArray) (h2 : 2 ≤ data.size) (h : HdrOk data[0]!.toNat data[1]!.toNat) :
-    zlibAt data 0 = (do
-      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 2 ^ (data[0]!.toNat / 16 + 8)⟩ ⟨2 * 8, .empty⟩
-      if (← u32be data ((st.pos + 7) / 8)) != adler32 st.out then throw .checksumMismatch
-      return (st.out, (st.pos + 7) / 8 + 4)) := by
+    zlibAt data 0 = match zlibRun data with
+      | .ok () st => do
+        if (← u32be data ((st.pos + 7) / 8)) != adler32 st.out then throw .checksumMismatch
+        return (st.out, (st.pos + 7) / 8 + 4)
+      | .error e _ => .error e := by
   rw [zlibAt_good data h2 h]
-  simp only [rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure]
-  rcases blocks (data.size * 8 + 1) ⟨data, 2 ^ (data[0]!.toNat / 16 + 8)⟩ ⟨2 * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+  simp only [zlibRun, rawAt, inflateAt, inflateRun, bind, Except.bind, pure, Except.pure]
+  rcases blocks (data.size * 8 + 1) ⟨data, 2 ^ (data[0]!.toNat / 16 + 8)⟩ ⟨2 * 8, .empty⟩ with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;>
+    rfl
 
 /-- What `zlibAt` returns ends where its blocks do. -/
 theorem zlibAt_blocks (data : ByteArray) (h2 : 2 ≤ data.size) (h : HdrOk data[0]!.toNat data[1]!.toNat)
-    (r : ByteArray × Nat) (hz : zlibAt data 0 = .ok r) :
-    ∃ st, blocks (data.size * 8 + 1) ⟨data, 2 ^ (data[0]!.toNat / 16 + 8)⟩ ⟨2 * 8, .empty⟩ = .ok ((), st) ∧
-      st.out = r.1 := by
+    (r : ByteArray × Nat) (hz : zlibAt data 0 = .ok r) : ∃ st, zlibRun data = .ok () st ∧ st.out = r.1 := by
   rw [zlibAt_run data h2 h] at hz
-  rcases hR : blocks (data.size * 8 + 1) ⟨data, 2 ^ (data[0]!.toNat / 16 + 8)⟩ ⟨2 * 8, .empty⟩ with err | ⟨⟨⟩, st⟩
-  · rw [hR] at hz; cases hz
+  rcases hR : zlibRun data with ⟨⟨⟩, st⟩ | ⟨err, st⟩
   · rw [hR] at hz
     simp only [bind, Except.bind] at hz
     rcases hu : u32be data ((st.pos + 7) / 8) with _ | v <;> simp only [hu] at hz
@@ -218,23 +220,18 @@ theorem zlibAt_blocks (data : ByteArray) (h2 : 2 ≤ data.size) (h : HdrOk data[
       · cases hz
       · cases hz
         exact ⟨st, rfl, rfl⟩
+  · rw [hR] at hz; cases hz
 
-/-- A bound on the output decoding `data` passes through: what the member's
-spec result `M` holds where it succeeds, or else 258 bytes per bit of input. -/
-def peakOf (M : Except Error (ByteArray × Nat)) (data : ByteArray) : Nat :=
-  match M with
-  | .ok (out, _) => out.size
-  | .error _ => 258 * (data.size * 8)
+instance (c f : Nat) : Decidable (HdrOk c f) := by unfold HdrOk; infer_instance
 
-abbrev peak (data : ByteArray) : Nat := peakOf (zlibAt data 0) data
+/-- What decoding the zlib stream at the start of `data` writes before it ends
+or fails. -/
+def peak (data : ByteArray) : Nat :=
+  if 2 ≤ data.size ∧ HdrOk data[0]!.toNat data[1]!.toNat then (zlibRun data).state.out.size else 0
 
-theorem capOk_peak (data : ByteArray) (s : Nat) {M : Except Error (ByteArray × Nat)}
-    {R : Except Error (Unit × Zlib.State)} (h : ∀ r, M = .ok r → ∃ st, R = .ok ((), st) ∧ st.out = r.1) :
-    TranslatedInflateFast.CapOk R s (s + peakOf M data) data := by
-  rcases hz : M with e | ⟨out, t⟩
-  · exact .inr (by simp only [peakOf, Nat.le_refl])
-  · obtain ⟨st, hst, heq⟩ := h _ hz
-    exact .inl ⟨st, hst, by simp only [peakOf, heq, Nat.le_refl]⟩
+theorem peak_good {data : ByteArray} (h2 : 2 ≤ data.size) (h : HdrOk data[0]!.toNat data[1]!.toNat) :
+    peak data = (zlibRun data).state.out.size := by
+  simp only [peak, h2, h, and_self, ↓reduceIte]
 
 /-! ## `zlib_at` -/
 
@@ -323,8 +320,10 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   · obtain ⟨h1, h2, h3, h4⟩ := hh
     have hz := zlibAt_run data (by omega) ⟨h1, h2, h3, h4⟩
     have hzb := zlibAt_blocks data (by omega) ⟨h1, h2, h3, h4⟩
-    have hc := capOk_peak data 0 hzb
-    rw [Nat.zero_add] at hc
+    have hc : TranslatedInflateFast.CapOk (zlibRun data) 0 (peak data) := by
+      rw [peak_good (by omega) ⟨h1, h2, h3, h4⟩, ← Nat.zero_add (Zlib.Result.state _).out.size]
+      exact TranslatedInflateFast.CapOk.run _ 0
+    unfold zlibRun inflateRun at hz hzb hc
     have hw15 := Nat.pow_le_pow_right (n := 2) (by decide) (show data[0]!.toNat / 16 + 8 ≤ 15 by omega)
     have hwin : (1 : Int32) <<< (Int32.ofNat (data[0]!.toNat / 16) + 8) =
         Int32.ofNat (2 ^ (data[0]!.toNat / 16 + 8)) := by
@@ -350,13 +349,14 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     rcases r with k | e
     · intro m hD
       obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2⟩ := hD
-      have h16 := ((blocks_within (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩
-        (by unfold left; dsimp only; omega)).2 () ⟨pos, out⟩ hR).1
+      have h16 := (blocks_within (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩
+        (by unfold left; dsimp only; omega)).2.2 () ⟨pos, out⟩ hR
       dsimp only at h16
       have hk : Int32.ofNat 2 + Int32.ofNat ((pos + 7) / 8 - 2) = Int32.ofNat ((pos + 7) / 8) := by
         rw [i32_add]; congr 1; omega
       have hzo := hz
       rw [hR] at hzo
+      dsimp only at hzo
       simp only [bind, Except.bind] at hzo
       dsimp only
       rw [hk]
@@ -448,13 +448,15 @@ theorem zlibAt_bounds (data : ByteArray) (out : ByteArray) (t : Nat) (h : zlibAt
   by_cases h2 : 2 ≤ data.size
   · by_cases hh : HdrOk data[0]!.toNat data[1]!.toNat
     · rw [zlibAt_run data h2 hh] at h
+      unfold zlibRun inflateRun at h
       generalize hw : 2 ^ (data[0]!.toNat / 16 + 8) = w at h
-      rcases hR : blocks (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩ with err | ⟨⟨⟩, st⟩
+      rcases hR : blocks (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩ with ⟨⟨⟩, st⟩ | ⟨err, st⟩
+      rotate_left
       · rw [hR] at h; cases h
       · rw [hR] at h
-        have h16 := ((blocks_within (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩
-          (by unfold left; dsimp only; omega)).2 () st hR).1
-        dsimp only at h16
+        have h16 := (blocks_within (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩
+          (by unfold left; dsimp only; omega)).2.2 () st hR
+        dsimp only at h16 h
         simp only [bind, Except.bind] at h
         by_cases ht : (st.pos + 7) / 8 + 4 ≤ data.size
         · rw [u32be_ok data _ ht] at h
@@ -468,6 +470,15 @@ theorem zlibAt_bounds (data : ByteArray) (out : ByteArray) (t : Nat) (h : zlibAt
     · exact absurd h (zlibAt_bad data h2 hh _)
   · have h1 : ¬ 0 + 1 < data.size := by omega
     by_cases h0 : 0 < data.size <;> simp [zlibAt, byteAt, h0, h1, bind, Except.bind] at h
+
+/-- A stream the spec accepts writes what it returns and no more. -/
+theorem zlibAt_peak (data : ByteArray) (r : ByteArray × Nat) (hz : zlibAt data 0 = .ok r) : peak data = r.1.size := by
+  have h2 : 2 ≤ data.size := by have := zlibAt_bounds data r.1 r.2 hz; omega
+  by_cases hh : HdrOk data[0]!.toNat data[1]!.toNat
+  · obtain ⟨st, hst, heq⟩ := zlibAt_blocks data h2 hh r hz
+    rw [peak_good h2 hh, hst, ← heq]
+    rfl
+  · exact absurd hz (zlibAt_bad data h2 hh r)
 
 theorem decompress_zlib (data : ByteArray) :
     Zlib.decompress .zlib data = match zlibAt data 0 with
@@ -1059,7 +1070,7 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
       | .error _ => ∃ e, r = .Err e := by
   refine decompress_of input data hr .Zlib (zlibAt data 0) (zlibAt data 0) _ mx F 0 (peak data) hmx
     (by rw [Nat.add_zero]; exact hmem) hF (decompress_zlib data)
-    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
+    (fun r hz => Nat.le_of_eq (zlibAt_peak data r hz).symm)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF) (fun _ _ _ _ _ => cont_single rfl (by omega))
 
@@ -1070,7 +1081,7 @@ theorem decode_zlib_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) 
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Zlib
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .zlib data) r :=
   decode_of input data hr .Zlib (zlibAt data 0) _ mx F (peak data) hmx hmem hF (decode_spec .zlib data)
-    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
+    (fun r hz => Nat.le_of_eq (zlibAt_peak data r hz).symm)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF)
 

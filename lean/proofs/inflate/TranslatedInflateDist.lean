@@ -73,11 +73,11 @@ theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     (hv : v < 2 ^ 64) :
     (∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧
       (∀ (input out : ByteArray) (pos w : Nat), lsb input pos 1 = v % 2 → pos / 8 < input.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + 1, out⟩)) ∧
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) ∧
       Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat (decEnt 2 1 1 s), Int32.ofNat 1) H) ∨
     ((∀ (input out : ByteArray) (pos w x : Nat) (st : Zlib.State), lsb input pos 1 = v % 2 →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok (x, st)) ∧
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st) ∧
       Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
   obtain ⟨hn, h32, hw, h0 | ⟨hone, hc1⟩⟩ := h
@@ -111,12 +111,12 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     (hH : ∀ mem, H mem → Words Q (distWords R0 ts la lo n wa0) mem) (hq : codes.block.ptr = Int32.ofNat Q)
     (hm : 15 ≤ m) (hm64 : m ≤ 64) (hin : p + m ≤ data.size * 8) :
     (∃ s, s < n ∧ 1 ≤ (lensOf la lo n)[s]! ∧ (lensOf la lo n)[s]! ≤ 15 ∧
-      (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ = .ok (s, ⟨p + (lensOf la lo n)[s]!, out⟩) ∧
+      (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ = .ok s ⟨p + (lensOf la lo n)[s]!, out⟩ ∧
       Yields F («core:zlib/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s),
           Int32.ofNat (lensOf la lo n)[s]!) H) ∨
-    ((∀ x st, (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ ≠ .ok (x, st)) ∧
+    ((∀ x st, (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ ≠ .ok x st) ∧
       Yields F («core:zlib/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
@@ -146,10 +146,10 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
     (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
     ∃ r, Yields F («core:zlib/core:zlib/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
         (Int32.ofNat (distRoot R0 (cntOf la lo n)))) r H ∧
-      (∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok (s, st') →
+      (∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s st' →
         r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
           seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))) ∧
-      ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok (s, st')) →
+      ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok s st') →
         r.1 = .Err .InvalidDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
       ∃ p c, r.2 = seek st data p c := by
   rcases h with hc | hs
@@ -160,8 +160,8 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
       fun hno => ?_, ?_⟩
     · rw [hok]
     · cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
-      | ok r => exact absurd hr (hno r.1 r.2)
-      | error e => exact .inl rfl
+      | ok s st' => exact absurd hr (hno s st')
+      | error e _ => exact .inl rfl
     · split <;> exact ⟨_, _, rfl⟩
   rw [hs.root R0]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
@@ -171,8 +171,8 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
   have entry : ∀ m, Fits data pos m → ∃ ent, Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat 1) H ∧
       ((∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧ ent = decEnt 2 1 1 s ∧ (1 ≤ m → pos / 8 < data.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + 1, out⟩))) ∨
-       (ent = invalid ∧ (1 ≤ m → ∀ x st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok (x, st')))) := by
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩)) ∨
+       (ent = invalid ∧ (1 ≤ m → ∀ x st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok x st'))) := by
     intro m hfm
     have hl : 1 ≤ m → lsb data pos 1 = lsb data pos m % 2 := fun h1 => by
       simpa using (lsb_mod data pos 1 m h1).symm
@@ -218,7 +218,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
     simp only [Nat.mul_zero, Nat.add_zero, Nat.zero_add, Nat.mul_one]
     exact this
   · rcases hent with ⟨s', -, hL', rfl, hdec⟩ | ⟨-, hno⟩
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj ((hdec hm1 (by omega)).symm.trans hok))
+    · obtain ⟨rfl, -⟩ := EStateM.Result.ok.inj ((hdec hm1 (by omega)).symm.trans hok)
       simp only [hL', show b + 8 * ((1 - b + 7) / 8) - 1 = m - 1 by omega]
     · exact absurd hok (hno hm1 s st')
   · rcases hent with ⟨s', -, -, -, hdec⟩ | ⟨rfl, -⟩
