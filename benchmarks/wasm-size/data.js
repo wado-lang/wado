@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797904639424,
+  "lastUpdate": 1797908042091,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98485,6 +98485,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/feb36b6699dd05df360e349ce3a3b0635ec5cfb7"
         },
         "date": 1797904638605,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29f30bc1d6dc9a1c420028c74e3617a3a4016342",
+          "message": "Merge pull request #3170 from wado-lang/gfx/compiler-websocket-prereqs\n\nfix(compiler): refuse every circular newtype once, and let a WaitableSet member carry data",
+          "timestamp": "2026-12-22T11:21:51+09:00",
+          "tree_id": "6a4a702f44d16daabd4e9d4058f0a1634492aa28",
+          "url": "https://github.com/wado-lang/wado/commit/29f30bc1d6dc9a1c420028c74e3617a3a4016342"
+        },
+        "date": 1797908041360,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
