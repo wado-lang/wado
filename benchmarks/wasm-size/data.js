@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797893616825,
+  "lastUpdate": 1797902466753,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98397,6 +98397,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c537d056f1e4faefa4016c1a3bda556954748702"
         },
         "date": 1797893616265,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fc352c73b653b3d0d25b89a56291b2d17d048bb6",
+          "message": "Merge pull request #3188 from wado-lang/gfx/exciting-noether-lunu8j\n\nperf(niri): fold a parse through `&` helpers in one evaluation, O2 cap back to 15",
+          "timestamp": "2026-12-22T10:05:01+09:00",
+          "tree_id": "fbee333c65b5f46d501e7e86483b40a307029ed2",
+          "url": "https://github.com/wado-lang/wado/commit/fc352c73b653b3d0d25b89a56291b2d17d048bb6"
+        },
+        "date": 1797902465878,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
