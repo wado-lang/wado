@@ -32,4 +32,6 @@ the first, as `crcTable` is.
 - Step through the spec's `Dec` with its run lemmas, `Zlib.Dec.bind_run` and
   the rest in `Zlib/Inflate.lean`, which `simp` uses unasked. A translation's
   `Wado.M` has none: `simp` unfolds its steps only when given the instance
-  definitions. Copy the list from `load_ok` in `TranslatedAllocator.lean`.
+  definitions: `bind`, `StateT.bind`, `ReaderT.bind`, `Except.bind`, `pure`,
+  `StateT.pure`, `ReaderT.pure` and `Except.pure`, and where the step reads
+  the state, `get`, `getThe`, `MonadStateOf.get` and `StateT.get`.
