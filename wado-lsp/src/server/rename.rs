@@ -26,7 +26,7 @@ use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
 
-use crate::host::discovery::{Disk, nearest_manifest_dir, normalize_path};
+use crate::host::discovery::{Disk, nearest_manifest_dir, normalize_path, resolves_within};
 use crate::host::package_sources;
 use crate::rename::Overlay;
 use crate::server::rpc::{
@@ -101,6 +101,7 @@ pub(crate) async fn rename(
     workspace.set_position_encoding(encoding);
     workspace.open_document(&entry_uri, synthetic);
 
+    let package = root.clone();
     let disk = FilesystemCompilerHost::new(root).with_dev_dependencies(DevDependencies::Imported);
     let buffers: IndexMap<String, Vec<u8>> = engine
         .open_documents()
@@ -140,6 +141,17 @@ pub(crate) async fn rename(
     };
     plan.carry_into_markdown(&sources.markdown, &host, carry)
         .await;
+    for file in &plan.files {
+        let path = Uri::new(&file.uri).to_filename();
+        let within =
+            resolves_within(&package, Path::new(&path)).map_err(|e| format!("{path}: {e}"))?;
+        if !within {
+            return Err(format!(
+                "{path} resolves outside the package at {}, so nothing is renamed",
+                package.display()
+            ));
+        }
+    }
     Ok(workspace_edit(&plan, encoding, client, |uri| {
         engine.document_version(uri)
     }))

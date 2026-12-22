@@ -102,6 +102,14 @@ target module.
   `wado query references` leaves those modules out of its answer, warning of
   each.
 
+## Markdown
+
+- [ ] `markdown::fenced_blocks`, which `wado test` and a rename share, finds a
+  fence by its trimmed line and knows no container. A top-level indented code
+  block that shows a `wado` fence is read as one, so `wado test` checks it and
+  a rename edits it. Telling it from a fence inside a list item takes a
+  container-aware `CommonMark` reader.
+
 ## Jump-to-Definition Follow-ups
 
 Known gaps and quality debts in `src/definition.rs` / `src/location.rs` not tied

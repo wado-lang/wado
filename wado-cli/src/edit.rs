@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
-use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
+use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir, resolves_within};
 use wado_lsp::{Carry, NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
@@ -194,10 +194,10 @@ pub async fn run(opts: EditOptions) -> Result<(), CliExit> {
                 unreachable!("parse_args checks a rename's operands");
             };
             let base = opts.base.as_deref().unwrap_or(".");
-            let plan = rename(base, locator, new_name, opts.wire).await?;
+            let (root, plan) = rename(base, locator, new_name, opts.wire).await?;
             print_rename(&plan, opts.wire)?;
             if opts.apply {
-                write_rename(&plan)?;
+                write_rename(&root, &plan)?;
             }
             Ok(())
         }
@@ -280,7 +280,7 @@ async fn rename(
     locator: &str,
     new_name: &str,
     wire: WireNames,
-) -> Result<RenamePlan, CliExit> {
+) -> Result<(PathBuf, RenamePlan), CliExit> {
     let base_dir = absolute(Path::new(base));
     // A rename edits its whole package, so it reads from the package's root;
     // outside a package, from `base`.
@@ -294,7 +294,7 @@ async fn rename(
         .map_err(|e| CliExit::error(e.to_string()))?;
     plan.carry_into_markdown(&markdown, &host, Carry::Edit)
         .await;
-    Ok(plan)
+    Ok((root, plan))
 }
 
 /// Each edit as ``file:line:column: `old` -> `new` ``, the position 1-based in
@@ -343,15 +343,24 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
     Ok(())
 }
 
-/// Writes `plan` once every file it edits still reads as the plan read it and
-/// opens for writing, so a file changed since, or one that cannot be written,
-/// stops every write rather than leaving a source and its quotation apart.
-fn write_rename(plan: &RenamePlan) -> Result<(), CliExit> {
+/// Writes `plan` once every file it edits resolves inside `root`, the package
+/// the rename read, still reads as the plan read it, and opens for writing. A
+/// symlink out of the package, a file changed since, or one that cannot be
+/// written stops every write rather than leaving a source and its quotation
+/// apart.
+fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
     let failed = |path: &Path, e: std::io::Error| {
         CliExit::error(format!("writing '{}': {e}", path.display()))
     };
     for file in &plan.files {
         let path = path_of(&file.uri);
+        if !resolves_within(root, &path).map_err(|e| failed(&path, e))? {
+            return Err(CliExit::error(format!(
+                "'{}' resolves outside the package at '{}', so nothing is written",
+                path.display(),
+                root.display()
+            )));
+        }
         if fs::read_to_string(&path).map_err(|e| failed(&path, e))? != file.text {
             return Err(CliExit::error(format!(
                 "'{}' changed since the rename read it, so nothing is written",
@@ -412,7 +421,7 @@ mod tests {
         fs::write(dir.path().join("x.wado"), "a x").unwrap();
         fs::write(dir.path().join("y.md"), "a y, edited since").unwrap();
         let plan = renaming(dir.path(), &[("x.wado", "a x"), ("y.md", "a y")]);
-        let err = write_rename(&plan).unwrap_err();
+        let err = write_rename(dir.path(), &plan).unwrap_err();
         assert!(err.message.contains("y.md"), "{}", err.message);
         assert_eq!(
             fs::read_to_string(dir.path().join("x.wado")).unwrap(),
@@ -424,11 +433,41 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_file_resolving_outside_the_package_stops_every_write() {
+        use std::os::unix::fs::symlink;
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("y.md"), "a y").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x.wado"), "a x").unwrap();
+        fs::write(dir.path().join("inside.md"), "a i").unwrap();
+        symlink(outside.path().join("y.md"), dir.path().join("y.md")).unwrap();
+        symlink(dir.path().join("inside.md"), dir.path().join("link.md")).unwrap();
+        let plan = renaming(dir.path(), &[("x.wado", "a x"), ("y.md", "a y")]);
+        let err = write_rename(dir.path(), &plan).unwrap_err();
+        assert!(err.message.contains("outside"), "{}", err.message);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("x.wado")).unwrap(),
+            "a x"
+        );
+        assert_eq!(
+            fs::read_to_string(outside.path().join("y.md")).unwrap(),
+            "a y"
+        );
+        // A link that stays inside the package is written through.
+        write_rename(dir.path(), &renaming(dir.path(), &[("link.md", "a i")])).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("inside.md")).unwrap(),
+            "b i"
+        );
+    }
+
     #[test]
     fn a_plan_still_current_is_written() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("x.wado"), "a x").unwrap();
-        write_rename(&renaming(dir.path(), &[("x.wado", "a x")])).unwrap();
+        write_rename(dir.path(), &renaming(dir.path(), &[("x.wado", "a x")])).unwrap();
         assert_eq!(
             fs::read_to_string(dir.path().join("x.wado")).unwrap(),
             "b x"

@@ -796,6 +796,43 @@ fn lsp_rename_withholds_markdown_a_client_does_not_sync() {
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 
+/// A rename whose edits reach a file resolving outside the package, through a
+/// symlink, is refused whole.
+#[cfg(unix)]
+#[test]
+fn lsp_rename_refuses_a_file_resolving_outside_the_package() {
+    let (tmpdir, root) = rename_package();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(
+        outside.path().join("notes.md"),
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("notes.md"),
+        tmpdir.path().join("README.md"),
+    )
+    .unwrap();
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize_with(json!({
+        "textDocument": { "synchronization": { "dynamicRegistration": true } }
+    }));
+    let register = session.read_message();
+    session.send(&json!({ "jsonrpc": "2.0", "id": register["id"], "result": null }));
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let message = resp["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("README.md") && message.contains("outside the package"),
+        "got: {resp}"
+    );
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
 /// Ask to rename what is at the 0-based `(line, character)` of `uri`; the
 /// request's id.
 fn request_rename(
