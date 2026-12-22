@@ -44,7 +44,8 @@ pub struct GuestCallback {
     pub function_key: String,
     /// The interface the operation belongs to.
     pub interface_fq: String,
-    /// The dispatch wrapper the binding calls.
+    /// The dispatch wrapper the binding calls, or the function lending it the
+    /// lists it reads as views.
     pub wrapper: String,
 }
 

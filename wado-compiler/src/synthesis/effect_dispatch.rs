@@ -17,8 +17,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FqTypeName, LocalMethodName, MethodName, Receiver, cm_wrap_async_func_name,
-    dispatch_field_name, dispatch_global_name, dispatch_struct_name, dispatch_wrapper_name,
-    effect_default_impl_name, effect_namespace, mangle_generic_name, minted_name,
+    dispatch_field_name, dispatch_global_name, dispatch_lending_name, dispatch_struct_name,
+    dispatch_wrapper_name, effect_default_impl_name, effect_namespace, mangle_generic_name,
+    minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::RESOURCE_DROP;
@@ -26,6 +27,7 @@ use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
     option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,
 };
+use crate::synthesis::list_view::lending_function;
 use crate::tir::{
     CallArg, CaptureSource, EffectRef, ExitScope, FunctionKind, FunctionRef, GlobalInit,
     GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
@@ -581,7 +583,7 @@ fn synthesize_dispatch_wrappers(
         .collect();
     // A dependency's guest effect no provider satisfies: the dependency's import
     // is wired to this wrapper, so the handler answers calls from inside it.
-    let guest_callbacks: Vec<Option<GuestCallback>> = plan
+    let mut guest_callbacks: Vec<Option<GuestCallback>> = plan
         .operations
         .iter()
         .map(|op| {
@@ -598,9 +600,6 @@ fn synthesize_dispatch_wrappers(
             })
         })
         .collect();
-    project
-        .guest_callbacks
-        .extend(guest_callbacks.iter().flatten().cloned());
     let entry_module = project
         .tir_modules
         .get_mut(entry_source)
@@ -610,7 +609,7 @@ fn synthesize_dispatch_wrappers(
         .operations
         .iter()
         .zip(&open_and_registered)
-        .zip(&guest_callbacks)
+        .zip(&mut guest_callbacks)
     {
         let wrapper = build_dispatch_wrapper_function(
             entry_source,
@@ -623,8 +622,23 @@ fn synthesize_dispatch_wrappers(
             guest_callback.is_some(),
             &type_table,
         );
+        // The binding lifts a `list<T>` as the `List<T>` it crosses as.
+        if let Some(callback) = guest_callback
+            && let Some(lending) = lending_function(
+                &wrapper,
+                dispatch_lending_name(&callback.wrapper),
+                &mut type_table.borrow_mut(),
+                &project.trait_env,
+            )
+        {
+            callback.wrapper.clone_from(&lending.name);
+            entry_module.add_function(lending);
+        }
         entry_module.add_function(wrapper);
     }
+    project
+        .guest_callbacks
+        .extend(guest_callbacks.into_iter().flatten());
 }
 
 fn build_dispatch_wrapper_function(
