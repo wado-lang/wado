@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797965013002,
+  "lastUpdate": 1797978116798,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98837,6 +98837,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2601386ce0ab18a16a02e7ff9eaabafed9c0bbbb"
         },
         "date": 1797965011887,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8438bf7bd8162b789e2218228fee214c27571010",
+          "message": "Merge pull request #3201 from wado-lang/gfx/selector-fair-turns\n\nfix(prelude): a busy member of a Selector starves no other",
+          "timestamp": "2026-12-23T07:01:09+09:00",
+          "tree_id": "31ee96fc0dc7f1735475a222c475f1db39c88e55",
+          "url": "https://github.com/wado-lang/wado/commit/8438bf7bd8162b789e2218228fee214c27571010"
+        },
+        "date": 1797978116243,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
