@@ -580,8 +580,12 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     /// ripgrep's output lines. Exit 1 is no match; exit 2 with output is the
     /// matches found besides an error, which is reported after them. Sorting by
     /// path keeps a rerun's output the same.
+    ///
+    /// To find `.git/info/exclude`, ripgrep opens a git worktree's `.git`, a
+    /// file, and reports the error when the root's grant does not cover it.
+    /// `--no-ignore-exclude` keeps it from looking.
     fn rg(&self, args: List<String>) -> Result<List<String>, String> with Process {
-        let mut full = ["--hidden", "--glob", "!.git", "--sort", "path"] as List<String>;
+        let mut full = ["--hidden", "--no-ignore-exclude", "--glob", "!.git", "--sort", "path"] as List<String>;
         full.extend(&args);
         let out = match Command::new("rg").args(full).grant_read(self.root).output() {
             Ok(out) => out,
