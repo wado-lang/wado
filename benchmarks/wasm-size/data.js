@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797929821807,
+  "lastUpdate": 1797942690383,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98705,6 +98705,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3f497916804e12c0cd444d3a507131ffb0eae2f1"
         },
         "date": 1797929820755,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ec23f6b2565cbf0439a5ba81faa6a589b966027",
+          "message": "Merge pull request #3199 from wado-lang/claude/emi-fix-20261222\n\nfix(EMI): a closure call keeps the stores the closure reads",
+          "timestamp": "2026-12-22T21:09:29+09:00",
+          "tree_id": "ec6b8b03f1e0715d6fefd6ff1ffb47c82aaf2094",
+          "url": "https://github.com/wado-lang/wado/commit/7ec23f6b2565cbf0439a5ba81faa6a589b966027"
+        },
+        "date": 1797942689478,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
