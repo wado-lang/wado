@@ -1064,6 +1064,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             program: data,
                             walk: &no_walk,
                             decls: trait_env,
+                            projecting: RefCell::default(),
                         };
                         let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
                         data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
@@ -1120,6 +1121,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     program: data,
                     walk: &no_walk,
                     decls: trait_env,
+                    projecting: RefCell::default(),
                 };
                 match item {
                     Item::Struct(struct_decl) => {

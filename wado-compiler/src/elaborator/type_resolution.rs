@@ -22,7 +22,8 @@ use crate::ast;
 use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
 use crate::defs::DefId;
 use crate::elaborator::trait_env::{
-    ViaClause, non_default_arg_count, written_arg_nodes, written_type_arg,
+    TraitDeclHeader, TraitEnv, ViaClause, non_default_arg_count, written_arg_nodes,
+    written_type_arg,
 };
 use crate::name::{FqTypeName, namespace_member_alias, namespaced_name};
 use crate::tir::TraitRef;
@@ -1999,6 +2000,14 @@ pub(super) struct DeclParams<'a> {
     pub(super) slots: &'a [ParamSlot],
 }
 
+impl DeclParams<'_> {
+    /// Whether slot `index` is the `Self` of a trait that declares `assoc`
+    /// itself, rather than inheriting it from a supertrait.
+    fn declares_on_self(&self, decls: &TraitEnv, index: usize, assoc: &str) -> bool {
+        self.slots[index].name == "Self" && decls.declares_assoc_type(&self.owner, assoc)
+    }
+}
+
 /// A `TypeId` per slot, in declaration order, so a slot's position is the
 /// index [`TypeLookup::resolve_in`] gave it.
 pub(super) fn slot_type_ids(
@@ -2070,7 +2079,7 @@ impl TypeLookup<'_> {
             .skip(written.len())
             .map_while(|param| param.default.clone())
             .collect();
-        let slots = Self::trait_slots(&header.type_params);
+        let slots = Self::trait_slots(header);
         let mut settled = std::iter::once(base).chain(written).collect();
         self.fill_declared_defaults(&mut settled, trait_, &slots, &defaults, type_table);
         settled.remove(0);
@@ -2078,15 +2087,16 @@ impl TypeLookup<'_> {
     }
 
     /// A trait's frame as slots, `Self` first so a type written in the trait
-    /// reads it at index 0 and its parameters after.
-    fn trait_slots(params: &[ast::GenericParam]) -> Vec<ParamSlot> {
+    /// reads it at index 0 and its parameters after. The supertraits are what
+    /// bounds `Self`.
+    fn trait_slots(header: &TraitDeclHeader) -> Vec<ParamSlot> {
         std::iter::once(ParamSlot {
             name: "Self".to_string(),
-            bounds: Vec::new(),
+            bounds: header.supertraits.clone(),
             is_pack: false,
         })
         .chain(
-            RealTypeParams::borrowed(params)
+            RealTypeParams::borrowed(&header.type_params)
                 .into_iter()
                 .map(ParamSlot::from),
         )
@@ -2102,7 +2112,7 @@ impl TypeLookup<'_> {
         bounds: &[ast::TraitBound],
         owning_trait: DefId,
         base: TypeId,
-        frame: Option<DeclParams<'_>>,
+        frame: DeclParams<'_>,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
         for bound in bounds {
@@ -2125,7 +2135,7 @@ impl TypeLookup<'_> {
                     .collect()
             };
             let written = (bound.type_args.iter())
-                .map(|arg| self.resolve_in(arg, type_table, frame))
+                .map(|arg| self.resolve_in(arg, type_table, Some(frame)))
                 .collect();
             let mut at = (
                 decl,
@@ -2137,7 +2147,7 @@ impl TypeLookup<'_> {
                     .decls
                     .decl_header_of(&writer)
                     .expect("a trait writing a supertrait clause is declared");
-                let slots = Self::trait_slots(&header.type_params);
+                let slots = Self::trait_slots(header);
                 let writer_frame = Some(DeclParams {
                     owner: writer,
                     slots: &slots,
@@ -2295,23 +2305,43 @@ impl TypeLookup<'_> {
                     .iter()
                     .position(|p| p.name == namespaced.namespace)
                 {
+                    let param_id = param(type_table, index, &namespaced.namespace, false);
+                    let frame = frame.expect("a slot is found in a frame");
                     // The declaring trait is part of the projection's identity,
                     // so a name no bound declares resolves to nothing here and
                     // the frame resolver reports it against the written span.
                     let bounds = &type_params[index].bounds;
-                    let Some(owning_trait) =
-                        self.bound_declaring_assoc_type(bounds, &namespaced.name)
-                    else {
-                        return TypeTable::UNKNOWN;
-                    };
-                    let param_id = param(type_table, index, &namespaced.namespace, false);
+                    let (owning_trait, trait_args) =
+                        if frame.declares_on_self(self.decls, index, &namespaced.name) {
+                            let own = slot_type_ids(frame.owner, frame.slots, type_table);
+                            (frame.owner, own[1..].to_vec())
+                        } else {
+                            let Some(owning_trait) =
+                                self.bound_declaring_assoc_type(bounds, &namespaced.name)
+                            else {
+                                return TypeTable::UNKNOWN;
+                            };
+                            // A bound's argument projecting back through the bound,
+                            // which the bound check reports.
+                            let key = (param_id, owning_trait);
+                            if !self.projecting.borrow_mut().insert(key) {
+                                return TypeTable::ERROR;
+                            }
+                            let trait_args = self.reached_trait_args(
+                                bounds,
+                                owning_trait,
+                                param_id,
+                                frame,
+                                type_table,
+                            );
+                            self.projecting.borrow_mut().shift_remove(&key);
+                            (owning_trait, trait_args)
+                        };
                     let args = namespaced
                         .args
                         .iter()
-                        .map(|arg| self.resolve_in(arg, type_table, frame))
+                        .map(|arg| self.resolve_in(arg, type_table, Some(frame)))
                         .collect();
-                    let trait_args =
-                        self.reached_trait_args(bounds, owning_trait, param_id, frame, type_table);
                     return type_table.make_assoc_type_projection(
                         param_id,
                         owning_trait,

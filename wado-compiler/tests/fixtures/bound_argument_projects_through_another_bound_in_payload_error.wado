@@ -1,0 +1,19 @@
+// A payload projecting through two bounds that project through each other is
+// reported at the bounds.
+
+trait Left<P> with () {
+    type Y;
+}
+
+trait Right<Q> with () {
+    type X;
+}
+
+variant Two<T: Left<T::X> + Right<T::Y>> {
+    Case(T::X),
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":12:21: analysis error: `T::X` projects through `Right`, whose arguments project back through `Left`"}

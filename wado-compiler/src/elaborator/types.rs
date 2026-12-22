@@ -4981,6 +4981,10 @@ pub(crate) struct TypeLookup<'a> {
     /// The declaration indexes, for a caller holding a mangled head rather than
     /// its site. No import alias steers them; a name several modules declare misses.
     pub(crate) decls: &'a TraitEnv,
+    /// The projections whose trait arguments are being read, as the parameter
+    /// and the trait declaring the name. One met again inside itself is
+    /// written in terms of itself.
+    pub(crate) projecting: RefCell<IndexSet<(TypeId, DefId)>>,
 }
 
 impl<'a> TypeLookup<'a> {
