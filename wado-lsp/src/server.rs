@@ -19,7 +19,7 @@ use std::io::BufReader;
 
 use crate::Engine;
 use crate::server::dispatch::Lifecycle;
-use crate::server::rpc::error_codes;
+use crate::server::rpc::{IncomingMessage, error_codes};
 use crate::server::transport::ReadError;
 
 /// Run the LSP server over stdio until the client disconnects or sends
@@ -40,7 +40,9 @@ pub async fn run_stdio() -> i32 {
 
     loop {
         let request = match transport::read_message(&mut reader) {
-            Ok(Some(msg)) => msg,
+            Ok(Some(IncomingMessage::Request(request))) => request,
+            // The server waits on no reply to a request it sends.
+            Ok(Some(IncomingMessage::Response(_))) => continue,
             Ok(None) => break, // EOF
             Err(ReadError::Parse(msg)) => {
                 // Per JSON-RPC 2.0 §5.1: respond with ParseError (id: null)

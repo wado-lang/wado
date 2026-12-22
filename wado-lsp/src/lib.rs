@@ -46,8 +46,8 @@ pub use hover::{HoverResult, MarkupContent, MarkupKind};
 pub use inlay_hints::{InlayHint, InlayHintKind};
 pub use references::ReferenceLocation;
 pub use rename::{
-    BlockLeft, BlockNotice, FileRename, MarkdownFile, NameChange, RenameEdit, RenameError,
-    RenameNotice, RenamePlan, RenameTarget, WireNames, read_markdown,
+    FileRename, MarkdownLeft, MarkdownNotice, NameChange, RenameEdit, RenameError, RenameNotice,
+    RenamePlan, RenameTarget, WireNames,
 };
 pub use text::PositionEncoding;
 pub use trace_sink::install_stderr_trace_sink;

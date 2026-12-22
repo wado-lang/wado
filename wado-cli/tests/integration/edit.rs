@@ -156,6 +156,30 @@ fn rename_reaches_the_markdown_that_quotes_a_file() {
     wado_in(dir.path()).args(["test"]).assert().success();
 }
 
+/// A Markdown file the rename cannot read stops none of its edits: it is
+/// warned of, and left as it is.
+#[test]
+fn rename_warns_of_markdown_it_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    write_under(&dir, "wado.toml", &manifest("docs", ""));
+    write_under(&dir, "src/lib.wado", LIB);
+    fs::create_dir_all(dir.path().join("docs")).unwrap();
+    // Latin-1, not UTF-8.
+    fs::write(dir.path().join("docs/notes.md"), b"caf\xe9\n").unwrap();
+    wado_in(dir.path())
+        .args(["edit", "rename", "src/lib.wado:1:8", "assist", "--apply"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning: ./docs/notes.md: "))
+        .stderr(predicate::str::contains(
+            "so its `wado` blocks are left as they are",
+        ));
+    assert_eq!(
+        fs::read(dir.path().join("docs/notes.md")).unwrap(),
+        b"caf\xe9\n"
+    );
+}
+
 #[test]
 fn rename_refuses_a_capture() {
     let dir = tempfile::tempdir().unwrap();

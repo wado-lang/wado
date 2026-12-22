@@ -12,11 +12,12 @@ use crate::semantic_tokens::{TOKEN_MODIFIERS, TOKEN_TYPES};
 use crate::server::rename::{self, Notices};
 use crate::server::rpc::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest, PrepareRenameResult,
-    PublishDiagnosticsParams, ReferenceParams, RenameOptions, RenameParams, RenameProvider,
-    SemanticTokens, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams,
-    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentOptions,
-    TextDocumentContentParams, TextDocumentContentResult, TextDocumentPositionParams,
+    DocumentFilter, InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest,
+    PrepareRenameResult, PublishDiagnosticsParams, ReferenceParams, Registration,
+    RegistrationParams, RenameOptions, RenameParams, RenameProvider, SemanticTokens,
+    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
+    ServerInfo, ShowMessageParams, TextDocumentContentOptions, TextDocumentContentParams,
+    TextDocumentContentResult, TextDocumentPositionParams, TextDocumentRegistrationOptions,
     TextDocumentSyncOptions, WorkspaceServerCapabilities, error_codes, message_type,
     text_document_sync_kind,
 };
@@ -25,9 +26,40 @@ use crate::text::PositionEncoding;
 
 const STDLIB_SCHEMES: &[&str] = &["core", "wasi"];
 
-/// The `languageId` of a Wado document. A document of any other language is
-/// held as text, for a rename to edit, and never analyzed.
-const LANGUAGE_ID: &str = "wado";
+/// The `languageId` of the Markdown documents a rename edits the `wado` blocks
+/// of. The server asks a client to sync them and offers them nothing else, so
+/// it holds them as text and never analyzes them.
+const MARKDOWN: &str = "markdown";
+
+const MARKDOWN_SELECTOR: &[DocumentFilter] = &[DocumentFilter { language: MARKDOWN }];
+
+/// The registration asking the client to sync Markdown, sent once
+/// `initialized` arrives.
+fn markdown_sync() -> RegistrationParams {
+    let options = |sync_kind| TextDocumentRegistrationOptions {
+        document_selector: MARKDOWN_SELECTOR,
+        sync_kind,
+    };
+    RegistrationParams {
+        registrations: vec![
+            Registration {
+                id: "markdown-did-open",
+                method: "textDocument/didOpen",
+                register_options: options(None),
+            },
+            Registration {
+                id: "markdown-did-change",
+                method: "textDocument/didChange",
+                register_options: options(Some(text_document_sync_kind::FULL)),
+            },
+            Registration {
+                id: "markdown-did-close",
+                method: "textDocument/didClose",
+                register_options: options(None),
+            },
+        ],
+    }
+}
 
 /// The document a request targets. [`query`] needs it before the handler
 /// runs, to root the request's [`FilesystemCompilerHost`].
@@ -89,13 +121,15 @@ where
 ///   longer-lived process — so the owning loop reads this and returns.
 ///
 /// It also holds what the client said at `initialize` that later requests
-/// answer by: `notices` is how a rename's notices reach it.
+/// answer by: `notices` is how a rename's notices reach it, and
+/// `markdown_sync` whether to ask it to sync Markdown.
 #[derive(Default)]
 pub struct Lifecycle {
     pub initialized: bool,
     pub shutdown_requested: bool,
     pub exit_code: Option<i32>,
     pub notices: Notices,
+    pub markdown_sync: bool,
 }
 
 pub async fn dispatch<W: Write>(
@@ -189,6 +223,15 @@ pub async fn dispatch<W: Write>(
                     } else {
                         RenameProvider::Plain(true)
                     });
+                // The Markdown a rename edits is synced where the client can
+                // register sync for it alone; elsewhere it is read from disk.
+                lifecycle.markdown_sync = rename_provider.is_some()
+                    && parsed
+                        .capabilities
+                        .text_document
+                        .as_ref()
+                        .and_then(|t| t.synchronization.as_ref())
+                        .is_some_and(|s| s.dynamic_registration);
                 let result = InitializeResult {
                     capabilities: ServerCapabilities {
                         position_encoding: Some(encoding.as_wire()),
@@ -224,7 +267,16 @@ pub async fn dispatch<W: Write>(
                 lifecycle.initialized = true;
             }
         }
-        "initialized" => {}
+        "initialized" => {
+            if lifecycle.markdown_sync {
+                transport::send_request(
+                    writer,
+                    "register-markdown-sync",
+                    "client/registerCapability",
+                    markdown_sync(),
+                )?;
+            }
+        }
         "shutdown" => {
             lifecycle.shutdown_requested = true;
             if let Some(id) = id {
@@ -236,13 +288,11 @@ pub async fn dispatch<W: Write>(
                 return Ok(());
             };
             let uri = &p.text_document.uri;
-            // A client that names no language opens a Wado document.
-            match p.text_document.language_id.as_deref() {
-                None | Some(LANGUAGE_ID) => {
-                    engine.open_document(uri, p.text_document.text);
-                    transport::publish_diagnostics(engine, uri, writer).await?;
-                }
-                Some(_) => engine.open_text(uri, p.text_document.text),
+            if p.text_document.language_id.as_deref() == Some(MARKDOWN) {
+                engine.open_text(uri, p.text_document.text);
+            } else {
+                engine.open_document(uri, p.text_document.text);
+                transport::publish_diagnostics(engine, uri, writer).await?;
             }
         }
         "textDocument/didChange" => {

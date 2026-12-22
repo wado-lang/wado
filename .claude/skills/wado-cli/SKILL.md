@@ -418,7 +418,7 @@ The edits reach the package's Markdown too: a `wado` block that names its
 source (`<!-- {"source": "./tests/a.wado"} -->`) takes the edits on the lines it
 quotes, so `wado test` still finds it verbatim. A block that names no source,
 or no longer quotes the one it names, is left as it is, with a warning where it
-spells the old name.
+spells the old name; so is a Markdown file the rename cannot read.
 
 ## New Packages and Workspaces
 

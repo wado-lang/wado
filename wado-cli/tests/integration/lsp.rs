@@ -816,7 +816,36 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
     let readme_uri = format!("{root}/README.md");
     let helper_uri = format!("{root}/helper.wado");
     let mut session = LspSession::start();
-    session.initialize();
+    session.initialize_with(json!({
+        "textDocument": { "synchronization": { "dynamicRegistration": true } }
+    }));
+    // The server asks for Markdown to be synced, and offers it nothing else.
+    let register = session.read_message();
+    assert_eq!(
+        register["method"], "client/registerCapability",
+        "got: {register}"
+    );
+    let markdown = json!([{ "language": "markdown" }]);
+    let registrations = register["params"]["registrations"].as_array().unwrap();
+    let methods: Vec<&str> = registrations
+        .iter()
+        .map(|r| r["method"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "textDocument/didOpen",
+            "textDocument/didChange",
+            "textDocument/didClose"
+        ]
+    );
+    assert!(
+        registrations
+            .iter()
+            .all(|r| r["registerOptions"]["documentSelector"] == markdown),
+        "got: {register}"
+    );
+    session.send(&json!({ "jsonrpc": "2.0", "id": register["id"], "result": null }));
     // Unsaved: a heading the file on disk does not have.
     let edited = format!("# Docs\n\n{block}");
     session.open_as(&readme_uri, "markdown", &edited);
@@ -860,6 +889,32 @@ fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
     assert_eq!(resp["result"]["data"], json!([]), "got: {resp}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A document is held as text only where the client names it Markdown, which
+/// the server asked it to sync; under any other language it is Wado.
+#[test]
+fn lsp_document_of_another_language_id_is_analyzed() {
+    let mut session = LspSession::start();
+    session.initialize();
+    session.open_as(
+        "file:///tmp/lsp_language_id.wado",
+        "Wado",
+        "fn f() { 1 + }\n",
+    );
+    let diagnostics = session.read_message();
+    assert_eq!(
+        diagnostics["method"], "textDocument/publishDiagnostics",
+        "got: {diagnostics}"
+    );
+    assert!(
+        !diagnostics["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "got: {diagnostics}"
+    );
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 

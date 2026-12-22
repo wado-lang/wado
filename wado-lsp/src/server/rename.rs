@@ -8,12 +8,12 @@
 //! package's Markdown that quote an edited file
 //! ([`RenamePlan::carry_into_markdown`]). An open document, source or Markdown,
 //! is read as its buffer holds it, since the edits apply to what the editor
-//! shows.
+//! shows: the server asks the client to sync Markdown for this alone.
 //!
 //! The names a rename changes outside the source ([`RenameNotice`]), and the
-//! blocks it leaves spelling the old name ([`BlockNotice`]), go to a client
-//! that confirms annotated edits as one annotation asking to confirm every
-//! edit, and to any other as a warning shown beside the edit.
+//! Markdown it leaves as it is ([`MarkdownNotice`]), go to a client that
+//! confirms annotated edits as one annotation asking to confirm every edit, and
+//! to any other as a warning shown beside the edit.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ use crate::server::rpc::{
 };
 use crate::text::{self, PositionEncoding};
 use crate::uri::Uri;
-use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames, read_markdown};
+use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames};
 
 /// The synthetic entry's file name, beside the package's root manifest. It is
 /// never read: its text is the imports.
@@ -118,7 +118,7 @@ pub(crate) async fn rename(
         )
         .await
         .map_err(|e| e.to_string())?;
-    plan.carry_into_markdown(&read_markdown(&sources.markdown, &host).await?);
+    plan.carry_into_markdown(&sources.markdown, &host).await;
     Ok(workspace_edit(&plan, encoding, notices))
 }
 
@@ -143,9 +143,12 @@ fn workspace_edit(
         .notices
         .iter()
         .map(ToString::to_string)
-        .chain(plan.blocks.iter().map(|block| {
-            let path = Uri::new(&block.uri).to_filename();
-            format!("{path}:{}: {block}", block.line)
+        .chain(plan.markdown.iter().map(|notice| {
+            let path = Uri::new(&notice.uri).to_filename();
+            match notice.line() {
+                Some(line) => format!("{path}:{line}: {notice}"),
+                None => format!("{path}: {notice}"),
+            }
         }))
         .collect();
     let summary = format!(

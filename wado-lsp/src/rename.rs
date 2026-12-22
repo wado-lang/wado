@@ -50,7 +50,7 @@ use crate::text::byte_line_column;
 
 mod markdown;
 
-pub use markdown::{BlockLeft, BlockNotice, MarkdownFile, read_markdown};
+pub use markdown::{MarkdownLeft, MarkdownNotice};
 
 /// What to rename.
 pub enum RenameTarget<'a> {
@@ -102,9 +102,10 @@ pub struct RenamePlan {
     pub files: Vec<FileRename>,
     /// What the rename changes beyond the source.
     pub notices: Vec<RenameNotice>,
-    /// The `wado` blocks of the package's Markdown that the rename leaves
-    /// spelling the old name ([`RenamePlan::carry_into_markdown`]).
-    pub blocks: Vec<BlockNotice>,
+    /// The package's Markdown the rename leaves as it is: the `wado` blocks
+    /// left spelling the old name, and the files it cannot read
+    /// ([`RenamePlan::carry_into_markdown`]).
+    pub markdown: Vec<MarkdownNotice>,
 }
 
 /// What a renamed member's wire name does.
@@ -294,7 +295,7 @@ impl Draft {
             new_name: self.new_name,
             files,
             notices: self.notices,
-            blocks: Vec::new(),
+            markdown: Vec::new(),
         }
     }
 }

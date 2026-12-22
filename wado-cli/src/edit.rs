@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
-use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames, read_markdown};
+use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
 use crate::discover::display_path;
@@ -292,10 +292,7 @@ async fn rename(
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
         .map_err(|e| CliExit::error(e.to_string()))?;
-    let markdown = read_markdown(&markdown, &host)
-        .await
-        .map_err(CliExit::error)?;
-    plan.carry_into_markdown(&markdown);
+    plan.carry_into_markdown(&markdown, &host).await;
     Ok(plan)
 }
 
@@ -327,9 +324,12 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
             eprintln!("  --keep-wire-name keeps the old one");
         }
     }
-    for block in &plan.blocks {
-        let display = display_from(&cwd, &path_of(&block.uri));
-        eprintln!("warning: {display}:{}: {block}", block.line);
+    for notice in &plan.markdown {
+        let display = display_from(&cwd, &path_of(&notice.uri));
+        match notice.line() {
+            Some(line) => eprintln!("warning: {display}:{line}: {notice}"),
+            None => eprintln!("warning: {display}: {notice}"),
+        }
     }
     let files = plan.files.len();
     eprintln!(

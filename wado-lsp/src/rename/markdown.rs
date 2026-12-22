@@ -21,51 +21,90 @@ use crate::markdown::{FencedBlock, fenced_blocks, offset_in, quotation, quotes, 
 use crate::uri::Uri;
 
 /// A Markdown file of the renamed package, as the rename reads it.
-pub struct MarkdownFile {
-    pub uri: String,
-    pub text: String,
+struct MarkdownFile {
+    uri: String,
+    text: String,
 }
 
-/// A `wado` block the rename leaves as it is although it spells the old name.
+/// Markdown the rename leaves as it is, although it may spell the old name.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BlockNotice {
+pub struct MarkdownNotice {
     /// The Markdown file.
     pub uri: String,
-    /// The block's opening fence, counted from 1.
-    pub line: usize,
-    pub name: String,
-    pub left: BlockLeft,
+    pub left: MarkdownLeft,
 }
 
-/// Why a block is left as it is.
+/// What is left as it is, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BlockLeft {
-    /// It names no source, so nothing says what its names refer to.
-    Unnamed,
-    /// It names `source`, which the rename edits, and does not quote it.
-    Unquoted { source: String },
+pub enum MarkdownLeft {
+    /// The block whose opening fence is on `line`, counted from 1, spells
+    /// `name` and names no source, so nothing says what its names refer to.
+    Unnamed { line: usize, name: String },
+    /// The block whose opening fence is on `line` spells `name` and names
+    /// `source`, which the rename edits, and does not quote it.
+    Unquoted {
+        line: usize,
+        name: String,
+        source: String,
+    },
+    /// The file cannot be read, so none of its blocks is looked at.
+    Unread { reason: String },
 }
 
-impl fmt::Display for BlockNotice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = &self.name;
+impl MarkdownNotice {
+    /// The line the notice is at, where it is at one.
+    #[must_use]
+    pub fn line(&self) -> Option<usize> {
         match &self.left {
-            BlockLeft::Unnamed => write!(
+            MarkdownLeft::Unnamed { line, .. } | MarkdownLeft::Unquoted { line, .. } => Some(*line),
+            MarkdownLeft::Unread { .. } => None,
+        }
+    }
+}
+
+impl fmt::Display for MarkdownNotice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.left {
+            MarkdownLeft::Unnamed { name, .. } => write!(
                 f,
                 "a `wado` block that names no source spells `{name}`, and is left as it is"
             ),
-            BlockLeft::Unquoted { source } => write!(
+            MarkdownLeft::Unquoted { name, source, .. } => write!(
                 f,
                 "a `wado` block spells `{name}` and does not quote `{source}`, so it is left as it is"
             ),
+            MarkdownLeft::Unread { reason } => {
+                write!(f, "{reason}, so its `wado` blocks are left as they are")
+            }
         }
     }
 }
 
 impl RenamePlan {
-    /// Carries the plan's edits into the `wado` blocks of `markdown` that quote
-    /// a file it edits, and notes each block left spelling the old name.
-    pub fn carry_into_markdown(&mut self, markdown: &[MarkdownFile]) {
+    /// Carries the plan's edits into the `wado` blocks of the Markdown files at
+    /// `paths`, read through `host`, that quote a file it edits, and notes what
+    /// it leaves: each block left spelling the old name, and each file it
+    /// cannot read.
+    pub async fn carry_into_markdown<H: CompilerHost>(&mut self, paths: &[PathBuf], host: &H) {
+        let mut files = Vec::new();
+        for path in paths {
+            let uri = Uri::from_file_path(path).as_str().to_string();
+            let text = match host.load_source(&path.to_string_lossy()).await {
+                Ok(bytes) => String::from_utf8(bytes).map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            match text {
+                Ok(text) => files.push(MarkdownFile { uri, text }),
+                Err(reason) => self.markdown.push(MarkdownNotice {
+                    uri,
+                    left: MarkdownLeft::Unread { reason },
+                }),
+            }
+        }
+        self.carry(&files);
+    }
+
+    fn carry(&mut self, markdown: &[MarkdownFile]) {
         for file in markdown {
             let edits = self.block_edits(file);
             if !edits.is_empty() {
@@ -96,8 +135,10 @@ impl RenamePlan {
                 .comment_before
                 .as_deref()
                 .and_then(|comment| reference_of(comment).ok().flatten());
+            let line = block.line;
+            let name = self.old_name.clone();
             let left = match source {
-                None => BlockLeft::Unnamed,
+                None => MarkdownLeft::Unnamed { line, name },
                 Some(source) => {
                     let target = normalize_path(&dir.join(&source));
                     let Some(quoted) = self.files.iter().position(|f| path_of(&f.uri) == target)
@@ -110,15 +151,13 @@ impl RenamePlan {
                             carried_into.push((ordinal, quoted));
                             continue;
                         }
-                        None => BlockLeft::Unquoted { source },
+                        None => MarkdownLeft::Unquoted { line, name, source },
                     }
                 }
             };
             if spells(&block.code, &self.old_name) {
-                self.blocks.push(BlockNotice {
+                self.markdown.push(MarkdownNotice {
                     uri: file.uri.clone(),
-                    line: block.line,
-                    name: self.old_name.clone(),
                     left,
                 });
             }
@@ -136,27 +175,6 @@ impl RenamePlan {
         }
         edits
     }
-}
-
-/// Each Markdown file at `paths`, read through `host`, which holds the buffers
-/// an editor has open.
-pub async fn read_markdown<H: CompilerHost>(
-    paths: &[PathBuf],
-    host: &H,
-) -> Result<Vec<MarkdownFile>, String> {
-    let mut files = Vec::new();
-    for path in paths {
-        let display = path.display();
-        let bytes = host
-            .load_source(&path.to_string_lossy())
-            .await
-            .map_err(|e| format!("{display}: {e}"))?;
-        files.push(MarkdownFile {
-            uri: Uri::from_file_path(path).as_str().to_string(),
-            text: String::from_utf8(bytes).map_err(|e| format!("{display}: {e}"))?,
-        });
-    }
-    Ok(files)
 }
 
 fn path_of(uri: &str) -> PathBuf {
@@ -242,13 +260,13 @@ mod tests {
                 edits,
             }],
             notices: Vec::new(),
-            blocks: Vec::new(),
+            markdown: Vec::new(),
         }
     }
 
     fn carry(plan: &mut RenamePlan, markdown: &str) -> Option<String> {
         let md = uri("/pkg/README.md");
-        plan.carry_into_markdown(&[MarkdownFile {
+        plan.carry(&[MarkdownFile {
             uri: md.clone(),
             text: markdown.to_string(),
         }]);
@@ -271,7 +289,7 @@ mod tests {
                 "# A\n\n- step\n\n  <!-- {\"source\": \"./tests/a.wado\"} -->\n\n  ```wado\n  assert assist() == 1;\n  ```\n"
             )
         );
-        assert_eq!(renamed.blocks, []);
+        assert_eq!(renamed.markdown, []);
     }
 
     #[test]
@@ -294,7 +312,7 @@ mod tests {
         let mut renamed = plan("/pkg/tests/a.wado", SOURCE, "helper", "assist");
         let markdown = "<!-- {\"source\": \"./tests/b.wado\"} -->\n```wado\nhelper();\n```\n";
         assert_eq!(carry(&mut renamed, markdown), None);
-        assert_eq!(renamed.blocks, []);
+        assert_eq!(renamed.markdown, []);
     }
 
     #[test]
@@ -304,19 +322,20 @@ mod tests {
         assert_eq!(carry(&mut renamed, markdown), None);
         let md = uri("/pkg/README.md");
         assert_eq!(
-            renamed.blocks,
+            renamed.markdown,
             [
-                BlockNotice {
+                MarkdownNotice {
                     uri: md.clone(),
-                    line: 1,
-                    name: "helper".to_string(),
-                    left: BlockLeft::Unnamed,
+                    left: MarkdownLeft::Unnamed {
+                        line: 1,
+                        name: "helper".to_string(),
+                    },
                 },
-                BlockNotice {
+                MarkdownNotice {
                     uri: md,
-                    line: 8,
-                    name: "helper".to_string(),
-                    left: BlockLeft::Unquoted {
+                    left: MarkdownLeft::Unquoted {
+                        line: 8,
+                        name: "helper".to_string(),
                         source: "./tests/a.wado".to_string()
                     },
                 },
