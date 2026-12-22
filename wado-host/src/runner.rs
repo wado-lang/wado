@@ -42,7 +42,7 @@ use crate::sync::lock;
 #[cfg(feature = "cranelift")]
 use crate::test_protocol;
 #[cfg(feature = "cranelift")]
-use crate::test_serve::{ServeOptions, Session};
+use crate::test_serve::{ServeOptions, Session, end};
 use crate::ticker::Ticker;
 use crate::worker_host::{WorkerState, WorkersCtx};
 
@@ -472,13 +472,13 @@ pub async fn command_line<T>(
             Err(exit) => exit,
         },
         // Greeted here, so no runner sets up its host before answering.
-        Ok((Invocation::Serve(options), own)) => match Session::greet(options).await {
-            Ok(session) => match serve(session, own).await {
-                Ok(()) => return ExitCode::SUCCESS,
-                Err(exit) => exit,
-            },
-            Err(exit) => exit,
-        },
+        Ok((Invocation::Serve(options), own)) => {
+            let served = match Session::greet(options).await {
+                Ok(session) => serve(session, own).await,
+                Err(exit) => Err(exit),
+            };
+            end(&served.err().unwrap_or_else(CliExit::success))
+        }
         Ok((Invocation::Help, _)) => {
             print!("{}", help());
             return ExitCode::SUCCESS;

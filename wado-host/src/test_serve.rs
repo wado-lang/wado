@@ -8,14 +8,14 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io;
 use std::slice;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use lexopt::Arg::{Long, Short};
 use lexopt::Parser;
 use tokio::io::{Stdin, Stdout, stdin, stdout};
-use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc};
+use tokio::sync::{Mutex as AsyncMutex, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time;
 use wasmtime::Engine;
@@ -27,7 +27,7 @@ use crate::options::{
     CliExit, LogLevel, OptLevel, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
     parse_log_level_arg, parse_opt_level_arg, unexpected_arg,
 };
-use crate::sync::{joined, lock};
+use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
     EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner, VERSION,
@@ -127,68 +127,14 @@ impl<T: TestGuest> Tested for T {
 struct Wire {
     out: AsyncMutex<Stdout>,
     evals: Pending<Outcome>,
-    phase: Mutex<Phase>,
-    /// Wakes the main thread waiting for a job once `wado` is gone.
-    left: Notify,
 }
 
 impl Wire {
     /// Send `message` to `wado`. A `wado` that is gone ends the runner with it.
     async fn send(&self, message: &FromRunner) {
         if let Err(e) = send(&mut *self.out.lock().await, message).await {
-            self.gone(CliExit::error(format!("writing to wado test: {e}")));
+            end(&CliExit::error(format!("writing to wado test: {e}")));
         }
-    }
-
-    /// `wado` is gone, and the runner ends with `exit`: at once where its main
-    /// thread is busy, else once that thread next takes a job.
-    fn gone(&self, exit: CliExit) {
-        if let Some(exit) = lock(&self.phase).gone(exit) {
-            end(exit);
-        }
-        self.left.notify_one();
-    }
-
-    /// Move the main thread to `next`, or the exit `wado`'s going left.
-    fn enter(&self, next: Phase) -> Result<(), CliExit> {
-        lock(&self.phase).enter(next)
-    }
-}
-
-/// What the runner's main thread is doing, which decides how the runner ends
-/// once `wado` is gone.
-enum Phase {
-    /// Setting up, or doing a job. A native call may hold the thread, so only
-    /// exiting ends the runner.
-    Working,
-    /// Waiting for a job, so the runner can return through its own teardown,
-    /// which `wado-run-webgpu`'s poller needs.
-    Waiting,
-    /// `wado` is gone, and the runner ends with this.
-    Gone(CliExit),
-}
-
-impl Phase {
-    /// `wado` is gone, for `exit`: the exit to end with now, where the main
-    /// thread may never look.
-    fn gone(&mut self, exit: CliExit) -> Option<CliExit> {
-        match self {
-            Self::Working => Some(exit),
-            Self::Waiting => {
-                *self = Self::Gone(exit);
-                None
-            }
-            Self::Gone(_) => None,
-        }
-    }
-
-    /// Move to `next`, or the exit `wado`'s going left, staying gone.
-    fn enter(&mut self, next: Self) -> Result<(), CliExit> {
-        if let Self::Gone(exit) = self {
-            return Err(exit.clone());
-        }
-        *self = next;
-        Ok(())
     }
 }
 
@@ -219,24 +165,27 @@ impl eval_host::Host for RemoteEval {
             clock.enter_eval();
         }
         let (eval, answered) = self.wire.evals.wait();
-        self.wire
-            .send(&FromRunner::Eval {
-                eval,
-                module: self.module,
-                by_test: self.clock.is_some(),
-                source,
-                fuel,
-            })
-            .await;
-        // A test is waiting, so the runner is busy and `gone` ends it.
-        let Ok(answered) = time::timeout(EVAL_WITHIN, answered).await else {
-            self.wire.gone(CliExit::error(format!(
-                "wado test did not answer core:eval within {}s",
-                EVAL_WITHIN.as_secs()
-            )));
-            unreachable!("the runner is busy with the test");
+        let request = FromRunner::Eval {
+            eval,
+            module: self.module,
+            by_test: self.clock.is_some(),
+            source,
+            fuel,
         };
-        let outcome = answered.unwrap_or_else(|reason| panic!("core:eval: {reason}"));
+        let asked = async {
+            self.wire.send(&request).await;
+            answered.await
+        };
+        // Nothing is left to run a test for once `wado` is gone.
+        let outcome = time::timeout(EVAL_WITHIN, asked)
+            .await
+            .unwrap_or_else(|_| {
+                end(&CliExit::error(format!(
+                    "wado test did not answer core:eval within {}s",
+                    EVAL_WITHIN.as_secs()
+                )))
+            })
+            .unwrap_or_else(|reason| panic!("core:eval: {reason}"));
         if let Some(clock) = &self.clock {
             clock.leave_eval();
         }
@@ -277,8 +226,6 @@ impl Session {
         let wire = Arc::new(Wire {
             out: AsyncMutex::new(stdout()),
             evals: Pending::default(),
-            phase: Mutex::new(Phase::Working),
-            left: Notify::new(),
         });
         let Some(ToRunner::Hello { version }) = receive_within(&mut input, HELLO_WITHIN)
             .await
@@ -312,10 +259,10 @@ impl Session {
             let wire = Arc::clone(&wire);
             async move {
                 let _closing = wire.evals.closing("wado test is gone");
-                wire.gone(match forward(&mut input, &wire.evals, &jobs).await {
+                end(&match forward(&mut input, &wire.evals, &jobs).await {
                     Ok(()) => CliExit::success(),
-                    Err(e) => CliExit::error(format!("reading from wado test: {e}")),
-                });
+                    Err(e) => protocol_error(e),
+                })
             }
         });
         Ok(Self {
@@ -340,8 +287,7 @@ impl Session {
 ///
 /// # Errors
 ///
-/// Returns why `wado` is gone, which is a success where it closed stdin, or
-/// an error if the engine cannot be built.
+/// Returns an error if the engine cannot be built.
 pub async fn serve<T: TestGuest>(
     session: Session,
     make: impl Fn(GuestState, TestParts) -> T,
@@ -366,18 +312,7 @@ pub async fn serve<T: TestGuest>(
     wire.send(&FromRunner::Ready).await;
 
     let mut modules: BTreeMap<u32, Module<T>> = BTreeMap::new();
-    loop {
-        wire.enter(Phase::Waiting)?;
-        let job = tokio::select! {
-            job = queued.recv() => job,
-            () = wire.left.notified() => None,
-        };
-        wire.enter(Phase::Working)?;
-        let Some(job) = job else {
-            // The queue closed with `wado` still there: the reader panicked.
-            joined(reader.await);
-            unreachable!("the reader ends only once wado is gone");
-        };
+    while let Some(job) = queued.recv().await {
         match job {
             ToRunner::Load {
                 module,
@@ -432,13 +367,19 @@ pub async fn serve<T: TestGuest>(
             }
         }
     }
+    joined(reader.await);
+    unreachable!("the reader ends the runner once wado is gone")
 }
 
-/// End the runner with `exit`, `wado` gone or broken while a job or the setup
-/// holds the main thread. A native call, such as one into a device, may hold
-/// it for good, so nothing short of exiting ends the process.
-fn end(exit: CliExit) -> ! {
-    exit.exit()
+/// End the runner with `exit`, whatever its other threads are doing. A native
+/// call may hold the main thread for good, and the read of stdin holds the
+/// runtime's shutdown until `wado` closes it, so the runner never returns. Nor
+/// does it run the exit handlers: a GPU driver's deadlock with a call still in
+/// it.
+pub(crate) fn end(exit: &CliExit) -> ! {
+    eprint!("{}", exit.message);
+    // SAFETY: `_exit` takes any status and does not return.
+    unsafe { libc::_exit(exit.exit_code) }
 }
 
 /// Answer each `eval` in `evals` as `wado` does, and queue each job on `jobs`,
@@ -533,31 +474,8 @@ async fn run<T: TestGuest>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Phase, ServeOptions};
-    use crate::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
-
-    #[test]
-    fn wado_gone_while_the_runner_works_ends_it_at_once() {
-        let mut phase = Phase::Working;
-        let exit = phase.gone(CliExit::error("gone")).unwrap();
-        assert_eq!(exit.message, "Error: gone\n");
-    }
-
-    #[test]
-    fn wado_gone_while_the_runner_waits_ends_it_once_it_looks() {
-        let mut phase = Phase::Waiting;
-        assert!(phase.gone(CliExit::error("gone")).is_none());
-        assert_eq!(
-            phase.enter(Phase::Working).unwrap_err().message,
-            "Error: gone\n"
-        );
-        // Left as it was: the runner, returning, is not ended in its teardown.
-        assert!(phase.gone(CliExit::error("again")).is_none());
-        assert_eq!(
-            phase.enter(Phase::Working).unwrap_err().message,
-            "Error: gone\n"
-        );
-    }
+    use super::ServeOptions;
+    use crate::options::{LogLevel, OptLevel, RuntimeKnobs};
 
     #[test]
     fn options_given_as_args_read_back_as_themselves() {

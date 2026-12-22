@@ -81,7 +81,8 @@ deadline. So nothing either end waits on is unbounded.
   byte at all. This catches a lost link, even while a long test runs or the
   runner waits for `wado` to compile the next file. A large component still
   arriving is not silence.
-- Each request's deadline counts from its send. `wado` sends one load or test
+- Each request's deadline counts from the start of its send, so a transfer that
+  stalls or crawls is bounded too. `wado` sends one load or test
   at a time, so none waits in the runner's queue while its clock runs. The
   runner runs one thing at a time anyway, so this costs only the overlap of the
   next transfer with the current test.
@@ -108,11 +109,11 @@ end of its input. A test that missed its deadline reports as timed out, as
 under a plain `wado test`, and every other load and test waiting fails with
 why. From then on nothing of `wado`'s waits on the runner.
 
-The runner reads `wado` from `Hello` on, its setup included. Once `wado` is
-gone, by end of file, silence, a failed write or a missed `eval`, the runner
-ends. Between jobs it returns through its own teardown, which
-`wado-run-webgpu`'s poller needs. During a job or its setup it exits at once,
-since a native call may hold the thread for good.
+Each end beats and watches the other from `Hello` on, the runner's setup
+included. Once `wado` is gone, by end of file, silence, a failed write or a
+missed `eval`, the runner exits at once, even with a test still blocked in a
+native call. It runs no exit handlers, since a GPU driver's deadlock with a
+call still in the driver.
 
 ### What changes under `--on`
 
