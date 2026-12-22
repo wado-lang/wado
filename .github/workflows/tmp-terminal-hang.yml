@@ -1,9 +1,9 @@
-# Temporary: reproduces the macOS hang of `a_child_holds_the_terminal_it_inherits`.
+# Temporary: isolates the macOS hang of `a_child_holds_the_terminal_it_inherits`.
 name: Tmp terminal hang
 on:
   push:
     branches: [gfx/exciting-noether-lunu8j]
-    paths: [.github/workflows/tmp-terminal-hang.yml]
+    paths: [.github/workflows/tmp-t*]
 concurrency:
   group: tmp-terminal-hang
   cancel-in-progress: true
@@ -13,65 +13,16 @@ jobs:
   hang:
     # Intel, whose queue the arm64 jobs of a pull request do not share.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: tmp-terminal-hang
-          save-if: true
-      - run: cargo test --locked -p wado-host --lib --no-run
-      - name: Loop until it hangs
-        run: |
-          set -u
-          bin=$(cargo test --locked -p wado-host --lib --no-run --message-format=json 2> /dev/null |
-            jq -r 'select(.executable != null) | .executable' | tail -n 1)
-          test -x "$bin"
-          mkdir -p out
-          end=$(( $(date +%s) + 720 ))
-          worker() {
-            local runs=0 hangs=0 pid start
-            while [ "$(date +%s)" -lt "$end" ] && [ "$hangs" -lt 2 ]; do
-              "$bin" --exact sandbox::tests::a_child_holds_the_terminal_it_inherits > "out/run-$1" 2>&1 &
-              pid=$!
-              start=$(date +%s)
-              while kill -0 "$pid" 2> /dev/null; do
-                if [ $(( $(date +%s) - start )) -ge 30 ]; then
-                  hangs=$((hangs + 1))
-                  {
-                    echo "=== worker $1 run $runs hung, outer pid $pid"
-                    inner=$(pgrep -P "$pid" | head -n 1)
-                    ps -axo pid,ppid,pgid,tpgid,stat,wchan,tty,command |
-                      awk -v o="$pid" -v i="$inner" 'NR == 1 || $1 == o || $1 == i || $2 == i || $2 == o' |
-                      cut -c1-160
-                    for child in $(pgrep -P "$inner"); do
-                      echo "-- descendants of $child"
-                      ps -o pid,ppid,pgid,tpgid,stat,wchan,command -p "$(pgrep -P "$child" | paste -sd, - || true)" 2> /dev/null | cut -c1-160
-                      sudo sample "$child" 1 -mayDie 2> /dev/null | grep -A 25 'Call graph' || true
-                    done
-                    echo "-- inner"
-                    sudo sample "$inner" 1 -mayDie 2> /dev/null | grep -A 60 'Call graph' || true
-                    echo "-- outer"
-                    sudo sample "$pid" 1 -mayDie 2> /dev/null | grep -A 40 'Call graph' || true
-                  } > "out/hang-$1-$hangs" 2>&1
-                  break
-                fi
-                sleep 0.2
-              done
-              if ! wait "$pid"; then
-                echo "failed: worker $1 run $runs" >> out/failed
-                cp "out/run-$1" "out/trace-$1-$runs"
-              elif [ "$runs" = 0 ]; then
-                cp "out/run-$1" "out/trace-$1-ok"
-              fi
-              runs=$((runs + 1))
-            done
-            echo "worker $1: $runs runs, $hangs hangs"
-          }
-          for w in 1 2 3 4 5 6; do worker "$w" & done
+      - run: |
+          cc -O2 -Wall -o ttin .github/workflows/tmp-ttin.c
+          for n in 1 2 3 4; do
+            delay=$(( n % 2 * 5000 ))
+            ./ttin "$delay" 150 > "out-$delay-$n" 2>&1 &
+          done
           wait
-          cat out/failed 2> /dev/null || true
-          cat out/hang-* 2> /dev/null || echo "no hang"
-          tail -n +1 out/trace-*
+          tail -n 60 out-*
