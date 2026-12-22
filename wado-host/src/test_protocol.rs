@@ -11,17 +11,21 @@
 //! `ssh`, a lost network delivers no end of file. Each end sends `Alive` every
 //! [`HEARTBEAT`] and gives the other up after [`SILENCE`] without a message,
 //! and each request it waits on has a deadline of its own, counted from its
-//! send. `wado` sends one load or test at a time, so none waits in the
+//! send. A runner answers `Hello` before it sets up its host, which may fetch
+//! a plugin, and says `Ready` once it has, so no deadline but
+//! [`SETUP_WITHIN`] counts the setup. `wado` sends one load or test at a time, so none waits in the
 //! runner's queue while its deadline runs.
 
 use std::collections::BTreeMap;
 use std::io;
+use std::pin::Pin;
 use std::sync::Mutex;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::oneshot;
 use tokio::time;
@@ -52,6 +56,10 @@ pub const SILENCE: Duration = Duration::from_secs(15);
 
 /// How long an end waits for the other's `Hello`.
 pub const HELLO_WITHIN: Duration = Duration::from_secs(30);
+
+/// How long `wado` waits for a runner to set up its host after `Hello`, which
+/// may fetch what the host serves from, such as a PJRT plugin.
+pub const SETUP_WITHIN: Duration = Duration::from_secs(600);
 
 /// How long `wado` waits for a runner to load a component, which it compiles.
 pub const LOAD_WITHIN: Duration = Duration::from_secs(300);
@@ -107,6 +115,8 @@ pub enum FromRunner {
     },
     /// The runner is still there.
     Alive,
+    /// The runner has set up its host, and takes requests from now on.
+    Ready,
     /// The interface of the component `module` names, or why it did not load.
     Loaded {
         module: u32,
@@ -330,8 +340,9 @@ pub async fn receive<R: AsyncRead + Unpin, M: DeserializeOwned>(
         .map_err(|e| broken(e.to_string()))
 }
 
-/// [`receive`], failing with [`io::ErrorKind::TimedOut`] once nothing has
-/// arrived for `within`.
+/// [`receive`], failing with [`io::ErrorKind::TimedOut`] once no byte has
+/// arrived for `within`. A message that takes longer, its bytes still coming,
+/// is not silence.
 ///
 /// # Errors
 ///
@@ -340,14 +351,46 @@ pub async fn receive_within<R: AsyncRead + Unpin, M: DeserializeOwned>(
     reader: &mut R,
     within: Duration,
 ) -> io::Result<Option<M>> {
-    time::timeout(within, receive(reader))
-        .await
-        .unwrap_or_else(|_| {
-            Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                format!("nothing arrived for {}s", within.as_secs()),
-            ))
-        })
+    receive(&mut Silence {
+        reader,
+        within,
+        quiet: Box::pin(time::sleep(within)),
+    })
+    .await
+}
+
+/// `reader`, failing a read once no byte has come for `within`.
+struct Silence<'a, R> {
+    reader: &'a mut R,
+    within: Duration,
+    /// Since the last byte.
+    quiet: Pin<Box<time::Sleep>>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for Silence<'_, R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = &mut *self;
+        let before = buf.filled().len();
+        match Pin::new(&mut *this.reader).poll_read(cx, buf) {
+            Poll::Ready(read) => {
+                if buf.filled().len() > before {
+                    let until = time::Instant::now() + this.within;
+                    this.quiet.as_mut().reset(until);
+                }
+                Poll::Ready(read)
+            }
+            Poll::Pending => this.quiet.as_mut().poll(cx).map(|()| {
+                Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("nothing arrived for {}s", this.within.as_secs()),
+                ))
+            }),
+        }
+    }
 }
 
 /// Send `alive` on `to` every [`HEARTBEAT`], until the other end is gone.
@@ -367,8 +410,9 @@ mod tests {
 
     use std::io;
 
-    use tokio::io::duplex;
+    use tokio::io::{AsyncWriteExt, duplex};
     use tokio::sync::Mutex as AsyncMutex;
+    use tokio::time;
 
     use super::{
         FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, beat, receive, receive_within,
@@ -383,6 +427,34 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_message_still_arriving_is_not_silence() {
+        let (mut near, mut far) = duplex(1 << 16);
+        let mut bytes = Vec::new();
+        send(
+            &mut bytes,
+            &ToRunner::Load {
+                module: 0,
+                path: String::new(),
+                wasm: vec![0; 64],
+                grants: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+        let trickling = tokio::spawn(async move {
+            for chunk in bytes.chunks(8) {
+                near.write_all(chunk).await.unwrap();
+                time::sleep(SILENCE / 2).await;
+            }
+        });
+        let load = receive_within::<_, ToRunner>(&mut far, SILENCE)
+            .await
+            .unwrap();
+        assert!(matches!(load, Some(ToRunner::Load { .. })));
+        trickling.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

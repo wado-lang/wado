@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::pin::pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,10 +17,10 @@ use wado_host::eval_program::eval_host::Host as _;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending, RUN_GRACE, RanTest, SILENCE,
-    ToRunner, VERSION, beat, broken, receive_within, send,
+    FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending, RUN_GRACE, RanTest,
+    SETUP_WITHIN, SILENCE, ToRunner, VERSION, beat, broken, receive_within, send,
 };
-use wado_host::test_run::{EPOCH_INTERVAL, TestClock};
+use wado_host::test_run::{EPOCH_INTERVAL, Ended, TestClock};
 use wado_host::test_serve::ServeOptions;
 use wado_manifest::DevDependencies;
 
@@ -120,7 +119,7 @@ impl Runner {
     }
 
     /// The runner at the far end of `from` and `to`, which `stop` ends, once
-    /// it has answered `Hello` as this version of Wado.
+    /// it has answered `Hello` as this version of Wado and set up its host.
     async fn over(
         mut from: Reader,
         to: Writer,
@@ -151,12 +150,21 @@ impl Runner {
             }
             Some(
                 FromRunner::Alive
+                | FromRunner::Ready
                 | FromRunner::Loaded { .. }
                 | FromRunner::Eval { .. }
                 | FromRunner::Ran { .. },
             )
             | None => return Err("the runner did not answer with Hello".to_owned()),
         }
+        time::timeout(SETUP_WITHIN, set_up(&mut from))
+            .await
+            .unwrap_or_else(|_| {
+                Err(format!(
+                    "the runner did not set up within {}s",
+                    SETUP_WITHIN.as_secs()
+                ))
+            })?;
         let reader = tokio::spawn(read(from, Arc::clone(&wire), eval_host));
         let heartbeat = tokio::spawn({
             let wire = Arc::clone(&wire);
@@ -190,7 +198,10 @@ impl Runner {
                 grants,
             })
             .await;
-        let loaded = self.answer(answered, &clock, LOAD_WITHIN, "a load").await;
+        let loaded = match self.answer(answered, &clock, LOAD_WITHIN, "a load").await {
+            Answered::Answer(loaded) => loaded,
+            Answered::Missed(reason) => Err(reason),
+        };
         let module = RemoteModule {
             runner: Arc::clone(self),
             module,
@@ -198,26 +209,26 @@ impl Runner {
         (module, loaded)
     }
 
-    /// What the runner answered, once `clock` says it is within `within`.
-    /// Past that, the runner is ended and `what` fails. Where it can no longer
-    /// answer, why: a panic that ended the reading continues here first,
-    /// ending the run.
+    /// What the runner answered while `clock` was within `within`. Past that,
+    /// `what` missed its deadline and the runner is stopped. Where it can no
+    /// longer answer, why: a panic that ended the reading continues here
+    /// first, ending the run.
     async fn answer<T>(
         &self,
         answered: impl Future<Output = Result<Result<T, String>, String>>,
         clock: &TestClock,
         within: Duration,
         what: &str,
-    ) -> Result<T, String> {
-        let mut answered = pin!(answered);
+    ) -> Answered<T> {
         let answered = tokio::select! {
-            answered = &mut answered => answered,
+            answered = answered => answered,
             () = passed(clock, within) => {
-                self.wire.give_up(&format!(
-                    "the runner did not answer {what} within {}s",
+                let reason = format!(
+                    "the runner was stopped: {what} did not end within {}s",
                     within.as_secs()
-                ));
-                answered.await
+                );
+                self.wire.give_up(&reason);
+                return Answered::Missed(reason);
             }
         };
         if answered.is_err()
@@ -225,14 +236,41 @@ impl Runner {
         {
             joined(reader.await);
         }
-        answered.and_then(|answer| answer)
+        Answered::Answer(answered.and_then(|answer| answer))
     }
+}
+
+/// What a request to the runner came to.
+enum Answered<T> {
+    /// The runner's answer, or why it can no longer give one.
+    Answer(Result<T, String>),
+    /// The request missed its deadline, for this reason, and the runner was
+    /// stopped.
+    Missed(String),
 }
 
 impl Drop for Runner {
     fn drop(&mut self) {
         self.heartbeat.abort();
         (self.wire.stop)();
+    }
+}
+
+/// Once the runner on `from` says it is `Ready`, or why it never will.
+async fn set_up(from: &mut Reader) -> Result<(), String> {
+    loop {
+        match receive_within(from, SILENCE).await {
+            Ok(Some(FromRunner::Alive)) => {}
+            Ok(Some(FromRunner::Ready)) => return Ok(()),
+            Ok(Some(
+                FromRunner::Hello { .. }
+                | FromRunner::Loaded { .. }
+                | FromRunner::Eval { .. }
+                | FromRunner::Ran { .. },
+            )) => return Err("the runner broke the protocol: it answered before Ready".to_owned()),
+            Ok(None) => return Err("the runner exited while setting up".to_owned()),
+            Err(e) => return Err(format!("setting up the runner: {e}")),
+        }
     }
 }
 
@@ -267,11 +305,23 @@ impl RemoteModule {
             timeout_ms: u64::try_from(timeout.as_millis()).expect("a timeout fits in u64 ms"),
         })
         .await;
-        let ran = runner
+        let answered = runner
             .answer(answered, &clock, timeout + RUN_GRACE, "the test")
             .await;
         *lock(&wire.running) = None;
-        ran
+        match answered {
+            Answered::Answer(ran) => ran,
+            // Stuck past its timeout, as a test that a plain run times out.
+            Answered::Missed(_) => Ok(RanTest {
+                ended: Ended::TimedOut,
+                fuel: None,
+                fuel_regions: Vec::new(),
+                coverage: None,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+                duration: clock.own(),
+            }),
+        }
     }
 }
 
@@ -372,6 +422,7 @@ fn route(
             true
         }
         FromRunner::Hello { .. } => return Err(broken("a second Hello".to_owned())),
+        FromRunner::Ready => return Err(broken("a second Ready".to_owned())),
     };
     if answered {
         Ok(())
@@ -382,6 +433,7 @@ fn route(
 
 #[cfg(test)]
 mod tests {
+    use std::pin::pin;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
@@ -390,17 +442,21 @@ mod tests {
     use tokio::sync::Notify;
     use tokio::time;
     use wado_host::test_protocol::{
-        FromRunner, HEARTBEAT, Interface, ToRunner, VERSION, receive, send,
+        FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN, ToRunner, VERSION, receive,
+        send,
     };
+    use wado_host::test_run::Ended;
 
     use super::Runner;
     use crate::eval_host::EvalHost;
     use crate::knobs::CompileKnobs;
 
-    /// A runner over a pipe, whose far end answers `Hello` and then hands each
-    /// message to `answer`, sending `Alive` where `beating`, until stopped:
-    /// the runner, and whether it was stopped.
+    /// A runner over a pipe, whose far end answers `Hello`, beats through a
+    /// `setup` of that long, says it is `Ready`, and then hands each message
+    /// to `answer`, sending `Alive` where `beating`, until stopped: the
+    /// runner, and whether it was stopped.
     async fn fake(
+        setup: Duration,
         beating: bool,
         answer: fn(ToRunner) -> Option<FromRunner>,
     ) -> (Arc<Runner>, Arc<AtomicBool>) {
@@ -417,6 +473,15 @@ mod tests {
                     version: VERSION.to_string(),
                 };
                 send(&mut runner_out, &hello).await.unwrap();
+                let mut every = time::interval(HEARTBEAT);
+                let mut set_up = pin!(time::sleep(setup));
+                loop {
+                    tokio::select! {
+                        () = &mut set_up => break,
+                        _ = every.tick() => send(&mut runner_out, &FromRunner::Alive).await.unwrap(),
+                    }
+                }
+                send(&mut runner_out, &FromRunner::Ready).await.unwrap();
                 serve_fake(runner_in, runner_out, beating, answer, &stopping).await;
             }
         });
@@ -482,7 +547,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_runner_gone_silent_fails_what_waits_on_it_and_is_stopped() {
-        let (runner, stopped) = fake(false, |_| None).await;
+        let (runner, stopped) = fake(Duration::ZERO, false, |_| None).await;
         let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
         assert_eq!(
             loaded.unwrap_err(),
@@ -492,26 +557,37 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_test_the_runner_never_reports_fails_and_stops_the_runner() {
-        let (runner, stopped) = fake(true, loads).await;
+    async fn a_test_the_runner_never_reports_times_out_and_stops_the_runner() {
+        let (runner, stopped) = fake(Duration::ZERO, true, loads).await;
         let (module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
         loaded.unwrap();
-        let ran = module.run("test", Duration::from_secs(1)).await;
+        let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
+        assert!(matches!(ran.ended, Ended::TimedOut), "{:?}", ran.ended);
+        assert!(stopped.load(Ordering::SeqCst));
+        let (_after, loaded) = runner.load("b_test.wado", Vec::new(), Vec::new()).await;
         assert_eq!(
-            ran.unwrap_err(),
-            "the runner did not answer the test within 11s"
+            loaded.unwrap_err(),
+            "the runner was stopped: the test did not end within 11s"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_runner_that_beats_is_waited_on() {
+        let (runner, stopped) = fake(Duration::ZERO, true, |_| None).await;
+        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        assert_eq!(
+            loaded.unwrap_err(),
+            "the runner was stopped: a load did not end within 300s"
         );
         assert!(stopped.load(Ordering::SeqCst));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_runner_that_beats_is_waited_on() {
-        let (runner, stopped) = fake(true, |_| None).await;
+    async fn a_runner_setting_up_is_waited_on_past_its_hello() {
+        let setup = HELLO_WITHIN + LOAD_WITHIN;
+        let (runner, stopped) = fake(setup, true, loads).await;
         let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
-        assert_eq!(
-            loaded.unwrap_err(),
-            "the runner did not answer a load within 300s"
-        );
-        assert!(stopped.load(Ordering::SeqCst));
+        loaded.unwrap();
+        assert!(!stopped.load(Ordering::SeqCst));
     }
 }

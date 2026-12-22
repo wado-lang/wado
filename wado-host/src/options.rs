@@ -52,6 +52,12 @@ impl CliExit {
         }
     }
 
+    /// A run that ended as it should, with nothing to say.
+    #[must_use]
+    pub const fn success() -> Self {
+        Self::silent_failure(0)
+    }
+
     #[must_use]
     pub const fn silent_failure(exit_code: i32) -> Self {
         Self {

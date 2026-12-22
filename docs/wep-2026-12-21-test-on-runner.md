@@ -49,7 +49,7 @@ handle on `core:eval`.
 length, a big-endian `u32`, over the runner's stdin and stdout.
 
 - `wado` → runner: `Hello`, `Alive`, `Load`, `Run`, `Unload`, `Evaluated`
-- runner → `wado`: `Hello`, `Alive`, `Loaded`, `Eval`, `Ran`
+- runner → `wado`: `Hello`, `Alive`, `Ready`, `Loaded`, `Eval`, `Ran`
 
 The encoding is `minicbor-serde`, so the messages are plain serde types. A
 component travels whole, as its Wasm bytes, and the runner compiles it with its
@@ -78,16 +78,21 @@ call, such as one into a PJRT plugin, is beyond the runner's own epoch
 deadline. So nothing either end waits on is unbounded.
 
 - Each end sends `Alive` every 5 s, and gives the other up after 15 s with no
-  message at all. This catches a lost link, even while a long test runs or the
-  runner waits for `wado` to compile the next file.
+  byte at all. This catches a lost link, even while a long test runs or the
+  runner waits for `wado` to compile the next file. A large component still
+  arriving is not silence.
 - Each request's deadline counts from its send. `wado` sends one load or test
   at a time, so none waits in the runner's queue while its clock runs. The
   runner runs one thing at a time anyway, so this costs only the overlap of the
   next transfer with the current test.
+- A runner answers `Hello` before it sets up its host, which may fetch a PJRT
+  plugin, and says `Ready` once it has. `wado_host::runner::command_line`
+  greets before it calls a runner's own code, so no runner can set up first.
 
 | Request              | Who waits | Deadline                                    |
 | -------------------- | --------- | ------------------------------------------- |
 | `Hello`              | both      | 30 s                                        |
+| `Hello` → `Ready`    | `wado`    | 10 min, the runner's setup                  |
 | `Load` → `Loaded`    | `wado`    | 5 min, the runner's compile                 |
 | `Run` → `Ran`        | `wado`    | the test's timeout + 10 s, less its `eval`s |
 | `Eval` → `Evaluated` | runner    | 5 min, `wado`'s compile and run             |
@@ -97,8 +102,11 @@ A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
 constant in `wado_host::test_protocol`, not an option. They are first guesses,
 to revisit once there are more users than Loam.
 
-Past a deadline, `wado` kills the runner and fails every waiting load and test
-with why, and the runner exits.
+Past a deadline, `wado` kills the runner. A test that missed its deadline
+reports as timed out, as under a plain `wado test`, and every other load and
+test waiting fails with why. Once `wado` is gone, by end of file, silence or a
+missed `eval`, the runner exits, even with a test still blocked in a native
+call.
 
 ### What changes under `--on`
 
