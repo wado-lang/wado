@@ -24,6 +24,7 @@ use crate::type_table::TypeTable;
 use super::call::{CallSolve, DefaultCallee, DefaultsAt, OwnSlots, SettledFrame, omits_a_default};
 use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
+use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl, settled_impl_args};
 use super::operators::receiver_subscripts_of;
@@ -2644,10 +2645,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && !head.args.is_empty()
             && ast::takes_written_args(&trait_params, head.args.len());
         let takes_receiver = self.is_trait_instance_method_at(head.site, &static_call.method);
+        let is_static = self.is_trait_static_method_at(head.site, &static_call.method);
         let self_type = static_call.self_type.as_ref();
+        // Whether the turbofish pins the trait's arguments. A `_` for every
+        // one writes none of them, and the receiver selects the impl as an
+        // unqualified call's does.
+        let pins_trait_args = writes_trait_args
+            && if takes_receiver {
+                !head
+                    .args
+                    .iter()
+                    .all(|arg| matches!(arg, ast::Type::Infer(_)))
+            } else {
+                is_static && self_type.is_some()
+            };
+        let declared_head = self.declared_trait_name(Some(head.site), &head.name);
+        let trait_args = if pins_trait_args {
+            self.resolve_trait_turbofish(
+                head.args,
+                &trait_params,
+                &declared_head,
+                &static_call.method,
+                static_call.span,
+            )
+        } else {
+            self.with_written_holes(WrittenHole::Omitted, |e| {
+                head.args.iter().map(|arg| e.resolve_type(arg)).collect()
+            })
+        };
+        // An argument naming no type was reported where it is written.
+        if trait_args
+            .iter()
+            .any(|&arg| self.tysys.type_table.borrow().mentions_error(arg))
+        {
+            return self.resolve_args_without_callee(&static_call.args, ctx);
+        }
         if self_type.is_some() && !head.args.is_empty() && !writes_trait_args {
             let _ = self.emit(TypeError::TypeArgumentCount {
-                name: self.declared_trait_name(Some(head.site), &head.name),
+                name: declared_head,
                 expected: trait_arity,
                 found: head.args.len(),
                 span: static_call.span,
@@ -2661,25 +2696,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.resolve_args_without_callee(&static_call.args, ctx);
         }
         if takes_receiver && (writes_trait_args || self_type.is_some()) {
-            let declared_head = self.declared_trait_name(Some(head.site), &head.name);
-            // A `_` for every argument writes none of them, and the
-            // receiver selects the impl as an unqualified call's does.
-            let writes_trait_args = writes_trait_args
-                && !head
-                    .args
-                    .iter()
-                    .all(|arg| matches!(arg, ast::Type::Infer(_)));
-            let trait_args = if writes_trait_args {
-                self.resolve_trait_turbofish(
-                    head.args,
-                    &trait_params,
-                    &declared_head,
-                    &static_call.method,
-                    static_call.span,
-                )
-            } else {
-                Vec::new()
-            };
             let args_spelled: Vec<String> = head
                 .args
                 .iter()
@@ -2687,7 +2703,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             let required = RequiredTrait {
                 decl: self.tysys.resolutions.get(head.site),
-                args: writes_trait_args.then_some(trait_args),
+                args: pins_trait_args.then_some(trait_args),
                 display: display_generic_name(&declared_head, &args_spelled),
             };
             let bound = self_type.map(|ty| {
@@ -2712,16 +2728,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `Self`, so the binding supplies it and the call reads as
         // `V::tag(…)`.
         if let Some(self_ty_ast) = self_type
-            && self.is_trait_static_method_at(head.site, &static_call.method)
+            && is_static
         {
-            let declared_head = self.declared_trait_name(Some(head.site), &head.name);
-            let trait_args = self.resolve_trait_turbofish(
-                head.args,
-                &trait_params,
-                &declared_head,
-                &static_call.method,
-                static_call.span,
-            );
             let mut on_self = static_call.clone();
             on_self.target_type = self_ty_ast.clone();
             on_self.self_type = None;
@@ -2739,11 +2747,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // A receiver-less declaration named with no binding: the turbofish
         // is the trait's, so say that rather than let the call read as an
         // unknown function.
-        if self.is_trait_static_method_at(head.site, &static_call.method)
-            && static_call.self_type.is_none()
-        {
+        if is_static && self_type.is_none() {
             let _ = self.emit(TypeError::StaticNeedsWrittenReceiver {
-                trait_name: self.declared_trait_name(Some(head.site), &head.name),
+                trait_name: declared_head,
                 method: static_call.method.clone(),
                 span: static_call.span,
             });

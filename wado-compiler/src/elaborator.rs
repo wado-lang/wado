@@ -1241,12 +1241,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.tysys.resolutions.declared_if_walked(site?)
     }
 
-    /// Whether `site` names a type declaration.
-    pub(crate) fn names_type_at(&self, site: AstId) -> bool {
-        self.decl_key_at(Some(site))
-            .is_some_and(|def| self.tysys.resolutions.defs().kind(def).is_type())
-    }
-
     /// The trait a reference site names, with the type arguments it writes; one
     /// naming no declaration keeps its spelling.
     pub(super) fn fq_trait_name(&self, ty: &ast::Type) -> FqTraitName {

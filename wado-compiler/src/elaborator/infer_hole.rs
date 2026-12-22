@@ -41,13 +41,24 @@ use crate::elaborator::typecheck::{
 use crate::name::{FqTraitName, FqTypeName, RefKind, TypeHead, mangle_generic_name};
 use crate::tir;
 
+/// What a `_` the source wrote means where it stands.
+#[derive(Clone, Copy, Default)]
+pub(super) enum WrittenHole {
+    /// Nothing: the position takes none.
+    #[default]
+    Refused,
+    /// A variable inference answers.
+    Variable,
+    /// An argument left out, which nothing there asks for.
+    Omitted,
+}
+
 /// One body's inference variables and what is owed once they settle.
 #[derive(Default)]
 pub(crate) struct InferHoleTable {
     vars: VarStore,
-    /// Whether the type being resolved is one where a written `_` is a
-    /// variable.
-    pub(super) holes_writable: bool,
+    /// What a `_` written in the type being resolved means.
+    pub(super) written_as: WrittenHole,
     /// Where an error was reported since the variables last absorbed one.
     /// The error says what was wrong there, so each open variable whose
     /// origin it covers, or which its statement minted, takes the error type

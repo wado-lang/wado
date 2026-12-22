@@ -628,8 +628,9 @@ impl PackedSide<'_> {
 
 /// Whether `actual` and `expected` part at some position: their heads, or
 /// the heads of a pair of arguments one constructor, or one `fn` type, holds
-/// in both. A tuple holding a pack, or a variable or error that may stand for
-/// one, places nothing after it, so its elements are not paired by position.
+/// in both. A tuple holding a pack, or a variable that may stand for one,
+/// places nothing after it, so its elements are not paired by position. A
+/// refused element is one element: a refused spread refuses its whole tuple.
 fn apart_around_holes(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool {
     if heads_apart(actual, expected, type_table) {
         return true;
@@ -643,7 +644,6 @@ fn apart_around_holes(actual: TypeId, expected: TypeId, type_table: &TypeTable) 
                         | ResolvedType::PackVar { .. }
                         | ResolvedType::InferVar(_)
                         | ResolvedType::Unknown
-                        | ResolvedType::Error
                 )
             })
         })

@@ -1,0 +1,28 @@
+// A cold region that writes through a `&mut` local hands that reference to the
+// outlined helper, and the write lands where the caller reads it.
+use { println, Stdout } from "core:cli";
+
+struct Acc { v: i32 }
+
+fn tally(n: i32) -> i32 {
+    let mut a = Acc { v: 0 };
+    let r = &mut a;
+    for let mut i = 0; i < n; i += 1 {
+        if i == 3 {
+            builtin::cold_path();
+            r.v += 100;
+            r.v += i;
+        }
+        r.v += 1;
+    }
+    return a.v;
+}
+
+export fn run() with Stdout {
+    println(`${tally(5)}`);
+}
+
+__DATA__
+{
+    "stdout": "108\n"
+}

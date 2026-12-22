@@ -91,10 +91,6 @@ pub(crate) struct TypeSystem {
     /// See [WEP: Declared Absence](../../../docs/wep-2026-09-13-declared-absence.md).
     pub(crate) unavailable: Rc<IndexMap<DefId, String>>,
 
-    /// Each written type name the name check reported as naming no type. What
-    /// it types is judged no further, so the name is the one report.
-    pub(crate) unknown_type_sites: Rc<IndexSet<AstId>>,
-
     /// Every source declaration's decl-pass facts — signatures, globals,
     /// associated constants, data sections. See [`super::sig::Signatures`]
     /// for the membership rule.
@@ -967,8 +963,10 @@ impl TypeSystem {
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
     /// need infinitely many. A member's type argument is a step of
-    /// [`ExpandingSteps`].
-    pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
+    /// [`ExpandingSteps`]. Only the declarations `among` admits are read: a
+    /// cycle runs through declarations that name one another, so one through
+    /// a block's local items stays among them.
+    pub(crate) fn expanding_decls(&self, among: impl Fn(DefId) -> bool) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
         let members =
             self.data
@@ -977,7 +975,8 @@ impl TypeSystem {
                 .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
                 .chain(self.data.variant_cases.iter().map(|(def, info)| {
                     (*def, info.cases.iter().map(|case| case.payload).collect())
-                }));
+                }))
+                .filter(|(def, _)| among(*def));
         let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;

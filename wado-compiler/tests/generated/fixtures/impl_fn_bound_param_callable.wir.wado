@@ -345,15 +345,15 @@ fn "./impl_fn_bound_param_callable.wado/$cm_export__$test_0_an_impl_calls_the_cl
 fn "./impl_fn_bound_param_callable.wado/$cm_export__$test_1_a_closure_writing_its_captures_through_the_field_still_counts"() {
     let sum: i32;
     let $sroa_$sroa_m_inner_17_n_19: i32;
-    let $sroa_seen_value_25: i32;
-    $sroa_seen_value_25 = 0;
+    let seen: ref "core:prelude//$Cell<i32>";
+    seen = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     $sroa_$sroa_m_inner_17_n_19 = 0;
     sum = 0;
     b3: block {
         l4: loop {
             break_if b3 $sroa_$sroa_m_inner_17_n_19 >= 3;
             $sroa_$sroa_m_inner_17_n_19 = $sroa_$sroa_m_inner_17_n_19 + 1;
-            $sroa_seen_value_25 = $sroa_seen_value_25 + 1;
+            seen.value = seen.value + 1;
             sum = sum + $sroa_$sroa_m_inner_17_n_19;
             continue l4;
         };
@@ -363,9 +363,9 @@ fn "./impl_fn_bound_param_callable.wado/$cm_export__$test_1_a_closure_writing_it
         "./impl_fn_bound_param_callable.wado/$test_1_a_closure_writing_its_captures_through_the_field_still_counts$cold1"(sum);
         unreachable;
     }
-    if @unlikely($sroa_seen_value_25 != 3) {
+    if @unlikely(seen.value != 3) {
         cold_path;
-        "./impl_fn_bound_param_callable.wado/$test_1_a_closure_writing_its_captures_through_the_field_still_counts$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_seen_value_25 });
+        "./impl_fn_bound_param_callable.wado/$test_1_a_closure_writing_its_captures_through_the_field_still_counts$cold0"(seen);
         unreachable;
     }
     "wasi/task-return"(0);

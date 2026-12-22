@@ -171,6 +171,17 @@ impl DefKind {
         )
     }
 
+    /// What a declaration of this kind is, where it shares the type namespace
+    /// without being a type: `an interface` or `a trait`.
+    #[must_use]
+    pub fn non_type_wording(self) -> Option<&'static str> {
+        match self {
+            Self::Effect => Some("an interface"),
+            Self::Trait => Some("a trait"),
+            _ => None,
+        }
+    }
+
     /// Whether a declaration of this kind can stand in a `with` clause: an
     /// `interface` or a resource.
     #[must_use]

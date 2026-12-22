@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::ast::{AstId, Type};
 use crate::compiler_host::CompilerHost;
+use crate::resolve::Resolution;
 use crate::tir::{
     ProjectionAnswer, ResolvedType, SlotProjections, StructDef, TypeArgMap, TypeId, TypeParamId,
     positional_substitution,
@@ -12,13 +13,14 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::infer_hole::WrittenHole;
 use super::scope::{BinderInScope, BoundSelf, BoundsOf, FamilySite, ParamRef, ScopedBound};
 use super::static_call::ReceiverId;
 use super::trait_query::SelfBinding;
 use super::types::{ParamSlot, RealTypeParams, TypeError, TypeLookup, forward_type_param_defaults};
 use crate::ast;
 use crate::ast::{GenericType, NamedType, NamespacedGenericType, TraitBound};
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::trait_env::{
     ViaClause, non_default_arg_count, written_arg_nodes, written_type_arg,
 };
@@ -58,9 +60,24 @@ impl AssocTarget {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
-        if let Type::Named(NamedType { id, .. }) | Type::Generic(GenericType { id, .. }) = ty
-            && self.tysys.unknown_type_sites.contains(id)
+        let head = match ty {
+            Type::Named(NamedType { id, name, span, .. })
+            | Type::Generic(GenericType { id, name, span, .. })
+            | Type::TypePackSpread(NamedType { id, name, span, .. }) => Some((*id, name, *span)),
+            Type::NamespacedGeneric(namespaced) => {
+                Some((namespaced.id, &namespaced.name, namespaced.name_span))
+            }
+            Type::Function(_)
+            | Type::Reference(_)
+            | Type::MutReference(_)
+            | Type::Tuple(_)
+            | Type::Infer(_)
+            | Type::Error(_) => None,
+        };
+        if let Some((id, name, span)) = head
+            && let Some(error) = TypeError::not_a_type_at(&self.tysys.resolutions, id, name, span)
         {
+            let _ = self.emit(error);
             return TypeTable::ERROR;
         }
         match ty {
@@ -136,7 +153,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     }
                     table.plain_pack(type_id)
                 } else {
-                    // An unknown element is the name check's to report.
                     let element = self.resolve_named_type(spread.id, name, *span, false);
                     if element != TypeTable::UNKNOWN {
                         let _ = self.emit(TypeError::RepeatOutsideSignature {
@@ -147,9 +163,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     TypeTable::ERROR
                 }
             }
-            Type::Infer(span) if self.infer_holes.holes_writable => self.written_hole(*span),
-            // A position that takes no `_` is rejected during validation.
-            Type::Infer(_) => TypeTable::UNKNOWN,
+            Type::Infer(span) => match self.infer_holes.written_as {
+                WrittenHole::Variable => self.written_hole(*span),
+                WrittenHole::Omitted => TypeTable::UNKNOWN,
+                WrittenHole::Refused => {
+                    let _ = self.emit(TypeError::InferPlaceholderNotAllowed { span: *span });
+                    TypeTable::ERROR
+                }
+            },
             // Parser error-recovery placeholder: the syntax error was already
             // reported, so resolve to the error type to suppress cascades.
             Type::Error(_) => TypeTable::ERROR,
@@ -444,7 +465,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(owner) = owner.filter(|_| !params.is_empty()) else {
             return Some(Vec::new());
         };
-        self.reject_unresolved_args(&namespaced.args);
         let args: Vec<TypeId> = namespaced
             .args
             .iter()
@@ -701,111 +721,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// What a type position's name denotes where it denotes no type: `an
-    /// interface` or `a trait`, both of which share the type namespace.
-    fn non_type_decl_kind(&self, site: AstId, name: &str) -> Option<&'static str> {
-        if name == "Self" || self.binder_at(site, name).is_some() {
-            return None;
-        }
-        match self
-            .tysys
-            .resolutions
-            .defs()
-            .kind(self.decl_key_at(Some(site))?)
-        {
-            DefKind::Effect => Some("an interface"),
-            DefKind::Trait => Some("a trait"),
-            _ => None,
-        }
-    }
-
-    /// Report a type position naming an `interface` or a `trait`, and say
-    /// whether it did.
-    pub(super) fn reject_non_type_decl(&self, site: AstId, name: &str, span: Span) -> bool {
-        let Some(kind) = self.non_type_decl_kind(site, name) else {
-            return false;
-        };
-        let _ = self.emit(TypeError::NotAType {
-            name: name.to_string(),
-            kind,
-            span,
-        });
-        true
-    }
-
     /// The types a turbofish supplies, on a call or on a path segment
     /// (`Option::<i32>::None`, `Bx::<_>::make`). One naming what is not a type
     /// here, an `interface`, a `trait` or a type this module never imported,
     /// is rejected as an annotation's is, since `unknown` would satisfy every
     /// bound in silence.
     pub(super) fn resolve_turbofish_args(&mut self, args: &[Type]) -> Vec<TypeId> {
-        self.reject_unresolved_args(args);
         self.with_writable_holes(|e| args.iter().map(|ty| e.resolve_type(ty)).collect())
     }
 
     /// Run `resolve` where a `_` the source wrote is a variable.
     pub(super) fn with_writable_holes<R>(&mut self, resolve: impl FnOnce(&mut Self) -> R) -> R {
-        let outer = std::mem::replace(&mut self.infer_holes.holes_writable, true);
-        let resolved = resolve(self);
-        self.infer_holes.holes_writable = outer;
-        resolved
+        self.with_written_holes(WrittenHole::Variable, resolve)
     }
 
-    /// Walk the named heads a written type reaches, outermost first. `head`
-    /// takes a head's site, name, span and whether it carries arguments, and
-    /// answers whether the walk stops there.
-    pub(super) fn walk_type_heads(
+    /// Run `resolve` where a `_` the source wrote means `written_as`.
+    pub(super) fn with_written_holes<R>(
         &mut self,
-        ty: &Type,
-        head: &mut impl FnMut(&mut Self, AstId, &str, Span, bool) -> bool,
-    ) {
-        match ty {
-            Type::Named(named) => {
-                head(self, named.id, &named.name, named.span, false);
-            }
-            Type::Generic(generic) => {
-                if head(self, generic.id, &generic.name, generic.span, true) {
-                    return;
-                }
-                for arg in &generic.args {
-                    self.walk_type_heads(arg, head);
-                }
-            }
-            Type::NamespacedGeneric(namespaced) => {
-                // `Self::Assoc` and `T::Assoc` project through a type rather
-                // than naming a declaration, and the projection is what
-                // answers for them.
-                if !self.projects(namespaced)
-                    && head(
-                        self,
-                        namespaced.id,
-                        &namespaced.name,
-                        namespaced.name_span,
-                        !namespaced.args.is_empty(),
-                    )
-                {
-                    return;
-                }
-                for arg in &namespaced.args {
-                    self.walk_type_heads(arg, head);
-                }
-            }
-            Type::Function(func_ty) => {
-                for param in &func_ty.params {
-                    self.walk_type_heads(param, head);
-                }
-                self.walk_type_heads(&func_ty.return_type, head);
-            }
-            Type::Reference(inner) | Type::MutReference(inner) => {
-                self.walk_type_heads(inner, head);
-            }
-            Type::Tuple(elements) => {
-                for element in elements {
-                    self.walk_type_heads(element, head);
-                }
-            }
-            Type::TypePackSpread(_) | Type::Infer(_) | Type::Error(_) => {}
-        }
+        written_as: WrittenHole,
+        resolve: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = std::mem::replace(&mut self.infer_holes.written_as, written_as);
+        let resolved = resolve(self);
+        self.infer_holes.written_as = outer;
+        resolved
     }
 
     /// The type a named reference site resolves to.
@@ -945,7 +884,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let default = params.get(slot)?.default.clone()?;
         let space = ParamRef::space(params, settled, &self.tysys.resolutions);
         let resolved = self.with_type_param_args(&space, |e| e.resolve_type(&default));
-        if resolved == TypeTable::ERROR || resolved == TypeTable::UNKNOWN {
+        if resolved == TypeTable::ERROR {
+            return None;
+        }
+        if resolved == TypeTable::UNKNOWN {
             // Nothing else reports a default: no application writes it, so the
             // name that reached nothing is named at the declaration instead.
             let _ = self.emit(TypeError::UnknownType {
@@ -989,6 +931,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         enforce_arity: bool,
     ) -> TypeId {
         if name == "Self" {
+            // A struct's or a variant's `Self` resolves to that declaration;
+            // a `trait`'s, an `impl`'s or a resource's to the type in scope.
+            if let Some(Resolution::Def(def)) =
+                site.and_then(|site| self.tysys.resolutions.walked(site))
+            {
+                return self.declared_self_type(def).unwrap_or(TypeTable::UNKNOWN);
+            }
             return self
                 .annotate_ctx
                 .trait_ctx
@@ -1046,6 +995,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         TypeTable::UNKNOWN
+    }
+
+    /// Resolve the base of `decl`, a generic newtype this module declared, in
+    /// the declaration's own frame, and record it with the declaration.
+    pub(super) fn resolve_generic_newtype_base(&mut self, decl: &ast::Newtype) {
+        let def = self.tysys.def_at(decl.id);
+        let base = self.sem.decls.local.generic_newtypes[&def]
+            .base_type_ast
+            .clone();
+        let resolved = self
+            .enter_decl_params_scope(def, &decl.type_params)
+            .resolve_type(&base);
+        self.sem.decls.local.generic_newtypes[&def].base_type = Some(resolved);
     }
 
     /// The instance of the generic newtype `def` over `type_args`. Its base is a

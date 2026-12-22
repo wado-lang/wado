@@ -59,9 +59,9 @@ pub(super) fn namespace_imports_of(
 }
 
 use super::scope::ParamRef;
-use super::solver_bridge::{Lowering, lower_impls};
+use super::solver_bridge::SolverBridge;
 use super::types::TypeError;
-use crate::trait_solver::{CoherenceError, ImplId, Program, coherence_errors};
+use crate::trait_solver::{CoherenceError, ImplId};
 
 /// Pick a `ModuleSource` from the AST and synthesised candidate lists: a
 /// `prefer` hint wins wherever it appears, else the first AST entry, else the
@@ -1288,7 +1288,6 @@ impl TraitEnv {
             concrete_trait_impl_modules,
             synthesised: None,
         });
-        violations.extend(check_impl_coherence(&env, resolutions));
         violations.extend(variadic_targets);
         violations.extend(cycles);
         violations.extend(unnamed_traits);
@@ -2434,24 +2433,17 @@ fn conflicting_impl_location(conflict: &ModuleSource, here: &ModuleSource) -> St
     }
 }
 
-/// The coherence checks the solver owns, given spans and names by the headers
-/// they came from. Only a user-local impl is reported: a stdlib pair the check
-/// would name is not something a program can fix.
-fn check_impl_coherence(
+/// Each impl the solver rejects as incoherent, given a span and a name by the
+/// header it came from. Only a user-local impl is reported: a stdlib pair the
+/// check would name is not something a program can fix.
+pub(super) fn impl_coherence_violations(
     env: &TraitEnv,
-    resolutions: &Resolutions,
+    solver: &SolverBridge,
 ) -> Vec<(ModuleSource, TypeError)> {
-    let mut lowering = Lowering::over(resolutions);
-    lowering.intern_assocs(&env.trait_decl_headers);
-    let mut program = Program::default();
-    let sources = lower_impls(
-        &mut lowering,
-        &mut program,
-        &env.impl_headers,
-        env,
-        resolutions,
-    );
-    let header_of = |id: ImplId| -> &ImplHeader { sources[id.0 as usize] };
+    let header_of = |id: ImplId| -> &ImplHeader {
+        let block = solver.impl_def_of(id);
+        &env.impl_headers[&block.expect("coherence judges the impls a header states")]
+    };
     let trait_name = |header: &ImplHeader| {
         header
             .trait_head_name()
@@ -2459,8 +2451,8 @@ fn check_impl_coherence(
             .to_string()
     };
     let mut violations = Vec::new();
-    for error in coherence_errors(&program) {
-        let (reported, error) = match error {
+    for error in solver.coherence_errors() {
+        let (reported, error) = match *error {
             CoherenceError::DuplicateImpl { first, second } => {
                 let (first, second) = (header_of(first), header_of(second));
                 // The program's own copy is the one it can fix, whichever

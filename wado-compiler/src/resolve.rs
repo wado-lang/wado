@@ -41,6 +41,17 @@ pub enum Resolution {
     Unresolved,
 }
 
+/// What a name in a type position denotes where it is written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Denotes {
+    Type,
+    /// A declaration sharing the type namespace without being a type, worded
+    /// by [`crate::defs::DefKind::non_type_wording`].
+    NonType(&'static str),
+    /// No declaration, or one outside the type namespace, such as a function.
+    Nothing,
+}
+
 /// A binder that takes a name already reaching something else. Legal, and
 /// reported: the two declarations read alike at the use site.
 #[derive(Debug)]
@@ -359,6 +370,7 @@ impl Resolutions {
                 symbols,
                 defs: &defs,
                 binders: Vec::new(),
+                first_visible_binder: 0,
                 locals: Vec::new(),
                 bindings: Vec::new(),
                 scopes: &scopes,
@@ -751,6 +763,24 @@ impl Resolutions {
         })
     }
 
+    /// What the name written in a type position at `site` denotes there.
+    #[must_use]
+    pub fn denotes(&self, site: AstId) -> Denotes {
+        match self.get(site) {
+            Resolution::Def(def) => {
+                let kind = self.defs().kind(def);
+                if kind.is_type() {
+                    Denotes::Type
+                } else {
+                    kind.non_type_wording()
+                        .map_or(Denotes::Nothing, Denotes::NonType)
+                }
+            }
+            Resolution::Binder(_) | Resolution::Projection(_) => Denotes::Type,
+            Resolution::Unresolved => Denotes::Nothing,
+        }
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.refs.len()
@@ -844,8 +874,19 @@ impl<'a> TraitHeads<'a> {
     }
 }
 
-/// The name `Self` binds to inside a `trait` or `impl` body.
+/// The name an item binds to what it declares: a struct or a variant in its
+/// field and payload types, a `trait`, an `impl` or a resource in its body.
 const SELF_TYPE: &str = "Self";
+
+/// What a name an item's scope binds stands for.
+#[derive(Clone, Copy)]
+enum Bound {
+    /// A parameter, or the `Self` of a `trait`, an `impl` or a resource, which
+    /// each use instantiates.
+    Binder(AstId),
+    /// The `Self` of a struct or a variant: the declaration itself.
+    Decl(DefId),
+}
 
 /// Where the pattern being walked sits, which decides what its names do.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -865,9 +906,14 @@ struct Resolver<'a> {
     module: &'a ModuleSource,
     symbols: &'a SymbolTable,
     defs: &'a DefTable,
-    /// Binders in scope, innermost last. A name found here is the enclosing
-    /// item's parameter and no module scope is consulted for it.
-    binders: Vec<IndexMap<String, AstId>>,
+    /// Binders in scope, innermost last. A name found here is bound by an
+    /// enclosing item, and no module scope is consulted for it.
+    binders: Vec<IndexMap<String, Bound>>,
+    /// The first of `binders` a name may reach. A local struct, or a local
+    /// newtype with parameters, raises it past the enclosing items' scopes: it
+    /// is elaborated with its own parameters alone, so an outer one is an
+    /// unknown type there.
+    first_visible_binder: usize,
     effect_binders: &'a mut IndexMap<AstId, String>,
     binder_owners: &'a mut IndexMap<AstId, DefId>,
     packs: &'a mut hashmap::IndexSet<(DefId, String)>,
@@ -915,11 +961,33 @@ struct Resolver<'a> {
 }
 
 impl Resolver<'_> {
-    fn binder(&self, name: &str) -> Option<AstId> {
-        self.binders
+    fn bound(&self, name: &str) -> Option<Bound> {
+        self.binders[self.first_visible_binder..]
             .iter()
             .rev()
             .find_map(|scope| scope.get(name).copied())
+    }
+
+    fn binder(&self, name: &str) -> Option<AstId> {
+        match self.bound(name)? {
+            Bound::Binder(id) => Some(id),
+            Bound::Decl(_) => None,
+        }
+    }
+
+    /// What `name` means as the enclosing items bind it, or the items it
+    /// encloses in the function body being walked.
+    fn resolve_in_items(&self, name: &str) -> Option<Resolution> {
+        match self.bound(name) {
+            Some(Bound::Binder(id)) => Some(Resolution::Binder(id)),
+            Some(Bound::Decl(def)) => Some(Resolution::Def(def)),
+            None => self
+                .locals
+                .iter()
+                .rev()
+                .find_map(|scope| scope.get(name).copied())
+                .map(Resolution::Def),
+        }
     }
 
     /// The declaration a name written in this module refers to. The layers are
@@ -928,16 +996,8 @@ impl Resolver<'_> {
     /// the prelude. Own declarations outranking the prelude is what makes a
     /// local `trait Left` mean itself (#1298).
     fn resolve_value_name(&self, name: &str) -> Resolution {
-        if let Some(id) = self.binder(name) {
-            return Resolution::Binder(id);
-        }
-        if let Some(def) = self
-            .locals
-            .iter()
-            .rev()
-            .find_map(|scope| scope.get(name).copied())
-        {
-            return Resolution::Def(def);
+        if let Some(answer) = self.resolve_in_items(name) {
+            return answer;
         }
         self.scopes
             .resolve_value(self.module, name)
@@ -966,16 +1026,8 @@ impl Resolver<'_> {
     }
 
     fn resolve_name(&self, name: &str) -> Resolution {
-        if let Some(id) = self.binder(name) {
-            return Resolution::Binder(id);
-        }
-        if let Some(def) = self
-            .locals
-            .iter()
-            .rev()
-            .find_map(|scope| scope.get(name).copied())
-        {
-            return Resolution::Def(def);
+        if let Some(answer) = self.resolve_in_items(name) {
+            return answer;
         }
         self.scopes
             .resolve(self.module, name)
@@ -1046,14 +1098,18 @@ impl Resolver<'_> {
     fn push_binders(
         &mut self,
         params: &[GenericParam],
-        self_binder: Option<AstId>,
+        own_self: Option<Bound>,
         owner: Option<DefId>,
     ) {
-        let mut scope: IndexMap<String, AstId> = IndexMap::default();
-        if let Some(id) = self_binder {
-            scope.insert(SELF_TYPE.to_string(), id);
+        let mut scope: IndexMap<String, Bound> = IndexMap::default();
+        if let Some(bound) = own_self {
+            scope.insert(SELF_TYPE.to_string(), bound);
         }
         if let Some(owner) = owner {
+            let self_binder = match own_self {
+                Some(Bound::Binder(id)) => Some(id),
+                Some(Bound::Decl(_)) | None => None,
+            };
             let declared = params.iter().map(|p| p.id).chain(self_binder);
             self.binder_owners
                 .extend(declared.map(|binder| (binder, owner)));
@@ -1077,7 +1133,7 @@ impl Resolver<'_> {
                 });
             }
             written.entry(p.name.as_str()).or_insert(p.name_span);
-            scope.insert(p.name.clone(), p.id);
+            scope.insert(p.name.clone(), Bound::Binder(p.id));
             if p.is_effect {
                 self.effect_binders.insert(p.id, p.name.clone());
             }
@@ -1088,7 +1144,7 @@ impl Resolver<'_> {
     fn in_scope(
         &mut self,
         params: &[GenericParam],
-        self_binder: Option<AstId>,
+        own_self: Option<Bound>,
         owner: Option<DefId>,
         walk: impl FnOnce(&mut Self),
     ) {
@@ -1097,7 +1153,7 @@ impl Resolver<'_> {
         for p in params.iter().filter(|p| p.is_written()) {
             self.visit_attributed(&p.attrs, |s| s.check_shadowing(&p.name, p.name_span));
         }
-        self.push_binders(params, self_binder, owner);
+        self.push_binders(params, own_self, owner);
         walk(self);
         self.binders.pop();
     }
@@ -1376,68 +1432,79 @@ impl AstVisitor<'_> for Resolver<'_> {
         // Every item that introduces type parameters opens a binder scope for
         // the whole of its body, so a name inside it is checked against them
         // before any module scope.
-        let (params, self_binder, owner): (&[GenericParam], Option<AstId>, Option<AstId>) =
-            match item {
-                Item::Struct(s) => (&s.type_params, None, Some(s.id)),
-                Item::Enum(e) => (&e.type_params, None, Some(e.id)),
-                Item::Variant(v) => (&v.type_params, None, Some(v.id)),
-                Item::Newtype(n) => (&n.type_params, None, Some(n.id)),
-                Item::BuiltinTypeDecl(d) => (&d.type_params, None, Some(d.id)),
-                Item::Resource(r) => (&r.type_params, Some(r.id), Some(r.id)),
-                Item::Impl(i) => {
-                    if let Some(head) = head_site(&i.ty) {
-                        self.impl_heads.insert(i.id, head);
-                    }
-                    if let Some(trait_head) = i.trait_type.as_ref().and_then(head_site) {
-                        for binding in &i.associated_types {
-                            self.note_family(
-                                FamilyTrait::Implemented(trait_head),
-                                &binding.name,
-                                &binding.type_params,
-                            );
-                        }
-                    }
-                    (&i.type_params, Some(i.id), Some(i.id))
+        let defs = self.defs;
+        let decl_self = |id: AstId| Some(Bound::Decl(defs.def_at(id)));
+        let (params, own_self, owner): (&[GenericParam], Option<Bound>, Option<AstId>) = match item
+        {
+            Item::Struct(s) => (&s.type_params, decl_self(s.id), Some(s.id)),
+            Item::Enum(e) => (&e.type_params, None, Some(e.id)),
+            Item::Variant(v) => (&v.type_params, decl_self(v.id), Some(v.id)),
+            Item::Newtype(n) => (&n.type_params, None, Some(n.id)),
+            Item::BuiltinTypeDecl(d) => (&d.type_params, None, Some(d.id)),
+            Item::Resource(r) => (&r.type_params, Some(Bound::Binder(r.id)), Some(r.id)),
+            Item::Impl(i) => {
+                if let Some(head) = head_site(&i.ty) {
+                    self.impl_heads.insert(i.id, head);
                 }
-                Item::Trait(t) => {
-                    // Inside a trait, `Self` is bounded by that trait. The
-                    // elaborator mints that bound rather than the programmer, and a
-                    // minted spelling would be a reference the walk never saw — so
-                    // the declaration node answers for itself and the bound names
-                    // it instead of respelling its name.
-                    let def = self.defs.def_at(t.id);
-                    self.record(t.id, &t.name, Resolution::Def(def));
-                    for assoc in &t.associated_types {
+                if let Some(trait_head) = i.trait_type.as_ref().and_then(head_site) {
+                    for binding in &i.associated_types {
                         self.note_family(
-                            FamilyTrait::Declared(def),
-                            &assoc.name,
-                            &assoc.type_params,
-                        );
-                        self.family_params.insert(
-                            (def, assoc.name.clone()),
-                            assoc.type_params.iter().map(|p| p.name.clone()).collect(),
+                            FamilyTrait::Implemented(trait_head),
+                            &binding.name,
+                            &binding.type_params,
                         );
                     }
-                    (&t.type_params, Some(t.id), Some(t.id))
                 }
-                Item::Function(_)
-                | Item::Interface(_)
-                | Item::Flags(_)
-                | Item::TupleTypeDecl(_)
-                | Item::World(_)
-                | Item::Test(_)
-                | Item::Global(_)
-                | Item::Use(_)
-                | Item::Error(_) => (&[], None, None),
-            };
+                (&i.type_params, Some(Bound::Binder(i.id)), Some(i.id))
+            }
+            Item::Trait(t) => {
+                // Inside a trait, `Self` is bounded by that trait. The
+                // elaborator mints that bound rather than the programmer, and a
+                // minted spelling would be a reference the walk never saw — so
+                // the declaration node answers for itself and the bound names
+                // it instead of respelling its name.
+                let def = self.defs.def_at(t.id);
+                self.record(t.id, &t.name, Resolution::Def(def));
+                for assoc in &t.associated_types {
+                    self.note_family(FamilyTrait::Declared(def), &assoc.name, &assoc.type_params);
+                    self.family_params.insert(
+                        (def, assoc.name.clone()),
+                        assoc.type_params.iter().map(|p| p.name.clone()).collect(),
+                    );
+                }
+                (&t.type_params, Some(Bound::Binder(t.id)), Some(t.id))
+            }
+            Item::Function(_)
+            | Item::Interface(_)
+            | Item::Flags(_)
+            | Item::TupleTypeDecl(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Use(_)
+            | Item::Error(_) => (&[], None, None),
+        };
         let owner = owner.map(|id| self.defs.def_at(id));
+        // A local newtype with no parameters of its own resolves its base in
+        // the enclosing scope; one with parameters, and a struct, with only
+        // their own.
+        let sealed = match item {
+            Item::Struct(_) => true,
+            Item::Newtype(n) => !n.type_params.is_empty(),
+            _ => false,
+        };
+        let outer_visible = self.first_visible_binder;
+        if sealed && !self.locals.is_empty() {
+            self.first_visible_binder = self.binders.len();
+        }
         // The item's attributes reach its type parameters too, so this walk
         // scopes them rather than `walk_item`.
         self.visit_attributed(item.attrs(), |s| {
-            s.in_scope(params, self_binder, owner, |s| {
+            s.in_scope(params, own_self, owner, |s| {
                 ast::walk_item_contents(s, item);
             });
         });
+        self.first_visible_binder = outer_visible;
     }
 
     /// A parameter's bounds read the names around the associated type, and

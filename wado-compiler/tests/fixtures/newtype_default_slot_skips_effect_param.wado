@@ -1,0 +1,10 @@
+// An effect parameter takes no type argument, so `B<i32>` writes `T`, and the
+// default `T` declares, which names `A`, is not part of the type.
+
+type A = B<i32>;
+type B<effect E, T = A> = T;
+
+test {
+    let a: A = 7 as A;
+    assert a as i32 == 7;
+}
