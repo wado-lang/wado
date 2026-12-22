@@ -14,7 +14,7 @@ use crate::graph::{DisjointSets, RankedSweep, strongly_connected_components};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::RefKind;
 use crate::nir::StructFieldTypes;
-use crate::nir::{FuncRef, NirFunction, NirParam, NirUnaryOp};
+use crate::nir::{CallParamSource, ClosureFunctor, FuncRef, NirFunction, NirParam, NirUnaryOp};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -139,6 +139,20 @@ impl Prov {
     fn params_at_any_depth(self) -> u32 {
         self.params.iter().fold(0, |all, &bits| all | bits)
     }
+
+    /// These origins, with parameter `i` numbered `to[i]`.
+    fn renumbered(self, to: &[usize]) -> Self {
+        let mut out = Self {
+            elsewhere: self.elsewhere,
+            ..Self::default()
+        };
+        for (slot, depth) in self.sources() {
+            for i in params_of_bit(slot, to.len()) {
+                out.params[depth] |= 1 << param_slot(to[i]);
+            }
+        }
+        out
+    }
 }
 
 /// The object types an access reaches through each parameter at each depth,
@@ -195,6 +209,22 @@ impl Access {
             }
         }
         self.elsewhere.union(&other.elsewhere);
+    }
+
+    /// [`Prov::renumbered`], for each origin the access goes through.
+    fn renumbered(&self, to: &[usize]) -> Self {
+        let mut out = Self {
+            elsewhere: self.elsewhere.clone(),
+            ..Self::default()
+        };
+        for slot in 0..self.through_params.len() {
+            for (depth, keys) in self.depths(slot) {
+                for i in params_of_bit(slot, to.len()) {
+                    out.through_mut(param_slot(to[i]), depth).union(keys);
+                }
+            }
+        }
+        out
     }
 }
 
@@ -278,6 +308,14 @@ impl Levels {
             mine.join(*theirs);
         }
         self.open |= other.open;
+    }
+
+    /// [`Prov::renumbered`], at each level.
+    fn renumbered(&self, to: &[usize]) -> Self {
+        Self {
+            provs: self.provs.iter().map(|p| p.renumbered(to)).collect(),
+            open: self.open,
+        }
     }
 }
 
@@ -375,6 +413,25 @@ impl Summary {
         self.into_elsewhere.join(other.into_elsewhere);
     }
 
+    /// This summary, with parameter `i` numbered `to[i]`.
+    fn renumbered(&self, to: &[usize]) -> Self {
+        let mut into_params = Vec::new();
+        for (levels, &at) in self.into_params.iter().zip(to) {
+            if into_params.len() <= at {
+                into_params.resize(at + 1, Levels::default());
+            }
+            into_params[at] = levels.renumbered(to);
+        }
+        Self {
+            reads: self.reads.renumbered(to),
+            writes: self.writes.renumbered(to),
+            field_writes: self.field_writes.clone(),
+            ret: self.ret.renumbered(to),
+            into_params,
+            into_elsewhere: self.into_elsewhere.renumbered(to),
+        }
+    }
+
     fn access(&self, effect: Effect) -> &Access {
         match effect {
             Effect::Read => &self.reads,
@@ -457,6 +514,30 @@ impl FunctionEntry {
     }
 }
 
+/// A closure body an indirect call may run.
+#[derive(Debug, PartialEq)]
+struct ClosureBody {
+    /// Its index in the function store.
+    function: usize,
+    /// The position in [`call_operands`] of what each parameter it still takes
+    /// is handed: `dae` drops the ones it never reads, the environment included.
+    operands: Vec<usize>,
+}
+
+impl ClosureBody {
+    fn of(functor: &ClosureFunctor, function: usize) -> Self {
+        let operands = functor
+            .call_param_sources()
+            .into_iter()
+            .map(|source| match source {
+                CallParamSource::Env => 0,
+                CallParamSource::User(at) => at + 1,
+            })
+            .collect();
+        Self { function, operands }
+    }
+}
+
 /// What the summaries read of the types beyond the type table, which only
 /// grows while they are kept.
 #[derive(Default, PartialEq)]
@@ -488,8 +569,9 @@ pub(super) struct HeapEffectsCache {
     /// indirect call through `signatures[k]` runs.
     signatures: IndexSet<Signature>,
     /// Per signature, the closure bodies of it.
-    closures: Vec<Vec<usize>>,
-    /// Per signature, the join over its closure bodies.
+    closures: Vec<Vec<ClosureBody>>,
+    /// Per signature, the join over its closure bodies, each parameter numbered
+    /// by the operand it is handed.
     indirect: Vec<Summary>,
     /// Filled during a sweep by whichever visit asks first; its values depend
     /// only on the type, so the order changes nothing. Indexed by `TypeId`
@@ -575,7 +657,7 @@ impl HeapEffectsCache {
                 }
             }
         }
-        let signature_of: IndexMap<usize, usize> = project
+        let filed: IndexMap<usize, (usize, &ClosureFunctor)> = project
             .closure_functors
             .iter()
             .map(|functor| {
@@ -586,17 +668,19 @@ impl HeapEffectsCache {
                     .expect("a functor method is stamped with an id");
                 let params = functor.canonical_user_params.iter().map(|p| p.1);
                 let signature = (params.collect(), functor.canonical_return);
-                (id.index(), self.signatures.insert_full(signature).0)
+                let k = self.signatures.insert_full(signature).0;
+                (id.index(), (k, functor))
             })
             .collect();
-        let previous =
-            std::mem::replace(&mut self.closures, vec![Vec::new(); self.signatures.len()]);
+        let previous = std::mem::take(&mut self.closures);
+        self.closures
+            .resize_with(self.signatures.len(), Vec::default);
         for (i, entry) in entries.iter().enumerate() {
             if entry.closure {
-                let k = *signature_of
+                let &(k, functor) = filed
                     .get(&i)
                     .expect("a closure body is the call method of a listed functor");
-                self.closures[k].push(i);
+                self.closures[k].push(ClosureBody::of(functor, i));
             }
         }
         self.closures
@@ -701,7 +785,11 @@ impl HeapEffectsCache {
                 Callee::Builtin(_) | Callee::Opaque { .. } => Vec::new(),
             })
             .collect();
-        successors.extend(self.closures.iter().cloned());
+        successors.extend(
+            self.closures
+                .iter()
+                .map(|bodies| bodies.iter().map(|c| c.function).collect()),
+        );
         successors
     }
 
@@ -730,8 +818,8 @@ impl HeapEffectsCache {
         let entries = self.functions.facts();
         if let Some(k) = n.checked_sub(entries.len()) {
             let mut indirect = Summary::default();
-            for &c in &self.closures[k] {
-                indirect.join(&self.summaries[c]);
+            for c in &self.closures[k] {
+                indirect.join(&self.summaries[c.function].renumbered(&c.operands));
             }
             return indirect;
         }

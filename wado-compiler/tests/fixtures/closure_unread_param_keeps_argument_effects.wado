@@ -1,0 +1,79 @@
+// A call through a function value acts on each argument by its position in the
+// closure's signature, whichever of its environment and parameters the closure
+// never reads. Each test calls through a signature of its own, so no other
+// closure stands in for the one it states.
+
+struct Gauge {
+    level: i32,
+}
+
+struct Pair {
+    left: Gauge,
+    right: Gauge,
+}
+
+fn between_stores<T>(g: &mut Gauge, f: fn(&mut Gauge) -> T) -> [T, i32] {
+    g.level = 5;
+    let seen = f(g);
+    g.level = 12;
+    return [seen, g.level];
+}
+
+test "a store a capture-free closure reads is kept" {
+    let mut g = Gauge { level: 1 };
+    let f = builtin::black_box(|g: &mut Gauge| g.level);
+    assert between_stores(&mut g, f) == [5, 12];
+}
+
+test "a store a capturing closure reads is kept" {
+    let mut g = Gauge { level: 1 };
+    let base = builtin::black_box(100 as i64);
+    let f = builtin::black_box(|g: &mut Gauge| g.level as i64 + base);
+    assert between_stores(&mut g, f) == [105 as i64, 12];
+}
+
+fn between_stores_to_both(a: &mut Gauge, b: &mut Gauge, f: fn(&mut Gauge, &mut Gauge) -> i32) -> i32 {
+    a.level = 3;
+    b.level = 5;
+    let seen = f(a, b);
+    a.level = 12;
+    b.level = 12;
+    return seen;
+}
+
+test "a store read through the parameter after an unread one is kept" {
+    let mut a = Gauge { level: 1 };
+    let mut b = Gauge { level: 1 };
+    let f = builtin::black_box(|_a: &mut Gauge, b: &mut Gauge| b.level);
+    assert between_stores_to_both(&mut a, &mut b, f) == 5;
+}
+
+fn climb(g: &mut Gauge, f: fn(&mut Gauge)) -> i32 {
+    let mut steps = 0;
+    while g.level < 3 && steps < 10 {
+        f(g);
+        steps += 1;
+    }
+    return steps;
+}
+
+test "a loop reads the field a closure writes in it" {
+    let mut g = Gauge { level: builtin::black_box(0) };
+    let f = builtin::black_box(|g: &mut Gauge| {
+        g.level += 1;
+    });
+    assert climb(&mut g, f) == 3;
+}
+
+fn write_through_result(p: &mut Pair, f: fn(&mut Pair) -> &mut Gauge) -> [i32, i32] {
+    let before = p.right.level;
+    let part = f(p);
+    part.level = 9;
+    return [before, p.right.level];
+}
+
+test "a reference a closure returns names a part of its argument" {
+    let mut p = Pair { left: Gauge { level: 1 }, right: Gauge { level: builtin::black_box(2) } };
+    let f = builtin::black_box(|p: &mut Pair| &mut p.right);
+    assert write_through_result(&mut p, f) == [2, 9];
+}
