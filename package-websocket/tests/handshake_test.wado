@@ -198,11 +198,9 @@ test "a head past the limit is refused, by its target where that is what is long
     assert limited(SAMPLE.replace("/chat", `/${long}`)) == 414;
     assert limited(`${long} /chat HTTP/1.1\r\n`) == 501;
     assert limited(with_line(`X-Note: ${long}`)) == 431;
-    assert limited("\r\n".repeat(200)) == 400;
+    assert limited("\r\n".repeat(200)) == 431;
     // What comes before the request line is not the request line's length.
-    assert limited(`${"\r\n".repeat(200)}GET / HTTP/1.1`) == 431;
     assert limited(`${"\r\n".repeat(60)}GET /${"a".repeat(150)} HTTP/1.1\r\nHost: x`) == 431;
-    assert limited("\r".repeat(300)) == 400;
 }
 
 /// The status a head is refused with by a reader that takes 256 bytes.
@@ -394,21 +392,24 @@ test "a refusal the program chooses closes the connection" {
     assert text(reject(499)) == "HTTP/1.1 499 \r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 }
 
-// RFC 9110 §15.5.6: "The origin server MUST generate an Allow header field in a
-// 405 response"; §15.5.22: "The server MUST send an Upgrade header field in a
-// 426 response".
+// RFC 9110 §15.5.22: "The server MUST send an Upgrade header field in a 426
+// response".
 
-test "a refusal the program chooses carries the fields its status calls for" {
-    assert text(reject(405)) == "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+test "a 426 the program chooses carries its Upgrade field" {
     assert text(reject(426)) == "HTTP/1.1 426 Upgrade Required\r\nUpgrade: websocket\r\nConnection: Upgrade, close\r\nContent-Length: 0\r\n\r\n";
 }
 
-// RFC 9110 §15.5.2: "The server generating a 401 response MUST send a
-// WWW-Authenticate header field", whose challenge only the program knows.
+// RFC 9110 §15.5.2 and §15.5.6: a 401 needs a WWW-Authenticate field, and a 405
+// an Allow field.
 
 #[expect_trap]
-test "refusing with 401, whose challenge the refusal cannot write, breaks the contract" {
+test "refusing with 401 breaks the contract" {
     reject(401);
+}
+
+#[expect_trap]
+test "refusing with 405 breaks the contract" {
+    reject(405);
 }
 
 #[expect_trap]

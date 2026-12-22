@@ -202,7 +202,8 @@ pub fn listen<affine W: Waitable = Nothing>(
     limits: Limits = Limits {},
 ) -> Result<Server<W>, ErrorCode> with (TcpSocket, Stream)
     contract limits.max_head > 0
-    contract limits.admit_messages(), "the limits admit a control frame and an empty message"
+    contract limits.max_frame >= MAX_CONTROL_PAYLOAD
+    contract limits.max_message >= 0
     contract limits.max_backlog >= 0
     contract limits.max_clients > 0
     contract limits.handshake_timeout <= MAX_TIMEOUT
@@ -349,7 +350,7 @@ impl<affine W: Waitable> Server<W> {
     /// as 403 for an origin the server does not serve (§4.2.2).
     pub fn reject(&mut self, id: &ClientId, status: i32) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
-        contract can_reject_with(status), "a refusal is a client or server error, and no 401"
+        contract can_reject_with(status), "a refusal is a client or server error other than 401 and 405"
     {
         let at = self.deciding(id);
         let _ = self.write(at, reject(status));

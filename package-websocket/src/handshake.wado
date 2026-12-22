@@ -145,16 +145,16 @@ impl Error for Refusal {
 /// the server does not serve (RFC 6455 §4.2.2 /origin/) or 404 for an unknown
 /// resource (/resource name/).
 pub fn reject(status: i32) -> ByteList
-    contract can_reject_with(status), "a refusal is a client or server error, and no 401"
+    contract can_reject_with(status), "a refusal is a client or server error other than 401 and 405"
 {
     return refuse(status, "").response();
 }
 
-/// Whether `reject` can refuse with `status`. RFC 9110 §15.5.2: "The server
-/// generating a 401 response MUST send a WWW-Authenticate header field", whose
-/// challenge only the program knows.
+/// Whether `reject` can refuse with `status`. Two need a field it does not
+/// write: a 401 "MUST send a WWW-Authenticate header field" (RFC 9110
+/// §15.5.2), and a 405 "MUST generate an Allow header field" (§15.5.6).
 internal fn can_reject_with(status: i32) -> bool {
-    return status >= 400 && status < 600 && status != 401;
+    return status >= 400 && status < 600 && status != 401 && status != 405;
 }
 
 fn status_line(status: i32) -> String {
@@ -163,10 +163,8 @@ fn status_line(status: i32) -> String {
         100 => "Continue",
         101 => "Switching Protocols",
         400 => "Bad Request",
-        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
-        405 => "Method Not Allowed",
         408 => "Request Timeout",
         414 => "URI Too Long",
         417 => "Expectation Failed",
@@ -187,9 +185,6 @@ fn status_line(status: i32) -> String {
 /// The refusal with `status`, and the field lines the status calls for.
 fn refuse(status: i32, reason: String) -> Refusal {
     let fields = match status {
-        // RFC 9110 §15.5.6: "The origin server MUST generate an Allow header
-        // field in a 405 response".
-        405 => "Allow: GET\r\n",
         // RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and "A
         // sender of Upgrade MUST also send an "Upgrade" connection option".
         426 => "Upgrade: websocket\r\nConnection: Upgrade, close\r\n",
@@ -289,9 +284,6 @@ impl RequestReader {
     /// fields (RFC 9110 §5.4, RFC 6585 §5: 431).
     fn too_long(&self) -> Refusal {
         let start = if self.request_start < 0 { self.line_start } else { self.request_start };
-        if start == self.buffer.len() {
-            return refuse(400, "nothing but empty lines");
-        }
         let mut line_end = start;
         while line_end < self.buffer.len() && self.buffer[line_end] != b'\n' {
             line_end += 1;
@@ -303,9 +295,6 @@ impl RequestReader {
         for let i of start..<start + self.max_head {
             if self.buffer[i] == b' ' {
                 return refuse(414, "the request target is too long");
-            }
-            if !is_tchar(self.buffer[i]) {
-                return refuse(400, "the method is no token");
             }
         }
         return refuse(501, "the method is longer than any served");

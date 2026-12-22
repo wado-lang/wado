@@ -89,7 +89,8 @@ or failed. An open client whose read ends is closing from then on.
 `Limits` bounds what a client may cost:
 
 - `max_head`: the size of the request head. Past it, the request is refused
-  with 414 where the request line is what is long, and 431 otherwise.
+  with 414 where the target is what is long, 501 where the method is, and 431
+  otherwise.
 - `max_frame` and `max_message`: what a client may send (RFC 6455 §10.4). Past
   either, the connection fails with 1009.
 - `max_backlog`: what a client may leave unread. A send to a client already
@@ -171,9 +172,9 @@ that holds it.
 | 9110 §7.8                   | "If a server receives both an Upgrade and an Expect header field with the "100-continue" expectation … MUST send a 100 (Continue) response before … 101"              | an expectation of 100-continue is met before the 101, and another refused                                                 |
 | 9110 §8.6                   | `Content-Length = 1*DIGIT`                                                                                                                                            | a request that carries or frames content is refused                                                                       |
 | 9110 §9.1                   | "An origin server that receives a request method that is unrecognized or not implemented SHOULD respond with the 501 (Not Implemented) status code"                   | a method other than GET is refused                                                                                        |
-| 9110 §15.5.2                | "The server generating a 401 response MUST send a WWW-Authenticate header field"                                                                                      | refusing with 401, whose challenge the refusal cannot write, breaks the contract                                          |
-| 9110 §15.5.6                | "The origin server MUST generate an Allow header field in a 405 response"                                                                                             | a refusal the program chooses carries the fields its status calls for                                                     |
-| 9110 §15.5.22               | "The server MUST send an Upgrade header field in a 426 response"                                                                                                      | a refusal the program chooses carries the fields its status calls for                                                     |
+| 9110 §15.5.2                | "The server generating a 401 response MUST send a WWW-Authenticate header field"                                                                                      | refusing with 401 breaks the contract                                                                                     |
+| 9110 §15.5.6                | "The origin server MUST generate an Allow header field in a 405 response"                                                                                             | refusing with 405 breaks the contract                                                                                     |
+| 9110 §15.5.22               | "The server MUST send an Upgrade header field in a 426 response"                                                                                                      | a 426 the program chooses carries its Upgrade field                                                                       |
 | 6455 §4.2.1                 | a handshake that does not match, "including … any violations of the ABNF grammar", "the server MUST stop processing … and return … (such as 400 Bad Request)"         | a request line that breaks its grammar is malformed; an Upgrade or Connection member that breaks its grammar is malformed |
 | 6455 §4.2.1 ¶1              | "An HTTP/1.1 or higher GET request"                                                                                                                                   | a request below HTTP/1.1 is not an upgrade, and one above HTTP/1 is not served                                            |
 | 6455 §4.2.1 ¶3–4            | `Upgrade` holds "websocket", `Connection` holds "Upgrade", each "treated as an ASCII case-insensitive value"                                                          | Upgrade and Connection are token lists, matched case-insensitively                                                        |

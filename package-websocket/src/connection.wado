@@ -99,13 +99,6 @@ pub struct Limits {
     pub close_timeout: Duration = 5_000_000_000,
 }
 
-impl Limits {
-    /// Whether a connection can run under the frame and message bounds.
-    internal fn admit_messages(&self) -> bool {
-        return self.max_frame >= MAX_CONTROL_PAYLOAD && self.max_message >= 0;
-    }
-}
-
 enum State {
     Open,
     /// This end sent a Close frame and waits for the client's.
@@ -162,9 +155,7 @@ pub struct Connection {
 }
 
 impl Connection {
-    pub fn new(limits: Limits) -> Connection
-        contract limits.admit_messages(), "the limits admit a control frame and an empty message"
-    {
+    pub fn new(limits: Limits) -> Connection {
         return Connection {
             decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
             max_message: limits.max_message,
@@ -222,11 +213,11 @@ impl Connection {
     }
 
     pub fn send_text<S: AsStrSlice>(&mut self, text: S) -> Result<(), SendError> {
-        return self.send_data(Opcode::Text, text.as_str_slice().bytes().collect());
+        return self.send(Opcode::Text, text.as_str_slice().bytes().collect());
     }
 
     pub fn send_binary(&mut self, data: ByteList) -> Result<(), SendError> {
-        return self.send_data(Opcode::Binary, data);
+        return self.send(Opcode::Binary, data);
     }
 
     /// Sends a Ping (§5.5.2). The client answers it with a Pong carrying the
@@ -234,11 +225,7 @@ impl Connection {
     pub fn ping(&mut self, data: ByteList) -> Result<(), SendError>
         contract data.len() <= MAX_CONTROL_PAYLOAD
     {
-        if self.state != State::Open {
-            return Err(SendError::Closed);
-        }
-        self.queue(Opcode::Ping, data);
-        return Ok(());
+        return self.send(Opcode::Ping, data);
     }
 
     /// Starts the closing handshake (§7.1.2) with `code` and `reason`. The
@@ -246,10 +233,7 @@ impl Connection {
     pub fn close<S: AsStrSlice>(&mut self, code: u16, reason: S) -> Result<(), SendError>
         contract server_sends(code), "the close code must be one a server may send"
     {
-        if self.state != State::Open {
-            return Err(SendError::Closed);
-        }
-        self.queue(Opcode::Close, close_payload(code, reason));
+        self.send(Opcode::Close, close_payload(code, reason))?;
         self.state = State::CloseSent;
         return Ok(());
     }
@@ -265,11 +249,13 @@ impl Connection {
         return self.state == State::Closed;
     }
 
-    fn send_data(&mut self, opcode: Opcode, data: ByteList) -> Result<(), SendError> {
+    /// Queues a frame the program sends, unless a Close frame was sent or
+    /// received.
+    fn send(&mut self, opcode: Opcode, payload: ByteList) -> Result<(), SendError> {
         if self.state != State::Open {
             return Err(SendError::Closed);
         }
-        self.queue(opcode, data);
+        self.queue(opcode, payload);
         return Ok(());
     }
 
