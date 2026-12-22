@@ -138,8 +138,13 @@ generate a program for a device and check it there:
 2. `wado` looks the outcome up in its cache, and compiles the program where it
    is not there. `Evaluated` carries the outcome where it is settled, by the
    cache or by a compile that failed, and otherwise the compiled component.
-3. The runner runs the component on its own host, gives the outcome to the
-   test, and sends it to `wado` with `EvalRan`, for the cache.
+3. The runner runs the component on its own host, sends the outcome to `wado`
+   with `EvalRan`, for the cache, and gives it to the test.
+
+An evaluation is a task of the runner's own, since a worker may end in the
+middle of one. A program whose worker has ended does not run, and `EvalRan`
+says so. One already running then runs to its end, and the runner reports the
+test only after it, so no two tests ever share the device.
 
 The program reaches what it does under a plain `wado test`
 ([WEP: Eval](./wep-2026-09-26-eval.md)), plus the runner's device: no file, no
@@ -176,9 +181,11 @@ device took part in it.
 
 - No test result is cached under `--on`, so every run reruns every test on the
   device.
-- The key of a cached `eval` outcome leaves out the runner's environment. A
-  variable the device's library reads, such as `XLA_FLAGS`, changes no key, so
-  an outcome cached under one value answers for another. `--no-cache` avoids it.
+- The key of a cached `eval` outcome leaves out the runner's environment, and on
+  `wado-run-pjrt` the hardware behind the plugin. A variable the device's
+  library reads, such as `XLA_FLAGS`, changes no key, and neither does another
+  accelerator under the same plugin file, so an outcome cached before the change
+  answers after it. `--no-cache` avoids it.
 - On `wado-run-pjrt`, an evaluated program opens a PJRT client of its own while
   the test may hold one. XLA's CPU plugin allows that. A TPU's is untried.
 - `<command>` is split at whitespace with no quoting, so neither the runner's

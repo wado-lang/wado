@@ -51,7 +51,7 @@ struct Wire {
     given_up: watch::Sender<bool>,
     loads: Pending<Result<Interface, String>>,
     runs: Pending<Result<RanTest, String>>,
-    programs: Pending<Outcome>,
+    programs: Pending<Option<Outcome>>,
     /// The file each loaded module was compiled from, which its `eval` calls
     /// are made for.
     paths: Mutex<BTreeMap<u32, String>>,
@@ -435,7 +435,9 @@ impl Programs {
             ran.await
         };
         match time::timeout(EVAL_WITHIN, asked).await {
-            Ok(Ok(outcome)) => record.keep_success(outcome),
+            Ok(Ok(Some(outcome))) => record.keep_success(outcome),
+            // The program did not run.
+            Ok(Ok(None)) => {}
             // The runner is gone, which the test it ran reports.
             Ok(Err(_)) => {}
             Err(_) => drop(wire.missed("an eval", EVAL_WITHIN)),
@@ -510,8 +512,9 @@ fn route(
             let Some(path) = lock(&wire.paths).get(&module).cloned() else {
                 return Err(broken(format!("an eval for module {module}, not loaded")));
             };
-            // The clock stops and restarts here, not in the task, so in the
-            // order the test entered and left each `eval`.
+            // The clock stops here, not in the task, and restarts before the
+            // test can call `eval` again: in the task ahead of a settled
+            // answer's send, and otherwise on `EvalRan`.
             let clock = if by_test {
                 let clock = wire.running_clock("an eval")?;
                 clock.enter_eval();
@@ -724,7 +727,7 @@ mod tests {
                     FromRunner::EvalRan {
                         program,
                         by_test: true,
-                        outcome,
+                        outcome: Some(outcome),
                     },
                     printed(running, "ran"),
                 ]

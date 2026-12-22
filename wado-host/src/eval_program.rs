@@ -8,13 +8,13 @@
 use std::sync::{Arc, OnceLock};
 
 use wasmtime::component::{Component, HasSelf, Linker};
-use wasmtime::{Engine, GcHeapOutOfMemory, ResourceLimiter, Trap};
+use wasmtime::{Engine, GcHeapOutOfMemory, ResourceLimiter, Store, Trap};
 use wasmtime_wasi::I32Exit;
 use wasmtime_wasi::cli::{WasiCli, WasiCliView};
 use wasmtime_wasi::p3::bindings::Command;
 use wasmtime_wasi::p3::bindings::cli::{exit, stderr, stdout};
 
-use crate::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine, guest_store};
+use crate::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine};
 use crate::guest::{Guest, GuestState};
 use crate::options::OptLevel;
 use crate::random;
@@ -205,7 +205,10 @@ async fn run<T: Guest>(
     fuel: u64,
 ) -> Outcome {
     let (guest, stdout, stderr) = GuestState::evaluated();
-    let mut store = guest_store(engine, make(guest));
+    // Not a `guest_store`: a device takes a model's weights in one call, but the
+    // cap on fibers stays, whose stacks the ceiling does not count.
+    let mut store = Store::new(engine, make(guest));
+    store.set_hostcall_fuel(usize::MAX);
     // A box of a type without a size allocates nothing, so none leaks.
     store.limiter(|_| Box::leak(Box::new(Ceiling)));
     store.set_fuel(fuel).expect("the eval engine consumes fuel");

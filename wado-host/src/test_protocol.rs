@@ -153,10 +153,12 @@ pub enum FromRunner {
         fuel: u64,
     },
     /// What `program` came to, evaluated by the test itself where `by_test`.
+    /// `None` where it did not run, since the worker that evaluated it had
+    /// ended.
     EvalRan {
         program: u32,
         by_test: bool,
-        outcome: Outcome,
+        outcome: Option<Outcome>,
     },
     /// How `test` went, or why it could not start.
     Ran {
