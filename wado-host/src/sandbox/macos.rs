@@ -17,7 +17,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::terminal::give_terminal;
 use super::{Access, Availability, Child, Command, Network, Policy, Refusals, Spawned, Stdio};
@@ -317,13 +318,20 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
     })
 }
 
+/// How long [`settle`] waits at most.
+const SETTLE_LIMIT: Duration = Duration::from_secs(1);
+
 /// Wait until every stopped process of `group` has come to rest. Darwin reports
 /// a stop while the thread that read the terminal from the background still
 /// runs in the kernel, on its way to sleep. A `SIGCONT` before it sleeps is
 /// lost on it, and the read never returns, whatever is typed.
+///
+/// A thread stuck in the kernel, as on a mount that stopped answering, never
+/// rests, so the wait ends at `SETTLE_LIMIT`.
 pub(super) fn settle(group: libc::pid_t) {
-    while members(group).into_iter().any(is_stopping) {
-        std::thread::sleep(Duration::from_micros(100));
+    let start = Instant::now();
+    while start.elapsed() < SETTLE_LIMIT && members(group).into_iter().any(is_stopping) {
+        thread::sleep(Duration::from_micros(100));
     }
 }
 

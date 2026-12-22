@@ -1,0 +1,51 @@
+# Temporary: checks the macOS fix without instrumentation.
+name: Tmp terminal hang
+on:
+  push:
+    branches: [gfx/exciting-noether-lunu8j]
+    paths: [.github/workflows/tmp-t*]
+concurrency:
+  group: tmp-terminal-hang
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  hang:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cc -O1 -o probe tmp-probe/probe.c && ./probe
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tmp-terminal-hang
+          save-if: true
+      - run: cargo test --locked -p wado-host --lib sandbox
+      - name: Loop
+        run: |
+          set -u
+          bin=$(cargo test --locked -p wado-host --lib --no-run --message-format=json 2> /dev/null |
+            jq -r 'select(.executable != null) | .executable' | tail -n 1)
+          test -x "$bin"
+          mkdir -p out
+          end=$(( $(date +%s) + 960 ))
+          worker() {
+            local runs=0 bad=0
+            while [ "$(date +%s)" -lt "$end" ]; do
+              if ! "$bin" --exact sandbox::tests::a_child_holds_the_terminal_it_inherits > "out/run-$1" 2>&1; then
+                cp "out/run-$1" "out/trace-$1-$runs"
+                bad=$((bad + 1))
+              fi
+              runs=$((runs + 1))
+            done
+            echo "worker $1: $runs runs, $bad bad"
+          }
+          for w in 1 2 3 4 5 6; do worker "$w" & done
+          wait
+          tail -n +1 out/trace-* || echo "no hang"
