@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797978116798,
+  "lastUpdate": 1797979102387,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98881,6 +98881,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8438bf7bd8162b789e2218228fee214c27571010"
         },
         "date": 1797978116243,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "30a898d5fa120c1f1f1b695a4baf69816f5b7e00",
+          "message": "Merge pull request #3209 from wado-lang/claude/eval-on-runner\n\nfeat(test): a program a test evaluates reaches the runner's device",
+          "timestamp": "2026-12-23T07:03:59+09:00",
+          "tree_id": "f5dd413c44970036880f3899602ce34a83695a21",
+          "url": "https://github.com/wado-lang/wado/commit/30a898d5fa120c1f1f1b695a4baf69816f5b7e00"
+        },
+        "date": 1797979102132,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
