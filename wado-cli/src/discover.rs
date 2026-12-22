@@ -402,7 +402,17 @@ pub fn discover_tree(root: &Path, filters: Filters<'_>) -> Result<Vec<PackageFil
 
 /// The `*.wado` files of the package at `root`, its sub-packages left out.
 pub fn package_files(root: &Path, filters: Filters<'_>) -> Result<Vec<PathBuf>, CliExit> {
-    Ok(walk_package(root, filters, &mut GitListings::default())?.files)
+    Ok(package_sources(root, filters)?.0)
+}
+
+/// The `*.wado` and the `*.md` files of the package at `root`, its
+/// sub-packages left out.
+pub fn package_sources(
+    root: &Path,
+    filters: Filters<'_>,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), CliExit> {
+    let found = walk_package(root, filters, &mut GitListings::default())?;
+    Ok((found.files, found.markdown))
 }
 
 fn walk_package(

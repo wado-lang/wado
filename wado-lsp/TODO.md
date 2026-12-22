@@ -90,6 +90,10 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
   answer from saved text: a declaration that exists only in an unsaved buffer
   is unknown to them. So `prepareRename` refuses a name that `rename`, which
   reads every open buffer, would rename.
+- [ ] The VS Code extension syncs Wado documents only, so the server never
+  holds a Markdown buffer. A rename computes its Markdown edits from the file
+  on disk, and an editor holding unsaved changes to that file applies them to
+  text they were not computed against.
 
 ## Package-Wide Analysis
 

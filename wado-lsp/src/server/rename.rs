@@ -4,18 +4,22 @@
 //! edit every file that names the declaration. So the rename analyzes a
 //! synthetic entry importing each module of the package, as the lister
 //! [`package_sources`] lists them, rooted at the nearest `wado.toml` or else
-//! at the document's directory. An open document is read as its buffer holds
-//! it, since the edits apply to what the editor shows.
+//! at the document's directory. The edits reach the `wado` blocks of the
+//! package's Markdown that quote an edited file
+//! ([`RenamePlan::carry_into_markdown`]). An open document, source or Markdown,
+//! is read as its buffer holds it, since the edits apply to what the editor
+//! shows.
 //!
-//! The names a rename changes outside the source ([`RenameNotice`]) go to a
-//! client that confirms annotated edits as one annotation asking to confirm
-//! every edit, and to any other as a warning shown beside the edit.
+//! The names a rename changes outside the source ([`RenameNotice`]), and the
+//! blocks it leaves spelling the old name ([`BlockNotice`]), go to a client
+//! that confirms annotated edits as one annotation asking to confirm every
+//! edit, and to any other as a warning shown beside the edit.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use wado_compiler::use_declaration;
+use wado_compiler::{CompilerHost, use_declaration};
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
 
@@ -28,7 +32,7 @@ use crate::server::rpc::{
 };
 use crate::text::{self, PositionEncoding};
 use crate::uri::Uri;
-use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames};
+use crate::{Engine, FilesystemCompilerHost, MarkdownFile, RenamePlan, RenameTarget, WireNames};
 
 /// The synthetic entry's file name, beside the package's root manifest. It is
 /// never read: its text is the imports.
@@ -63,12 +67,12 @@ pub(crate) async fn rename(
         .parent()
         .ok_or_else(|| format!("{uri} names no file"))?;
     let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
-    let specs = package_sources::list(&root)
+    let sources = package_sources::list(&root)
         .ok_or("this server cannot list the package's files, which a rename edits")??;
 
     let target = module_spec(&root, &path)?;
     let mut imports: Vec<String> = vec![target.clone()];
-    imports.extend(specs.into_iter().filter(|spec| *spec != target));
+    imports.extend(sources.modules.into_iter().filter(|spec| *spec != target));
     let synthetic: String = imports
         .iter()
         .enumerate()
@@ -100,7 +104,7 @@ pub(crate) async fn rename(
     let line = params.position.line as usize;
     let line_text = text.split('\n').nth(line).unwrap_or("");
     let column = text::character_to_byte_offset(line_text, params.position.character, encoding);
-    let plan = workspace
+    let mut plan = workspace
         .rename(
             &entry_uri,
             &RenameTarget::Position {
@@ -114,6 +118,19 @@ pub(crate) async fn rename(
         )
         .await
         .map_err(|e| e.to_string())?;
+    let mut markdown = Vec::new();
+    for path in &sources.markdown {
+        let display = path.display();
+        let bytes = host
+            .load_source(&path.to_string_lossy())
+            .await
+            .map_err(|e| format!("{display}: {e}"))?;
+        markdown.push(MarkdownFile {
+            uri: Uri::from_file_path(path).as_str().to_string(),
+            text: String::from_utf8(bytes).map_err(|e| format!("{display}: {e}"))?,
+        });
+    }
+    plan.carry_into_markdown(&markdown);
     Ok(workspace_edit(&plan, encoding, notices))
 }
 
@@ -134,9 +151,17 @@ fn workspace_edit(
     encoding: PositionEncoding,
     notices: Notices,
 ) -> (WorkspaceEdit, Option<String>) {
-    let described: Vec<String> = plan.notices.iter().map(ToString::to_string).collect();
+    let described: Vec<String> = plan
+        .notices
+        .iter()
+        .map(ToString::to_string)
+        .chain(plan.blocks.iter().map(|block| {
+            let path = Uri::new(&block.uri).to_filename();
+            format!("{path}:{}: {block}", block.line)
+        }))
+        .collect();
     let summary = format!(
-        "Renaming `{}` to `{}` changes names outside the source:",
+        "Renaming `{}` to `{}` reaches past its edits:",
         plan.old_name, plan.new_name
     );
     let confirm = !described.is_empty() && notices == Notices::Confirm;

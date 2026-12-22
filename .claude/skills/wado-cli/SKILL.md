@@ -414,6 +414,12 @@ library imports, and a `#[param]` global's `-D` name.
 `--keep-wire-name` keeps a field's or case's serialized name instead, adding
 `#[wire(name = "…")]` to it.
 
+The edits reach the package's Markdown too: a `wado` block that names its
+source (`<!-- {"source": "./tests/a.wado"} -->`) takes the edits on the lines it
+quotes, so `wado test` still finds it verbatim. A block that names no source,
+or no longer quotes the one it names, is left as it is, with a warning where it
+spells the old name.
+
 ## New Packages and Workspaces
 
 `wado init` lays out a package in the current directory, as the standard package

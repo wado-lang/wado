@@ -121,6 +121,41 @@ fn rename_leaves_a_nested_package_out() {
         .stderr(predicate::str::contains("1 edit in 1 file"));
 }
 
+/// A `wado` block that names its source takes the edits on the lines it
+/// quotes, and one that names none is left and warned of.
+#[test]
+fn rename_reaches_the_markdown_that_quotes_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| write_under(&dir, name, text);
+    write("wado.toml", &manifest("docs", ""));
+    write("src/lib.wado", LIB);
+    write(
+        "tests/readme_test.wado",
+        "use { helper } from \"../src/lib.wado\";\ntest {\n    assert helper() == 1;\n}\n",
+    );
+    write(
+        "README.md",
+        "# Docs\n\n<!-- {\"source\": \"./tests/readme_test.wado\"} -->\n\n```wado\nassert helper() == 1;\n```\n",
+    );
+    write("docs/guide.md", "```wado\nlet n = helper();\n```\n");
+    wado_in(dir.path())
+        .args(["edit", "rename", "src/lib.wado:1:8", "assist", "--apply"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "README.md:6:8: `helper` -> `assist`",
+        ))
+        .stderr(predicate::str::contains(
+            "docs/guide.md:1: a `wado` block that names no source spells `helper`",
+        ))
+        .stderr(predicate::str::contains("4 edits in 3 files"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("README.md")).unwrap(),
+        "# Docs\n\n<!-- {\"source\": \"./tests/readme_test.wado\"} -->\n\n```wado\nassert assist() == 1;\n```\n"
+    );
+    wado_in(dir.path()).args(["test"]).assert().success();
+}
+
 #[test]
 fn rename_refuses_a_capture() {
     let dir = tempfile::tempdir().unwrap();

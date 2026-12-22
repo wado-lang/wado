@@ -14,7 +14,7 @@ use wado_manifest::RegistryComponentNeed;
 
 use crate::args::{self, CliExit};
 use crate::dep_component::pull_component;
-use crate::query_adapter::package_module_specs;
+use crate::query_adapter::package_sources as list_package;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_lsp::host::package_sources;
 
@@ -111,7 +111,7 @@ pub async fn run(_opts: LspOptions) -> Result<(), CliExit> {
     let (needs_tx, needs) = mpsc::unbounded_channel();
     install_prefetcher(needs_tx);
     package_sources::set_lister(|root| {
-        package_module_specs(root).map_err(|e| e.message.trim().to_string())
+        list_package(root).map_err(|e| e.message.trim().to_string())
     });
     // The server blocks its thread on stdin, so it gets one of its own and
     // this task stays free to watch the pulls.

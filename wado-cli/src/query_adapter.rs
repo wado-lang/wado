@@ -9,6 +9,7 @@ use tokio::task::JoinSet;
 
 use serde_json::json;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_lsp::host::package_sources::PackageSources;
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
 };
@@ -440,25 +441,34 @@ async fn prepare_references_query(notation: &str, base: &str) -> Result<SymbolQu
     })
 }
 
-/// Every `.wado` under `base`, analyzed as one, for an edit that reaches
-/// wherever the target `module` is used: the engine, its host and the URI of
-/// its synthetic entry. Unlike a query, which answers for what analyzes, an
-/// edit refuses a workspace that leaves a file out, since what that file
-/// names would go unedited.
+/// Every `.wado` of the package at `base`, analyzed as one, for an edit that
+/// reaches wherever the target `module` is used: the engine, its host, the URI
+/// of its synthetic entry, and the package's Markdown files. Unlike a query,
+/// which answers for what analyzes, an edit refuses a workspace that leaves a
+/// file out, since what that file names would go unedited.
 pub(crate) async fn open_package_for_edit(
     base: &str,
     module: &str,
-) -> Result<(wado_lsp::Engine, FilesystemCompilerHost, String), CliExit> {
+) -> Result<
+    (
+        wado_lsp::Engine,
+        FilesystemCompilerHost,
+        String,
+        Vec<PathBuf>,
+    ),
+    CliExit,
+> {
     let env = query_env(base).await?;
     let invocations = symbol_invocations(module, &env).await?;
-    let loadable = package_module_specs(&env.base_dir)?;
-    let (engine, dropped) = open_workspace(&env, loadable, Some(module), invocations).await?;
+    let sources = package_sources(&env.base_dir)?;
+    let (engine, dropped) =
+        open_workspace(&env, sources.modules, Some(module), invocations).await?;
     if !dropped.is_empty() {
         return Err(CliExit::error(
             "the files above do not analyze, and an edit would miss what they name",
         ));
     }
-    Ok((engine, env.host, env.uri))
+    Ok((engine, env.host, env.uri, sources.markdown))
 }
 
 /// An engine on `env`'s entry importing `target`, when given, and every module
@@ -574,12 +584,16 @@ fn workspace_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
     Ok(module_specs(root, files))
 }
 
-/// [`workspace_module_specs`] for the package at `root` alone, which an edit
-/// reads, and `wado lsp` lists for one: a package nested inside is one of its
-/// own, with dependencies this one lacks.
-pub(crate) fn package_module_specs(root: &Path) -> Result<Vec<String>, CliExit> {
-    let files = discover::package_files(root, &discover::no_filters)?;
-    Ok(module_specs(root, files))
+/// The files of the package at `root` alone, which an edit reads, and `wado
+/// lsp` lists for one: its modules as [`workspace_module_specs`] names them,
+/// and its Markdown. A package nested inside is one of its own, with
+/// dependencies this one lacks.
+pub(crate) fn package_sources(root: &Path) -> Result<PackageSources, CliExit> {
+    let (files, markdown) = discover::package_sources(root, &discover::no_filters)?;
+    Ok(PackageSources {
+        modules: module_specs(root, files),
+        markdown,
+    })
 }
 
 /// The specs, sorted, of `files` under `root`, the synthetic entry left out.
@@ -906,7 +920,7 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
     let module = WadoPath::of_host(relative)
         .map_err(|_| missing())?
         .into_string();
-    if !package_module_specs(root)?.contains(&module) {
+    if !package_sources(root)?.modules.contains(&module) {
         return Err(missing());
     }
     Ok(module)

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
-use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames};
+use wado_lsp::{MarkdownFile, NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
 use crate::discover::display_path;
@@ -286,12 +286,25 @@ async fn rename(
     // outside a package, from `base`.
     let root = nearest_manifest_dir(&base_dir, &Disk).unwrap_or_else(|| base_dir.clone());
     let locator = parse_locator(&base_dir, &root, locator)?;
-    let (engine, host, uri) =
+    let (engine, host, uri, markdown) =
         open_package_for_edit(&root.to_string_lossy(), locator.module()).await?;
-    engine
+    let mut plan = engine
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
-        .map_err(|e| CliExit::error(e.to_string()))
+        .map_err(|e| CliExit::error(e.to_string()))?;
+    let markdown = markdown
+        .iter()
+        .map(|path| {
+            let text = fs::read_to_string(path)
+                .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+            Ok(MarkdownFile {
+                uri: Uri::from_file_path(path).as_str().to_string(),
+                text,
+            })
+        })
+        .collect::<Result<Vec<_>, CliExit>>()?;
+    plan.carry_into_markdown(&markdown);
+    Ok(plan)
 }
 
 /// Each edit as ``file:line:column: `old` -> `new` ``, the position 1-based in
@@ -321,6 +334,10 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
         {
             eprintln!("  --keep-wire-name keeps the old one");
         }
+    }
+    for block in &plan.blocks {
+        let display = display_from(&cwd, &path_of(&block.uri));
+        eprintln!("warning: {display}:{}: {block}", block.line);
     }
     let files = plan.files.len();
     eprintln!(

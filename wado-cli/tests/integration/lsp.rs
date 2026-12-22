@@ -800,6 +800,35 @@ fn lsp_rename_edits_the_whole_package() {
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 
+/// A rename edits the `wado` blocks of the package's Markdown that quote an
+/// edited file, an open document as its buffer reads.
+#[test]
+fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
+    let (tmpdir, root) = rename_package();
+    let block =
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n";
+    std::fs::write(tmpdir.path().join("README.md"), block).unwrap();
+    let readme_uri = format!("{root}/README.md");
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize();
+    // Unsaved: a heading the file on disk does not have.
+    session.open_doc(&readme_uri, &format!("# Docs\n\n{block}"));
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let changes = &resp["result"]["changes"];
+    let assist = || "assist".to_string();
+    assert_eq!(
+        edits_in(changes, &readme_uri),
+        [(5, 7, 13, assist()), (5, 18, 24, assist())]
+    );
+    assert_eq!(changes.as_object().unwrap().len(), 4, "got: {changes}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
 /// A rename the engine refuses answers with an error that says why.
 #[test]
 fn lsp_rename_refusal_is_an_error() {
