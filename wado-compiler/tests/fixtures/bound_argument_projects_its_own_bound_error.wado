@@ -1,0 +1,17 @@
+// A bound's argument cannot project through that bound: `T::Out` in
+// `T: Conv<T::Out>` is the `Out` of `Conv` at that very argument, a type
+// written in terms of itself. A parameter of its own names it.
+
+trait Conv<X> with () {
+    type Out;
+    fn get(&self) -> X;
+}
+
+fn f<T: Conv<T::Out>>(t: T) -> T::Out {
+    return t.get();
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":10:14: analysis error: `T::Out` projects through `Conv`, the bound it is an argument of; name it with a parameter of its own, bound by `Out = …`"}

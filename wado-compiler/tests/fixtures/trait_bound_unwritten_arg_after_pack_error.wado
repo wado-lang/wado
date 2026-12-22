@@ -1,0 +1,13 @@
+// A parameter after a pack is written too. The pack takes what the others
+// leave over, so one argument is `K`'s and leaves `L` without any.
+
+trait Foo<..P, K, L> with () {
+    fn get(&self, k: K) -> L;
+}
+
+fn f<T: Foo<bool>>(_t: &T) {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:9: analysis error: `Foo` takes `L`, which has no default; write `Foo<…>`"}

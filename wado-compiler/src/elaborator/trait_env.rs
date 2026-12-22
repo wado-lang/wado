@@ -572,18 +572,31 @@ pub(super) struct TraitDeclHeader {
 }
 
 impl TraitDeclHeader {
-    /// Report a reference to this trait writing more type arguments than it
-    /// declares parameters. An effect parameter takes none, and a pack takes
-    /// any surplus.
-    pub(super) fn surplus_type_args(&self, written: usize, span: Span) -> Option<TypeError> {
-        if self.type_params.iter().any(|p| p.is_pack) {
-            return None;
+    /// Report a reference to this trait writing other than its parameters
+    /// take: more than it declares, or none for a parameter without a default.
+    /// An effect parameter takes none, and a pack takes any surplus or none.
+    pub(super) fn type_arg_count_error(&self, written: usize, span: Span) -> Option<TypeError> {
+        let positional: Vec<&ast::GenericParam> =
+            self.type_params.iter().filter(|p| !p.is_effect).collect();
+        let has_pack = positional.iter().any(|p| p.is_pack);
+        if !has_pack && written > positional.len() {
+            return Some(TypeError::TypeArgumentCount {
+                name: self.name.clone(),
+                expected: positional.len(),
+                found: written,
+                span,
+            });
         }
-        let expected = self.type_params.iter().filter(|p| !p.is_effect).count();
-        (written > expected).then(|| TypeError::TypeArgumentCount {
+        // Written flat, a pack takes only what the scalars around it leave over.
+        let unwritten: Vec<String> = (positional.iter())
+            .filter(|p| !p.is_pack)
+            .skip(written)
+            .filter(|p| p.default.is_none())
+            .map(|p| p.name.clone())
+            .collect();
+        (!unwritten.is_empty()).then(|| TypeError::UnwrittenTraitArgs {
             name: self.name.clone(),
-            expected,
-            found: written,
+            params: unwritten,
             span,
         })
     }
@@ -1895,11 +1908,32 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<DefId> {
-        let decls: Vec<DefId> = bounds
-            .iter()
-            .filter_map(|bound| resolutions.bound_decl(bound.borrow()))
-            .collect();
-        self.trait_among_declaring_assoc_type(&decls, assoc_name)
+        self.bound_answering_assoc_type(bounds, assoc_name, resolutions)
+            .map(|(_, declaring)| declaring)
+    }
+
+    /// Which of `bounds` name a trait declaring `assoc_name` itself, by
+    /// position: with two of them, `T::assoc_name` is ambiguous.
+    pub(super) fn bounds_on_declaring_trait<B: Borrow<ast::TraitBound>>(
+        &self,
+        bounds: &[B],
+        assoc_name: &str,
+        resolutions: &Resolutions,
+    ) -> Vec<(usize, DefId)> {
+        let mut decls = bound_decls(bounds, resolutions);
+        decls.retain(|(_, decl)| self.declares_assoc_type(decl, assoc_name));
+        decls
+    }
+
+    /// Which of `bounds` answers for `assoc_name`, by its position, and the
+    /// trait declaring the name: the bound's own, or a supertrait of it.
+    pub(super) fn bound_answering_assoc_type<B: Borrow<ast::TraitBound>>(
+        &self,
+        bounds: &[B],
+        assoc_name: &str,
+        resolutions: &Resolutions,
+    ) -> Option<(usize, DefId)> {
+        self.answering_assoc_type(&bound_decls(bounds, resolutions), assoc_name)
     }
 
     /// Which of `decls`, or of their supertraits, declares `assoc_name`.
@@ -1908,16 +1942,25 @@ impl TraitEnv {
         decls: &[DefId],
         assoc_name: &str,
     ) -> Option<DefId> {
-        decls
-            .iter()
-            .copied()
-            .find(|decl| self.declares_assoc_type(decl, assoc_name))
-            // Searched after every direct bound, so a trait redeclaring the
-            // name still wins for itself.
+        let decls: Vec<(usize, DefId)> = decls.iter().copied().enumerate().collect();
+        self.answering_assoc_type(&decls, assoc_name)
+            .map(|(_, declaring)| declaring)
+    }
+
+    /// The one rule for which trait answers for a name: a trait declaring it
+    /// ahead of every trait inheriting it, whatever order they are written in,
+    /// so a trait redeclaring the name still wins for itself.
+    fn answering_assoc_type(
+        &self,
+        decls: &[(usize, DefId)],
+        assoc_name: &str,
+    ) -> Option<(usize, DefId)> {
+        (decls.iter().copied())
+            .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
             .or_else(|| {
-                decls
-                    .iter()
-                    .find_map(|decl| self.supertrait_declaring_assoc_type(decl, assoc_name))
+                decls.iter().find_map(|(at, decl)| {
+                    Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
+                })
             })
     }
 
@@ -1953,6 +1996,16 @@ impl TraitEnv {
         env.synthesised = Some(synth_impls);
         Arc::new(env)
     }
+}
+
+/// The trait each of `bounds` names, by position. One naming none is left out.
+fn bound_decls<B: Borrow<ast::TraitBound>>(
+    bounds: &[B],
+    resolutions: &Resolutions,
+) -> Vec<(usize, DefId)> {
+    (bounds.iter().enumerate())
+        .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
+        .collect()
 }
 
 /// The receiver an impl-module query asks about, in the mangled namespace that

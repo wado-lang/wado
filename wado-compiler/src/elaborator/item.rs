@@ -963,17 +963,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
     }
 
-    /// The type arguments a head writes, resolved in the current frame — the
-    /// reading the impl frame binds through, so a block's recorded arguments
-    /// and its bound parameters share one set of positions.
-    pub(super) fn resolve_written_type_args(&mut self, ty: &Type) -> Vec<TypeId> {
-        // Peeled as the frame peels it.
-        let Some(args) = impl_target_written_args(ty.referent()) else {
-            return Vec::new();
-        };
-        args.iter().map(|arg| self.resolve_type(arg)).collect()
-    }
-
     pub(super) fn enter_impl_method_frame(
         &mut self,
         impl_def: DefId,
@@ -1016,6 +1005,17 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     }
 }
 impl<'a, H: CompilerHost> Elaborator<'a, H> {
+    /// The type arguments a head writes, resolved in the current frame — the
+    /// reading the impl frame binds through, so a block's recorded arguments
+    /// and its bound parameters share one set of positions.
+    pub(super) fn resolve_written_type_args(&mut self, ty: &Type) -> Vec<TypeId> {
+        // Peeled as the frame peels it.
+        let Some(args) = impl_target_written_args(ty.referent()) else {
+            return Vec::new();
+        };
+        args.iter().map(|arg| self.resolve_type(arg)).collect()
+    }
+
     /// Build the signature of every associated type `module`'s traits declare,
     /// so a reader past the declaration pass finds each one. See
     /// [`AssocTypeSig`].

@@ -87,6 +87,44 @@ fn compile_lib_source(source: &str) -> Vec<u8> {
         .wasm
 }
 
+/// An import keeps the types its WIT gives it, in a record field and in a
+/// function's result, so the `ByteList` a binding spells `list<u8>` with adds no
+/// type to the interface.
+#[test]
+fn lib_import_adds_no_newtype_to_its_interface() {
+    let field = r#"
+use { Message, Responder } from "core:message";
+global mut RESPONDERS: List<Responder> = [];
+export async fn load(bytes: ByteList) -> i32 with Responder {
+    if RESPONDERS.len() > 0 {
+        let _answer = RESPONDERS[0].request(Message { bytes, buffers: [] }).wait();
+    }
+    task return RESPONDERS.len();
+}
+"#;
+    let result = r#"
+use { SharedBytes } from "core:message";
+export fn load(bytes: ByteList) -> ByteList with SharedBytes {
+    return SharedBytes::new(&bytes).read(0, 1);
+}
+"#;
+    for source in [field, result] {
+        let wasm = compile_lib_source(source);
+        let decoded = wit_component::decode(&wasm).expect("decode structural type");
+        let resolve = decoded.resolve();
+        let (_, types) = resolve
+            .interfaces
+            .iter()
+            .find(|(_, i)| i.types.contains_key("shared-bytes"))
+            .expect("core:message/types is imported");
+        assert!(
+            !types.types.contains_key("byte-list"),
+            "the import declares {:?}",
+            types.types.keys().collect::<Vec<_>>()
+        );
+    }
+}
+
 /// Regression: the CM export adapter lifted an `Option<newtype>` payload as
 /// `i32` (the fall-through default) instead of the newtype's base, producing
 /// invalid core Wasm (`expected f64, found i32`). Compiling validates the

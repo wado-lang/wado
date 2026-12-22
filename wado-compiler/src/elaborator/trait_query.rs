@@ -2442,39 +2442,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// one would not. A generic associated type's answer is its family, over
     /// its own parameters, which each projection's arguments then fill.
     ///
-    /// The trait `bound` names is reached at the arguments `slots` give it, so
-    /// of two bounds on it (`Holder<i32> + Holder<String>`) the one answering
-    /// is the one read.
+    /// Each trait is read at the arguments `candidate` reaches it at, so of two
+    /// bounds on it (`Holder<i32> + Holder<String>`) the one answering is the
+    /// one read.
     fn trait_assoc_answers(
         &mut self,
         assoc_types: &[DeclaredAssocType],
         self_type_id: TypeId,
         candidate: &BoundCandidate,
     ) -> Vec<ProjectionAnswer> {
-        let bound_args = self.candidate_trait_args(candidate, self_type_id);
         let mut answers = Vec::with_capacity(assoc_types.len());
+        let of = BoundsOf::Type(self_type_id);
         for (declaring, decl) in assoc_types {
-            let at_bound = *declaring == candidate.decl;
-            let trait_args = if at_bound {
-                bound_args.clone()
-            } else {
-                self.trait_args_for(self_type_id, *declaring)
-            };
-            // Reached at the bound's own arguments, only what that bound binds
-            // answers: another bound on the trait is another instantiation.
-            let known = match (at_bound, trait_args.as_deref()) {
-                (true, Some(args)) => self
-                    .frame_projection_of_trait(self_type_id, *declaring, Some(args), &decl.name)
-                    .or_else(|| self.carried_binding(self_type_id, &decl.name)),
-                _ => self.frame_projection(BoundsOf::Type(self_type_id), &decl.name),
-            };
-            let answer = known.unwrap_or_else(|| {
-                let open = self.family_params(*declaring, &decl.name);
-                let site = FamilySite {
-                    base: self_type_id,
-                    trait_args,
-                };
-                self.make_projection_at(site, *declaring, &decl.name, &open)
+            let trait_args = self.candidate_args_on(candidate, self_type_id, *declaring);
+            // Only what a bound reaching the trait at these arguments binds
+            // answers: at others it is another instantiation.
+            let known = self
+                .frame_projection_of_trait(of, *declaring, trait_args.as_deref(), &decl.name)
+                .or_else(|| self.carried_binding(self_type_id, &decl.name));
+            // Arguments naming no type are reported where they are written.
+            let answer = known.unwrap_or_else(|| match trait_args {
+                Some(trait_args) => {
+                    let open = self.family_params(*declaring, &decl.name);
+                    self.make_projection_at(self_type_id, trait_args, *declaring, &decl.name, &open)
+                }
+                None => TypeTable::ERROR,
             });
             answers.push(ProjectionAnswer::at_any(
                 *declaring,
@@ -2526,11 +2518,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         candidate: &BoundCandidate,
         self_type_id: TypeId,
     ) -> Option<Vec<TypeId>> {
+        self.candidate_args_on(candidate, self_type_id, candidate.decl)
+    }
+
+    /// The arguments `candidate` reaches `trait_` at on `self_type_id`: its own
+    /// trait, or a supertrait of it. Another bound reaching that supertrait has
+    /// no say, since `candidate`'s methods are declared against this one.
+    fn candidate_args_on(
+        &mut self,
+        candidate: &BoundCandidate,
+        self_type_id: TypeId,
+        trait_: DefId,
+    ) -> Option<Vec<TypeId>> {
         let read_as = ScopedBound::new(
             candidate.bound.clone(),
             candidate.written_self.at(self_type_id),
         );
-        self.bound_trait_args(self_type_id, &read_as, &candidate.space, candidate.decl)
+        let (space, decl) = (&candidate.space, candidate.decl);
+        if trait_ == decl {
+            return self.bound_trait_args(self_type_id, &read_as, space, decl);
+        }
+        self.inherited_trait_args(self_type_id, &read_as, space, decl, trait_)
+            .into_iter()
+            .next()
     }
 
     /// The candidates reaching their trait at `wanted`, the arguments a
@@ -2925,7 +2935,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let trait_args = self.trait_args_at_slots(decl, &slots);
         if selects_one_trait && self.annotate_ctx.abstract_selections.is_some() {
-            let on_own_self = self.is_own_self(self_type_id, decl, &bound);
+            let on_own_self = self.is_own_self(decl, &bound);
             let trait_args = (!on_own_self).then(|| trait_args.clone());
             if let (Some(call), Some(selections)) =
                 (call, self.annotate_ctx.abstract_selections.as_mut())
@@ -3815,7 +3825,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
             return slots;
         };
-        if self.is_own_self(self_type_id, decl, bound) {
+        if self.is_own_self(decl, bound) {
             for (index, param) in self.trait_positions(decl) {
                 if let Some(ty) = param {
                     slots.insert(TypeParamId { owner: decl, index }, ty);
@@ -3928,9 +3938,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // A variable the requirement spells settles later, and the
                 // requirement is held to the answer then.
                 Some(_) if undecided => {
-                    let written = (!bound.type_args.is_empty()).then(|| {
-                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound))
-                    });
+                    let written =
+                        self.under_self_binding(self_binding, |e| e.written_bound_args(bound));
                     self.infer_holes
                         .require(Obligation::Projection(ProjectionLink {
                             owner: type_arg,

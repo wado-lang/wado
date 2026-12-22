@@ -1,6 +1,9 @@
 //! What `wado test` and a runner say to each other when the runner runs the
 //! tests: `wado` compiles each file and judges each test, and the runner loads
-//! the component, runs each test export, and sends `core:eval` back to `wado`.
+//! the component and runs each test export. A program a test evaluates goes
+//! the same way: the runner sends the source, `wado` answers with the compiled
+//! program, and the runner runs it on its own host and reports what it came
+//! to, which `wado` may cache.
 //!
 //! Each message is a CBOR item behind its length, a big-endian `u32`, over the
 //! runner's stdin and stdout. Both ends are one version of Wado: the runner
@@ -13,8 +16,9 @@
 //! and each request it waits on has a deadline of its own, counted from its
 //! send. A runner answers `Hello` before it sets up its host, which may fetch
 //! a plugin, and says `Ready` once it has, so no deadline but
-//! [`SETUP_WITHIN`] counts the setup. `wado` sends one load or test at a time, so none waits in the
-//! runner's queue while its deadline runs.
+//! [`SETUP_WITHIN`] counts the setup. `wado` sends one load or test at a time,
+//! and none while an evaluated program runs, so none waits in the runner's
+//! queue while its deadline runs.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -63,7 +67,8 @@ pub const SETUP_WITHIN: Duration = Duration::from_secs(600);
 /// How long `wado` waits for a runner to load a component, which it compiles.
 pub const LOAD_WITHIN: Duration = Duration::from_secs(300);
 
-/// How long a runner waits for `wado` to compile and run an `eval` program.
+/// How long a runner waits for `wado` to compile an `eval` program, and then
+/// how long `wado` waits for the runner to run it.
 pub const EVAL_WITHIN: Duration = Duration::from_secs(300);
 
 /// How long past a test's own timeout `wado` waits for the runner to report
@@ -99,10 +104,24 @@ pub enum ToRunner {
     Unload {
         module: u32,
     },
-    /// What the `eval` the runner sent came to.
+    /// The answer to the `eval` the runner sent.
     Evaluated {
         eval: u32,
-        outcome: Outcome,
+        answer: EvalAnswer,
+    },
+}
+
+/// What a runner is to do about an `eval` it sent.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum EvalAnswer {
+    /// Give the test this outcome: the program did not compile, or what it
+    /// came to is cached.
+    Settled(Outcome),
+    /// Run the program, and report it as `program` with `EvalRan`.
+    Run {
+        program: u32,
+        #[serde(with = "serde_bytes")]
+        wasm: Vec<u8>,
     },
 }
 
@@ -114,8 +133,12 @@ pub enum FromRunner {
     },
     /// The runner is still there.
     Alive,
-    /// The runner has set up its host, and takes requests from now on.
-    Ready,
+    /// The runner has set up its host, and takes requests from now on. `host`
+    /// tells its build and its device from any other's, so an outcome cached
+    /// for one host answers for no other.
+    Ready {
+        host: String,
+    },
     /// The interface of the component `module` names, or why it did not load.
     Loaded {
         module: u32,
@@ -129,6 +152,12 @@ pub enum FromRunner {
         by_test: bool,
         source: String,
         fuel: u64,
+    },
+    /// What `program` came to, maybe after the `Ran` of the test that evaluated
+    /// it. `None` where it did not run, since its caller had ended.
+    EvalRan {
+        program: u32,
+        outcome: Option<Outcome>,
     },
     /// How `test` went, or why it could not start.
     Ran {

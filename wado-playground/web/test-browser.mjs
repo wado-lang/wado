@@ -51,7 +51,11 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, r));
 const port = server.address().port;
 
-const browser = await chromium.launch({ executablePath: chromePath(), args: ["--no-sandbox"] });
+// The machine may have no GPU, so WebGPU runs on Chromium's software adapter.
+const browser = await chromium.launch({
+  executablePath: chromePath(),
+  args: ["--no-sandbox", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"],
+});
 let failed = 0;
 try {
   const page = await browser.newPage();
@@ -72,6 +76,21 @@ try {
     const r = await runInPage(runOptions(c.src, c));
     const pass = r.ok && producesExpected(c, r);
     console.log(`${pass ? "✅" : "❌"} ${c.name}: ${JSON.stringify(r.ok ? { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode } : r.error)}`);
+    if (!pass) failed++;
+  }
+
+  // WebGPU, in a worker, where a page runs every program.
+  for (const [path, expect] of [
+    ["wado-run-webgpu/tests/fixtures/compute_double.wado", "compute ok\n"],
+    ["wado-playground/web/test-webgpu.wado", "webgpu ok\n"],
+  ]) {
+    const { onEvent: _, ...options } = runOptions(await readFile(join(WEB, "..", "..", path), "utf8"));
+    const r = await page.evaluate(async (options) => {
+      const { runInWorker } = await import("./runner.js");
+      return runInWorker({ ...options, onEvent: () => {} }).result.catch((e) => ({ error: String(e?.stack ?? e) }));
+    }, options);
+    const pass = r.stdout === expect && r.exitCode === 0;
+    console.log(`${pass ? "✅" : "❌"} ${path}: ${JSON.stringify(r)}`);
     if (!pass) failed++;
   }
 

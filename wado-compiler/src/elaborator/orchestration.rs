@@ -64,7 +64,9 @@ use crate::elaborator::{
 use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::module_path::resolve_loaded_import;
-use crate::name::{FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias};
+use crate::name::{
+    FqTypeName, SHARED_TYPE_NAME, contract_holder_name, namespace_member_alias, namespaced_name,
+};
 use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
@@ -86,21 +88,166 @@ use crate::wit_consume::{
 struct BoundBindingsChecked<'a> {
     resolutions: &'a Resolutions,
     trait_env: &'a TraitEnv,
+    /// The projections reported as cyclic: a trait's parameters are read with
+    /// its `Self`, and then as a parameter list like any other.
+    cyclic: IndexSet<AstId>,
     errors: Vec<TypeError>,
 }
 
+/// A binder whose bounds are read together with others', and what bounds it.
+struct BoundedBinder<'ast> {
+    binder: AstId,
+    /// The trait `binder` is the `Self` of, whose own associated types no
+    /// bound answers for.
+    own: Option<DefId>,
+    bounds: &'ast [ast::TraitBound],
+}
+
+impl<'ast> BoundedBinder<'ast> {
+    fn list(params: &'ast [ast::GenericParam]) -> impl Iterator<Item = Self> {
+        params.iter().map(|param| Self {
+            binder: param.id,
+            own: None,
+            bounds: &param.bounds,
+        })
+    }
+}
+
+impl BoundBindingsChecked<'_> {
+    /// Report each projection off one of `binders` that a bound on one of them
+    /// writes in its arguments and that reaches back to that bound: `T::Out`
+    /// in `T: Conv<T::Out>` is `Conv`'s `Out` at that very argument, and in
+    /// `T: A<U::X>, U: B<T::Y>` each of `U::X` and `T::Y` is read at the
+    /// other. Either is a type written in terms of itself.
+    fn reject_cyclic_bound_projections(&mut self, binders: &[BoundedBinder<'_>]) {
+        let bounds: Vec<(&BoundedBinder<'_>, &ast::TraitBound)> = binders
+            .iter()
+            .flat_map(|binder| binder.bounds.iter().map(move |bound| (binder, bound)))
+            .collect();
+        // Each bound's argument projections, with the bound declaring each.
+        let through: Vec<Vec<(&ast::NamespacedGenericType, usize)>> = bounds
+            .iter()
+            .map(|(_, bound)| {
+                let mut projections = ProjectionsWritten {
+                    resolutions: self.resolutions,
+                    found: Vec::new(),
+                };
+                for arg in &bound.type_args {
+                    projections.visit_type(arg);
+                }
+                (projections.found.into_iter())
+                    .filter_map(|(base, projection)| {
+                        Some((projection, self.bound_answering(&bounds, base, projection)?))
+                    })
+                    .collect()
+            })
+            .collect();
+        let reaches = |from: usize, target: usize| {
+            let mut seen = vec![false; bounds.len()];
+            let mut stack = vec![from];
+            while let Some(at) = stack.pop() {
+                if at == target {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[at], true) {
+                    stack.extend(through[at].iter().map(|&(_, owner)| owner));
+                }
+            }
+            false
+        };
+        for (at, (_, bound)) in bounds.iter().enumerate() {
+            for &(projection, owner) in &through[at] {
+                if reaches(owner, at) && self.cyclic.insert(projection.id) {
+                    self.errors.push(TypeError::ProjectionThroughOwnBound {
+                        projection: namespaced_name(&projection.namespace, &projection.name),
+                        through: bounds[owner].1.written_name(),
+                        written_in: (owner != at).then(|| bound.written_name()),
+                        assoc_name: projection.name.clone(),
+                        span: projection.span,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Which of `bounds` declares the name `projection` reads off `base`: a
+    /// bound on the declaring trait ahead of one inheriting the name. `None`
+    /// where the trait whose `Self` `base` is declares it itself, and where
+    /// two bounds do, which is reported as ambiguous.
+    fn bound_answering(
+        &self,
+        bounds: &[(&BoundedBinder<'_>, &ast::TraitBound)],
+        base: AstId,
+        projection: &ast::NamespacedGenericType,
+    ) -> Option<usize> {
+        let name = &projection.name;
+        let declares = |trait_: &DefId| self.trait_env.declares_assoc_type(trait_, name);
+        let (positions, on_base): (Vec<usize>, Vec<&ast::TraitBound>) = (bounds.iter().enumerate())
+            .filter(|(_, (binder, _))| {
+                binder.binder == base && !binder.own.as_ref().is_some_and(declares)
+            })
+            .map(|(at, &(_, bound))| (at, bound))
+            .unzip();
+        let env = self.trait_env;
+        if let [_, _, ..] = env.bounds_on_declaring_trait(&on_base, name, self.resolutions)[..] {
+            return None;
+        }
+        env.bound_answering_assoc_type(&on_base, name, self.resolutions)
+            .map(|(at, _)| positions[at])
+    }
+}
+
+/// The projections a type writes, at any depth, each with the binder it reads.
+struct ProjectionsWritten<'a, 'ast> {
+    resolutions: &'a Resolutions,
+    found: Vec<(AstId, &'ast ast::NamespacedGenericType)>,
+}
+
+impl<'ast> AstVisitor<'ast> for ProjectionsWritten<'_, 'ast> {
+    fn visit_type(&mut self, ty: &'ast Type) {
+        if let Type::NamespacedGeneric(namespaced) = ty
+            && let Resolution::Projection(base) = self.resolutions.get(namespaced.id)
+        {
+            self.found.push((base, namespaced));
+        }
+        ast::walk_type(self, ty);
+    }
+}
+
 impl AstVisitor<'_> for BoundBindingsChecked<'_> {
+    fn visit_item(&mut self, item: &ast::Item) {
+        // A trait's supertraits bound its `Self`, which the trait binds.
+        if let ast::Item::Trait(decl) = item {
+            let on_self = BoundedBinder {
+                binder: decl.id,
+                own: Some(self.resolutions.defs().def_at(decl.id)),
+                bounds: &decl.supertraits,
+            };
+            let binders: Vec<_> = std::iter::once(on_self)
+                .chain(BoundedBinder::list(&decl.type_params))
+                .collect();
+            self.reject_cyclic_bound_projections(&binders);
+        }
+        ast::walk_item(self, item);
+    }
+
+    fn visit_generic_params(&mut self, params: &[ast::GenericParam]) {
+        let binders: Vec<_> = BoundedBinder::list(params).collect();
+        self.reject_cyclic_bound_projections(&binders);
+        ast::walk_generic_params(self, params);
+    }
+
     fn visit_trait_bounds(&mut self, bounds: &[ast::TraitBound]) {
         for bound in bounds {
             let Some(trait_) = self.resolutions.bound_decl(bound) else {
                 continue;
             };
-            if let Some(surplus) = self
+            if let Some(miscount) = self
                 .trait_env
                 .decl_header_of(&trait_)
-                .and_then(|header| header.surplus_type_args(bound.type_args.len(), bound.span))
+                .and_then(|header| header.type_arg_count_error(bound.type_args.len(), bound.span))
             {
-                self.errors.push(surplus);
+                self.errors.push(miscount);
             }
             for binding in &bound.assoc_types {
                 let declared = self
@@ -922,7 +1069,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             served,
             type_table,
             resolutions,
-            trait_env,
             interner,
             entry_module_source,
             invocations,
@@ -964,7 +1110,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             namespace_imports: &namespace_imports,
                             program: data,
                             walk: &no_walk,
-                            decls: trait_env,
                         };
                         let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
                         data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
@@ -992,11 +1137,11 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             served,
             type_table,
             resolutions,
-            trait_env,
             interner,
             entry_module_source,
             invocations,
             logger,
+            ..
         } = *self;
         // The collection passes run ahead of any walk, so no walk adds to them.
         let no_walk = ModuleDecls::default();
@@ -1020,7 +1165,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     namespace_imports: &namespace_imports,
                     program: data,
                     walk: &no_walk,
-                    decls: trait_env,
                 };
                 match item {
                     Item::Struct(struct_decl) => {
@@ -1219,6 +1363,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             let mut checked = BoundBindingsChecked {
                 resolutions,
                 trait_env,
+                cyclic: IndexSet::default(),
                 errors: Vec::new(),
             };
             for item in &module.items {
@@ -1271,10 +1416,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 continue;
             };
             if let Some(trait_ty) = header.trait_ty()
-                && let Some(surplus) =
-                    decl.surplus_type_args(written_arg_nodes(trait_ty).len(), trait_ty.span())
+                && let Some(miscount) =
+                    decl.type_arg_count_error(written_arg_nodes(trait_ty).len(), trait_ty.span())
             {
-                let _ = logger.error_in(&header.module, surplus);
+                let _ = logger.error_in(&header.module, miscount);
             }
             // A derivation request asks for an impl rather than writing one, so
             // it has no members to compare.
@@ -1663,10 +1808,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Replace the program's statically resolved fields and cases with what
     /// each declaring module's decl pass resolved in the declaration's frame,
-    /// so every module reads one type for one field. `TypeLookup::resolve_in` builds
-    /// a projection without the trait arguments and bindings the frame reads,
-    /// and a projection interns by them: `Q::T` read from another module's
-    /// `Passed<Q>` would otherwise never be the `B::T` a signature names.
+    /// so every module reads one type for one field. `TypeLookup::resolve_in`
+    /// leaves a projection unknown, since only the frame's bounds answer one.
     fn publish_data_decls(state: &mut AnnotateState, sorted_sources: &[ModuleSource]) {
         let data = Rc::make_mut(&mut state.tysys.data);
         for module_source in sorted_sources {

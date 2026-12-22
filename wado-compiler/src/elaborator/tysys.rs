@@ -110,7 +110,6 @@ impl TypeSystem {
             namespace_imports,
             program: &self.data,
             walk,
-            decls: &self.trait_env,
         }
     }
 

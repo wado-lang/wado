@@ -31,11 +31,11 @@ hands to `core:eval`. A runner that reimplemented any of this would drift from
 `--test-protocol` and `wado test`'s choices after it. `<command>` is split at
 whitespace, so `--on "wado run-pjrt --plugin p.so"` works.
 
-| `wado` keeps                      | The runner does                         |
-| --------------------------------- | --------------------------------------- |
-| discovery, compile, reporting     | loads each component on its own host    |
-| judging each test's end           | runs each test export, with its timeout |
-| compiling and running `core:eval` | sends each `eval` call back to `wado`   |
+| `wado` keeps                           | The runner does                         |
+| -------------------------------------- | --------------------------------------- |
+| discovery, compile, reporting          | loads each component on its own host    |
+| judging each test's end                | runs each test export, with its timeout |
+| compiling `eval` programs, their cache | runs each `eval` program                |
 
 How a test runs, including its deadline, its clock that leaves out `eval`, and
 how it ended, is one function in `wado_host::test_run`. `wado` and every runner
@@ -49,7 +49,7 @@ handle on `core:eval`.
 length, a big-endian `u32`, over the runner's stdin and stdout.
 
 - `wado` → runner: `Hello`, `Alive`, `Load`, `Run`, `Unload`, `Evaluated`
-- runner → `wado`: `Hello`, `Alive`, `Ready`, `Loaded`, `Eval`, `Ran`
+- runner → `wado`: `Hello`, `Alive`, `Ready`, `Loaded`, `Eval`, `EvalRan`, `Ran`
 
 The encoding is `minicbor-serde`, so the messages are plain serde types. A
 component travels whole, as its Wasm bytes, and the runner compiles it with its
@@ -90,18 +90,19 @@ deadline. So nothing either end waits on is unbounded.
   plugin, and says `Ready` once it has. `wado_host::runner::command_line`
   greets before it calls a runner's own code, so no runner can set up first.
 
-| Request              | Who waits | Deadline                                    |
-| -------------------- | --------- | ------------------------------------------- |
-| `Hello`              | both      | 30 s                                        |
-| `Hello` → `Ready`    | `wado`    | 10 min, the runner's setup                  |
-| `Load` → `Loaded`    | `wado`    | 5 min, the runner's compile                 |
-| `Run` → `Ran`        | `wado`    | the test's timeout + 10 s, less its `eval`s |
-| `Eval` → `Evaluated` | runner    | 5 min, `wado`'s compile and run             |
+| Request                 | Who waits | Deadline                                    |
+| ----------------------- | --------- | ------------------------------------------- |
+| `Hello`                 | both      | 30 s                                        |
+| `Hello` → `Ready`       | `wado`    | 10 min, the runner's setup                  |
+| `Load` → `Loaded`       | `wado`    | 5 min, the runner's compile                 |
+| `Run` → `Ran`           | `wado`    | the test's timeout + 10 s, less its `eval`s |
+| `Eval` → `Evaluated`    | runner    | 5 min, `wado`'s compile and wait for a CPU  |
+| `Evaluated` → `EvalRan` | `wado`    | 5 min, the runner's compile and run         |
 
 A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
-`Eval` says whether the test or one of its workers made it. Each value is one
-constant in `wado_host::test_protocol`, not an option. They are first guesses,
-to revisit once there are more users than Loam.
+`Eval` says whether the test or one of its workers made the call. Each value is
+one constant in `wado_host::test_protocol`, not an option. They are first
+guesses, to revisit once there are more users than Loam.
 
 Past a deadline, `wado` gives the runner up. It kills the runner and closes the
 runner's stdin, so a runner behind a wrapper the kill does not reach reads the
@@ -122,18 +123,46 @@ call still in the driver.
   that failed because the runner went away reports the time since `wado` began
   waiting for its turn.
 - No test result is read from the test cache or recorded to it, since a pass
-  on one host says nothing of another. Compiled components and `core:eval`
-  outcomes are cached as under a plain `wado test`.
+  on one host says nothing of another. Compiled components are cached as under
+  a plain `wado test`, and `core:eval` outcomes as the next section says.
 - `--profile` is refused, because it samples a guest in `wado`'s own engine.
 - `--no-run` is refused, because there is nothing to run.
 - `-O`, `--log-level` and the runtime knobs reach the runner as flags.
 
 ### `core:eval` from a test on a runner
 
-The program a test evaluates compiles and runs in `wado`, as under a plain
-`wado test`, so an import of a device comes back as `Unavailable`. Where it is
-to run is decided: on the runner, reaching the runner's device imports and no
-filesystem or network. The roadmap's first item builds that.
+A program a test evaluates runs on the runner, as the test does, so a test can
+generate a program for a device and check it there:
+
+1. The runner sends the source with `Eval`.
+2. `wado` looks the outcome up in its cache, and compiles the program where it
+   is not there. `Evaluated` carries the outcome where it is settled, by the
+   cache or by a compile that failed, and otherwise the compiled component.
+3. The runner runs the component on its own host, sends the outcome to `wado`
+   with `EvalRan`, for the cache, and gives it to the test.
+
+An evaluation is a task of the runner's own, since its caller may end in the
+middle of one: a worker does whenever its test ends. A program whose caller has
+ended before the runner starts it does not run, and `EvalRan` says so. One
+already started goes on past the `Ran` of its test, whose deadline does not
+count it. Only the end of the runner itself cuts it short. `wado` hands over no
+load or test until it has ended, so no two tests ever share the device.
+
+The program reaches what it does under a plain `wado test`
+([WEP: Eval](./wep-2026-09-26-eval.md)), plus the runner's device: no file, no
+network and no environment. An import of any of those comes back as
+`Unavailable`. One type, `ProgramRunner` in `wado_host::eval_program`, runs the
+program on every host, under the same fuel and memory ceiling.
+
+The cache key covers the host too. A runner names it in `Ready`: its own
+binary, by size and modification time, and its device. That is the plugin's
+file for `wado-run-pjrt`, and for `wado-run-webgpu` the machine's adapters, each
+with its driver, and which one `--gpu-adapter` pins.
+
+Only a program that exited with 0 has its outcome cached. A device can fail for
+a reason of its own, such as another process holding it, and a cached failure
+would outlive that reason. A compile that failed is cached as ever, since no
+device took part in it.
 
 ### Not chosen
 
@@ -145,11 +174,7 @@ filesystem or network. The roadmap's first item builds that.
 
 ## Roadmap
 
-1. Evaluate on the runner. An `eval` program runs on the runner, with the
-   runner's device imports and no filesystem or network, and its cached outcome
-   is keyed by the host. Done when a test on `wado-run-pjrt` can `eval` a
-   program that reaches the device.
-2. Start the runner afresh. A runner given up for a missed deadline now ends
+1. Start the runner afresh. A runner given up for a missed deadline now ends
    the run's other tests too, each failing with the reason. Instead, `wado`
    starts the runner again, and the tests left run on it. Done when a run in
    which one test blocks the runner reports every other test as it ran.
@@ -158,6 +183,16 @@ filesystem or network. The roadmap's first item builds that.
 
 - No test result is cached under `--on`, so every run reruns every test on the
   device.
+- The key of a cached `eval` outcome leaves out the runner's environment, the
+  machine it is on, and on `wado-run-pjrt` the hardware behind the plugin. A
+  variable the device's library reads, such as `XLA_FLAGS`, changes no key, and
+  neither does another accelerator under the same plugin file. Two machines
+  reached over a relay share a key where the runner's binary and what it names
+  as its device are alike. An outcome cached in one such setting answers in the
+  other. A run under `--no-cache` reads no such outcome, but still caches its
+  own for later runs.
+- On `wado-run-pjrt`, an evaluated program opens a PJRT client of its own while
+  the test may hold one. XLA's CPU plugin allows that. A TPU's is untried.
 - `<command>` is split at whitespace with no quoting, so neither the runner's
   path nor an argument to it may hold a space.
 - A runner runs one test at a time, even where its device could run several.

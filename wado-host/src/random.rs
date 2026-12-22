@@ -8,12 +8,6 @@ use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi::p3::bindings::random::{insecure, insecure_seed};
 use wasmtime_wasi::random::{WasiRandom, WasiRandomView};
 
-/// The interfaces [`add_to_linker`] links.
-pub const INTERFACES: [&str; 2] = [
-    "wasi:random/insecure@0.3.0",
-    "wasi:random/insecure-seed@0.3.0",
-];
-
 /// Links `wasi:random/insecure` and `insecure-seed`. The store's context answers
 /// them, so build it through [`fixed_seed`].
 pub fn add_to_linker<T: WasiRandomView + 'static>(linker: &mut Linker<T>) -> wasmtime::Result<()> {

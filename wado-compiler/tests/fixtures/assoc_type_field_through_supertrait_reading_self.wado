@@ -1,0 +1,66 @@
+// A supertrait clause may be written at an associated type of `Self`: one
+// another supertrait declares, or one the trait itself declares. A field
+// projecting through the clause reads the impl at that argument, not the
+// other impl of the same trait.
+
+trait Has with () {
+    type K;
+}
+
+trait Base<X> with () {
+    type Item;
+    fn item(&self) -> Self::Item;
+}
+
+trait Inherits: Has + Base<Self::K> with () {}
+
+trait Declares: Base<Self::Own> with () {
+    type Own;
+}
+
+struct Inherited<T: Inherits> {
+    item: T::Item,
+}
+
+struct Declared<T: Declares> {
+    item: T::Item,
+}
+
+struct S {}
+
+impl Has for S {
+    type K = i32;
+}
+
+impl Base<bool> for S {
+    type Item = i64;
+    fn item(&self) -> i64 {
+        return 7;
+    }
+}
+
+impl Base<i32> for S {
+    type Item = String;
+    fn item(&self) -> String {
+        return "seven";
+    }
+}
+
+impl Inherits for S {}
+
+impl Declares for S {
+    type Own = i32;
+}
+
+fn inherited<T: Inherits>(t: &T) -> Inherited<T> {
+    return Inherited { item: t.item() };
+}
+
+fn declared<T: Declares>(t: &T) -> Declared<T> {
+    return Declared { item: t.item() };
+}
+
+test {
+    assert inherited(&S {}).item == "seven";
+    assert declared(&S {}).item == "seven";
+}

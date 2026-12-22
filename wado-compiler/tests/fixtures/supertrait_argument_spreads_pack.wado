@@ -1,0 +1,44 @@
+// A supertrait clause spreading the trait's pack is reached at every argument
+// the bound writes for it, in a signature and in a field.
+
+trait Base<X> with () {
+    type Item;
+    fn item(&self) -> Self::Item;
+}
+
+trait Packed<..P>: Base<[..P]> with () {}
+
+struct Held<T: Packed<i32, bool>> {
+    item: T::Item,
+}
+
+struct S {}
+
+impl Base<[i32]> for S {
+    type Item = i64;
+    fn item(&self) -> i64 {
+        return 7;
+    }
+}
+
+impl Base<[i32, bool]> for S {
+    type Item = String;
+    fn item(&self) -> String {
+        return "seven";
+    }
+}
+
+impl Packed<i32, bool> for S {}
+
+fn get<T: Packed<i32, bool>>(t: &T) -> T::Item {
+    return t.item();
+}
+
+fn held<T: Packed<i32, bool>>(t: &T) -> Held<T> {
+    return Held { item: t.item() };
+}
+
+test {
+    assert get(&S {}) == "seven";
+    assert held(&S {}).item == "seven";
+}

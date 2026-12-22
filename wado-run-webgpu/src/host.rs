@@ -33,6 +33,8 @@ pub struct Gpu {
     instance: Arc<Global>,
     pinned: Option<Adapter>,
     options: WasiWebGpuOptions,
+    /// See [`identity`].
+    identity: String,
 }
 
 struct Host {
@@ -40,7 +42,8 @@ struct Host {
     gpu: Arc<Gpu>,
     polls: Polls,
     log_level: LogLevel,
-    /// What a test's store holds; `None` under `run`.
+    /// What a test's store holds; `None` under `run` and for a program a test
+    /// evaluates.
     test: Option<TestParts>,
 }
 
@@ -186,14 +189,16 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
     let log_level = session.log_level();
     polled(gpu, async |gpu, polls| {
+        let device = gpu.identity.clone();
         test_serve::serve(
             session,
-            |guest, parts| Host {
+            &device,
+            move |guest, test| Host {
                 guest,
                 gpu: Arc::clone(&gpu),
                 polls: polls.clone(),
                 log_level,
-                test: Some(parts),
+                test,
             },
             link,
         )
@@ -311,6 +316,10 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
     let pinned = selector
         .map(|selector| pin(&global, &adapters, selector))
         .transpose()?;
+    let identity = identity(
+        &adapter_infos(&global, &adapters),
+        adapters.iter().position(|&id| pinned == Some(id)),
+    );
     for id in adapters {
         if pinned != Some(id) {
             global.adapter_drop(id);
@@ -320,7 +329,16 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
         pinned: pinned.map(|id| Arc::new(Owned::new(&global, id))),
         instance: global,
         options,
+        identity,
     })
+}
+
+/// What tells this device from any other a program could be given: the
+/// machine's adapters, and which of them `--gpu-adapter` pinned. A pinned one
+/// answers every `request-adapter`, whatever its options, so pinning the only
+/// adapter is another device too.
+fn identity(infos: &[AdapterInfo], pinned: Option<usize>) -> String {
+    format!("pinned {pinned:?} of {}", listed(infos, 0..infos.len()))
 }
 
 /// What the host crate serves `wasi:webgpu` with, and what the adapters it
@@ -410,4 +428,20 @@ fn listed(infos: &[AdapterInfo], indices: impl IntoIterator<Item = usize>) -> St
         .map(|i| format!("{i}: {}", describe(&infos[i])))
         .collect::<Vec<_>>()
         .join("\n  ")
+}
+
+#[cfg(test)]
+mod tests {
+    use wgpu_types::{AdapterInfo, Backend, DeviceType};
+
+    use super::identity;
+
+    #[test]
+    fn each_choice_among_like_adapters_is_a_device_of_its_own() {
+        let one = AdapterInfo::new(DeviceType::DiscreteGpu, Backend::Vulkan);
+        let two = [one.clone(), one.clone()];
+        assert_ne!(identity(&two, Some(0)), identity(&two, Some(1)));
+        let only = [one];
+        assert_ne!(identity(&only, Some(0)), identity(&only, None));
+    }
 }

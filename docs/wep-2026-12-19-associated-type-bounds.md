@@ -163,6 +163,28 @@ another's is a compile error" becomes the supertrait obligation, and
 the subtraits, as `C: IndexValue<i32, Output = u8>` does today. Pinning a
 supertrait's associated type through a subtrait already compiles.
 
+### A projection always names its trait's arguments
+
+An associated type bound is read at the arguments its trait is reached at, so
+every projection must know them. Two forms of bound left them unknown, and both
+are errors.
+
+A bound that writes no argument for a parameter without a default, `H: Holder`,
+named no instantiation of `Holder`. It held wherever any impl did, and a
+projection off it compared equal to the projection at every argument list, so
+a type implementing the trait twice could have one impl's answer stand for the
+other's.
+
+A bound whose argument projects through itself, `T: Conv<T::Out>`, names a type
+defined by itself, and so do two bounds projecting through each other,
+`T: A<T::X> + B<T::Y>` or `T: A<U::X>, U: B<T::Y>`. Rust rejects each as a cycle. `T: Conv<O, Out = O>`
+says the same with a parameter of its own.
+
+Neither form appeared outside the compiler's own fixtures, so the refusal costs
+no program its expressiveness. The one thing the first form said that nothing
+replaces is "some `Holder`, whichever": `T: Holder<K>, K` asks the caller to
+settle `K`, which a type implementing `Holder` twice leaves to a turbofish.
+
 ## Roadmap
 
 1. Associated type bounds: parsed, checked at the impl that answers the bound,
