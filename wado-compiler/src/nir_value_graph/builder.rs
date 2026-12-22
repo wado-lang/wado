@@ -24,13 +24,22 @@ use crate::primitive::PrimitiveType;
 use crate::{compiler_trace, tir};
 
 /// Per-function heap-version tracker: every node that may write the heap bumps
-/// the covering generation, and a read's effective version is the max over all
-/// of them ([`HeapState::version_of`]). Granularity runs from
-/// `per_slot[(root, field)]` through `per_local` / `field_global` to
-/// `default_version`. Branch endpoints join instead ([`Builder::join_heap`]).
+/// the covering generation. Branch endpoints join instead
+/// ([`Builder::join_heap`]).
 struct HeapState {
-    /// Next fresh version to hand out.
+    /// Next fresh version to hand out. Monotonic across the whole function and
+    /// so outside `versions`: an arm restored to earlier versions never reuses
+    /// one another arm allocated.
     next: HeapVersion,
+    versions: HeapVersions,
+}
+
+/// The generations a read sees at one program point. Its effective version is
+/// the max over all that cover it ([`HeapVersions::version_of`]). Granularity
+/// runs from `per_slot[(root, field)]` through `per_local` / `field_global` to
+/// `default_version`.
+#[derive(Clone)]
+struct HeapVersions {
     per_slot: IndexMap<(u32, FieldSlot), HeapVersion>,
     per_local: IndexMap<u32, HeapVersion>,
     field_global: IndexMap<FieldSlot, HeapVersion>,
@@ -86,24 +95,18 @@ enum FieldSource {
     Local(ExprId, u32),
 }
 
-impl HeapState {
-    fn new() -> Self {
+impl HeapVersions {
+    /// Every read sees `version`.
+    fn all_at(version: HeapVersion) -> Self {
         Self {
-            next: HeapVersion::INITIAL.bump(),
             per_slot: IndexMap::default(),
             per_local: IndexMap::default(),
             field_global: IndexMap::default(),
-            default_version: HeapVersion::INITIAL,
+            default_version: version,
             escaped_version: HeapVersion::INITIAL,
             reference_any: HeapVersion::INITIAL,
             reference_by_type: IndexMap::default(),
         }
-    }
-
-    fn fresh(&mut self) -> HeapVersion {
-        let v = self.next;
-        self.next = self.next.bump();
-        v
     }
 
     /// The generation of storage behind a reference to a `key` object, or to
@@ -161,11 +164,25 @@ impl HeapState {
         }
         v
     }
+}
+
+impl HeapState {
+    fn new() -> Self {
+        Self {
+            next: HeapVersion::INITIAL.bump(),
+            versions: HeapVersions::all_at(HeapVersion::INITIAL),
+        }
+    }
+
+    fn fresh(&mut self) -> HeapVersion {
+        let v = self.next;
+        self.next = self.next.bump();
+        v
+    }
 
     /// Invalidate every `mut_escaped` local's fields in one step.
     fn bump_escaped(&mut self) {
-        let v = self.fresh();
-        self.escaped_version = v;
+        self.versions.escaped_version = self.fresh();
     }
 
     /// Invalidate the storage behind every reference to a `written` object;
@@ -178,78 +195,34 @@ impl HeapState {
                 }
                 let v = self.fresh();
                 for k in types.keys() {
-                    self.reference_by_type.insert(k, v);
+                    self.versions.reference_by_type.insert(k, v);
                 }
             }
             _ => {
-                let v = self.fresh();
-                self.reference_any = v;
-                self.reference_by_type.clear();
+                self.versions.reference_any = self.fresh();
+                self.versions.reference_by_type.clear();
             }
         }
     }
 
     fn bump_slot(&mut self, root: u32, field: FieldSlot) {
         let v = self.fresh();
-        self.per_slot.insert((root, field), v);
+        self.versions.per_slot.insert((root, field), v);
     }
 
     fn bump_local(&mut self, root: u32) {
         let v = self.fresh();
-        self.per_local.insert(root, v);
+        self.versions.per_local.insert(root, v);
     }
 
     fn bump_field_global(&mut self, field: FieldSlot) {
         let v = self.fresh();
-        self.field_global.insert(field, v);
+        self.versions.field_global.insert(field, v);
     }
 
     fn bump_all(&mut self) {
-        let v = self.fresh();
-        self.per_slot.clear();
-        self.per_local.clear();
-        self.field_global.clear();
-        self.escaped_version = HeapVersion::INITIAL;
-        self.reference_any = HeapVersion::INITIAL;
-        self.reference_by_type.clear();
-        self.default_version = v;
+        self.versions = HeapVersions::all_at(self.fresh());
     }
-
-    /// Snapshot the read-visible state only. `next` is a monotonic counter
-    /// shared across the whole function, so arms restored from the snapshot
-    /// never reuse a version another arm allocated.
-    fn snapshot(&self) -> HeapSnapshot {
-        HeapSnapshot {
-            per_slot: self.per_slot.clone(),
-            per_local: self.per_local.clone(),
-            field_global: self.field_global.clone(),
-            default_version: self.default_version,
-            escaped_version: self.escaped_version,
-            reference_any: self.reference_any,
-            reference_by_type: self.reference_by_type.clone(),
-        }
-    }
-
-    fn restore(&mut self, snap: HeapSnapshot) {
-        self.per_slot = snap.per_slot;
-        self.per_local = snap.per_local;
-        self.field_global = snap.field_global;
-        self.default_version = snap.default_version;
-        self.escaped_version = snap.escaped_version;
-        self.reference_any = snap.reference_any;
-        self.reference_by_type = snap.reference_by_type;
-    }
-}
-
-#[derive(Clone, Debug)]
-struct HeapSnapshot {
-    per_slot: IndexMap<(u32, FieldSlot), HeapVersion>,
-    per_local: IndexMap<u32, HeapVersion>,
-    field_global: IndexMap<FieldSlot, HeapVersion>,
-    default_version: HeapVersion,
-    escaped_version: HeapVersion,
-    reference_any: HeapVersion,
-    reference_by_type: IndexMap<TypeId, HeapVersion>,
 }
 
 /// A snapshot of *all* flow-sensitive builder state at a program point:
@@ -262,7 +235,7 @@ struct HeapSnapshot {
 #[derive(Clone)]
 struct FlowSnapshot {
     current_value: IndexMap<u32, ValueId>,
-    heap: HeapSnapshot,
+    heap: HeapVersions,
     ref_targets: IndexMap<u32, u32>,
 }
 
@@ -966,7 +939,9 @@ impl<'a> Builder<'a> {
 
     fn heap_version_of(&self, root: Option<u32>, field: FieldSlot, holder: Holder) -> HeapVersion {
         let escaped = root.is_some_and(|r| self.mut_escaped.contains(&r));
-        self.heap_state.version_of(root, field, escaped, holder)
+        self.heap_state
+            .versions
+            .version_of(root, field, escaped, holder)
     }
 
     /// Whose storage holds the fields of the object `recv_expr` (valued `recv`)
@@ -1869,7 +1844,7 @@ impl<'a> Builder<'a> {
         self.forget_fresh_invalidations();
         FlowSnapshot {
             current_value: self.current_value.clone(),
-            heap: self.heap_state.snapshot(),
+            heap: self.heap_state.versions.clone(),
             ref_targets: self.ref_targets.clone(),
         }
     }
@@ -1879,7 +1854,7 @@ impl<'a> Builder<'a> {
     fn flow_restore(&mut self, snap: &FlowSnapshot) {
         self.forget_fresh_invalidations();
         self.current_value.clone_from(&snap.current_value);
-        self.heap_state.restore(snap.heap.clone());
+        self.heap_state.versions.clone_from(&snap.heap);
         self.ref_targets.clone_from(&snap.ref_targets);
     }
 
@@ -1948,7 +1923,7 @@ impl<'a> Builder<'a> {
     /// the underlying joins expect without extra clones.
     fn flow_join_n(&mut self, pre: &FlowSnapshot, arms: Vec<FlowArm>) {
         let mut states: Vec<IndexMap<u32, ValueId>> = Vec::with_capacity(arms.len());
-        let mut heaps: Vec<(HeapSnapshot, bool)> = Vec::with_capacity(arms.len());
+        let mut heaps: Vec<(HeapVersions, bool)> = Vec::with_capacity(arms.len());
         let mut refs: Vec<IndexMap<u32, u32>> = Vec::with_capacity(arms.len());
         for a in arms {
             states.push(a.state.current_value);
@@ -2086,13 +2061,13 @@ impl<'a> Builder<'a> {
     /// bumps fresh. Arms terminated by `break` / `return` / `continue` are
     /// excluded, their writes never reaching past the branch; with none left the
     /// post-state is `pre`. Each overlay joins independently.
-    fn join_heap(&mut self, pre: &HeapSnapshot, arms: &[(HeapSnapshot, bool)]) {
-        let live: Vec<&HeapSnapshot> = arms
+    fn join_heap(&mut self, pre: &HeapVersions, arms: &[(HeapVersions, bool)]) {
+        let live: Vec<&HeapVersions> = arms
             .iter()
             .filter_map(|(h, falls)| falls.then_some(h))
             .collect();
         if live.is_empty() {
-            self.heap_state.restore(pre.clone());
+            self.heap_state.versions.clone_from(pre);
             return;
         }
         let default_changed = live
@@ -2105,7 +2080,7 @@ impl<'a> Builder<'a> {
         };
         // An arm that bumped it may have written the set, so the merge takes a
         // fresh version no pre-branch read can match.
-        let mut join_generation = |version: fn(&HeapSnapshot) -> HeapVersion| {
+        let mut join_generation = |version: fn(&HeapVersions) -> HeapVersion| {
             if live.iter().any(|a| version(a) != version(pre)) {
                 self.heap_state.fresh()
             } else {
@@ -2138,13 +2113,15 @@ impl<'a> Builder<'a> {
             pre.default_version,
             live.iter().map(|a| (&a.field_global, a.default_version)),
         );
-        self.heap_state.per_slot = new_per_slot;
-        self.heap_state.per_local = new_per_local;
-        self.heap_state.field_global = new_field_global;
-        self.heap_state.default_version = new_default;
-        self.heap_state.escaped_version = new_escaped;
-        self.heap_state.reference_any = new_reference_any;
-        self.heap_state.reference_by_type = new_reference_by_type;
+        self.heap_state.versions = HeapVersions {
+            per_slot: new_per_slot,
+            per_local: new_per_local,
+            field_global: new_field_global,
+            default_version: new_default,
+            escaped_version: new_escaped,
+            reference_any: new_reference_any,
+            reference_by_type: new_reference_by_type,
+        };
     }
 
     /// Join one overlay map across the live arms. A key keeps its pre version
@@ -2862,14 +2839,15 @@ mod tests {
             &|h| h.bump_references(None),
             &|h| h.bump_references(Some(&ObjectTypes::one(key))),
         ];
+        let read = |heap: &HeapState| heap.versions.version_of(None, field, false, Holder::Frame);
         for bump in bumps {
-            let before = heap.version_of(None, field, false, Holder::Frame);
+            let before = read(&heap);
             bump(&mut heap);
-            assert_ne!(heap.version_of(None, field, false, Holder::Frame), before);
+            assert_ne!(read(&heap), before);
         }
-        let before = heap.version_of(None, field, false, Holder::Frame);
+        let before = read(&heap);
         heap.bump_slot(3, slot(key, 1));
-        assert_eq!(heap.version_of(None, field, false, Holder::Frame), before);
+        assert_eq!(read(&heap), before);
     }
 
     fn slot(owner: TypeId, index: u32) -> FieldSlot {
@@ -2882,8 +2860,9 @@ mod tests {
     fn a_field_bump_leaves_another_types_field_at_the_index() {
         let (written, other) = (slot(TypeTable::I32, 1), slot(TypeTable::I64, 1));
         let mut heap = HeapState::new();
-        let read =
-            |heap: &HeapState, root, field| heap.version_of(root, field, false, Holder::Frame);
+        let read = |heap: &HeapState, root, field| {
+            heap.versions.version_of(root, field, false, Holder::Frame)
+        };
         let before = [read(&heap, Some(0), other), read(&heap, None, other)];
         heap.bump_field_global(written);
         heap.bump_slot(0, written);
@@ -2899,8 +2878,10 @@ mod tests {
     fn a_reference_bump_reaches_only_reads_of_the_written_type() {
         let (written, other) = (TypeTable::I32, TypeTable::I64);
         let mut heap = HeapState::new();
-        let read =
-            |heap: &HeapState, holder| heap.version_of(Some(0), slot(written, 0), false, holder);
+        let read = |heap: &HeapState, holder| {
+            heap.versions
+                .version_of(Some(0), slot(written, 0), false, holder)
+        };
         let before = [
             read(&heap, Holder::Foreign(Some(written))),
             read(&heap, Holder::Foreign(Some(other))),
