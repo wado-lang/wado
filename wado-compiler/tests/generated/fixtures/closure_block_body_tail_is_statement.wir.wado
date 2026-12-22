@@ -321,8 +321,9 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "./closure_block_body_tail_is_statement.wado/$cm_export__$test_0_a_trailing_if_or_match_is_a_statement"() {
-    let $sroa_flag_value_19: bool;
     let c: bool;
+    let $sroa_flag_value_19: bool;
+    let hits: ref "core:prelude//$Cell<i32>";
     c = black_box(0);
     $sroa_flag_value_19 = 0;
     if c {
@@ -335,14 +336,14 @@ fn "./closure_block_body_tail_is_statement.wado/$cm_export__$test_0_a_trailing_i
         unreachable;
     }
     c = black_box(1);
-    $sroa_flag_value_19 = 0;
+    hits = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     if c == 0 {
     } else {
-        $sroa_flag_value_19 = 1;
+        hits.value = 1;
     }
-    if @unlikely($sroa_flag_value_19 != 1) {
+    if @unlikely(hits.value != 1) {
         cold_path;
-        "./closure_block_body_tail_is_statement.wado/$test_0_a_trailing_if_or_match_is_a_statement$cold0"(struct.new "core:prelude//$Cell<i32>" { value: $sroa_flag_value_19 });
+        "./closure_block_body_tail_is_statement.wado/$test_0_a_trailing_if_or_match_is_a_statement$cold0"(hits);
         unreachable;
     }
     "wasi/task-return"(0);

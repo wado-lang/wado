@@ -516,16 +516,6 @@ Only a `&mut` written directly in the literal a `let` binds becomes a place
 field. One in a nested literal, or in a literal assigned or passed rather than
 bound, leaves the place clobbered.
 
-### A shared reference read through a reference parameter
-
-A `let` binding a `&` read through a reference parameter abandons the frame:
-`let self = text.repr`, where `text: &StrSlice`. The frame cannot tell that
-nothing writes the referent. A call that parses a constant string through
-`&StrSlice` helpers therefore folds one helper per optimizer round, as inlining
-exposes each one, rather than in one evaluation. The deepest such chain is
-`core:temporal`'s test that `ZonedDateTime::parse_rfc3339` round-trips, and it
-sets O2's iteration cap.
-
 ### Comparing two literal strings as a guard
 
 It reaches the engine as a guard over a method call on references. `niri` folds a

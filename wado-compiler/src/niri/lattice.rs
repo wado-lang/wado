@@ -271,6 +271,35 @@ impl Interpreter<'_> {
         }
     }
 
+    /// What `project` reads off the variant `inner` denotes, given its case and
+    /// payload. A projection it answers `None` for stays unevaluated, as does a
+    /// variant the frame does not hold as one.
+    fn variant_projection(
+        &self,
+        body: &Body,
+        inner: Operand,
+        project: impl FnOnce(u32, Option<&Value>) -> Option<Value>,
+    ) -> Lattice {
+        match self.projected_lattice(body, inner) {
+            Lattice::Const(Value::Variant {
+                case_index,
+                payload,
+                ..
+            }) => {
+                project(case_index, payload.as_deref()).map_or(Lattice::Unevaluated, Lattice::Const)
+            }
+            // An enum is a variant whose cases carry nothing, its value the
+            // case index `EnumConstruct` denotes.
+            Lattice::Const(Value::Int { value, .. }) => {
+                let case = u32::try_from(value).expect("an enum case index fits a u32");
+                project(case, None).map_or(Lattice::Unevaluated, Lattice::Const)
+            }
+            Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
+            Lattice::Unevaluated => Lattice::Unevaluated,
+            Lattice::NonConst => Lattice::NonConst,
+        }
+    }
+
     /// An array literal denotes the whole container, not just its elements:
     /// `wir_build` lowers it to `{ backing: array.new_fixed, len: N }`.
     fn array_literal_lattice(&self, body: &Body, type_id: TypeId, elements: &[Operand]) -> Lattice {
@@ -343,6 +372,30 @@ impl Interpreter<'_> {
                 ..
             } => self.variant_lattice(body, *variant_type, *case_index, *payload),
             ExprKind::Index { expr: inner, index } => self.index_lattice(body, *inner, *index),
+            ExprKind::VariantTag { expr: inner } => {
+                self.variant_projection(body, *inner, |case, _| {
+                    Some(Value::Int {
+                        value: u64::from(case),
+                        prim: PrimitiveType::I32,
+                    })
+                })
+            }
+            ExprKind::VariantTest {
+                expr: inner,
+                case_index: tested,
+                ..
+            } => {
+                self.variant_projection(body, *inner, |case, _| Some(Value::Bool(case == *tested)))
+            }
+            // A payload read off another case traps, so it stays for the program
+            // to run.
+            ExprKind::VariantPayload {
+                expr: inner,
+                case_index: read,
+                ..
+            } => self.variant_projection(body, *inner, |case, payload| {
+                (case == *read).then(|| payload.cloned()).flatten()
+            }),
             ExprKind::Call { .. } => self.try_ctfe_builtin_fold(body, e),
             ExprKind::Unary {
                 op: NirUnaryOp::Ref | NirUnaryOp::Deref,
