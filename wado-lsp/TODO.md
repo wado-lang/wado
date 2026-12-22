@@ -104,6 +104,11 @@ target module.
 
 ## Markdown
 
+- [ ] LSP does not require a client to send `didOpen` for documents it holds
+  open when a registration arrives. A client that does not, unlike VS Code's,
+  leaves the server with the disk text of a Markdown file it was already
+  editing. A rename then edits that buffer at offsets from the disk text,
+  unversioned, and can corrupt it.
 - [ ] `markdown::fenced_blocks`, which `wado test` and a rename share, finds a
   fence by its trimmed line and knows no container. A top-level indented code
   block that shows a `wado` fence is read as one, so `wado test` checks it and
