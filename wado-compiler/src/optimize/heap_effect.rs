@@ -109,6 +109,16 @@ impl Prov {
         self.params.iter().fold(0, |all, &bits| all | bits)
     }
 
+    /// Whether the objects may come from more than one parameter, of `count`.
+    fn from_several_params(self, count: usize) -> bool {
+        let slots = self.slots();
+        (0..PARAM_SLOTS)
+            .filter(|slot| slots & (1 << slot) != 0)
+            .flat_map(|slot| params_of_bit(slot, count))
+            .nth(1)
+            .is_some()
+    }
+
     /// The origins of `self` that `other` lacks.
     fn without(self, other: Self) -> Self {
         let mut out = Self {
@@ -2994,7 +3004,8 @@ impl HeapFrame {
         let mut outside = self.classes.chain(RET);
         outside.push(self.classes.root(ELSEWHERE));
         let escaped = |chain: &[u32]| chain.iter().any(|c| outside.contains(c));
-        !prov.is_fresh() && (escaped(&a) || escaped(&b) || prov.slots().count_ones() > 1)
+        !prov.is_fresh()
+            && (escaped(&a) || escaped(&b) || prov.from_several_params(self.params.len()))
     }
 
     /// Whether an access at a site `at` accepts, other than one through a
