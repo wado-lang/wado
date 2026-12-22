@@ -590,16 +590,20 @@ impl Child {
             // alone would then wait forever.
             self.wait_id(libc::WSTOPPED | libc::WNOHANG)?;
             #[cfg(target_os = "macos")]
+            let seen = backend::states(self.pid);
+            #[cfg(target_os = "macos")]
             if std::env::var_os("TMP_NO_SETTLE").is_none() {
                 backend::settle(self.pid);
             }
-            let resume =terminal::follow_stop(fd, self.pid);
+            let resume = terminal::follow_stop(fd, self.pid);
+            #[cfg(target_os = "macos")]
+            let sent = backend::states(self.pid);
             match resume {
                 terminal::Resume::Continue => self.signal_group(libc::SIGCONT)?,
                 terminal::Resume::Stay => {}
             }
-            #[cfg(test)]
-            tests::trace(&format!("pid {} stopped, then {resume:?}", self.pid));
+            #[cfg(all(test, target_os = "macos"))]
+            tests::trace(&format!("pid {} stopped, state {seen}>{sent}", self.pid));
         }
     }
 

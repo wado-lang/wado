@@ -256,6 +256,8 @@ fn terminal() {
                 // SAFETY: plain system calls.
                 let foreground = unsafe { libc::tcgetpgrp(0) };
                 let held = pending(&File::open("/dev/fd/0").unwrap());
+                #[cfg(target_os = "macos")]
+                trace(&format!("hung now {}", super::macos::states(foreground)));
                 dump(&format!("stuck: foreground={foreground} pending={held}"));
                 let signals = |signals: &[libc::c_int]| {
                     for &signal in signals {
@@ -348,10 +350,14 @@ fn terminal() {
     }
     assert!(holds_terminal());
 
-    #[cfg(target_os = "macos")]
-    std::io::stderr()
-        .write_all(format!("settled {:?}\n", super::macos::SETTLED).as_bytes())
-        .unwrap();
+    let states: String = TRACE
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|line| line.split_once(" state "))
+        .map(|(_, states)| format!("state {states}"))
+        .collect();
+    std::io::stderr().write_all(states.as_bytes()).unwrap();
     // A child killed with the terminal in its own mode leaves the host's.
     let killed = on_terminal("/bin/sh", "stty -echo && kill -9 $$").unwrap();
     assert_eq!(output(killed).0, ExitStatus::Signaled(libc::SIGKILL as u8));
