@@ -72,7 +72,7 @@ fn fetched(url: String) -> ByteList with Client {
         let resp = sent(&at);
         let status = resp.get_status_code() as i32;
         if status == 200 {
-            return body(resp);
+            return body(move resp);
         }
         let location = resp.get_headers().get("location");
         assert 300 <= status < 400 && location.len() == 1, `HTTP ${status} from ${at}`;
@@ -86,34 +86,34 @@ fn sent(url: &Url) -> Response with Client {
     // api.github.com refuses a request that names no agent.
     headers.append("user-agent", b"wado-lang/package-loam" as FieldValue);
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [req, sending] = Request::new(headers, null, trailers_rx, null);
+    let [req, sending] = Request::new(move headers, null, move trailers_rx, null);
     req.set_scheme(Option::Some(Scheme::Https));
     req.set_authority(Option::Some(url.authority()));
     req.set_path_with_query(Option::Some(url.path_with_query()));
-    let subtask = Client::send(req);
-    trailers_tx.write(Result::Ok(null));
-    let resp = match subtask.wait() {
-        Ok(resp) => resp,
+    let subtask = Client::send(move req);
+    (move trailers_tx).write(Result::Ok(null));
+    let resp = match (move subtask).wait() {
+        Ok(resp) => move resp,
         Err(e) => panic(`GET ${url} failed: ${e:?}`),
     };
-    done(sending, "the request");
-    return resp;
+    done(move sending, "the request");
+    return move resp;
 }
 
 fn body(resp: Response) -> ByteList with Response {
     let [res_rx, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [stream, received] = Response::consume_body(resp, res_rx);
+    let [stream, received] = Response::consume_body(move resp, move res_rx);
     let bytes = stream.read_to_end_bytes();
-    stream.drop();
-    res_tx.write(Result::Ok(()));
-    done(received, "the response body");
+    (move stream).drop();
+    (move res_tx).write(Result::Ok(()));
+    done(move received, "the response body");
     return bytes;
 }
 
 /// Panics unless `transfer`, the future a `wasi:http` transfer resolves once
 /// it ends, reports success.
 fn done<affine T>(transfer: Future<Result<T, ErrorCode>>, what: String) with Future {
-    let outcome = transfer.read();
+    let outcome = (move transfer).read();
     assert outcome matches { Some(Ok(_)) }, `${what} failed: ${outcome:?}`;
 }
 
