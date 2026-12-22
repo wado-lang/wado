@@ -328,8 +328,10 @@ pub(super) fn settle(group: libc::pid_t) {
 }
 
 fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
-    // SAFETY: the call writes at most `size` bytes into `buffer`.
-    list(|buffer, size| unsafe { libc::proc_listpgrppids(group, buffer.cast(), size) })
+    list(|buffer: *mut libc::pid_t, size| {
+        // SAFETY: the call writes at most `size` bytes into `buffer`.
+        unsafe { libc::proc_listpgrppids(group, buffer.cast(), size) }
+    })
 }
 
 /// Whether `pid` is stopped with a thread still on its way to sleep.
