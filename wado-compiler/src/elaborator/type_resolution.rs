@@ -1499,9 +1499,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
         // Reading the bound's arguments may ask for this projection again
         // (`T: Conv<T::Out>`, reported as projecting through its own bound);
-        // that ask names no arguments. One
-        // another bound answers (`T::Item` under `Src<Item = i32>`) is not
-        // that ask, so the walk holds the trait as well as the base.
+        // that ask names no arguments. One another bound answers (`T::Item`
+        // under `Src<Item = i32>`) is not that ask, so the walk holds the
+        // trait as well as the base.
         let held_under = {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounded_type(&table, base)
@@ -1927,7 +1927,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
         let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
-        let mut space = declaring.space.clone();
+        let mut space = declaring.space;
         let resolutions = &self.tysys.resolutions;
         space.extend(
             decl.type_params
@@ -2088,33 +2088,50 @@ impl TypeLookup<'_> {
         written: Vec<TypeId>,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        let header = self
-            .decls
-            .decl_header_of(&trait_)
-            .expect("a trait a bound names is declared");
-        let slots = Self::trait_slots(header);
+        let left_out: Vec<&Type> = (self.trait_header(trait_).type_params.iter())
+            .filter(|param| param.is_real_type_param() && !param.is_pack)
+            .skip(written.len())
+            .map_while(|param| param.default.as_ref())
+            .collect();
+        let slots = self.trait_slots(trait_);
         let frame = DeclParams {
             owner: trait_,
             slots: &slots,
         };
         let mut filled = written;
-        let left_out: Vec<&Type> = (header.type_params.iter())
-            .filter(|param| param.is_real_type_param() && !param.is_pack)
-            .skip(filled.len())
-            .map_while(|param| param.default.as_ref())
-            .collect();
         for default in left_out {
-            let resolved = self.resolve_in(default, type_table, Some(frame));
-            let at = frame.trait_slots_at(base, &filled, type_table);
-            filled.push(type_table.substitute_type_params(resolved, &at));
+            let settled = self.resolve_at_trait(default, frame, base, &filled, type_table);
+            filled.push(settled);
         }
         filled
+    }
+
+    fn trait_header(&self, trait_: DefId) -> &TraitDeclHeader {
+        self.decls
+            .decl_header_of(&trait_)
+            .expect("a trait a bound names is declared")
+    }
+
+    /// `ty`, written in the trait whose frame `frame` is, where that trait is
+    /// reached at `args`, written flat, on `base`.
+    fn resolve_at_trait(
+        &self,
+        ty: &Type,
+        frame: DeclParams<'_>,
+        base: TypeId,
+        args: &[TypeId],
+        type_table: &mut TypeTable,
+    ) -> TypeId {
+        let resolved = self.resolve_in(ty, type_table, Some(frame));
+        let at = frame.trait_slots_at(base, args, type_table);
+        type_table.substitute_type_params(resolved, &at)
     }
 
     /// A trait's frame as slots, `Self` first so a type written in the trait
     /// reads it at index 0 and its parameters after. The supertraits are what
     /// bounds `Self`.
-    fn trait_slots(header: &TraitDeclHeader) -> Vec<ParamSlot> {
+    fn trait_slots(&self, trait_: DefId) -> Vec<ParamSlot> {
+        let header = self.trait_header(trait_);
         std::iter::once(ParamSlot {
             name: "Self".to_string(),
             bounds: header.supertraits.clone(),
@@ -2168,20 +2185,14 @@ impl TypeLookup<'_> {
             );
             for (clause, named) in path {
                 let (writer, writer_args) = at;
-                let header = self
-                    .decls
-                    .decl_header_of(&writer)
-                    .expect("a trait writing a supertrait clause is declared");
-                let slots = Self::trait_slots(header);
+                let slots = self.trait_slots(writer);
                 let writer_frame = DeclParams {
                     owner: writer,
                     slots: &slots,
                 };
-                let in_writer = writer_frame.trait_slots_at(base, &writer_args, type_table);
                 let written = (clause.type_args.iter())
                     .map(|arg| {
-                        let resolved = self.resolve_in(arg, type_table, Some(writer_frame));
-                        type_table.substitute_type_params(resolved, &in_writer)
+                        self.resolve_at_trait(arg, writer_frame, base, &writer_args, type_table)
                     })
                     .collect();
                 at = (

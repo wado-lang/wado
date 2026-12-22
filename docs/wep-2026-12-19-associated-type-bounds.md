@@ -177,7 +177,7 @@ other's.
 
 A bound whose argument projects through itself, `T: Conv<T::Out>`, names a type
 defined by itself, and so do two bounds projecting through each other,
-`T: A<T::X> + B<T::Y>`. Rust rejects either as a cycle. `T: Conv<O, Out = O>`
+`T: A<T::X> + B<T::Y>` or `T: A<U::X>, U: B<T::Y>`. Rust rejects each as a cycle. `T: Conv<O, Out = O>`
 says the same with a parameter of its own.
 
 Neither form appeared outside the compiler's own fixtures, so the refusal costs
