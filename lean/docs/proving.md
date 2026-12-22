@@ -29,5 +29,7 @@ the first, as `crcTable` is.
   `simp` closes `getElem` goals about the first form.
 - Unfold a function defined by well-founded recursion with `rw [f]`. `simp` with
   its equation lemma loops.
-- `simp` unfolds a monadic step only when given the instance definitions. Copy
-  the list from `bit_run` in `Canonical.lean`.
+- Step through the spec's `Dec` with its run lemmas, `Zlib.Dec.bind_run` and
+  the rest in `Zlib/Inflate.lean`, which `simp` uses unasked. A translation's
+  `Wado.M` has none: `simp` unfolds its steps only when given the instance
+  definitions. Copy the list from `load_ok` in `TranslatedAllocator.lean`.
