@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797908042091,
+  "lastUpdate": 1797912541703,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98529,6 +98529,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/29f30bc1d6dc9a1c420028c74e3617a3a4016342"
         },
         "date": 1797908041360,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d85b09022891372b1908e888d9e513614f34536",
+          "message": "Merge pull request #3191 from wado-lang/gfx/fervent-clarke-6varjo\n\nfeat(lsp): rename across the whole package",
+          "timestamp": "2026-12-22T12:53:35+09:00",
+          "tree_id": "1b53b447840e1f7429f7ca204b146892f95f08b5",
+          "url": "https://github.com/wado-lang/wado/commit/7d85b09022891372b1908e888d9e513614f34536"
+        },
+        "date": 1797912541214,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
