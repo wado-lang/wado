@@ -280,6 +280,45 @@ fn test_doc_reports_an_error_and_fails() {
         .stderr(predicate::str::contains("error"));
 }
 
+/// `wado doc` runs the checks over function bodies too: writes, moves, effects
+/// and purity.
+#[test]
+fn test_doc_reports_what_the_body_checks_refuse() {
+    let refused = [
+        (
+            "pub struct P { pub x: i32 }\npub fn set(p: &P) { p.x = 1; }\n",
+            "bad.wado:2:",
+        ),
+        (
+            "affine struct Tok { id: i32 }\nfn eat(t: Tok) { let _id = t.id; }\n\
+             pub fn twice() { let t = Tok { id: 1 }; eat(t); eat(t); }\n",
+            "bad.wado:3:",
+        ),
+        (
+            "use { println } from \"core:cli\";\npub fn greet() { println(\"hi\"); }\n",
+            "Stdout",
+        ),
+        (
+            "use { println, Stdout } from \"core:cli\";\n\
+             fn loud() -> i32 with Stdout { println(\"hi\"); return 1; }\n\
+             pub global N: i32 = loud();\n",
+            "bad.wado:3:",
+        ),
+    ];
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("bad.wado");
+    for (source, reported) in refused {
+        std::fs::write(&file, source).unwrap();
+        wado()
+            .arg("doc")
+            .arg(&file)
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(predicate::str::contains(reported));
+    }
+}
+
 /// `wado spec` prints a bundled section by its anchor, and a hit of its search
 /// is that same argument.
 #[test]

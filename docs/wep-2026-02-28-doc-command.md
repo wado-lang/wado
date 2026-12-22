@@ -114,11 +114,12 @@ implements, wherever the trait is declared. The page's own parse keeps the
 comments, which the analysis drops, and names an `impl` block to the analysis
 by its span. A stdlib module is analyzed through a program importing it.
 
-`wado doc` documents a program the analysis accepts. It loads what a build
-loads: the manifest's dependencies and the output of the entry's Kiln
-generators. Given a program with errors, it reports them and fails, and
-whatever it wrote is not a page. It checks no more
-than the analysis does, so a program it documents may still fail to compile.
+`wado doc` documents a program the analysis and the checks over bodies accept:
+effects, purity, moves and writes. It loads what a build loads: the manifest's
+dependencies and the output of the entry's Kiln generators. Given a program
+with errors, it reports them and fails, and whatever it wrote is not a page. A
+page names no world, so world conformance goes unchecked, as does all that a
+build does after these checks: a program it documents may still fail to compile.
 
 ### CommentKind Extension
 

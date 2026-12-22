@@ -1838,6 +1838,24 @@ fn check_effects_and_moves<H: CompilerHost>(
     Ok(diags.exported_host_interfaces)
 }
 
+/// Run the checks every pipeline runs before synthesis over an analyzed
+/// program, for a caller that stops there. Reports each error to `host`, and
+/// no lint.
+pub fn check_analyzed<H: CompilerHost>(
+    sem: &mut semantics::Semantics,
+    host: &H,
+) -> Result<(), Bail> {
+    let logger = Logger::new(host, LogLevel::default());
+    check_effects_and_moves(
+        sem,
+        IndexSet::default(),
+        Exports::Unrecorded,
+        Lints::Off,
+        &logger,
+    )?;
+    Ok(())
+}
+
 /// Internal: run compilation phases after module loading.
 fn compile_after_load<H: CompilerHost>(
     load_result: loader::LoadResult,
