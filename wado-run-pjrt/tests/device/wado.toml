@@ -1,0 +1,13 @@
+# The package as a user of it sees it: a program `core:eval` compiles reaches
+# its caller's dependencies, and nothing of the caller's own package.
+[package]
+namespace = "wado-lang"
+name = "pjrt-device"
+version = "0.0.0"
+
+[dependencies]
+"wado-lang:pjrt" = { path = "../.." }
+
+[test]
+# Its tests reach the device, which only `wado test --on wado-run-pjrt` serves.
+exclude = ["device_test.wado"]

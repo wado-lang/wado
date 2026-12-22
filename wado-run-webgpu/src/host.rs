@@ -33,6 +33,9 @@ pub struct Gpu {
     instance: Arc<Global>,
     pinned: Option<Adapter>,
     options: WasiWebGpuOptions,
+    /// Every adapter a `request-adapter` may answer with, which tells this
+    /// device from any other.
+    offered: String,
 }
 
 struct Host {
@@ -40,7 +43,8 @@ struct Host {
     gpu: Arc<Gpu>,
     polls: Polls,
     log_level: LogLevel,
-    /// What a test's store holds; `None` under `run`.
+    /// What a test's store holds; `None` under `run` and for a program a test
+    /// evaluates.
     test: Option<TestParts>,
 }
 
@@ -186,14 +190,16 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
     let log_level = session.log_level();
     polled(gpu, async |gpu, polls| {
+        let device = gpu.offered.clone();
         test_serve::serve(
             session,
-            |guest, parts| Host {
+            &device,
+            move |guest, test| Host {
                 guest,
                 gpu: Arc::clone(&gpu),
                 polls: polls.clone(),
                 log_level,
-                test: Some(parts),
+                test,
             },
             link,
         )
@@ -311,6 +317,11 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
     let pinned = selector
         .map(|selector| pin(&global, &adapters, selector))
         .transpose()?;
+    let infos = match pinned {
+        Some(pinned) => vec![global.adapter_get_info(pinned)],
+        None => adapter_infos(&global, &adapters),
+    };
+    let offered = listed(&infos, 0..infos.len());
     for id in adapters {
         if pinned != Some(id) {
             global.adapter_drop(id);
@@ -320,6 +331,7 @@ pub fn gpu(selector: Option<&AdapterSelector>) -> Result<Gpu> {
         pinned: pinned.map(|id| Arc::new(Owned::new(&global, id))),
         instance: global,
         options,
+        offered,
     })
 }
 

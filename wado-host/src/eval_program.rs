@@ -1,21 +1,22 @@
 //! What runs a program `core:eval` compiled, on every host that runs one: the
-//! interface's types, and a store with nothing but stdout, stderr, exit and a
-//! fixed-seed insecure `wasi:random`, held under a ceiling and a fuel budget.
+//! interface's types, and a store with nothing but stdout, stderr, exit, a
+//! fixed-seed insecure `wasi:random` and what a runner's device serves, held
+//! under a ceiling and a fuel budget.
 //!
 //! See WEP 2026-09-26 (Eval).
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, GcHeapOutOfMemory, OptLevel, ResourceLimiter, Store, Trap};
+use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::{Engine, GcHeapOutOfMemory, ResourceLimiter, Trap};
+use wasmtime_wasi::I32Exit;
 use wasmtime_wasi::cli::{WasiCli, WasiCliView};
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::p3::bindings::Command;
 use wasmtime_wasi::p3::bindings::cli::{exit, stderr, stdout};
-use wasmtime_wasi::{I32Exit, WasiCtx, WasiCtxView, WasiView};
 
-use crate::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine};
-use crate::guest::CAPTURED_STDIO_CAPACITY;
+use crate::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine, guest_store};
+use crate::guest::{Guest, GuestState};
+use crate::options::OptLevel;
 use crate::random;
 use crate::sync::current_thread_runtime;
 
@@ -40,19 +41,16 @@ const TABLE_CEILING: usize = MEMORY_CEILING / size_of::<usize>();
 // ceiling or no program could allocate at all.
 const _: () = assert!(MEMORY_CEILING as u64 > DEFAULT_GC_HEAP_INITIAL_SIZE);
 
-/// The `wasi:cli` interfaces the program is linked against, beside
-/// [`random::INTERFACES`].
-const CLI_INTERFACES: &[&str] = &[
-    "wasi:cli/types@0.3.0",
-    "wasi:cli/stdout@0.3.0",
-    "wasi:cli/stderr@0.3.0",
-    "wasi:cli/exit@0.3.0",
-];
-
-/// Whether the program's linker provides `interface`. A component importing
-/// anything else is refused as `Unavailable` before it is instantiated.
-fn is_linked(interface: &str) -> bool {
-    CLI_INTERFACES.contains(&interface) || random::INTERFACES.contains(&interface)
+/// The level an evaluated program compiles at: the test's, but no higher than
+/// `-O1`. A test evaluates a program per case, so the compile is most of its
+/// cost, and `-O2` compiles a generated Gale parser in 1.5 times what `-O1`
+/// takes.
+#[must_use]
+pub const fn eval_opt_level(test: OptLevel) -> OptLevel {
+    match test {
+        OptLevel::O0 => OptLevel::O0,
+        OptLevel::O1 | OptLevel::O2 | OptLevel::O3 | OptLevel::Os => OptLevel::O1,
+    }
 }
 
 /// Link `core:eval` into a guest's linker, reaching each store's host through
@@ -68,19 +66,42 @@ pub fn add_to_linker<T: Send + 'static, S: eval_host::Host + Send + 'static>(
     eval_host::add_to_linker::<T, HasSelf<S>>(linker, session)
 }
 
-/// Runs compiled programs on one engine, built at the first run.
-pub struct ProgramRunner {
+/// Adds to a component's linker what a host serves beyond every guest's
+/// imports.
+pub type Link<T> = fn(&Engine, &Component, &mut Linker<T>) -> anyhow::Result<()>;
+
+/// Runs compiled programs on one engine, built at the first run, each with a
+/// store data of its own.
+pub struct ProgramRunner<T: 'static> {
     opt_level: OptLevel,
-    engine: OnceLock<(Engine, Linker<Program>)>,
+    engine: OnceLock<Engine>,
+    make: Arc<dyn Fn(GuestState) -> T + Send + Sync>,
+    link: Link<T>,
 }
 
-impl ProgramRunner {
-    /// A runner compiling each program to machine code at `opt_level`.
+impl ProgramRunner<GuestState> {
+    /// A runner serving nothing beyond what every evaluated program reaches,
+    /// for the programs of tests compiled at `test`.
     #[must_use]
-    pub fn new(opt_level: OptLevel) -> Self {
+    pub fn new(test: OptLevel) -> Self {
+        Self::serving(test, Arc::new(|guest| guest), |_, _, _| Ok(()))
+    }
+}
+
+impl<T: Guest> ProgramRunner<T> {
+    /// A runner whose programs also reach what `link` adds, over the store
+    /// data `make` builds.
+    #[must_use]
+    pub fn serving(
+        test: OptLevel,
+        make: Arc<dyn Fn(GuestState) -> T + Send + Sync>,
+        link: Link<T>,
+    ) -> Self {
         Self {
-            opt_level,
+            opt_level: eval_opt_level(test),
             engine: OnceLock::new(),
+            make,
+            link,
         }
     }
 
@@ -89,29 +110,48 @@ impl ProgramRunner {
     /// blocking thread, as `spawn_blocking` gives one, and never a runtime's.
     #[must_use]
     pub fn run(&self, wasm: &[u8], fuel: u64) -> Outcome {
-        let (engine, linker) = self.engine.get_or_init(|| {
-            let engine = fuel_engine(self.opt_level).expect("building the eval engine");
-            let linker = program_linker(&engine).expect("linking the eval host");
-            (engine, linker)
+        let engine = self.engine.get_or_init(|| {
+            fuel_engine(self.opt_level.to_wasmtime()).expect("building the eval engine")
         });
-        current_thread_runtime().block_on(run(engine, linker, wasm, fuel))
-    }
-}
-
-/// The store data of an evaluated program.
-struct Program {
-    ctx: WasiCtx,
-    table: ResourceTable,
-    ceiling: Ceiling,
-}
-
-impl WasiView for Program {
-    fn ctx(&mut self) -> WasiCtxView<'_> {
-        WasiCtxView {
-            ctx: &mut self.ctx,
-            table: &mut self.table,
+        let component = Component::new(engine, wasm)
+            .unwrap_or_else(|e| panic!("wasmtime rejected the compiler's output: {e:#}"));
+        let linker = self
+            .linker(engine, &component)
+            .expect("linking the eval host");
+        if let Err(e) = linker.instantiate_pre(&component) {
+            return Outcome::Unavailable(unlinked(engine, &component, &e));
         }
+        current_thread_runtime().block_on(run(
+            engine,
+            &linker,
+            &component,
+            self.make.as_ref(),
+            fuel,
+        ))
     }
+
+    fn linker(&self, engine: &Engine, component: &Component) -> anyhow::Result<Linker<T>> {
+        let mut linker = Linker::new(engine);
+        stdout::add_to_linker::<_, WasiCli>(&mut linker, T::cli)?;
+        stderr::add_to_linker::<_, WasiCli>(&mut linker, T::cli)?;
+        exit::add_to_linker::<_, WasiCli>(&mut linker, T::cli)?;
+        random::add_to_linker(&mut linker)?;
+        (self.link)(engine, component, &mut linker)?;
+        Ok(linker)
+    }
+}
+
+/// The import of `component` that `refused` says the linker does not provide.
+/// wasmtime names it only in the message.
+fn unlinked(engine: &Engine, component: &Component, refused: &wasmtime::Error) -> String {
+    let message = format!("{refused:#}");
+    component
+        .component_type()
+        .imports(engine)
+        .map(|(name, _)| name)
+        .find(|name| message.contains(&format!("`{name}`")))
+        .unwrap_or_else(|| panic!("the linker refused no import: {message}"))
+        .to_string()
 }
 
 /// Stops a program that would grow a memory past [`MEMORY_CEILING`] or a table
@@ -157,44 +197,20 @@ impl ResourceLimiter for Ceiling {
     }
 }
 
-fn program_linker(engine: &Engine) -> wasmtime::Result<Linker<Program>> {
-    let mut linker = Linker::new(engine);
-    stdout::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    stderr::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    exit::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    random::add_to_linker(&mut linker)?;
-    Ok(linker)
-}
-
-async fn run(engine: &Engine, linker: &Linker<Program>, wasm: &[u8], fuel: u64) -> Outcome {
-    let component = Component::new(engine, wasm)
-        .unwrap_or_else(|e| panic!("wasmtime rejected the compiler's output: {e:#}"));
-    if let Some((name, _)) = component
-        .component_type()
-        .imports(engine)
-        .find(|(name, _)| !is_linked(name))
-    {
-        return Outcome::Unavailable(name.to_string());
-    }
-
-    let stdout = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
-    let stderr = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
-    let mut builder = WasiCtx::builder();
-    random::fixed_seed(&mut builder, 0);
-    builder.stdout(stdout.clone());
-    builder.stderr(stderr.clone());
-    let mut store = Store::new(
-        engine,
-        Program {
-            ctx: builder.build(),
-            table: ResourceTable::new(),
-            ceiling: Ceiling,
-        },
-    );
-    store.limiter(|program| &mut program.ceiling);
+async fn run<T: Guest>(
+    engine: &Engine,
+    linker: &Linker<T>,
+    component: &Component,
+    make: &(dyn Fn(GuestState) -> T + Send + Sync),
+    fuel: u64,
+) -> Outcome {
+    let (guest, stdout, stderr) = GuestState::evaluated();
+    let mut store = guest_store(engine, make(guest));
+    // A box of a type without a size allocates nothing, so none leaks.
+    store.limiter(|_| Box::leak(Box::new(Ceiling)));
     store.set_fuel(fuel).expect("the eval engine consumes fuel");
 
-    let status = match Command::instantiate_async(&mut store, &component, linker).await {
+    let status = match Command::instantiate_async(&mut store, component, linker).await {
         Ok(command) => {
             let ran = store
                 .run_concurrent(async |accessor| command.wasi_cli_run().call_run(accessor).await)
@@ -254,16 +270,25 @@ fn trap_kind(trap: Trap) -> TrapKind {
 #[cfg(test)]
 mod tests {
     use wasm_encoder::{
-        Component, ComponentImportSection, ComponentTypeRef, ComponentTypeSection, InstanceType,
+        Component, ComponentImportSection, ComponentTypeRef, ComponentTypeSection,
+        ComponentValType, InstanceType,
     };
-    use wasmtime::OptLevel;
 
     use super::{Outcome, ProgramRunner};
+    use crate::options::OptLevel;
 
-    /// A component whose one import is an empty instance named `interface`.
+    /// A component whose one import is an instance of one function, named
+    /// `interface`.
     fn importing(interface: &str) -> Vec<u8> {
+        let mut instance = InstanceType::new();
+        instance
+            .ty()
+            .function()
+            .params::<_, ComponentValType>([])
+            .result(None);
+        instance.export("f", ComponentTypeRef::Func(0));
         let mut types = ComponentTypeSection::new();
-        types.instance(&InstanceType::new());
+        types.instance(&instance);
         let mut imports = ComponentImportSection::new();
         imports.import(interface, ComponentTypeRef::Instance(0));
         let mut component = Component::new();
@@ -273,7 +298,7 @@ mod tests {
 
     #[test]
     fn an_import_the_host_does_not_link_is_unavailable() {
-        let outcome = ProgramRunner::new(OptLevel::None).run(&importing("acme:absent/iface"), 1);
+        let outcome = ProgramRunner::new(OptLevel::O0).run(&importing("acme:absent/iface"), 1);
         assert!(matches!(outcome, Outcome::Unavailable(name) if name == "acme:absent/iface"));
     }
 }

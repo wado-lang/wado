@@ -86,9 +86,10 @@ test {
 serves, such as a device. `<runner>` is a command line, split at whitespace,
 and `wado` starts it once for the run.
 
-`wado` still discovers, compiles and judges each file, and compiles and runs
-each program a test hands to `core:eval`. The runner loads each component and
-runs each test in turn, one at a time. A runner of another Wado version is
+`wado` still discovers, compiles and judges each file, and compiles each program
+a test hands to `core:eval`. The runner loads each component and runs each test
+in turn, one at a time. It also runs each program a test evaluates, which
+reaches the device the test does. A runner of another Wado version is
 refused before any test runs. A runner that goes silent, or does not end a test
 shortly after its timeout, is stopped, and every test still waiting on it
 fails with the reason.

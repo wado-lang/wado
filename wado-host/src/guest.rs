@@ -106,7 +106,7 @@ impl TlsProvider for WadoTlsProvider {
 /// silently truncating, so this just needs to be generous enough that
 /// realistic test output (assertion diagnostics, a benchmark's own
 /// printed stats) never gets anywhere near it.
-pub const CAPTURED_STDIO_CAPACITY: usize = 1024 * 1024;
+const CAPTURED_STDIO_CAPACITY: usize = 1024 * 1024;
 
 /// Selects where a [`GuestState`]'s stdout/stderr go.
 #[derive(Clone)]
@@ -229,19 +229,37 @@ impl GuestState {
         args: &[String],
         process: ProcessGrant,
     ) -> Result<(Self, MemoryOutputPipe, MemoryOutputPipe)> {
+        let preopens = Preopens::open(preopened_dirs, process)?;
+        Ok(Self::captured(preopens, args.to_vec(), true))
+    }
+
+    /// The guest of a program `core:eval` runs, and what it writes: no
+    /// directory, argument or environment, and randomness fixed as a test's
+    /// is. The network it could reach is not linked for it.
+    #[must_use]
+    pub fn evaluated() -> (Self, MemoryOutputPipe, MemoryOutputPipe) {
+        let preopens = Preopens::open(&[], ProcessGrant::Denied).expect("there is nothing to open");
+        Self::captured(preopens, Vec::new(), false)
+    }
+
+    fn captured(
+        preopens: Preopens,
+        args: Vec<String>,
+        inherit_env: bool,
+    ) -> (Self, MemoryOutputPipe, MemoryOutputPipe) {
         let stdout = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
         let stderr = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
         let state = Self::build(Grants {
-            preopens: Preopens::open(preopened_dirs, process)?,
-            args: args.to_vec(),
-            inherit_env: true,
+            preopens,
+            args,
+            inherit_env,
             stdio: Stdio::Captured {
                 stdout: stdout.clone(),
                 stderr: stderr.clone(),
             },
             insecure_random: InsecureRandom::Fixed { seed: 0 },
         });
-        Ok((state, stdout, stderr))
+        (state, stdout, stderr)
     }
 
     /// Like [`Self::new`], but reuses pre-opened directories from

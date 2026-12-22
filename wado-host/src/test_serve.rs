@@ -1,6 +1,7 @@
 //! A runner's end of [`crate::test_protocol`]: started with its `--test-protocol`
 //! flag, it loads each component `wado test` sends, runs each test it is asked
-//! to on the runner's own host, and sends each `core:eval` back to `wado`.
+//! to on the runner's own host, and there too each program a test evaluates,
+//! once `wado` has compiled it.
 //!
 //! The tests run one at a time, so a device is never shared between two.
 
@@ -16,12 +17,13 @@ use lexopt::Arg::{Long, Short};
 use lexopt::Parser;
 use tokio::io::{Stdin, Stdout, stdin, stdout};
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time;
 use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
-use crate::eval_program::{self, Outcome, eval_host};
+use crate::eval_program::{self, Link, Outcome, ProgramRunner, eval_host};
+use crate::file_identity::running_binary;
 use crate::guest::{GuestState, host_linker, new_store};
 use crate::options::{
     CliExit, LogLevel, OptLevel, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
@@ -30,8 +32,8 @@ use crate::options::{
 use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
-    EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner, VERSION,
-    broken, heartbeat, receive_within, send,
+    EVAL_WITHIN, EvalAnswer, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE,
+    ToRunner, VERSION, broken, heartbeat, receive_within, send,
 };
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
@@ -94,7 +96,7 @@ const LOG_LEVEL: &str = "log-level";
 /// What a runner's store holds for a test beyond what its host serves.
 pub struct TestParts {
     pub test: TestState,
-    /// The store's handle on `core:eval`, which `wado` answers.
+    /// The store's handle on `core:eval`.
     pub eval: RemoteEval,
 }
 
@@ -126,7 +128,7 @@ impl<T: TestGuest> Tested for T {
 /// waiting on its answer.
 struct Wire {
     out: AsyncMutex<Stdout>,
-    evals: Pending<Outcome>,
+    evals: Pending<EvalAnswer>,
 }
 
 impl Wire {
@@ -138,9 +140,15 @@ impl Wire {
     }
 }
 
-/// A test store's handle on `core:eval`, which `wado` answers.
+/// What runs a compiled program on some fuel: [`ProgramRunner::run`] on the
+/// runner's own host, whatever its store data.
+type RunProgram = Arc<dyn Fn(&[u8], u64) -> Outcome + Send + Sync>;
+
+/// A test store's handle on `core:eval`: `wado` compiles the program, and the
+/// runner runs it.
 pub struct RemoteEval {
     wire: Arc<Wire>,
+    run_program: RunProgram,
     module: u32,
     /// The test's clock, which its time inside `eval` stops; `None` for a
     /// worker, whose time no deadline counts.
@@ -153,6 +161,7 @@ impl RemoteEval {
     pub fn for_worker(&self) -> Self {
         Self {
             wire: Arc::clone(&self.wire),
+            run_program: Arc::clone(&self.run_program),
             module: self.module,
             clock: None,
         }
@@ -164,11 +173,12 @@ impl eval_host::Host for RemoteEval {
         if let Some(clock) = &self.clock {
             clock.enter_eval();
         }
+        let by_test = self.clock.is_some();
         let (eval, answered) = self.wire.evals.wait();
         let request = FromRunner::Eval {
             eval,
             module: self.module,
-            by_test: self.clock.is_some(),
+            by_test,
             source,
             fuel,
         };
@@ -177,7 +187,7 @@ impl eval_host::Host for RemoteEval {
             answered.await
         };
         // Nothing is left to run a test for once `wado` is gone.
-        let outcome = time::timeout(EVAL_WITHIN, asked)
+        let answer = time::timeout(EVAL_WITHIN, asked)
             .await
             .unwrap_or_else(|_| {
                 end(&CliExit::error(format!(
@@ -186,6 +196,22 @@ impl eval_host::Host for RemoteEval {
                 )))
             })
             .unwrap_or_else(|reason| panic!("core:eval: {reason}"));
+        let outcome = match answer {
+            EvalAnswer::Settled(outcome) => outcome,
+            EvalAnswer::Run { program, wasm } => {
+                let run_program = Arc::clone(&self.run_program);
+                // `wado` gives the runner up if this takes too long.
+                let outcome = joined(spawn_blocking(move || run_program(&wasm, fuel)).await);
+                self.wire
+                    .send(&FromRunner::EvalRan {
+                        program,
+                        by_test,
+                        outcome: outcome.clone(),
+                    })
+                    .await;
+                outcome
+            }
+        };
         if let Some(clock) = &self.clock {
             clock.leave_eval();
         }
@@ -281,17 +307,19 @@ impl Session {
 }
 
 /// Serve `wado test` on stdin and stdout until it is gone, which ends the
-/// runner. `make` builds a test's store data over its guest state and its
-/// [`TestParts`], and `link` adds what the runner serves beyond every guest's
-/// imports.
+/// runner. `device` tells what the host serves from any other device. `make`
+/// builds store data over a guest state: a test's with its [`TestParts`], and
+/// without any an evaluated program's. `link` adds what the runner serves
+/// beyond every guest's imports.
 ///
 /// # Errors
 ///
 /// Returns an error if the engine cannot be built.
 pub async fn serve<T: TestGuest>(
     session: Session,
-    make: impl Fn(GuestState, TestParts) -> T,
-    link: impl Fn(&Engine, &Component, &mut Linker<T>) -> Result<()>,
+    device: &str,
+    make: impl Fn(GuestState, Option<TestParts>) -> T + Send + Sync + 'static,
+    link: Link<T>,
 ) -> Result<(), CliExit> {
     let Session {
         options,
@@ -309,7 +337,20 @@ pub async fn serve<T: TestGuest>(
     );
     let ticker = EpochTicker::start(EPOCH_INTERVAL);
     ticker.register(&engine);
-    wire.send(&FromRunner::Ready).await;
+    let make = Arc::new(make);
+    let programs = ProgramRunner::serving(
+        options.opt_level,
+        Arc::new({
+            let make = Arc::clone(&make);
+            move |guest| make(guest, None)
+        }),
+        link,
+    );
+    let run_program: RunProgram = Arc::new(move |wasm, fuel| programs.run(wasm, fuel));
+    wire.send(&FromRunner::Ready {
+        host: format!("{} {device}", running_binary()),
+    })
+    .await;
 
     let mut modules: BTreeMap<u32, Module<T>> = BTreeMap::new();
     while let Some(job) = queued.recv().await {
@@ -320,7 +361,7 @@ pub async fn serve<T: TestGuest>(
                 wasm,
                 grants,
             } => {
-                let loaded = load(&engine, &wasm, &link, options.knobs.max_memory);
+                let loaded = load(&engine, &wasm, link, options.knobs.max_memory);
                 let interface = loaded.map(|(component, linker, workers, interface)| {
                     modules.insert(
                         module,
@@ -346,13 +387,18 @@ pub async fn serve<T: TestGuest>(
                 export,
                 timeout_ms,
             } => {
+                let eval = RemoteEval {
+                    wire: Arc::clone(&wire),
+                    run_program: Arc::clone(&run_program),
+                    module,
+                    clock: None,
+                };
                 let ran = run(
                     &engine,
                     &options.knobs,
-                    &wire,
-                    module,
+                    eval,
                     &modules[&module],
-                    &make,
+                    make.as_ref(),
                     &export,
                     Duration::from_millis(timeout_ms),
                 )
@@ -386,14 +432,14 @@ pub(crate) fn end(exit: &CliExit) -> ! {
 /// until `wado` closes the pipe or the jobs are no longer taken.
 async fn forward(
     input: &mut Stdin,
-    evals: &Pending<Outcome>,
+    evals: &Pending<EvalAnswer>,
     jobs: &mpsc::UnboundedSender<ToRunner>,
 ) -> io::Result<()> {
     while let Some(message) = receive_within(input, SILENCE).await? {
         match message {
             ToRunner::Alive => {}
-            ToRunner::Evaluated { eval, outcome } => {
-                if !evals.answer(eval, outcome) {
+            ToRunner::Evaluated { eval, answer } => {
+                if !evals.answer(eval, answer) {
                     return Err(broken(format!("an answer to eval {eval}, never sent")));
                 }
             }
@@ -416,7 +462,7 @@ fn protocol_error(error: io::Error) -> CliExit {
 fn load<T: TestGuest>(
     engine: &Engine,
     wasm: &[u8],
-    link: &impl Fn(&Engine, &Component, &mut Linker<T>) -> Result<()>,
+    link: Link<T>,
     max_memory: Option<u64>,
 ) -> Result<(Component, Linker<T>, WorkersCtx, Interface)> {
     let component = Component::new(engine, wasm)?;
@@ -430,15 +476,14 @@ fn load<T: TestGuest>(
     Ok((component, linker, workers, interface))
 }
 
-/// Run the test function `export` of `module`, numbered `id` on `wire`, or say
-/// why it could not start.
+/// Run the test function `export` of `module`, whose handle on `core:eval` is
+/// `eval`, stopping the test's clock, or say why it could not start.
 async fn run<T: TestGuest>(
     engine: &Engine,
     knobs: &RuntimeKnobs,
-    wire: &Arc<Wire>,
-    id: u32,
+    eval: RemoteEval,
     module: &Module<T>,
-    make: &impl Fn(GuestState, TestParts) -> T,
+    make: &impl Fn(GuestState, Option<TestParts>) -> T,
     export: &str,
     timeout: Duration,
 ) -> Result<RanTest, String> {
@@ -453,12 +498,11 @@ async fn run<T: TestGuest>(
     let parts = TestParts {
         test: TestState::default(),
         eval: RemoteEval {
-            wire: Arc::clone(wire),
-            module: id,
             clock: Some(Arc::clone(&clock)),
+            ..eval
         },
     };
-    let store = new_store(engine, make(guest, parts), knobs.max_memory);
+    let store = new_store(engine, make(guest, Some(parts)), knobs.max_memory);
     let ran = run_test(
         store,
         &module.linker,
