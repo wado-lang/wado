@@ -1457,6 +1457,7 @@ fn emit_canonical_intrinsics(
             CanonicalIntrinsic::WaitableSetWait => builder.waitable_set_wait(ctx.memory_idx()),
             CanonicalIntrinsic::WaitableSetPoll => builder.waitable_set_poll(ctx.memory_idx()),
             CanonicalIntrinsic::WaitableSetDrop => builder.waitable_set_drop(),
+            CanonicalIntrinsic::ThreadYield => builder.thread_yield(),
             CanonicalIntrinsic::SubtaskDrop => builder.subtask_drop(),
             CanonicalIntrinsic::SubtaskCancel => builder.subtask_cancel(false),
             CanonicalIntrinsic::ErrorContextNew => builder.error_context_new(utf8_memory),
