@@ -3,7 +3,6 @@ use std::fs;
 use std::path::Path;
 
 use lexopt::Arg::Value;
-use wado_compiler::LogLevel;
 use wado_compiler::doc::{
     DocEffect, DocEnum, DocFlags, DocFunction, DocImplMembers, DocModule, DocPrimitiveType,
     DocResource, DocScope, DocStruct, DocTrait, DocTraitImpl, DocVariant, extract_doc_with,
@@ -11,6 +10,7 @@ use wado_compiler::doc::{
 };
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::semantics::{Semantics, semantics_for_world};
+use wado_compiler::{LogLevel, check_analyzed};
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
@@ -309,14 +309,13 @@ fn doc_host(dir: &Path) -> FilesystemCompilerHost {
 
 /// The analysis of `source`, entered as `filename`, that a page reads to
 /// resolve the names its module uses. Errors are reported, and the run fails.
-/// Bodies are annotated but not reified: a page reads names, not TIR.
 async fn analyze(
     source: &str,
     host: &FilesystemCompilerHost,
     filename: &str,
     invocations: InvocationIndex,
 ) -> Result<Semantics, CliExit> {
-    let sem = semantics_for_world(source, host, Some(filename), None, invocations).await;
+    let mut sem = semantics_for_world(source, host, Some(filename), None, invocations).await;
     if host.has_errors() {
         return Err(CliExit::silent_failure(1));
     }
@@ -324,6 +323,7 @@ async fn analyze(
         sem.is_complete(),
         "an analysis that reports no error completes"
     );
+    check_analyzed(&mut sem, host).map_err(|_| CliExit::silent_failure(1))?;
     Ok(sem)
 }
 

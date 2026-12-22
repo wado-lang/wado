@@ -1618,7 +1618,7 @@ async fn resolve_inline_providers(
         prov_path,
         at,
         fq,
-    } in provider_directives(load_result, logger)?
+    } in accepted_provider_directives(load_result, logger)?
     {
         let report = |diagnostic: Diagnostic| {
             let _ = logger.error(diagnostic);
@@ -1680,12 +1680,27 @@ struct ProviderDirective {
     fq: String,
 }
 
-/// Every provider directive the loaded modules write, each checked to name a
-/// component that imports exactly one guest effect.
-fn provider_directives<H: CompilerHost>(
+/// The provider directives of a program a build goes on with. Reports each
+/// refused one, and bails if there was any.
+fn accepted_provider_directives<H: CompilerHost>(
     load_result: &mut loader::LoadResult,
     logger: &Logger<'_, H>,
 ) -> Result<Vec<ProviderDirective>, Bail> {
+    let (directives, refused) = provider_directives(load_result);
+    if refused.is_empty() {
+        return Ok(directives);
+    }
+    for error in refused {
+        let _ = logger.error(error);
+    }
+    Err(Bail)
+}
+
+/// Every provider directive the loaded modules write that names a component
+/// importing exactly one guest effect, and an error for each other one.
+fn provider_directives(
+    load_result: &mut loader::LoadResult,
+) -> (Vec<ProviderDirective>, Vec<Diagnostic>) {
     let entry_source = load_result.entry_module_source.clone();
     let mut jobs: Vec<(ModuleSource, UseDecl, String, DiagnosticSpan)> = Vec::new();
     for (src, module) in &load_result.modules {
@@ -1699,15 +1714,15 @@ fn provider_directives<H: CompilerHost>(
     }
 
     let mut directives = Vec::new();
+    let mut refused = Vec::new();
     for (src, use_decl, prov_path, at) in jobs {
-        let bail = |code: Code, message: String| {
-            let _ = logger.error(Diagnostic {
+        let mut refuse = |message: String| {
+            refused.push(Diagnostic {
                 severity: Severity::Error,
-                code,
+                code: Code::ImportAttrInvalid,
                 message,
                 span: Some(at.clone()),
             });
-            Bail
         };
         // Resolve against the loader's own interner so the `ModuleSource`'s
         // interned strings match the loaded binding module's key (identity, not
@@ -1720,13 +1735,11 @@ fn provider_directives<H: CompilerHost>(
             &load_result.invocations,
         );
         let Some(dep_module) = dep_source.and_then(|s| load_result.modules.get(&s)) else {
-            return Err(bail(
-                Code::ImportAttrInvalid,
-                format!(
-                    "`provider` on `{}` names an import that is not a component",
-                    use_decl.source
-                ),
+            refuse(format!(
+                "`provider` on `{}` names an import that is not a component",
+                use_decl.source
             ));
+            continue;
         };
         let guest_fqs: Vec<String> = module_host_leaf_imports(dep_module)
             .into_iter()
@@ -1735,24 +1748,20 @@ fn provider_directives<H: CompilerHost>(
         let fq = match guest_fqs.as_slice() {
             [fq] => fq.clone(),
             [] => {
-                return Err(bail(
-                    Code::ImportAttrInvalid,
-                    format!(
-                        "`provider` on `{}`, which imports no guest effect to satisfy",
-                        use_decl.source
-                    ),
+                refuse(format!(
+                    "`provider` on `{}`, which imports no guest effect to satisfy",
+                    use_decl.source
                 ));
+                continue;
             }
             _ => {
-                return Err(bail(
-                    Code::ImportAttrInvalid,
-                    format!(
-                        "`provider` on `{}` imports multiple guest effects ({}); a single \
-                         provider file for several interfaces is not yet supported",
-                        use_decl.source,
-                        guest_fqs.join(", ")
-                    ),
+                refuse(format!(
+                    "`provider` on `{}` imports multiple guest effects ({}); a single \
+                     provider file for several interfaces is not yet supported",
+                    use_decl.source,
+                    guest_fqs.join(", ")
                 ));
+                continue;
             }
         };
         directives.push(ProviderDirective {
@@ -1762,7 +1771,7 @@ fn provider_directives<H: CompilerHost>(
             fq,
         });
     }
-    Ok(directives)
+    (directives, refused)
 }
 
 /// The effect, purity and affine move checks, which read `Semantics`: the AST,
@@ -1773,7 +1782,6 @@ fn provider_directives<H: CompilerHost>(
 /// the library's exports hold.
 fn check_effects_and_moves<H: CompilerHost>(
     sem: &mut semantics::Semantics,
-    provided_import_fqs: hashmap::IndexSet<String>,
     exports: Exports,
     lints: Lints,
     logger: &Logger<'_, H>,
@@ -1783,7 +1791,7 @@ fn check_effects_and_moves<H: CompilerHost>(
         .then(|| lib_export_functions(&sem.entry_module_source, &sem.modules).collect());
     let diags = {
         let _span = logger.span("effect-check/effects");
-        effect_check::check_semantics(sem, provided_import_fqs, library_exports.as_deref(), lints)
+        effect_check::check_semantics(sem, library_exports.as_deref(), lints)
     };
     let move_errors = {
         let _span = logger.span("effect-check/moves");
@@ -1836,6 +1844,18 @@ fn check_effects_and_moves<H: CompilerHost>(
         return Err(Bail);
     }
     Ok(diags.exported_host_interfaces)
+}
+
+/// Run the checks every pipeline runs before synthesis over an analyzed
+/// program, for a caller that stops there. Reports each error to `host`, and
+/// no lint.
+pub fn check_analyzed<H: CompilerHost>(
+    sem: &mut semantics::Semantics,
+    host: &H,
+) -> Result<(), Bail> {
+    let logger = Logger::new(host, LogLevel::default());
+    check_effects_and_moves(sem, Exports::Unrecorded, Lints::Off, &logger)?;
+    Ok(())
 }
 
 /// Internal: run compilation phases after module loading.
@@ -2123,7 +2143,6 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 6b: Effect, Purity and Move Checks ===
     let exported_host_interfaces = check_effects_and_moves(
         &mut sem,
-        provided_import_fqs.clone(),
         if options.lib_world.is_some() && !is_kiln_generator {
             Exports::Recorded
         } else {
@@ -3118,7 +3137,7 @@ async fn dump_body(
                 Bail
             })?
     };
-    let provided_import_fqs = provider_directives(&mut load_result, &logger)?
+    let provided_import_fqs = accepted_provider_directives(&mut load_result, &logger)?
         .into_iter()
         .map(|directive| directive.fq)
         .collect();
