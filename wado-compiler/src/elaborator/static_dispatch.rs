@@ -767,8 +767,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // Resolve the target type first to get struct name for parameter type
         // lookup. A `_` in its turbofish is filled once the arguments answer it.
-        let mut target_type_id =
-            self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
+        let mut target_type_id = self.resolve_turbofish_type(&static_call.target_type);
 
         if static_call.self_type.is_some() {
             let _ = self.emit(TypeError::SelfBindingOnType {

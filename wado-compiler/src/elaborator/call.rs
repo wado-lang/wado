@@ -1317,8 +1317,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The type arguments a case path writes: those its prefix carries, which
     /// leave no room for a turbofish, else the turbofish's, read by `resolve`.
-    /// A `_` standing for a whole slot omits it, which the construction then
-    /// infers and reports as its own.
+    /// A `_` standing for a whole slot omits it, as stopping short of it does,
+    /// which the construction then infers and reports as its own.
     pub(super) fn case_written(
         &mut self,
         owner: &CaseOwner,
@@ -1329,7 +1329,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match &owner.carried {
             None => {
                 let args = resolve(self, turbofish);
-                Some(self.omit_bare_written_holes(args))
+                let mut written = self.omit_bare_written_holes(args);
+                if !written.is_empty() {
+                    let declared = self.bare_generic_type_arity(owner.def).unwrap_or(0);
+                    written.resize(declared.max(written.len()), TypeTable::UNKNOWN);
+                }
+                Some(written)
             }
             Some(carried) if !owner.newtype_holes.is_empty() => {
                 let carried = carried.clone();
@@ -4870,10 +4875,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// variant's parameters.
     fn check_case_site(&self, case: &CaseSite<'_>, arg_count: usize) -> bool {
         self.check_case_arity(case.case, arg_count, case.span)
-            && self.check_case_turbofish_arity(
-                case.written.len(),
+            && !self.reject_surplus_turbofish(
                 case.owner,
                 case.variant.type_params.len(),
+                case.written.len(),
                 case.span,
             )
     }

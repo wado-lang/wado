@@ -1,0 +1,30 @@
+// A type or a function takes a pack as one tuple, so a parameter after it may
+// have a default: the arguments say where the pack ends.
+
+struct Held<..P, A = i32> {
+    pack: [..P],
+    after: A,
+}
+
+type Row<..P, A = i32> = [..P, A];
+
+fn after_of<..P, A: Default = i32>(_pack: [..P]) -> A {
+    return A::default();
+}
+
+fn defaulted(held: &Held<[bool]>) -> i32 {
+    return held.after;
+}
+
+fn written(held: &Held<[bool], String>) -> String {
+    return held.after;
+}
+
+test "the pack is one argument, and the default fills the next" {
+    assert defaulted(&Held { pack: [true], after: 2 }) == 2;
+    assert written(&Held { pack: [true], after: "x" }) == "x";
+    let row: Row<[bool]> = [true, 3];
+    assert row.1 == 3;
+    assert after_of::<[bool]>([true]) == 0;
+    assert after_of::<[bool], String>([true]) == "";
+}

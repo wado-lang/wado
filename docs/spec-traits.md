@@ -683,6 +683,13 @@ A trait reference writes an argument for every parameter that has no default,
 so `H: Holder` is an error where `Holder`'s parameter has none. This holds for
 a parameter after a pack too: under `trait Foo<..P, K>`, `T: Foo` writes no
 `K`. A projection therefore always names the arguments its trait is reached at.
+
+A trait's parameter after its pack takes no default. A trait reference writes
+the pack's arguments flat, so under `trait Foo<..P, A, B = i32>` nothing would
+say whether the last argument written is `B`. A default ahead of the pack
+(`trait Top<A = i32, ..P>`) is read from the left and is legal, and so is one
+after the pack of a type or a function, which takes the pack as one tuple.
+
 Inside a trait, `Self` reaches it at its own parameters: in
 `trait Derived<P>: Base<P>`, an `Item` that only `Base` declares is `Base<P>`'s
 as `Self::Item`.

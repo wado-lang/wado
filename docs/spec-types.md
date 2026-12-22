@@ -1585,7 +1585,12 @@ operand settle a `_` in its target there or not at all: `let n: i64 = 3 as _`
 is `3 as i64`, and `let n = 3 as _` is an error.
 
 A turbofish may also stop short of the declared parameters. The ones it does not
-name are inferred, as a `_` in their place would be.
+name are inferred, as a `_` in their place would be. A type written anywhere
+else names every parameter without a default: with `struct Pair<A, B>`,
+`Pair<i32>` is an error in an annotation, a signature or an `impl` header.
+
+A type takes a pack as one tuple, in a turbofish too. With `struct Held<..P>`,
+`Held<[i32, bool]>` holds a pack of two, and `Held<i32, bool>` is an error.
 
 <!-- {"fixture":"spec_types_inference.wado"} -->
 

@@ -46,6 +46,13 @@ impl<T> Box<T> {
 }
 ```
 
+A trait's parameter after its pack takes no default. A trait reference spells a
+pack as the arguments the scalars leave over, so a default there makes one list
+mean two things: under `trait Foo<..P, A, B = i32>`, `Foo<i32, bool, String>`
+ends in `B` or leaves `B` out. Reading it either way is a rule a reader has to
+know, and no program needed one. A type or a function takes the pack as one
+tuple ahead of the parameter, so a default stays legal there.
+
 The `..` prefix was chosen for consistency with Wado's existing `..` semantics: struct
 update (`..p`), rest patterns (`[a, ..]`), and value spread (`[..a, ..b]`). All uses of
 `..` in Wado carry the meaning "expand / spread a sequence."

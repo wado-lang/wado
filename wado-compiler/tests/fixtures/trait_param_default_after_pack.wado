@@ -1,28 +1,16 @@
-// An argument list too short for a pack fills the parameters around it from
-// the left, so the one left out is the last, which its default answers.
+// A trait reference writes its arguments flat, so under `Foo<..P, A, B = i32>`
+// nothing says whether the last one written is `B` or stands ahead of it. A
+// default ahead of the pack is read from the left and stays.
+
+trait Before<A = i32, ..P> with () {
+    fn before(&self) -> i32;
+}
 
 trait Foo<..P, A, B = i32> with () {
-    type Out;
-    fn get(&self, a: A, b: B) -> Self::Out;
+    fn get(&self, a: A, b: B) -> i32;
 }
 
-struct Held<T: Foo<bool>> {
-    out: T::Out,
-}
+export fn run() {}
 
-struct S {}
-
-impl Foo<bool> for S {
-    type Out = String;
-    fn get(&self, a: bool, b: i32) -> String {
-        return `${a} ${b}`;
-    }
-}
-
-fn held<T: Foo<bool>>(t: &T) -> Held<T> {
-    return Held { out: t.get(true, 7) };
-}
-
-test {
-    assert held(&S {}).out == "true 7";
-}
+__DATA__
+{"compile_error": ":9:23: analysis error: `B` follows the type pack `..P`, so it takes no default", "compile_error_count": 1}
