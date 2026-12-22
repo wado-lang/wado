@@ -239,8 +239,7 @@ is analysed:
 - A call that certainly writes what it was lent is an error.
 - A call that may do so warns.
 - What the analysis leaves is unspecified: a read sees the value from before or
-  after the write, and never anything else. A build that checks contracts traps
-  there instead, which covers `wado test`, `-O0` and `-O1`.
+  after the write, and never anything else.
 
 An error rests on certainty alone, so a better analysis turns a warning into an
 error only for a program that was already wrong.
@@ -287,8 +286,13 @@ error only for a program that was already wrong.
 - [ ] The analyses that existed for stored references are deleted.
 - [ ] The first promises of no copy enter the specification.
 
-## Open questions
+## Known gaps
 
+Each is a choice this decision leaves open:
+
+- Whether a build that checks contracts traps where the analysis can neither
+  prove nor rule out a write to a lent cell. Without that, such a write goes
+  unreported beyond its warning.
 - Whether a closure expression passed to a `&fn(…)` parameter writes the `&`:
   `xs.sort_by(&|a, b| …)` is consistent, and `xs.sort_by(|a, b| …)` is what
   reads well.
