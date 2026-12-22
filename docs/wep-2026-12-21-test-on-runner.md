@@ -154,8 +154,8 @@ program on every host, under the same fuel and memory ceiling.
 
 The cache key covers the host too. A runner names it in `Ready`: its own
 binary, by size and modification time, and its device. That is the plugin's
-file for `wado-run-pjrt`, and for `wado-run-webgpu` each adapter a program may
-be given, with its driver.
+file for `wado-run-pjrt`, and for `wado-run-webgpu` the machine's adapters, each
+with its driver, and which one `--gpu-adapter` pins.
 
 Only a program that exited with 0 has its outcome cached. A device can fail for
 a reason of its own, such as another process holding it, and a cached failure
