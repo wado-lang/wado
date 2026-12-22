@@ -6,6 +6,7 @@ export const SHIMS = {
   "wasi:filesystem/*": "vendor/preview3-shim/filesystem.js",
   "wasi:random/*": "shims/random.js",
   "wasi:clocks/*": "shims/clocks.js",
+  "wasi:webgpu/*": "shims/webgpu.js",
 };
 
 /** jco's `map` option, resolving each shim against the page at `base`. */

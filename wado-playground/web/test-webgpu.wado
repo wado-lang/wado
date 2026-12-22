@@ -1,0 +1,209 @@
+// What the WebGPU shim converts, checked by running it: records, flags,
+// variants, renamed enum cases, errors, a future, and a rendered texture.
+
+use { println, Stdout } from "core:cli";
+use {
+    CreatePipelineErrorKind,
+    GetMappedRangeErrorKind,
+    Gpu,
+    GpuAdapter,
+    GpuBindGroupLayout,
+    GpuBuffer,
+    GpuBufferUsage,
+    GpuColorWrite,
+    GpuCommandBuffer,
+    GpuCommandEncoder,
+    GpuComputePassEncoder,
+    GpuComputePipeline,
+    GpuDevice,
+    GpuDeviceLostInfo,
+    GpuDeviceLostReason,
+    GpuError,
+    GpuErrorFilter,
+    GpuErrorKind,
+    GpuLayoutMode,
+    GpuLoadOp,
+    GpuMapMode,
+    GpuPipelineLayout,
+    GpuQueue,
+    GpuRenderPassEncoder,
+    GpuRenderPipeline,
+    GpuShaderModule,
+    GpuShaderStage,
+    GpuSize64,
+    GpuStoreOp,
+    GpuSupportedLimits,
+    GpuTexture,
+    GpuTextureDimension,
+    GpuTextureFormat,
+    GpuTextureUsage,
+    GpuTextureView,
+    GpuTextureViewDimension,
+    RecordGpuPipelineConstantValue,
+    RecordOptionGpuSize64,
+    Webgpu,
+} from "wasi:webgpu";
+
+global SHADER: String = "
+override GREEN: f32 = 0.0;
+@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fragment() -> @location(0) vec4f {
+    return vec4f(1.0, GREEN, 1.0, 1.0);
+}
+";
+
+export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuDeviceLostInfo, GpuError, GpuPipelineLayout, GpuQueue, GpuRenderPassEncoder, GpuRenderPipeline, GpuShaderModule, GpuSupportedLimits, GpuTexture, GpuTextureView, RecordGpuPipelineConstantValue, RecordOptionGpuSize64, Webgpu) {
+    let limits = RecordOptionGpuSize64::new();
+    let size: GpuSize64 = 1 << 20;
+    limits.add("maxBufferSize", Option::Some(size));
+    limits.add("maxBindGroups", null);
+    assert limits.keys() == ["maxBufferSize", "maxBindGroups"];
+    assert limits.entries()[0] == ["maxBufferSize", Option::Some(size)];
+    assert limits.get("maxBufferSize") matches { Some(Some(n)) && n == size };
+    assert limits.get("maxBindGroups") matches { Some(null) };
+    assert limits.get("absent") matches { null };
+    limits.remove("maxBindGroups");
+    assert !limits.has("maxBindGroups");
+
+    let adapter = Webgpu::get_gpu().request_adapter(null).wait().unwrap();
+    let device = adapter
+        .request_device(Option::Some({
+            required_features: null,
+            required_limits: Option::Some(limits),
+            default_queue: null,
+            label: Option::Some("device"),
+        }))
+        .wait()
+        .unwrap();
+    assert device.label() == "device";
+    assert device.limits().max_buffer_size() >= size as u64;
+
+    // A validation error reaches the scope that holds it.
+    device.push_error_scope(GpuErrorFilter::Validation);
+    let _ = device.create_buffer({
+        size: 4,
+        usage: GpuBufferUsage::MapRead | GpuBufferUsage::Storage,
+        mapped_at_creation: null,
+        label: null,
+    });
+    let error = device.pop_error_scope().wait().unwrap().unwrap();
+    assert error.kind() matches { _::ValidationError };
+    assert error.message().len() > 0;
+    device.push_error_scope(GpuErrorFilter::Validation);
+
+    // A function that fails says how.
+    let unmapped = device.create_buffer({
+        size: 256,
+        usage: GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst,
+        mapped_at_creation: null,
+        label: null,
+    });
+    assert unmapped.usage() == GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst;
+    assert unmapped.get_mapped_range_get_with_copy(null, null) matches { Err(e) && e.kind matches { _::OperationError } };
+
+    let texture = device.create_texture({
+        size: { width: 1, height: null, depth_or_array_layers: null },
+        mip_level_count: null,
+        sample_count: null,
+        dimension: Option::Some(GpuTextureDimension::D2),
+        format: GpuTextureFormat::Rgba8unorm,
+        usage: GpuTextureUsage::RenderAttachment | GpuTextureUsage::CopySrc,
+        view_formats: Option::Some([GpuTextureFormat::Rgba8unormSrgb]),
+        texture_binding_view_dimension: null,
+        label: null,
+    });
+    assert texture.dimension() == GpuTextureDimension::D2;
+    assert texture.format() == GpuTextureFormat::Rgba8unorm;
+    assert texture.usage() == GpuTextureUsage::RenderAttachment | GpuTextureUsage::CopySrc;
+
+    let module = device.create_shader_module({ code: SHADER, compilation_hints: null, label: null });
+    let layout = device.create_pipeline_layout({ bind_group_layouts: [], immediate_size: null, label: null });
+    let constants = RecordGpuPipelineConstantValue::new();
+    constants.add("GREEN", 1.0);
+    let pipeline = device
+        .create_render_pipeline_async({
+            vertex: { buffers: null, module: &module, entry_point: Option::Some("vertex"), constants: null },
+            primitive: null,
+            depth_stencil: null,
+            multisample: null,
+            fragment: Option::Some({
+                targets: [
+                    Option::Some({
+                        format: GpuTextureFormat::Rgba8unorm,
+                        blend: null,
+                        write_mask: Option::Some(GpuColorWrite::Green | GpuColorWrite::Alpha),
+                    }),
+                ],
+                module: &module,
+                entry_point: Option::Some("fragment"),
+                constants: Option::Some(constants),
+            }),
+            layout: GpuLayoutMode::Specific(&layout),
+            label: null,
+        })
+        .wait()
+        .unwrap();
+
+    let missing = device
+        .create_compute_pipeline_async({
+            compute: { module: &module, entry_point: Option::Some("absent"), constants: null },
+            layout: GpuLayoutMode::Auto,
+            label: null,
+        })
+        .wait();
+    assert missing matches { Err(e) && e.kind matches { GpuPipelineError(_::Validation) } };
+
+    let view = texture.create_view(Option::Some({
+        format: null,
+        dimension: Option::Some(GpuTextureViewDimension::D2),
+        usage: null,
+        aspect: null,
+        base_mip_level: null,
+        mip_level_count: null,
+        base_array_layer: null,
+        array_layer_count: null,
+        swizzle: null,
+        label: null,
+    }));
+    let encoder = device.create_command_encoder(null);
+    let pass = encoder.begin_render_pass({
+        color_attachments: [
+            Option::Some({
+                view: &view,
+                depth_slice: null,
+                resolve_target: null,
+                clear_value: Option::Some({ r: 0.0, g: 0.0, b: 0.0, a: 0.0 }),
+                load_op: GpuLoadOp::Clear,
+                store_op: GpuStoreOp::Store,
+            }),
+        ],
+        depth_stencil_attachment: null,
+        occlusion_query_set: null,
+        timestamp_writes: null,
+        max_draw_count: null,
+        label: null,
+    });
+    pass.set_pipeline(&pipeline);
+    pass.draw(3, null, null, null);
+    pass.end();
+    encoder.copy_texture_to_buffer(
+        { texture: &texture, mip_level: null, origin: null, aspect: null },
+        { buffer: &unmapped, offset: null, bytes_per_row: null, rows_per_image: null },
+        { width: 1, height: null, depth_or_array_layers: null },
+    );
+    let commands = encoder.finish(null);
+    let queue = device.queue();
+    queue.submit([&commands]);
+    unmapped.map_async(GpuMapMode::Read, null, null).wait().unwrap();
+    let pixel = unmapped.get_mapped_range_get_with_copy(null, Option::Some(4)).unwrap();
+    assert pixel == [0, 255, 0, 255];
+    unmapped.unmap().unwrap();
+    assert device.pop_error_scope().wait().unwrap() matches { null };
+
+    let lost = device.lost();
+    device.destroy();
+    assert lost.read().unwrap().reason() == GpuDeviceLostReason::Destroyed;
+    println("webgpu ok");
+}

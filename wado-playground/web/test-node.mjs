@@ -83,6 +83,8 @@ for (const optLevel of OPT_LEVELS) {
 // The stdlib's bindings are generated from the WIT the host implements, so the
 // functions they import are the ones a shim must serve, under jco's names: a
 // function on its interface, a resource as a class, a method on its prototype.
+// A resource no function returns has no method to call.
+const UNOBTAINABLE = new Set(["gpu-canvas-context", "gpu-uncaptured-error-event"]);
 const camel = (kebab) => kebab.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const pascal = (kebab) => camel(kebab).replace(/^\w/, (c) => c.toUpperCase());
 const served = (shim, iface, kind, name) => {
@@ -102,14 +104,14 @@ for (const [spec, file] of Object.entries(SHIMS)) {
     const exported = new Set(sources.flatMap((s) => [...s.matchAll(/^\s*export (\w+);/gm)].map((m) => m[1])));
     const exportedIfaces = new Set(
       sources.flatMap((s) =>
-        [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+"\)\]\s*pub interface (\w+)/g)]
+        [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\w.-]+"\)\]\s*pub interface (\w+)/g)]
           .filter((m) => exported.has(m[2]))
           .map((m) => m[1]),
       ),
     );
     const wanted = sources.flatMap((s) =>
-      [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\d.]+#(?:\[(method|static|constructor)\])?([a-z0-9.-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)]
-        .filter((m) => !exportedIfaces.has(m[1]))
+      [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\w.-]+#(?:\[(method|static|constructor)\])?([a-z0-9.-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)]
+        .filter((m) => !exportedIfaces.has(m[1]) && !UNOBTAINABLE.has(m[3].split(".")[0]))
         .map(([, iface, kind = "", name]) => ({ iface, kind, name })),
     );
     if (wanted.length === 0) throw new Error(`no function found in ${dir}`);

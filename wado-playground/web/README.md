@@ -32,8 +32,10 @@ is the UI.
 - **③** `shims/map.js` routes each WASI P3 import to the module serving it:
   `wasi:cli` and `wasi:filesystem` to the browser build of
   `@bytecodealliance/preview3-shim`, which `build-jco.mjs` bundles into
-  `vendor/preview3-shim/`, and `wasi:clocks` and `wasi:random` to
-  `shims/{clocks,random}.js` (`performance.now`, `crypto.getRandomValues`).
+  `vendor/preview3-shim/`, and the rest to modules in `shims/`: `wasi:clocks`
+  over `performance.now`, `wasi:random` over `crypto.getRandomValues`, and
+  `wasi:webgpu` over the browser's own WebGPU (`navigator.gpu`). In a browser
+  without WebGPU, `request_adapter` answers no adapter.
 
 ## API
 
@@ -120,8 +122,9 @@ mise run playground-web-test       # Chromium 137+: the page, the workers, the L
 ```
 
 Both run the cases in `test-cases.mjs` and the examples. `test-browser.mjs`
-runs every example; `test-node.mjs` builds a `benchmark` one and loads it
-without running it.
+runs every example, and two WebGPU programs on Chromium's software adapter:
+`test-webgpu.wado` and the compute fixture of `wado-run-webgpu`.
+`test-node.mjs` builds a `benchmark` example and loads it without running it.
 It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
 jco and the shims, but not the page or the workers. It also checks that each
 shim in `shims/map.js` serves every function the stdlib's generated `wasi:*`
@@ -139,6 +142,9 @@ Open the URL in a JSPI-capable browser and click **Run**.
 
 - No shim serves `wasi:http` or `wasi:sockets`, so a program importing either
   fails to load.
+- Dropping a `wasi:webgpu` resource does not free its GPU memory at once. The
+  browser frees it when it collects the object. `GpuBuffer.destroy` and
+  `GpuTexture.destroy` free it immediately.
 - `wasi:http/service` programs transpile, but the page runs `run` exports only —
   serving one needs a `fetch` harness the playground does not have.
 - Multi-file programs (relative `use "./x.wado"`) would need the host to feed
