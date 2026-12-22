@@ -1315,6 +1315,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
+    /// The arguments a case path's turbofish gives the parameters of `def`,
+    /// none where the path writes no turbofish.
+    fn case_turbofish_args(
+        &mut self,
+        def: DefId,
+        prefix: &str,
+        turbofish: &[ast::Type],
+        span: Span,
+    ) -> Option<Vec<TypeId>> {
+        if turbofish.is_empty() {
+            return Some(Vec::new());
+        }
+        self.with_writable_holes(|e| {
+            e.type_args_of_application(def, prefix, turbofish, ArgList::Turbofish, span)
+        })
+    }
+
     /// The type arguments a case path writes: those its prefix carries, which
     /// leave no room for a turbofish, else the turbofish's. A `_` standing for a
     /// whole slot omits it, which the construction then infers and reports as
@@ -1328,22 +1345,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<Vec<TypeId>> {
         match &owner.carried {
             None => {
-                if turbofish.is_empty() {
-                    return Some(Vec::new());
-                }
-                let args = self.with_writable_holes(|e| {
-                    let list = ArgList::Turbofish;
-                    e.type_args_of_application(owner.def, prefix, turbofish, list, span)
-                })?;
+                let args = self.case_turbofish_args(owner.def, prefix, turbofish, span)?;
                 Some(self.omit_bare_written_holes(args))
             }
             Some(carried) if !owner.newtype_holes.is_empty() => {
                 let carried = carried.clone();
-                let args = self.resolve_turbofish_args(turbofish);
+                let newtype = (owner.named)
+                    .and_then(|named| self.tysys.type_table.borrow().nominal_def(named))
+                    .expect("the holes are a named newtype's parameters");
+                let args = self.case_turbofish_args(newtype, prefix, turbofish, span)?;
                 let holes = owner.newtype_holes.clone();
-                if self.reject_surplus_turbofish(prefix, holes.len(), args.len(), span) {
-                    return None;
-                }
                 // A `_` for a whole slot is the newtype's own variable there,
                 // which reports itself.
                 for (&hole, &arg) in holes.iter().zip(&args) {

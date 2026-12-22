@@ -41,3 +41,12 @@ test "a default naming the parameter the literal settles" {
     let t = Triple::<i32> { a: 1, b: true, c: false };
     assert t.b && !t.c;
 }
+
+type Aliased<T, E = String> = Outcome<T, E>;
+
+test "a case through a newtype" {
+    let on_type = Aliased::<i32>::Good(1);
+    assert reason(&(on_type as Outcome<i32>)) == "";
+    let on_case = Aliased::Good::<i32>(1);
+    assert reason(&(on_case as Outcome<i32>)) == "";
+}
