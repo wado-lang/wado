@@ -2,9 +2,9 @@
 
 ## The Package's Tests
 
-`tests/server_test.wado` drives a real client from a `core:worker` worker
-against a server on the loopback address. The other files test one layer each,
-without I/O.
+`tests/server_test.wado` drives real clients, by hand or from a `core:worker`
+worker, against a server on the loopback address. The other files test one
+layer each, without I/O.
 
 ```sh
 wado test package-websocket
