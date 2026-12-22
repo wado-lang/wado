@@ -1326,12 +1326,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The arguments `scoped` writes, read in the frame it was written in with
-    /// `space` answering for its trait's parameters.
+    /// `space` answering for its trait's parameters. A trait's own `Self`
+    /// reaches it at its own parameters, which the registered frame holds by
+    /// identity: a method parameter's name cannot shadow them.
     pub(super) fn bound_args_where_written(
         &mut self,
         scoped: &ScopedBound,
         space: &ParamSpace,
     ) -> Vec<TypeId> {
+        if let Some(owner) = self.trait_decl_of(scoped)
+            && self.is_own_self(owner, &scoped.bound)
+        {
+            let frame = self
+                .trait_frame(owner)
+                .expect("a trait whose `Self` is in scope has a frame");
+            return (frame.params.iter())
+                .map(|param| param.expect("a trait's frame binds each of its parameters"))
+                .collect();
+        }
         self.in_bound_frame(scoped, space, |e| e.written_bound_args(&scoped.bound))
     }
 
@@ -1501,20 +1513,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space: &ParamSpace,
         owner: DefId,
     ) -> Option<Vec<TypeId>> {
-        if self.is_own_self(base, owner, &bound.bound) {
-            return self.trait_frame(owner)?.params.iter().copied().collect();
-        }
         let written = self.bound_args_where_written(bound, space);
         self.trait_args_at(owner, base, &written)
     }
 
-    /// Whether `base` is `owner`'s own `Self`, which reaches the trait at its
-    /// own parameters: the bound its frame synthesizes writes none, and the
-    /// registered frame holds them by identity, which a method parameter's
-    /// name cannot shadow.
-    pub(super) fn is_own_self(&self, base: TypeId, owner: DefId, bound: &ast::TraitBound) -> bool {
-        let own = self.tysys.type_table.borrow().type_param_id(base)
-            == Some(TypeParamId::trait_self(owner));
+    /// Whether `bound` is the one `owner`'s frame synthesizes on the trait's
+    /// own `Self`, standing at the declaration's node.
+    pub(super) fn is_own_self(&self, owner: DefId, bound: &ast::TraitBound) -> bool {
+        let own = self.tysys.resolutions.defs().ast_id(owner) == bound.id;
         assert!(
             !own || bound.type_args.is_empty(),
             "a trait's own `Self` carries only the bound its frame synthesizes"

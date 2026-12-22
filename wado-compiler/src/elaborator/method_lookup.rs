@@ -3256,7 +3256,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .cloned()
             {
                 let mut declaring_args = vec![self_type_id.unwrap_or(TypeTable::UNKNOWN)];
-                declaring_args.extend(trait_args.iter().copied());
+                let per_param = scope.per_trait_param(trait_decl, &trait_args);
+                declaring_args.extend(per_param.into_iter().map_while(|arg| arg));
                 let tt = &scope.tysys.type_table;
                 // `Self::X` is what this block binds, which a receiver still
                 // holding a variable cannot be asked for by its type.
@@ -3285,7 +3286,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         from_concrete_impl: impl_is_concrete,
                         inferred_impl_slots,
                         impl_slot_args,
-                        trait_args: trait_args.clone(),
+                        trait_args,
                         ..MethodInfo::of_sig(&default_method.sig, instantiated)
                     },
                     impl_module_source,

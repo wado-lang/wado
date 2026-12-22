@@ -2922,7 +2922,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let trait_args = self.trait_args_at_slots(decl, &slots);
         if selects_one_trait && self.annotate_ctx.abstract_selections.is_some() {
-            let on_own_self = self.is_own_self(self_type_id, decl, &bound);
+            let on_own_self = self.is_own_self(decl, &bound);
             let trait_args = (!on_own_self).then(|| trait_args.clone());
             if let (Some(call), Some(selections)) =
                 (call, self.annotate_ctx.abstract_selections.as_mut())
@@ -3812,7 +3812,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_params) = self.tysys.trait_decl_type_params_of(&decl) else {
             return slots;
         };
-        if self.is_own_self(self_type_id, decl, bound) {
+        if self.is_own_self(decl, bound) {
             for (index, param) in self.trait_positions(decl) {
                 if let Some(ty) = param {
                     slots.insert(TypeParamId { owner: decl, index }, ty);

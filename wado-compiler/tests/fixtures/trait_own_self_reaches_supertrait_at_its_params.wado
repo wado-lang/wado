@@ -1,0 +1,123 @@
+// Inside `trait Derived<P>: Base<P>`, `Self` reaches `Derived` at its own `P`,
+// so `Self::Item` is `Base<P>`'s and a default body calls `Base<P>`'s methods.
+
+trait Base<A> with () {
+    type Item;
+    fn base(&self, a: A) -> Self::Item;
+}
+
+trait Derived<P>: Base<P> with () {
+    fn first(&self, p: P) -> Self::Item;
+    fn twice(&self, p: P) -> Self::Item {
+        return self.base(p);
+    }
+}
+
+// The parameter passes through two clauses, under another name in each.
+trait Further<Q>: Derived<Q> with () {
+    fn thrice(&self, q: Q) -> Self::Item {
+        return self.twice(q);
+    }
+}
+
+// The clause spreads the trait's own pack.
+trait Packed<..Ps>: Base<[..Ps]> with () {
+    fn packed(&self, ps: [..Ps]) -> Self::Item {
+        return self.base(ps);
+    }
+}
+
+// A default stands in the clause as any parameter does.
+trait Defaulted<P = i32>: Base<P> with () {
+    fn defaulted(&self, p: P) -> Self::Item {
+        return self.base(p);
+    }
+}
+
+struct S {}
+
+impl Base<i32> for S {
+    type Item = i64;
+    fn base(&self, a: i32) -> i64 {
+        return a as i64 + 1;
+    }
+}
+
+impl Derived<i32> for S {
+    fn first(&self, p: i32) -> i64 {
+        return self.base(p) * 10;
+    }
+}
+
+impl Further<i32> for S {}
+impl Defaulted for S {}
+
+struct T2 {}
+
+impl Base<[i32, String]> for T2 {
+    type Item = String;
+    fn base(&self, a: [i32, String]) -> String {
+        return `${a.0}${a.1}`;
+    }
+}
+
+impl Packed<i32, String> for T2 {}
+
+fn through<P, T: Derived<P, Item = i64>>(t: &T, p: P, q: P) -> i64 {
+    return t.first(p) + t.twice(q);
+}
+
+test "a default body reads Self::Item through the clause" {
+    let s = S {};
+    assert s.twice(3) == 4;
+    assert s.thrice(4) == 5;
+    assert s.defaulted(5) == 6;
+    assert through(&s, 1, 2) == 23;
+}
+
+test "a clause over the trait's own pack" {
+    assert T2 {}.packed([1, "a"]) == "1a";
+}
+
+// A default body is read at the whole run the impl writes for the pack, with
+// no clause in between.
+trait Counted<..Ps> with () {
+    fn counted(&self, ps: [..Ps]) -> i32 {
+        let mut n = 0;
+        for let _p of ps {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+impl Counted<i32, String> for S {}
+impl Counted for T2 {}
+
+fn count<T: Counted<i32, String>>(t: &T) -> i32 {
+    return t.counted([1, "a"]);
+}
+
+test "a default body over the impl's run" {
+    assert S {}.counted([1, "a"]) == 2;
+    assert count(&S {}) == 2;
+    assert T2 {}.counted([]) == 0;
+}
+
+// A parameter the impl leaves out stands at its default in the body too.
+trait Filled<P = i32, Q = List<P>, R = Self> with () {
+    fn filled(&self, p: P, q: Q, r: R) -> [P, Q, R] {
+        let kept: Q = q;
+        return [p, kept, r];
+    }
+}
+
+impl Filled for S {}
+impl Filled<String> for T2 {}
+
+test "a default body at the defaults the impl leaves out" {
+    let [p, q, r] = S {}.filled(1, [2], S {});
+    assert p + q[0] == 3 && r.base(1) == 2;
+    let [text, list, _] = T2 {}.filled("a", ["b"], T2 {});
+    assert `${text}${list[0]}` == "ab";
+}
