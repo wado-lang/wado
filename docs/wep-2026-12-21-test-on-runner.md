@@ -134,13 +134,15 @@ filesystem or network. The roadmap's first item builds that.
    runner's device imports and no filesystem or network, and its cached outcome
    is keyed by the host. Done when a test on `wado-run-pjrt` can `eval` a
    program that reaches the device.
+2. Start the runner afresh. A runner given up for a missed deadline now ends
+   the run's other tests too, each failing with the reason. Instead, `wado`
+   starts the runner again, and the tests left run on it. Done when a run in
+   which one test blocks the runner reports every other test as it ran.
 
 ## Known gaps
 
 - No test result is cached under `--on`, so every run reruns every test on the
   device.
-- A runner given up for a missed deadline ends the run's other tests too: each
-  fails with the reason, rather than running on a runner started afresh.
 - `<command>` is split at whitespace with no quoting, so neither the runner's
   path nor an argument to it may hold a space.
 - A runner runs one test at a time, even where its device could run several.
