@@ -1,0 +1,34 @@
+// A type another module declares, but this one does not import, is unknown
+// here: a name is judged where it is written, in an impl target as anywhere.
+
+use { Shown } from "./sub/unknown_type_declared_elsewhere_lib.wado";
+
+struct Box<T> { v: T }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+impl Tag for Box<Hidden> {
+    fn tag(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Tag for Hidden {
+    fn tag(&self) -> i32 {
+        return 2;
+    }
+}
+
+fn shown(_s: Shown) {}
+
+test {}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 2,
+    "compile_errors_contains": [
+        ":10:18: analysis error: unknown type 'Hidden'",
+        ":16:14: analysis error: unknown type 'Hidden'"
+    ]
+}

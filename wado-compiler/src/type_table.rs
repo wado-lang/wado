@@ -1795,7 +1795,15 @@ impl TypeTable {
 
     pub fn register_decl_type(&mut self, key: AstId, type_id: TypeId) {
         self.type_by_symbol.insert(key, type_id);
-        self.symbol_by_type.set_growing(type_id, key);
+        self.declared_by(type_id, key);
+    }
+
+    /// Record `key` as the declaration `type_id` walks back to. The error type
+    /// every refused declaration shares walks back to none of them.
+    fn declared_by(&mut self, type_id: TypeId, key: AstId) {
+        if type_id != Self::ERROR {
+            self.symbol_by_type.set_growing(type_id, key);
+        }
     }
 
     /// Register a monomorphized `TypeId` as pointing at its generic base symbol.
@@ -1806,7 +1814,7 @@ impl TypeTable {
     /// the declaring AST node. The forward `type_by_symbol` index is NOT
     /// updated: that keeps the base generic's `TypeId` as the canonical entry.
     pub fn register_mono_type(&mut self, base_key: AstId, type_id: TypeId) {
-        self.symbol_by_type.set_growing(type_id, base_key);
+        self.declared_by(type_id, base_key);
     }
 
     /// Canonical `TypeId` for a declared-type [`AstId`](crate::ast::AstId).
@@ -5284,21 +5292,22 @@ impl TypeTable {
 
     /// Create a newtype wrapping a base type
     pub fn make_newtype(&mut self, def: DefId, base_type: TypeId) -> TypeId {
-        self.intern(ResolvedType::Newtype {
-            def,
-            type_args: Vec::new(),
-            base_type,
-        })
+        self.make_newtype_instance(def, Vec::new(), base_type)
     }
 
     /// A generic newtype's instantiation: the declaration with what it was
-    /// applied to, so the head stays the one an `impl` header writes.
+    /// applied to, so the head stays the one an `impl` header writes. A
+    /// newtype over the error type is the error type, so its uses absorb what
+    /// the base's refusal already reported.
     pub fn make_newtype_instance(
         &mut self,
         def: DefId,
         type_args: Vec<TypeId>,
         base_type: TypeId,
     ) -> TypeId {
+        if base_type == Self::ERROR {
+            return Self::ERROR;
+        }
         self.intern(ResolvedType::Newtype {
             def,
             type_args,
@@ -8355,6 +8364,20 @@ mod tests {
         let table = TypeTable::new();
         let unregistered = AstId::new(AstIdSpace::next(), 0);
         let _ = table.type_id_of_decl(unregistered);
+    }
+
+    /// Declarations refused to the error type keep it, but the error type is
+    /// declared by none of them.
+    #[test]
+    fn the_error_type_names_no_declaration() {
+        let mut table = TypeTable::new();
+        let space = AstIdSpace::next();
+        for local in 0..2 {
+            let refused = AstId::new(space, local);
+            table.register_decl_type(refused, TypeTable::ERROR);
+            assert_eq!(table.type_of_symbol(&refused), Some(TypeTable::ERROR));
+        }
+        assert_eq!(table.decl_of_type(TypeTable::ERROR), None);
     }
 
     fn make_projection(table: &mut TypeTable, base: TypeId, assoc: &str) -> TypeId {

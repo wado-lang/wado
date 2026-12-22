@@ -22,7 +22,7 @@ use super::place::{
 };
 use super::region::{block_shape, region_needs, region_shape, value_block_shape};
 use super::rewrite::is_discardable_operand;
-use super::trackability::Trackability;
+use super::trackability::{Trackability, leading_call};
 use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
 
@@ -102,9 +102,10 @@ impl FrameState {
     }
 
     /// Whether a value snapshot of `index` can outlive every write to it:
-    /// nothing writes the storage it names, and no alias renames it here.
+    /// nothing writes the storage it names or is, and no alias renames it here.
     fn place_is_settled(&self, index: u32) -> bool {
-        self.const_views.contains(index) && !self.alias_involves(index)
+        (self.const_views.contains(index) || self.unwritten.contains(index))
+            && !self.alias_involves(index)
     }
 
     /// The state a call's body runs under: what `body` lets a frame track, with
@@ -118,6 +119,7 @@ impl FrameState {
             unshared_locals: track.unshared,
             reassigned: track.reassigned,
             const_views: track.const_views,
+            unwritten: track.unwritten,
             ..Self::default()
         };
         for (index, value) in params {
@@ -162,26 +164,6 @@ fn is_selection(body: &Body, e: ExprId) -> bool {
         body.exprs[e].kind,
         ExprKind::Match { .. } | ExprKind::If { .. }
     )
-}
-
-/// The call `e` completes before anything else it evaluates reads or writes:
-/// one heading a selection's scrutinee, a field access's object, a binary
-/// operator's left operand, or the value stored to a plain local.
-fn leading_call(body: &Body, e: ExprId) -> Option<ExprId> {
-    let next = match &body.exprs[e].kind {
-        ExprKind::Call { .. } => return Some(e),
-        ExprKind::Match { expr: next, .. }
-        | ExprKind::If {
-            condition: next, ..
-        }
-        | ExprKind::FieldAccess { expr: next, .. }
-        | ExprKind::Binary { left: next, .. } => *next,
-        ExprKind::Assign { target, value } if named_local(body, (*target).into()).is_some() => {
-            *value
-        }
-        _ => return None,
-    };
-    leading_call(body, next.as_expr()?)
 }
 
 /// The value `flow` leaves a value block with: its fallthrough, or what a
@@ -1517,7 +1499,13 @@ impl Interpreter<'_> {
         self.call_stack.push(key);
         let arena = self.arena_reads(callee_body);
         let mut scratch = callee_body.nodes_only_clone();
-        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table);
+        let track = Trackability::in_frame(
+            &scratch,
+            self.facts,
+            &arena,
+            self.type_table,
+            &callee.params,
+        );
         let caller = self.swap_frame(FrameState::for_call(track, bound));
         let run = self.exec_frame(&mut scratch, targets, returns_unit);
         self.swap_frame(caller);
@@ -1642,7 +1630,7 @@ impl Interpreter<'_> {
         let arena = self.arena_reads(body);
         let mut scratch = body.nodes_only_clone();
         scratch.set_root(block);
-        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table);
+        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table, &[]);
         let caller = self.swap_frame(FrameState::for_call(track, seeds));
         let flow = self.exec_block(&mut scratch, block);
         self.swap_frame(caller);

@@ -1,0 +1,22 @@
+// A name that reaches a function or a global names no type, so a type
+// position spelling it reports an unknown type.
+
+fn not_type() {}
+
+global LIMIT: i32 = 1;
+
+fn takes(_x: not_type) {}
+
+test {
+    let _y: LIMIT = 1;
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 2,
+    "compile_errors_contains": [
+        ":8:14: analysis error: unknown type 'not_type'",
+        ":11:13: analysis error: unknown type 'LIMIT'"
+    ]
+}

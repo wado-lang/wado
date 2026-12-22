@@ -180,18 +180,12 @@ impl OptConfig {
         let (level_iterations, level_threshold) = match level {
             OptLevel::O0 => return None,
             OptLevel::O1 => (2, 6),
-            // FIXME: 20 is provisional. `core:temporal`'s test that
-            // `ZonedDateTime::parse_rfc3339` round-trips settles 17 rounds past
-            // the inline holds' release: each round folds one more call of the
-            // parse at compile time. Once niri folds the whole parse in one
-            // evaluation, put this back to 15.
-            //
             // Threshold 24 against the fuel benchmarks, on prices that count
             // what a round splices into the callee. At 20 microgpt infer loses
             // 6.4%; 28 buys no row and grows fts 14% and cbor_twitter 6%.
             // `inline::net_cost` subtracts the call site a splice removes, so
             // the gate is `gross - (CALL + params) <= 24`.
-            OptLevel::O2 => (20, 24),
+            OptLevel::O2 => (15, 24),
             // At 24 sqlite_parse, sqlite_highlight and cbor_twitter grow 19-21%
             // over 16.
             OptLevel::Os => (15, 16),

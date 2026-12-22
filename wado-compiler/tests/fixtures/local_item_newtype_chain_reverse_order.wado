@@ -27,3 +27,21 @@ test "a newtype chain resolves out of order" {
     let v: A = 3;
     assert v == 3;
 }
+
+trait Size with () { fn size(&self) -> i32; }
+impl Size for List<i32> { fn size(&self) -> i32 { return self.len(); } }
+
+fn size_of_it<T: Size>(t: &T) -> i32 {
+    return t.size();
+}
+
+test "a generic newtype inherits through a base naming a later newtype" {
+    type Row<T> = List<T>;
+    type Pair<T> = [T, Num];
+    type Num = i32;
+    let row: Row<i32> = [1, 2, 3];
+    assert size_of_it(&row) == 3;
+    let a: Pair<bool> = [true, 2 as Num];
+    let b: Pair<bool> = [true, 2 as Num];
+    assert a == b;
+}

@@ -991,16 +991,16 @@ match pair2 { [Some(a), Some(b)] => `both: ${a},${b}`, [Some(a), null] => `left:
 
 fn "./match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"() {
     let i_56: i32;
-    let $load_66: i32;
+    let $load_62: i32;
     let i_46: i32;
     let a_end_51: i32;
     let out: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let value_15: ref "core:prelude/string.wado//String";
     let other_48: ref "core:prelude/string.wado//String";
-    let $licm_repr_63: ref Array<u8>;
     let $licm_repr_64: ref Array<u8>;
+    let $licm_repr_65: ref Array<u8>;
     let $match_scrut_0: ref "./match_nested_pattern.wado//Shape";
-    let $licm_repr_65: ref "Array<core:prelude/string.wado/String>";
+    let $licm_repr_66: ref "Array<core:prelude/string.wado/String>";
     out = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 };
     value_15 = (if ref.test "./match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(global:core:builtin::$shared$./match_nested_pattern.wado//Shape::Circle$4)) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 };
@@ -1014,13 +1014,13 @@ fn "./match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(out);
     }
     builtin::array_set<ref "core:prelude/string.wado//String">(out.repr, 0, value_15);
-    out.used = local.tee $load_66(0 + 1);
-    if @unlikely($load_66 >= builtin::array_len(out.repr)) {
+    out.used = local.tee $load_62(0 + 1);
+    if @unlikely($load_62 >= builtin::array_len(out.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(out);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(out.repr, $load_66, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 });
-    out.used = $load_66 + 1;
+    builtin::array_set<ref "core:prelude/string.wado//String">(out.repr, $load_62, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 });
+    out.used = $load_62 + 1;
     value_15 = (if ref.test "./match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(struct.new "./match_nested_pattern.wado//Shape::Rect" { discriminant: 1, payload_0: struct.new "tuple//[i32, i32]" { 0: 2, 1: 3 } })) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 };
     } else if @likely(ref.test "./match_nested_pattern.wado//Shape::Rect"($match_scrut_0) | ref.test "./match_nested_pattern.wado//Shape::Labeled"($match_scrut_0)) -> ref "core:prelude/string.wado//String" {
@@ -1028,43 +1028,43 @@ fn "./match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases
     } else {
         unreachable;
     });
-    if @unlikely(local.tee $load_66(out.used) >= builtin::array_len(out.repr)) {
+    if @unlikely(local.tee $load_62(out.used) >= builtin::array_len(out.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(out);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(out.repr, $load_66, value_15);
-    out.used = local.tee $load_66($load_66 + 1);
+    builtin::array_set<ref "core:prelude/string.wado//String">(out.repr, $load_62, value_15);
+    out.used = local.tee $load_62($load_62 + 1);
     if @unlikely($inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: block -> bool {
-        if $load_66 != 3 {
+        if $load_62 != 3 {
             break $inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: 0;
         }
         i_46 = 0;
-        $licm_repr_65 = out.repr;
+        $licm_repr_66 = out.repr;
         b45: block {
             l46: loop {
-                break_if b45 i_46 >= $load_66;
+                break_if b45 i_46 >= $load_62;
                 if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: block -> bool {
-                    value_15 = builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_repr_65, i_46);
+                    value_15 = builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_repr_66, i_46);
                     other_48 = builtin::array_get_value<ref "core:prelude/string.wado//String">(global:./match_nested_pattern.wado::$const_obj_2, i_46);
                     if local.tee a_end_51(value_15.used) != other_48.used {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                     }
                     i_56 = 0;
-                    $licm_repr_63 = value_15.repr;
-                    $licm_repr_64 = other_48.repr;
+                    $licm_repr_64 = value_15.repr;
+                    $licm_repr_65 = other_48.repr;
                     b49: block {
                         l50: loop {
                             break_if b49 (builtin::i64_extend_i32_s(i_56) + 3_i64) >= builtin::i64_extend_i32_s(a_end_51);
-                            if builtin::array_get_value<u8>($licm_repr_63, i_56) != builtin::array_get_value<u8>($licm_repr_64, i_56) {
+                            if builtin::array_get_value<u8>($licm_repr_64, i_56) != builtin::array_get_value<u8>($licm_repr_65, i_56) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            if builtin::array_get_value<u8>($licm_repr_63, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_64, i_56) {
+                            if builtin::array_get_value<u8>($licm_repr_64, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_65, i_56) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            if builtin::array_get_value<u8>($licm_repr_63, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_64, i_56) {
+                            if builtin::array_get_value<u8>($licm_repr_64, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_65, i_56) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            if builtin::array_get_value<u8>($licm_repr_63, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_64, i_56) {
+                            if builtin::array_get_value<u8>($licm_repr_64, local.tee i_56(i_56 + 1)) != builtin::array_get_value<u8>($licm_repr_65, i_56) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
                             i_56 = i_56 + 1;
@@ -1074,7 +1074,7 @@ fn "./match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases
                     b55: block {
                         l56: loop {
                             break_if b55 i_56 >= a_end_51;
-                            if builtin::array_get_value<u8>($licm_repr_63, i_56) != builtin::array_get_value<u8>($licm_repr_64, i_56) {
+                            if builtin::array_get_value<u8>($licm_repr_64, i_56) != builtin::array_get_value<u8>($licm_repr_65, i_56) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
                             i_56 = i_56 + 1;
@@ -1728,7 +1728,8 @@ match tree { Leaf(n) => `leaf:${n}`, Branch([Leaf(a), Leaf(b)]) => `branch:${a},
         };
         out_165;
     } else if (if ref.test "./match_nested_pattern.wado//Tree::Branch"(tree) -> i32 {
-        ref.test "./match_nested_pattern.wado//Tree::Leaf"(local.tee $local_10(ref.cast "./match_nested_pattern.wado//Tree::Branch"(tree).payload_0).0) & ref.test "./match_nested_pattern.wado//Tree::Branch"($local_10.1);
+        drop(ref.cast "./match_nested_pattern.wado//Tree::Branch"(tree).payload_0);
+        0;
     } else {
         0;
     }) -> ref "core:prelude/string.wado//String" {

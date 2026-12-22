@@ -37,7 +37,7 @@ use crate::name::{self, FunctionId, closure_capture_field, variant_tag_helper_na
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
     NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirStruct, NirTest,
-    NirTypeParam, NirVariantCase, NirVariantDecl, ParamAbi,
+    NirTypeParam, NirVariantCase, NirVariantDecl,
 };
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
@@ -3303,19 +3303,14 @@ impl FunctionTranslator<'_, '_> {
         // NIR carries no param default: defaults are resolved into arguments
         // at call sites by the elaborator before lowering, so the NIR copy
         // was write-only.
-        NirParam {
-            name: param.name.clone(),
-            type_id: param.type_id,
-            local_index: param.local_index,
-            is_mut: param.is_mut,
-            is_mut_ref: self
-                .base
-                .type_table
-                .borrow()
-                .is_spelled_mut_ref(param.type_id),
-            span: param.span,
-            param_abi: ParamAbi::default(),
-        }
+        NirParam::declared(
+            param.name.clone(),
+            param.type_id,
+            param.local_index,
+            param.is_mut,
+            param.span,
+            &self.base.type_table.borrow(),
+        )
     }
 }
 

@@ -1219,8 +1219,8 @@ pub struct ExprMarks {
     pub reported: bool,
     /// A call writing elements of its receiver in place: the `index_assign` a
     /// subscript store `recv[i] = v` becomes, or the `index_swap` of
-    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
-    /// `&mut` use of the whole container.
+    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check takes it for a `&mut` use
+    /// of the container only where it drops an element.
     pub element_store: bool,
     /// The accessor call lending a subscript's element, bound ahead of the
     /// place that reads through it (`tir_place::hoist_place`). It is still the

@@ -360,7 +360,8 @@ A value refers into a local when it is a reference to the local or to a place
 inside it, a closure capturing it, or a value built from one whose type may hold
 a reference: a struct or tuple holding one, or what a call returns when it was
 handed one. A call may store what any of its operands refers into through each
-`&mut` it takes.
+`&mut` it takes. A `let mut` tuple refers, in every element, into what any
+element does, since a store may land in any of them.
 
 A borrow `&x` or `&mut x` handed to a parameter declared `&P` or `&mut P` stays
 out of the result where the declared return type holds no reference that could
@@ -399,8 +400,12 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
 - a read of it after an assignment to a place holding what it reads, which
   drops the old value. A read of the assigned place itself is still allowed,
   since the assignment writes in place, unless that place had moved;
-- a read of it after a `&mut` use of the local other than through it, such as a
-  method taking `&mut self`, which may have moved out a part of the local;
+- a read of it after a `&mut` use, other than through it, of a place of the
+  local that holds what it reads or lies inside that, such as a method taking
+  `&mut self`, which may have moved out a part of the local. A use through a
+  reference or a closure counts for the whole local it reaches. A store into an
+  element, `c[i] = v`, is a use of `c` where dropping the element acts on
+  something, whichever element the reference names;
 - a `return` of it from the body declaring the local;
 - a `&mut` parameter, or a closure's capture, left holding it when the body
   ends;

@@ -1,0 +1,41 @@
+// A store into an element drops what the slot held, and nothing tells a
+// reference into that element from one to the container, so it ends both.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+affine struct Shelf {
+    toks: List<Tok>,
+}
+
+test {
+    let mut toks: List<Tok> = [Tok { id: 1 }, Tok { id: 2 }];
+    let first = &toks[0];
+    toks[0] = Tok { id: 3 };
+    assert first.id == 1;
+
+    let mut more: List<Tok> = [Tok { id: 1 }];
+    let whole = &more;
+    more[0] = Tok { id: 3 };
+    assert whole.len() == 1;
+
+    let mut shelf = Shelf { toks: [Tok { id: 1 }] };
+    let held = &shelf.toks[0];
+    shelf.toks[0] = Tok { id: 3 };
+    assert held.id == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":20:12: analysis error: `first` refers into `toks`, which a `&mut` use at 19:5 may have moved out of",
+    "compile_errors_contains": [
+        "`whole` refers into `more`, which a `&mut` use at 24:5 may have moved out of",
+        "`held` refers into `shelf`, which a `&mut` use at 29:5 may have moved out of"
+    ]
+}
