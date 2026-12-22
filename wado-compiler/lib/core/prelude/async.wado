@@ -886,15 +886,11 @@ impl<affine W: Waitable> Selector<W> {
     /// other back. Traps on an empty selector.
     pub fn wait(&mut self) -> Ready<W> with WaitableSet {
         assert !self.is_empty(), "a selector waits on a member";
-        if !self.ready.is_empty() {
-            self.collect_reported();
-            return self.ready.remove(0);
+        while self.ready.is_empty() {
+            self.record(self.set.wait());
         }
-        loop {
-            if let Some(ready) = self.take_reported(self.set.wait()) {
-                return ready;
-            }
-        }
+        self.collect_reported();
+        return self.ready.remove(0);
     }
 
     /// The member that is ready, as `wait` means it, moved out, or None where
@@ -915,10 +911,8 @@ impl<affine W: Waitable> Selector<W> {
             return;
         }
         let _ = builtin::thread_yield();
-        while let Some(event) = self.set.poll() {
-            if let Some(ready) = self.take_reported(event) {
-                self.ready.push(ready);
-            }
+        while let Some(reported) = self.set.poll() {
+            self.record(reported);
         }
     }
 
@@ -949,16 +943,16 @@ impl<affine W: Waitable> Selector<W> {
         return self.len() == 0;
     }
 
-    /// The member `reported` settles, moved out, or None where it reports a
-    /// call that moved on without resolving, which stays joined: a member is
-    /// ready only once it has nothing left to wait for.
-    fn take_reported(&mut self, reported: WaitEvent) -> Option<Ready<W>> with WaitableSet {
+    /// Queues the member `reported` settles behind those already ready. A call
+    /// that moved on without resolving stays joined: a member is ready only once
+    /// it has nothing left to wait for.
+    fn record(&mut self, reported: WaitEvent) with WaitableSet {
         // Found before the event is recorded, which settles the member.
         let at = self.member_at(reported.handle);
         match reported.event {
             Call(state) => {
                 if !state.is_resolved() {
-                    return null;
+                    return;
                 }
                 DELIVERED.push(Resolution { handle: reported.handle, state });
             },
@@ -966,7 +960,7 @@ impl<affine W: Waitable> Selector<W> {
             _::Unreported => unreachable(),
         }
         WaitableSet::leave(ResourceId { handle: reported.handle });
-        return Option::Some(Ready { member: self.members.remove(at), event: reported.event });
+        self.ready.push(Ready { member: self.members.remove(at), event: reported.event });
     }
 
     fn member_at(&self, handle: i32) -> i32 {
