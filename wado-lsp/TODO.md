@@ -112,8 +112,10 @@ target module.
 - [ ] `markdown::fenced_blocks`, which `wado test` and a rename share, finds a
   fence by its trimmed line and knows no container. A top-level indented code
   block that shows a `wado` fence is read as one, so `wado test` checks it and
-  a rename edits it. Telling it from a fence inside a list item takes a
-  container-aware `CommonMark` reader.
+  a rename edits it. A closing fence is bounded by its opening fence's indent,
+  not the container's, so one indented four spaces under a top-level fence
+  indented one or more still closes it. Telling either from a fence inside a
+  list item takes a container-aware `CommonMark` reader.
 
 ## Jump-to-Definition Follow-ups
 

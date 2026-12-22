@@ -305,6 +305,9 @@ fn walk_dir(
                 git.cloned()
             };
             walk_dir(walk, &path, below.as_ref(), listings, visited, out)?;
+        } else if !metadata.is_file() {
+            // A FIFO, a socket or a device: nothing to read as source, and a
+            // read of a FIFO waits for a writer that never comes.
         } else if path.extension().is_some_and(|ext| ext == "wado") {
             out.files.push(path);
         } else if path.extension().is_some_and(|ext| ext == "md") {
@@ -1166,6 +1169,22 @@ mod tests {
             .unwrap()
             .files;
         assert_eq!(names_of(root, &files), one("a.wado"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_regular_file_is_discovered() {
+        use std::os::unix::net::UnixListener;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        touch(&root.join("a.wado"));
+        let _wado = UnixListener::bind(root.join("socket.wado")).unwrap();
+        let _md = UnixListener::bind(root.join("socket.md")).unwrap();
+
+        let found =
+            discover_wado_files(root, &ExcludeSet::default(), &IncludeSet::default()).unwrap();
+        assert_eq!(names_of(root, &found.files), one("a.wado"));
+        assert_eq!(found.markdown, [] as [PathBuf; 0]);
     }
 
     #[cfg(unix)]

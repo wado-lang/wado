@@ -4,6 +4,9 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::io::{self, Write as _};
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use lexopt::Arg::Value;
@@ -347,15 +350,16 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
 }
 
 /// Writes `plan`, all of it or none. Each edited file must resolve inside
-/// `root`, the package the rename read, and is staged beside the file a write
-/// to it lands in, its permissions kept. Then each must still read as the plan
-/// read it, and only then does every staged file take its place. A symlink out of the
-/// package, a file changed since, or one that cannot be staged writes nothing,
-/// rather than leaving a source and its quotation apart.
+/// `root`, the package the rename read, and be writable; it is staged beside
+/// the file a write to it lands in. Then each must still read as the plan read
+/// it, and only then does every staged file take its place. A symlink out of
+/// the package, a read-only file, a file changed since, or one that cannot be
+/// staged writes nothing, and a replacement that fails puts back the files
+/// already replaced, rather than leaving a source and its quotation apart. Only
+/// a process stopped between two replacements can.
 fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
-    let failed = |path: &Path, e: std::io::Error| {
-        CliExit::error(format!("writing '{}': {e}", path.display()))
-    };
+    let failed =
+        |path: &Path, e: io::Error| CliExit::error(format!("writing '{}': {e}", path.display()));
     let mut staged = Staged::default();
     for file in &plan.files {
         let path = path_of(&file.uri);
@@ -367,17 +371,23 @@ fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
             )));
         }
         let target = write_target(&path).map_err(|e| failed(&path, e))?;
-        let name = target
-            .file_name()
-            .expect("a file has a name")
-            .to_string_lossy();
-        let stage = target.with_file_name(staging_file_name(&name));
-        staged.0.push((stage.clone(), target.clone()));
-        fs::write(&stage, file.edited_text()).map_err(|e| failed(&path, e))?;
-        let permissions = fs::metadata(&target)
+        let read_only = fs::metadata(&target)
             .map_err(|e| failed(&path, e))?
-            .permissions();
-        fs::set_permissions(&stage, permissions).map_err(|e| failed(&path, e))?;
+            .permissions()
+            .readonly();
+        if read_only {
+            return Err(CliExit::error(format!(
+                "'{}' is read-only, so nothing is written",
+                path.display()
+            )));
+        }
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&target)
+            .map_err(|e| failed(&path, e))?;
+        let staged_file =
+            stage(&target, file.edited_text().as_bytes()).map_err(|e| failed(&path, e))?;
+        staged.0.push((staged_file, target));
     }
     for file in &plan.files {
         let path = path_of(&file.uri);
@@ -388,16 +398,76 @@ fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
             )));
         }
     }
-    while let Some((stage, target)) = staged.0.pop() {
-        fs::rename(&stage, &target).map_err(|e| failed(&target, e))?;
+    let originals: Vec<&str> = plan.files.iter().map(|file| file.text.as_str()).collect();
+    staged.commit(&originals).map_err(CliExit::error)
+}
+
+/// Writes `bytes` to a file beside `target` that this call creates with
+/// `target`'s permissions, so neither a link planted at that name nor a looser
+/// default mode reaches them.
+fn stage(target: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
+    let name = target
+        .file_name()
+        .expect("a write target names a file")
+        .to_string_lossy();
+    let stage = target.with_file_name(staging_file_name(&name));
+    let permissions = fs::metadata(target)?.permissions();
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(permissions.mode());
+    let mut file = options.open(&stage)?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| file.set_permissions(permissions));
+    if let Err(e) = written {
+        let _ = fs::remove_file(&stage);
+        return Err(e);
     }
-    Ok(())
+    Ok(stage)
 }
 
 /// The staged files a write has not yet put in place, each beside its target;
 /// dropped, they are removed.
 #[derive(Default)]
 struct Staged(Vec<(PathBuf, PathBuf)>);
+
+impl Staged {
+    /// Puts every staged file in its target's place. Where one fails, each
+    /// target already replaced gets its text from `originals` back, in order,
+    /// and the error names any that could not.
+    fn commit(&mut self, originals: &[&str]) -> Result<(), String> {
+        assert_eq!(
+            originals.len(),
+            self.0.len(),
+            "one original per staged file"
+        );
+        for (i, (staged, target)) in self.0.iter().enumerate() {
+            let Err(e) = fs::rename(staged, target) else {
+                continue;
+            };
+            let mut message = format!("writing '{}': {e}", target.display());
+            for ((_, replaced), original) in self.0[..i].iter().zip(originals) {
+                let restored = stage(replaced, original.as_bytes()).and_then(|back| {
+                    fs::rename(&back, replaced).inspect_err(|_| {
+                        let _ = fs::remove_file(&back);
+                    })
+                });
+                if let Err(e) = restored {
+                    let _ = write!(
+                        message,
+                        "; '{}' keeps the rename, as putting it back failed: {e}",
+                        replaced.display()
+                    );
+                }
+            }
+            self.0.drain(..i);
+            return Err(message);
+        }
+        self.0.clear();
+        Ok(())
+    }
+}
 
 impl Drop for Staged {
     fn drop(&mut self) {
@@ -506,6 +576,57 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join("x.wado")).unwrap(),
             "b x"
+        );
+    }
+
+    #[test]
+    fn a_read_only_file_stops_every_write() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x.wado"), "a x").unwrap();
+        fs::write(dir.path().join("y.md"), "a y").unwrap();
+        let mut permissions = fs::metadata(dir.path().join("y.md")).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(dir.path().join("y.md"), permissions).unwrap();
+        let plan = renaming(dir.path(), &[("x.wado", "a x"), ("y.md", "a y")]);
+        let err = write_rename(dir.path(), &plan).unwrap_err();
+        assert!(err.message.contains("read-only"), "{}", err.message);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("x.wado")).unwrap(),
+            "a x"
+        );
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_replacement_that_fails_puts_back_the_ones_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let [x, y] = ["x.wado", "y.md"].map(|name| dir.path().join(name));
+        fs::write(&x, "a x").unwrap();
+        fs::write(&y, "a y").unwrap();
+        let mut staged = Staged(vec![
+            (stage(&x, b"b x").unwrap(), x.clone()),
+            (stage(&y, b"b y").unwrap(), y.clone()),
+        ]);
+        fs::remove_file(&staged.0[1].0).unwrap();
+        let err = staged.commit(&["a x", "a y"]).unwrap_err();
+        assert!(err.contains("y.md") && !err.contains("keeps"), "{err}");
+        drop(staged);
+        assert_eq!(fs::read_to_string(&x).unwrap(), "a x");
+        assert_eq!(fs::read_to_string(&y).unwrap(), "a y");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_staged_file_takes_its_target_s_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let x = dir.path().join("x.wado");
+        fs::write(&x, "a x").unwrap();
+        fs::set_permissions(&x, fs::Permissions::from_mode(0o600)).unwrap();
+        let staged = stage(&x, b"b x").unwrap();
+        assert_eq!(
+            fs::metadata(&staged).unwrap().permissions().mode() & 0o777,
+            0o600
         );
     }
 }
