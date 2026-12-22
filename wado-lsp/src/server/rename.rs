@@ -26,7 +26,7 @@ use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
 
-use crate::host::discovery::{Disk, nearest_manifest_dir, normalize_path, resolves_within};
+use crate::host::discovery::{Disk, nearest_manifest_dir, resolves_within};
 use crate::host::package_sources;
 use crate::rename::Overlay;
 use crate::server::rpc::{
@@ -106,7 +106,7 @@ pub(crate) async fn rename(
     let buffers: IndexMap<String, Vec<u8>> = engine
         .open_documents()
         .map(|(uri, text)| {
-            let path = normalize_path(Path::new(&Uri::new(uri).to_filename()));
+            let path = Uri::new(uri).to_path();
             (
                 path.to_string_lossy().into_owned(),
                 text.as_bytes().to_vec(),

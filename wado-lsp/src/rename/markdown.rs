@@ -9,7 +9,7 @@
 
 use std::fmt;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use wado_compiler::CompilerHost;
 use wado_compiler::lexer::lex;
@@ -17,7 +17,9 @@ use wado_compiler::token::{TemplateTokenPart, TokenKind};
 
 use super::{FileRename, RenameEdit, RenamePlan, apply};
 use crate::host::discovery::normalize_path;
-use crate::markdown::{FencedBlock, fenced_blocks, offset_in, quotation, quotes, reference_of};
+use crate::markdown::{
+    FencedBlock, Quotation, fenced_blocks, offset_in, quotations, quotes, reference_of,
+};
 use crate::uri::Uri;
 
 /// A Markdown file of the renamed package, as the rename reads it.
@@ -47,6 +49,14 @@ pub enum MarkdownLeft {
         name: String,
         source: String,
     },
+    /// The block whose opening fence is on `line` spells `name` and quotes
+    /// `source` in more than one place, which the rename edits differently, so
+    /// nothing says which place it shows.
+    Ambiguous {
+        line: usize,
+        name: String,
+        source: String,
+    },
     /// The file cannot be read, so none of its blocks is looked at.
     Unread { reason: String },
     /// The file's blocks would take edits, but where the client applies them
@@ -69,7 +79,9 @@ impl MarkdownNotice {
     #[must_use]
     pub fn line(&self) -> Option<usize> {
         match &self.left {
-            MarkdownLeft::Unnamed { line, .. } | MarkdownLeft::Unquoted { line, .. } => Some(*line),
+            MarkdownLeft::Unnamed { line, .. }
+            | MarkdownLeft::Unquoted { line, .. }
+            | MarkdownLeft::Ambiguous { line, .. } => Some(*line),
             MarkdownLeft::Unread { .. } | MarkdownLeft::Withheld => None,
         }
     }
@@ -85,6 +97,11 @@ impl fmt::Display for MarkdownNotice {
             MarkdownLeft::Unquoted { name, source, .. } => write!(
                 f,
                 "a `wado` block spells `{name}` and does not quote `{source}`, so it is left as it is"
+            ),
+            MarkdownLeft::Ambiguous { name, source, .. } => write!(
+                f,
+                "a `wado` block spells `{name}` and quotes `{source}` in more than one place, \
+                 which the rename edits differently, so it is left as it is"
             ),
             MarkdownLeft::Unread { reason } => {
                 write!(f, "{reason}, so its `wado` blocks are left as they are")
@@ -174,12 +191,13 @@ impl RenamePlan {
                         continue;
                     };
                     match carried(&self.files[quoted], block, &file.text) {
-                        Some(carried) => {
+                        Carried::Edits(carried) => {
                             edits.extend(carried);
                             carried_into.push((ordinal, quoted));
                             continue;
                         }
-                        None => MarkdownLeft::Unquoted { line, name, source },
+                        Carried::Unquoted => MarkdownLeft::Unquoted { line, name, source },
+                        Carried::Ambiguous => MarkdownLeft::Ambiguous { line, name, source },
                     }
                 }
             };
@@ -206,15 +224,45 @@ impl RenamePlan {
 }
 
 fn path_of(uri: &str) -> PathBuf {
-    normalize_path(Path::new(&Uri::new(uri).to_filename()))
+    Uri::new(uri).to_path()
+}
+
+/// What a block takes from the file it quotes.
+enum Carried {
+    /// The edits on its lines.
+    Edits(Vec<RenameEdit>),
+    /// It quotes no place of the file.
+    Unquoted,
+    /// It quotes places the rename edits differently.
+    Ambiguous,
 }
 
 /// The edits on `quoted`'s lines that `block`, a block of `markdown`, quotes,
-/// made on the block's lines. `None` where the block quotes no place of
-/// `quoted`'s text.
-fn carried(quoted: &FileRename, block: &FencedBlock, markdown: &str) -> Option<Vec<RenameEdit>> {
-    let at = quotation(&quoted.text, &block.code)?;
+/// made on the block's lines. Where its lines appear more than once, every
+/// place must take the same edits, since nothing says which one it shows.
+fn carried(quoted: &FileRename, block: &FencedBlock, markdown: &str) -> Carried {
     let source_lines = line_spans(&quoted.text);
+    let mut places = quotations(&quoted.text, &block.code)
+        .into_iter()
+        .map(|at| edits_at(quoted, &source_lines, &at, block, markdown));
+    let Some(first) = places.next() else {
+        return Carried::Unquoted;
+    };
+    if places.any(|other| other != first) {
+        return Carried::Ambiguous;
+    }
+    Carried::Edits(first)
+}
+
+/// The edits on the lines of `quoted` that `block` quotes `at`, made on the
+/// block's lines.
+fn edits_at(
+    quoted: &FileRename,
+    source_lines: &[Range<usize>],
+    at: &Quotation,
+    block: &FencedBlock,
+    markdown: &str,
+) -> Vec<RenameEdit> {
     let mut edits = Vec::new();
     for (i, &md_start) in block.code_offsets.iter().enumerate() {
         let line = source_lines[at.first_line + i].clone();
@@ -234,7 +282,7 @@ fn carried(quoted: &FileRename, block: &FencedBlock, markdown: &str) -> Option<V
             });
         }
     }
-    Some(edits)
+    edits
 }
 
 /// The byte range of each line of `text`, its line break left out.
@@ -262,6 +310,8 @@ fn spells(code: &str, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     fn uri(path: &str) -> String {
@@ -356,6 +406,42 @@ mod tests {
         assert!(spells("let s = `${helper()}`;", "helper"));
         assert!(spells("let s = `a ${`b ${helper}`}`;", "helper"));
         assert!(!spells("let s = `helper ${1}`;", "helper"));
+    }
+
+    /// A block whose lines appear twice in its source, edited differently in
+    /// each, quotes either: it is left as it is, and noted.
+    #[test]
+    fn a_block_quoting_two_places_edited_differently_is_noted() {
+        let source = "fn a() {\n    let y = x;\n}\nfn b() {\n    let y = x;\n}\n";
+        let second = source.rfind('x').unwrap();
+        let mut renamed = RenamePlan {
+            old_name: "x".to_string(),
+            new_name: "z".to_string(),
+            files: vec![FileRename {
+                uri: uri("/pkg/tests/a.wado"),
+                text: source.to_string(),
+                edits: vec![RenameEdit {
+                    start: second,
+                    end: second + 1,
+                    new_text: "z".to_string(),
+                }],
+            }],
+            notices: Vec::new(),
+            markdown: Vec::new(),
+        };
+        let markdown = "<!-- {\"source\": \"./tests/a.wado\"} -->\n```wado\nlet y = x;\n```\n";
+        assert_eq!(carry(&mut renamed, markdown), None);
+        assert_eq!(
+            renamed.markdown,
+            [MarkdownNotice {
+                uri: uri("/pkg/README.md"),
+                left: MarkdownLeft::Ambiguous {
+                    line: 2,
+                    name: "x".to_string(),
+                    source: "./tests/a.wado".to_string(),
+                },
+            }]
+        );
     }
 
     #[test]

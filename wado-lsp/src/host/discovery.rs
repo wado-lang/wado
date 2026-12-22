@@ -113,25 +113,40 @@ pub fn absolute_existing(path: &Path) -> io::Result<PathBuf> {
 /// `root`'s. A write follows symlinks, so this alone says whether an edit of
 /// `path` stays in the package at `root`: folding the text, as [`absolute`]
 /// does, cannot. A file not yet on disk, an unsaved buffer's, is created in its
-/// directory, so that is what is resolved.
+/// directory, so that is what is resolved; a symlink to nothing creates the
+/// file it names, so that file is.
 ///
 /// # Errors
 ///
-/// `root`, or the file's directory, cannot be resolved: nothing is there, or
-/// the host has no filesystem.
+/// `root`, or the file's directory, cannot be resolved: nothing is there, a
+/// chain of links runs in a cycle, or the host has no filesystem.
 #[expect(
     clippy::disallowed_methods,
     reason = "a write follows symlinks, so its bound must too"
 )]
 pub fn resolves_within(root: &Path, path: &Path) -> io::Result<bool> {
-    let resolved = match std::fs::canonicalize(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let dir = path.parent().unwrap_or(Path::new("."));
-            std::fs::canonicalize(dir)?.join(path.file_name().unwrap_or_default())
-        }
-        resolved => resolved?,
-    };
-    Ok(resolved.starts_with(std::fs::canonicalize(root)?))
+    Ok(write_target(path)?.starts_with(std::fs::canonicalize(root)?))
+}
+
+/// The file a write to `path` lands in, every symlink followed, as
+/// [`resolves_within`] resolves it.
+///
+/// # Errors
+///
+/// As [`resolves_within`]'s.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a write follows symlinks, so its target must be found the same way"
+)]
+pub fn write_target(path: &Path) -> io::Result<PathBuf> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    match std::fs::canonicalize(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => match std::fs::read_link(path) {
+            Ok(target) => write_target(&dir.join(target)),
+            Err(_) => Ok(std::fs::canonicalize(dir)?.join(path.file_name().unwrap_or_default())),
+        },
+        resolved => resolved,
+    }
 }
 
 /// Fold `.` and `..` out of `path` without touching the filesystem. A `..` at
@@ -1139,6 +1154,10 @@ mod tests {
         symlink(root.join("a.md"), root.join("near.md")).unwrap();
         symlink(outside.path().join("far.md"), root.join("far.md")).unwrap();
         symlink(outside.path(), root.join("away")).unwrap();
+        symlink(outside.path().join("missing.md"), root.join("dangling.md")).unwrap();
+        symlink(root.join("missing.md"), root.join("dangling_in.md")).unwrap();
+        assert!(!resolves_within(root, &root.join("dangling.md")).unwrap());
+        assert!(resolves_within(root, &root.join("dangling_in.md")).unwrap());
         assert!(resolves_within(root, &root.join("near.md")).unwrap());
         assert!(resolves_within(root, &root.join("unsaved.wado")).unwrap());
         assert!(!resolves_within(root, &root.join("far.md")).unwrap());

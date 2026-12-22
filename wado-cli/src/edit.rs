@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
-use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir, resolves_within};
+use wado_host::atomic_write::staging_file_name;
+use wado_lsp::host::discovery::{
+    Disk, absolute, nearest_manifest_dir, resolves_within, write_target,
+};
 use wado_lsp::{Carry, NameChange, RenamePlan, RenameTarget, Uri, WireNames};
 
 use crate::args::{self, CliExit};
@@ -343,15 +346,17 @@ fn print_rename(plan: &RenamePlan, wire: WireNames) -> Result<(), CliExit> {
     Ok(())
 }
 
-/// Writes `plan` once every file it edits resolves inside `root`, the package
-/// the rename read, still reads as the plan read it, and opens for writing. A
-/// symlink out of the package, a file changed since, or one that cannot be
-/// written stops every write rather than leaving a source and its quotation
-/// apart.
+/// Writes `plan`, all of it or none. Each edited file must resolve inside
+/// `root`, the package the rename read, and is staged beside the file a write
+/// to it lands in, its permissions kept. Then each must still read as the plan
+/// read it, and only then does every staged file take its place. A symlink out of the
+/// package, a file changed since, or one that cannot be staged writes nothing,
+/// rather than leaving a source and its quotation apart.
 fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
     let failed = |path: &Path, e: std::io::Error| {
         CliExit::error(format!("writing '{}': {e}", path.display()))
     };
+    let mut staged = Staged::default();
     for file in &plan.files {
         let path = path_of(&file.uri);
         if !resolves_within(root, &path).map_err(|e| failed(&path, e))? {
@@ -361,22 +366,45 @@ fn write_rename(root: &Path, plan: &RenamePlan) -> Result<(), CliExit> {
                 root.display()
             )));
         }
+        let target = write_target(&path).map_err(|e| failed(&path, e))?;
+        let name = target
+            .file_name()
+            .expect("a file has a name")
+            .to_string_lossy();
+        let stage = target.with_file_name(staging_file_name(&name));
+        staged.0.push((stage.clone(), target.clone()));
+        fs::write(&stage, file.edited_text()).map_err(|e| failed(&path, e))?;
+        let permissions = fs::metadata(&target)
+            .map_err(|e| failed(&path, e))?
+            .permissions();
+        fs::set_permissions(&stage, permissions).map_err(|e| failed(&path, e))?;
+    }
+    for file in &plan.files {
+        let path = path_of(&file.uri);
         if fs::read_to_string(&path).map_err(|e| failed(&path, e))? != file.text {
             return Err(CliExit::error(format!(
                 "'{}' changed since the rename read it, so nothing is written",
                 path.display()
             )));
         }
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .map_err(|e| failed(&path, e))?;
     }
-    for file in &plan.files {
-        let path = path_of(&file.uri);
-        fs::write(&path, file.edited_text()).map_err(|e| failed(&path, e))?;
+    while let Some((stage, target)) = staged.0.pop() {
+        fs::rename(&stage, &target).map_err(|e| failed(&target, e))?;
     }
     Ok(())
+}
+
+/// The staged files a write has not yet put in place, each beside its target;
+/// dropped, they are removed.
+#[derive(Default)]
+struct Staged(Vec<(PathBuf, PathBuf)>);
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        for (stage, _) in &self.0 {
+            let _ = fs::remove_file(stage);
+        }
+    }
 }
 
 fn path_of(uri: &str) -> PathBuf {
@@ -431,6 +459,8 @@ mod tests {
             fs::read_to_string(dir.path().join("y.md")).unwrap(),
             "a y, edited since"
         );
+        // Nothing staged is left behind.
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[cfg(unix)]
@@ -460,6 +490,11 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join("inside.md")).unwrap(),
             "b i"
+        );
+        assert!(
+            fs::symlink_metadata(dir.path().join("link.md"))
+                .unwrap()
+                .is_symlink()
         );
     }
 

@@ -8,10 +8,13 @@ pub struct FenceMarker {
     ch: char,
     /// Number of fence characters in the opening run.
     len: usize,
+    /// The opening line's indentation, in bytes.
+    indent: usize,
 }
 
-/// The fence `s`, a line with its indentation trimmed, opens, if any.
-pub fn fence_open(s: &str) -> Option<FenceMarker> {
+/// The fence `line` opens, if any.
+pub fn fence_open(line: &str) -> Option<FenceMarker> {
+    let s = line.trim_start();
     let ch = s.chars().next()?;
     if ch != '`' && ch != '~' {
         return None;
@@ -25,11 +28,21 @@ pub fn fence_open(s: &str) -> Option<FenceMarker> {
     if ch == '`' && s[len..].contains('`') {
         return None;
     }
-    Some(FenceMarker { ch, len })
+    Some(FenceMarker {
+        ch,
+        len,
+        indent: line.len() - s.len(),
+    })
 }
 
-/// Whether `s`, a line with its indentation trimmed, closes `open`.
-pub fn matches_fence_close(s: &str, open: &FenceMarker) -> bool {
+/// Whether `line` closes `open`. "The closing code fence may be preceded by up
+/// to three spaces of indentation" (`CommonMark` 0.31.2, §4.5), counted here
+/// from the opening fence's, which stands for the container's.
+pub fn matches_fence_close(line: &str, open: &FenceMarker) -> bool {
+    let s = line.trim_start();
+    if line.len() - s.len() > open.indent + 3 {
+        return false;
+    }
     let count = s.chars().take_while(|&c| c == open.ch).count();
     if count < open.len {
         return false;
@@ -64,20 +77,19 @@ pub fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
         if trimmed.is_empty() {
             continue;
         }
-        let Some(open) = fence_open(trimmed) else {
+        let Some(open) = fence_open(line) else {
             comment_before = trimmed
                 .strip_prefix("<!--")
                 .and_then(|rest| html_comment_body(rest, &mut lines));
             continue;
         };
-        let indent = line.len() - trimmed.len();
         let mut code = String::new();
         let mut code_offsets = Vec::new();
         for (_, body) in lines.by_ref() {
-            if matches_fence_close(body.trim_start(), &open) {
+            if matches_fence_close(body, &open) {
                 break;
             }
-            let strip = (body.len() - body.trim_start_matches(' ').len()).min(indent);
+            let strip = (body.len() - body.trim_start_matches(' ').len()).min(open.indent);
             code_offsets.push(offset_in(text, body) + strip);
             code.push_str(&body[strip..]);
             code.push('\n');
@@ -168,12 +180,19 @@ fn is_blank(line: &str) -> bool {
 /// contiguous, each shifted by one whitespace prefix. A blank line matches a
 /// blank line.
 pub fn quotation<'a>(text: &'a str, code: &str) -> Option<Quotation<'a>> {
+    quotations(text, code).into_iter().next()
+}
+
+/// Every place [`quotation`] could find, in order.
+pub fn quotations<'a>(text: &'a str, code: &str) -> Vec<Quotation<'a>> {
     let want: Vec<&str> = code.lines().collect();
     let have: Vec<&str> = text.lines().collect();
-    let anchor = want.iter().position(|w| !is_blank(w))?;
+    let Some(anchor) = want.iter().position(|w| !is_blank(w)) else {
+        return Vec::new();
+    };
     have.windows(want.len())
         .enumerate()
-        .find_map(|(first_line, window)| {
+        .filter_map(|(first_line, window)| {
             let prefix = window[anchor].strip_suffix(want[anchor])?;
             let quoted = is_blank(prefix)
                 && window.iter().zip(&want).all(|(have, want)| {
@@ -185,6 +204,7 @@ pub fn quotation<'a>(text: &'a str, code: &str) -> Option<Quotation<'a>> {
                 });
             quoted.then_some(Quotation { first_line, prefix })
         })
+        .collect()
 }
 
 /// Whether `text` holds `code` verbatim, as [`quotation`] finds it.
@@ -216,6 +236,17 @@ mod tests {
             let err = reference_of(comment).unwrap_err();
             assert!(err.contains(why), "{comment}: {err}");
         }
+    }
+
+    /// "The closing code fence may be preceded by up to three spaces of
+    /// indentation" (`CommonMark` 0.31.2, §4.5), counted from the block's own.
+    #[test]
+    fn a_fence_indented_four_spaces_past_the_block_closes_nothing() {
+        let blocks = fenced_blocks("```wado\nlet s = `\n    ```\n`;\n   ```\n");
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].code, "let s = `\n    ```\n`;\n");
+        let listed = fenced_blocks("- a\n\n  ```wado\n  x\n      ```\n     ```\n");
+        assert_eq!(listed[0].code, "x\n    ```\n");
     }
 
     #[test]

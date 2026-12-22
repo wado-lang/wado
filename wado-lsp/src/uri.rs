@@ -15,6 +15,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::host::discovery::normalize_path;
+
 /// LSP-side URI scheme classification.
 ///
 /// The wado compiler emits `file:`, `core:` and `wasi:` from `module_uri`,
@@ -97,6 +99,14 @@ impl Uri {
         self.0
             .strip_prefix("file://")
             .map_or_else(|| self.0.clone(), percent_decode)
+    }
+
+    /// [`Self::to_filename`] as a path, `.` and `..` folded out: one key for
+    /// a document however its URI is spelled, since a client may escape what
+    /// [`Self::from_file_path`] leaves as it is.
+    #[must_use]
+    pub fn to_path(&self) -> PathBuf {
+        normalize_path(Path::new(&self.to_filename()))
     }
 
     /// Path / opaque component after the scheme delimiter `:`.
