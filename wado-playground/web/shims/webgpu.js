@@ -137,11 +137,9 @@ class DebugCommands extends Labelled {}
 calls(DebugCommands, { pushDebugGroup: nothing, popDebugGroup: nothing, insertDebugMarker: nothing });
 
 class BindingCommands extends DebugCommands {
-  setBindGroup(index, group, offsets, start, length) {
-    const object = this[OBJECT];
-    if (offsets === undefined) return object.setBindGroup(index, toNative(group));
+  setBindGroup(index, group, offsets = [], start = 0n, length = offsets.length - Number(start)) {
     fallible(() =>
-      object.setBindGroup(index, toNative(group), Uint32Array.from(offsets), Number(start ?? 0n), length ?? offsets.length),
+      this[OBJECT].setBindGroup(index, toNative(group), Uint32Array.from(offsets), Number(start), length),
     );
   }
 }
@@ -166,10 +164,10 @@ class GpuRenderBundle extends Labelled {}
 class GpuSampler extends Labelled {}
 class GpuTextureView extends Labelled {}
 
-class GpuComputePipeline extends Labelled {}
-calls(GpuComputePipeline, { getBindGroupLayout: as(GpuBindGroupLayout) });
-class GpuRenderPipeline extends Labelled {}
-calls(GpuRenderPipeline, { getBindGroupLayout: as(GpuBindGroupLayout) });
+class Pipeline extends Labelled {}
+calls(Pipeline, { getBindGroupLayout: as(GpuBindGroupLayout) });
+class GpuComputePipeline extends Pipeline {}
+class GpuRenderPipeline extends Pipeline {}
 
 class GpuComputePassEncoder extends BindingCommands {}
 calls(GpuComputePassEncoder, {
@@ -455,6 +453,12 @@ class WebRecord extends Resource {
   keys() {
     return Object.keys(this[OBJECT]);
   }
+  stored(key) {
+    return this[OBJECT][key];
+  }
+  get(key) {
+    return this.stored(key);
+  }
   values() {
     return this.keys().map((key) => this.stored(key));
   }
@@ -463,18 +467,11 @@ class WebRecord extends Resource {
   }
 }
 
-class RecordGpuPipelineConstantValue extends WebRecord {
-  stored(key) {
-    return this[OBJECT][key];
-  }
-  get(key) {
-    return this.stored(key);
-  }
-}
+class RecordGpuPipelineConstantValue extends WebRecord {}
 
 class RecordOptionGpuSize64 extends WebRecord {
   stored(key) {
-    const size = this[OBJECT][key];
+    const size = super.stored(key);
     return size === undefined ? undefined : BigInt(size);
   }
   get(key) {

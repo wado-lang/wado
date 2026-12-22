@@ -3,12 +3,12 @@
 
 use { println, Stdout } from "core:cli";
 use {
-    CreatePipelineErrorKind,
-    GetMappedRangeErrorKind,
     Gpu,
     GpuAdapter,
     GpuBindGroupLayout,
+    GpuBindingResource,
     GpuBuffer,
+    GpuBufferBindingType,
     GpuBufferUsage,
     GpuColorWrite,
     GpuCommandBuffer,
@@ -20,7 +20,6 @@ use {
     GpuDeviceLostReason,
     GpuError,
     GpuErrorFilter,
-    GpuErrorKind,
     GpuLayoutMode,
     GpuLoadOp,
     GpuMapMode,
@@ -155,6 +154,42 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
         .wait();
     assert missing matches { Err(e) && e.kind matches { GpuPipelineError(_::Validation) } };
 
+    let uniforms = device.create_buffer({
+        size: 512,
+        usage: GpuBufferUsage::Uniform,
+        mapped_at_creation: null,
+        label: null,
+    });
+    let group_layout = device.create_bind_group_layout({
+        entries: [
+            {
+                binding: 0,
+                visibility: GpuShaderStage::Vertex | GpuShaderStage::Fragment,
+                buffer: Option::Some({
+                    type: Option::Some(GpuBufferBindingType::Uniform),
+                    has_dynamic_offset: Option::Some(true),
+                    min_binding_size: null,
+                }),
+                sampler: null,
+                texture: null,
+                storage_texture: null,
+            },
+        ],
+        label: null,
+    });
+    let group = device.create_bind_group({
+        layout: &group_layout,
+        entries: [
+            {
+                binding: 0,
+                resource: GpuBindingResource::GpuBufferBinding({ buffer: &uniforms, offset: null, size: Option::Some(
+                    256,
+                ) }),
+            },
+        ],
+        label: null,
+    });
+
     let view = texture.create_view(Option::Some({
         format: null,
         dimension: Option::Some(GpuTextureViewDimension::D2),
@@ -185,6 +220,9 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
         max_draw_count: null,
         label: null,
     });
+    // From the second offset on: the length left out is what remains.
+    pass.set_bind_group(0, Option::Some(&group), Option::Some([1, 256]), Option::Some(1), null).unwrap();
+    assert pass.set_bind_group(0, Option::Some(&group), Option::Some([256]), Option::Some(1), Option::Some(1)) matches { Err(e) && e.kind matches { _::RangeError } };
     pass.set_pipeline(&pipeline);
     pass.draw(3, null, null, null);
     pass.end();
