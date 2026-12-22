@@ -1920,10 +1920,9 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Vec<(usize, DefId)> {
-        (bounds.iter().enumerate())
-            .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
-            .filter(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
-            .collect()
+        let mut decls = bound_decls(bounds, resolutions);
+        decls.retain(|(_, decl)| self.declares_assoc_type(decl, assoc_name));
+        decls
     }
 
     /// Which of `bounds` answers for `assoc_name`, by its position, and the
@@ -1934,10 +1933,7 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<(usize, DefId)> {
-        let decls: Vec<(usize, DefId)> = (bounds.iter().enumerate())
-            .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
-            .collect();
-        self.answering_assoc_type(&decls, assoc_name)
+        self.answering_assoc_type(&bound_decls(bounds, resolutions), assoc_name)
     }
 
     /// Which of `decls`, or of their supertraits, declares `assoc_name`.
@@ -2000,6 +1996,16 @@ impl TraitEnv {
         env.synthesised = Some(synth_impls);
         Arc::new(env)
     }
+}
+
+/// The trait each of `bounds` names, by position. One naming none is left out.
+fn bound_decls<B: Borrow<ast::TraitBound>>(
+    bounds: &[B],
+    resolutions: &Resolutions,
+) -> Vec<(usize, DefId)> {
+    (bounds.iter().enumerate())
+        .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
+        .collect()
 }
 
 /// The receiver an impl-module query asks about, in the mangled namespace that

@@ -48,16 +48,6 @@ enum AssocTarget {
     Projection { base: TypeId, owner: DefId },
 }
 
-impl AssocTarget {
-    /// The trait whose declaration says how many arguments it takes.
-    fn owner(&self) -> Option<DefId> {
-        match self {
-            Self::Family { owner, .. } => *owner,
-            Self::Projection { owner, .. } => Some(*owner),
-        }
-    }
-}
-
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
         let head = match ty {
@@ -363,46 +353,40 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(target) = self.assoc_target(namespaced) else {
             return TypeTable::ERROR;
         };
-        // A binding a type supplies is read where its impl stands, which this
-        // frame does not see; a projection where the frame's bound names it.
-        // A projection whose trait's arguments name no type is no type: the
-        // argument that names none is reported where it is written.
-        let site = match &target {
-            AssocTarget::Family { .. } => FamilySite {
-                base: self.assoc_base(namespaced),
-                trait_args: None,
-            },
-            AssocTarget::Projection { base, owner } => {
-                let Some(trait_args) = self.trait_args_for(BoundsOf::Type(*base), *owner) else {
+        match target {
+            // A binding a type supplies is read where its impl stands, which
+            // this frame does not see.
+            AssocTarget::Family { owner, family } => {
+                let site = FamilySite {
+                    base: self.assoc_base(namespaced),
+                    trait_args: None,
+                };
+                let Some(args) = self.assoc_args(namespaced, owner, &site) else {
                     return TypeTable::ERROR;
                 };
-                FamilySite {
-                    base: *base,
-                    trait_args: Some(trait_args),
-                }
+                // One no declaration is known for takes no arguments.
+                let Some(owner) = owner else {
+                    return family;
+                };
+                self.tysys.type_table.borrow_mut().instantiate_family(
+                    owner,
+                    &namespaced.name,
+                    family,
+                    &args,
+                )
             }
-        };
-        let Some(args) = self.assoc_args(namespaced, target.owner(), &site) else {
-            return TypeTable::ERROR;
-        };
-        match target {
-            // A binding no declaration is known for takes no arguments.
-            AssocTarget::Family {
-                owner: None,
-                family,
-            } => family,
-            AssocTarget::Family {
-                owner: Some(owner),
-                family,
-            } => self.tysys.type_table.borrow_mut().instantiate_family(
-                owner,
-                &namespaced.name,
-                family,
-                &args,
-            ),
+            // One whose trait's arguments name no type is no type: the
+            // argument that names none is reported where it is written.
             AssocTarget::Projection { base, owner } => {
-                let Some(trait_args) = site.trait_args else {
-                    unreachable!("a projection's site carries the arguments read above")
+                let Some(trait_args) = self.trait_args_for(BoundsOf::Type(base), owner) else {
+                    return TypeTable::ERROR;
+                };
+                let site = FamilySite {
+                    base,
+                    trait_args: Some(trait_args.clone()),
+                };
+                let Some(args) = self.assoc_args(namespaced, Some(owner), &site) else {
+                    return TypeTable::ERROR;
                 };
                 self.make_projection_at(base, trait_args, owner, &namespaced.name, &args)
             }
