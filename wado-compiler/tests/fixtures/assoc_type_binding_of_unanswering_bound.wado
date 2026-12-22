@@ -1,0 +1,53 @@
+// A bound's binding answers `T::Out` only where that bound reaches the trait
+// the name is read from, at the arguments it is read at. `Sub<Out = i64>`
+// reaches `Root<i32>`, so it says nothing of the `Root<bool>` written beside it.
+
+trait Root<P> with () {
+    type Out;
+    fn get(&self, p: P) -> Self::Out;
+}
+
+trait Sub: Root<i32> with () {}
+
+struct S {}
+
+impl Root<i32> for S {
+    type Out = i64;
+    fn get(&self, p: i32) -> i64 {
+        return p as i64;
+    }
+}
+
+impl Root<bool> for S {
+    type Out = String;
+    fn get(&self, p: bool) -> String {
+        return `${p}`;
+    }
+}
+
+impl Sub for S {}
+
+struct Held<T: Sub<Out = i64> + Root<bool>> {
+    out: T::Out,
+}
+
+fn bound_first<T: Sub<Out = i64> + Root<bool>>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+fn bound_last<T: Root<bool> + Sub<Out = i64>>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+fn alone<T: Sub<Out = i64>>(t: &T) -> i64 {
+    let out: T::Out = t.get(41);
+    return out + 1;
+}
+
+test {
+    let s = S {};
+    assert bound_first(&s, "x") == "x";
+    assert bound_last(&s, "y") == "y";
+    assert Held::<S> { out: "z" }.out == "z";
+    assert alone(&s) == 42;
+}

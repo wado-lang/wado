@@ -14,7 +14,6 @@ use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
-use crate::elaborator::trait_env::TraitEnv;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
@@ -4749,12 +4748,10 @@ impl TraitMethodMatch {
     }
 }
 
-/// One type-parameter slot as a declaration-level resolver sees it: the name
-/// filling it and the bounds that say what `T::Assoc` means.
+/// One type-parameter slot as a declaration-level resolver sees it.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ParamSlot {
     pub(super) name: String,
-    pub(super) bounds: Vec<ast::TraitBound>,
     pub(super) is_pack: bool,
 }
 
@@ -4762,7 +4759,6 @@ impl From<&ast::GenericParam> for ParamSlot {
     fn from(param: &ast::GenericParam) -> Self {
         Self {
             name: param.name.clone(),
-            bounds: param.bounds.clone(),
             is_pack: param.is_pack,
         }
     }
@@ -4978,13 +4974,6 @@ pub(crate) struct TypeLookup<'a> {
     /// This walk's own additions, read ahead of `program`: its local data
     /// declarations, anonymous shapes and function-local items.
     pub(crate) walk: &'a ModuleDecls,
-    /// The declaration indexes, for a caller holding a mangled head rather than
-    /// its site. No import alias steers them; a name several modules declare misses.
-    pub(crate) decls: &'a TraitEnv,
-    /// The projections whose trait arguments are being read, as the parameter
-    /// and the trait declaring the name. One met again inside itself is
-    /// written in terms of itself.
-    pub(crate) projecting: RefCell<IndexSet<(TypeId, DefId)>>,
 }
 
 impl<'a> TypeLookup<'a> {
@@ -5167,17 +5156,6 @@ impl<'a> TypeLookup<'a> {
     /// The type the newtype (or `flags` type) `def` declares.
     pub(super) fn newtype_of(&self, def: DefId) -> Option<TypeId> {
         self.data_of(def, |d| &d.newtypes).copied()
-    }
-
-    /// Which of `bounds` answers for `assoc_name`, and the trait declaring it.
-    pub(super) fn bound_answering_assoc_type<'b>(
-        &self,
-        bounds: &'b [ast::TraitBound],
-        assoc_name: &str,
-    ) -> Option<(&'b ast::TraitBound, DefId)> {
-        self.decls
-            .bound_answering_assoc_type(bounds, assoc_name, self.resolutions)
-            .map(|(at, declaring)| (&bounds[at], declaring))
     }
 
     /// The declaration a type reference names.

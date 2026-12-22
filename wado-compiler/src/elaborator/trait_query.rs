@@ -2453,21 +2453,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Vec<ProjectionAnswer> {
         let bound_args = self.candidate_trait_args(candidate, self_type_id);
         let mut answers = Vec::with_capacity(assoc_types.len());
+        let of = BoundsOf::Type(self_type_id);
         for (declaring, decl) in assoc_types {
-            let at_bound = *declaring == candidate.decl;
-            let trait_args = if at_bound {
+            let trait_args = if *declaring == candidate.decl {
                 bound_args.clone()
             } else {
-                self.trait_args_for(self_type_id, *declaring)
+                self.trait_args_for(of, *declaring)
             };
-            // Reached at the bound's own arguments, only what that bound binds
-            // answers: another bound on the trait is another instantiation.
-            let known = match (at_bound, trait_args.as_deref()) {
-                (true, Some(args)) => self
-                    .frame_projection_of_trait(self_type_id, *declaring, Some(args), &decl.name)
-                    .or_else(|| self.carried_binding(self_type_id, &decl.name)),
-                _ => self.frame_projection(BoundsOf::Type(self_type_id), &decl.name),
-            };
+            // Only what a bound reaching the trait at these arguments binds
+            // answers: at others it is another instantiation.
+            let known = self
+                .frame_projection_of_trait(of, *declaring, trait_args.as_deref(), &decl.name)
+                .or_else(|| self.carried_binding(self_type_id, &decl.name));
             // Arguments naming no type are reported where they are written.
             let answer = known.unwrap_or_else(|| match trait_args {
                 Some(trait_args) => {

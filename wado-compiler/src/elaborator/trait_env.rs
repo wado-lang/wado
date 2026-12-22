@@ -1912,6 +1912,20 @@ impl TraitEnv {
             .map(|(_, declaring)| declaring)
     }
 
+    /// Which of `bounds` name a trait declaring `assoc_name` itself, by
+    /// position: with two of them, `T::assoc_name` is ambiguous.
+    pub(super) fn bounds_on_declaring_trait<B: Borrow<ast::TraitBound>>(
+        &self,
+        bounds: &[B],
+        assoc_name: &str,
+        resolutions: &Resolutions,
+    ) -> Vec<(usize, DefId)> {
+        (bounds.iter().enumerate())
+            .filter_map(|(at, bound)| Some((at, resolutions.bound_decl(bound.borrow())?)))
+            .filter(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
+            .collect()
+    }
+
     /// Which of `bounds` answers for `assoc_name`, by its position, and the
     /// trait declaring the name: the bound's own, or a supertrait of it.
     pub(super) fn bound_answering_assoc_type<B: Borrow<ast::TraitBound>>(

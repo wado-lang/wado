@@ -1045,8 +1045,9 @@ settle `P` through an argument, the two must agree.
 pin it to. Two argument lists of one trait are two such bounds. A bound whose
 trait declares `Out` answers ahead of one inheriting it, whichever is written
 first: under `T: Sub + Root<bool>` with `trait Sub: Root<i32>`, `T::Out` is
-`Root<bool>`'s. Where both pin
-`Out` to one type, the signature writes that type, as in
+`Root<bool>`'s. A pin on the bound that does not answer says nothing of it:
+under `T: Sub<Out = i64> + Root<bool>`, `T::Out` is no `i64`. Where two bounds
+that each declare `Out` pin it to one type, the signature writes that type, as in
 `T: Add<Output = T> + Mul<Output = T>` returning `T`. Wado has no qualified
 form such as `<T as Mix<i32>>::Out`. A signature pins each `Out` to a parameter
 of its own and writes that parameter instead:

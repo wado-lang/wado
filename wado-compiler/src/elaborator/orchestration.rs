@@ -188,15 +188,11 @@ impl BoundBindingsChecked<'_> {
             })
             .map(|(at, &(_, bound))| (at, bound))
             .unzip();
-        let declaring = (on_base.iter())
-            .filter_map(|bound| self.resolutions.bound_decl(bound))
-            .filter(declares)
-            .count();
-        if declaring > 1 {
+        let env = self.trait_env;
+        if let [_, _, ..] = env.bounds_on_declaring_trait(&on_base, name, self.resolutions)[..] {
             return None;
         }
-        self.trait_env
-            .bound_answering_assoc_type(&on_base, name, self.resolutions)
+        env.bound_answering_assoc_type(&on_base, name, self.resolutions)
             .map(|(at, _)| positions[at])
     }
 }
@@ -1073,7 +1069,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             served,
             type_table,
             resolutions,
-            trait_env,
             interner,
             entry_module_source,
             invocations,
@@ -1115,8 +1110,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             namespace_imports: &namespace_imports,
                             program: data,
                             walk: &no_walk,
-                            decls: trait_env,
-                            projecting: RefCell::default(),
                         };
                         let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
                         data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
@@ -1144,11 +1137,11 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             served,
             type_table,
             resolutions,
-            trait_env,
             interner,
             entry_module_source,
             invocations,
             logger,
+            ..
         } = *self;
         // The collection passes run ahead of any walk, so no walk adds to them.
         let no_walk = ModuleDecls::default();
@@ -1172,8 +1165,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                     namespace_imports: &namespace_imports,
                     program: data,
                     walk: &no_walk,
-                    decls: trait_env,
-                    projecting: RefCell::default(),
                 };
                 match item {
                     Item::Struct(struct_decl) => {
@@ -1817,10 +1808,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Replace the program's statically resolved fields and cases with what
     /// each declaring module's decl pass resolved in the declaration's frame,
-    /// so every module reads one type for one field. `TypeLookup::resolve_in` builds
-    /// a projection without the trait arguments and bindings the frame reads,
-    /// and a projection interns by them: `Q::T` read from another module's
-    /// `Passed<Q>` would otherwise never be the `B::T` a signature names.
+    /// so every module reads one type for one field. `TypeLookup::resolve_in`
+    /// leaves a projection unknown, since only the frame's bounds answer one.
     fn publish_data_decls(state: &mut AnnotateState, sorted_sources: &[ModuleSource]) {
         let data = Rc::make_mut(&mut state.tysys.data);
         for module_source in sorted_sources {
