@@ -581,8 +581,6 @@ impl Child {
         let events = libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT;
         loop {
             let event = self.wait_id(events)?;
-            #[cfg(test)]
-            tests::trace(&format!("pid {} event {event}", self.pid));
             match event {
                 libc::CLD_STOPPED => {}
                 libc::CLD_EXITED => return Ok(terminal::End::Exited),
@@ -591,10 +589,13 @@ impl Child {
             // Taken, unless the child moved on since: waiting for that stop
             // alone would then wait forever.
             self.wait_id(libc::WSTOPPED | libc::WNOHANG)?;
-            match terminal::follow_stop(fd, self.pid) {
+            let resume = terminal::follow_stop(fd, self.pid);
+            match resume {
                 terminal::Resume::Continue => self.signal_group(libc::SIGCONT)?,
                 terminal::Resume::Stay => {}
             }
+            #[cfg(test)]
+            tests::trace(&format!("pid {} stopped, then {resume:?}", self.pid));
         }
     }
 

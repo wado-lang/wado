@@ -35,8 +35,21 @@ pub(super) fn trace(message: &str) {
         .unwrap()
         .as_micros();
     let line = format!("[{}] {message}\n", now % 1_000_000_000);
-    std::io::stderr().write_all(line.as_bytes()).unwrap();
+    TRACE.lock().unwrap().push(line);
 }
+static TRACE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// TEMPORARY: write the last events out.
+fn dump(why: &str) {
+    let trace = TRACE.lock().unwrap();
+    let tail = trace[trace.len().saturating_sub(24)..].concat();
+    std::io::stderr()
+        .write_all(format!("--- {why}\n{tail}").as_bytes())
+        .unwrap();
+}
+
+/// TEMPORARY: as many as the terminal's input queue holds.
+const LAPS: usize = 70;
 
 /// TEMPORARY: the slave and master of the terminal under test.
 static PROBED: std::sync::Mutex<Option<(File, File)>> = std::sync::Mutex::new(None);
@@ -112,7 +125,7 @@ unsafe fn reexecute(
 ) -> bool {
     use std::os::unix::process::CommandExt;
 
-    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", test, "--test-threads=1", "--quiet"])
@@ -134,6 +147,7 @@ unsafe fn reexecute(
                     trace(&format!("after {line:?} pending={}", pending(slave)));
                 }
                 trace(&format!("inner ended: {:?}", child.try_wait()));
+                dump("outer");
             }
             child.kill().unwrap();
             child.wait().unwrap();
@@ -171,7 +185,7 @@ fn a_child_holds_the_terminal_it_inherits() {
         .unwrap();
     // Typed before the child reads it: the terminal holds the line.
     File::from(master.try_clone().unwrap())
-        .write_all(b"typed\nfirst\nsecond\n")
+        .write_all(format!("typed\n{}", "first\nsecond\n".repeat(LAPS)).as_bytes())
         .unwrap();
     trace(&format!("written, pending={}", pending(&_open)));
     *PROBED.lock().unwrap() = Some((
@@ -229,13 +243,25 @@ fn terminal() {
             stdout.read_to_string(&mut out).unwrap();
             out
         });
-        let pid = spawned.child.pid();
-        let terminal = File::open("/dev/fd/0").unwrap();
-        trace(&format!("pid {pid} awaited, pending={}", pending(&terminal)));
         let result = (spawned.child.wait().unwrap(), reader.join().unwrap());
-        trace(&format!("pid {pid} {result:?} pending={}", pending(&terminal)));
+        trace(&format!("pid {} {result:?}", spawned.child.pid()));
         result
     };
+    std::thread::spawn(|| {
+        let mut seen = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let now = TRACE.lock().unwrap().len();
+            if now == seen {
+                // SAFETY: plain system calls.
+                let foreground = unsafe { libc::tcgetpgrp(0) };
+                let held = pending(&File::open("/dev/fd/0").unwrap());
+                dump(&format!("stuck: foreground={foreground} pending={held}"));
+                return;
+            }
+            seen = now;
+        }
+    });
     // SAFETY: plain system calls.
     let holds_terminal = || unsafe { libc::tcgetpgrp(0) == libc::getpgrp() };
     let echoes = || {
@@ -253,10 +279,17 @@ fn terminal() {
     assert!(holds_terminal());
 
     // One child holds the terminal at a time; the next reads it in its turn.
-    let first = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
-    let second = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
-    assert_eq!(output(first), (OK, "first".to_owned()));
-    assert_eq!(output(second), (OK, "second".to_owned()));
+    for lap in 0..LAPS {
+        let first = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
+        let second = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
+        trace(&format!(
+            "lap {lap}: first {}, second {}",
+            first.child.pid(),
+            second.child.pid()
+        ));
+        assert_eq!(output(first), (OK, "first".to_owned()));
+        assert_eq!(output(second), (OK, "second".to_owned()));
+    }
     assert!(holds_terminal());
 
     // A child killed with the terminal in its own mode leaves the host's.
