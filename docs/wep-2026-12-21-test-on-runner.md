@@ -143,9 +143,9 @@ generate a program for a device and check it there:
 
 An evaluation is a task of the runner's own, since its caller may end in the
 middle of one: a worker does whenever its test ends. A program whose caller has
-ended does not run, and `EvalRan` says so. One already running goes on past the
-`Ran` of its test, whose deadline does not count it. Only its own deadline, which
-ends the runner, or the end of the whole run cuts it short. `wado` hands over no
+ended before the runner starts it does not run, and `EvalRan` says so. One
+already started goes on past the `Ran` of its test, whose deadline does not
+count it. Only the end of the runner itself cuts it short. `wado` hands over no
 load or test until it has ended, so no two tests ever share the device.
 
 The program reaches what it does under a plain `wado test`
