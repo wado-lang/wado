@@ -143,8 +143,9 @@ generate a program for a device and check it there:
 An evaluation is a task of the runner's own, since its caller may end in the
 middle of one: a worker does whenever its test ends. A program whose caller has
 ended does not run, and `EvalRan` says so. One already running runs to its end,
-past the `Ran` of its test, whose deadline does not count it. `wado` hands over
-no load or test until it has ended, so no two tests ever share the device.
+past the `Ran` of its test, whose deadline does not count it, unless the whole
+run ends first. `wado` hands over no load or test until it has ended, so no two
+tests ever share the device.
 
 The program reaches what it does under a plain `wado test`
 ([WEP: Eval](./wep-2026-09-26-eval.md)), plus the runner's device: no file, no
@@ -181,11 +182,13 @@ device took part in it.
 
 - No test result is cached under `--on`, so every run reruns every test on the
   device.
-- The key of a cached `eval` outcome leaves out the runner's environment, and on
-  `wado-run-pjrt` the hardware behind the plugin. A variable the device's
-  library reads, such as `XLA_FLAGS`, changes no key, and neither does another
-  accelerator under the same plugin file, so an outcome cached before the change
-  answers after it. `--no-cache` avoids it.
+- The key of a cached `eval` outcome leaves out the runner's environment, the
+  machine it is on, and on `wado-run-pjrt` the hardware behind the plugin. A
+  variable the device's library reads, such as `XLA_FLAGS`, changes no key, and
+  neither does another accelerator under the same plugin file. Two machines
+  reached over a relay share a key where the runner's binary and what it names
+  as its device are alike. An outcome cached in one such setting answers in the
+  other. `--no-cache` avoids it.
 - On `wado-run-pjrt`, an evaluated program opens a PJRT client of its own while
   the test may hold one. XLA's CPU plugin allows that. A TPU's is untried.
 - `<command>` is split at whitespace with no quoting, so neither the runner's

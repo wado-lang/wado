@@ -813,27 +813,34 @@ mod tests {
     #[tokio::test]
     async fn an_eval_that_outlasts_its_test_leaves_the_next_tests_clock_alone() {
         let (_package, path) = package();
-        let mut running = None;
+        let mut first = true;
+        // The second test, and whether the first one's program is reported:
+        // the compile may end before or after `wado` sends that test.
+        let mut second = None;
+        let mut reported = false;
         let far = Far::Answers(Box::new(move |message| match message {
-            // Out of time as it called `eval`, whose program is compiling yet.
-            ToRunner::Run { test, module, .. } if running.is_none() => {
-                running = Some(test);
+            // Out of time as it called `eval`.
+            ToRunner::Run { test, module, .. } if first => {
+                first = false;
                 vec![eval(module, true), printed(test, "first")]
             }
+            ToRunner::Run { test, .. } if reported => vec![printed(test, "second")],
             ToRunner::Run { test, .. } => {
-                running = Some(test);
+                second = Some(test);
                 Vec::new()
             }
             ToRunner::Evaluated {
                 answer: EvalAnswer::Run { program, .. },
                 ..
-            } => vec![
-                FromRunner::EvalRan {
+            } => {
+                reported = true;
+                let report = FromRunner::EvalRan {
                     program,
                     outcome: None,
-                },
-                printed(running.expect("a test ran"), "second"),
-            ],
+                };
+                let ran = second.map(|test| printed(test, "second"));
+                [report].into_iter().chain(ran).collect()
+            }
             message => loads(message),
         }));
         let (runner, _) = fake(Duration::ZERO, far).await;
