@@ -74,7 +74,7 @@ impl Frame {
         out.extend(&mask);
         let start = out.len();
         out.extend(&self.payload);
-        apply_mask(&mut out, start, &mask);
+        apply_mask(&mut out, start, &mask, 0);
         return out;
     }
 
@@ -98,11 +98,12 @@ impl Frame {
     }
 }
 
-/// XORs `bytes[start..]` with `mask`, octet `i` with mask octet `i % 4`
-/// (§5.3). Masking and unmasking are the same step.
-fn apply_mask(bytes: &mut ByteList, start: i32, mask: &ByteList) {
+/// XORs `bytes[start..]`, the payload from its octet `from` on, with `mask`:
+/// octet `i` of the payload with mask octet `i % 4` (§5.3). Masking and
+/// unmasking are the same step.
+fn apply_mask(bytes: &mut ByteList, start: i32, mask: &ByteList, from: i32) {
     for let mut i = start; i < bytes.len(); i += 1 {
-        bytes[i] = bytes[i] ^ mask[(i - start) % 4];
+        bytes[i] = bytes[i] ^ mask[(from + i - start) % 4];
     }
 }
 
@@ -304,9 +305,7 @@ impl FrameDecoder {
         let mut payload = self.buffer.slice(start + from, start + to).to_list() as ByteList;
         if let Some(key) = header.mask {
             let mask = self.buffer.slice(key, key + 4).to_list() as ByteList;
-            for let mut i = 0; i < payload.len(); i += 1 {
-                payload[i] = payload[i] ^ mask[(from + i) % 4];
-            }
+            apply_mask(&mut payload, 0, &mask, from);
         }
         return Frame { fin: header.fin, opcode: header.opcode, payload };
     }

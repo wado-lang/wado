@@ -400,7 +400,11 @@ fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
     // RFC 9112 §2.3: `HTTP-version = HTTP-name "/" DIGIT "." DIGIT`, case-
     // sensitive.
     let v = http_version.as_bytes();
-    if v.len() != 8 || !http_version.starts_with("HTTP/") || !is_digit(v[5]) || v[6] != b'.' || !is_digit(v[7]) {
+    if v.len() != 8
+        || !http_version.starts_with("HTTP/")
+        || !v[5].is_ascii_digit()
+        || v[6] != b'.'
+        || !v[7].is_ascii_digit() {
         return Err(refuse(400, "the HTTP version is malformed"));
     }
     if v[5] != b'1' {
@@ -841,13 +845,9 @@ fn is_visible(text: &String) -> bool {
     return true;
 }
 
-fn is_digit(c: u8) -> bool {
-    return c >= b'0' && c <= b'9';
-}
-
 fn is_digits(text: &String) -> bool {
     for let c of text.bytes() {
-        if !is_digit(c) {
+        if !c.is_ascii_digit() {
             return false;
         }
     }
