@@ -11,16 +11,17 @@ permissions:
   contents: read
 jobs:
   hang:
-    runs-on: macos-latest
-    timeout-minutes: 25
+    # Intel, whose queue the arm64 jobs of a pull request do not share.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: sandbox-macos-latest
-          save-if: false
+          shared-key: tmp-terminal-hang
+          save-if: true
       - run: cargo test --locked -p wado-host --lib --no-run
       - name: Loop until it hangs
         run: |
