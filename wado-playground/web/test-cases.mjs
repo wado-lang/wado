@@ -126,6 +126,20 @@ export const CASES = [
     expect: "under constructor",
   },
   {
+    // A LinearArray64 is in the module's second memory.
+    name: "LinearArray64",
+    ...none,
+    src: program(
+      `use { println, Stdout } from "core:cli";`,
+      `use { LinearArray64 } from "core:linear";`,
+      `export fn run() with Stdout {`,
+      `    let far = LinearArray64::<i64>::filled(5, -3);`,
+      "    println(`far=${far.at(4)}`);",
+      `}`,
+    ),
+    expect: "far=-3",
+  },
+  {
     name: "exit",
     ...none,
     src: program(
