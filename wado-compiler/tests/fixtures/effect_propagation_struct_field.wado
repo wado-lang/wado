@@ -19,8 +19,8 @@ interface MyIO {
 
 pub fn uses_struct() with MyIO {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    rx.drop();
+    (move tx).drop();
+    (move rx).drop();
 }
 
 export fn run() with Stdout {

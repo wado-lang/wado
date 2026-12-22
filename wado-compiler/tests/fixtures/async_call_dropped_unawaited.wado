@@ -11,7 +11,7 @@ fn start() with MonotonicClock {
 export fn run() with (Stdout, MonotonicClock) {
     let _ = MonotonicClock::wait_for(60_000_000_000);
     let call = MonotonicClock::wait_for(60_000_000_000);
-    call.cancel();
+    (move call).cancel();
     start();
     println("done");
 }

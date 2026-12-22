@@ -2695,6 +2695,7 @@ fn elab_match(scrutinee: &mut TirExpr, arms: &mut [TirMatchArm], yields: Tail, c
         .collect();
     let extracts = bindings.iter().any(|arm_bindings| !arm_bindings.is_empty());
     let place = consumed_scrutinee(scrutinee, &patterns, extracts, cx);
+    let mut taken = IndexSet::default();
     for (arm, arm_bindings) in arms.iter_mut().zip(bindings) {
         let consumed = place.clone().filter(|_| arm.consumes);
         if let Some(guard) = arm.guard.as_mut() {
@@ -2705,8 +2706,24 @@ fn elab_match(scrutinee: &mut TirExpr, arms: &mut [TirMatchArm], yields: Tail, c
         // Inserted once the body is elaborated: emptying the scrutinee is a
         // move, not a store that drops what it replaces.
         if let Some(place) = consumed {
-            let entry = consume_matched(&arm.pattern, place, cx);
+            let entry = if matches!(arm.pattern, TirPattern::Wildcard)
+                && owns_nothing_but(place.type_id, &taken, cx)
+            {
+                vec![empty_place(place)]
+            } else {
+                consume_matched(&arm.pattern, place, cx)
+            };
             block.stmts.splice(0..0, entry);
+        }
+        if let TirPattern::Variant {
+            case_index,
+            bindings,
+            ..
+        } = &arm.pattern
+            && arm.guard.is_none()
+            && !bindings.iter().any(TirPattern::is_refutable)
+        {
+            taken.insert(*case_index);
         }
         // An arm whose value is discarded may have dropped it, ending in no
         // value of its own type.
@@ -2765,6 +2782,22 @@ fn consumed_scrutinee(
     });
     elab_expr(scrutinee, true, cx);
     leaves.then(|| spill_temporary(scrutinee, Lifetime::Owner, cx))
+}
+
+/// Whether a variant of `type_id` in none of the cases `taken` has nothing to
+/// drop, as an `Option` that is no `Some` has not.
+fn owns_nothing_but(type_id: TypeId, taken: &IndexSet<u32>, cx: &Cx) -> bool {
+    let Layout::Holder {
+        parts: Parts::Cases(cases),
+        drop_impl: None,
+        ..
+    } = cx.affine_types.layout(type_id)
+    else {
+        return false;
+    };
+    cases
+        .iter()
+        .all(|(_, index, payload)| taken.contains(index) || !cx.carries_affine(*payload))
 }
 
 /// What entering `pattern`, which matched `place`, does to it: the parts no

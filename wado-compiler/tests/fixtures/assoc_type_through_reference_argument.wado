@@ -35,7 +35,7 @@ test "a reference to a collection with no impl of its own" {
 // `into_iter` and typed what it returned as `List`'s iterator.
 fn count<affine C: IntoIterator>(c: C) -> i32 with _ {
     let mut n = 0;
-    for let _x of c {
+    for let _x of move c {
         n += 1;
     }
     return n;

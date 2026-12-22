@@ -5,11 +5,11 @@ affine struct Holder { f: Fields }
 
 impl Holder {
     fn into_fields(self) -> Fields {
-        return self.f;       // OK: the holder is consumed
+        return move self.f;  // OK: the method owns the holder
     }
 }
 
 test {
     let holder = Holder { f: Fields::new() };
-    assert holder.into_fields().copy_all().is_empty();
+    assert (move holder).into_fields().copy_all().is_empty();
 }

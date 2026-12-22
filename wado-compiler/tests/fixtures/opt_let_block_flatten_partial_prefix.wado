@@ -22,7 +22,7 @@ fn emit(buf: &mut String, x: i32) -> Result<(), String> {
 fn write_all(xs: &List<i32>, s: &mut String) -> Result<(), String> {
     let r = done: {
         let mut seq = match begin(s) {
-            Ok(v) => v,
+            Ok(v) => move v,
             Err(e) => { break done: Result::Err(e); },
         };
         for let x of xs {

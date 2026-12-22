@@ -19,8 +19,8 @@ const HEADER_GENERATOR: &str = r#"use { Request, Response, OutputFile, Error, re
 export fn probe(path: String, mut content: Stream<u8>) -> Result<u64, Error> with Stream {
     let mut n: u64 = 0;
     loop {
-        let [end, chunk] = content.start_read(1).finish();
-        content = end;
+        let [end, chunk] = (move content).start_read(1).finish();
+        content = move end;
         if chunk.items.len() > 0 {
             n += 1;
             if chunk.items[0] == b'\n' {
@@ -31,13 +31,13 @@ export fn probe(path: String, mut content: Stream<u8>) -> Result<u64, Error> wit
             break;
         }
     }
-    content.drop();
+    (move content).drop();
     return Result::Ok(n);
 }
 
 export fn generate(req: Request) -> Result<Response, Error> with Stream {
     let origin = req.origin();
-    let head = read_text(req.primary.content).unwrap();
+    let head = read_text(move req.primary.content).unwrap();
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",

@@ -5,7 +5,7 @@ use { Request, Response, OutputFile, Error, read_text } from "core:kiln";
 
 export fn generate(req: Request) -> Result<Response, Error> with Stream {
     let origin = req.origin();
-    let text = match read_text(req.primary.content) {
+    let text = match read_text(move req.primary.content) {
         Ok(text) => text,
         Err(e) => { return Result::Err(Error::InvalidSchema(`not text: ${e}`)); },
     };

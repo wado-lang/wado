@@ -5,9 +5,9 @@ use { Service, Request, Response, ErrorCode, Headers, Trailers } from "wasi:http
 
 export(Service::handle) async fn serve(request: Request) -> Result<Response, ErrorCode> with Response {
     let [trailers, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [response, _sent] = Response::new(Headers::new(), null, trailers);
-    task return Result::<Response, ErrorCode>::Ok(response);
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let [response, _sent] = Response::new(Headers::new(), null, move trailers);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

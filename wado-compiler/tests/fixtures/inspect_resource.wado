@@ -3,17 +3,17 @@
 test "resource inspect renders the handle in hex" {
     let [rx, tx] = Stream::<u8>::new();
     assert `${rx:?}`.starts_with("Stream<u8>#0x");
-    tx.drop();
-    rx.drop();
+    (move tx).drop();
+    (move rx).drop();
 }
 
 test "resource flows through Result::unwrap_err inspect" {
     let [rx, tx] = Stream::<u8>::new();
     let shown = `${tx:?}`;
     assert shown.starts_with("StreamWritable<u8>#0x");
-    let r: Result<i32, StreamWritable<u8>> = Result::<i32, StreamWritable<u8>>::Err(tx);
-    assert `${r.unwrap_err():?}` == shown;
-    rx.drop();
+    let r: Result<i32, StreamWritable<u8>> = Result::<i32, StreamWritable<u8>>::Err(move tx);
+    assert `${(move r).unwrap_err():?}` == shown;
+    (move rx).drop();
 }
 
 __DATA__

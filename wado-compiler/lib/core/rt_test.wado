@@ -50,7 +50,7 @@ test "a freed slot holds no handle" {
 #[expect_trap]
 test "a read with negative room is a defect" {
     let [rx, _tx] = Stream::<u8>::new();
-    rx.start_read(builtin::black_box(-1));
+    (move rx).start_read(builtin::black_box(-1));
 }
 
 test "a lift copies every byte of linear memory, whatever the length" {
@@ -97,28 +97,28 @@ test "a lower copies every byte of the array, whatever the length" {
 
 test "a write to a stream whose reader is gone reports the drop" {
     let [rx, tx] = Stream::<u8>::new();
-    rx.drop();
-    let [tx, written] = tx.start_write([1, 2]).finish();
+    (move rx).drop();
+    let [tx, written] = (move tx).start_write([1, 2]).finish();
     assert written.rest == [1, 2];
     assert written.result == CopyResult::Dropped;
     assert tx.write_raw_all(([] as List<u8>).as_slice()) == CopyResult::Completed;
-    tx.drop();
+    (move tx).drop();
 }
 
 test "a future whose reader is gone hands its value back" {
     let [rx, tx] = Future::<i32>::new();
-    rx.drop();
-    let written = tx.write(1);
+    (move rx).drop();
+    let written = (move tx).write(1);
     assert written.rest == Option::Some(1);
     assert written.result == FutureWriteResult::Dropped;
 }
 
 test "a future write the reader has not read yet is pending" {
     let [rx, tx] = Future::<i32>::new();
-    let written = tx.write(1);
+    let written = (move tx).write(1);
     assert written.rest matches { null };
     assert written.result == FutureWriteResult::Pending;
-    assert rx.read() == Option::Some(1);
+    assert (move rx).read() == Option::Some(1);
 }
 
 affine variant Raced {
@@ -131,47 +131,47 @@ impl Waitable for Raced;
 test "a started future read waits in a set beside a timer" {
     let [rx, tx] = Future::<i32>::new();
     let mut set = Selector::<Raced>::new();
-    set.insert(Raced::Value(rx.start_read()));
+    set.insert(Raced::Value((move rx).start_read()));
     set.insert(Raced::Timer(MonotonicClock::wait_for(1_000_000)));
     let Timer(timer) = set.wait().member else {
         unreachable();
     };
-    timer.wait();
-    assert tx.write(7).result == FutureWriteResult::Completed;
+    (move timer).wait();
+    assert (move tx).write(7).result == FutureWriteResult::Completed;
     let Value(read) = set.wait().member else {
         unreachable();
     };
-    assert read.finish() == Option::Some(7);
+    assert (move read).finish() == Option::Some(7);
 }
 
 test "a started future read finishes without a set" {
     let [rx, tx] = Future::<i32>::new();
-    assert tx.write(3).result == FutureWriteResult::Pending;
-    assert rx.start_read().finish() == Option::Some(3);
+    assert (move tx).write(3).result == FutureWriteResult::Pending;
+    assert (move rx).start_read().finish() == Option::Some(3);
 }
 
 test "a started future read dropped in flight cancels it" {
     let [rx, tx] = Future::<i32>::new();
-    builtin::drop(rx.start_read());
-    assert tx.write(1).result == FutureWriteResult::Dropped;
+    builtin::drop((move rx).start_read());
+    assert (move tx).write(1).result == FutureWriteResult::Dropped;
 }
 
 test "a started future read dropped once it read drops the value" {
     let [rx, tx] = Future::<i32>::new();
-    assert tx.write(2).result == FutureWriteResult::Pending;
-    builtin::drop(rx.start_read());
+    assert (move tx).write(2).result == FutureWriteResult::Pending;
+    builtin::drop((move rx).start_read());
 }
 
 test "poll reports a host member once the host resolved it" {
     let [rx, tx] = Future::<i32>::new();
     let mut set = Selector::<Raced>::new();
-    set.insert(Raced::Value(rx.start_read()));
+    set.insert(Raced::Value((move rx).start_read()));
     assert set.poll() matches { null };
-    assert tx.write(4).result == FutureWriteResult::Completed;
+    assert (move tx).write(4).result == FutureWriteResult::Completed;
     let Value(read) = set.poll().unwrap().member else {
         unreachable();
     };
-    assert read.finish() == Option::Some(4);
+    assert (move read).finish() == Option::Some(4);
 }
 
 test "an empty waitable set has nothing to poll" {
@@ -203,34 +203,34 @@ test "a drained set hands back every member, the ready ones first" {
     let mut ws = Selector::<Raced>::new();
     ws.insert(Raced::Timer(MonotonicClock::wait_for(60_000_000_000)));
     let [rx, tx] = Future::<i32>::new();
-    assert tx.write(1).result == FutureWriteResult::Pending;
-    ws.insert(Raced::Value(rx.start_read()));
+    assert (move tx).write(1).result == FutureWriteResult::Pending;
+    ws.insert(Raced::Value((move rx).start_read()));
     let mut drained = ws.drain();
     assert ws.is_empty();
     assert drained.pop() matches { Some(Timer(_)) };
     let Some(Value(read)) = drained.pop() else {
         unreachable();
     };
-    assert read.finish() == Option::Some(1);
+    assert (move read).finish() == Option::Some(1);
 }
 
 test "a drained set hands back a member the host resolved before one it did not" {
     let [pending, pending_tx] = Future::<i32>::new();
     let [resolved, resolved_tx] = Future::<i32>::new();
     let mut ws = Selector::<Raced>::new();
-    ws.insert(Raced::Value(pending.start_read()));
-    ws.insert(Raced::Value(resolved.start_read()));
-    assert resolved_tx.write(5).result == FutureWriteResult::Completed;
+    ws.insert(Raced::Value((move pending).start_read()));
+    ws.insert(Raced::Value((move resolved).start_read()));
+    assert (move resolved_tx).write(5).result == FutureWriteResult::Completed;
     let mut drained = ws.drain();
     let Some(Value(still_pending)) = drained.pop() else {
         unreachable();
     };
-    builtin::drop(still_pending);
-    assert pending_tx.write(6).result == FutureWriteResult::Dropped;
+    builtin::drop(move still_pending);
+    assert (move pending_tx).write(6).result == FutureWriteResult::Dropped;
     let Some(Value(read)) = drained.pop() else {
         unreachable();
     };
-    assert read.finish() == Option::Some(5);
+    assert (move read).finish() == Option::Some(5);
 }
 
 /// A call the host resolves after it starts, handed back by the set that
@@ -240,20 +240,20 @@ fn delivered_call() -> AsyncCall<()> with MonotonicClock {
     set.insert(MonotonicClock::wait_for(1_000_000));
     let ready = set.wait();
     assert ready.event matches { Call(_::Returned) };
-    return ready.member;
+    return move ready.member;
 }
 
 test "a call a set delivered ends by a wait, a drop, or another set" {
     delivered_call().wait();
     let first = delivered_call();
     let second = delivered_call();
-    builtin::drop(second);
-    builtin::drop(first);
+    builtin::drop(move second);
+    builtin::drop(move first);
     let mut again = Selector::<AsyncCall<()>>::new();
     again.insert(delivered_call());
     let ready = again.wait();
     assert ready.event matches { Call(_::Returned) };
-    ready.member.wait();
+    (move ready.member).wait();
 }
 
 test "a set hands back the call that resolved and cancels the rest as it drops" {
@@ -269,7 +269,7 @@ test "a call that returned as it started is ready in a set without the host" {
     set.insert(MonotonicClock::wait_for(0));
     let ready = set.poll().unwrap();
     assert ready.event matches { Call(_::Returned) };
-    ready.member.wait();
+    (move ready.member).wait();
 }
 
 test "log_stdout writes without an effect" {

@@ -8,8 +8,8 @@ export fn run() with (Stdout, Connector, Error) {
     let conn = Connector::new();
 
     let [data_rx, data_tx] = Stream::<u8>::new();
-    let [_tls_rx, _send_done] = conn.send(data_rx);
-    data_tx.drop();
+    let [_tls_rx, _send_done] = conn.send(move data_rx);
+    (move data_tx).drop();
 
     // `conn` is never handed to `connect`, so it is dropped here.
     println("connector dropped");

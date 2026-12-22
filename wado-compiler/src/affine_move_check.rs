@@ -35,6 +35,8 @@ enum MoveError {
     /// A value of the type named as `moved`, moved through a reference, which
     /// leaves it with its owner: the read would be a second owner.
     MoveOutOfReference { moved: String },
+    /// An affine value taken out of `place` with no `move` written.
+    UnwrittenMove { place: String },
     /// A `move` of a value no variable holds.
     MovesNoVariable,
     /// A `move` of a global holding a copyable value.
@@ -100,6 +102,13 @@ impl From<AffineMoveError> for Diagnostic {
             MoveError::MoveOutOfReference { moved } => (
                 Code::TypeMismatch,
                 format!("cannot move {moved} out of a reference"),
+            ),
+            MoveError::UnwrittenMove { place } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{place}` holds an affine value, which is not copied: write `move {place}` \
+                     to give it away, or `&{place}` to lend it"
+                ),
             ),
             MoveError::MovesNoVariable => (
                 Code::TypeMismatch,

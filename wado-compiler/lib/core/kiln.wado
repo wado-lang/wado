@@ -88,7 +88,7 @@ internal fn kiln_line(event: &Event) -> Option<[KilnStream, String]> {
 /// it early.
 pub fn read_all(content: Stream<u8>) -> ByteList with Stream {
     let out = content.read_to_end_bytes_sized(STREAM_CHUNK_BYTES);
-    content.drop();
+    (move content).drop();
     return out;
 }
 
@@ -118,7 +118,7 @@ pub fn read_text(content: Stream<u8>) -> Result<String, Utf8Error> with Stream {
     // A `Stream` handle is outside the compiler's drop elaboration. The decode
     // takes it by `&`, so no early return can leave this body before the drop.
     let decoded = decode_to_end(&content);
-    content.drop();
+    (move content).drop();
     return decoded;
 }
 

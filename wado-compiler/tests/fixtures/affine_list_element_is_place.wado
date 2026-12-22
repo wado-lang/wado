@@ -21,7 +21,7 @@ fn clear(slot: &mut Option<Tok>) {
 export fn run() with Stdout {
     let mut list: List<Option<Tok>> = [Option::Some(Tok { n: 1 }), Option::Some(Tok { n: 2 })];
     let t = list[0].take();
-    println(`took ${t.unwrap().n}`);
+    println(`took ${(move t).unwrap().n}`);
     clear(&mut list[1]);
     list[0] = Option::Some(Tok { n: 3 });
     println("end");

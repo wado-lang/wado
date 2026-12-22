@@ -32,9 +32,9 @@ fn given(use_type: &Option<String>) -> String {
 
 /// `error`, once every stream the request carries is dropped.
 fn refused(req: Request<Options>, error: KilnError) -> Result<Response, KilnError> {
-    req.primary.content.drop();
-    for let input of req.inputs {
-        input.content.drop();
+    (move req.primary.content).drop();
+    for let input of move req.inputs {
+        (move input.content).drop();
     }
     return Result::Err(error);
 }
@@ -53,9 +53,9 @@ fn entry(path: String, module: &ModuleSpec, body: String) -> Response {
 /// schema. An extent past the end of the file is the whole file.
 export fn probe(content: Stream<u8>, type: Option<String>) -> Result<u64, KilnError> with Stream {
     if type matches { Some("safetensors") } {
-        return Result::Ok(header_extent(content));
+        return Result::Ok(header_extent(move content));
     }
-    content.drop();
+    (move content).drop();
     return Result::Ok(u64::MAX);
 }
 
@@ -66,24 +66,24 @@ export fn generate(req: Request<Options>) -> Result<Response, KilnError> with St
     let module = ModuleSpec::from_origin(&req.origin());
     let Some(runtime) = package_of(&req.module) else {
         let reason = `loam: invoked by the path ${req.module}; name it by the package spec its runtime is a dependency under`;
-        return refused(req, KilnError::Unsupported(reason));
+        return refused(move req, KilnError::Unsupported(reason));
     };
     if req.primary.type matches { Some("hf-tokenizer") } {
         if !req.inputs.is_empty() {
             let reason = `loam: '${req.primary.path}': a tokenizer takes no inputs`;
-            return refused(req, KilnError::InvalidSchema(reason));
+            return refused(move req, KilnError::InvalidSchema(reason));
         }
         let path = req.primary.path;
-        let source = generate_tokenizer(&path, read_all(req.primary.content), &runtime).map_err(
+        let source = generate_tokenizer(&path, read_all(move req.primary.content), &runtime).map_err(
             |e| KilnError::InvalidSchema(e),
         )?;
         return Result::Ok(entry("tokenizer.wado", &module, source));
     }
     let Some(spelling) = spelling_of(&req.primary.type) else {
         let reason = `loam: '${req.primary.path}' is given ${given(&req.primary.type)}; a graph is \`type: "onnx"\` or \`type: "onnxtext"\`, and a tokenizer \`type: "hf-tokenizer"\``;
-        return refused(req, KilnError::Unsupported(reason));
+        return refused(move req, KilnError::Unsupported(reason));
     };
-    return generate_graph(req, &module, spelling, &runtime);
+    return generate_graph(move req, &module, spelling, &runtime);
 }
 
 /// An ONNX graph spelled as `spelling`, checked against the checkpoints in its
@@ -98,23 +98,23 @@ fn generate_graph(
         .iter_ref()
         .find(|input| !input.type matches { Some("safetensors") | Some("safetensors-index") }) {
         let reason = `loam: '${input.path}' is given ${given(&input.type)}; a checkpoint is \`type: "safetensors"\`, and the index of a sharded one \`type: "safetensors-index"\``;
-        return refused(req, KilnError::Unsupported(reason));
+        return refused(move req, KilnError::Unsupported(reason));
     }
     let mut indexes: List<[String, ByteList]> = [];
     let mut files: List<CheckpointFile> = [];
-    for let input of req.inputs {
+    for let input of move req.inputs {
         if input.type matches { Some("safetensors-index") } {
-            indexes.push([input.path, read_all(input.content)]);
+            indexes.push([input.path, read_all(move input.content)]);
         } else {
-            files.push(CheckpointFile { path: input.path, header: read_header(input.content) });
+            files.push(CheckpointFile { path: input.path, header: read_header(move input.content) });
         }
     }
     let path = req.primary.path;
     let weights = weights_of(indexes, files).map_err(|e| KilnError::InvalidSchema(e));
     let checked = if req.options.embed {
-        check(&path, spelling, read_all(req.primary.content), &req.options);
+        check(&path, spelling, read_all(move req.primary.content), &req.options);
     } else {
-        check_in_place(&path, spelling, req.primary.content, &req.options);
+        check_in_place(&path, spelling, move req.primary.content, &req.options);
     };
     let model = checked.map_err(|e| KilnError::InvalidSchema(e))?;
     let source = generate_model(&model, &path, weights?, runtime).map_err(|e| KilnError::InvalidSchema(e))?;

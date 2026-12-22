@@ -10,11 +10,11 @@ use { Stderr } from "core:cli";
 
 export fn run() with Stderr {
     let [rx, tx] = Stream::<u8>::new();
-    let subtask = Stderr::write_via_stream(rx);
+    let subtask = Stderr::write_via_stream(move rx);
     let body: List<u8> = [72, 101, 108, 108, builtin::black_box(111)];
     tx.write_raw_all(body.as_slice());
-    tx.drop();
-    subtask.read();
+    (move tx).drop();
+    (move subtask).read();
 }
 
 __DATA__

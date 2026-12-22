@@ -21,10 +21,10 @@ fn read(t: &T) -> i32 {
 fn pick(flag: bool) -> i32 {
     let t = T { v: 1 };
     let u = T { v: 2 };
-    let r = if flag { &t } else { consume(t); &u };
-    consume(u);
+    let r = if flag { &t } else { consume(move t); &u };
+    consume(move u);
     return read(r);
 }
 
 __DATA__
-{"test": {}, "compile_error": ":26:17: analysis error: `r` refers into `u`, which moved at 25:13"}
+{"test": {}, "compile_error": ":26:17: analysis error: `r` refers into `u`, which moved at 25:18"}

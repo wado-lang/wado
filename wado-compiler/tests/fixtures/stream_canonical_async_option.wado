@@ -13,8 +13,8 @@ use { Stdin } from "wasi:cli";
 
 export fn run() with (Stdout, Stdin) {
     let [stdin_stream, _done] = Stdin::read_via_stream();
-    let [stdin_stream, chunk] = stdin_stream.start_read(16).finish();
-    stdin_stream.drop();
+    let [stdin_stream, chunk] = (move stdin_stream).start_read(16).finish();
+    (move stdin_stream).drop();
     println(`read ${chunk.items.len()} bytes`);
 }
 

@@ -28,7 +28,7 @@ impl IndexAssign<i32> for Bin {
     type Output = Tok;
 
     fn index_assign(&mut self, index: i32, value: Tok) {
-        self.toks[index] = value;
+        self.toks[index] = move value;
     }
 }
 
@@ -37,7 +37,7 @@ global mut K: i32 = 0;
 fn not_a_permutation() {
     let mut a = Tok { id: 1 };
     let mut b = Tok { id: 2 };
-    [a, b] = [b, b];
+    [a, b] = [move b, b];
 }
 
 fn without_index_swap() {
@@ -49,7 +49,7 @@ fn toks() -> List<Tok> {
     let mut ts: List<Tok> = [];
     ts.push(Tok { id: 1 });
     ts.push(Tok { id: 2 });
-    return ts;
+    return move ts;
 }
 
 fn not_transposed() {
@@ -84,7 +84,7 @@ fn index_captured() {
 }
 
 fn container_reference_referenced(ts: &mut List<Tok>) {
-    let mut r = ts;
+    let mut r = move ts;
     let rr = &mut r;
     [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
 }
@@ -105,7 +105,7 @@ fn global_container() {
 fn moves_a_non_target(r: &Tok) {
     let mut a = Tok { id: 1 };
     let mut b = Tok { id: 2 };
-    [a, b] = [*r, a];
+    [a, b] = [*r, move a];
 }
 
 export fn run() {
@@ -124,4 +124,4 @@ export fn run() {
 }
 
 __DATA__
-{"compile_error":":40:18: analysis error: affine value `b` used after it was moved (moved at 40:15)\n  note: the right side is not a permutation of the targets; 45:25: cannot move affine type `Tok` out of a reference\n  note: `Bin` does not implement `IndexSwap<i32>`; 45:33: cannot move affine type `Tok` out of a reference\n  note: `Bin` does not implement `IndexSwap<i32>`; 57:23: cannot move affine type `Tok` out of a reference\n  note: a target is not owned, and the statement is not a transposition within one container; 57:30: cannot move affine type `Tok` out of a reference\n  note: a target is not owned, and the statement is not a transposition within one container; 63:23: cannot move affine type `Tok` out of a reference\n  note: the two subscripts name different containers, or one the compiler cannot show to be the same; 63:30: cannot move affine type `Tok` out of a reference\n  note: the two subscripts name different containers, or one the compiler cannot show to be the same; 69:31: cannot move affine type `Tok` out of a reference\n  note: an index is not a literal, a constant, a local, a field path from one, or arithmetic over them, or it reads the container; 69:42: cannot move affine type `Tok` out of a reference\n  note: an index is not a literal, a constant, a local, a field path from one, or arithmetic over them, or it reads the container; 76:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 76:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 83:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 83:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 89:27: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 89:36: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 94:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 94:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 100:21: cannot move affine type `Tok` out of a reference\n  note: the container is not reached from a local; 100:27: cannot move affine type `Tok` out of a reference\n  note: the container is not reached from a local; 108:15: cannot move affine type `Tok` out of a reference"}
+{"compile_error":":40:23: analysis error: affine value `b` used after it was moved (moved at 40:20)\n  note: the right side is not a permutation of the targets; 45:25: cannot move affine type `Tok` out of a reference\n  note: `Bin` does not implement `IndexSwap<i32>`; 45:33: cannot move affine type `Tok` out of a reference\n  note: `Bin` does not implement `IndexSwap<i32>`; 57:23: cannot move affine type `Tok` out of a reference\n  note: a target is not owned, and the statement is not a transposition within one container; 57:30: cannot move affine type `Tok` out of a reference\n  note: a target is not owned, and the statement is not a transposition within one container; 63:23: cannot move affine type `Tok` out of a reference\n  note: the two subscripts name different containers, or one the compiler cannot show to be the same; 63:30: cannot move affine type `Tok` out of a reference\n  note: the two subscripts name different containers, or one the compiler cannot show to be the same; 69:31: cannot move affine type `Tok` out of a reference\n  note: an index is not a literal, a constant, a local, a field path from one, or arithmetic over them, or it reads the container; 69:42: cannot move affine type `Tok` out of a reference\n  note: an index is not a literal, a constant, a local, a field path from one, or arithmetic over them, or it reads the container; 76:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 76:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 83:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 83:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 89:27: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 89:36: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 94:23: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 94:30: cannot move affine type `Tok` out of a reference\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it; 100:21: cannot move affine type `Tok` out of a reference\n  note: the container is not reached from a local; 100:27: cannot move affine type `Tok` out of a reference\n  note: the container is not reached from a local; 108:15: cannot move affine type `Tok` out of a reference"}

@@ -17,8 +17,8 @@ fn eat(t: Tok) -> i32 {
     return t.id;
 }
 
-fn apply(t: Tok, f: fn(Tok) -> i32 = |held| eat(held)) -> i32 {
-    return f(t);
+fn apply(t: Tok, f: fn(Tok) -> i32 = |held| eat(move held)) -> i32 {
+    return f(move t);
 }
 
 // Silent, since when an initializer runs is unspecified.
@@ -37,7 +37,7 @@ fn eat_quiet(q: Quiet) -> i32 {
 
 global HELD: i32 = held: {
     let q = Quiet { id: 2 };
-    eat_quiet(q)
+    eat_quiet(move q)
 };
 
 export fn run() with Stdout {

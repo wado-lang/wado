@@ -24,9 +24,9 @@ affine struct Pair {
 
 impl Drop for Pair {
     fn drop(self) {
-        let Pair { a, .. } = self;
+        let Pair { a, .. } = move self;
         assert DROPS == 1;
-        assert eat(a) == 1;
+        assert eat(move a) == 1;
     }
 }
 

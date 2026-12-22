@@ -23,8 +23,8 @@ test {
     toks.push(Tok { id: 10 });
     let first = toks.remove(0);
     assert first.id == 1;
-    builtin::drop(first);
-    builtin::drop(toks);
+    builtin::drop(move first);
+    builtin::drop(move toks);
     assert DROPS == 11;
     assert select() == 7;
 }

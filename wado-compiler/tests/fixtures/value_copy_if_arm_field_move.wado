@@ -34,7 +34,7 @@ fn lift(n: i32) -> List<i32> {
 }
 
 fn settle(s: Started) -> Chunk {
-    let mut started = s;
+    let mut started = move s;
     started.buffer.count = builtin::black_box(started.buffer.count);
     let count = started.buffer.count;
     let items = if count == 0 { started.items } else { lift(count) };

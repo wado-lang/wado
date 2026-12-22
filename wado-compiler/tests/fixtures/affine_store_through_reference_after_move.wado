@@ -2,11 +2,11 @@
 // refused: no place would own it (WEP: Affine Types).
 test {
     let [rx, tx] = Stream::<u8>::new();
-    let mut x = rx;
+    let mut x = move rx;
     let r = &mut x;
-    let v = x;
-    *r = v;
+    let v = move x;
+    *r = move v;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":8:6: analysis error: `r` refers into `x`, which moved at 7:13"}
+{"test": {}, "compile_error": ":8:6: analysis error: `r` refers into `x`, which moved at 7:18"}

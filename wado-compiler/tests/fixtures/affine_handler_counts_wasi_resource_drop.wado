@@ -15,7 +15,7 @@ impl Fields for CountingFields {
     }
     fn drop(&mut self, this: Fields) {
         self.drops += 1;
-        this.drop();                    // the host's drop, as self-delegation is
+        (move this).drop();                    // the host's drop, as self-delegation is
         resume ()
     }
     ..trap
@@ -25,13 +25,13 @@ export fn run() with (Stdout, Fields) {
     let mut counter = CountingFields { drops: 0 };
     with Fields => &mut counter do {
         let explicit = Fields::new();
-        explicit.drop();
+        (move explicit).drop();
         let _scoped = Fields::new();
     }
     println(`drops=${counter.drops}`);
 
     let real = Fields::new();
-    real.drop();
+    (move real).drop();
     println("unhandled drop ok");
 }
 

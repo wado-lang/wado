@@ -201,9 +201,9 @@ operation a program calls.
 use { Client, Request, Response, ErrorCode } from "wasi:http";
 
 fn fetch(req: Request) -> Result<Response, ErrorCode> with Client {
-    let call = Client::send(req);   // the request starts; nothing waits yet
+    let call = Client::send(move req);   // the request starts; nothing waits yet
     // ... work here runs while the host handles the request ...
-    return call.wait();             // blocks until the response arrives
+    return (move call).wait();             // blocks until the response arrives
 }
 
 test {
@@ -214,8 +214,8 @@ test {
 }
 ```
 
-An `AsyncCall<T>` is affine: `wait` and `cancel` take it by value, and
-assigning one moves it ([Affine Types](./spec-affine.md)). A call that drops
+An `AsyncCall<T>` is affine, and `wait` and `cancel` take it by value
+([Affine Types](./spec-affine.md)). A call that drops
 unawaited is cancelled, and its result buffer freed.
 
 <!-- {"fixture":"async_call_moves.wado"} -->
@@ -223,9 +223,9 @@ unawaited is cancelled, and its result buffer freed.
 ```wado
 with Fetch => &Canned {} do {
     let call = Fetch::get("/abc");
-    let moved = call;
-    assert call.wait() == 4;   // error: `call` moved to `moved`
-    println(`${moved.wait()}`);
+    let moved = move call;
+    assert (move call).wait() == 4;   // error: `call` moved to `moved`
+    println(`${(move moved).wait()}`);
 }
 ```
 
@@ -274,13 +274,13 @@ fn first_ready() -> String with MonotonicClock {
     set.insert(Timer::Long(MonotonicClock::wait_for(60_000_000_000)));
     set.insert(Timer::Short(MonotonicClock::wait_for(0)));
     let ready = set.wait();
-    let name = match ready.member {
+    let name = match move ready.member {
         Short(call) => {
-            call.wait();
+            (move call).wait();
             "short"
         },
         Long(call) => {
-            call.wait();
+            (move call).wait();
             "long"
         },
     };
@@ -300,7 +300,7 @@ fn first_tag() -> String with MonotonicClock {
     set.insert(Tagged::Timer([MonotonicClock::wait_for(60_000_000_000), "long"]));
     set.insert(Tagged::Timer([MonotonicClock::wait_for(0), "short"]));
     let Timer([call, tag]) = set.wait().member;
-    call.wait();
+    (move call).wait();
     return tag;
 }
 
@@ -336,7 +336,7 @@ test {
     let mut mock = MockClient {};
     with Client => &mut mock do {
         let call = Client::send(mock.new_request());
-        assert call.wait() matches { Ok(_) };   // completed already
+        assert (move call).wait() matches { Ok(_) };   // completed already
     };
     mock.end_writes();
 }

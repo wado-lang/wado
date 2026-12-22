@@ -46,7 +46,7 @@ test {
     assert DROPS == [1];
     h.bump();
     assert DROPS == [1, 2];
-    let mut o = Outer { holder: h };
+    let mut o = Outer { holder: move h };
     replace_nested(&mut o, 10);
     assert DROPS == [1, 2, 3];
     assert o.holder.tok.id == 10;

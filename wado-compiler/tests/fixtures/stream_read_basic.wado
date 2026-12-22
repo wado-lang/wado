@@ -6,14 +6,14 @@ export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
 
     // Close the writer so reader sees EOF
-    tx.drop();
+    (move tx).drop();
 
     // Read from the readable end - should report the writable end dropped
-    let [rx, chunk] = rx.start_read(64).finish();
+    let [rx, chunk] = (move rx).start_read(64).finish();
     assert chunk.items.len() == 0;
     assert chunk.result == CopyResult::Dropped;
 
-    rx.drop();
+    (move rx).drop();
     println("read ok");
 }
 

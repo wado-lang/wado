@@ -3,7 +3,7 @@
 test {
     let [rx, tx] = Stream::<u8>::new();
     scope: {
-        let held = rx;
+        let held = move rx;
     }
     assert tx.write_all([1]) == CopyResult::Dropped;
 }

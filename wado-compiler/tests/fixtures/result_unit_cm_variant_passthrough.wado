@@ -56,15 +56,15 @@ fn write_helper(dir: &Descriptor, path: &String, content: &String) -> Result<(),
         OpenFlags::Create | OpenFlags::Truncate,
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();
-    match opened {
+    match move opened {
         Err(e) => return Result::Err(e),
         Ok(file) => {
             let bytes: List<u8> = content.bytes().collect();
             let [rx, tx] = Stream::<u8>::new();
-            let sub = file.write_via_stream(rx, 0 as Filesize);
+            let sub = file.write_via_stream(move rx, 0 as Filesize);
             tx.write_all(bytes);
-            tx.drop();
-            sub.drop();
+            (move tx).drop();
+            (move sub).drop();
             return Result::Ok(());
         },
     }

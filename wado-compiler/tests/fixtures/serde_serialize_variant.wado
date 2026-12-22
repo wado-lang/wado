@@ -81,7 +81,7 @@ impl Serialize for Shape {
         return match *self {
             Circle(r) => {
                 let mut v = s.begin_variant(&"Shape", &"Circle", 0);
-                if let Ok(mut v) = v {
+                if let Ok(mut v) = move v {
                     v.payload::<f64>(&r);
                     return v.end();
                 }

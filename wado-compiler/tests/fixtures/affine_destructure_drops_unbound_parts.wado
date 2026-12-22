@@ -27,8 +27,8 @@ affine struct Holder {
 
 impl Drop for Holder {
     fn drop(self) {
-        let Pair { right, .. } = self.pair;
-        builtin::drop(right);
+        let Pair { right, .. } = move self.pair;
+        builtin::drop(move right);
     }
 }
 
@@ -42,23 +42,23 @@ fn pair(left: i32, right: i32) -> Pair {
 
 fn struct_rest() {
     let Pair { left, .. } = pair(1, 10);
-    builtin::drop(left);
+    builtin::drop(move left);
 }
 
 fn tuple_rest() {
     let [first, ..] = [part(1), part(10), part(100)];
-    builtin::drop(first);
+    builtin::drop(move first);
 }
 
 fn tuple_wildcard() {
     let [_, second] = [part(1), part(10)];
-    builtin::drop(second);
+    builtin::drop(move second);
 }
 
 fn match_arm() {
     let maybe: Option<Pair> = Option::Some(pair(1, 10));
-    match maybe {
-        Some(Pair { left, .. }) => builtin::drop(left),
+    match move maybe {
+        Some(Pair { left, .. }) => builtin::drop(move left),
         null => {},
     }
 }

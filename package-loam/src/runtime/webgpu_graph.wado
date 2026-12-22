@@ -297,10 +297,10 @@ impl Backend for WebGpuBackend {
             }
             let w = load(at)?;
             kept[at] = Option::Some(if gathered[at] {
-                kept_on_host(w.kind, self.cpu.kept_weight(w));
+                kept_on_host(w.kind, self.cpu.kept_weight(move w));
             } else if let Some(axis) = contracted[at] {
                 let [kind, inner, outer] = [w.kind, w.extents[axis], w.extents[1 - axis]];
-                let one: List<HostWeight> = [w];
+                let one: List<HostWeight> = [move w];
                 let matrix = self.kept_matrix(inner, outer, &one, |ps, r, c| contracted_at(&ps[0], axis, r, c));
                 of_kind(self, kind, Placed::Device(oriented(matrix, axis)));
             } else {
@@ -1015,11 +1015,11 @@ fn by_picks<E: Float>(
         };
         totals.push(total);
     }
-    let Some(queued) = queued else {
+    let Some(queued) = move queued else {
         return mixed_tokens(g, totals);
     };
     g.flush();
-    g.read_waited(queued);
+    g.read_waited(move queued);
     let picks = g.host(&routing.picks).data;
     let host_rows = g.host(rows).data;
     let host_weights = g.host(&routing.weights).data;
@@ -1386,14 +1386,14 @@ fn rows_laid<Er>(
 ) -> Result<[HostWeight, List<i32>], Er> with _ {
     let first = load(run[0])?;
     let [kind, mut extents, size] = [first.kind, first.extents, first.bytes().len()];
-    let mut head = Option::Some(first);
+    let mut head = Option::Some(move first);
     assert !paired || run.len() == 2, "a pair is of two weights";
     let row = stored_bytes(kind, &extents[1..<extents.len()].to_list());
     let mut bytes = LinearArray::<u8>::filled(if paired { 2 * size } else { 0 }, 0);
     let mut rows: List<i32> = [];
     for let [j, at] of run.into_iter().enumerate() {
         let part = match head.take() {
-            Some(h) => h,
+            Some(h) => move h,
             null => load(*at)?,
         };
         if paired {
@@ -1409,7 +1409,7 @@ fn rows_laid<Er>(
         rows.push(part.extents[0]);
     }
     extents[0] = rows.into_iter().sum().unwrap();
-    return Result::Ok([HostWeight::stored(kind, extents, bytes), rows]);
+    return Result::Ok([HostWeight::stored(kind, extents, move bytes), rows]);
 }
 
 fn contracted_axis(recorded: &Recorded, weight: i32) -> Option<i32> {

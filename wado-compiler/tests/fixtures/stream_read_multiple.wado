@@ -6,13 +6,13 @@ export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
 
     // Close writer immediately so reads see EOF
-    tx.drop();
+    (move tx).drop();
 
-    let mut rx = rx;
+    let mut rx = move rx;
     let mut reads = 0;
     loop {
-        let [end, chunk] = rx.start_read(2).finish();
-        rx = end;
+        let [end, chunk] = (move rx).start_read(2).finish();
+        rx = move end;
         if chunk.result != CopyResult::Completed {
             break;
         }
@@ -20,7 +20,7 @@ export fn run() with Stdout {
     }
 
     assert reads == 0;
-    rx.drop();
+    (move rx).drop();
     println("multi-read ok");
 }
 

@@ -27,15 +27,15 @@ impl MockStdio {
     /// Ends each future a write handed out, since an end dropped unwritten traps.
     fn end_writes(&mut self) with FutureWritable {
         while let Some(end) = self.ends.pop() {
-            end.write(Result::Ok(()));
+            (move end).write(Result::Ok(()));
         }
     }
 
     fn written(&mut self, to_stderr: bool) -> Future<Result<(), ErrorCode>> with Future {
         self.to_stderr = to_stderr;
         let [future, end] = Future::<Result<(), ErrorCode>>::new();
-        self.ends.push(end);
-        return future;
+        self.ends.push(move end);
+        return move future;
     }
 }
 
@@ -124,10 +124,10 @@ affine struct MockStdin {
 impl Stdin for MockStdin {
     fn read_via_stream(&mut self) -> [Stream<u8>, Future<Result<(), ErrorCode>>] {
         let [rx, tx] = Stream::<u8>::new();
-        tx.drop();
+        (move tx).drop();
         let [done, end] = Future::<Result<(), ErrorCode>>::new();
-        self.ends.push(end);
-        resume [rx, done];
+        self.ends.push(move end);
+        resume [move rx, move done];
     }
 }
 
@@ -168,11 +168,11 @@ impl FutureWritable<Result<(), ErrorCode>> for MockStdin {
 }
 
 fn read_mocked(stdin: MockStdin) -> Result<ByteList, ErrorCode> with (Stream, Future, FutureWritable) {
-    let mut stdin = stdin;
+    let mut stdin = move stdin;
     return with &mut stdin do {
         let read = read_stdin();
         while let Some(end) = stdin.ends.pop() {
-            let _ = end.write(Ok(()));
+            let _ = (move end).write(Ok(()));
         }
         read;
     };

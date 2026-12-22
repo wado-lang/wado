@@ -29,15 +29,15 @@ test "a handle passed by `borrow` stays the caller's" {
 test "a handle passed by `own` moves into the component" {
     let before = Counters::drops();
     let c = Counters::Counter::new(9);
-    assert Counters::take(c) == 9;
+    assert Counters::take(move c) == 9;
     assert Counters::drops() == before;
 }
 
 test "a moved handle is dropped once" {
     let before = Counters::drops();
     let c = Counters::Counter::new(3);
-    let moved = c;
+    let moved = move c;
     assert moved.get() == 3;
-    builtin::drop(moved);
+    builtin::drop(move moved);
     assert Counters::drops() == before + 1;
 }

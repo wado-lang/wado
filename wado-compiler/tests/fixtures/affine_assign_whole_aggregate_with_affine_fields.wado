@@ -21,7 +21,7 @@ affine struct Pair {
 
 fn eat(t: Tok) -> i32 {
     let id = t.id;
-    builtin::drop(t);
+    builtin::drop(move t);
     return id;
 }
 
@@ -34,7 +34,7 @@ test "a whole assignment drops the old fields" {
 
 test "a whole assignment after a field moved out" {
     let mut p = Pair { x: Tok { id: 1 }, y: Tok { id: 2 } };
-    eat(p.x);
+    eat(move p.x);
     p = Pair { x: Tok { id: 30 }, y: Tok { id: 400 } };
     assert DROPS == 3;
     assert p.x.id == 30 && p.y.id == 400;

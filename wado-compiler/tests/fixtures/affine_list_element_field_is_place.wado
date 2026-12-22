@@ -30,9 +30,9 @@ fn take_first(slots: &mut List<Slot>) -> Option<Tok> {
 export fn run() with Stdout {
     let mut slots: List<Slot> = [Slot { tok: Option::Some(Tok { n: 1 }), count: 0 }, Slot { tok: Option::Some(Tok { n: 2 }), count: 0 }];
     let t = take_first(&mut slots);
-    println(`took ${t.unwrap().n}, left ${slots[0].tok matches { null }}`);
+    println(`took ${(move t).unwrap().n}, left ${slots[0].tok matches { null }}`);
     let old = builtin::replace(&mut slots[1].tok, Option::Some(Tok { n: 3 }));
-    println(`replaced ${old.unwrap().n}`);
+    println(`replaced ${(move old).unwrap().n}`);
     bump(&mut slots[1].count);
     slots[1].count += 1;
     println(`count ${slots[1].count}`);

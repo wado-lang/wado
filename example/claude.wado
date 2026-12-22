@@ -66,7 +66,7 @@ export fn run() with (Stdout, Stderr, Environment, Client) {
         panic(`HTTP ${res.status}: ${res.text().unwrap()}`);
     }
 
-    let mut events = res.events();
+    let mut events = (move res).events();
     for let event of &mut events {
         let event = event.unwrap();
         if event.event == "error" {

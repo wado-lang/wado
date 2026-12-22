@@ -6,8 +6,8 @@ affine resource is one, and so is a type that implements [`Drop`](#drop). A
 that holds one of these at any depth. The rest of this chapter follows from
 four rules:
 
-- A position that takes a value moves it. Every other position reads the value
-  where it stands.
+- A position that takes a value moves it, and `move` is written where a place
+  held it. Every other position reads the value where it stands.
 - A value has one owner. A reference owns nothing, so no value moves out
   through one.
 - A value that has not moved drops exactly once, when its owner stops holding
@@ -57,8 +57,19 @@ test {
 
 The positions that take a value are a binding, a by-value parameter, a
 `return`, an element of an aggregate, a by-value `self`, a converting `as` cast, a
-by-value pattern, and the handler of a `with`. Using a place after a move out
-of it is a compile error (`TYPE_MISMATCH`).
+by-value pattern, and the handler of a `with`. An affine value reaches one only
+where [`move`](#the-move-operator) gives it away or no place holds it: a place
+written there without `move` is a compile error (`TYPE_MISMATCH`).
+
+<!-- {"fixture":"move_unwritten_error.wado"} -->
+
+```wado
+fn misuse(conn: Conn) {
+    take(conn);         // ERROR: write `move conn` to give it away, or `&conn` to lend it
+}
+```
+
+Using a place after a move out of it is an error too.
 
 <!-- {"fixture":"spec_components_use_after_move.wado"} -->
 
@@ -71,9 +82,9 @@ pub resource Counter {
 fn eat(c: Counter) { }
 
 fn misuse(c: Counter, d: Counter) {
-    eat(c);          // moves `c`
-    c.bump();        // ERROR: affine value `c` used after it was moved
-    d.consume();     // a by-value `self` moves `d` too
+    eat(move c);
+    c.bump();              // ERROR: affine value `c` used after it was moved
+    (move d).consume();    // a by-value `self` takes `d` too
 }
 ```
 
@@ -85,11 +96,10 @@ A closure body and a `match` guard see what they reach by reference, so neither
 moves it. A global is never read by value, since no check follows it across
 functions.
 
-A `match` or `if let` consumes its scrutinee as an arm is entered. A refutable
-pattern that fails consumes nothing, so the `else` of an `if let` or a
-`let ... else` still holds the scrutinee. A `matches` consumes nothing, whether
-it matches or not. A scrutinee written `move opt` is given away in all of these,
-whichever arm runs and whether the pattern matches or not.
+The scrutinee of a `match`, an `if let` or a `let ... else` is taken by value, so
+an affine place there is written `move opt`, or lent as `&opt`. A `move opt` is
+given away whichever arm runs and whether the pattern matches or not. A
+`matches` lends its operand unless `move` gives it away.
 
 ### The `move` Operator
 
@@ -155,13 +165,13 @@ impl Holder {
 ```wado
 impl Holder {
     fn into_fields(self) -> Fields {
-        return self.f;       // OK: the holder is consumed
+        return move self.f;  // OK: the method owns the holder
     }
 }
 
 test {
     let holder = Holder { f: Fields::new() };
-    assert holder.into_fields().copy_all().is_empty();
+    assert (move holder).into_fields().copy_all().is_empty();
 }
 ```
 
@@ -200,7 +210,7 @@ is affine the same way.
 
 ```wado
 fn wrap<affine T>(x: T) -> Option<T> {
-    return Option::Some(x);
+    return Option::Some(move x);
 }
 
 test {
@@ -361,10 +371,10 @@ test {
 test "a struct pattern drops the fields it leaves out" {
     let d = DROPS;
     let p = P { a: Tok { id: 1 }, b: Tok { id: 2 } };
-    match p {
+    match move p {
         P { a, .. } => {
             assert DROPS - d == 1;
-            assert eat(a) == 1;
+            assert eat(move a) == 1;
             assert DROPS - d == 2;
         },
     }
@@ -423,7 +433,7 @@ test {
     let v = view(&t, &n);
     let w = t.label(&n);
     let x = Tok::label(&t, &n);
-    let moved = t;
+    let moved = move t;
     assert id == 1;
     assert v.name.text == "a";
     assert w.name.text == "a";
@@ -459,7 +469,7 @@ after it moved reads what it held. The compiler refuses (`TYPE_MISMATCH`):
 test {
     let t = Tok { id: 7 };
     let r = &t;
-    builtin::drop(t);
+    builtin::drop(move t);
     assert r.id == 7;
 }
 ```

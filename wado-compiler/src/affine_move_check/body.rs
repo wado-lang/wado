@@ -11,7 +11,7 @@ use crate::defs::DefId;
 use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{LocalMethodName, global_init_target, is_compiler_minted};
+use crate::name::{LocalMethodName, global_init_target, is_compiler_minted, unchecked_twin_name};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
@@ -58,19 +58,22 @@ pub(crate) fn judged_bodies(
         if sem.snapshot_modules.contains(source) {
             continue;
         }
-        let twins: IndexMap<DefId, _> = sem
+        // By name, since an impl's replay of a trait's default body names the
+        // trait's declaration as the default itself does.
+        let twins: IndexMap<String, _> = sem
             .reified_functions(source, module)
             .filter_map(|function| match function.borrow().kind {
-                FunctionKind::UncheckedTwin { of } => Some((of, function)),
+                FunctionKind::UncheckedTwin { of: _ } => {
+                    Some((function.borrow().name.clone(), function))
+                }
                 _ => None,
             })
             .collect();
         for function in sem.reified_functions(source, module) {
             let function = function.borrow();
             if let Some(judged) = judged(&function, module, &trait_defaults) {
-                let twin = function
-                    .def_id
-                    .and_then(|def| twins.get(&def))
+                let twin = twins
+                    .get(&unchecked_twin_name(&function.name))
                     .map(|twin| twin.borrow());
                 judge(module, &function, twin.as_deref(), judged);
             }
@@ -1077,8 +1080,8 @@ impl<'t, 's> Walker<'t, 's> {
 
     // ---- moves ------------------------------------------------------------
 
-    /// The take a `Move` of `moved`, spanning `span`, makes.
-    fn take(&mut self, moved: &'t TirExpr, span: Span) {
+    /// The take `whole`, a `Move` of `moved`, makes.
+    fn take(&mut self, moved: &'t TirExpr, whole: &'t TirExpr) {
         // Taking what the binding reborrowed leaves its operand usable.
         if self
             .operand_kept(moved)
@@ -1087,7 +1090,7 @@ impl<'t, 's> Walker<'t, 's> {
             return;
         }
         if let Some(place) = self.place_of(moved) {
-            self.consume(moved, &place);
+            self.consume(moved, &place, whole.marks().unwritten);
             return;
         }
         self.walk(moved);
@@ -1096,12 +1099,13 @@ impl<'t, 's> Walker<'t, 's> {
             let named = self.moved_type(moved.type_id);
             self.report(MoveError::MoveOutOfReference { moved: named }, moved.span);
         } else {
-            self.report(MoveError::MovesNoVariable, span);
+            self.report(MoveError::MovesNoVariable, whole.span);
         }
     }
 
-    /// A move of the place `moved` names.
-    fn consume(&mut self, moved: &'t TirExpr, place: &Place<'t>) {
+    /// A move of the place `moved` names. `unwritten`: the source wrote no
+    /// `move`.
+    fn consume(&mut self, moved: &'t TirExpr, place: &Place<'t>, unwritten: bool) {
         let var = match &place.root {
             Root::Global(name) => {
                 let name = name.clone();
@@ -1145,6 +1149,23 @@ impl<'t, 's> Walker<'t, 's> {
         }
         if !moved.marks().forwarded {
             self.refuse_move_out_of_drop(moved);
+        }
+        let forwarded = moved.marks().forwarded;
+        if (unwritten || forwarded) && !is_compiler_minted(&name) {
+            // `..base` takes its fields one by one, and the source writes the
+            // `move` on the base.
+            let (written, span) = if forwarded {
+                let base = &place.fields[..place.fields.len() - 1];
+                (base, forwarded_base(moved).span)
+            } else {
+                (place.fields.as_slice(), moved.span)
+            };
+            let mut spelled = name;
+            for field in written {
+                spelled.push('.');
+                spelled.push_str(field);
+            }
+            self.report(MoveError::UnwrittenMove { place: spelled }, span);
         }
         let event = self.event(place.root_span);
         self.flow
@@ -1357,7 +1378,7 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Local { .. }
             | TirExprKind::Capture { .. }
             | TirExprKind::GlobalVarGet { .. } => unreachable!("a place is read above"),
-            TirExprKind::Move { expr: moved } => self.take(moved, expr.span),
+            TirExprKind::Move { expr: moved } => self.take(moved, expr),
             TirExprKind::GlobalVarSet { name, value, .. } => {
                 self.walk_value(value);
                 let owners = self.owners_of(value);

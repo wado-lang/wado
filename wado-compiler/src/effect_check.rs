@@ -342,6 +342,9 @@ pub enum Impurity {
     /// A `contract` clause writes, or lends a callee the means to write, state
     /// it did not create, reached from the named binding.
     Mutate(String),
+    /// A `contract` clause gives away the named binding, which it did not
+    /// create.
+    Move(String),
     /// A `contract` clause calls the named function value, which may write
     /// through a `&mut` it captured, `fn` and `fn mut` alike.
     CallValue(String),
@@ -381,6 +384,10 @@ impl From<PurityError> for Diagnostic {
             Impurity::Mutate(name) => (
                 Code::ContractWrite,
                 format!("{noun} cannot mutate '{name}', which reaches state it did not create"),
+            ),
+            Impurity::Move(name) => (
+                Code::ContractWrite,
+                format!("{noun} cannot move '{name}', which it did not create"),
             ),
             Impurity::CallValue(name) => (
                 Code::ContractWrite,
@@ -4314,6 +4321,12 @@ impl AstVisitor<'_> for PurityWalker<'_> {
                     self.granted.shift_remove(&effect);
                 }
                 return;
+            }
+            Expr::Unary(unary) if unary.op == ast::UnaryOp::Move => {
+                let root = source_place::root(&unary.expr);
+                if self.clause.is_some() && !self.declared_in_clause(root) {
+                    self.flag(Impurity::Move(unparse_expr_source(root)), root.span());
+                }
             }
             _ => {}
         }

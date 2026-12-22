@@ -22,8 +22,8 @@ fn eat(t: Token) -> i32 {
 
 fn count<affine T>(items: List<T>) -> i32 {
     let mut n = 0;
-    for let item of items {
-        builtin::drop(item);
+    for let item of move items {
+        builtin::drop(move item);
         n += 1;
     }
     return n;
@@ -32,14 +32,14 @@ fn count<affine T>(items: List<T>) -> i32 {
 export fn run() with Stdout {
     let tokens: List<Token> = [Token { id: 1 }, Token { id: 2 }, Token { id: 3 }];
     let mut sum = 0;
-    for let t of tokens {
-        sum += eat(t);
+    for let t of move tokens {
+        sum += eat(move t);
     }
     assert sum == 6;
     assert DROPS == 3;
 
     let more: List<Token> = [Token { id: 4 }, Token { id: 5 }, Token { id: 6 }];
-    for let t of more {
+    for let t of move more {
         if t.id == 5 {
             break;
         }

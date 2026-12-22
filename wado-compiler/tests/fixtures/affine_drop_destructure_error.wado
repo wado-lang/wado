@@ -33,26 +33,26 @@ affine struct Outer {
 }
 
 fn by_match(p: Pair) {
-    match p {
+    match move p {
         Pair { a, .. } => {},
     }
 }
 
 fn by_let(p: Pair) {
-    let Pair { b, .. } = p;
+    let Pair { b, .. } = move p;
 }
 
 fn by_if_let(s: Slot) {
-    if let Held(t) = s {
+    if let Held(t) = move s {
     }
 }
 
 fn nested(o: Outer) {
-    let Outer { pair: Pair { a, .. } } = o;
+    let Outer { pair: Pair { a, .. } } = move o;
 }
 
 fn copies(t: Tok, r: &Pair) -> i32 {
-    let Tok { id } = t;
+    let Tok { id } = move t;
     let Pair { a, .. } = r;
     return id + a.id;
 }
@@ -60,11 +60,11 @@ fn copies(t: Tok, r: &Pair) -> i32 {
 type Alias = Pair;
 
 fn by_newtype_pattern(p: Alias) {
-    let { a, .. } = p;
+    let { a, .. } = move p;
 }
 
 fn by_newtype_field(p: Alias) -> Tok {
-    return p.a;
+    return move p.a;
 }
 
 export fn run() {

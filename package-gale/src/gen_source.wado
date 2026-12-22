@@ -100,7 +100,7 @@ fn open_granted<S: AsStrSlice>(path: S) -> Result<Descriptor, String> with Preop
     for let mut i = 0; i < dirs.len(); i += 1 {
         match dirs[i].0.open_at(PathFlags::none(), path.to_string(), OpenFlags::none(), DescriptorFlags::Read).wait() {
             Ok(file) => {
-                return Result::Ok(file);
+                return Result::Ok(move file);
             },
             Err(e) => {
                 if !e matches { _::NoEntry } {
@@ -144,8 +144,8 @@ internal fn absolute_path_hint<S: AsStrSlice>(path: S) -> String
 fn read_all(file: &Descriptor) -> Result<ByteList, ErrorCode> with Descriptor {
     let [read_stream, done] = file.read_via_stream(0 as Filesize);
     let result = read_stream.read_to_end_bytes();
-    read_stream.drop();
-    let read_result = done.read();
+    (move read_stream).drop();
+    let read_result = (move done).read();
     if let Some(Err(e)) = read_result {
         return Result::Err(e);
     }

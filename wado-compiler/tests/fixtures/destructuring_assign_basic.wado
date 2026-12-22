@@ -98,15 +98,15 @@ impl Drop for Conn {
 }
 
 fn pair(a: Conn, b: Conn) -> [Conn, Conn] {
-    return [b, a];
+    return [move b, move a];
 }
 
 test "affine values move into their targets" {
     let mut a = Conn { id: 1 };
     let mut b = Conn { id: 2 };
-    [a, b] = [b, a];
+    [a, b] = [move b, move a];
     assert a.id == 2 && b.id == 1;
-    [a, b] = pair(a, b);
+    [a, b] = pair(move a, move b);
     assert a.id == 1 && b.id == 2;
     assert DROPS == 0;
 }

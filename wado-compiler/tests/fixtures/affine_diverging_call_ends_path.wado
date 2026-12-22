@@ -26,7 +26,7 @@ fn fail(message: String) -> ! {
 fn call_stmt(flag: bool) -> i32 {
     let t = Tok { id: 1 };
     if flag {
-        eat(t);
+        eat(move t);
         fail("gone");
     }
     return t.id;
@@ -35,7 +35,7 @@ fn call_stmt(flag: bool) -> i32 {
 fn let_value(flag: bool) -> i32 {
     let t = Tok { id: 2 };
     if flag {
-        eat(t);
+        eat(move t);
         let never = panic("gone");
     }
     return t.id;
@@ -45,7 +45,7 @@ fn match_arm(flag: bool) -> i32 {
     let t = Tok { id: 3 };
     let n = match flag {
         true => {
-            eat(t);
+            eat(move t);
             panic("gone")
         },
         false => 0,
@@ -56,7 +56,7 @@ fn match_arm(flag: bool) -> i32 {
 fn endless(flag: bool) -> i32 {
     let t = Tok { id: 4 };
     if flag {
-        eat(t);
+        eat(move t);
         loop {
         }
     }
@@ -66,7 +66,7 @@ fn endless(flag: bool) -> i32 {
 fn endless_while(flag: bool) -> i32 {
     let t = Tok { id: 5 };
     if flag {
-        eat(t);
+        eat(move t);
         while true {
         }
     }
@@ -76,7 +76,7 @@ fn endless_while(flag: bool) -> i32 {
 fn endless_for(flag: bool) -> i32 {
     let t = Tok { id: 6 };
     if flag {
-        eat(t);
+        eat(move t);
         for ; ; {
         }
     }
@@ -87,7 +87,7 @@ fn else_returns(flag: bool) -> i32 {
     let t = Tok { id: 7 };
     if flag {
     } else {
-        eat(t);
+        eat(move t);
         return 0;
     }
     return t.id;

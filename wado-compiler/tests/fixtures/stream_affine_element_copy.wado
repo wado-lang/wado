@@ -9,15 +9,15 @@ use { println, Stdout } from "core:cli";
 use { TcpSocket } from "wasi:sockets";
 
 fn accept(sockets: Stream<TcpSocket>) -> List<TcpSocket> with Stream {
-    let [sockets, chunk] = sockets.start_read(4).finish();
-    sockets.drop();
-    return chunk.items;
+    let [sockets, chunk] = (move sockets).start_read(4).finish();
+    (move sockets).drop();
+    return move chunk.items;
 }
 
 fn hand_over(writer: StreamWritable<TcpSocket>, sockets: List<TcpSocket>) -> List<TcpSocket> with StreamWritable {
-    let [writer, written] = writer.start_write(sockets).finish();
-    writer.drop();
-    return written.rest;
+    let [writer, written] = (move writer).start_write(move sockets).finish();
+    (move writer).drop();
+    return move written.rest;
 }
 
 export fn run() with Stdout {

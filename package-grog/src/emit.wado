@@ -302,23 +302,29 @@ impl MessagePlan {
             return;
         }
         w.blank();
-        ImplSpec::new(&self.spec.name).emit(w, |w| {
-            for let mut i = 0; i < repeated.len(); i += 1 {
-                let [field, a, element] = repeated[i];
-                if i > 0 {
-                    w.blank();
-                }
-                let wire = if a.put == Call::Groups { "SGroup" } else { "Len" };
-                FnSpec::new(`${field}_of`, Vis::Pub)
-                    .add_param({ name: "input", type: "LinearBuffer" })
-                    .set_return_type(`${RUNTIME}::Messages<${element}>`)
-                    .emit(w, |w| {
-                        w.line(
-                            `return ${RUNTIME}::each::<${element}>(input, ${a.number}, ${RUNTIME}::WireType::${wire});`,
+        ImplSpec::new(&self.spec.name).emit(
+            w,
+            |w| {
+                for let mut i = 0; i < repeated.len(); i += 1 {
+                    let [field, a, element] = repeated[i];
+                    if i > 0 {
+                        w.blank();
+                    }
+                    let wire = if a.put == Call::Groups { "SGroup" } else { "Len" };
+                    FnSpec::new(`${field}_of`, Vis::Pub)
+                        .add_param({ name: "input", type: "LinearBuffer" })
+                        .set_return_type(`${RUNTIME}::Messages<${element}>`)
+                        .emit(
+                            w,
+                            |w| {
+                                w.line(
+                                    `return ${RUNTIME}::each::<${element}>(move input, ${a.number}, ${RUNTIME}::WireType::${wire});`,
+                                );
+                            },
                         );
-                    });
-            }
-        });
+                }
+            },
+        );
     }
 
     fn write(&self, w: &mut CodeWriter) {

@@ -35,7 +35,7 @@ fn after_return(flag: bool) -> i32 {
     let t = Tok { id: 1 };
     if flag {
         return 0;
-        eat(t);
+        eat(move t);
     }
     return t.id;
 }
@@ -45,10 +45,10 @@ fn after_jumps(flag: bool) -> i32 {
     for let mut i = 0; i < 2; i += 1 {
         if flag {
             break;
-            eat(t);
+            eat(move t);
         }
         continue;
-        eat(t);
+        eat(move t);
     }
     return t.id;
 }
@@ -61,7 +61,7 @@ fn after_leaving_if(flag: bool) -> i32 {
         } else {
             return 1;
         }
-        eat(t);
+        eat(move t);
     }
     return t.id;
 }
@@ -81,7 +81,7 @@ fn diverging_init(flag: bool) -> i32 {
     out: {
         if flag {
             for let x = fail(); ; {
-                eat(t);
+                eat(move t);
                 break out;
             }
         }

@@ -1062,18 +1062,18 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                     if let Some((index, name, local_type_id)) = local_info {
                         let key = (index, field_index);
                         let field_type_id = body.exprs[e].type_id;
-                        let info =
-                            self.out
-                                .fields
-                                .entry(key)
-                                .or_insert_with(|| FieldAccessInfo {
-                                    local_name: name,
-                                    field_name,
-                                    local_type_id,
-                                    field_type_id,
-                                    read_count: 0,
-                                    write_count: 0,
-                                });
+                        let info = self
+                            .out
+                            .fields
+                            .entry(key)
+                            .or_insert_with(|| FieldAccessInfo {
+                                local_name: name,
+                                field_name,
+                                local_type_id,
+                                field_type_id,
+                                read_count: 0,
+                                write_count: 0,
+                            });
                         if ctx.is_assign_target {
                             info.write_count += 1;
                         } else {

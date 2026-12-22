@@ -9,14 +9,14 @@ use { Stderr } from "core:cli";
 
 export fn run() with Stderr {
     let [rx, tx] = Stream::<u8>::new();
-    let subtask = Stderr::write_via_stream(rx);
+    let subtask = Stderr::write_via_stream(move rx);
 
     let list: List<u8> = [88, 88, 101, 114, 114, 32, 109, 115, 103, 10, 89, 89];
     let buf = list.to_array();
     tx.write_raw_all(buf.slice(2, 10));
 
-    tx.drop();
-    subtask.read();
+    (move tx).drop();
+    (move subtask).read();
 }
 
 __DATA__

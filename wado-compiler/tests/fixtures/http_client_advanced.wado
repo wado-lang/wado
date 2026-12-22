@@ -16,31 +16,31 @@ fn send_request(path: String) -> Response with Client {
     let _ = headers.append("x-request-id" as FieldName, "req-123".bytes().collect() as FieldValue);
 
     let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
-    let [out_req, _req_future] = Request::new(headers, null, trailers_future, null);
+    let [out_req, _req_future] = Request::new(move headers, null, move trailers_future, null);
 
     out_req.set_scheme(Option::<Scheme>::Some(Scheme::Http));
     out_req.set_authority(Option::<String>::Some("localhost"));
     out_req.set_path_with_query(Option::<String>::Some(path));
 
-    let result = Client::send(out_req).wait();
-    trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    let result = Client::send(move out_req).wait();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 
-    return match result {
-        Ok(r) => r,
+    return match move result {
+        Ok(r) => move r,
         Err(_) => panic("request failed"),
     };
 }
 
 fn read_body(resp: Response) -> String with Response {
     let [res_future, res_tx] = Future::<Result<(), ErrorCode>>::new();
-    let [body_stream, _trailers] = Response::consume_body(resp, res_future);
+    let [body_stream, _trailers] = Response::consume_body(move resp, move res_future);
 
     let result = match String::try_from_utf8(body_stream.read_to_end_bytes()) {
         Ok(s) => s,
         Err(_) => panic("invalid utf-8"),
     };
-    body_stream.drop();
-    res_tx.write(Result::<(), ErrorCode>::Ok(()));
+    (move body_stream).drop();
+    (move res_tx).write(Result::<(), ErrorCode>::Ok(()));
     return result;
 }
 
@@ -58,18 +58,18 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
     let upstream_vals = resp1_headers.get("x-upstream" as FieldName);
     assert upstream_vals.len() > 0;
 
-    let body1 = read_body(resp1);
+    let body1 = read_body(move resp1);
 
     // Second request: GET /api/b
     let resp2 = send_request("/api/b");
     let status2 = resp2.get_status_code();
     assert status2 == 201;
-    let body2 = read_body(resp2);
+    let body2 = read_body(move resp2);
 
     // Third request: GET /api/c
     let resp3 = send_request("/api/c");
     assert resp3.get_status_code() == 200;
-    let body3 = read_body(resp3);
+    let body3 = read_body(move resp3);
 
     // Build aggregated response from all three
     let combined = body1 + "," + body2 + "," + body3;
@@ -77,13 +77,13 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode>
     let [resp_trailers_future, resp_trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [resp_rx, resp_tx] = Stream::<u8>::new();
     let resp_headers = Headers::new();
-    let [response, _tx_future] = Response::new(resp_headers, Option::<Stream<u8>>::Some(resp_rx), resp_trailers_future);
+    let [response, _tx_future] = Response::new(move resp_headers, Option::<Stream<u8>>::Some(move resp_rx), move resp_trailers_future);
 
-    task return Result::<Response, ErrorCode>::Ok(response);
+    task return Result::<Response, ErrorCode>::Ok(move response);
 
     resp_tx.write_all(combined.bytes().collect());
-    resp_tx.drop();
-    resp_trailers_tx.write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    (move resp_tx).drop();
+    (move resp_trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
 __DATA__

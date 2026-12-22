@@ -24,7 +24,7 @@ impl Holder {
     #[inline("never")]
     fn bump_via_destructure(&mut self) {
         let v = View { repr: &mut self.rows, tag: 0 };
-        let View { repr, tag } = v;
+        let View { repr, tag } = move v;
         repr.push(9);
     }
 }

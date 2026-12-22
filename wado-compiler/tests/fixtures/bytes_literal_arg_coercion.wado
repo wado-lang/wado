@@ -20,9 +20,9 @@ export fn run() with Stdout {
     println(`${s.take(b"abcd")} ${s.blob(b"ab")} ${s.bytes(b"xyz")} ${count(b"12345")}`);
 
     let [rx, tx] = Stream::<u8>::new();
-    rx.drop();
+    (move rx).drop();
     tx.write_all(b"hi\n");
-    tx.drop();
+    (move tx).drop();
 }
 
 __DATA__

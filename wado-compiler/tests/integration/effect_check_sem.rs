@@ -156,15 +156,15 @@ use { println, Stdout } from "core:cli";
 
 pub fn consume(rx: Stream<u8>) with Stream {
     let [rx2, tx2] = Stream::<u8>::new();
-    tx2.drop();
-    rx2.drop();
-    rx.drop();
+    (move tx2).drop();
+    (move rx2).drop();
+    (move rx).drop();
 }
 
 export fn run() with Stdout {
     let [rx, tx] = Stream::<u8>::new();
-    tx.drop();
-    consume(rx);
+    (move tx).drop();
+    consume(move rx);
     println("ok");
 }
 "#;

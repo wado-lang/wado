@@ -171,7 +171,7 @@ fn checked_model(
     if options.embed {
         return check(path, spelling, read_file(path)?, &options);
     }
-    return read_stream(path, |content| check_in_place(path, spelling, content, &options))?;
+    return read_stream(path, |content| check_in_place(path, spelling, move content, &options))?;
 }
 
 fn read_file(path: &String) -> Result<ByteList, String> with Preopens {
@@ -189,7 +189,7 @@ fn read_file_header(path: &String) -> Result<ByteList, String> with Preopens {
 fn read_stream<T>(path: &String, read: fn(Stream<u8>) -> T with Stream) -> Result<T, String> with Preopens {
     let root = fs::root().map_err(|e| `loam: ${e}`)?;
     let file = match root.open_at(PathFlags::none(), *path, OpenFlags::none(), DescriptorFlags::Read).wait() {
-        Ok(file) => file,
+        Ok(file) => move file,
         Err(_::NoEntry) => {
             return Result::Err(`loam: ${FsError { path: *path, kind: FsErrorKind::NotFound }}`);
         },
@@ -198,7 +198,7 @@ fn read_stream<T>(path: &String, read: fn(Stream<u8>) -> T with Stream) -> Resul
         },
     };
     let [content, done] = file.read_via_stream(0 as Filesize);
-    let read_out = read(content);
-    done.drop();
+    let read_out = read(move content);
+    (move done).drop();
     return Result::Ok(read_out);
 }

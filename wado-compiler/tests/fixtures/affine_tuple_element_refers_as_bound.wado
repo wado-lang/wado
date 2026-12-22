@@ -48,7 +48,7 @@ export fn run() {
     let t = [&a];
     let f = || pass(t.0);
     let r = f();
-    builtin::drop(a);
+    builtin::drop(move a);
     let _n = r.id;
 
     let e = Tok { id: 2 };
@@ -61,7 +61,7 @@ __DATA__
 {
     "compile_error": ":23:18: analysis error: cannot return a reference into `a`, which drops as the body returns",
     "compile_errors_contains": [
-        "`r` refers into `a`, which moved at 51:19",
+        "`r` refers into `a`, which moved at 51:24",
         "cannot return a reference into `b`, which drops as the body returns",
         "cannot return a reference into `c`, which drops as the body returns"
     ]

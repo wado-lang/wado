@@ -11829,7 +11829,10 @@ fn alternatives_holding(
 /// `read`, of a local reify bound ahead of its use, marked taken: the use
 /// takes it whatever position it stands in.
 fn handed_on(read: TirExpr) -> TirExpr {
-    read.mark(|marks| marks.taken = true);
+    read.mark(|marks| {
+        marks.taken = true;
+        marks.handed = true;
+    });
     read
 }
 
