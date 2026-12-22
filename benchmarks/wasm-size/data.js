@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797912541703,
+  "lastUpdate": 1797921100737,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98573,6 +98573,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7d85b09022891372b1908e888d9e513614f34536"
         },
         "date": 1797912541214,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6410e7747bd961e4c0673096670dd4ca6ddf9f95",
+          "message": "Merge pull request #3194 from wado-lang/gfx/kind-ride-243e4a\n\ndocs(wep): adopt second-class references, and hold other work off `&`",
+          "timestamp": "2026-12-22T15:08:13+09:00",
+          "tree_id": "2e9bda522476fd78e58a1b8aaa0bac1f8b0e10ae",
+          "url": "https://github.com/wado-lang/wado/commit/6410e7747bd961e4c0673096670dd4ca6ddf9f95"
+        },
+        "date": 1797921099861,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
