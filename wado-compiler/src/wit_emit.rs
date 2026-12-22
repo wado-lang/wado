@@ -174,6 +174,11 @@ impl WitEmitSnapshot {
         }
     }
 
+    /// Replace the CM registry with one a later phase completed.
+    pub(crate) fn set_cm_interface_registry(&mut self, registry: Arc<CmInterfaceRegistry>) {
+        self.cm_interface_registry = registry;
+    }
+
     /// A borrowed [`WitEmitInput`] view over this snapshot.
     #[must_use]
     pub fn input(&self) -> WitEmitInput<'_> {
@@ -292,6 +297,9 @@ struct Emitter<'a> {
     /// Declarations already emitted as a `TypeDef`.
     emitted: BTreeSet<DefId>,
     published_names: &'a IndexMap<DefId, String>,
+    /// A library's own package, whose interfaces the document declares at its
+    /// top level, as the component names them.
+    own_package: Option<FqParts>,
 }
 
 /// One exported function gathered from the frontend, before WIT rendering.
@@ -350,6 +358,10 @@ impl<'a> Emitter<'a> {
             pending: BTreeSet::new(),
             emitted: BTreeSet::new(),
             published_names: input.published_names,
+            own_package: input
+                .wit_contract
+                .filter(|contract| contract.library)
+                .and_then(|contract| FqParts::parse(&contract.world_fq)),
         }
     }
 
@@ -403,16 +415,20 @@ impl<'a> Emitter<'a> {
         // Expand the transitive closure of referenced user types into TypeDefs.
         let type_defs = self.drain_pending_type_defs()?;
 
-        let mut package = Package::new(PackageName::new("root", "component", None));
+        let mut package = Package::new(match &self.own_package {
+            Some(own) => own.package_name()?,
+            None => PackageName::new("root", "component", None),
+        });
         let mut world = World::new(to_cm_name(&world_local_name(&contract.world_fq)));
 
         for fq in &import_fqs {
-            world.named_interface_import(fq.clone());
+            world.named_interface_import(self.name_in_document(fq));
         }
         for fq in &export_fqs {
-            world.named_interface_export(fq.clone());
+            world.named_interface_export(self.name_in_document(fq));
         }
 
+        let default_interface = to_cm_name(&contract.default_interface);
         if user_funcs.is_empty() {
             // No ordinary user exports beyond world conformance.
         } else if type_defs.is_empty() && !contract.library {
@@ -422,8 +438,7 @@ impl<'a> Emitter<'a> {
             }
         } else {
             // Group user exports and their types into the default interface.
-            let iface_name = to_cm_name(&contract.default_interface);
-            let mut iface = Interface::new(iface_name.clone());
+            let mut iface = Interface::new(default_interface.clone());
             for ty in type_defs {
                 iface.type_def(ty);
             }
@@ -431,11 +446,33 @@ impl<'a> Emitter<'a> {
                 iface.function(func);
             }
             package.interface(iface);
-            world.named_interface_export(iface_name);
+            world.named_interface_export(default_interface.clone());
+        }
+        // The library's other interfaces, such as an effect it leaves
+        // unhandled, are this package's too.
+        if let (Some(own), Some(registry)) = (&self.own_package, self.cm_interface_registry) {
+            let infos: Vec<CmInterfaceInfo> = registry.interfaces().collect();
+            for fq in &self.referenced_interfaces {
+                if let Some(parts) = FqParts::parse(fq)
+                    && own.same_package(&parts)
+                    && parts.interface != default_interface
+                {
+                    package.interface(self.reconstruct_interface(fq, &infos, registry)?);
+                }
+            }
         }
 
         package.world(world);
         Ok(package)
+    }
+
+    /// How the document names the interface `fq`: by its bare name in the
+    /// library's own package, else by the whole FQ.
+    fn name_in_document(&self, fq: &str) -> String {
+        match (&self.own_package, FqParts::parse(fq)) {
+            (Some(own), Some(parts)) if own.same_package(&parts) => parts.interface,
+            _ => fq.to_string(),
+        }
     }
 
     /// Render one exported function to a WIT `StandaloneFunc`, seeding `pending`
@@ -535,7 +572,8 @@ impl<'a> Emitter<'a> {
     }
 
     /// Build one nested `package` per referenced CM package, each holding the
-    /// full reconstructed definitions of the referenced interfaces in it.
+    /// full reconstructed definitions of the referenced interfaces in it. A
+    /// library's own package is the document's, not a nested one.
     fn build_nested_packages(&self) -> Result<Vec<wit_encoder::NestedPackage>, WitEmitError> {
         let Some(registry) = self.cm_interface_registry else {
             return Ok(Vec::new());
@@ -548,6 +586,13 @@ impl<'a> Emitter<'a> {
             let Some(parts) = FqParts::parse(fq) else {
                 continue;
             };
+            if self
+                .own_package
+                .as_ref()
+                .is_some_and(|own| own.same_package(&parts))
+            {
+                continue;
+            }
             by_package
                 .entry((parts.namespace, parts.package, parts.version))
                 .or_default()
@@ -556,16 +601,13 @@ impl<'a> Emitter<'a> {
 
         let mut packages = Vec::new();
         for ((namespace, package, version), fqs) in by_package {
-            let semver = if version.is_empty() {
-                None
-            } else {
-                Some(semver::Version::parse(&version).map_err(|_| {
-                    WitEmitError::UnrepresentableType {
-                        description: format!("package version `{version}` is not valid semver"),
-                    }
-                })?)
-            };
-            let name = PackageName::new(namespace, package, semver);
+            let name = FqParts {
+                namespace,
+                package,
+                interface: String::new(),
+                version,
+            }
+            .package_name()?;
             let mut nested = wit_encoder::NestedPackage::new(name);
             for fq in fqs {
                 nested.interface(self.reconstruct_interface(&fq, &infos, registry)?);
@@ -1199,6 +1241,30 @@ impl FqParts {
         })
     }
 
+    fn same_package(&self, other: &Self) -> bool {
+        self.namespace == other.namespace
+            && self.package == other.package
+            && self.version == other.version
+    }
+
+    /// The WIT name of the package the interface belongs to.
+    fn package_name(&self) -> Result<PackageName, WitEmitError> {
+        let semver = if self.version.is_empty() {
+            None
+        } else {
+            Some(semver::Version::parse(&self.version).map_err(|_| {
+                WitEmitError::UnrepresentableType {
+                    description: format!("package version `{}` is not valid semver", self.version),
+                }
+            })?)
+        };
+        Ok(PackageName::new(
+            self.namespace.clone(),
+            self.package.clone(),
+            semver,
+        ))
+    }
+
     /// The FQ this parsed, rebuilt.
     fn to_fq(&self) -> String {
         let Self {
@@ -1220,13 +1286,7 @@ impl FqParts {
 /// the full `namespace:package/interface@version` path.
 fn use_target(current_fq: &str, source_fq: &str) -> String {
     match (FqParts::parse(current_fq), FqParts::parse(source_fq)) {
-        (Some(cur), Some(src))
-            if cur.namespace == src.namespace
-                && cur.package == src.package
-                && cur.version == src.version =>
-        {
-            src.interface
-        }
+        (Some(cur), Some(src)) if cur.same_package(&src) => src.interface,
         (_, Some(src)) => src.to_fq(),
         _ => source_fq.to_string(),
     }

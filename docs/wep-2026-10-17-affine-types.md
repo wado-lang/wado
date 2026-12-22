@@ -398,7 +398,11 @@ or a capture left holding one at the end of the body, and a store into a global.
 A `&mut` use of the local other than through the reference, such as `pop` or
 `take`, may move a part of it out, so it ends what references taken before it
 read, as Rust's exclusive borrow does. A use through the reference itself does
-not.
+not. A store into an element, `c[i] = v`, is such a use of `c` where dropping
+the element acts on something: no reference into `c` says whether it reads that
+slot. A store of any other element, and a swap of two, drop nothing, so they end
+nothing. A use of one field leaves a reference into another alone, but a use
+through a reference or a closure counts for the whole local it reaches.
 
 An assignment to a place drops the old objects below it, so it ends what a
 reference taken before it read there. Where a place inside it had moved, the
@@ -875,9 +879,10 @@ something a caller observes. That costs a caller nothing where it already holds
 the call's effect. An interface whose operation returns an `AsyncCall`
 mentions `Subtask` in that signature, so holding the interface holds `Subtask`
 ([Implied Resources](./spec-effects.md#implied-resources)): a function that
-started the call declared the interface to start it. A function that names the
-call in its signature holds `Subtask` the same way. Only one that reached the
-call otherwise, through a global say, declares it.
+started the call declared the interface to start it. A function handed the call
+holds nothing for it, since a resource its signature mentions is not held
+([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)), so
+it declares `Subtask`.
 
 ### Web handles
 

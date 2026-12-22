@@ -13,7 +13,7 @@ use { println, Stdout } from "core:cli";
 fn byte_sum(s: &String, extra: i32) -> i32 {
     let mut total = extra;
     for let i of 0..<s.len() {
-        total = total + unchecked s.byte_at(i) as i32;
+        total = total + vouched s.byte_at(i) as i32;
     }
     return total;
 }
@@ -37,7 +37,7 @@ __DATA__
     "stdout": "532\n418\n426\n",
     "wir_pass": {"O2": ["nir/const_object_globalization", "nir/copy_prop"]},
     "wir_expect:O2": [
-        "global global:const_object_globalization_cold.wado::$const_obj_0"
+        "global global:./const_object_globalization_cold.wado::$const_obj_0"
     ],
     "wir_not_expect:O2": [
         "$const_obj_1"

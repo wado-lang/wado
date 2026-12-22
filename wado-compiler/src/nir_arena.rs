@@ -583,6 +583,22 @@ impl StmtKind {
             StmtKind::Return { .. } | StmtKind::Break { .. } | StmtKind::Continue
         )
     }
+
+    /// The operand the statement evaluates before it does anything else. A
+    /// loop's body runs again, so nothing in it is first.
+    pub fn leading_operand(&self) -> Option<Operand> {
+        match self {
+            StmtKind::LetDestructure { value, .. }
+            | StmtKind::Expr(value)
+            | StmtKind::If {
+                condition: value, ..
+            } => Some(*value),
+            StmtKind::Let { value, .. }
+            | StmtKind::Return { value }
+            | StmtKind::Break { value, .. } => *value,
+            StmtKind::Loop { .. } | StmtKind::Continue | StmtKind::LabeledBlock { .. } => None,
+        }
+    }
 }
 
 /// Pattern kinds. Leaf payloads (`NirLiteralPattern`, range bounds) are
@@ -935,6 +951,38 @@ impl Body {
             return None;
         };
         self.local_read(*inner)
+    }
+
+    /// The local a chain of field reads over it (`x.f.g`), or `x` itself,
+    /// starts from.
+    pub fn field_chain_root(&self, mut e: ExprId) -> Option<u32> {
+        loop {
+            match self.exprs[e].kind {
+                ExprKind::FieldAccess {
+                    expr: Operand::Expr(inner),
+                    ..
+                } => e = inner,
+                ExprKind::Local { index, .. } => return Some(index),
+                _ => return None,
+            }
+        }
+    }
+
+    /// The local `s` binds to a place without the value copy, and the local the
+    /// place's chain starts from: the binding names the object in that place,
+    /// so a write through it is a write to the place. The place may be another
+    /// such local, as `load_reuse` leaves a second binding of one field.
+    pub fn interior_binding(&self, s: StmtId) -> Option<(u32, u32)> {
+        let StmtKind::Let {
+            local_index,
+            value: Some(Operand::Expr(value)),
+            skip_value_copy: true,
+            ..
+        } = self.stmts[s].kind
+        else {
+            return None;
+        };
+        Some((local_index, self.field_chain_root(value)?))
     }
 
     /// The storage a `&` reference names, where that is storage a `&` alone
@@ -2217,7 +2265,7 @@ impl Body {
     pub fn place_crosses_reference(&self, e: ExprId, types: &TypeTable) -> bool {
         let mut cur = e;
         loop {
-            if types.is_reference(self.exprs[cur].type_id) {
+            if types.is_spelled_reference(self.exprs[cur].type_id) {
                 return true;
             }
             let inner = match &self.exprs[cur].kind {
@@ -2419,6 +2467,36 @@ mod tests {
             type_id: TypeId(0),
             span: Span::default(),
         })
+    }
+
+    /// `let b = a` without the copy names the object `a` names, as a copy-free
+    /// binding of `a.f` names the one in `a.f`: a write through `b` lands
+    /// where `a` points.
+    #[test]
+    fn a_copy_free_binding_of_a_local_is_an_interior_binding() {
+        let mut body = Body::empty();
+        let a = expr(
+            &mut body,
+            ExprKind::Local {
+                index: 0,
+                name: "a".to_string(),
+            },
+        );
+        let bind = |skip_value_copy| StmtNode {
+            kind: StmtKind::Let {
+                name: "b".to_string(),
+                local_index: 1,
+                is_mut: false,
+                type_id: TypeId(0),
+                value: Some(Operand::Expr(a)),
+                skip_value_copy,
+            },
+            span: Span::default(),
+        };
+        let copy_free = body.stmts.push(bind(true));
+        let copied = body.stmts.push(bind(false));
+        assert_eq!(body.interior_binding(copy_free), Some((1, 0)));
+        assert_eq!(body.interior_binding(copied), None);
     }
 
     #[test]

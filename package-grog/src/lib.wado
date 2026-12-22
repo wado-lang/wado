@@ -779,7 +779,7 @@ impl Input for ByteSlice {
     }
 
     fn byte(&self, index: i32) -> u8 {
-        return unchecked self[index];
+        return vouched self[index];
     }
 
     fn bytes_between(&self, start: i32, end: i32) -> ByteList {
@@ -801,7 +801,7 @@ impl Input for &LinearArray<u8> {
     }
 
     fn byte(&self, index: i32) -> u8 {
-        return unchecked self.at(index);
+        return vouched self.at(index);
     }
 
     fn bytes_between(&self, start: i32, end: i32) -> ByteList {
@@ -866,7 +866,7 @@ impl<B: Input> Reader<B> {
         let mut decoder = VarintDecoder::new();
         while self.pos < self.end {
             // `end` never passes the input's size.
-            let fed = decoder.feed(unchecked self.input.byte(self.pos));
+            let fed = decoder.feed(vouched self.input.byte(self.pos));
             self.pos += 1;
             if let Some(read) = fed {
                 let offset = self.offset();
@@ -903,7 +903,7 @@ impl<B: Input> Reader<B> {
         // `advance` kept the four bytes inside `end`.
         let b = &self.input;
         return Result::Ok(
-            unchecked b.byte(at) as u32 | unchecked b.byte(at + 1) as u32 << 8 | unchecked b.byte(at + 2) as u32 << 16 | unchecked b.byte(
+            vouched b.byte(at) as u32 | vouched b.byte(at + 1) as u32 << 8 | vouched b.byte(at + 2) as u32 << 16 | vouched b.byte(
                 at + 3,
             ) as u32 << 24,
         );

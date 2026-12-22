@@ -1,0 +1,29 @@
+// A block whose whole target is an unknown type answers any type, as a block
+// naming one inside its target does there, so a bound or a call that block
+// could answer reports nothing more.
+
+trait Label with () { fn label(&self) -> i32; }
+
+impl Label for Missing {
+    fn label(&self) -> i32 {
+        return 1;
+    }
+}
+
+fn need<T: Label>(t: T) -> i32 {
+    return t.label();
+}
+
+test {
+    assert need(3) == 1;
+    assert "s".label() == 1;
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [
+        ":7:16: analysis error: unknown type 'Missing'"
+    ]
+}

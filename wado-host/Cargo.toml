@@ -9,7 +9,12 @@ license = { workspace = true }
 default = ["toolchain"]
 # What compiles Wasm to machine code. A runner keeps it; the runtime a native
 # executable links runs code compiled ahead of time and turns it off.
-cranelift = ["wasmtime/cranelift", "wasmtime/parallel-compilation"]
+cranelift = [
+    "wasmtime/cranelift",
+    "wasmtime/parallel-compilation",
+    "dep:minicbor-serde",
+    "dep:serde_bytes",
+]
 # What needs the compiler. A runner calls `wado` as a program and turns this
 # off: `wado-run-webgpu`, a workspace of its own, would otherwise build it.
 toolchain = [
@@ -17,6 +22,7 @@ toolchain = [
     "dep:wado-compiler",
     "dep:wado-lsp",
     "dep:wado-manifest",
+    "dep:wado-path-pattern",
     "dep:serde_json",
 ]
 
@@ -24,6 +30,7 @@ toolchain = [
 wado-compiler = { path = "../wado-compiler", optional = true }
 wado-lsp = { path = "../wado-lsp", optional = true }
 wado-manifest = { path = "../wado-manifest", optional = true }
+wado-path-pattern = { path = "../wado-path-pattern", optional = true }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 futures = { workspace = true }
@@ -37,15 +44,17 @@ indexmap = { workspace = true }
 lexopt = { workspace = true }
 libc = { workspace = true }
 log = { workspace = true }
+minicbor-serde = { workspace = true, optional = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
 rustls = { workspace = true }
 rustls-webpki = { workspace = true }
 serde = { workspace = true }
+serde_bytes = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["net", "time", "signal"] }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "process", "time", "signal"] }
 tokio-rustls = { workspace = true }
 toml = { workspace = true }
 webpki-roots = { workspace = true }
@@ -55,6 +64,9 @@ wasmtime-wasi-http = { workspace = true }
 wasmtime-wasi-tls = { workspace = true }
 wasmparser = { workspace = true }
 zlib-rs = { workspace = true }
+
+[dev-dependencies]
+wasm-encoder = { workspace = true }
 
 [lints]
 workspace = true

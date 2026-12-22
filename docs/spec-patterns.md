@@ -41,10 +41,13 @@ keyword, or a string literal (`P { true: t, "x": a }`). A shorthand field binds
 a variable of the field's name, so that name must be one a variable can take:
 `P { true }` is an error.
 
-A string-literal pattern tests the scrutinee with `==` against a `String`, so
-any type implementing `Eq<String>` matches one: a `String`, a `StrSlice`, or a
-newtype over either. A type parameter bounded by
-[`AsStrSlice`](./spec-standard-traits.md#asstrslice) matches as well.
+A string-literal pattern is a literal at the scrutinee's type, as in an
+expression: it is converted by the
+[literal rule](./spec-literals.md#implicit-conversion) and tested with the
+scrutinee type's `Eq`. A `String`, a `StrSlice`, a newtype over either, and any
+type with a `From<String>` and an `Eq` match one. A type parameter bounded only
+by [`AsStrSlice`](./spec-standard-traits.md#asstrslice) does not; match
+`s.as_str_slice()` instead.
 
 A literal with an exponent and no decimal point is the integer of its value, as
 it is where an integer is expected, so `1e3` matches `1000`.
@@ -114,7 +117,7 @@ test "a negative literal matches each signed width" {
 
 ```wado
 fn kind<S: AsStrSlice>(s: S) -> i32 {
-    return match s { "cntrl" => 1, "digit" => 2, _ => 0 };
+    return match s.as_str_slice() { "cntrl" => 1, "digit" => 2, _ => 0 };
 }
 
 test {
@@ -206,9 +209,12 @@ let n = match opt {
 ```
 
 A case whose payload type has no value needs no arm, since nothing constructs
-it. An arm naming one is unreachable, and is the same error. A type has no value
-when it is `!`, when a tuple element or struct field of it has none, or when
-every case of a variant has a payload with none:
+it. An arm naming one is unreachable, and is the same error. Likewise a match
+whose scrutinee type has no value needs no arm at all. Such a match never
+completes, so it is of type `!`. A type has no value when it is `!`, when it is
+a reference to a type with none, when a tuple element or struct field of it has
+none, or when every case of a variant has a payload with none, as in a variant
+with no cases:
 
 <!-- {"fixture":"spec_control_flow_match.wado"} -->
 

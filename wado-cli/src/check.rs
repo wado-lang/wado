@@ -12,9 +12,9 @@ use indexmap::IndexMap;
 use lexopt::Arg::Value;
 use wado_compiler::Code;
 use wado_compiler::kiln::{GENERATOR_WORLD_FQ, InvocationIndex};
-use wado_compiler::path::normalize;
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
+use wado_path_pattern::WadoPath;
 
 use crate::args::{self, CliExit};
 use crate::build;
@@ -247,25 +247,30 @@ async fn check_package(
     opts: &CheckOptions,
 ) -> Result<(), CliExit> {
     let root = &project.root;
-    // The spelling a member is matched by, so `src/../lib.wado` names
+    // The folded path a member is matched by, so `src/../lib.wado` names
     // `lib.wado`. A manifest entry outside the root is no member.
-    let relative = |path: &Path| {
-        Some(normalize(&path.strip_prefix(root).ok()?.to_string_lossy()))
-            .filter(|rel| !rel.starts_with("../"))
+    let relative = |path: &Path| -> Result<Option<String>, CliExit> {
+        let Ok(inside) = path.strip_prefix(root) else {
+            return Ok(None);
+        };
+        let folded = WadoPath::of_host(inside)
+            .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))?
+            .into_string();
+        Ok(Some(folded).filter(|rel| rel != ".." && !rel.starts_with("../")))
     };
     // The members are the files `wado test` runs, and the entries, which a
     // `[test].exclude` may leave out of those.
-    let mut files = discover::package_files(root, &|pkg| test_filters(pkg, &[]))?;
-    let mut members: Vec<String> = files
-        .iter()
-        .map(|f| relative(f).expect("a package's members lie under its root"))
-        .collect();
-    // Each entry's first check, by the spelling its member is matched by: the
+    let mut files = discover::package_files(root, &test_filters)?;
+    let mut members: Vec<String> = Vec::with_capacity(files.len());
+    for file in &files {
+        members.push(relative(file)?.expect("a package's members lie under its root"));
+    }
+    // Each entry's first check, by the folded path its member is matched by: the
     // name its check gave it, and what its generators recorded.
     let mut runs: IndexMap<String, (String, InvocationIndex)> = IndexMap::new();
     let mut given_worlds: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (target, run) in targets.iter().zip(entry_runs) {
-        if let Some(entry) = relative(&target.entry) {
+        if let Some(entry) = relative(&target.entry)? {
             give(&mut given_worlds, &entry, target.world());
             runs.entry(entry)
                 .or_insert_with(|| (target.entry.to_string_lossy().into_owned(), run.clone()));
@@ -308,7 +313,9 @@ async fn check_package(
         let dir = file.parent().expect("a package source names a file");
         let generators = (module.use_decls())
             .filter_map(|use_decl| use_decl.attributes.as_ref()?.generator_path());
-        for generator in generators.filter_map(|path| relative(&dir.join(path))) {
+        // A path the fold refuses is the compile's to report.
+        let member = |path| relative(&dir.join(path)).ok().flatten();
+        for generator in generators.filter_map(member) {
             give(&mut given_worlds, &generator, GENERATOR_WORLD_FQ);
         }
     }

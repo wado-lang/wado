@@ -8,7 +8,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
 use { Any, Operation, Recorded, RecordedNode, Region } from "./recorded.wado";
-use { BinaryOp, Cpu, ElementKind, Expr, HalfFloat, RowOp, Step, UnaryOp, operand } from "./tensor.wado";
+use { BinaryOp, Cpu, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
@@ -714,8 +714,8 @@ fn shared_group(readers: &HashMap<i32, List<i32>>, group_of: &HashMap<i32, i32>,
     return shared;
 }
 
-/// Whether a kernel computes `node`: an elementwise step, a view, or a sum or
-/// a maximum along the last axis, over elements a device holds as f32.
+/// Whether a kernel computes `node`: an elementwise step, a view, or a row
+/// fold along the last axis, over elements a device holds as f32.
 fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
@@ -725,16 +725,10 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
     }
     return match &node.op {
         Unary(_) | Binary(_) | Compare(_) | _::Select | _::Convert | _::Reshape | BroadcastInDim(_) => true,
-        Reduce([op, init, dims]) => {
+        Reduce([_, dims]) => {
             let x = &recorded.nodes[node.operands[0]].extents;
             let last = x.len() - 1;
-            *dims == [last] as List<i32>
-                && x[last] != 1
-                && match op {
-                    _::Add => init.to_bits() == 0,
-                    _::Maximum => *init == f32::NEG_INFINITY,
-                    _ => false,
-                };
+            *dims == [last] as List<i32> && x[last] != 1;
         },
         // The epilogue reads a value per row of the product's own rows, which
         // are the result's last axis where its right operand leaves one free.
@@ -1015,8 +1009,7 @@ impl Built {
             _::Reshape | BroadcastInDim(_) => {
                 return x;
             },
-            Reduce([_::Add, _, _]) => Step::Fold([RowOp::Sum, x]),
-            Reduce(_) => Step::Fold([RowOp::Max, x]),
+            Reduce([fold, _]) => Step::Fold([*fold, x]),
             _ => unreachable(),
         };
         let at = self.op.shared(step);

@@ -1,0 +1,24 @@
+// An index accessor called by name is a lend like any other, judged where it
+// is evaluated, once, even inside an argument a default reads.
+
+struct Cell { n: i32 }
+
+fn consume(n: i32, again: i32 = n) -> i32 { return n + again; }
+
+impl Cell {
+    fn reset(&mut self, to: i32 = self.n) { self.n = to; }
+}
+
+export fn run() {
+    let ws: List<Cell> = [Cell { n: 1 }];
+    consume(ws.index_ref_mut(0).n);
+    consume((&mut ws[0]).n);
+    ws.index_ref_mut(0).n = 2;
+    ws.index_ref_mut(0).reset();
+}
+
+__DATA__
+{
+    "compile_error": ":14:13: analysis error: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'; 15:13: cannot take &mut of immutable variable 'ws'; 16:5: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'; 17:5: cannot call `&mut self` method `index_ref_mut` on immutable 'ws'",
+    "compile_error_codes": ["IMMUTABLE_ASSIGNMENT"]
+}

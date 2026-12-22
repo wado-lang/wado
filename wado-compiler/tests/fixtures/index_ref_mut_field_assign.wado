@@ -22,6 +22,12 @@ impl<T> IndexRefMut<i32> for Holder<T> {
     }
 }
 
+test "an assignment through the reference an accessor hands out writes the element" {
+    let mut h = Holder { item: 1, cell: Cell { n: 1 } };
+    *h.index_ref_mut(0) = Cell { n: 5 };
+    assert h.cell.n == 5;
+}
+
 struct Outer {
     inner: Holder<i32>,
 }

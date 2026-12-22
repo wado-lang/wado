@@ -294,9 +294,11 @@ impl<'a> Resolver<'a> {
             return false;
         };
         self.builtins.part_of_params(&**func).is_some_and(|params| {
-            params
-                .iter()
-                .any(|&p| !self.type_table.is_reference(arg_at(func, args, p).type_id))
+            params.iter().any(|&p| {
+                !self
+                    .type_table
+                    .is_spelled_reference(arg_at(func, args, p).type_id)
+            })
         })
     }
 
@@ -417,7 +419,7 @@ impl<'a> Resolver<'a> {
     /// iterator's `repr` points to the list it walks, so a fresh holder does
     /// not make what it points at fresh.
     fn part(&self, whole: Names, part_type: TypeId) -> Names {
-        if !self.type_table.is_reference(part_type) {
+        if !self.type_table.is_spelled_reference(part_type) {
             return whole;
         }
         match whole {
@@ -487,7 +489,7 @@ impl<'a> Resolver<'a> {
             TirPattern::Tuple(elements, _) => {
                 let element_types = self
                     .type_table
-                    .tuple_representation(self.type_table.peel_refs(matched))
+                    .tuple_representation(self.type_table.peel_spelled_refs(matched))
                     .expect("a tuple pattern matches a tuple");
                 assert!(elements.len() <= element_types.len());
                 for (element, &element_type) in elements.iter().zip(&element_types) {
@@ -624,7 +626,7 @@ pub fn names_storage(value: &TirExpr, type_table: &TypeTable) -> bool {
             ..
         } => true,
         _ => step(value).is_some_and(|(_, base)| {
-            type_table.is_reference(base.type_id) || names_storage(base, type_table)
+            type_table.is_spelled_reference(base.type_id) || names_storage(base, type_table)
         }),
     }
 }
@@ -743,8 +745,7 @@ impl PlaceRef {
 /// find it there.
 #[must_use]
 pub fn field_owner(base_type: TypeId, type_table: &TypeTable) -> TypeId {
-    let peeled = type_table.peel_refs(base_type);
-    type_table.peel_refs(type_table.representation_head(peeled))
+    type_table.object_kind(base_type)
 }
 
 /// Whether this parameter hands the body storage the caller still reaches, to
@@ -752,7 +753,7 @@ pub fn field_owner(base_type: TypeId, type_table: &TypeTable) -> TypeId {
 /// confined: passed uncopied and copied before a write, and handed back only as
 /// a projection the caller copies where it takes it over.
 pub fn names_caller_storage(param: &TirParam, type_table: &TypeTable) -> bool {
-    type_table.is_reference(param.type_id)
+    type_table.is_spelled_reference(param.type_id)
 }
 
 /// The parameter bound to `local`, by position.
@@ -780,7 +781,7 @@ pub fn arg_at<'e>(func: &FunctionRef, args: &'e [CallArg], param: usize) -> &'e 
 /// none of its own, so a reader of it gets an independent value.
 #[must_use]
 pub fn carries_storage(type_id: TypeId, type_table: &TypeTable) -> bool {
-    type_table.is_reference(type_id) || needs_value_copy(type_id, type_table)
+    type_table.is_spelled_reference(type_id) || needs_value_copy(type_id, type_table)
 }
 
 /// [`carries_storage`] asked before monomorphization. A type parameter is
@@ -814,7 +815,7 @@ impl TirRefVisitor for BindingCollector<'_, '_> {
                 // as its own `type_id` where the local's declared type is
                 // already the monomorphized reference. A reference declared
                 // without a value names nothing until an assignment binds it.
-                let names = if !self.resolver.type_table.is_reference(*type_id) {
+                let names = if !self.resolver.type_table.is_spelled_reference(*type_id) {
                     Names::Place(Place::local(*local_index))
                 } else if let Some(value) = value {
                     self.resolver.names(value)
@@ -836,7 +837,10 @@ impl TirRefVisitor for BindingCollector<'_, '_> {
         match &expr.kind {
             TirExprKind::Assign { target, value } => {
                 if let TirExprKind::Local { index, .. } = &target.kind
-                    && self.resolver.type_table.is_reference(target.type_id)
+                    && self
+                        .resolver
+                        .type_table
+                        .is_spelled_reference(target.type_id)
                 {
                     let names = self.resolver.names(value);
                     self.resolver.bindings.set(*index, names);

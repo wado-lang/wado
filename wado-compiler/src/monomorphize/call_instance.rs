@@ -84,10 +84,9 @@ impl Monomorphizer {
     ) -> Option<InstantiationKey> {
         let site = CallSite::of(expr)?;
         let template = templates.get(site.template)?.borrow();
-        if site
-            .receiver
-            .is_some_and(|r| type_table.receiver_head_awaits_substitution(type_table.peel_refs(r)))
-        {
+        if site.receiver.is_some_and(|r| {
+            type_table.receiver_head_awaits_substitution(type_table.peel_spelled_refs(r))
+        }) {
             return None;
         }
         let impl_type_args =
@@ -186,7 +185,7 @@ impl Monomorphizer {
                 .receiver
                 .and_then(|receiver| {
                     // A newtype over a tuple dispatches to the tuple's impl.
-                    type_table.tuple_representation(type_table.peel_refs(receiver))
+                    type_table.tuple_representation(type_table.peel_spelled_refs(receiver))
                 })
                 .or_else(|| recorded.map(<[TypeId]>::to_vec));
         }
@@ -254,6 +253,20 @@ impl Monomorphizer {
             BlanketReceiver::Ref { .. } => {
                 let pointee = match recorded {
                     Some(&[pointee]) => pointee,
+                    // A slot only the trait arguments set (`R` in
+                    // `impl<T: Add<R>, R> Add<&R> for &T`) shows in no
+                    // receiver, so the call recorded every slot.
+                    Some(recorded)
+                        if type_table.impl_trait_sets_params(blanket.def)
+                            && recorded.len()
+                                == self
+                                    .functions
+                                    .trait_env
+                                    .blanket_param_sources(blanket)
+                                    .len() =>
+                    {
+                        return Some(recorded.to_vec());
+                    }
                     Some(recorded) => {
                         unreachable!("a `&T` blanket call records its pointee, not {recorded:?}")
                     }
@@ -279,14 +292,14 @@ impl Monomorphizer {
                     (Some(recorded), Some(receiver))
                         if is_newtype_link_above(
                             recorded,
-                            type_table.peel_refs(receiver),
+                            type_table.peel_spelled_refs(receiver),
                             type_table,
                         ) =>
                     {
-                        type_table.peel_refs(receiver)
+                        type_table.peel_spelled_refs(receiver)
                     }
                     (Some(recorded), _) => recorded,
-                    (None, Some(receiver)) => type_table.peel_refs(receiver),
+                    (None, Some(receiver)) => type_table.peel_spelled_refs(receiver),
                     (None, None) => return None,
                 };
                 let trait_env = &self.functions.trait_env;
@@ -431,12 +444,12 @@ fn method_args_at(
         .params
         .iter()
         .skip(receiver_slots)
-        .map(|param| type_table.peel_refs(param.type_id))
+        .map(|param| type_table.peel_spelled_refs(param.type_id))
         .collect();
     let concrete: Vec<TypeId> = site
         .args
         .iter()
-        .map(|arg| type_table.peel_refs(arg.expr.type_id))
+        .map(|arg| type_table.peel_spelled_refs(arg.expr.type_id))
         .collect();
     let mut bound = TypeArgMap::default();
     type_table.bind_each_into(&written, &concrete, &mut bound);

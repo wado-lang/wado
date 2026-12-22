@@ -8,6 +8,7 @@ use {
     Comparison,
     Convolution,
     DotDims,
+    Fold,
     GatherDims,
     Graph,
     Quantized,
@@ -113,7 +114,7 @@ pub fn mixed<affine G: Graph>(
     let back: G::Tensor<f32, [A, B]> = g.reshape(&swapped, [2, 3]);
     let cut: G::Tensor<f32, [A, B]> = g.slice(&back, [0, 1], [2, 3], [1, 1]);
     let joined: G::Tensor<f32, [A, B]> = g.concatenate(&cut, x, 1);
-    let summed: G::Tensor<f32, [B]> = g.reduce(&joined, Binary::Add, 0.0, [0]);
+    let summed: G::Tensor<f32, [B]> = g.reduce(&joined, Fold::Sum, [0]);
     let wide: G::Tensor<f32, [A, B]> = g.broadcast_in_dim(&summed, [2, 5], [1]);
     let flipped = g.reverse(&wide, [1]);
     let product: G::Tensor<f32, [A, A]> = g.dot_general(
@@ -151,7 +152,7 @@ pub fn mixed<affine G: Graph>(
     );
     let widened: G::Tensor<f32, [C]> = g.convert(ids);
     let twice = g.binary(Binary::Add, ids, ids);
-    let total: G::Tensor<i64, []> = g.reduce(&twice, Binary::Add, 0.0, [0]);
+    let total: G::Tensor<i64, []> = g.reduce(&twice, Fold::Sum, [0]);
     let narrowed: G::Tensor<i32, []> = g.convert(&total);
     return [product, placed, widened, above, twice, narrowed];
 }
@@ -245,7 +246,39 @@ pub fn elementwise<affine G: Graph>(
         appended(g, &mut all, &integers);
         appended(g, &mut all, &bools);
     }
+    // Folds by comparison and by product over `y`, which holds negatives, and
+    // over none of it, which leaves each fold's identity: for an i32, its least
+    // or greatest value.
+    let none: G::Tensor<f32, [A]> = g.slice(y, [0], [0], [1]);
+    let no_words: G::Tensor<i32, [A]> = g.slice(&words_y, [0], [0], [1]);
+    for let fold of [Fold::Max, Fold::Min, Fold::Prod] as List<Fold> {
+        folded(g, &mut all, y, fold);
+        folded(g, &mut all, &whole_y, fold);
+        folded(g, &mut all, &words_y, fold);
+        folded(g, &mut all, &none, fold);
+        folded(g, &mut all, &no_words, fold);
+    }
     return all;
+}
+
+/// `elementwise` recorded, over parameters of `elementwise_inputs`' extents.
+pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
+    let [x, y] = elementwise_inputs();
+    let rx = r.parameter::<f32, [A]>(x.extents);
+    let ry = r.parameter::<f32, [A]>(y.extents);
+    return r.finished([elementwise(r, &rx, &ry).id]);
+}
+
+/// `all` with `t` folded by `fold` after its own.
+fn folded<affine G: Graph, E: Element>(
+    g: &mut G,
+    all: &mut G::Tensor<f32, [A]>,
+    t: &G::Tensor<E, [A]>,
+    fold: Fold,
+) with _ {
+    let whole: G::Tensor<E, []> = g.reduce(t, fold, [0]);
+    let one: G::Tensor<E, [A]> = g.reshape(&whole, [1]);
+    appended(g, all, &one);
 }
 
 /// `all` with `t`'s elements, as f32s, after its own.
@@ -265,7 +298,7 @@ pub fn halved<affine G: Graph, E: Float>(
 ) -> [G::Tensor<f32, [A, A]>, G::Tensor<f32, [A]>, G::Tensor<f32, [C]>] with _ {
     let held: G::Tensor<E, [A, B]> = g.convert(x);
     let squared = g.binary(Binary::Multiply, &held, &held);
-    let summed: G::Tensor<E, [A]> = g.reduce(&squared, Binary::Add, 0.0, [1]);
+    let summed: G::Tensor<E, [A]> = g.reduce(&squared, Fold::Sum, [1]);
     let turned: G::Tensor<E, [B, A]> = g.transpose(&held, [1, 0]);
     let product: G::Tensor<E, [A, A]> = g.dot_general(
         &squared,
@@ -323,8 +356,7 @@ pub fn windowed<affine G: Graph>(g: &mut G, x: &G::Tensor<f32, [A, B, C]>) -> G:
     );
     return g.reduce_window(
         &slid,
-        Binary::Maximum,
-        f32::NEG_INFINITY,
+        Fold::Max,
         &WindowReduce {
             window_dimensions: [1, 1, 2],
             window_strides: [1, 1, 2],
@@ -885,7 +917,7 @@ pub fn quantized_then<affine G: Graph>(
         &QuantizedWeight { packed: &weight.0, scales: &weight.1, zero_points: Option::Some(&weight.2) },
         &Quantized { bits: 4, block: 32 },
     );
-    let sums = g.reduce::<f32, [A, B], [A]>(a, Binary::Add, 0.0, [1]);
+    let sums = g.reduce::<f32, [A, B], [A]>(a, Fold::Sum, [1]);
     let q = quantized_case();
     let spread = g.broadcast_in_dim::<f32, [A], [A, C]>(&sums, [q.a.extents[0], q.weight.extents[0]], [0]);
     let gated = g.binary(Binary::Multiply, &product, &g.unary(Unary::Logistic, &product));

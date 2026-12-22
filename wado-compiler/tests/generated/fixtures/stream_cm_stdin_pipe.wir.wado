@@ -28,34 +28,30 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(5)
 
 type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(6)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(7)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(8)
+type "functype//wasi/$wasi:cli/stdin@0.3.0#read-via-stream" = fn(i32);  // TypeId(8)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//wasi/$wasi:cli/stdin@0.3.0#read-via-stream" = fn(i32);  // TypeId(10)
+type "functype//./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream" = fn() -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]";  // TypeId(10)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
+type "functype//./stream_cm_stdin_pipe.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream" = fn() -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]";  // TypeId(12)
+type "functype//./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(12)
 
-type "functype//stream_cm_stdin_pipe.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(13)
 
-type "functype//stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(14)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(14)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(15)
+type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(15)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(16)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(16)
 
-type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(17)
-
-type "functype//stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(18)
+type "functype//./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(17)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/waitable-join from "wasi/waitable-join";
-import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stdin@0.3.0#read-via-stream from "wasi/$wasi:cli/stdin@0.3.0#read-via-stream";
 import fn wasi/$wasi:cli/stdout@0.3.0#write-via-stream from "wasi/$wasi:cli/stdout@0.3.0#write-via-stream";
@@ -63,17 +59,11 @@ import memory (1) from "mem/memory";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode";
+import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0: ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" { 0 };
 
-fn "stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    let $cm_handle_2: i32;
-    return if @unlikely(ref.is_null(data.backing) == 0) {
-        unreachable;
-    }, $cm_handle_2 = data.value, data.value = 0; data.backing = ref.null eq, "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($cm_handle_2);
-}
-
-fn "stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"() with Stdin {
+fn "./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"() with Stdin {
     let $outptr: i32;
     let $lifted_result_1: ref null "core:prelude//$Resource";
     let $lifted_result_2: ref null "core:prelude//$Resource";
@@ -84,61 +74,62 @@ fn "stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"
     return struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]" { 0: $lifted_result_1, 1: $lifted_result_2 };
 }
 
-fn "stream_cm_stdin_pipe.wado/$cm_export__run"() {
+fn "./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    let $cm_handle_2: i32;
+    return if @unlikely(ref.is_null(data.backing) == 0) {
+        unreachable;
+    }, $cm_handle_2 = data.value, data.value = 0; data.backing = ref.null eq, "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($cm_handle_2);
+}
+
+fn "./stream_cm_stdin_pipe.wado/$cm_export__run"() {
     let _done: ref null "core:prelude//$Resource";
     let stdin_stream: ref null "core:prelude//$Resource";
-    let subtask: i32;
     let $pattern_temp_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]";
-    stdin_stream = local.tee $pattern_temp_0("stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"()).0;
+    let $cm_handle_2: i32;
+    stdin_stream = local.tee $pattern_temp_0("./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"()).0;
     _done = $pattern_temp_0.1;
-    subtask = "stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(stdin_stream);
-    drop("stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(subtask));
+    drop("./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"("./stream_cm_stdin_pipe.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(stdin_stream)));
     if ref.is_null(_done) == 0 {
         if ref.is_null(_done.backing) == 0 {
         } else {
-            subtask = _done.value;
+            $cm_handle_2 = _done.value;
             _done.value = 0;
             _done.backing = ref.null eq;
-            "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(subtask);
+            "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($cm_handle_2);
         }
     }
     "wasi/task-return"(0);
 }
 
-fn "stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(handle) {
-    let packed: i32;
+fn "./stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(handle) {
+    let packed_9: i32;
     let ptr: i32;
-    let evt_ptr: i32;
-    let status_14: i32;
+    let record: i32;
     let result: ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";
     ptr = "mem/realloc"(0, 0, 1, 2);
-    packed = $inline_cm_await_blocked_0: block -> i32 {
-        if local.tee packed("wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode"(handle, ptr)) != -1 {
-            break $inline_cm_await_blocked_0: packed;
+    packed_9 = $inline_cm_await_blocked_0: block -> i32 {
+        if local.tee packed_9("wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode"(handle, ptr)) != -1 {
+            break $inline_cm_await_blocked_0: packed_9;
         }
-        packed = "wasi/waitable-set-new"();
-        "wasi/waitable-join"(handle, packed);
-        evt_ptr = "mem/realloc"(0, 0, 4, 8);
-        drop("wasi/waitable-set-wait"(packed, evt_ptr));
-        status_14 = builtin::load_i32(evt_ptr + 4);
-        drop("mem/realloc"(evt_ptr, 8, 4, 0));
+        "wasi/waitable-join"(handle, local.tee packed_9("wasi/waitable-set-new"()));
+        drop("wasi/waitable-set-wait"(packed_9, local.tee record("mem/realloc"(0, 0, 4, 8))));
+        packed_9 = builtin::load_i32(record + 4);
+        drop("mem/realloc"(record, 8, 4, 0));
         "wasi/waitable-join"(handle, 0);
-        "wasi/waitable-set-drop"(packed);
-        break $inline_cm_await_blocked_0: status_14;
+        break $inline_cm_await_blocked_0: packed_9;
     };
     result = ref.null none;
-    if (packed & 15) == 0 {
+    if (packed_9 & 15) == 0 {
         result = (if builtin::load_u8(ptr) == 0 -> ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" {
             global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0;
         } else {
-            packed = (if local.tee packed(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
+            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: (if local.tee packed_9(builtin::load_u8(ptr + 1)) == 0 -> "wasi:cli/types.wado//enum:ErrorCode" {
                 0;
-            } else if packed == 1 -> "wasi:cli/types.wado//enum:ErrorCode" {
+            } else if packed_9 == 1 -> "wasi:cli/types.wado//enum:ErrorCode" {
                 1;
             } else {
                 2;
-            });
-            struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>::Err" { discriminant: 1, payload_0: packed };
+            }) };
         });
     }
     drop("mem/realloc"(ptr, 2, 1, 0));
@@ -146,4 +137,4 @@ fn "stream_cm_stdin_pipe.wado/$cm_future_read_core:prelude/option.wado/Result<()
     return result;
 }
 
-export fn "stream_cm_stdin_pipe.wado/$cm_export__run" as "run"
+export fn "./stream_cm_stdin_pipe.wado/$cm_export__run" as "run"

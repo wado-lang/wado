@@ -65,7 +65,7 @@ impl TirMutVisitor for FieldThroughHandle<'_> {
             return;
         };
         assert!(
-            !self.0.is_reference(base.type_id),
+            !self.0.is_spelled_reference(base.type_id),
             "TIR spells every dereference a field is reached through"
         );
         if let TirExprKind::Unary {

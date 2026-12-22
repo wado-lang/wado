@@ -572,13 +572,69 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
+/// `left op right`, where `op` answers a `bool`.
+pub fn bool_op(op: TirBinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        TypeTable::BOOL,
+        span,
+    )
+}
+
+/// `{ stmts; value }`, where `value` is a `bool`.
+pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExpr {
+    stmts.push(TirStmt::new(TirStmtKind::Expr(value), span));
+    TirExpr::new(
+        TirExprKind::Block(TirBlock::new(stmts, span)),
+        TypeTable::BOOL,
+        span,
+    )
+}
+
+/// `expr` dereferenced through every reference its type is represented as, a
+/// newtype over one cast to it first: a value of [`TypeTable::peel_refs`].
+pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_to_depth(expr, 0, type_table)
+}
+
+/// `expr` dereferenced while `pointee` answers for its type.
+fn deref_while(
+    mut expr: TirExpr,
+    type_table: &TypeTable,
+    mut pointee: impl FnMut(TypeId) -> Option<TypeId>,
+) -> TirExpr {
+    while let Some(target) = pointee(expr.type_id) {
+        expr = deref_once(expr, target, type_table);
+    }
+    expr
+}
+
+/// `*expr`, of type `target`: a newtype over a reference or a cell is cast to
+/// the holder it is represented as first, which is what a `Deref` reads.
+fn deref_once(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
+    let span = expr.span;
+    let holder = type_table.representation_head(expr.type_id);
+    TirExpr::new(
+        TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: Box::new(reinterpret(expr, holder, span)),
+        },
+        target,
+        span,
+    )
+}
+
 /// `expr` dereferenced until `layers` references remain over its pointee: how
 /// a receiver reaches the impl of its pointee through however many references
 /// hold it.
 pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    while type_table.ref_depth(expr.type_id) > layers {
+    while type_table.spelled_ref_depth(expr.type_id) > layers {
         let pointee = type_table
-            .ref_pointee(expr.type_id)
+            .spelled_ref_pointee(expr.type_id)
             .expect("a type with a reference layer points at something");
         let span = expr.span;
         expr = TirExpr::new(
@@ -593,8 +649,32 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
     expr
 }
 
+/// `expr` dereferenced until `layers` references remain over its pointee, a
+/// newtype over a reference counted as that reference.
+pub fn deref_to_depth(expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
+    let mut extra = type_table
+        .reference_path(expr.type_id)
+        .0
+        .len()
+        .saturating_sub(layers);
+    deref_while(expr, type_table, |t| {
+        (extra > 0).then(|| {
+            extra -= 1;
+            type_table
+                .referent(t)
+                .expect("a type with a reference layer points at something")
+        })
+    })
+}
+
+/// `expr` dereferenced through every reference and cell that holds what it
+/// reaches: the struct or tuple a field is read out of.
+pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    deref_while(expr, type_table, |t| type_table.ref_pointee(t))
+}
+
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
-/// reference `base` holds it through is dereferenced.
+/// reference and cell `base` holds it through is dereferenced.
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
@@ -605,7 +685,7 @@ pub fn field_access(
 ) -> TirExpr {
     TirExpr::new(
         TirExprKind::FieldAccess {
-            expr: Box::new(deref_to_layers(base, 0, type_table)),
+            expr: Box::new(deref_to_held(base, type_table)),
             field_index,
             field_name: field_name.into(),
         },
@@ -618,16 +698,17 @@ pub fn field_access(
 /// too many dereferenced, a missing one taken, as a receiver spelled as the
 /// first argument of `Trait::method(recv)` is adjusted to its `self`.
 pub fn to_layers_of(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
-    let want = type_table.ref_depth(target);
-    let have = type_table.ref_depth(expr.type_id);
+    let want = type_table.spelled_ref_depth(target);
+    let have = type_table.spelled_ref_depth(expr.type_id);
     if have >= want {
         return deref_to_layers(expr, want, type_table);
     }
-    let missing: Vec<TypeId> = std::iter::successors(Some(target), |&t| type_table.ref_pointee(t))
-        .take(want - have)
-        .collect();
+    let missing: Vec<TypeId> =
+        std::iter::successors(Some(target), |&t| type_table.spelled_ref_pointee(t))
+            .take(want - have)
+            .collect();
     missing.into_iter().rev().fold(expr, |expr, layer| {
-        let op = if type_table.is_mut_ref(layer) {
+        let op = if type_table.is_spelled_mut_ref(layer) {
             TirUnaryOp::MutRef
         } else {
             TirUnaryOp::Ref
@@ -645,10 +726,11 @@ pub fn to_layers_of(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> Ti
 }
 
 /// The reference the newtype `expr` holds wraps (`type H = &mut T`): `expr`'s
-/// own references dereferenced away, then each newtype cast to its base.
+/// own references dereferenced away, then the newtype cast to the reference it
+/// is represented as.
 pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
     let mut expr = deref_to_layers(expr, 0, type_table);
-    while type_table.ref_pointee(expr.type_id).is_none() {
+    while type_table.spelled_ref_pointee(expr.type_id).is_none() {
         let ResolvedType::Newtype { base_type, .. } = *type_table.get(expr.type_id) else {
             unreachable!("the caller passes a newtype over a reference");
         };
@@ -671,8 +753,8 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
 /// `expr` read through every cell its references reach: each becomes the
 /// `&mut` it is stored as, until what that points at is no cell.
 pub fn through_cells(mut expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
-    while type_table.is_cell(type_table.peel_refs(expr.type_id)) {
-        let cell = type_table.ref_depth(type_table.peel_refs(expr.type_id));
+    while type_table.is_cell(type_table.peel_spelled_refs(expr.type_id)) {
+        let cell = type_table.spelled_ref_depth(type_table.peel_spelled_refs(expr.type_id));
         expr = cell_as_mut_ref(deref_to_layers(expr, cell, type_table), type_table);
     }
     expr
@@ -1013,6 +1095,7 @@ impl MarkCell {
     const FORWARDED: u16 = 1024;
     const REPORTED: u16 = 2048;
     const ELEMENT_STORE: u16 = 4096;
+    const SUBSCRIPT: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1029,6 +1112,7 @@ impl MarkCell {
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
             element_store: bits & Self::ELEMENT_STORE != 0,
+            subscript: bits & Self::SUBSCRIPT != 0,
         }
     }
 
@@ -1047,6 +1131,7 @@ impl MarkCell {
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
             (marks.element_store, Self::ELEMENT_STORE),
+            (marks.subscript, Self::SUBSCRIPT),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1134,9 +1219,13 @@ pub struct ExprMarks {
     pub reported: bool,
     /// A call writing elements of its receiver in place: the `index_assign` a
     /// subscript store `recv[i] = v` becomes, or the `index_swap` of
-    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check does not take it for a
-    /// `&mut` use of the whole container.
+    /// `[c[i], c[j]] = [c[j], c[i]]`. The move check takes it for a `&mut` use
+    /// of the container only where it drops an element.
     pub element_store: bool,
+    /// The accessor call lending a subscript's element, bound ahead of the
+    /// place that reads through it (`tir_place::hoist_place`). It is still the
+    /// subscript's, judged with the write through that place.
+    pub subscript: bool,
 }
 
 impl TirExpr {
@@ -1170,6 +1259,15 @@ impl TirExpr {
         let marks = self.marks();
         *self = with;
         self.marks.set(marks);
+    }
+
+    /// Whether `self`, an element of a tuple literal, splices in the fields of
+    /// a tuple holding a pack, which monomorphization expands.
+    pub fn splices_pack(&self) -> bool {
+        matches!(
+            self.kind,
+            TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
+        )
     }
 
     /// The place `self` moves out of, or `self` where it moves nothing.
@@ -1534,12 +1632,9 @@ pub enum TirExprKind {
         expr: Box<TirExpr>,
     },
 
-    /// Compile-time arity of a tuple whose type still contains a type pack
-    /// (`[..T].len()`). For a fully concrete tuple the elaborator folds `.len()`
-    /// to an integer literal immediately; when a `..T` pack is present the arity
-    /// is unknown until monomorphization, so it is deferred here and expanded to
-    /// an `IntLiteral` once the concrete arity is known. The `expr` is evaluated
-    /// only for its type (tuples are value types with no side effects in `len`).
+    /// `expr.len()` on a tuple: `expr` borrowed and evaluated, then the tuple's
+    /// arity. Lowering reads the arity, which a `..T` pack's is not until
+    /// monomorphization.
     TupleLen {
         expr: Box<TirExpr>,
     },
@@ -2159,7 +2254,7 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
         matches!(receiver.kind, TirExprKind::Local { .. }),
         "every cell reads the receiver, so reify binds it before either expansion"
     );
-    let tuple = type_table.peel_refs(receiver.type_id);
+    let tuple = type_table.peel_spelled_refs(receiver.type_id);
     let by_value = tuple == receiver.type_id;
     let transposed = type_table
         .transposed_tuple(tuple)
@@ -2638,7 +2733,7 @@ pub enum TemplateId {
     /// a trait's default body is emitted once per impl.
     Declared { def: DefId, block: Option<DefId> },
     /// The `unchecked` twin of the `Declared` template with these fields,
-    /// which a call marked `unchecked` reaches.
+    /// which a call marked `vouched` reaches.
     Unchecked { def: DefId, block: Option<DefId> },
     /// A body synthesis minted, which declares nothing: the name it gave it in
     /// its module.
@@ -4677,6 +4772,12 @@ pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     if expr.type_id == to {
         return expr;
     }
+    reinterpreted_value(expr, to, span)
+}
+
+/// `expr` read as `to` as a value of its own, even where the type does not
+/// change: the node stays, so a place does not show through it.
+pub fn reinterpreted_value(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     TirExpr::new(
         TirExprKind::Reinterpret {
             expr: Box::new(expr),

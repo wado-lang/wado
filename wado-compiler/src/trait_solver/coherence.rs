@@ -2,6 +2,7 @@
 
 use super::program::{
     FnBound, ImplDef, ImplId, ImplOrigin, ParamBound, Pin, Program, SolverType, TraitDeclId,
+    WrittenArgs,
 };
 use crate::hashmap::IndexMap;
 
@@ -19,8 +20,7 @@ pub enum CoherenceError {
 
 /// Every coherence violation in `program`, in program order. The orphan rule
 /// still runs over the AST in `elaborator::trait_env`.
-#[must_use]
-pub fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
+fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
     let mut errors = Vec::new();
     let mut seen: IndexMap<ImplKey, ImplId> = IndexMap::default();
     for (&id, def) in program.impls() {
@@ -40,24 +40,23 @@ pub fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
     errors
 }
 
-/// Record every impl a coherence error rejects in [`Program::rejected`],
-/// which keeps it out of every candidate set: one written again after its
-/// first copy, and a value blanket with no bound to select it.
+/// Record every impl a coherence error rejects in [`Program::rejected`], under
+/// the first error found of it.
 pub fn mark_rejected(program: &mut Program) {
-    program.rejected = coherence_errors(program)
-        .into_iter()
-        .map(|error| match error {
+    for error in coherence_errors(program) {
+        let rejected = match error {
             CoherenceError::DuplicateImpl { second, .. } => second,
             CoherenceError::UnboundedValueBlanket { impl_ } => impl_,
-        })
-        .collect();
+        };
+        program.rejected.entry(rejected).or_insert(error);
+    }
 }
 
 /// What makes two impls one: trait, arguments at defaults, target, and each
 /// parameter's bounds and pins as sets, with its closure bound.
 type ImplKey = (
     TraitDeclId,
-    Vec<SolverType>,
+    WrittenArgs,
     SolverType,
     Vec<(Vec<ParamBound>, Vec<Pin>, Option<FnBound>)>,
 );
@@ -80,18 +79,7 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
         .iter()
         .map(|p| (set(&p.bounds), set(&p.pins), p.fn_bound.clone()))
         .collect();
-    let mut trait_args = def.trait_args.clone();
-    let filled = program.filled(
-        trait_,
-        program.per_param(Some(trait_), &def.trait_args),
-        &def.target,
-    );
-    trait_args.extend(
-        filled
-            .into_iter()
-            .skip(trait_args.len())
-            .map_while(|arg| arg),
-    );
+    let trait_args = program.effective_args(trait_, &def.trait_args, &def.target);
     Some((trait_, trait_args, def.target.clone(), conditions))
 }
 
@@ -100,7 +88,8 @@ fn impl_key(program: &Program, def: &ImplDef) -> Option<ImplKey> {
 fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
     match def.target {
         SolverType::Param(index) => {
-            def.trait_.is_some() && def.params[index as usize].constrains_nothing()
+            let param = &def.params[index as usize];
+            def.trait_.is_some() && !param.refused && param.constrains_nothing()
         }
         SolverType::Decl(..)
         | SolverType::Pack(_)
@@ -190,9 +179,9 @@ mod tests {
     #[test]
     fn one_trait_at_two_argument_lists_is_no_duplicate() {
         let mut a = concrete(TR, point());
-        a.trait_args = vec![SolverType::Decl(I32, vec![])];
+        a.trait_args = vec![SolverType::Decl(I32, vec![])].into();
         let mut b = concrete(TR, point());
-        b.trait_args = vec![SolverType::Decl(BOX, vec![])];
+        b.trait_args = vec![SolverType::Decl(BOX, vec![])].into();
         assert_eq!(coherence_errors(&program([a, b])), vec![]);
     }
 
@@ -276,6 +265,7 @@ mod tests {
     fn two_blankets_at_reordered_pinned_bounds_are_a_duplicate() {
         let pin = |trait_: TraitDeclId| Pin {
             trait_,
+            args: WrittenArgs::default(),
             assoc: AssocId(0),
             ty: decl(I32),
         };
@@ -304,7 +294,7 @@ mod tests {
     #[test]
     fn an_omitted_argument_is_its_default() {
         let mut explicit = concrete(TR, point());
-        explicit.trait_args = vec![point()];
+        explicit.trait_args = vec![point()].into();
         let mut p = program([concrete(TR, point()), explicit]);
         p.traits.insert(
             TR,

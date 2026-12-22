@@ -1,7 +1,7 @@
 //! The lowering from the compiler's tables into the solver's [`Program`], and
 //! the solver's answers read back as the compiler keys them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::ast::{AstId, GenericParam, NamedType, Type};
 use crate::compiler_item::CompilerItem;
@@ -14,18 +14,21 @@ use crate::name::{
     UNIT_TYPE_NAME,
 };
 use crate::primitive::PrimitiveType;
-use crate::synthesis::traits::{REFLECT_FIELD_INPUTS_ASSOC, REFLECT_MEMBERS_ASSOC};
+use crate::synthesis::traits::{
+    REFLECT_FIELD_INPUTS_ASSOC, REFLECT_FIELD_SLOTS_ASSOC, REFLECT_MEMBERS_ASSOC,
+};
 use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-    ArgDefault, AssocEquality, AssocId, Candidate, Candidates, Declaration, Env, Fact, FnBound,
-    ImplBinding, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ModuleScope, ParamBound,
-    ParamDef, Pin, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
-    TypeDef, Var, Verdict, answering_link, assoc_is, bound_candidates,
-    bound_candidates_at_any_args, candidates, cmp_giving_eq, comparison_row, derive,
-    derive_alongside, holds_with_args, impl_binding, instance_candidates, mark_rejected, owed,
-    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
+    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
+    Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
+    MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
+    Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
+    answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
+    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
+    instance_candidates, mark_rejected, member, owed, pair_comparisons, rank, rank_open, sourced,
+    written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -75,7 +78,11 @@ struct Noted {
     /// Each part, as the solver says it, with the type it was lowered from.
     parts: IndexMap<SolverType, TypeId>,
     /// The types met lowering as another one does: two anonymous shapes of one
-    /// field-type list.
+    /// field-type list. Any other two types lowering alike differ only where
+    /// the solver does not look, a pack and one of its elements or two
+    /// closures apart in their effect variables, and the part reads back as the
+    /// first one met. Asking one as a variable would leave a bound such as
+    /// `F: fn()` unchecked on it.
     alike: IndexSet<TypeId>,
     /// The variable each of `alike` is asked as instead, so each reads back as
     /// itself.
@@ -96,9 +103,9 @@ enum Unsaid {
 }
 
 /// Every part lowered, or the most telling reason one was not.
-fn said(
+fn said<C: FromIterator<SolverType>>(
     parts: impl IntoIterator<Item = Result<SolverType, Unsaid>>,
-) -> Result<Vec<SolverType>, Unsaid> {
+) -> Result<C, Unsaid> {
     let mut out = Vec::new();
     let mut unsaid: Option<Unsaid> = None;
     for part in parts {
@@ -108,7 +115,7 @@ fn said(
             Err(reason) => unsaid = Some(unsaid.map_or(reason, |u| u.min(reason))),
         }
     }
-    unsaid.map_or(Ok(out), Err)
+    unsaid.map_or_else(|| Ok(out.into_iter().collect()), Err)
 }
 
 /// What the names in a written type mean where it is written.
@@ -199,15 +206,24 @@ enum Binder {
 enum Variables<'a> {
     Refused,
     /// `literal` says which variables stand for a numeric literal's type.
+    /// `refused`, where given, is the variable a part already refused asks
+    /// as, so it constrains nothing while the parts beside it still do.
     Asked {
         literal: &'a dyn Fn(TypeId) -> bool,
+        refused: Option<&'a dyn Fn(TypeId) -> Var>,
+    },
+    /// An impl header's: an effect parameter leaves its row open, and a part
+    /// already refused is `wildcard`, a parameter of the impl's own that
+    /// answers any type, where one is given.
+    Header {
+        wildcard: Option<&'a dyn Fn() -> SolverType>,
     },
 }
 
 /// The interning both directions share, so an impl lowered from its header
 /// and a receiver lowered from the type table name one declaration by one id.
 #[derive(Clone)]
-pub(super) struct Lowering {
+struct Lowering {
     decls: IndexMap<DeclKey, u32>,
     /// Each declared effect's head, by the reference a function type carries
     /// it by.
@@ -283,7 +299,7 @@ impl Lowering {
 
     /// A lowering with every head a written type can name interned: each
     /// type, trait and effect declaration, and each builtin shape.
-    pub(super) fn over(resolutions: &Resolutions) -> Self {
+    fn over(resolutions: &Resolutions) -> Self {
         let mut lowering = Self::new();
         let defs = resolutions.defs();
         for def in defs.iter() {
@@ -357,7 +373,7 @@ impl Lowering {
 
     /// Every trait's associated types, which a projection reads by the
     /// declaring trait.
-    pub(super) fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
+    fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
         for (&trait_, header) in trait_headers {
             let id = self.trait_decl(trait_);
             for assoc in &header.assoc_types {
@@ -409,11 +425,13 @@ impl Lowering {
     /// signatures differing only in a `with` clause are two types, and no two
     /// arities collide.
     fn fn_type(&self, is_mut: bool, mut signature: Vec<SolverType>, row: SolverType) -> SolverType {
-        let head = self
-            .known_type(&DeclKey::FnShape { is_mut })
-            .expect("`Lowering::new` interns both function heads");
         signature.push(row);
-        SolverType::Decl(head, signature)
+        SolverType::Decl(self.fn_head(is_mut), signature)
+    }
+
+    fn fn_head(&self, is_mut: bool) -> TypeDeclId {
+        self.known_type(&DeclKey::FnShape { is_mut })
+            .expect("`Lowering::new` interns both function heads")
     }
 
     /// A row of named effects as the solver spells it, each variable read as
@@ -431,6 +449,41 @@ impl Lowering {
                 .map(|e| self.effect_head(e))
                 .collect(),
         )
+    }
+
+    /// [`Self::effect_row`] as an impl header states it: one naming an effect
+    /// parameter, or an effect already refused, is open, admitting any effects
+    /// beside the declared ones it names.
+    fn header_row(&self, table: &TypeTable, effects: &[EffectRef]) -> SolverType {
+        let row = table.read_effect_row(effects);
+        let (declared, open): (Vec<&EffectRef>, Vec<&EffectRef>) = row
+            .iter()
+            .partition(|e| matches!(e, EffectRef::Concrete(_)));
+        let heads = declared.into_iter().map(|e| self.effect_head(e)).collect();
+        if open.is_empty() {
+            closed_row(heads)
+        } else {
+            SolverType::OpenRow(as_set(heads))
+        }
+    }
+
+    /// The bound `F: fn(..)` states over `shape`: a plain function meets it,
+    /// and a mutating one too where the bound is `fn mut`.
+    fn fn_bound(&self, shape: SolverType, is_mut: bool) -> FnBound {
+        let mut admits = vec![self.fn_head(false)];
+        if is_mut {
+            admits.push(self.fn_head(true));
+        }
+        FnBound { shape, admits }
+    }
+
+    /// The methods `header`'s body declares.
+    fn declared_methods(&mut self, header: &ImplHeader) -> Vec<MethodId> {
+        header
+            .methods
+            .iter()
+            .map(|m| self.method(&m.name))
+            .collect()
     }
 
     fn effect_head(&self, effect: &EffectRef) -> TypeDeclId {
@@ -509,9 +562,14 @@ impl Lowering {
                     .owning_trait
                     .and_then(|owning| self.known_trait(owning))
                     .ok_or(Unsaid::Unsayable)?;
+                let trait_args = projected
+                    .trait_args
+                    .map(|at| said(at.iter().map(|arg| self.named_arg(table, arg, param))))
+                    .transpose()?;
                 SolverType::Projection {
                     base: Box::new(self.named_arg(table, projected.base, param)?),
                     trait_,
+                    trait_args,
                     assoc: self
                         .known_assoc(trait_, projected.assoc)
                         .ok_or(Unsaid::Unsayable)?,
@@ -647,9 +705,12 @@ impl Lowering {
                     (written.declaring)(projection.id, &projection.namespace, &projection.name)
                         .and_then(|def| self.known_trait(def))
                         .ok_or(Unsaid::Unsayable)?;
+                // The bound the trait is reached through is the base's, which
+                // the solver reads where it asks.
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
+                    trait_args: None,
                     assoc: self
                         .known_assoc(trait_, &projection.name)
                         .ok_or(Unsaid::Unsayable)?,
@@ -827,7 +888,8 @@ impl Lowering {
                 ..
             } => {
                 if let Some(template) = table.template_shape(*shape) {
-                    let holes = said(template.holes.iter().map(|hole| lower(hole.ty)))?;
+                    let holes: Vec<SolverType> =
+                        said(template.holes.iter().map(|hole| lower(hole.ty)))?;
                     let fields = (template.holes.iter().zip(&holes))
                         .map(|(hole, held)| {
                             if table.hole_held_by_ref(hole.ty) {
@@ -864,7 +926,7 @@ impl Lowering {
                 said(elems.iter().map(|&a| tuple_elem(a))).map(SolverType::Tuple)
             }
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Ok(SolverType::Ref {
-                is_mut: table.is_mut_ref(id),
+                is_mut: table.is_spelled_mut_ref(id),
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),
@@ -893,7 +955,11 @@ impl Lowering {
                         .chain(std::iter::once(return_type))
                         .map(|&a| lower(a)),
                 )?;
-                Ok(self.fn_type(*is_mut, signature, self.effect_row(table, effects)))
+                let row = match variables {
+                    Variables::Header { .. } => self.header_row(table, effects),
+                    _ => self.effect_row(table, effects),
+                };
+                Ok(self.fn_type(*is_mut, signature, row))
             }
             // `impl Inspect for !` is written in the prelude, so the receiver
             // side names the same shape.
@@ -905,14 +971,20 @@ impl Lowering {
                 assoc_name,
                 args,
                 owning_trait,
+                trait_args,
                 ..
             } => {
                 let base = lower(*param_id)?;
                 let args = said(args.iter().map(|&a| lower(a)))?;
                 let trait_ = self.known_trait(*owning_trait).ok_or(Unsaid::Unsayable)?;
+                let trait_args = trait_args
+                    .as_ref()
+                    .map(|at| said(at.iter().map(|&a| lower(a))))
+                    .transpose()?;
                 Ok(SolverType::Projection {
                     base: Box::new(base),
                     trait_,
+                    trait_args,
                     assoc: self
                         .known_assoc(trait_, assoc_name)
                         .ok_or(Unsaid::Unsayable)?,
@@ -923,33 +995,40 @@ impl Lowering {
                 .map(SolverType::Param)
                 .ok_or(Unsaid::Open),
             ResolvedType::InferVar(var) => match variables {
-                Variables::Refused => Err(Unsaid::Open),
-                Variables::Asked { literal } => Ok(SolverType::Var(Var::Infer {
+                Variables::Refused | Variables::Header { .. } => Err(Unsaid::Open),
+                Variables::Asked { literal, .. } => Ok(SolverType::Var(Var::Infer {
                     id: var.0,
                     literal: literal(id),
                 })),
             },
             // A run of elements no answer has a length for yet.
             ResolvedType::PackVar { .. } => Err(Unsaid::Open),
-            ResolvedType::Unknown | ResolvedType::Error => Err(Unsaid::Failed),
+            // A type refused was reported where it is written.
+            ResolvedType::Error => match variables {
+                Variables::Asked {
+                    refused: Some(refused),
+                    ..
+                } => Ok(SolverType::Var(refused(id))),
+                Variables::Header {
+                    wildcard: Some(wildcard),
+                } => Ok(wildcard()),
+                _ => Err(Unsaid::Failed),
+            },
+            ResolvedType::Unknown => Err(Unsaid::Failed),
         }
     }
 }
 
-/// Lower the impl headers into the program, and hand back the header each
-/// [`ImplId`](crate::trait_solver::ImplId) stands for. A header the lowering
-/// cannot express is dropped, never approximated. A projection in a header
-/// reads the trait `env` says declares it.
-pub(super) fn lower_impls<'a>(
+/// Lower the impl headers into the program. A header the lowering cannot
+/// express is dropped, never approximated.
+fn lower_impls<'a>(
     lowering: &mut Lowering,
     program: &mut Program,
     impl_headers: impl IntoIterator<Item = (&'a DefId, &'a ImplHeader)>,
-    env: &TraitEnv,
-    resolutions: &Resolutions,
-) -> Vec<&'a ImplHeader> {
-    let mut sources: Vec<&ImplHeader> = Vec::new();
+    headers: Headers,
+) {
     for (&def, header) in impl_headers {
-        let Some(lowered) = lower_header(lowering, header, env, resolutions) else {
+        let Some(lowered) = headers.lower(lowering, def, header) else {
             continue;
         };
         let id = program.push_impl(lowered.def);
@@ -961,9 +1040,7 @@ pub(super) fn lower_impls<'a>(
                 program.assoc_bindings.insert(id, lowered.assoc);
             }
         }
-        sources.push(header);
     }
-    sources
 }
 
 /// A row naming the effects `heads`, as a set: one order, each once, so rows
@@ -981,6 +1058,32 @@ fn as_set(mut heads: Vec<TypeDeclId>) -> Vec<TypeDeclId> {
     heads.sort_unstable();
     heads.dedup();
     heads
+}
+
+/// Where impl headers are read from.
+#[derive(Clone, Copy)]
+enum Headers<'a> {
+    /// As written, before the type table resolves them.
+    Written {
+        env: &'a TraitEnv,
+        resolutions: &'a Resolutions,
+    },
+    /// As the type table resolved them, once every declaration is.
+    Resolved(&'a TypeSystem),
+}
+
+impl Headers<'_> {
+    fn lower(
+        self,
+        lowering: &mut Lowering,
+        block: DefId,
+        header: &ImplHeader,
+    ) -> Option<LoweredImpl> {
+        match self {
+            Self::Written { env, resolutions } => lower_header(lowering, header, env, resolutions),
+            Self::Resolved(tysys) => lower_resolved_header(lowering, tysys, block, header),
+        }
+    }
 }
 
 /// An impl header as the program states it.
@@ -1039,16 +1142,7 @@ fn lower_header(
                 let shape = lowering
                     .ast_type(&Type::Function(Box::new(signature.clone())), &space)
                     .ok()?;
-                let head = |is_mut| {
-                    lowering
-                        .known_type(&DeclKey::FnShape { is_mut })
-                        .expect("`Lowering::new` interns both function heads")
-                };
-                let mut admits = vec![head(false)];
-                if signature.is_mut {
-                    admits.push(head(true));
-                }
-                def.fn_bound = Some(FnBound { shape, admits });
+                def.fn_bound = Some(lowering.fn_bound(shape, signature.is_mut));
             }
             for b in &p.bounds {
                 let Some(bound) = resolutions.bound_decl(b) else {
@@ -1057,12 +1151,8 @@ fn lower_header(
                 let bound = lowering.trait_decl(bound);
                 // A bound the lowering cannot spell drops the header: any
                 // other reading says more or less than it writes.
-                let args =
+                let args: WrittenArgs =
                     said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space))).ok()?;
-                def.bounds.push(ParamBound {
-                    trait_: bound,
-                    args,
-                });
                 // A pin the lowering cannot spell is dropped, as the
                 // compiler's own check drops one to anything but the
                 // receiver.
@@ -1072,24 +1162,22 @@ fn lower_header(
                     };
                     def.pins.push(Pin {
                         trait_: bound,
+                        args: args.clone(),
                         assoc: lowering.assoc(bound, &constraint.name),
                         ty,
                     });
                 }
+                def.bounds.push(ParamBound {
+                    trait_: bound,
+                    args,
+                });
             }
             Some(def)
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut methods = None;
+    let methods = implemented.map(|_| lowering.declared_methods(header));
     let mut assoc = Vec::new();
     if let Some(implemented) = implemented {
-        methods = Some(
-            header
-                .methods
-                .iter()
-                .map(|m| lowering.method(&m.name))
-                .collect(),
-        );
         let past = u32::try_from(header.type_params.len()).expect("fewer than 2^32 params");
         for binding in &header.associated_types {
             // A family's own parameters follow the impl's, as
@@ -1115,11 +1203,152 @@ fn lower_header(
             trait_args,
             target,
             params,
-            origin: if header.is_synthesize_request {
-                ImplOrigin::Marker
-            } else {
-                ImplOrigin::Written
-            },
+            origin: origin_of(header),
+        },
+        methods,
+        assoc,
+    })
+}
+
+/// Whether `header` is written out or a marker asking for a derivation.
+fn origin_of(header: &ImplHeader) -> ImplOrigin {
+    if header.is_synthesize_request {
+        ImplOrigin::Marker
+    } else {
+        ImplOrigin::Written
+    }
+}
+
+/// Impl block `block`'s header as the type table resolved it. A part already
+/// refused is a parameter of the impl's own, answering any type. `None` where
+/// its target or its trait's arguments cannot be said.
+fn lower_resolved_header(
+    lowering: &mut Lowering,
+    tysys: &TypeSystem,
+    block: DefId,
+    header: &ImplHeader,
+) -> Option<LoweredImpl> {
+    let table = tysys.type_table.borrow();
+    let sig = tysys.signatures.impl_sig(block);
+    let implemented = sig.trait_decl.map(|t| lowering.trait_decl(t));
+    let methods = implemented.map(|_| lowering.declared_methods(header));
+    let assoc_ids: Vec<AssocId> = implemented.map_or_else(Vec::new, |implemented| {
+        let names = sig.associated_types.keys();
+        names
+            .map(|name| lowering.assoc(implemented, name))
+            .collect()
+    });
+    let bound_ids: Vec<Vec<(TraitDeclId, Vec<AssocId>)>> = (sig.param_bounds.iter())
+        .map(|bounds| {
+            (bounds.iter())
+                .map(|bound| {
+                    let trait_ = lowering.trait_decl(bound.trait_.decl);
+                    let pins = bound.pins.iter();
+                    (
+                        trait_,
+                        pins.map(|(name, _)| lowering.assoc(trait_, name)).collect(),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let lowering = &*lowering;
+    let slots = &lowering.param_slots[&block];
+    let declared = u32::try_from(header.type_params.len()).expect("fewer than 2^32 params");
+    let wildcards = Cell::new(0);
+    let wildcard = || {
+        let at = declared + wildcards.get();
+        wildcards.set(wildcards.get() + 1);
+        SolverType::Param(at)
+    };
+    let header_vars = Variables::Header {
+        wildcard: Some(&wildcard),
+    };
+    let place = |binder: Binder| match binder {
+        Binder::Param(id) if id.owner == block => slots
+            .iter()
+            .position(|&slot| slot == Some(id.index))
+            .map(|at| u32::try_from(at).expect("fewer than 2^32 params")),
+        Binder::Param(_) | Binder::Family(_) => None,
+    };
+    let lower = |id: TypeId| lowering.lower_type(&table, id, &place, header_vars);
+    let target = lower(table.impl_target_whole(block)).ok()?;
+    let trait_args: WrittenArgs = said(sig.trait_type_args.iter().map(|&arg| lower(arg))).ok()?;
+    let mut params = Vec::with_capacity(header.type_params.len());
+    for ((param, bounds), ids) in (header.type_params.iter())
+        .zip(&sig.param_bounds)
+        .zip(&bound_ids)
+    {
+        let mut def = ParamDef {
+            copyable: !param.is_affine,
+            ..ParamDef::default()
+        };
+        let fn_bound = slots[params.len()]
+            .map(|index| TypeParamId {
+                owner: block,
+                index,
+            })
+            .and_then(|id| table.fn_bound(id));
+        if let Some(signature) = fn_bound {
+            let shape = lower(signature).ok()?;
+            let is_mut = matches!(
+                table.get(signature),
+                ResolvedType::Function { is_mut: true, .. }
+            );
+            def.fn_bound = Some(lowering.fn_bound(shape, is_mut));
+        }
+        for (bound, (trait_, pin_ids)) in bounds.iter().zip(ids) {
+            let trait_ = *trait_;
+            // A bound the lowering cannot spell drops the header: any other
+            // reading says more or less than it writes.
+            let args: WrittenArgs = said(bound.trait_.args.iter().map(|&arg| lower(arg))).ok()?;
+            // A pin the lowering cannot spell is dropped, as the compiler's
+            // own check drops one to anything but the receiver.
+            for ((_, ty), &assoc) in bound.pins.iter().zip(pin_ids) {
+                let Ok(ty) = lower(*ty) else {
+                    continue;
+                };
+                def.pins.push(Pin {
+                    trait_,
+                    args: args.clone(),
+                    assoc,
+                    ty,
+                });
+            }
+            def.bounds.push(ParamBound { trait_, args });
+        }
+        params.push(def);
+    }
+    params.extend((0..wildcards.get()).map(|_| ParamDef {
+        refused: true,
+        ..ParamDef::default()
+    }));
+    // A family's own parameters follow the impl's, as
+    // `Program::assoc_bindings` spells them.
+    let past = u32::try_from(params.len()).expect("fewer than 2^32 params");
+    let in_family = |binder: Binder| match binder {
+        Binder::Family(id) => match table.get(id) {
+            ResolvedType::AssocParam(param) => Some(past + param.index),
+            _ => None,
+        },
+        Binder::Param(_) => place(binder),
+    };
+    // A binding over a part already refused binds nothing: the impl's
+    // parameters are settled, so none is left to stand in.
+    let binding_vars = Variables::Header { wildcard: None };
+    let assoc = (sig.associated_types.values().zip(assoc_ids))
+        .filter_map(|(&ty, assoc)| {
+            let ty = lowering.lower_type(&table, ty, &in_family, binding_vars);
+            Some((assoc, ty.ok()?))
+        })
+        .collect();
+    Some(LoweredImpl {
+        def: ImplDef {
+            trait_: implemented,
+            trait_args,
+            target,
+            params,
+            origin: origin_of(header),
         },
         methods,
         assoc,
@@ -1193,11 +1422,15 @@ fn representative(
 fn newtype_decls<'a>(
     data: &'a DataDecls,
     table: &'a TypeTable,
-) -> impl Iterator<Item = (DefId, TypeId)> + 'a {
+) -> impl Iterator<Item = (DefId, &'a [TypeId], TypeId)> + 'a {
     data.newtypes
         .iter()
         .filter_map(|(&def, &id)| match table.get(id) {
-            ResolvedType::Newtype { base_type, .. } => Some((def, *base_type)),
+            ResolvedType::Newtype {
+                type_args,
+                base_type,
+                ..
+            } => Some((def, type_args.as_slice(), *base_type)),
             _ => None,
         })
 }
@@ -1225,22 +1458,6 @@ impl SolverBridge {
         CompilerItem::Deserialize,
     ];
 
-    /// The operator items a primitive carries, by [`primitive_has_operator`].
-    const OPERATORS: [CompilerItem; 12] = [
-        CompilerItem::Add,
-        CompilerItem::Sub,
-        CompilerItem::Mul,
-        CompilerItem::Div,
-        CompilerItem::Rem,
-        CompilerItem::Neg,
-        CompilerItem::BitAnd,
-        CompilerItem::BitOr,
-        CompilerItem::BitXor,
-        CompilerItem::BitNot,
-        CompilerItem::Shl,
-        CompilerItem::Shr,
-    ];
-
     /// The declarations a numeric literal may be: the numeric primitives,
     /// the halves, and the wide integers.
     fn literal_types(table: &TypeTable, lowering: &mut Lowering) -> IndexSet<TypeDeclId> {
@@ -1265,7 +1482,22 @@ impl SolverBridge {
         types
     }
 
+    /// The solver over every declaration, once the type table resolves them.
     pub(crate) fn build(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
+        Self::build_reading(tysys, modules, Headers::Resolved(tysys))
+    }
+
+    /// The solver over the impl headers as written, for what resolving the
+    /// declarations asks before the type table can answer.
+    pub(crate) fn build_over_written(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
+        let headers = Headers::Written {
+            env: &tysys.trait_env,
+            resolutions: &tysys.resolutions,
+        };
+        Self::build_reading(tysys, modules, headers)
+    }
+
+    fn build_reading(tysys: &TypeSystem, modules: &[ModuleSource], headers: Headers) -> Self {
         let mut lowering = Lowering::over(&tysys.resolutions);
         let mut program = Program::default();
         let table = tysys.type_table.borrow();
@@ -1285,6 +1517,9 @@ impl SolverBridge {
                 (def, params.map(|p| slots.of_name(&p.name)).collect())
             })
             .collect();
+        // Before the impls, which drop the arguments they write as the
+        // trait's defaults.
+        Self::state_traits(tysys, &table, headers, &mut lowering, &mut program);
         let derivation_sources = Self::derivation_sources(tysys);
         for (&def, &kind) in &derivation_sources {
             let header = &tysys.trait_env.impl_headers[&def];
@@ -1295,7 +1530,7 @@ impl SolverBridge {
                     .compiler_trait_def(kind)
                     .map(|def| lowering.trait_decl(def))
                     .expect("a source's kind is the trait it bounds on");
-                if let Some(source) = Self::source(tysys, &mut lowering, def, header, kind) {
+                if let Some(source) = Self::source(&mut lowering, headers, def, header, kind) {
                     program.sources.entry(trait_).or_default().push(source);
                 }
             }
@@ -1308,8 +1543,7 @@ impl SolverBridge {
                 .impl_headers
                 .iter()
                 .filter(|(def, _)| !derivation_sources.contains_key(*def)),
-            &tysys.trait_env,
-            &tysys.resolutions,
+            headers,
         );
         Self::state_primitive_impls(tysys, &mut lowering, &mut program);
         mark_rejected(&mut program);
@@ -1321,8 +1555,7 @@ impl SolverBridge {
             derivation_sources
                 .keys()
                 .map(|def| (def, &tysys.trait_env.impl_headers[def])),
-            &tysys.trait_env,
-            &tysys.resolutions,
+            headers,
         );
         for def in derivation_sources.keys() {
             if let Some(&id) = lowering.written_impls.get(def) {
@@ -1332,7 +1565,6 @@ impl SolverBridge {
         // Stated past coherence: as a blanket with no bound it would be
         // rejected, and the source cannot write it.
         Self::state_reflexive_from(tysys, &mut lowering, &mut program);
-        Self::state_traits(tysys, &mut lowering, &mut program);
         Self::state_scopes(tysys, modules, &mut lowering, &mut program);
         if let (Some(eq), Some(ord)) = (
             Self::derived_trait(tysys, &mut lowering, CompilerItem::Eq),
@@ -1529,25 +1761,28 @@ impl SolverBridge {
     /// the comparison table. `None` where the header cannot be said, which
     /// [`lower_impls`] drops too.
     fn source(
-        tysys: &TypeSystem,
         lowering: &mut Lowering,
+        headers: Headers,
         block: DefId,
         header: &ImplHeader,
         kind: TraitDeclId,
     ) -> Option<Source> {
-        let def = lower_header(lowering, header, &tysys.trait_env, &tysys.resolutions)?;
+        let def = headers.lower(lowering, block, header)?;
         let SolverType::Param(receiver) = def.def.target else {
             unreachable!("a derivation source is a value blanket");
         };
         lowering.source_impls.insert(block, def.def.clone());
         let ParamDef { bounds, pins, .. } = &def.def.params[receiver as usize];
+        let bounds: Vec<ParamBound> = (bounds.iter())
+            .filter(|b| b.trait_ == kind)
+            .cloned()
+            .collect();
         Some(Source {
-            bounds: bounds
-                .iter()
-                .filter(|b| b.trait_ == kind)
+            pins: (pins.iter())
+                .filter(|p| bounds.iter().any(|b| p.on(b)))
                 .cloned()
                 .collect(),
-            pins: pins.iter().filter(|p| p.trait_ == kind).cloned().collect(),
+            bounds,
             params: def.def.params.len(),
         })
     }
@@ -1630,7 +1865,7 @@ impl SolverBridge {
             .into_iter()
             .filter_map(|item| tysys.compiler_trait_def(item))
             .collect();
-        let operators: Vec<(CompilerItem, DefId)> = Self::OPERATORS
+        let operators: Vec<(CompilerItem, DefId)> = CompilerItem::OPERATORS
             .into_iter()
             .filter_map(|op| Some((op, tysys.compiler_trait_def(op)?)))
             .collect();
@@ -1653,7 +1888,7 @@ impl SolverBridge {
                 }
                 let id = program.push_impl(ImplDef {
                     trait_: Some(trait_),
-                    trait_args: vec![],
+                    trait_args: WrittenArgs::default(),
                     target: target.clone(),
                     params: vec![],
                     origin: ImplOrigin::Written,
@@ -1679,7 +1914,7 @@ impl SolverBridge {
         };
         let id = program.push_impl(ImplDef {
             trait_: Some(lowering.trait_decl(from)),
-            trait_args: vec![SolverType::Param(0)],
+            trait_args: vec![SolverType::Param(0)].into(),
             target: SolverType::Param(0),
             params: vec![ParamDef::default()],
             origin: ImplOrigin::Written,
@@ -1687,24 +1922,56 @@ impl SolverBridge {
         program.not_inherited.insert(id);
     }
 
-    /// Each trait's supertraits, argument defaults and reference rule;
-    /// `Inspect` holds for all.
-    fn state_traits(tysys: &TypeSystem, lowering: &mut Lowering, program: &mut Program) {
+    /// Each trait's supertraits as the type table resolved them. An edge whose
+    /// arguments the lowering cannot say states nothing: answering it at the
+    /// supertrait's defaults would be a guess.
+    fn state_supertraits(
+        tysys: &TypeSystem,
+        table: &TypeTable,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
+        for (&trait_, sig) in &tysys.signatures.trait_sigs {
+            let slot = slot_of(trait_);
+            // `Self` takes the trait's first slot, and is the bounded type, as
+            // `Program::clause_at` reads it.
+            let place = |binder| slot(binder).map(|at| at.checked_sub(1).unwrap_or(CLAUSE_SELF));
+            let id = lowering.trait_decl(trait_);
+            program.traits.entry(id).or_default().supertraits = sig
+                .supertraits
+                .iter()
+                .filter_map(|bound| {
+                    let args = bound.trait_.args.iter();
+                    let args = said(args.map(|&arg| lowering.type_id(table, arg, &place))).ok()?;
+                    Some(ParamBound {
+                        trait_: lowering.trait_decl(bound.trait_.decl),
+                        args,
+                    })
+                })
+                .collect();
+        }
+    }
+
+    /// [`Self::state_supertraits`], as written.
+    fn state_written_supertraits(
+        tysys: &TypeSystem,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
         for (trait_, closure) in tysys.trait_env.supertrait_closures_in_own_space() {
             let id = lowering.trait_decl(*trait_);
             let own = tysys.trait_env.trait_type_params(*trait_);
             let place = |_, name: &str| ParamKind::of(own.iter().copied(), name);
+            let bounded = SolverType::Param(CLAUSE_SELF);
             let space = Written {
                 resolutions: &tysys.resolutions,
                 param: &place,
                 declaring: &|_, base, assoc| {
                     declaring_among(tysys, own.iter().copied(), base, assoc)
                 },
-                self_type: None,
+                self_type: Some(&bounded),
                 row_params: RowParams::Binders,
             };
-            // An edge whose arguments the lowering cannot say states nothing:
-            // answering it at the supertrait's defaults would be a guess.
             program.traits.entry(id).or_default().supertraits = closure
                 .iter()
                 .filter(|b| b.via.is_empty())
@@ -1722,6 +1989,21 @@ impl SolverBridge {
                     })
                 })
                 .collect();
+        }
+    }
+
+    /// Each trait's supertraits, argument defaults and reference rule;
+    /// `Inspect` holds for all.
+    fn state_traits(
+        tysys: &TypeSystem,
+        table: &TypeTable,
+        headers: Headers,
+        lowering: &mut Lowering,
+        program: &mut Program,
+    ) {
+        match headers {
+            Headers::Written { .. } => Self::state_written_supertraits(tysys, lowering, program),
+            Headers::Resolved(_) => Self::state_supertraits(tysys, table, lowering, program),
         }
         if let Some(inspect) = tysys.compiler_trait_def(CompilerItem::Inspect) {
             let id = lowering.trait_decl(inspect);
@@ -1770,16 +2052,54 @@ impl SolverBridge {
             let methods = methods.iter().map(|m| lowering.method(&m.name)).collect();
             let reserved = reserved.iter().map(|m| lowering.method(&m.name)).collect();
             let id = lowering.trait_decl(trait_);
+            // The trait's parameters, then `Self`, then the associated type's
+            // own, as `TraitDef::assoc_bounds` places them.
+            let self_at = u32::try_from(own.len()).expect("fewer than 2^32 params");
+            let self_type = SolverType::Param(self_at);
             let assoc_bounds = header
                 .assoc_types
                 .iter()
                 .map(|assoc| {
-                    let copyable = program.copyable.filter(|_| !assoc.is_affine);
+                    let place = |_, name: &str| {
+                        ParamKind::of(own.iter().copied(), name).or_else(|| {
+                            match ParamKind::of(&assoc.type_params, name)? {
+                                ParamKind::Type(at) => Some(ParamKind::Type(self_at + 1 + at)),
+                                ParamKind::Pack(at) => Some(ParamKind::Pack(self_at + 1 + at)),
+                            }
+                        })
+                    };
+                    let declaring = |_, base: &str, name: &str| {
+                        if base == "Self" {
+                            return tysys
+                                .trait_env
+                                .trait_among_declaring_assoc_type(&[trait_], name);
+                        }
+                        declaring_among(tysys, own.iter().copied(), base, name)
+                            .or_else(|| declaring_among(tysys, &assoc.type_params, base, name))
+                    };
+                    let space = Written {
+                        resolutions: &tysys.resolutions,
+                        param: &place,
+                        declaring: &declaring,
+                        self_type: Some(&self_type),
+                        row_params: RowParams::Binders,
+                    };
+                    let copyable = program
+                        .copyable
+                        .filter(|_| !assoc.is_affine)
+                        .map(ParamBound::bare);
+                    // A bound whose arguments the lowering cannot say states
+                    // nothing: answering it at any arguments would be a guess.
                     let bounds = assoc
                         .bounds
                         .iter()
-                        .filter_map(|b| tysys.resolutions.bound_decl(b))
-                        .map(|def| lowering.trait_decl(def))
+                        .filter_map(|b| {
+                            let trait_ = lowering.trait_decl(tysys.resolutions.bound_decl(b)?);
+                            let args =
+                                said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space)))
+                                    .ok()?;
+                            Some(ParamBound { trait_, args })
+                        })
                         .chain(copyable)
                         .collect();
                     (lowering.assoc(id, &assoc.name), bounds)
@@ -1846,25 +2166,32 @@ impl SolverBridge {
             );
             stated.push(head);
         };
-        for (def, base_type) in newtype_decls(data, table) {
-            if let Ok(base) = lowering.type_id(table, base_type, &|_| None) {
+        // A local newtype's arguments are the outer parameters its base names,
+        // so they are its parameters here.
+        for (def, args, base_type) in newtype_decls(data, table) {
+            if let Ok(base) = lowering.type_id(table, base_type, &place_binder(args, table)) {
                 let head = lowering.declared_type(def);
-                newtypes.push((head, 0));
+                newtypes.push((head, args.len()));
                 newtype_base(head, base);
             }
         }
         for (&def, info) in &data.generic_newtypes {
-            let param = |_, name: &str| ParamKind::of(info.type_params.iter(), name);
-            let space = Written {
-                resolutions: &tysys.resolutions,
-                param: &param,
-                declaring: &|_, base, assoc| {
-                    declaring_among(tysys, info.type_params.iter(), base, assoc)
-                },
-                self_type: None,
-                row_params: RowParams::Binders,
+            let base = if let Some(base) = info.base_type {
+                lowering.type_id(table, base, &slot_of(def))
+            } else {
+                let param = |_, name: &str| ParamKind::of(info.type_params.iter(), name);
+                let space = Written {
+                    resolutions: &tysys.resolutions,
+                    param: &param,
+                    declaring: &|_, base, assoc| {
+                        declaring_among(tysys, info.type_params.iter(), base, assoc)
+                    },
+                    self_type: None,
+                    row_params: RowParams::Binders,
+                };
+                lowering.ast_type(&info.base_type_ast, &space)
             };
-            if let Ok(base) = lowering.ast_type(&info.base_type_ast, &space) {
+            if let Ok(base) = base {
                 let head = lowering.declared_type(def);
                 newtypes.push((head, info.type_params.len()));
                 newtype_base(head, base);
@@ -1909,7 +2236,7 @@ impl SolverBridge {
             for [source, target] in [[&own, &base], [&base, &own]] {
                 let id = program.push_impl(ImplDef {
                     trait_: Some(from),
-                    trait_args: vec![source.clone()],
+                    trait_args: vec![source.clone()].into(),
                     target: target.clone(),
                     params: vec![ParamDef::default(); params],
                     origin: ImplOrigin::Written,
@@ -2046,12 +2373,13 @@ impl SolverBridge {
             .iter()
             .filter_map(|(&head, def)| Some((head, def.newtype_base.clone()?)))
             .collect();
-        // `named` is the kind's other associated type: a struct's
-        // `FieldInputs`, a payload-free kind's `Members`, a newtype's `Base`.
+        // `named` is the kind's other associated types: a struct's
+        // `FieldInputs`, `Members` and `FieldSlots`, a kind's `Members`, a
+        // newtype's `Base`.
         let mut state = |head: TypeDeclId,
                          kind: OnBoundTrait,
                          members: Option<SolverType>,
-                         named: Option<(&str, SolverType)>| {
+                         named: Vec<(&str, SolverType)>| {
             for &(trait_, stated) in &kinds {
                 if stated == OnBoundTrait::Reflect {
                     program.facts.insert((head, trait_), Fact::default());
@@ -2064,9 +2392,9 @@ impl SolverBridge {
                     .member_channel()
                     .and_then(|name| lowering.known_assoc(trait_, name));
                 program.member_channels.extend(member_assoc);
-                let named = named
-                    .clone()
-                    .and_then(|(name, ty)| Some((lowering.known_assoc(trait_, name)?, ty)));
+                let named = named.iter().filter_map(|(name, ty)| {
+                    Some((lowering.known_assoc(trait_, name)?, ty.clone()))
+                });
                 let fact = Fact {
                     assoc: member_assoc
                         .zip(members.clone())
@@ -2077,21 +2405,70 @@ impl SolverBridge {
                 program.facts.insert((head, trait_), fact);
             }
         };
+        // The type a kind is read at, the `Self` a member handle names: the
+        // parameter past a declaration's `params` own ([`Fact::assoc`]).
+        let this = |params: usize| {
+            SolverType::Param(u32::try_from(params).expect("fewer than 2^32 parameters"))
+        };
+        // The compiler item's struct over each member, after `lead`:
+        // `[StructField<Self, F_0>, …]`, `[Option<F_0>, …]`.
+        let over_each = |item: CompilerItem, lead: Option<SolverType>, members: &SolverType| {
+            let SolverType::Tuple(members) = members else {
+                unreachable!("`channel` states members as a tuple")
+            };
+            let handle = lowering.declared_type(table.compiler_item_def(item)?);
+            let one = |member: &SolverType| {
+                SolverType::Decl(handle, lead.iter().chain([member]).cloned().collect())
+            };
+            Some(SolverType::Tuple(members.iter().map(one).collect()))
+        };
+        // A payload kind's associated types other than its member channel, for
+        // a declaration of `params` parameters over `members`.
+        let payload_named = |kind: OnBoundTrait,
+                             params: usize,
+                             members: &SolverType,
+                             closed: bool|
+         -> Vec<(&str, SolverType)> {
+            let mut named = Vec::new();
+            let handle = match kind {
+                OnBoundTrait::ReflectStruct => {
+                    let inputs = if closed {
+                        never.clone()
+                    } else {
+                        members.clone()
+                    };
+                    named.push((REFLECT_FIELD_INPUTS_ASSOC, inputs));
+                    let slots = over_each(CompilerItem::Option, None, members);
+                    named.extend(slots.map(|slots| (REFLECT_FIELD_SLOTS_ASSOC, slots)));
+                    CompilerItem::ReflectStructField
+                }
+                OnBoundTrait::ReflectVariant => CompilerItem::ReflectVariantCase,
+                _ => unreachable!("only a struct or a variant reflects payloads"),
+            };
+            let handles = over_each(handle, Some(this(params)), members);
+            named.extend(handles.map(|handles| (REFLECT_MEMBERS_ASSOC, handles)));
+            named
+        };
         for (&def, info) in &data.struct_fields {
             if !eligible(def) {
                 continue;
             }
+            let head = lowering.declared_type(def);
             let members = channel(&mut info.fields.iter().map(|(_, ty, _)| *ty));
-            let inputs = match info.closure(defs.reaches()) {
-                Some(_) => Some(never.clone()),
-                None => members.clone(),
-            };
-            state(
-                lowering.declared_type(def),
-                OnBoundTrait::ReflectStruct,
-                members,
-                inputs.map(|inputs| (REFLECT_FIELD_INPUTS_ASSOC, inputs)),
+            let closed = info.closure(defs.reaches()).is_some();
+            let named = members.as_ref().map_or_else(
+                || {
+                    closed
+                        .then(|| (REFLECT_FIELD_INPUTS_ASSOC, never.clone()))
+                        .into_iter()
+                        .collect()
+                },
+                |members| {
+                    let params = info.type_param_type_ids.len();
+                    payload_named(OnBoundTrait::ReflectStruct, params, members, closed)
+                },
             );
+            state(head, OnBoundTrait::ReflectStruct, members, named);
         }
         // An anonymous struct's members are its one argument, the tuple of
         // them, and a template's `Holes` its first, the hole types. Every field
@@ -2103,41 +2480,52 @@ impl SolverBridge {
             };
             let inputs = (kind == OnBoundTrait::ReflectStruct)
                 .then(|| (REFLECT_FIELD_INPUTS_ASSOC, members.clone()));
-            state(head, kind, Some(members), inputs);
+            state(head, kind, Some(members), inputs.into_iter().collect());
         }
         for (&def, info) in &data.variant_cases {
             if eligible(def) {
-                state(
-                    lowering.declared_type(def),
-                    OnBoundTrait::ReflectVariant,
-                    channel(&mut info.cases.iter().map(|case| case.payload)),
-                    None,
-                );
+                let head = lowering.declared_type(def);
+                let members = channel(&mut info.cases.iter().map(|case| case.payload));
+                let named = members.as_ref().map_or_else(Vec::new, |members| {
+                    let params = info.type_param_type_ids.len();
+                    payload_named(OnBoundTrait::ReflectVariant, params, members, false)
+                });
+                state(head, OnBoundTrait::ReflectVariant, members, named);
             }
         }
         // A payload-free kind's members are one handle per case or bit, each
-        // the compiler item's struct at the declaration itself.
-        let handles = |head: TypeDeclId, item: CompilerItem, count: usize| {
+        // the compiler item's struct at the type the kind is read at.
+        let handles = |item: CompilerItem, count: usize| {
             let handle = lowering.declared_type(table.compiler_item_def(item)?);
-            let one = SolverType::Decl(handle, vec![SolverType::Decl(head, Vec::new())]);
+            let one = SolverType::Decl(handle, vec![this(0)]);
             Some((REFLECT_MEMBERS_ASSOC, SolverType::Tuple(vec![one; count])))
         };
         for (&def, info) in &data.enum_cases {
             if eligible(def) {
                 let head = lowering.declared_type(def);
-                let members = handles(head, CompilerItem::ReflectEnumCase, info.cases.len());
-                state(head, OnBoundTrait::ReflectEnum, None, members);
+                let members = handles(CompilerItem::ReflectEnumCase, info.cases.len());
+                state(
+                    head,
+                    OnBoundTrait::ReflectEnum,
+                    None,
+                    members.into_iter().collect(),
+                );
             }
         }
         for (&def, info) in &data.flags_cases {
             if eligible(def) {
                 let head = lowering.declared_type(def);
-                let members = handles(head, CompilerItem::ReflectFlagsBit, info.members.len());
-                state(head, OnBoundTrait::ReflectFlags, None, members);
+                let members = handles(CompilerItem::ReflectFlagsBit, info.members.len());
+                state(
+                    head,
+                    OnBoundTrait::ReflectFlags,
+                    None,
+                    members.into_iter().collect(),
+                );
             }
         }
         let newtypes = newtype_decls(data, table)
-            .map(|(def, _)| def)
+            .map(|(def, ..)| def)
             .chain(data.generic_newtypes.keys().copied());
         for def in newtypes {
             if eligible(def) {
@@ -2145,7 +2533,12 @@ impl SolverBridge {
                 let base = bases
                     .get(&head)
                     .map(|base| (REFLECT_NEWTYPE_BASE, base.clone()));
-                state(head, OnBoundTrait::ReflectNewtype, None, base);
+                state(
+                    head,
+                    OnBoundTrait::ReflectNewtype,
+                    None,
+                    base.into_iter().collect(),
+                );
             }
         }
     }
@@ -2428,7 +2821,7 @@ impl SolverBridge {
                             self_type: self_type.as_ref(),
                             row_params: RowParams::Rigid,
                         };
-                        let args = said(
+                        let args: WrittenArgs = said(
                             scoped
                                 .bound
                                 .type_args
@@ -2718,7 +3111,10 @@ impl SolverBridge {
             ctx,
             type_id,
             asked,
-            Variables::Asked { literal: &literal },
+            Variables::Asked {
+                literal: &literal,
+                refused: None,
+            },
         ) {
             Ok(q) => !matches!(
                 holds_with_args(&self.program, &q.env, &q.ty, q.trait_, &q.args),
@@ -2785,9 +3181,9 @@ impl SolverBridge {
         }
     }
 
-    /// The impls the order ties for a bound [`Self::answer_owing`] holds: a
-    /// bound reaches them as a call does, so neither may win by declaration
-    /// order.
+    /// The impls the order ties for a bound: a bound reaches them as a call
+    /// does, so neither may win by declaration order, and the bound holds
+    /// through neither.
     pub(super) fn tied_through_bound(
         &self,
         tysys: &TypeSystem,
@@ -2841,7 +3237,7 @@ impl SolverBridge {
             // The order's loser still answers the bound at its own arguments.
             Selection::One(index) => found
                 .iter()
-                .all(|other| other.trait_args == found[index].trait_args)
+                .all(|other| other.rank_args == found[index].rank_args)
                 .then(|| self.impl_def_of(found[index].impl_))
                 .flatten()
                 .map_or(BoundImpls::Several, BoundImpls::One),
@@ -2965,6 +3361,7 @@ impl SolverBridge {
     /// The link of `type_id`'s newtype chain where an impl the call site can
     /// name answers `method_name`, as [`Self::select`] asks it: where rank 1
     /// stops. An inherent method at that link or a nearer one shadows it.
+    /// `required_trait` keeps to that trait's impls.
     pub(super) fn answering_link(
         &self,
         tysys: &TypeSystem,
@@ -2973,6 +3370,7 @@ impl SolverBridge {
         type_id: TypeId,
         through_ref: Option<bool>,
         method_name: &str,
+        required_trait: Option<DefId>,
     ) -> Option<u32> {
         let (found, receiver) = self.call_candidates(
             tysys,
@@ -2981,7 +3379,7 @@ impl SolverBridge {
             type_id,
             through_ref,
             method_name,
-            None,
+            required_trait,
             &[],
         )?;
         answering_link(&self.program, &receiver, &found.in_scope).map(|(link, _)| link)
@@ -3095,7 +3493,15 @@ impl SolverBridge {
         };
         let literal = |var: TypeId| ctx.awaits_literal(var);
         let (env, ty) = self
-            .env_for(tysys, ctx, type_id, Variables::Asked { literal: &literal })
+            .env_for(
+                tysys,
+                ctx,
+                type_id,
+                Variables::Asked {
+                    literal: &literal,
+                    refused: None,
+                },
+            )
             .ok()?;
         let ty = match through_ref {
             Some(is_mut) => SolverType::Ref {
@@ -3117,7 +3523,7 @@ impl SolverBridge {
                 .map(|&arg| self.lowering.type_id(&table, arg, &place).ok())
                 .collect()
         };
-        let asked = self.asked_per_param(required, &written);
+        let asked = self.program.asked_per_param(required, &written);
         Some(CallQuestion {
             env,
             binders,
@@ -3129,20 +3535,6 @@ impl SolverBridge {
             asked,
             through_ref,
         })
-    }
-
-    /// What `written`, a trait's arguments as a reference writes them, asks
-    /// of each of its parameters: a pack's run is one tuple. Every question
-    /// the solver is asked takes its arguments so.
-    fn asked_per_param(
-        &self,
-        trait_: Option<TraitDeclId>,
-        written: &[Option<SolverType>],
-    ) -> Vec<Option<SolverType>> {
-        match trait_ {
-            Some(trait_) => self.program.asked_per_param(trait_, written),
-            None => written.to_vec(),
-        }
     }
 
     /// The candidates `q` collects, kept to what the call can name.
@@ -3337,7 +3729,7 @@ impl SolverBridge {
                     .named_arg(table, arg, &|_| Some(ParamKind::Type(0)))
                     .ok()
             })
-            .collect::<Option<Vec<_>>>()?;
+            .collect::<Option<WrittenArgs>>()?;
         let found = instance_candidates(&self.program, &ty, trait_, &args);
         Some(match rank(&found) {
             Selection::One(index) => InstanceOrder::One(self.instance_impl(&ty, &found[index])),
@@ -3389,8 +3781,13 @@ impl SolverBridge {
     /// derived body the `Reflect*` blanket lookup collects for it. `None` for a
     /// body the compiler supplies with no block at all, which is how a
     /// `TraitMethodMatch` says it too.
-    fn impl_def_of(&self, impl_: ImplId) -> Option<DefId> {
+    pub(super) fn impl_def_of(&self, impl_: ImplId) -> Option<DefId> {
         self.lowering.impl_defs.get(&impl_).copied()
+    }
+
+    /// Why coherence rejects each impl it keeps out of every answer.
+    pub(super) fn coherence_errors(&self) -> impl Iterator<Item = &CoherenceError> {
+        self.program.rejected.values()
     }
 
     /// The solver's match of the written impl block `block` against the
@@ -3406,7 +3803,6 @@ impl SolverBridge {
             binding: ImplBinding::default(),
             noted: Box::default(),
             unknowns: Vec::new(),
-            minted: 0,
         };
         // No position asks anything of the target.
         if matches!(
@@ -3456,121 +3852,35 @@ impl SolverBridge {
                 trait_args,
             } => trait_args.to_vec(),
         };
-        let noted = RefCell::new(Noted::default());
-        let unknowns = RefCell::new(Vec::new());
-        // The asking frame's binders at their positions, and any other binder
-        // a position names past them, at the position it is first met at.
-        let in_frame = frame.map_or(&[][..], |frame| frame.binders.as_slice());
-        let frame_place = place_binder(in_frame, table);
-        let past = u32::try_from(in_frame.len()).expect("fewer than 2^32 binders");
-        let others: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
-        let place = |binder: Binder| {
-            frame_place(binder).or_else(|| {
-                let mut others = others.borrow_mut();
-                let next = past + u32::try_from(others.len()).expect("fewer than 2^32 binders");
-                Some(*others.entry(binder).or_insert(next))
-            })
-        };
-        let literal = |_| false;
-        let variables = Variables::Asked { literal: &literal };
-        // A position not known yet, or one the lowering cannot say (a run of
-        // elements whose length is not known, a reported failure, a shape it
-        // has no words for), constrains nothing. A slot it binds holds it as
-        // it is, and nothing where it is not known.
-        let mut fresh = 0;
-        let mut unknown = |position: Option<TypeId>| {
-            let var = Var::Infer {
-                id: UNKNOWN_POSITION_VAR - fresh,
-                literal: false,
-            };
-            fresh += 1;
-            match position {
-                Some(position) => {
-                    noted
-                        .borrow_mut()
-                        .parts
-                        .insert(SolverType::Var(var), position);
-                }
-                None => unknowns.borrow_mut().push(var),
-            }
-            var
-        };
-        let mut lowered: Vec<SolverType> = Vec::with_capacity(positions.len());
-        // A second pass asks each type met lowering as another one does as a
-        // variable standing for it, so the slot it binds reads it back as
-        // itself.
-        loop {
-            lowered.clear();
-            for &position in &positions {
-                let said = (position != TypeTable::UNKNOWN)
-                    .then(|| {
-                        self.lowering
-                            .lower_noting(table, position, &place, variables, Some(&noted))
-                            .ok()
-                    })
-                    .flatten();
-                lowered.push(match said {
-                    Some(said) => said,
-                    None => SolverType::Var(unknown(
-                        (position != TypeTable::UNKNOWN).then_some(position),
-                    )),
-                });
-            }
-            let alike = std::mem::take(&mut noted.borrow_mut().alike);
-            if alike.is_empty() {
-                break;
-            }
-            noted.borrow_mut().parts.clear();
-            unknowns.borrow_mut().clear();
-            for id in alike {
-                let var = unknown(Some(id));
-                noted.borrow_mut().stand_ins.insert(id, var);
-            }
-        }
-        // A binder past the frame's is known by its closure bound alone.
-        let mut env = frame.map_or_else(Env::default, |frame| frame.env.clone());
-        let mut at = 0;
-        loop {
-            // Read apart from the loop: placing the bound's own binders
-            // appends to the list.
-            let next = others.borrow().get_index(at).map(|(&binder, _)| binder);
-            let Some(binder) = next else {
-                break;
-            };
-            at += 1;
-            let bound = match binder {
-                Binder::Param(param) => table.fn_bound(param),
-                Binder::Family(_) => None,
-            };
-            // One the lowering cannot say leaves the binder unknown.
-            let bound = bound.and_then(|bound| {
-                self.lowering
-                    .lower_noting(table, bound, &place, variables, Some(&noted))
-                    .ok()
-            });
-            env.param_bounds.push(Vec::new());
-            env.param_assoc.push(Vec::new());
-            env.param_fn_bounds.push(bound);
-        }
+        let lowered = self.lower_ask(table, frame, &positions);
         let (asked, trait_args) = match ask {
             ImplAsk::Positions(_) => (
-                self.lowering
-                    .asked_at_positions(&def.target, lowered, &mut || {
-                        SolverType::Var(unknown(None))
-                    }),
-                Vec::new(),
+                self.lowering.asked_at_positions(
+                    &def.target,
+                    lowered.positions.clone(),
+                    &mut || SolverType::Var(lowered.unknown(None)),
+                ),
+                ParamArgs::default(),
             ),
             ImplAsk::Whole { receiver, .. } => {
-                let mut lowered = lowered.into_iter();
+                let mut positions = lowered.positions.iter().cloned();
                 // Any receiver: a variable past every position's.
                 let asked = match receiver {
-                    Some(_) => lowered.next().expect("the receiver is the first position"),
-                    None => SolverType::Var(unknown(None)),
+                    Some(_) => positions
+                        .next()
+                        .expect("the receiver is the first position"),
+                    None => SolverType::Var(lowered.unknown(None)),
                 };
-                let written: Vec<Option<SolverType>> = lowered.map(Some).collect();
-                (asked, self.asked_per_param(def.trait_, &written))
+                let written: Vec<Option<SolverType>> = positions.map(Some).collect();
+                (asked, self.program.asked_per_param(def.trait_, &written))
             }
         };
+        let LoweredAsk {
+            env,
+            noted,
+            unknowns,
+            ..
+        } = lowered;
         let noted = noted.into_inner();
         match impl_binding(&self.program, &env, def, &asked, &trait_args) {
             // A stand-in names a type the asker knows, so a match answering
@@ -3588,10 +3898,344 @@ impl SolverBridge {
                 binding,
                 noted: Box::new(noted),
                 unknowns: unknowns.into_inner(),
-                minted: fresh,
             },
             None => Matched::Misses,
         }
+    }
+
+    /// `positions` as the solver says them in `frame`, or in none, with the
+    /// environment of every binder they name. The asking frame's binders keep
+    /// their positions, and any other binder a position names is placed past
+    /// them, where it is first met, known by what its declaration states.
+    fn lower_ask(
+        &self,
+        table: &TypeTable,
+        frame: Option<&FrameEnv>,
+        positions: &[TypeId],
+    ) -> LoweredAsk {
+        let ask = LoweredAsk::default();
+        let in_frame = frame.map_or(&[][..], |frame| frame.binders.as_slice());
+        let frame_place = place_binder(in_frame, table);
+        let past = u32::try_from(in_frame.len()).expect("fewer than 2^32 binders");
+        let others: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
+        let place = |binder: Binder| {
+            frame_place(binder).or_else(|| {
+                let mut others = others.borrow_mut();
+                let next = past + u32::try_from(others.len()).expect("fewer than 2^32 binders");
+                Some(*others.entry(binder).or_insert(next))
+            })
+        };
+        let literal = |_| false;
+        let refused = |id| ask.unknown(Some(id));
+        let variables = Variables::Asked {
+            literal: &literal,
+            refused: Some(&refused),
+        };
+        // A position not known yet, or one the lowering cannot say (a run of
+        // elements whose length is not known, a reported failure, a shape it
+        // has no words for), constrains nothing, and so does a reported
+        // failure inside one. A slot it binds holds it as it is, and nothing
+        // where it is not known.
+        let mut lowered: Vec<SolverType> = Vec::with_capacity(positions.len());
+        // A second pass asks each type met lowering as another one does as a
+        // variable standing for it, so the slot it binds reads it back as
+        // itself.
+        loop {
+            lowered.clear();
+            for &position in positions {
+                let said = (position != TypeTable::UNKNOWN)
+                    .then(|| {
+                        (self.lowering)
+                            .lower_noting(table, position, &place, variables, Some(&ask.noted))
+                            .ok()
+                    })
+                    .flatten();
+                lowered.push(match said {
+                    Some(said) => said,
+                    None => SolverType::Var(
+                        ask.unknown((position != TypeTable::UNKNOWN).then_some(position)),
+                    ),
+                });
+            }
+            let alike = std::mem::take(&mut ask.noted.borrow_mut().alike);
+            if alike.is_empty() {
+                break;
+            }
+            ask.noted.borrow_mut().parts.clear();
+            ask.unknowns.borrow_mut().clear();
+            for id in alike {
+                let var = ask.unknown(Some(id));
+                ask.noted.borrow_mut().stand_ins.insert(id, var);
+            }
+        }
+        let mut env = frame.map_or_else(Env::default, |frame| frame.env.clone());
+        let mut at = 0;
+        loop {
+            // Read apart from the loop: placing the bound's own binders
+            // appends to the list.
+            let next = others.borrow().get_index(at).map(|(&binder, _)| binder);
+            let Some(binder) = next else {
+                break;
+            };
+            at += 1;
+            let lower = |ty: TypeId| {
+                (self.lowering)
+                    .lower_noting(table, ty, &place, variables, Some(&ask.noted))
+                    .ok()
+            };
+            let mut bounds = Vec::new();
+            let mut pins = Vec::new();
+            // An impl's parameter is known by what the program states of it.
+            if let Binder::Param(param) = binder
+                && let Some((def, slots, at)) = self.impl_param(param)
+            {
+                let declared = &def.params[at];
+                // Each parameter it names reads back as the type it is.
+                let place_at = |k: u32| {
+                    let id = TypeParamId {
+                        owner: param.owner,
+                        index: (*slots.get(k as usize)?)?,
+                    };
+                    let at = place(Binder::Param(id))?;
+                    if let Some(ty) = table.param_type(id) {
+                        let spelled = if table.is_type_pack(ty) {
+                            SolverType::Pack(at)
+                        } else {
+                            SolverType::Param(at)
+                        };
+                        ask.noted.borrow_mut().parts.entry(spelled).or_insert(ty);
+                    }
+                    Some(at)
+                };
+                if declared.copyable
+                    && let Some(copyable) = self.program.copyable
+                {
+                    bounds.push(ParamBound::bare(copyable));
+                }
+                for bound in &declared.bounds {
+                    let Some(args) = (bound.args.iter())
+                        .map(|a| a.renumbered(&place_at))
+                        .collect()
+                    else {
+                        continue;
+                    };
+                    bounds.push(ParamBound {
+                        trait_: bound.trait_,
+                        args,
+                    });
+                }
+                pins.extend(declared.pins.iter().filter_map(|pin| {
+                    Some(AssocEquality {
+                        trait_: pin.trait_,
+                        args: pin.args.try_map(|a| a.renumbered(&place_at))?,
+                        assoc: pin.assoc,
+                        ty: pin.ty.renumbered(&place_at)?,
+                    })
+                }));
+                let fn_bound =
+                    (declared.fn_bound.as_ref()).and_then(|b| b.shape.renumbered(&place_at));
+                env.param_bounds.push(bounds);
+                env.param_assoc.push(pins);
+                env.param_fn_bounds.push(fn_bound);
+                continue;
+            }
+            let (fn_bound, declared) = match binder {
+                Binder::Param(param) => (table.fn_bound(param), table.param_declaration(param)),
+                Binder::Family(_) => (None, None),
+            };
+            // One the lowering cannot say leaves the binder unknown.
+            let fn_bound = fn_bound.and_then(lower);
+            if let Some(declared) = declared {
+                if !declared.affine
+                    && let Some(copyable) = self.program.copyable
+                {
+                    bounds.push(ParamBound::bare(copyable));
+                }
+                // A bound the lowering cannot say states nothing, as one a
+                // frame cannot say states nothing there.
+                for bound in &declared.bounds {
+                    let Some(trait_) = self.lowering.known_trait(bound.trait_.decl) else {
+                        continue;
+                    };
+                    let Some(args) = (bound.trait_.args.iter())
+                        .map(|&arg| lower(arg))
+                        .collect::<Option<WrittenArgs>>()
+                    else {
+                        continue;
+                    };
+                    pins.extend(bound.pins.iter().filter_map(|(name, ty)| {
+                        Some(AssocEquality {
+                            trait_,
+                            args: args.clone(),
+                            assoc: self.lowering.known_assoc(trait_, name)?,
+                            ty: lower(*ty)?,
+                        })
+                    }));
+                    bounds.push(ParamBound { trait_, args });
+                }
+            }
+            env.param_bounds.push(bounds);
+            env.param_assoc.push(pins);
+            env.param_fn_bounds.push(fn_bound);
+        }
+        LoweredAsk {
+            positions: lowered,
+            env,
+            ..ask
+        }
+    }
+
+    /// The impl `param` is a parameter of, as the program states it, with its
+    /// parameters' slots in declaration order and `param`'s position there.
+    fn impl_param(&self, param: TypeParamId) -> Option<(&ImplDef, &[Option<u32>], usize)> {
+        let def = match self.lowering.written_impls.get(&param.owner) {
+            Some(&id) => self.program.impl_def(id),
+            None => self.lowering.source_impls.get(&param.owner)?,
+        };
+        let slots = self.lowering.param_slots.get(&param.owner)?;
+        let at = slots.iter().position(|&slot| slot == Some(param.index))?;
+        Some((def, slots, at))
+    }
+
+    /// What `receiver`'s impl of `trait_` binds `assoc` to, in no frame: at
+    /// `trait_args` where they are written, else at the trait's defaults, and
+    /// for a family at `family_args`. `None` where the trait does not hold, or
+    /// where the solver cannot say the receiver or build its answer back.
+    pub(crate) fn member_at(
+        &self,
+        table: &mut TypeTable,
+        receiver: TypeId,
+        trait_: DefId,
+        trait_args: Option<&[TypeId]>,
+        assoc: &str,
+        family_args: &[TypeId],
+    ) -> Option<TypeId> {
+        match self.member_reading(table, receiver, trait_, trait_args, assoc, family_args) {
+            Member::Answered(answer) => Some(answer),
+            Member::NotHeld | Member::Unreadable => None,
+        }
+    }
+
+    /// [`Self::member_at`], telling a trait that answers nothing from an
+    /// answer that cannot be read yet or back.
+    fn member_reading(
+        &self,
+        table: &mut TypeTable,
+        receiver: TypeId,
+        trait_: DefId,
+        trait_args: Option<&[TypeId]>,
+        assoc: &str,
+        family_args: &[TypeId],
+    ) -> Member {
+        // No arguments for a family ask for the family itself, over its own
+        // parameters.
+        let own_params;
+        let family_args = match family_args {
+            [] => {
+                own_params = table.made_family_params(trait_, assoc);
+                &own_params[..]
+            }
+            given => given,
+        };
+        let Some(trait_) = self.lowering.known_trait(trait_) else {
+            return Member::NotHeld;
+        };
+        let written = trait_args.unwrap_or_default();
+        let positions: Vec<TypeId> = (std::iter::once(receiver))
+            .chain(written.iter().copied())
+            .chain(family_args.iter().copied())
+            .collect();
+        let ask = self.lower_ask(table, None, &positions);
+        let (ty, rest) = ask
+            .positions
+            .split_first()
+            .expect("the receiver is a position");
+        // Arguments left unwritten ask for the trait's defaults.
+        let (written, family) = rest.split_at(written.len());
+        let Some((trait_, args, assoc)) =
+            self.declaring_trait(trait_, written.iter().cloned().collect(), assoc, ty)
+        else {
+            return Member::NotHeld;
+        };
+        let (answer, chosen) =
+            match member(&self.program, &ask.env, ty, trait_, &args, assoc, family) {
+                MemberRead::NotHeld => return Member::NotHeld,
+                MemberRead::NoOneAnswer => return Member::Unreadable,
+                MemberRead::Answered(answer, chosen) => (answer, chosen),
+            };
+        if let Some(block) = chosen.and_then(|chosen| self.impl_def_of(chosen))
+            && !table.impl_header_resolved(block)
+        {
+            return Member::Unreadable;
+        }
+        let unknowns = ask.unknowns.into_inner();
+        let noted = ask.noted.into_inner();
+        match (self.lowering).raise(&self.program, &answer, &noted, &unknowns, table) {
+            Some(answer) => Member::Answered(answer),
+            None => Member::Unreadable,
+        }
+    }
+
+    /// What `receiver` binds the associated type named `assoc` to, at each
+    /// trait's defaults, and the trait answering: an answer only where every
+    /// trait declaring the name that `receiver` implements agrees. One whose
+    /// answer cannot be read is no agreement.
+    pub(crate) fn member_by_name(
+        &self,
+        table: &mut TypeTable,
+        receiver: TypeId,
+        assoc: &str,
+    ) -> Option<(DefId, TypeId)> {
+        let declaring: Vec<DefId> = (self.lowering.assocs.keys())
+            .filter(|(_, name)| name == assoc)
+            .map(|&(trait_, _)| self.lowering.trait_def_of(trait_))
+            .collect();
+        let mut answers: Vec<(DefId, TypeId)> = Vec::new();
+        for trait_ in declaring {
+            match self.member_reading(table, receiver, trait_, None, assoc, &[]) {
+                Member::Answered(answer) => answers.push((trait_, answer)),
+                Member::NotHeld => {}
+                Member::Unreadable => return None,
+            }
+        }
+        let &(owner, first) = answers.first()?;
+        (answers.iter())
+            .all(|&(_, answer)| answer == first)
+            .then_some((owner, first))
+    }
+
+    /// The trait among `trait_` and its supertraits that declares `assoc`, at
+    /// the one argument list a bound on `ty` writing `trait_` at `args`
+    /// reaches it with: `AsSlice::Elem` is the `Sequence::Elem` `AsSlice`
+    /// requires, and `Stacked: Base<Self>` reaches `Base` at the receiver.
+    fn declaring_trait(
+        &self,
+        trait_: TraitDeclId,
+        args: WrittenArgs,
+        assoc: &str,
+        ty: &SolverType,
+    ) -> Option<(TraitDeclId, WrittenArgs, AssocId)> {
+        if let Some(id) = self.lowering.known_assoc(trait_, assoc) {
+            return Some((trait_, args, id));
+        }
+        // Two supertraits declaring the name are a coin toss the bound never
+        // made, whichever was declared first.
+        let asked = ParamBound { trait_, args };
+        let reached: Vec<(TraitDeclId, WrittenArgs, AssocId)> = (self.lowering.assocs.keys())
+            .filter(|(_, name)| name == assoc)
+            .filter_map(|&(declaring, _)| {
+                let [args] = &self.program.args_reaching(&asked, declaring, ty)[..] else {
+                    return None;
+                };
+                Some((
+                    declaring,
+                    args.clone(),
+                    self.lowering.known_assoc(declaring, assoc)?,
+                ))
+            })
+            .collect();
+        let [one] = <[_; 1]>::try_from(reached).ok()?;
+        Some(one)
     }
 
     /// Whether the written impl block `block` reaches the receiver `ask`
@@ -3607,35 +4251,6 @@ impl SolverBridge {
             self.matched_at(table, frame, block, ask),
             Matched::Reaches { .. }
         )
-    }
-
-    /// Whether the written impl block `block` reaches the receiver `ask`
-    /// names whatever its variables turn out to be. A match that needs one of
-    /// them to take a type (`W<?n>` meeting `impl<T> Tr for W<List<T>>`)
-    /// reaches only some of the instances, which answer what it binds only
-    /// once the variable is known. So does one it left undecided (`W<?n>`
-    /// meeting `impl<F: fn()> Tr for W<F>`).
-    pub(crate) fn impl_reaches_every_instance_at(
-        &self,
-        table: &TypeTable,
-        frame: Option<&FrameEnv>,
-        block: DefId,
-        ask: ImplAsk<'_>,
-    ) -> bool {
-        match self.matched_at(table, frame, block, ask) {
-            Matched::Reaches {
-                binding, minted, ..
-            } => {
-                !binding.undecided
-                    && binding.answered.iter().all(|(var, _)| {
-                        let Var::Infer { id, .. } = var else {
-                            unreachable!("an impl binding answers inference variables")
-                        };
-                        *id > UNKNOWN_POSITION_VAR - minted
-                    })
-            }
-            Matched::Misses => false,
-        }
     }
 
     /// The slots impl block `block` binds at a receiver with `receiver_args`,
@@ -3789,9 +4404,12 @@ impl Lowering {
                 .collect::<Option<Vec<_>>>()
         };
         match answer {
+            // An element that reads back as a pack was said as one element of
+            // it (`Param`): the spliced pack (`Pack`) is never noted apart
+            // from the tuple holding it.
             SolverType::Tuple(elements) => {
                 let elements = raise_all(elements, table)?;
-                Some(table.make_tuple(elements))
+                Some(table.make_tuple_of_steps(&elements))
             }
             SolverType::Ref { is_mut, inner } => {
                 let inner = self.raise(program, inner, noted, unknowns, table)?;
@@ -3862,6 +4480,7 @@ impl Lowering {
             SolverType::Projection {
                 base,
                 trait_,
+                trait_args,
                 assoc,
                 args,
             } => {
@@ -3871,10 +4490,20 @@ impl Lowering {
                 };
                 let ((_, name), _) = self.assocs.get_index(assoc.0 as usize)?;
                 let args = raise_all(args, table)?;
+                // A trait taking no parameters is reached at its one argument
+                // list, whether the projection carries it or not.
+                let trait_args = match trait_args {
+                    Some(at) => Some(raise_all(at, table)?),
+                    None => program
+                        .traits
+                        .get(trait_)
+                        .is_some_and(|def| def.arg_defaults.is_empty())
+                        .then(Vec::new),
+                };
                 Some(table.make_assoc_type_projection(
                     base,
                     trait_def,
-                    None,
+                    trait_args,
                     name.clone(),
                     args,
                     Vec::new(),
@@ -3947,7 +4576,7 @@ impl FrameEnv {
     /// list is short of what the source declares, and answering from a short
     /// list says more than the lowering saw.
     fn said_of(&self, ty: &SolverType) -> Result<(), Unsaid> {
-        said(
+        said::<Vec<_>>(
             self.unstated
                 .iter()
                 .filter(|&&(position, _)| ty.mentions_param(position))
@@ -3983,6 +4612,50 @@ impl ImplAsk<'_> {
     }
 }
 
+/// An ask's positions as the solver says them, and what reads its answers
+/// back as types, from [`SolverBridge::lower_ask`].
+#[derive(Default)]
+struct LoweredAsk {
+    positions: Vec<SolverType>,
+    env: Env,
+    noted: RefCell<Noted>,
+    /// The variables standing for positions not known yet.
+    unknowns: RefCell<Vec<Var>>,
+    /// How many variables the ask minted, counting down from
+    /// [`UNKNOWN_POSITION_VAR`], so each is new.
+    fresh: Cell<u32>,
+}
+
+impl LoweredAsk {
+    /// A variable for a position not known yet (`None`), or for one the
+    /// lowering cannot say, which reads back as the type it stands for.
+    fn unknown(&self, position: Option<TypeId>) -> Var {
+        let fresh = self.fresh.get();
+        let var = Var::Infer {
+            id: UNKNOWN_POSITION_VAR - fresh,
+            literal: false,
+        };
+        self.fresh.set(fresh + 1);
+        match position {
+            Some(position) => {
+                (self.noted.borrow_mut().parts).insert(SolverType::Var(var), position);
+            }
+            None => self.unknowns.borrow_mut().push(var),
+        }
+        var
+    }
+}
+
+/// What one trait answers of a receiver's associated type.
+enum Member {
+    /// The trait does not hold, or binds nothing one impl answers.
+    NotHeld,
+    Answered(TypeId),
+    /// An impl answers, but not yet (its header is being resolved) or in no
+    /// type the lowering builds back.
+    Unreadable,
+}
+
 /// The solver's match of one impl block at one receiver, before its answers
 /// are read back as types.
 enum Matched {
@@ -3993,10 +4666,6 @@ enum Matched {
         noted: Box<Noted>,
         /// The variables standing for positions not known yet.
         unknowns: Vec<Var>,
-        /// How many variables the match minted for positions it could not
-        /// say, counting down from [`UNKNOWN_POSITION_VAR`]; the rest are the
-        /// caller's.
-        minted: u32,
     },
     Misses,
 }
@@ -4108,7 +4777,7 @@ struct CallQuestion {
     scope: ModuleId,
     module: ModuleSource,
     required: Option<TraitDeclId>,
-    asked: Vec<Option<SolverType>>,
+    asked: ParamArgs,
     through_ref: Option<bool>,
 }
 
@@ -4172,6 +4841,14 @@ fn place_binder<'a>(
     }
 }
 
+/// The slot of `owner`'s own that a binder names.
+fn slot_of(owner: DefId) -> impl Fn(Binder) -> Option<u32> {
+    move |binder| match binder {
+        Binder::Param(id) if id.owner == owner => Some(id.index),
+        Binder::Param(_) | Binder::Family(_) => None,
+    }
+}
+
 /// A body an answer owes, keyed as synthesis keys the request for it.
 pub(super) struct OwedBody {
     pub(super) head: TypeHead,
@@ -4198,5 +4875,5 @@ struct Question {
     ty: SolverType,
     trait_: TraitDeclId,
     /// The arguments the asking bound writes for the trait's own parameters.
-    args: Vec<SolverType>,
+    args: WrittenArgs,
 }

@@ -49,10 +49,11 @@ pub struct Runner {
     pub programs: List<String> = ["cargo"],
     /// The directories of those tools, as a `PATH` to search first.
     pub tool_path: String = "",
-    /// The most Runs one review makes. Retrying a defect that does not
-    /// reproduce, such as a race, spends a review's turns on nothing, so past
-    /// this the reviewer answers from what it has.
-    pub runs: i32 = 12,
+    /// The most Runs one reviewer makes. Retrying a run that will not show what
+    /// it is after, such as a race, spends a review's turns on nothing, so past
+    /// this the reviewer answers from what it has. Twenty reviewers at three
+    /// each keep a review's runs within what `eddy.yml`'s timeout allows.
+    pub runs: i32 = 3,
 }
 
 /// Shell that moves into the tree at `$0` and has `mise` read that tree's
@@ -77,7 +78,7 @@ pub struct Ran {
 }
 
 /// How long one Run may take, in seconds, unless it asks for another time.
-pub global RUN_TIMEOUT: i32 = 900;
+global RUN_TIMEOUT: i32 = 900;
 
 /// The longest time, in seconds, a Run may ask for.
 global RUN_TIMEOUT_LIMIT: i32 = 1800;
@@ -90,20 +91,20 @@ global PREBUILD_TIMEOUT: i32 = 3600;
 /// error and a test's verdict come last.
 global RUN_TAIL: i32 = 20_000;
 
-pub struct WriteInput {
-    pub file_path: String,
-    pub content: String,
+struct WriteInput {
+    file_path: String,
+    content: String,
 }
 
-pub struct RunInput {
-    pub program: String = "cargo",
-    pub args: List<String>,
-    pub timeout: i32 = RUN_TIMEOUT,
+struct RunInput {
+    program: String = "cargo",
+    args: List<String>,
+    timeout: i32 = RUN_TIMEOUT,
 }
 
 impl RunInput {
     /// The program and then its arguments, as `run_command` takes them.
-    pub fn command(&self) -> List<String> {
+    fn command(&self) -> List<String> {
         let mut command = [self.program] as List<String>;
         command.extend(&self.args);
         return command;
@@ -611,28 +612,43 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     }
 
     /// `path` inside the root, or an error when it leaves the root.
-    pub fn resolve(&self, path: &String) -> Result<String, String> {
+    fn resolve(&self, path: &String) -> Result<String, String> {
         let root = fs::Path::parse(&self.root).unwrap();
         // Or no path would compare as inside it.
-        assert root == self.root, "a workspace's root must be spelled as a Path spells it";
+        assert root.as_str_slice() == self.root.as_str_slice(), "a workspace's root must be spelled as a Path spells it";
         let full = root.join(unrooted(path)).map_err(|e| `${e}`)?;
-        if full != self.root && !full.starts_with(`${self.root}/`) {
+        if full.as_str_slice() != self.root.as_str_slice() && !full.starts_with(`${self.root}/`) {
             return Err(`${*path} is outside the repository`);
         }
         return Ok(full.to_string());
     }
 
-    /// ripgrep matches a glob with a `/` against the path from the current
-    /// directory, so such a glob is put under the root. One without matches
-    /// a file name anywhere.
+    /// ripgrep reads a glob as a `.gitignore` line, so one with a `/` is
+    /// matched against the path from the current directory, which a leading
+    /// `/` names: such a glob is put under the root. One without matches a
+    /// file name anywhere.
     fn anchor(&self, glob: &String) -> String {
         let [negation, body] = match glob.strip_prefix("!") {
             Some(rest) => ["!", rest.to_string()],
             null => ["", *glob],
         };
-        let rooted = if body.contains("/") { `${self.root}/${unrooted(&body)}` } else { body };
+        let rooted = if body.contains("/") { `${under_preopen(&self.root)}/${unrooted(&body)}` } else { body };
         return `${negation}${rooted}`;
     }
+}
+
+/// What `path` adds to the preopen's own path: `/` before each name it
+/// reaches, and nothing for the preopen itself. Appended to the host's path of
+/// the preopen, it is the host's path of `path`.
+internal fn under_preopen(path: &String) -> String {
+    let folded = fs::Path::parse(path).unwrap().to_string();
+    // A folded path is `.`, then `/` and a name for each name.
+    return folded.substr_bytes(1, folded.len());
+}
+
+test "a path adds its names to the preopen's own path" {
+    assert under_preopen(&"a/../b/c") == "/b/c";
+    assert under_preopen(&".") == "";
 }
 
 /// `path` without the leading `/` that names the root.

@@ -12,6 +12,7 @@ pub mod kiln;
 mod location;
 mod query;
 mod references;
+mod rename;
 pub mod scip;
 pub mod semantic_tokens;
 pub mod server;
@@ -26,6 +27,7 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use wado_compiler::kiln::InvocationIndex;
+use wado_compiler::module_source::ModuleSource;
 use wado_compiler::reach_report::{ReachEntry, reach_of, reach_report};
 use wado_compiler::semantics::Semantics;
 use wado_compiler::{
@@ -42,6 +44,10 @@ pub use host::FilesystemCompilerHost;
 pub use hover::{HoverResult, MarkupContent, MarkupKind};
 pub use inlay_hints::{InlayHint, InlayHintKind};
 pub use references::ReferenceLocation;
+pub use rename::{
+    FileRename, NameChange, RenameEdit, RenameError, RenameNotice, RenamePlan, RenameTarget,
+    WireNames,
+};
 pub use text::PositionEncoding;
 pub use trace_sink::install_stderr_trace_sink;
 pub use uri::{Uri, UriScheme};
@@ -153,6 +159,11 @@ impl Snapshot {
             .collect();
         out.extend(
             wado_compiler::check_affine_moves_semantic(&self.sem)
+                .into_iter()
+                .map(Into::into),
+        );
+        out.extend(
+            wado_compiler::check_writes(&self.sem)
                 .into_iter()
                 .map(Into::into),
         );
@@ -439,7 +450,8 @@ impl Engine {
             Ok(def) => Ok((snapshot, def)),
             Err(SymbolResolveError::ModuleNotLoaded) => Err(SymbolQueryError::ModuleNotFound),
             Err(SymbolResolveError::SymbolNotFound) => {
-                let module = snapshot.sem.resolve_notation_module(&notation.module);
+                let module = (snapshot.sem.resolve_notation_module(&notation.module))
+                    .expect("the notation's module resolved, or it would not be loaded");
                 let available = match &notation.receiver {
                     Some(receiver) => {
                         snapshot
@@ -529,6 +541,80 @@ impl Engine {
             def.ast_id,
             include_declaration,
         ))
+    }
+
+    /// Rename the declaration `target` names to `new_name`, checked against an
+    /// analysis of the renamed sources (see the `rename` module). `uri` is an
+    /// open document that loads every module the rename may reach, typically
+    /// a synthetic entry importing the whole package. `wire` says what a
+    /// renamed member's wire name does. Nothing is written: the plan says what
+    /// to write.
+    pub async fn rename<H: CompilerHost>(
+        &self,
+        uri: &str,
+        target: &RenameTarget<'_>,
+        new_name: &str,
+        wire: WireNames,
+        host: &H,
+    ) -> Result<RenamePlan, RenameError> {
+        let snapshot = self
+            .snapshot(uri, host)
+            .await
+            .ok_or(RenameError::Unavailable)?;
+        let doc = self.documents.get(uri).ok_or(RenameError::Unavailable)?;
+        let errors = rename::analysis_faults(&snapshot.diagnostics, snapshot.sem.is_complete());
+        if !errors.is_empty() {
+            return Err(RenameError::Incomplete { errors });
+        }
+        let sem = &snapshot.sem;
+        let entry = &sem.entry_module_source;
+        // What a rename may edit, read once: the package's own modules.
+        let mut texts: IndexMap<ModuleSource, String> = IndexMap::new();
+        for module in sem.modules.keys().filter(|m| m.is_entry_package()) {
+            let text = if module == entry {
+                doc.text.clone()
+            } else if let Some(path) = module.file() {
+                // The analysis just read it, so a failure here is the file
+                // changing underneath: refuse rather than miss its references.
+                let unreadable = |reason: String| RenameError::Incomplete {
+                    errors: vec![format!("{path}: {reason}")],
+                };
+                let bytes = host
+                    .load_source(&path)
+                    .await
+                    .map_err(|e| unreadable(e.to_string()))?;
+                String::from_utf8(bytes).map_err(|e| unreadable(e.to_string()))?
+            } else {
+                continue;
+            };
+            texts.insert(module.clone(), text);
+        }
+        let text_of = |module: &ModuleSource| texts.get(module).cloned();
+        let def = rename::target_def(sem, target, text_of)?;
+        let draft = rename::draft(sem, def, new_name, wire, text_of)?;
+
+        let renamed_texts = draft.renamed_texts();
+        let files: IndexMap<String, Vec<u8>> = renamed_texts
+            .iter()
+            .filter(|(module, _)| *module != entry)
+            .filter_map(|(module, text)| Some((module.file()?, text.clone().into_bytes())))
+            .collect();
+        let entry_text = renamed_texts
+            .get(entry)
+            .cloned()
+            .unwrap_or_else(|| doc.text.clone());
+        let overlay = rename::Overlay::new(host, files);
+        let collector = DiagnosticCollector::silencing(&overlay);
+        let renamed = build_semantics(
+            &entry_text,
+            &Uri::new(uri).to_filename(),
+            doc.invocations.clone(),
+            &collector,
+        )
+        .await;
+        let errors = rename::analysis_faults(&collector.take_diagnostics(), renamed.is_complete());
+        rename::verify(&draft, &renamed, errors)?;
+        Ok(draft.into_plan(|module| location::module_uri(entry, module, uri)))
     }
 
     /// Highlight every occurrence (Read/Write) of a symbol named by notation

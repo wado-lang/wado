@@ -1,0 +1,22 @@
+// A projection satisfies what its declaration bounds it by, at the arguments
+// written there: `H::It: Conv<i32>` does not satisfy `Conv<String>`. The
+// solver read the declared bound by its trait alone and accepted it.
+
+trait Conv<T> with () { }
+
+trait Holder with () {
+    type It: Conv<i32>;
+}
+
+fn need<X: Conv<String>>() -> i32 {
+    return 1;
+}
+
+fn via<H: Holder>() -> i32 {
+    return need::<H::It>();
+}
+
+test { }
+
+__DATA__
+{ "compile_error": "does not implement trait 'Conv<String>'" }

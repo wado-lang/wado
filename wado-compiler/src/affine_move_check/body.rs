@@ -27,6 +27,24 @@ use super::{AffineMoveError, Drops, Gone, MoveError};
 /// The errors of every body reify made outside the snapshot modules, emitted
 /// or not.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
+    let mut out = Vec::new();
+    judged_bodies(sem, |module, function, twin, judged| {
+        check_function(sem, drops, module, function, twin, judged, &mut out);
+    });
+    refuse_self_copied_out(sem, &mut out);
+    note_fallbacks(sem, &mut out);
+    let mut seen = IndexSet::default();
+    out.retain(|error| seen.insert(format!("{error:?}")));
+    out
+}
+
+/// Hand `judge` each body a check over TIR judges, of every module outside the
+/// snapshots, with the `unchecked` twin holding the rest of its body where it
+/// states a `contract`.
+pub(crate) fn judged_bodies(
+    sem: &Semantics,
+    mut judge: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>, Judged),
+) {
     let trait_defaults: IndexSet<DefId> = sem
         .tir_modules
         .iter()
@@ -36,7 +54,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
             _ => None,
         })
         .collect();
-    let mut out = Vec::new();
     for (source, module) in &sem.tir_modules {
         if sem.snapshot_modules.contains(source) {
             continue;
@@ -55,23 +72,10 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
                     .def_id
                     .and_then(|def| twins.get(&def))
                     .map(|twin| twin.borrow());
-                check_function(
-                    sem,
-                    drops,
-                    module,
-                    &function,
-                    twin.as_deref(),
-                    judged,
-                    &mut out,
-                );
+                judge(module, &function, twin.as_deref(), judged);
             }
         }
     }
-    refuse_self_copied_out(sem, &mut out);
-    note_fallbacks(sem, &mut out);
-    let mut seen = IndexSet::default();
-    out.retain(|error| seen.insert(format!("{error:?}")));
-    out
 }
 
 /// Refuse each by-value `self` a call reads out of a `&mut` to a copyable
@@ -133,7 +137,7 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
 /// trait's default, a default's holder, or a test's or a global initializer's
 /// (`None`).
 #[derive(Clone, Copy)]
-struct Judged(Option<DefId>);
+pub(crate) struct Judged(Option<DefId>);
 
 /// How the check judges `function`, if it does: an impl's replay of a
 /// trait's default body, an `unchecked` twin and what the compiler made are
@@ -234,12 +238,11 @@ fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
         .and_then(LocalMethodName::trait_decl)
         == Some(drop_trait);
     let receiver = function.params.first()?;
-    (implements_drop && receiver.is_self() && !sem.types.is_reference(receiver.type_id)).then_some(
-        Var::Local {
+    (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
+        .then_some(Var::Local {
             frame: 0,
             index: receiver.local_index,
-        },
-    )
+        })
 }
 
 /// A binding the check follows.
@@ -717,7 +720,7 @@ impl<'t, 's> Walker<'t, 's> {
                 frame: self.frame,
                 index,
             })
-            .filter(|&var| self.types().represents_mut_ref(self.local(var).type_id))
+            .filter(|&var| self.types().is_mut_ref(self.local(var).type_id))
             .map(|var| (var, self.var_name(var)))
             .collect()
     }
@@ -831,18 +834,18 @@ impl<'t, 's> Walker<'t, 's> {
         let Root::Var(var) = place.root else {
             return;
         };
-        self.local_use(var, place.root_span);
+        self.local_use(var, place);
         if let Some(moved_at) = self.moved_overlap(var, &place.fields) {
             let name = self.var_name(var);
             self.report(MoveError::UseAfterMove { name, moved_at }, place.root_span);
         }
     }
 
-    /// Note `var`, read at `span`, as a capture where it is one, and check
-    /// what it holds is live.
-    fn local_use(&mut self, var: Var, span: Span) {
+    /// Note `var`, the root of `place`, as a capture where it is one, and
+    /// check what it holds at `place` is live.
+    fn local_use(&mut self, var: Var, place: &Place<'_>) {
         self.note_capture(var);
-        self.refuse_dangling(var, span);
+        self.refuse_dangling(var, place);
     }
 
     fn note_capture(&mut self, var: Var) {
@@ -852,8 +855,9 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// Refuse a read of `holder` once a local it refers into moved or dropped.
-    fn refuse_dangling(&mut self, holder: Var, span: Span) {
+    /// Refuse a read of `holder` at `place` once a local it refers into there
+    /// moved or dropped.
+    fn refuse_dangling(&mut self, holder: Var, place: &Place<'_>) {
         // A binding the compiler minted hands on the value it holds, which was
         // judged where it formed.
         if is_compiler_minted(&self.local(holder).name) {
@@ -862,7 +866,9 @@ impl<'t, 's> Walker<'t, 's> {
         let Some(owners) = self.flow.holders.get(&holder) else {
             return;
         };
-        let gone = owners
+        let span = place.root_span;
+        let gone = self
+            .element_held(holder, place, owners)
             .iter()
             .find_map(|(owner, site)| self.site_gone(holder, owner, site));
         if let Some((owner, gone)) = gone {
@@ -993,15 +999,15 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// A `&mut` use of the place `expr` writes through: of the local it is
-    /// rooted in, and of each affine local or temporary that local writes
-    /// through to.
+    /// A `&mut` use of the place `expr` writes through, or lends as a `&mut`:
+    /// of the local it is rooted in, and of each affine local or temporary that
+    /// local writes through to.
     fn disturb(&mut self, expr: &'t TirExpr) {
         let Some(Root::Var(via)) = self.write_root(expr) else {
             return;
         };
         let path = self
-            .place_of(expr)
+            .place_of(borrowed(expr).unwrap_or(expr))
             .map(|place| place.owned_fields())
             .unwrap_or_default();
         let at = self.event(expr.span);
@@ -1082,7 +1088,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             Root::Var(var) => *var,
         };
-        self.local_use(var, place.root_span);
+        self.local_use(var, place);
         let name = self.var_name(var);
         if place.through_reference {
             let type_name = self.type_name(moved.type_id);
@@ -1686,7 +1692,7 @@ impl<'t, 's> Walker<'t, 's> {
     fn store_through_call(&mut self, call: &'t TirExpr) {
         let (callee, args) = call_operands(self.sem(), call);
         let through: Vec<usize> = (0..args.len())
-            .filter(|&i| self.types().represents_mut_ref(args[i].type_id))
+            .filter(|&i| self.types().is_mut_ref(args[i].type_id))
             .collect();
         let stores: Vec<(Vec<Root>, Owners)> = through
             .iter()
@@ -1695,7 +1701,11 @@ impl<'t, 's> Walker<'t, 's> {
                 (self.write_targets(args[i]), owners)
             })
             .collect();
-        let receiver_kept = call.marks().element_store;
+        // A store drops an element of the type it hands in; a swap hands in none.
+        let receiver_kept = call.marks().element_store
+            && !args[1..]
+                .iter()
+                .any(|arg| self.carries_drop_glue(arg.type_id));
         for &i in &through {
             if !(receiver_kept && i == 0) {
                 self.disturb(args[i]);
@@ -1842,7 +1852,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
     /// `var` was bound to as it was built, and nothing has stored into since,
     /// holds only what that element referred into there.
-    fn element_held(&self, var: Var, place: &Place<'t>, held: &Owners) -> Owners {
+    fn element_held(&self, var: Var, place: &Place<'_>, held: &Owners) -> Owners {
         let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
             let index: usize = place.fields.first()?.parse().ok()?;
             elements.get(index)
@@ -1894,7 +1904,7 @@ impl<'t, 's> Walker<'t, 's> {
         let (_, args) = call_operands(self.sem(), reference);
         let mut owners = Owners::default();
         for arg in args {
-            let held = if self.types().represented_ref_kind(arg.type_id).is_some() {
+            let held = if self.types().is_reference(arg.type_id) {
                 self.referent_contents(arg)
             } else {
                 self.owners_of(arg)
@@ -2060,7 +2070,7 @@ impl<'t, 's> Walker<'t, 's> {
         self.bind_pattern(pattern);
         // A tuple taken apart as it is built refers element by element.
         if let TirPattern::Tuple(elements, _) = pattern
-            && let TirExprKind::TupleLiteral { elements: values } = &value.kind
+            && let Some(values) = literal_fields(value)
             && values.len() == elements.len()
         {
             for (element, value) in elements.iter().zip(values) {
@@ -2280,7 +2290,7 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 self.bind_var(var);
                 if let Some(value) = value {
-                    if !is_mut && let TirExprKind::TupleLiteral { elements } = &value.kind {
+                    if !is_mut && let Some(elements) = literal_fields(value) {
                         let held = elements.iter().map(|element| self.owners_of(element));
                         self.shared.built_tuples.insert(var, held.collect());
                     }
@@ -2590,6 +2600,16 @@ fn forwarded_base(forwarded: &TirExpr) -> &TirExpr {
         unreachable!("a forwarded field is read off its base")
     };
     past_deref(base)
+}
+
+/// The elements of the tuple literal `value`, where each is one field of the
+/// tuple it builds. Until monomorphization a spread of a tuple holding a pack
+/// stands for several.
+fn literal_fields(value: &TirExpr) -> Option<&[TirExpr]> {
+    let TirExprKind::TupleLiteral { elements } = &value.kind else {
+        return None;
+    };
+    (!elements.iter().any(TirExpr::splices_pack)).then_some(elements.as_slice())
 }
 
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped

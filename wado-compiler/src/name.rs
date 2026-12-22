@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 use std::fmt;
 use std::fmt::Write as _;
 use std::hash::Hash;
+use wado_path_pattern::WadoPath;
 
 /// The one character every name the compiler mints starts with, whether local,
 /// label, global, or synthesized struct or function. A Wado identifier holds no
@@ -294,10 +295,12 @@ pub fn diagnostic_function_name(
 }
 
 /// The name of the module whose file is `path` inside the package whose
-/// coordinate is `coordinate` (`acme:app@1.0.0+build.5`).
+/// coordinate is `coordinate` (`acme:app@1.0.0+build.5`). `path` is relative
+/// to the package root, and the coordinate stands where its `./` would.
 #[must_use]
 pub fn packaged_module_name(coordinate: &str, path: &str) -> String {
-    format!("{coordinate}/{path}")
+    let path = WadoPath::parse(path).expect("a package's paths fold");
+    format!("{coordinate}/{}", path.suffix())
 }
 
 /// How coverage and a profile name a function `name` declared under `owner`,

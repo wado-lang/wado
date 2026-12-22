@@ -1,0 +1,43 @@
+// A newtype over a `&mut` lends its place to an arm as the `&mut` does, so an
+// assignment to it inside the arm is lost the same way, in every form that
+// holds a binding.
+
+type OptMut = &mut Option<i32>;
+
+fn in_match(o: OptMut) -> i32 {
+    match o {
+        Some(v) => {
+            *o = Some(*v + 1);
+            return 1;
+        },
+        null => return 0,
+    }
+}
+
+fn in_if_let(o: OptMut) {
+    if let Some(v) = o {
+        *o = Some(*v + 1);
+    }
+}
+
+fn in_while_let(o: OptMut) -> i32 {
+    let mut n = 0;
+    while let Some(v) = o {
+        n += *v;
+        *o = null;
+    }
+    return n;
+}
+
+test {
+    let mut a: Option<i32> = Some(1);
+    in_match(&mut a as OptMut);
+    in_if_let(&mut a as OptMut);
+    in_while_let(&mut a as OptMut);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":10:13: analysis error: `o` is assigned inside the arm that holds it, whose end stores the binding back over the assignment; assign through the binding, or match `o` by value; 19:9: `o` is assigned inside the arm that holds it, whose end stores the binding back over the assignment; assign through the binding, or match `o` by value; 27:9: `o` is assigned inside the arm that holds it, whose end stores the binding back over the assignment; assign through the binding, or match `o` by value"
+}

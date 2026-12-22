@@ -18,7 +18,7 @@ use crate::tir::{
     TypeArgMap, TypeId, TypeParamId,
 };
 use crate::token::Span;
-use crate::type_table::{AnonStructId, ReceiverAssocTypes, TypeTable};
+use crate::type_table::{AnonStructId, TypeTable};
 
 /// Tracks struct monomorphization state
 pub(super) struct StructInstState {
@@ -42,11 +42,10 @@ pub(super) struct StructInstState {
     /// index, whose origin's methods are yet to be instantiated.
     pub pending_shapes: Vec<(AnonStructId, usize)>,
     /// Each open shape by the receiver its synthesized methods name, and the
-    /// methods and associated types each substitution from it instantiates.
-    /// Kept across runs: a run drops the open shapes and their methods.
+    /// methods each substitution from it instantiates. Kept across runs: a run
+    /// drops the open shapes and their methods.
     pub open_shape_heads: IndexMap<FqTypeName, AnonStructId>,
     pub shape_methods: IndexMap<AnonStructId, Vec<Rc<RefCell<TirFunction>>>>,
-    pub shape_assoc_types: IndexMap<AnonStructId, ReceiverAssocTypes>,
 }
 
 /// Tracks function monomorphization state
@@ -111,7 +110,7 @@ impl FuncInstState {
         type_table: &TypeTable,
     ) -> Option<ModuleSource> {
         if let Some(trait_name) = &info.trait_name {
-            let instance = type_table.peel_refs(instance);
+            let instance = type_table.peel_spelled_refs(instance);
             if self.trait_env.has_any_methodful_impl_by_receiver(
                 &type_table.impl_receiver_key(instance),
                 trait_name.called_decl(),
@@ -142,9 +141,6 @@ pub(super) struct Monomorphizer {
     /// The row each effect parameter of the impl being instantiated stands for
     /// at this instance.
     pub current_effect_rows: EffectRows,
-    /// Each type param of the function being instantiated, by the binder a
-    /// `T^Trait<U>::method` name spells it as.
-    pub current_param_substitution_key: IndexMap<FqTypeName, TypeParamId>,
     /// Each pack's whole tuple while one unrolled element is substituted, for
     /// a `[..T]` spelling that still means the whole.
     pub pack_splice_bindings: RefCell<TypeArgMap>,
@@ -206,7 +202,6 @@ impl Monomorphizer {
                 pending_shapes: Vec::new(),
                 open_shape_heads: IndexMap::default(),
                 shape_methods: IndexMap::default(),
-                shape_assoc_types: IndexMap::default(),
             },
             functions: FuncInstState {
                 instantiated: IndexMap::default(),
@@ -222,7 +217,6 @@ impl Monomorphizer {
             current_impl_type_params: Vec::new(),
             current_impl_receiver: None,
             current_effect_rows: IndexMap::default(),
-            current_param_substitution_key: IndexMap::default(),
             pack_splice_bindings: RefCell::new(IndexMap::default()),
             unrolled_local_claims: RefCell::new(IndexSet::default()),
             expanding: Vec::new(),

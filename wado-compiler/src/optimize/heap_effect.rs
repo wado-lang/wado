@@ -1095,7 +1095,7 @@ impl HeapEffects<'_> {
         match tt.get(payload) {
             ResolvedType::TypeParam { .. } => arg_of(payload),
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => {
-                let pointee = tt.peel_refs(payload);
+                let pointee = tt.peel_spelled_refs(payload);
                 if !matches!(tt.get(pointee), ResolvedType::TypeParam { .. }) {
                     return None;
                 }

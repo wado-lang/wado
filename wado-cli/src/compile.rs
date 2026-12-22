@@ -14,9 +14,7 @@ use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
-use wado_compiler::{
-    CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
-};
+use wado_compiler::{CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, wit_bundle};
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, RootLock, keyed_lib_entry, normalize_path, relative_path,
 };
@@ -26,7 +24,7 @@ use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
 use crate::cache::BuildOwner;
 use crate::compiler_host::{Binding, FilesystemCompilerHost, bind};
-use crate::coverage_host::profile_file;
+use crate::coverage_report::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
     Acquisition, Resolution, fetch_component_dependencies, inline_path,
@@ -521,11 +519,8 @@ pub(crate) fn entry_profile(
 pub(crate) fn render_error_diagnostics(diagnostics: &[Diagnostic]) -> Option<String> {
     let rendered: Vec<String> = diagnostics
         .iter()
-        .filter(|d| matches!(d.severity, Severity::Error | Severity::Fatal))
-        .map(|d| match &d.span {
-            Some(span) => format!("{}:{}:{}: {}", span.file, span.line, span.column, d.message),
-            None => d.message.clone(),
-        })
+        .filter(|d| d.severity.is_error())
+        .map(Diagnostic::located_message)
         .collect();
     (!rendered.is_empty()).then(|| rendered.join("\n"))
 }
@@ -2217,7 +2212,7 @@ mod kiln_dir_module_tests {
         rewrite_local_dir_modules(&mut inline, &root, &Disk).unwrap();
         match &inline[0].module {
             GeneratorModule::LocalPath(p) => {
-                assert_eq!(p.as_str(), "gen-pkg/src/generator.wado");
+                assert_eq!(p.as_str(), "./gen-pkg/src/generator.wado");
             }
             other => panic!("expected LocalPath, got {other:?}"),
         }
@@ -2271,11 +2266,11 @@ mod kiln_dir_module_tests {
         ];
         rewrite_local_dir_modules(&mut inline, &root, &Disk).unwrap();
         match &inline[0].module {
-            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "plain-pkg"),
+            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "./plain-pkg"),
             other => panic!("expected untouched LocalPath, got {other:?}"),
         }
         match &inline[1].module {
-            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "gen.wado"),
+            GeneratorModule::LocalPath(p) => assert_eq!(p.as_str(), "./gen.wado"),
             other => panic!("expected untouched LocalPath, got {other:?}"),
         }
 
@@ -2327,7 +2322,7 @@ mod kiln_dir_module_tests {
         // The entry is keyed from the package root and maps to the name the
         // loader will present, its `EntryPoint.filename`.
         assert_eq!(
-            identities.get("example/main.wado").map(String::as_str),
+            identities.get("./example/main.wado").map(String::as_str),
             Some(entry.to_string_lossy().as_ref())
         );
 
@@ -2402,7 +2397,7 @@ mod kiln_dir_module_tests {
         let entry = root.join("src/main.wado");
         let (_invs, identities, _d) = harvest(&entry, &root);
         assert_eq!(
-            identities.get("src/main.wado").map(String::as_str),
+            identities.get("./src/main.wado").map(String::as_str),
             Some(entry.to_string_lossy().as_ref()),
             "the entry maps to its loader name only",
         );

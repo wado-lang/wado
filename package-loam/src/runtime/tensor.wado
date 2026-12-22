@@ -1,4 +1,5 @@
 use { LinearArray } from "core:linear";
+use { Fold } from "./hlo.wado";
 use { HostWeight } from "./weight.wado";
 
 /// A tensor of `E` over the axis list `Axes`, row-major.
@@ -748,6 +749,17 @@ impl ElementKind {
         return self matches { _::I64 | _::I32 };
     }
 
+    /// `v` as this integer element holds it: truncated and saturated as `as`
+    /// converts a float, so -∞ is its least value and ∞ its greatest.
+    pub fn saturated(&self, v: f32) -> i64 {
+        return match self {
+            _::U8 => v as u8 as i64,
+            _::I32 => v as i32 as i64,
+            _::I64 => v as i64,
+            _::Bool | _::F32 | _::F16 | _::BF16 => unreachable(),
+        };
+    }
+
     /// The bytes one element takes as a checkpoint stores it.
     pub fn width(&self) -> i32 {
         return match self {
@@ -1011,14 +1023,6 @@ pub enum BinaryOp {
     Ge,
 }
 
-/// A fold of a step along a row of a row kernel.
-pub enum RowOp {
-    /// Added from 0.0, in the row's order.
-    Sum,
-    /// Folded from negative infinity by `ieee754_max`.
-    Max,
-}
-
 /// A float element narrower than the f32 an [`Expr`] computes in.
 pub enum HalfFloat {
     F16,
@@ -1057,7 +1061,7 @@ pub variant Step {
     Select([i32, i32, i32]),
     /// The step folded along its row, the same at every element of the row.
     /// Only a row kernel (`fused_rows`) runs one.
-    Fold([RowOp, i32]),
+    Fold([Fold, i32]),
 }
 
 /// Constants compare by their bits, since a step stands for what it computes:
@@ -1090,7 +1094,7 @@ impl Step {
             Unary([op, a]) => [2, ReflectEnum::<UnaryOp>::discriminant(&op), a, 0],
             Binary([op, a, b]) => [3, ReflectEnum::<BinaryOp>::discriminant(&op), a, b],
             Select([c, a, b]) => [4, c, a, b],
-            Fold([op, a]) => [5, ReflectEnum::<RowOp>::discriminant(&op), a, 0],
+            Fold([op, a]) => [5, ReflectEnum::<Fold>::discriminant(&op), a, 0],
             Rounded([to, a]) => [6, ReflectEnum::<HalfFloat>::discriminant(&to), a, 0],
         };
     }
@@ -1172,7 +1176,7 @@ impl Expr {
     }
 
     /// This folded along its row by `op`, read at every element of the row.
-    pub fn row(&self, op: RowOp) -> Expr {
+    pub fn row(&self, op: Fold) -> Expr {
         let mut e = *self;
         e.ended(Step::Fold([op, self.last()]));
         return e;
@@ -1181,7 +1185,7 @@ impl Expr {
     /// This summed along its row, divided by `count` where one is given: a
     /// mean.
     pub fn row_sum(&self, count: Option<f32>) -> Expr {
-        let sum = self.row(RowOp::Sum);
+        let sum = self.row(Fold::Sum);
         return match count {
             Some(n) => sum.binary(BinaryOp::Div, &constant(n)),
             null => sum,
@@ -1190,8 +1194,8 @@ impl Expr {
 
     /// The one value a reducing row kernel writes for a row of no elements,
     /// `operands[k]` the value per row operand `k` holds there, or `None` for
-    /// an operand along the row. A fold of nothing is its start, 0.0 for a
-    /// sum and negative infinity for a maximum.
+    /// an operand along the row. A fold of nothing is its identity
+    /// ([`Fold::identity`]).
     pub fn over_empty_row(&self, operands: &List<Option<f32>>) -> f32 {
         let mut values: List<Option<f32>> = [];
         for let step of self.steps {
@@ -1352,23 +1356,31 @@ fn value_at(v: &Slice<f32>, j: i32) -> f32 {
 }
 
 /// `v`'s `n` elements folded by `op`.
-fn folded(op: RowOp, v: &Slice<f32>, n: i32) -> f32 {
-    return match op {
+fn folded(op: Fold, v: &Slice<f32>, n: i32) -> f32 {
+    let mut acc = op.identity();
+    match op {
         _::Sum => {
-            let mut sum: f32 = 0.0;
             for let j of 0..<n {
-                sum += value_at(v, j);
+                acc += value_at(v, j);
             }
-            sum;
         },
         _::Max => {
-            let mut max = -f32::INFINITY;
             for let j of 0..<n {
-                max = f32::ieee754_max(max, value_at(v, j));
+                acc = f32::ieee754_max(acc, value_at(v, j));
             }
-            max;
         },
-    };
+        _::Min => {
+            for let j of 0..<n {
+                acc = f32::ieee754_min(acc, value_at(v, j));
+            }
+        },
+        _::Prod => {
+            for let j of 0..<n {
+                acc *= value_at(v, j);
+            }
+        },
+    }
+    return acc;
 }
 
 /// `a` where `c` is not zero and `b` where it is, element by element.

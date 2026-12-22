@@ -20,11 +20,12 @@ use crate::module_source::{ModuleSource, ParseModules};
 use crate::nir::{FuncId, FunctionKind, FunctionRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind};
 use crate::nir_package::{NirPackage, SpecializationCapHit};
+use crate::nir_value_graph::ValueId;
 use crate::niri::{
     build_callee_map, build_ctfe_builtin_map, is_ctfe_runnable, materializing_globals,
     region_queries,
 };
-use crate::optimize::arena_query::{MarkerBuiltins, RareRuns};
+use crate::optimize::arena_query::{MarkerBuiltins, RareRuns, copy_edge};
 use crate::optimize::is_constant_arg;
 use crate::parallel::Executor;
 use crate::rarity::Rarity;
@@ -292,8 +293,13 @@ pub fn collect_param_gate_remarks(package: &NirPackage, entry: &EntryCode) -> Ve
     }
     let mut sink = RemarkSink::default();
     entry.for_each(package, |func, body| {
+        let values = local_values(body);
         ParamGateScan {
-            params: &params,
+            reads: DecidedReads {
+                body,
+                decided: &params,
+                values: &values,
+            },
             entry,
             home: &func.module_source,
             sink: &mut sink,
@@ -333,11 +339,21 @@ fn parameter_decided_globals(package: &NirPackage) -> IndexMap<GlobalKey, ParamO
             let Some(body) = &func.body else {
                 continue;
             };
-            for (assigned, value) in global_assignments(body) {
+            let assignments = global_assignments(body);
+            if assignments.is_empty() {
+                continue;
+            }
+            let values = local_values(body);
+            for (assigned, value) in assignments {
                 if decided.contains_key(&assigned) {
                     continue;
                 }
-                let Some(param) = reads_decided_global(body, value, &decided) else {
+                let reads = DecidedReads {
+                    body,
+                    decided: &decided,
+                    values: &values,
+                };
+                let Some(param) = reads.under(value).map(|origin| origin.param.clone()) else {
                     continue;
                 };
                 let via = Some(assigned.1.clone());
@@ -376,30 +392,91 @@ fn global_assignments(body: &Body) -> Vec<(GlobalKey, Operand)> {
     out
 }
 
-/// The parameter deciding some global that the expression rooted at `op` reads.
-fn reads_decided_global(
-    body: &Body,
-    op: Operand,
-    decided: &IndexMap<GlobalKey, ParamOrigin>,
-) -> Option<String> {
-    body.find_in_nodes_under(NodeRef::Expr(op.as_expr()?), |node| {
-        if let NodeRef::Expr(e) = node
-            && let ExprKind::GlobalVarGet {
-                module_source,
-                name,
-            } = &body.exprs[e].kind
-            && let Some(origin) = decided.get(&(module_source.clone(), name.clone()))
-        {
-            return Some(origin.param.clone());
+/// Every value `body` binds or assigns to each local, so a read of the local
+/// stands for a read of what it was given.
+fn local_values(body: &Body) -> IndexMap<u32, Vec<Operand>> {
+    let mut values: IndexMap<u32, Vec<Operand>> = IndexMap::default();
+    body.for_each_reachable_node(|node| {
+        if let Some((local, value)) = copy_edge(body, node) {
+            values.entry(local).or_default().push(value);
         }
-        None
-    })
+    });
+    values
+}
+
+/// Which decided global an expression reads, directly or through the values
+/// of the locals it reads: a pass that binds the read to a local first moves
+/// it, not the dependence.
+struct DecidedReads<'a> {
+    body: &'a Body,
+    decided: &'a IndexMap<GlobalKey, ParamOrigin>,
+    values: &'a IndexMap<u32, Vec<Operand>>,
+}
+
+impl<'a> DecidedReads<'a> {
+    fn under(&self, op: Operand) -> Option<&'a ParamOrigin> {
+        self.under_unseen(op, &mut IndexSet::default())
+    }
+
+    fn at(&self, node: NodeRef) -> Option<&'a ParamOrigin> {
+        self.at_unseen(node, &mut IndexSet::default())
+    }
+
+    /// `seen` holds the locals already followed, so a loop-carried local ends
+    /// the search.
+    fn under_unseen(&self, op: Operand, seen: &mut IndexSet<u32>) -> Option<&'a ParamOrigin> {
+        match op {
+            Operand::Value(v) => self.through_value(v, seen),
+            Operand::Expr(e) => self
+                .body
+                .find_in_nodes_under(NodeRef::Expr(e), |node| self.at_unseen(node, seen)),
+        }
+    }
+
+    /// What the node itself reads: a decided global, or a local, as a node or
+    /// inside a promoted operand, which is no node of its own.
+    fn at_unseen(&self, node: NodeRef, seen: &mut IndexSet<u32>) -> Option<&'a ParamOrigin> {
+        if let NodeRef::Expr(e) = node {
+            match &self.body.exprs[e].kind {
+                ExprKind::GlobalVarGet {
+                    module_source,
+                    name,
+                } => return self.decided.get(&(module_source.clone(), name.clone())),
+                ExprKind::Local { index, .. } => return self.through_local(*index, seen),
+                _ => {}
+            }
+        }
+        let mut values = Vec::new();
+        self.body
+            .for_each_operand(node, |op| values.extend(op.as_value()));
+        values.into_iter().find_map(|v| self.through_value(v, seen))
+    }
+
+    fn through_value(&self, v: ValueId, seen: &mut IndexSet<u32>) -> Option<&'a ParamOrigin> {
+        let mut locals = IndexSet::default();
+        self.body.values.collect_opaque_locals(v, &mut locals);
+        locals
+            .into_iter()
+            .find_map(|local| self.through_local(local, seen))
+    }
+
+    /// A local given one value reads it wherever it is read. One given several
+    /// may be read before a later one, which then decides nothing there.
+    fn through_local(&self, local: u32, seen: &mut IndexSet<u32>) -> Option<&'a ParamOrigin> {
+        if !seen.insert(local) {
+            return None;
+        }
+        let [value] = self.values.get(&local)?.as_slice() else {
+            return None;
+        };
+        self.under_unseen(*value, seen)
+    }
 }
 
 type GlobalKey = (ModuleSource, String);
 
 struct ParamGateScan<'a> {
-    params: &'a IndexMap<GlobalKey, ParamOrigin>,
+    reads: DecidedReads<'a>,
     entry: &'a EntryCode<'a>,
     /// The module of the function walked.
     home: &'a ModuleSource,
@@ -412,41 +489,37 @@ impl ParamGateScan<'_> {
     /// Walk from the root, not over the arena: `StmtKind` has no tombstone, so
     /// a detached `If` still occupies its slot.
     ///
-    /// Each node carries the span of the innermost scrutinee it sits inside, or
-    /// `None` outside every scrutinee. It passes to children unchanged and is
-    /// replaced, never cleared, on entering a nested scrutinee.
+    /// Each node carries the outermost scrutinee in the entry code it sits
+    /// inside, or `None` outside every such scrutinee. A read the passes bound
+    /// to a local first reaches the scrutinees nested in it too, such as an
+    /// inlined callee's `if`, and the gate the source wrote is the outer one.
     fn walk(&mut self, body: &Body) {
-        let mut stack = vec![(NodeRef::Block(body.root()), None)];
+        let mut stack: Vec<(NodeRef, Option<(Span, ModuleSource)>)> =
+            vec![(NodeRef::Block(body.root()), None)];
         while let Some((node, gate)) = stack.pop() {
-            if let (NodeRef::Expr(e), Some(span)) = (node, gate) {
-                self.report(body, e, span);
+            if let (NodeRef::Expr(e), Some((span, module))) = (node, &gate) {
+                self.report(e, *span, module);
             }
-            let scrutinee = branch_gate(body, node)
-                .and_then(|(op, span)| Some((NodeRef::Expr(op.as_expr()?), span)));
+            let scrutinee = branch_gate(body, node).filter(|_| gate.is_none());
+            let scrutinee = scrutinee.and_then(|(op, span)| {
+                let module = self.entry.module_of(span, self.home)?.clone();
+                Some((NodeRef::Expr(op.as_expr()?), (span, module)))
+            });
             body.for_each_child(node, |c| {
-                let child_gate = match scrutinee {
-                    Some((s, span)) if s == c => Some(span),
-                    _ => gate,
+                let child_gate = match &scrutinee {
+                    Some((s, entered)) if *s == c => Some(entered.clone()),
+                    _ => gate.clone(),
                 };
                 stack.push((c, child_gate));
             });
         }
     }
 
-    fn report(&mut self, body: &Body, expr: ExprId, span: Span) {
-        let ExprKind::GlobalVarGet {
-            module_source,
-            name,
-        } = &body.exprs[expr].kind
-        else {
+    fn report(&mut self, expr: ExprId, span: Span, module: &ModuleSource) {
+        let Some(origin) = self.reads.at(NodeRef::Expr(expr)) else {
             return;
         };
-        let Some(origin) = self.params.get(&(module_source.clone(), name.clone())) else {
-            return;
-        };
-        let Some(module) = self.entry.module_of(span, self.home).cloned() else {
-            return;
-        };
+        let module = module.clone();
         let param = &origin.param;
         let read = match &origin.via {
             Some(global) => format!("is still read here through global `{global}`"),
@@ -558,17 +631,17 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
     sink.remarks
 }
 
-/// Report each call `unchecked` marks whose check the optimizer removed
-/// anyway: under `-f contract-checks` no report its contract copied survives,
-/// while the call's own code does, so the marker removes nothing a guard has
-/// not. `marked` holds the spans `lower::contract_checks` gave those reports.
-pub fn collect_needless_unchecked_remarks(
+/// Each call `vouched` marks whose check the optimizer removed anyway, and
+/// its module: under `-f contract-checks` no report its contract copied
+/// survives, while the call's own code does. `marked` holds the spans
+/// `lower::contract_checks` gave those reports.
+pub fn needless_vouched_calls(
     package: &NirPackage,
     entry: &EntryCode,
     marked: &IndexSet<Span>,
-) -> Vec<Remark> {
+) -> IndexMap<Span, ModuleSource> {
     if marked.is_empty() {
-        return Vec::new();
+        return IndexMap::default();
     }
     // Lowering spans what a call becomes as the statement around it as often
     // as the call itself, so a node starting on the call's line keeps the
@@ -610,13 +683,18 @@ pub fn collect_needless_unchecked_remarks(
             }
         });
     });
+    alive.retain(|span, _| !reported.contains(span));
+    alive
+}
+
+/// Report each call of `needless`, which [`needless_vouched_calls`] found
+/// and a compile checking only such calls confirmed: the marker removes
+/// nothing a build without `-f contract-checks` would not.
+pub fn needless_vouched_remarks(needless: IndexMap<Span, ModuleSource>) -> Vec<Remark> {
     let mut sink = RemarkSink::default();
-    for (span, module) in alive {
-        if reported.contains(&span) {
-            continue;
-        }
+    for (span, module) in needless {
         sink.push(Remark {
-            message: "`unchecked` removes no check here: the optimizer removes this call's \
+            message: "`vouched` removes no check here: the optimizer removes this call's \
                       contract check without it"
                 .to_string(),
             module,

@@ -95,10 +95,10 @@ pub struct Url {
 impl Eq for Url;
 
 fn default_port_for_scheme<S: AsStrSlice>(scheme: S) -> u16 {
-    if scheme == "http" || scheme == "ws" {
-        return 80;
-    }
-    return 443;
+    return match scheme.as_str_slice() {
+        "http" | "ws" => 80,
+        _ => 443,
+    };
 }
 
 /// Peels `#fragment` then `?query` off `input`, as `[rest, query, fragment]`.
@@ -122,7 +122,7 @@ fn split_off_query_and_fragment<S: AsStrSlice>(input: S) -> [String, Option<Stri
 }
 
 fn is_special_scheme<S: AsStrSlice>(s: S) -> bool {
-    return s matches { "http" | "https" | "ws" | "wss" };
+    return s.as_str_slice() matches { "http" | "https" | "ws" | "wss" };
 }
 
 /// Whether `s` opens with `scheme ":"`, RFC 3986 §3.1's
@@ -211,20 +211,20 @@ pub fn percent_decode<S: AsStrSlice>(input: S) -> Result<String, ParseError> {
     let mut bytes = ByteList::with_capacity(len);
     let mut i = 0;
     while i < len {
-        let c = unchecked input.byte_at(i) as char;
+        let c = vouched input.byte_at(i) as char;
         if c == '%' {
             if i + 2 >= len {
                 return Result::Err(ParseError::InvalidPercentEncoding);
             }
-            let hi = unchecked input.byte_at(i + 1) as char;
-            let lo = unchecked input.byte_at(i + 2) as char;
+            let hi = vouched input.byte_at(i + 1) as char;
+            let lo = vouched input.byte_at(i + 2) as char;
             if !hi.is_hexdigit() || !lo.is_hexdigit() {
                 return Result::Err(ParseError::InvalidPercentEncoding);
             }
-            bytes.push((unchecked hi.hex_digit_value() << 4 | unchecked lo.hex_digit_value()) as u8);
+            bytes.push((vouched hi.hex_digit_value() << 4 | vouched lo.hex_digit_value()) as u8);
             i += 3;
         } else {
-            bytes.push(unchecked input.byte_at(i));
+            bytes.push(vouched input.byte_at(i));
             i += 1;
         }
     }
@@ -250,22 +250,22 @@ fn percent_decode_query_component<S: AsStrSlice>(input: S) -> String {
     let mut bytes = ByteList::with_capacity(len);
     let mut i = 0;
     while i < len {
-        let c = unchecked input.byte_at(i) as char;
+        let c = vouched input.byte_at(i) as char;
         if c == '+' {
             bytes.push(b' ');
             i += 1;
         } else if c == '%' && i + 2 < len {
-            let hi = unchecked input.byte_at(i + 1) as char;
-            let lo = unchecked input.byte_at(i + 2) as char;
+            let hi = vouched input.byte_at(i + 1) as char;
+            let lo = vouched input.byte_at(i + 2) as char;
             if hi.is_hexdigit() && lo.is_hexdigit() {
-                bytes.push((unchecked hi.hex_digit_value() << 4 | unchecked lo.hex_digit_value()) as u8);
+                bytes.push((vouched hi.hex_digit_value() << 4 | vouched lo.hex_digit_value()) as u8);
                 i += 3;
             } else {
                 bytes.push(b'%');
                 i += 1;
             }
         } else {
-            bytes.push(unchecked input.byte_at(i));
+            bytes.push(vouched input.byte_at(i));
             i += 1;
         }
     }
@@ -763,7 +763,7 @@ impl Url {
                     continue;
                 }
                 let [k, v] = split_query_part(part);
-                if key == percent_decode_query_component(&k) {
+                if key.as_str_slice() == percent_decode_query_component(&k).as_str_slice() {
                     result.push(percent_decode_query_component(&v));
                 }
             }
@@ -795,12 +795,12 @@ fn normalize_percent_encoding<S: AsStrSlice>(input: S) -> String {
     let mut out = String::with_capacity(len);
     let mut i = 0;
     while i < len {
-        let c = unchecked input.byte_at(i) as char;
+        let c = vouched input.byte_at(i) as char;
         if c == '%' && i + 2 < len {
-            let hi = unchecked input.byte_at(i + 1) as char;
-            let lo = unchecked input.byte_at(i + 2) as char;
+            let hi = vouched input.byte_at(i + 1) as char;
+            let lo = vouched input.byte_at(i + 2) as char;
             if hi.is_hexdigit() && lo.is_hexdigit() {
-                let decoded = unchecked hi.hex_digit_value() << 4 | unchecked lo.hex_digit_value();
+                let decoded = vouched hi.hex_digit_value() << 4 | vouched lo.hex_digit_value();
                 if is_unreserved_char(decoded as u8 as char) {
                     out.push(decoded as u8 as char);
                 } else {

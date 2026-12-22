@@ -78,6 +78,7 @@ mod payload_validation {
     use crate::hashmap::IndexSet;
     use crate::module_source::ModuleSource;
     use crate::package::Package;
+    use crate::synthesis::SynthesisError;
     use crate::tir::TirFunction;
     use crate::tir_visitor::TirRefVisitor;
     use crate::type_table::TypeTable;
@@ -103,19 +104,23 @@ mod payload_validation {
         registry: &CmInterfaceRegistry,
         functions: impl Iterator<Item = (ModuleSource, &'a Rc<RefCell<TirFunction>>)>,
         reachable: &IndexSet<FunctionKey>,
-    ) -> Option<String> {
+    ) -> Option<SynthesisError> {
         for (module_source, func_rc) in functions {
             let func = func_rc.borrow();
             let Some(body) = &func.body else { continue };
             let mut finder = NamedPayloadFinder {
                 tt,
                 registry,
-                check_records: reachable.contains(&(module_source, func.name.clone())),
+                check_records: reachable.contains(&(module_source.clone(), func.name.clone())),
+                anchor: func.span,
                 found: None,
             };
             finder.visit_block(body);
-            if finder.found.is_some() {
-                return finder.found;
+            if let Some((message, span)) = finder.found {
+                return Some(SynthesisError {
+                    module: Some(Box::new(module_source)),
+                    ..SynthesisError::at(span, message)
+                });
             }
         }
         None
@@ -125,7 +130,7 @@ mod payload_validation {
     /// own type table, so the scan runs per module.
     pub(in crate::synthesis::cm_binding) fn reject_unresolvable_record_payloads(
         project: &Package,
-    ) -> Result<PayloadsValidated, String> {
+    ) -> Result<PayloadsValidated, SynthesisError> {
         let reachable = reachable_from_export_bindings(project);
         for (module_source, module) in &project.tir_modules {
             let tt = module.type_table.borrow();
@@ -147,7 +152,7 @@ mod payload_validation {
     pub fn reject_unresolvable_payloads_monomorphized(
         flat: &FlatPackage,
         from: usize,
-    ) -> Result<PayloadsValidated, String> {
+    ) -> Result<PayloadsValidated, SynthesisError> {
         let reachable = reachable_from_export_bindings_flat(flat);
         let tt = flat.type_table.borrow();
         let functions = flat.functions[from..]
@@ -265,18 +270,28 @@ struct NamedPayloadFinder<'a> {
     /// Only where the world keeps the code: a record's resolvability depends on
     /// the world, unlike classifiability, which is always checked.
     check_records: bool,
-    found: Option<String>,
+    /// Where a site the compiler wrote (a drop at the end of a scope) is
+    /// reported: the function holding it.
+    anchor: Span,
+    /// Why the first site found cannot lower, and where it is.
+    found: Option<(String, Span)>,
 }
 
 impl TirRefVisitor for NamedPayloadFinder<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found.is_none() {
+            let span = if expr.span.is_synthetic() {
+                self.anchor
+            } else {
+                expr.span
+            };
             self.found = unresolvable_future_stream_payload(
                 self.tt,
                 self.registry,
                 expr,
                 self.check_records,
-            );
+            )
+            .map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
@@ -341,9 +356,18 @@ fn future_stream_payload_site(tt: &TypeTable, expr: &TirExpr) -> Option<(TypeId,
         return None;
     };
     // Every future / stream canonical but `new` operates on a handle.
+    Some((receiver_payload(tt, expr)?, is_future))
+}
+
+/// What the receiver of a stream or future `#[cm]` method carries. Never read
+/// off what the call returns: monomorphize replaces a `StartedRead<T>` with a
+/// struct.
+fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     let (receiver, _) = expr.kind.call_receiver()?;
-    let handle = tt.peel_refs(receiver.type_id);
-    Some((*tt.generic_type_args(handle)?.first()?, is_future))
+    // `type MyStream = Stream<u8>` names the same stream, so a newtype receiver
+    // answers with the element as the stream does.
+    let handle = tt.object_kind(receiver.type_id);
+    tt.generic_type_args(handle)?.first().copied()
 }
 
 /// A `--lib` entry declaration is registered under the package default
@@ -414,7 +438,7 @@ pub fn generate_adapters(mut project: Package) -> Result<Package, Vec<SynthesisE
     synthesize_export_adapters(&mut project)?;
     synthesize_guest_callback_bindings(&mut project);
     generate_test_world_bindings(&mut project);
-    let validated = reject_unresolvable_record_payloads(&project).map_err(SynthesisError::from)?;
+    let validated = reject_unresolvable_record_payloads(&project)?;
     reduce_unexpanded_task_returns(&project);
     resource_rewrite::rewrite_async_primitives(&mut project, validated);
     assert_task_returns_eliminated(&project);

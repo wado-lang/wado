@@ -182,15 +182,18 @@ call and returns an `AsyncCall<T>` at once. The caller decides when to wait:
 
 - `.wait()` blocks until the call returns, then yields its `T`.
 - `.cancel()` abandons the call.
-- `set.insert(call)` moves the call into a `WaitableSet`, so one wait covers
+- `selector.insert(call)` moves the call into a `Selector`, so one wait covers
   several calls and streams.
 
-A function or closure that starts an async call also holds the effects these
-methods declare, so it may later wait on that call without declaring them. A
-closure is a body of its own: a call it starts grants nothing to the function
-around it. A function handed a call declares what waiting on it performs, as
-for any resource it is handed
-([Resources as Effects](./spec-effects.md#resources-as-effects)).
+A call in flight owns the `WaitableSet` it waits through, made when the call
+blocks, and `wait` declares `WaitableSet`. The resource is the Component
+Model's waitable set. The operation's signature names `AsyncCall<T>`, so the
+effect that starts a call also holds that set
+([Implied Resources](./spec-effects.md#implied-resources)). A function handed a
+call holds nothing for it, and declares `WaitableSet` to wait on it
+([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)).
+A started stream or future copy owns its set the same way. `WaitableSet` has no
+operation a program calls.
 
 <!-- {"fixture":"spec_components_async_import.wado"} -->
 
@@ -228,7 +231,7 @@ with Fetch => &Canned {} do {
 
 #### Waiting on Several
 
-A `WaitableSet<W>` owns what it waits on. `insert` moves a member in, and
+A `Selector<W>` owns what it waits on. `insert` moves a member in, and
 `wait` blocks until one is ready, then moves that member back out in a
 `Ready<W>` beside the event. A call is ready once it resolved: an event that
 only moves it from `Starting` to `Started` keeps it waiting. `poll` asks
@@ -236,10 +239,13 @@ without blocking. The event is a `ReadyEvent`: `Call` with the `CallState` a
 call resolved in, `Copied` with the `CopyResult` a started stream or future
 copy ended on, or `Unreported` for a member that neither has a handle for the
 host to report nor an event of its own. A member whose event is already known
-enters ready with that event, whether the host reported it to another set or
-the call or copy settled as it started. A set that drops drops its remaining
-members first. `drain` instead moves every member out, the ready ones first, so
-a race keeps its losers.
+enters ready with that event, whether the host reported it to another selector
+or the call or copy settled as it started. A handle joins a set only while
+something waits through it: the selector's while it is a member, or its own
+while it is waited on alone. Every method of a selector that reaches the host
+declares `WaitableSet`. A selector that drops drops its remaining members
+first. `drain` instead moves every member out, the ready ones first, so a race
+keeps its losers.
 
 A member is any type implementing `Waitable`, whose `wait_on` answers either the
 handle the host reports the member by or the event it is ready with. The trait
@@ -247,11 +253,13 @@ is sealed: the standard library implements it on the calls and on the started
 copies (`ReadCopy`, `WriteCopy`, `FutureReadCopy`), since a hand-written
 `wait_on` could name a handle its value does not own. A bare stream or future
 end is no member: no copy on it is in flight, so the host has no event to
-report for it. A set waiting on two kinds takes a variant over them, which
+report for it. A selector waiting on two kinds takes a variant over them, which
 derives the trait with the marker `impl Waitable for V;`. Each case holds one
-member, or none for one that is ready without the host:
+member, or none for one that is ready without the host. A tuple whose first
+element is a member is a member too, waited on as that element, so a case can
+carry data beside its member and the selector hands both back:
 
-<!-- {"fixture":"waitable_set_variant_members.wado"} -->
+<!-- {"fixture":"selector_variant_members.wado"} -->
 
 ```wado
 affine variant Timer {
@@ -262,7 +270,7 @@ affine variant Timer {
 impl Waitable for Timer;
 
 fn first_ready() -> String with MonotonicClock {
-    let mut set = WaitableSet::<Timer>::new();
+    let mut set = Selector::<Timer>::new();
     set.insert(Timer::Long(MonotonicClock::wait_for(60_000_000_000)));
     set.insert(Timer::Short(MonotonicClock::wait_for(0)));
     let ready = set.wait();
@@ -279,8 +287,26 @@ fn first_ready() -> String with MonotonicClock {
     return `${name} first, ${set.len()} left`;
 }
 
+// A member may carry data after it, in a tuple: the selector hands it back
+// with the member.
+affine variant Tagged {
+    Timer([AsyncCall<()>, String]),
+}
+
+impl Waitable for Tagged;
+
+fn first_tag() -> String with MonotonicClock {
+    let mut set = Selector::<Tagged>::new();
+    set.insert(Tagged::Timer([MonotonicClock::wait_for(60_000_000_000), "long"]));
+    set.insert(Tagged::Timer([MonotonicClock::wait_for(0), "short"]));
+    let Timer([call, tag]) = set.wait().member;
+    call.wait();
+    return tag;
+}
+
 export fn run() with (Stdout, MonotonicClock) {
     assert first_ready() == "short first, 1 left";
+    assert first_tag() == "short";
     println("set dropped");
 }
 ```
@@ -301,7 +327,7 @@ returns the value at once.
 
 ```wado
 impl Client for MockClient {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with Response {
         resume Result::<Response, ErrorCode>::Ok(self.canned_response());
     }
 }
@@ -512,7 +538,7 @@ An import whose signature names an extern handle is a web import. The handle may
 
 A host that serves no web imports still runs the component. There, a call of one that no handler answers traps.
 
-An `async` web import returns an [`AsyncCall<T>`](#async-imports) as any async import does. The host answers the call with a promise, and `wait` suspends until it settles. `cancel`, and dropping the call, stop the waiting and nothing else: the work behind a promise goes on. Such a call cannot join a `WaitableSet`, and inserting one traps.
+An `async` web import returns an [`AsyncCall<T>`](#async-imports) as any async import does. The host answers the call with a promise, and `wait` suspends until it settles. `cancel`, and dropping the call, stop the waiting and nothing else: the work behind a promise goes on. Such a call cannot join a `Selector`, and inserting one traps.
 
 An extern handle is a scalar where a reference is concerned. A `&Node` is a reference to a place holding the handle, as a `&i32` is to a place holding a number, and a `&mut` to a field or element holding one is the same error.
 

@@ -1,0 +1,12 @@
+// A default the application overrides is not part of the type it names, so
+// `A`'s base `B<i32, i32>` is `i32`, though `B`'s default names `A`.
+
+type A = B<i32, i32>;
+type B<T, U = A> = U;
+
+test {
+    let a: A = 7 as A;
+    assert a as i32 == 7;
+    let b: B<bool> = 3 as A as B<bool>;
+    assert b as A as i32 == 3;
+}

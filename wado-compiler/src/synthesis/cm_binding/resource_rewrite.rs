@@ -49,7 +49,9 @@ use crate::flat_package::FlatPackage;
 use crate::synthesis::cm_binding::lower::{
     buffer_bytes, synthesize_lower_list_to_buffer, synthesize_lower_wasi_type_to_memory,
 };
-use crate::synthesis::cm_binding::{PayloadsValidated, future_stream_payload_site};
+use crate::synthesis::cm_binding::{
+    PayloadsValidated, future_stream_payload_site, receiver_payload,
+};
 use crate::{ast, tir};
 
 /// CM async built-ins (`stream-read`, `stream-write`, `future-read`, …)
@@ -327,13 +329,10 @@ fn synthesize_future_writes(sites: &BindingSites<'_>) -> Vec<Rc<RefCell<TirFunct
 /// The payload type of a `future-write` method call, or `None` if the
 /// expression is not a future-write.
 fn future_write_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, func) = expr.kind.call_receiver()?;
-    if func.method_info.as_ref().and_then(|m| m.cm_name.as_deref()) != Some("future-write") {
+    if cm_name_of(expr) != Some("future-write") {
         return None;
     }
-    tt.generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()
-        .copied()
+    receiver_payload(tt, expr)
 }
 
 /// The `$cm_future_write_*` helper name for a payload type.
@@ -401,7 +400,7 @@ fn stream_write_value_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     if cm_name_of(expr) != Some("stream-write") {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     has_value_payload(tt, elem).then_some(elem)
 }
 
@@ -567,7 +566,7 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
         vec![
             (
                 "buffer",
-                copy_buffer_literal(
+                copy_buffer(
                     local_ref(handle_idx, "handle", TypeTable::I32),
                     packed,
                     local_ref(ptr_local, "$list_base", TypeTable::I32),
@@ -960,9 +959,7 @@ fn future_started_read_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId>
     if !matches!(cm_name_of(expr), Some("future-begin-read" | "future-lift")) {
         return None;
     }
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let end = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
-    tt.generic_type_args(end)?.first().copied()
+    receiver_payload(tt, expr)
 }
 
 /// Generate the `Future<T>::begin_read` bindings: `$cm_future_begin_read_<T>`,
@@ -1008,7 +1005,7 @@ fn synthesize_future_started_read_funcs(
     let ptr = || local_ref(ptr_idx, "ptr", TypeTable::I32);
     let allocate = alloc_payload_buffer(ptr_idx, size, align);
     let packed = cm_canonical_call(read_name, vec![handle(), ptr()], TypeTable::I32);
-    let buffer = copy_buffer_literal(handle(), packed, ptr(), i32_const(size), align, type_table);
+    let buffer = copy_buffer(handle(), packed, ptr(), i32_const(size), align, type_table);
     let begin = binding_function(
         FutureBeginRead.func_name(&mangled),
         &[handle_idx],
@@ -1054,16 +1051,6 @@ fn record_stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> 
     (!has_value_payload(tt, elem_type_id)).then_some(elem_type_id)
 }
 
-/// What the receiver of a stream `#[cm]` method streams. Never read off what
-/// the call returns: monomorphize replaces a `StartedRead<T>` with a struct.
-fn stream_receiver_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
-    let (receiver, _) = expr.kind.call_receiver()?;
-    // `type MyStream = Stream<u8>` names the same stream; the payload paths peel
-    // it too, so a newtype receiver must answer with the element, not nothing.
-    let recv = peel_newtypes(tt, tt.peel_refs(receiver.type_id));
-    tt.generic_type_args(recv)?.first().copied()
-}
-
 /// The `#[cm(...)]` name a call carries, if any.
 fn cm_name_of(expr: &TirExpr) -> Option<&str> {
     let TirExprKind::Call { func, .. } = &expr.kind else {
@@ -1079,7 +1066,7 @@ fn stream_read_element(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
     if !matches!(cm_name_of(expr), Some("stream-read" | "stream-lift")) {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     (!is_u8_stream_element(tt, elem)).then_some(elem)
 }
 
@@ -1190,7 +1177,7 @@ fn synthesize_stream_read_funcs(
         vec![
             (
                 "buffer",
-                copy_buffer_literal(
+                copy_buffer(
                     handle(),
                     packed,
                     ptr(),
@@ -1412,10 +1399,11 @@ fn list_with_capacity(
     )
 }
 
-/// `CopyBuffer { handle, packed, ptr, size, align }`: the linear memory the copy
-/// on `handle` moves through, which the canonical answered `packed` for. Field
-/// order follows the declaration, so the copy starts after `ptr` is allocated.
-fn copy_buffer_literal(
+/// The `CopyBuffer` of the copy on `handle` that the canonical answered `packed`
+/// for: the linear memory it moves through, and the set it waits through where
+/// it blocked. `packed` is evaluated after `ptr` is allocated, so the copy
+/// starts there.
+fn copy_buffer(
     handle: TirExpr,
     packed: TirExpr,
     ptr: TirExpr,
@@ -1424,20 +1412,10 @@ fn copy_buffer_literal(
     type_table: &RefCell<TypeTable>,
 ) -> TirExpr {
     let buffer_type = type_table.borrow_mut().make_copy_buffer();
-    let struct_name = type_table
-        .borrow()
-        .compiler_struct_name(CompilerItem::CopyBuffer)
-        .to_string();
-    struct_literal(
+    internal_call(
+        CompilerItem::CmCopyBuffer.attr_name(),
+        vec![handle, packed, ptr, size, i32_const(align)],
         buffer_type,
-        struct_name,
-        vec![
-            ("handle", handle),
-            ("packed", packed),
-            ("ptr", ptr),
-            ("size", size),
-            ("align", i32_const(align)),
-        ],
     )
 }
 
@@ -1572,6 +1550,9 @@ fn internal_cm_binding(cm_name: &str) -> Option<CompilerItem> {
         "error-context-debug-message" => CompilerItem::CmErrorContextDebugMessage,
         "waitable-set-wait" => CompilerItem::CmWaitableSetWait,
         "waitable-set-poll" => CompilerItem::CmWaitableSetPoll,
+        // The canonical takes the waitable first; the operation is the set's.
+        "waitable-join" => CompilerItem::CmWaitableJoin,
+        "waitable-leave" => CompilerItem::CmWaitableLeave,
         _ => return None,
     })
 }
@@ -1753,8 +1734,7 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
         // left of the stream surface is the hand-written `u8` path: an element
         // that got here unparameterized stays unbound and is reported.
         if cm_name.starts_with("stream-")
-            && !stream_receiver_element(self.tt, expr)
-                .is_some_and(|e| is_u8_stream_element(self.tt, e))
+            && !receiver_payload(self.tt, expr).is_some_and(|e| is_u8_stream_element(self.tt, e))
         {
             return;
         }
@@ -2001,11 +1981,7 @@ fn parameterize_future_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-    let (receiver, _) = expr.kind.call_receiver()?;
-    let payload_tid = *tt
-        .generic_type_args(tt.peel_refs(receiver.type_id))?
-        .first()?;
-    let payload = classify_future_payload(tt, payload_tid);
+    let payload = classify_future_payload(tt, receiver_payload(tt, expr)?);
     CanonicalIntrinsic::future_op(cm_name, payload)
 }
 
@@ -2019,7 +1995,7 @@ fn parameterize_stream_cm_name(
     if !is_drop_or_cancel(cm_name) {
         return None;
     }
-    let elem = stream_receiver_element(tt, expr)?;
+    let elem = receiver_payload(tt, expr)?;
     // The same predicate the payload classification uses: a `type MyByte = u8`
     // stream must not drop under one canonical and read under another.
     if is_u8_stream_element(tt, elem) {
@@ -2083,6 +2059,8 @@ mod cm_binding_tests {
         ("waitable-set-wait", Some("internal cm_waitable_set_wait")),
         ("waitable-set-poll", Some("internal cm_waitable_set_poll")),
         ("waitable-set-drop", Some("canonical waitable-set-drop")),
+        ("waitable-join", Some("internal cm_waitable_join")),
+        ("waitable-leave", Some("internal cm_waitable_leave")),
         ("subtask-drop", Some("canonical subtask-drop")),
         ("subtask-cancel", Some("canonical subtask-cancel")),
         ("error-context-new", Some("internal cm_error_context_new")),

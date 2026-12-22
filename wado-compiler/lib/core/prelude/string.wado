@@ -253,7 +253,7 @@ fn decode_utf8_scalar(bytes: ByteSlice, start: i32, len: i32) -> Utf8Scalar {
         let advance = if n == 0 { String::utf8_invalid_len(&bytes, start) } else { len - start };
         return Utf8Scalar { code: 0, advance, valid: false };
     }
-    let b0 = unchecked bytes[start] as u32;
+    let b0 = vouched bytes[start] as u32;
     if n == 1 {
         return Utf8Scalar { code: b0, advance: 1, valid: true };
     }
@@ -265,7 +265,7 @@ fn decode_utf8_scalar(bytes: ByteSlice, start: i32, len: i32) -> Utf8Scalar {
     };
     let mut code = b0 & lead_mask;
     for let mut i = 1; i < n; i += 1 {
-        code = code << 6 | unchecked bytes[start + i] as u32 & 0x3F;
+        code = code << 6 | vouched bytes[start + i] as u32 & 0x3F;
     }
     return Utf8Scalar { code, advance: n, valid: true };
 }
@@ -320,7 +320,7 @@ impl Iterator for StrCharIter {
         }
         let [code, len] = decode_char_at(self.repr, self.byte_index);
         self.byte_index += len;
-        return Option::Some(unchecked char::from_u32(code));
+        return Option::Some(vouched char::from_u32(code));
     }
 }
 
@@ -344,7 +344,7 @@ impl Iterator for StrCharIndicesIter {
         let idx = self.byte_index - self.base;
         let [code, len] = decode_char_at(self.repr, self.byte_index);
         self.byte_index += len;
-        return Option::Some([idx, unchecked char::from_u32(code)]);
+        return Option::Some([idx, vouched char::from_u32(code)]);
     }
 }
 
@@ -553,7 +553,7 @@ impl String {
     #[compiler_item("string_set_byte_unchecked")]
     #[optimizer_callee(from = ["string_push_str", "string_push_ascii"])]
     internal fn internal_set_byte_unchecked(&mut self, index: i32, value: u8) {
-        unchecked self.set_byte_at(index, value);
+        vouched self.set_byte_at(index, value);
     }
 
     fn set_byte_at(&mut self, index: i32, value: u8)
@@ -720,7 +720,7 @@ impl String {
     pub fn char_at_byte(&self, byte_index: i32) -> char
         contract 0 <= byte_index < self.len() && self.is_char_boundary(byte_index)
     {
-        return unchecked self.as_str_slice().char_at_byte(byte_index);
+        return vouched self.as_str_slice().char_at_byte(byte_index);
     }
 
     /// Appends a Unicode scalar value (char) to this string.
@@ -785,14 +785,14 @@ impl String {
     pub fn floor_char_boundary(&self, byte_index: i32) -> i32
         contract byte_index >= 0
     {
-        return unchecked floor_boundary(&self.repr as &Array<u8>, 0, self.used, byte_index);
+        return vouched floor_boundary(&self.repr as &Array<u8>, 0, self.used, byte_index);
     }
 
     /// The smallest character boundary `>= byte_index`, or `len()` beyond it.
     pub fn ceil_char_boundary(&self, byte_index: i32) -> i32
         contract byte_index >= 0
     {
-        return unchecked ceil_boundary(&self.repr as &Array<u8>, 0, self.used, byte_index);
+        return vouched ceil_boundary(&self.repr as &Array<u8>, 0, self.used, byte_index);
     }
 
     /// Removes and returns the last character, or None if empty.
@@ -803,7 +803,7 @@ impl String {
         let pos = char_start_backward(&self.repr as &Array<u8>, self.used - 1);
         let code = decode_char_at(&self.repr as &Array<u8>, pos).0;
         self.used = pos;
-        return Option::Some(unchecked char::from_u32(code));
+        return Option::Some(vouched char::from_u32(code));
     }
 
     /// Removes all contents, making the string empty.
@@ -855,7 +855,7 @@ impl String {
         contract 0 <= start <= end <= self.len()
         contract self.is_char_boundary(start) && self.is_char_boundary(end)
     {
-        return unchecked self.as_str_slice().substr_bytes(start, end);
+        return vouched self.as_str_slice().substr_bytes(start, end);
     }
 
     /// Returns true if this string contains the given substring.
@@ -946,7 +946,7 @@ impl String {
             self.used - byte_index - char_len,
         );
         self.used -= char_len;
-        return unchecked char::from_u32(code);
+        return vouched char::from_u32(code);
     }
 
     /// Returns this string repeated `n` times.
@@ -988,7 +988,7 @@ impl String {
 
     /// Copy bytes that must be valid UTF-8 into a `String`.
     ///
-    /// `unchecked String::from_utf8(bytes)` skips the validation where the
+    /// `vouched String::from_utf8(bytes)` skips the validation where the
     /// build does not check contracts. A marked call on invalid bytes builds an
     /// invalid string, and the behavior is unconstrained.
     pub fn from_utf8<S: AsByteSlice>(bytes: S) -> String
@@ -1004,7 +1004,7 @@ impl String {
         };
     }
 
-    #[unavailable("write `unchecked String::from_utf8(bytes)`")]
+    #[unavailable("write `vouched String::from_utf8(bytes)`")]
     pub fn from_utf8_unchecked();
 
     #[unavailable("write `String::try_from_utf8(bytes)`, which takes any `AsByteSlice`")]
@@ -1025,7 +1025,7 @@ impl String {
             builtin::cold_path();
             return Result::Err(String::utf8_error_at(&slice, taken));
         }
-        unchecked self.push_bytes(&slice.slice(0, taken));
+        vouched self.push_bytes(&slice.slice(0, taken));
         return Result::Ok(taken);
     }
 
@@ -1038,20 +1038,20 @@ impl String {
         let len = bytes.len();
         let mut i = 0;
         while i < len {
-            let b0 = unchecked bytes[i];
+            let b0 = vouched bytes[i];
             if b0 < 0x80 {
                 i += 1;
-                while i < len && unchecked bytes[i] < 0x80 {
+                while i < len && vouched bytes[i] < 0x80 {
                     i += 1;
                 }
                 continue;
             }
             if (b0 >= 0xE1) & (b0 < 0xF0) & (b0 != 0xED) & (i + 2 < len)
-                && unchecked bytes[i + 1] ^ 0x80 | unchecked bytes[i + 2] ^ 0x80 < 0x40 {
+                && vouched bytes[i + 1] ^ 0x80 | vouched bytes[i + 2] ^ 0x80 < 0x40 {
                 i += 3;
                 continue;
             }
-            if (b0 >= 0xC2) & (b0 < 0xE0) & (i + 1 < len) && unchecked bytes[i + 1] ^ 0x80 < 0x40 {
+            if (b0 >= 0xC2) & (b0 < 0xE0) & (i + 1 < len) && vouched bytes[i + 1] ^ 0x80 < 0x40 {
                 i += 2;
                 continue;
             }
@@ -1082,14 +1082,14 @@ impl String {
     /// Length (1–3) of the malformed sequence at `start`: how many of its bytes
     /// `utf8_sequence_len` accepted before the one nothing could rescue.
     internal fn utf8_invalid_len(bytes: &ByteSlice, start: i32) -> i32 {
-        let b0 = unchecked bytes[start];
+        let b0 = vouched bytes[start];
         if b0 < 0xC2 || b0 >= 0xF5 {
             return 1;
         }
-        if !utf8_second_byte_ok(b0, unchecked bytes[start + 1]) {
+        if !utf8_second_byte_ok(b0, vouched bytes[start + 1]) {
             return 1;
         }
-        if is_char_start(unchecked bytes[start + 2]) {
+        if is_char_start(vouched bytes[start + 2]) {
             return 2;
         }
         return 3;
@@ -1103,7 +1103,7 @@ impl String {
     /// length is, so a sequence no further byte could rescue answers `0` even
     /// when short.
     internal fn utf8_sequence_len(bytes: &ByteSlice, start: i32, len: i32) -> i32 {
-        let b0 = unchecked bytes[start];
+        let b0 = vouched bytes[start];
         if b0 < 0x80 {
             return 1;
         }
@@ -1118,14 +1118,14 @@ impl String {
                 builtin::cold_path();
                 return -1;
             }
-            if !utf8_second_byte_ok(b0, unchecked bytes[start + 1]) {
+            if !utf8_second_byte_ok(b0, vouched bytes[start + 1]) {
                 builtin::cold_path();
                 return 0;
             }
             return 2;
         }
         if b0 < 0xF0 {
-            if available >= 2 && !utf8_second_byte_ok(b0, unchecked bytes[start + 1]) {
+            if available >= 2 && !utf8_second_byte_ok(b0, vouched bytes[start + 1]) {
                 builtin::cold_path();
                 return 0;
             }
@@ -1133,18 +1133,18 @@ impl String {
                 builtin::cold_path();
                 return -1;
             }
-            if is_char_start(unchecked bytes[start + 2]) {
+            if is_char_start(vouched bytes[start + 2]) {
                 builtin::cold_path();
                 return 0;
             }
             return 3;
         }
         if b0 < 0xF5 {
-            if available >= 2 && !utf8_second_byte_ok(b0, unchecked bytes[start + 1]) {
+            if available >= 2 && !utf8_second_byte_ok(b0, vouched bytes[start + 1]) {
                 builtin::cold_path();
                 return 0;
             }
-            if available >= 3 && is_char_start(unchecked bytes[start + 2]) {
+            if available >= 3 && is_char_start(vouched bytes[start + 2]) {
                 builtin::cold_path();
                 return 0;
             }
@@ -1152,7 +1152,7 @@ impl String {
                 builtin::cold_path();
                 return -1;
             }
-            if is_char_start(unchecked bytes[start + 3]) {
+            if is_char_start(vouched bytes[start + 3]) {
                 builtin::cold_path();
                 return 0;
             }
@@ -1180,7 +1180,7 @@ impl String {
         while i < len {
             let scalar = decode_utf8_scalar(slice, i, len);
             if scalar.valid {
-                builder.push(unchecked char::from_u32(scalar.code));
+                builder.push(vouched char::from_u32(scalar.code));
             } else {
                 builder.push('\uFFFD');
             }
@@ -1330,14 +1330,14 @@ impl StrSlice {
     pub fn floor_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return unchecked floor_boundary(self.repr, self.start, self.len(), index);
+        return vouched floor_boundary(self.repr, self.start, self.len(), index);
     }
 
     /// The smallest character boundary `>= index`, or `len()` beyond it.
     pub fn ceil_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return unchecked ceil_boundary(self.repr, self.start, self.len(), index);
+        return vouched ceil_boundary(self.repr, self.start, self.len(), index);
     }
 
     /// Byte end of the leading `char_count` characters, or `len()` when the
@@ -1460,7 +1460,7 @@ impl StrSlice {
         if !self.starts_with(prefix) {
             return null;
         }
-        return Option::Some(unchecked self.slice(start, self.len()));
+        return Option::Some(vouched self.slice(start, self.len()));
     }
 
     /// The view with `suffix` removed from the end, or None when it does not
@@ -1470,7 +1470,7 @@ impl StrSlice {
         if !self.ends_with(suffix) {
             return null;
         }
-        return Option::Some(unchecked self.slice(0, self.len() - suffix_len));
+        return Option::Some(vouched self.slice(0, self.len() - suffix_len));
     }
 
     /// The view with `prefix` removed from the front once, or the whole view
@@ -1492,8 +1492,8 @@ impl StrSlice {
         return seq_cmp(self.repr, self.start, self.end, o.repr, o.start, o.end);
     }
 
-    /// Byte equality against any text. `==` reaches a `String` and another
-    /// `StrSlice`; this reaches whatever a type parameter turns out to be.
+    /// Byte equality against any text. `==` compares two `StrSlice`s; this
+    /// reaches a `String` or whatever a type parameter turns out to be.
     pub fn eq_str<S: AsStrSlice>(&self, other: S) -> bool {
         let len = self.len();
         let b = other.as_str_slice();
@@ -1552,7 +1552,7 @@ impl StrSlice {
         let mut start = self.start;
         while start < self.end {
             let [code, len] = decode_char_at(self.repr, start);
-            if !(unchecked char::from_u32(code)).is_whitespace() {
+            if !(vouched char::from_u32(code)).is_whitespace() {
                 break;
             }
             start += len;
@@ -1565,7 +1565,7 @@ impl StrSlice {
         let mut end = self.end;
         while end > self.start {
             let pos = char_start_backward(self.repr, end - 1);
-            if !(unchecked char::from_u32(decode_char_at(self.repr, pos).0)).is_whitespace() {
+            if !(vouched char::from_u32(decode_char_at(self.repr, pos).0)).is_whitespace() {
                 break;
             }
             end = pos;
@@ -1620,7 +1620,7 @@ impl StrSlice {
         let Some(at) = self.find(sep) else {
             return null;
         };
-        return Option::Some(unchecked self.cut_at(at, sep_len));
+        return Option::Some(vouched self.cut_at(at, sep_len));
     }
 
     pub fn rsplit_once<P: AsStrSlice>(&self, sep: P) -> Option<[StrSlice, StrSlice]> {
@@ -1628,7 +1628,7 @@ impl StrSlice {
         let Some(at) = self.rfind(sep) else {
             return null;
         };
-        return Option::Some(unchecked self.cut_at(at, sep_len));
+        return Option::Some(vouched self.cut_at(at, sep_len));
     }
 
     fn cut_at(&self, at: i32, sep_len: i32) -> [StrSlice, StrSlice]
@@ -1636,8 +1636,8 @@ impl StrSlice {
         contract self.is_char_boundary(at) && self.is_char_boundary(at + sep_len)
     {
         return [
-            unchecked self.slice(0, at),
-            unchecked self.slice(at + sep_len, self.len()),
+            vouched self.slice(0, at),
+            vouched self.slice(at + sep_len, self.len()),
         ];
     }
 
@@ -1657,7 +1657,7 @@ impl StrSlice {
     pub fn char_at_byte(&self, byte_index: i32) -> char
         contract 0 <= byte_index < self.len() && self.is_char_boundary(byte_index)
     {
-        return unchecked char::from_u32(decode_char_at(self.repr, self.start + byte_index).0);
+        return vouched char::from_u32(decode_char_at(self.repr, self.start + byte_index).0);
     }
 
     pub fn to_ascii_lowercase(&self) -> String {
@@ -1672,7 +1672,7 @@ impl StrSlice {
         contract 0 <= start <= end <= self.len()
         contract self.is_char_boundary(start) && self.is_char_boundary(end)
     {
-        return (unchecked self.slice(start, end)).to_string();
+        return (vouched self.slice(start, end)).to_string();
     }
 
     pub fn contains_char(&self, ch: char) -> bool {
@@ -1732,7 +1732,7 @@ impl StrSlice {
             // A match starts with the pattern's lead byte, never inside a
             // character, so each run between matches is whole characters.
             if bytes_match_at(self.repr, self.start + pos, pat.repr, pat.start, from_len) {
-                result.push_str(unchecked self.slice(run_start, pos));
+                result.push_str(vouched self.slice(run_start, pos));
                 result.push_str(to);
                 pos += from_len;
                 run_start = pos;
@@ -1741,14 +1741,14 @@ impl StrSlice {
                 pos += 1;
             }
         }
-        result.push_str(unchecked self.slice(run_start, len));
+        result.push_str(vouched self.slice(run_start, len));
         return result;
     }
 }
 
 /// Conversion to a `StrSlice` that copies no bytes, so one signature takes an
 /// owned string, a reference to one, or a view of part of one.
-pub trait AsStrSlice: Eq<String> + Display with () {
+pub trait AsStrSlice: Display with () {
     fn as_str_slice(&self) -> StrSlice;
 
     /// Append this text to `out`. `String` overrides it to copy straight out of
@@ -1771,7 +1771,7 @@ pub trait AsStrSlice: Eq<String> + Display with () {
     fn byte_at(&self, index: i32) -> u8
         contract 0 <= index < self.len()
     {
-        return unchecked self.as_str_slice().byte_at(index);
+        return vouched self.as_str_slice().byte_at(index);
     }
 
     fn is_char_boundary(&self, index: i32) -> bool {
@@ -1781,20 +1781,20 @@ pub trait AsStrSlice: Eq<String> + Display with () {
     fn floor_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return unchecked self.as_str_slice().floor_char_boundary(index);
+        return vouched self.as_str_slice().floor_char_boundary(index);
     }
 
     fn ceil_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return unchecked self.as_str_slice().ceil_char_boundary(index);
+        return vouched self.as_str_slice().ceil_char_boundary(index);
     }
 
     fn slice(&self, start: i32, end: i32) -> StrSlice
         contract 0 <= start <= end <= self.len()
         contract self.is_char_boundary(start) && self.is_char_boundary(end)
     {
-        return unchecked self.as_str_slice().slice(start, end);
+        return vouched self.as_str_slice().slice(start, end);
     }
 
     fn as_bytes(&self) -> ByteSlice {
@@ -1864,7 +1864,7 @@ pub trait AsStrSlice: Eq<String> + Display with () {
     fn char_at_byte(&self, byte_index: i32) -> char
         contract 0 <= byte_index < self.len() && self.is_char_boundary(byte_index)
     {
-        return unchecked self.as_str_slice().char_at_byte(byte_index);
+        return vouched self.as_str_slice().char_at_byte(byte_index);
     }
 
     fn trim_ascii_start(&self) -> StrSlice {
@@ -1935,7 +1935,7 @@ pub trait AsStrSlice: Eq<String> + Display with () {
         contract 0 <= start <= end <= self.len()
         contract self.is_char_boundary(start) && self.is_char_boundary(end)
     {
-        return unchecked self.as_str_slice().substr_bytes(start, end);
+        return vouched self.as_str_slice().substr_bytes(start, end);
     }
 
     fn contains_char(&self, ch: char) -> bool {
@@ -1979,7 +1979,7 @@ impl AsStrSlice for String {
     }
 
     fn byte_at(&self, index: i32) -> u8 {
-        return unchecked String::byte_at(self, index);
+        return vouched String::byte_at(self, index);
     }
 
     /// Already a `String`: the default would rebuild one byte by byte, which a
@@ -2009,7 +2009,7 @@ impl<T: AsStrSlice> AsStrSlice for &T {
     }
 
     fn byte_at(&self, index: i32) -> u8 {
-        return unchecked (*self).byte_at(index);
+        return vouched (*self).byte_at(index);
     }
 
     fn is_char_boundary(&self, index: i32) -> bool {
@@ -2017,15 +2017,15 @@ impl<T: AsStrSlice> AsStrSlice for &T {
     }
 
     fn floor_char_boundary(&self, index: i32) -> i32 {
-        return unchecked (*self).floor_char_boundary(index);
+        return vouched (*self).floor_char_boundary(index);
     }
 
     fn ceil_char_boundary(&self, index: i32) -> i32 {
-        return unchecked (*self).ceil_char_boundary(index);
+        return vouched (*self).ceil_char_boundary(index);
     }
 
     fn char_at_byte(&self, byte_index: i32) -> char {
-        return unchecked (*self).char_at_byte(byte_index);
+        return vouched (*self).char_at_byte(byte_index);
     }
 
     fn to_string(&self) -> String {
@@ -2033,17 +2033,17 @@ impl<T: AsStrSlice> AsStrSlice for &T {
     }
 }
 
-/// What `AsStrSlice` requires of a reference to one. The blanket `Eq for &T`
-/// beside it compares two references, which is a different question.
-impl<T: AsStrSlice> Eq<String> for &T {
-    pub fn eq(&self, other: &String) -> bool {
-        return (*self).eq_str(other);
-    }
-}
-
 impl AsStrSlice for StrSlice {
     fn as_str_slice(&self) -> StrSlice {
         return *self;
+    }
+}
+
+/// A view of the whole string, copying nothing. A string literal reaches a
+/// `StrSlice` through it, as any literal reaches its target through `From`.
+impl From<String> for StrSlice {
+    fn from(value: String) -> StrSlice {
+        return value.as_str_slice();
     }
 }
 
@@ -2064,19 +2064,5 @@ impl Ord for StrSlice {
 impl Hash for StrSlice {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
         h.write_bytes(self.as_bytes());
-    }
-}
-
-/// A view and an owned string are the same text when their bytes are, so `==`
-/// spans the two rather than asking the caller which side to copy.
-impl Eq<String> for StrSlice {
-    pub fn eq(&self, other: &String) -> bool {
-        return self.eq_str(other);
-    }
-}
-
-impl Eq<StrSlice> for String {
-    pub fn eq(&self, other: &StrSlice) -> bool {
-        return other.eq_str(self);
     }
 }

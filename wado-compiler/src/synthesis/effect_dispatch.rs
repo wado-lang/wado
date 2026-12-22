@@ -23,8 +23,8 @@ use crate::name::{
 use crate::package::Package;
 use crate::synthesis::cm_binding::RESOURCE_DROP;
 use crate::synthesis::common::{
-    alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, option_none,
-    option_some, panic_call, ref_expr, synth_span, unreachable_call,
+    alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
+    option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,
 };
 use crate::tir::{
     CallArg, CaptureSource, EffectRef, ExitScope, FunctionKind, FunctionRef, GlobalInit,
@@ -1582,7 +1582,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                 effect.module()
             )
         });
-        let handler_type = binding.handler.type_id;
+        let handler_type = handler_reference_type(binding.handler.type_id, &env.type_table);
         let impl_info = binding
             .impl_def
             .and_then(|block| env.impl_index.get(&block))
@@ -1612,37 +1612,27 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             if let Some((existing_local, existing_name)) = bundle_locals.get(&group_id) {
                 (*existing_local, existing_name.clone())
             } else {
-                let local = ctx.alloc_local(handler_type);
-                let name = minted_name("h_bundle", group_id);
-                prelude.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: name.clone(),
-                        local_index: local,
-                        is_mut: false,
-                        type_id: handler_type,
-                        value: Some(binding.handler.clone()),
-                        storage: LetStorage::Aliased,
-                    },
-                    span,
-                ));
-                bundle_locals.insert(group_id, (local, name.clone()));
-                (local, name)
+                let bound = bind_handler(
+                    binding.handler.clone(),
+                    handler_type,
+                    [
+                        minted_name("h_bundle", group_id),
+                        minted_name("hv_bundle", group_id),
+                    ],
+                    ctx,
+                    &mut prelude,
+                );
+                bundle_locals.insert(group_id, bound.clone());
+                bound
             }
         } else {
-            let local = ctx.alloc_local(handler_type);
-            let name = minted_name("h", &label);
-            prelude.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: name.clone(),
-                    local_index: local,
-                    is_mut: false,
-                    type_id: handler_type,
-                    value: Some(binding.handler.clone()),
-                    storage: LetStorage::Aliased,
-                },
-                span,
-            ));
-            (local, name)
+            bind_handler(
+                binding.handler.clone(),
+                handler_type,
+                [minted_name("h", &label), minted_name("hv", &label)],
+                ctx,
+                &mut prelude,
+            )
         };
 
         // 2. let $save_<E> = global.get $effect_<E>;
@@ -2269,6 +2259,61 @@ fn forwarded_args(op: &TirEffectOp, span: Span) -> Vec<CallArg> {
         .collect()
 }
 
+/// The type the dispatch closures hold a handler of `handler_type` as: a
+/// reference as it is, and a value as the `&mut` to the copy
+/// [`bind_handler`] makes.
+fn handler_reference_type(handler_type: TypeId, type_table: &RefCell<TypeTable>) -> TypeId {
+    if type_table
+        .borrow()
+        .spelled_ref_pointee(handler_type)
+        .is_some()
+    {
+        handler_type
+    } else {
+        type_table.borrow_mut().make_mut_ref(handler_type)
+    }
+}
+
+/// Declare into `prelude` the local, named `name`, that the dispatch closures
+/// read `handler` from, of `reference_type` ([`handler_reference_type`]): a
+/// reference as it is, and a value as `&mut` of a copy of it named
+/// `copy_name`. A handler written by value is a copy, which its `&mut self`
+/// methods change for the rest of the block.
+fn bind_handler(
+    handler: TirExpr,
+    reference_type: TypeId,
+    [name, copy_name]: [String; 2],
+    ctx: &mut LowerCtx,
+    prelude: &mut Vec<TirStmt>,
+) -> (u32, String) {
+    let span = handler.span;
+    let value_type = handler.type_id;
+    let reference = if reference_type == value_type {
+        handler
+    } else {
+        let copy = ctx.alloc_local(value_type);
+        prelude.push(let_mut_stmt(&copy_name, copy, value_type, handler));
+        mut_ref_expr(
+            local_ref(copy, &copy_name, value_type),
+            reference_type,
+            span,
+        )
+    };
+    let local = ctx.alloc_local(reference_type);
+    prelude.push(TirStmt::new(
+        TirStmtKind::Let {
+            name: name.clone(),
+            local_index: local,
+            is_mut: false,
+            type_id: reference_type,
+            value: Some(reference),
+            storage: LetStorage::Aliased,
+        },
+        span,
+    ));
+    (local, name)
+}
+
 /// Build the `op_<n>` closure `|<op_params>| $h_<E>.<E>::<op>(<op_params>)` for
 /// one (effect, op, handler-impl) triple. The receiver is a `Capture { index: 0 }`
 /// holding whatever `$h_<E>` holds, which the lower-phase closure pass turns
@@ -2692,7 +2737,7 @@ fn declaring_resource(method_info: &LocalMethodName) -> Option<DefId> {
 /// The type args of a resource type behind any `Ref`/`MutRef`, if the type is
 /// a resource.
 fn resource_type_args(type_id: TypeId, type_table: &TypeTable) -> Option<Vec<TypeId>> {
-    let head = type_table.peel_refs(type_id);
+    let head = type_table.peel_spelled_refs(type_id);
     type_table.resource_def_of(head)?;
     Some(type_table.generic_type_args(head).unwrap_or_default())
 }

@@ -114,7 +114,7 @@ impl u128 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<u128, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return unchecked u128::from_str_radix_slice(&s.as_str_slice(), radix);
+        return vouched u128::from_str_radix_slice(&s.as_str_slice(), radix);
     }
 
     /// Parse the view as a `u128` in the given radix, allocating no substring.
@@ -127,7 +127,7 @@ impl u128 {
                 return Result::Err(ParseIntError::new(k));
             },
         };
-        return match unchecked parse_u128_digits(&digits, radix) {
+        return match vouched parse_u128_digits(&digits, radix) {
             Ok(v) => Result::Ok(v),
             Err(k) => Result::Err(ParseIntError::new(k)),
         };
@@ -571,10 +571,10 @@ fn write_int_exp_128(f: &mut Formatter, is_negative: bool, abs_value: u128, uppe
     } else if f.sign_plus {
         f.write_char('+');
     }
-    f.write_char(unchecked digits.char_at_byte(0));
+    f.write_char(vouched digits.char_at_byte(0));
     if precision > 0 || precision < 0 && fraction_len > 0 {
         f.write_char('.');
-        f.buf.push_str(unchecked digits.slice(1, digits.len()));
+        f.buf.push_str(vouched digits.slice(1, digits.len()));
         for let mut i = fraction_len; i < precision; i += 1 {
             f.write_char('0');
         }
@@ -936,7 +936,7 @@ impl i128 {
     pub fn from_str_radix<S: AsStrSlice>(s: S, radix: u32) -> Result<i128, ParseIntError>
         contract 2 <= radix <= 36
     {
-        return unchecked i128::from_str_radix_slice(&s.as_str_slice(), radix);
+        return vouched i128::from_str_radix_slice(&s.as_str_slice(), radix);
     }
 
     /// Parse the view as an `i128` in the given radix, allocating no substring.
@@ -951,7 +951,7 @@ impl i128 {
         };
         let max_pos = i128::MAX as u128;
         let max_neg_abs = max_pos + u128::from_u64(1);
-        return match unchecked parse_u128_digits(&digits, radix) {
+        return match vouched parse_u128_digits(&digits, radix) {
             Ok(v) => if is_negative {
                 if v > max_neg_abs {
                     Result::Err(ParseIntError::new(IntErrorKind::NegOverflow));

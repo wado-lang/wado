@@ -8,7 +8,7 @@ returns what `Zlib.decompress .raw` does.
 -/
 
 open Wado Translated Zlib TranslatedInflateZlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator
-  TranslatedInflateBlocks
+  TranslatedInflateBlocks TranslatedLinear
 
 namespace TranslatedInflateRaw
 

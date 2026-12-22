@@ -1481,6 +1481,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "minicbor"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7244eafd1e09e7c4e33043881997aa6ab6dffff3ed2cee3395a278980481d6e"
+
+[[package]]
+name = "minicbor-serde"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b05ae1ca1d2c55196b389c8308119aa0e2aa8d31115f018dcc23ba3c5d350eb3"
+dependencies = [
+ "minicbor",
+ "serde",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2088,6 +2104,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_bytes"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
+dependencies = [
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "serde_core"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2689,14 +2715,14 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "wado-bundled-libm"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "wado-cli"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2745,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "wado-compiler"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "cranelift-entity",
@@ -2774,7 +2800,7 @@ dependencies = [
 
 [[package]]
 name = "wado-compiler-tests"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2810,7 +2836,7 @@ dependencies = [
 
 [[package]]
 name = "wado-dev-tools"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "glob",
  "lexopt",
@@ -2833,7 +2859,7 @@ dependencies = [
 
 [[package]]
 name = "wado-from-idl"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "heck",
@@ -2847,7 +2873,7 @@ dependencies = [
 
 [[package]]
 name = "wado-host"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2862,11 +2888,13 @@ dependencies = [
  "lexopt",
  "libc",
  "log",
+ "minicbor-serde",
  "rand",
  "reqwest",
  "rustls",
  "rustls-webpki",
  "serde",
+ "serde_bytes",
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
@@ -2876,6 +2904,8 @@ dependencies = [
  "wado-compiler",
  "wado-lsp",
  "wado-manifest",
+ "wado-path-pattern",
+ "wasm-encoder",
  "wasmparser",
  "wasmtime",
  "wasmtime-wasi",
@@ -2887,7 +2917,7 @@ dependencies = [
 
 [[package]]
 name = "wado-lsp"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "futures",
  "indexmap",
@@ -2896,11 +2926,12 @@ dependencies = [
  "tempfile",
  "wado-compiler",
  "wado-manifest",
+ "wado-path-pattern",
 ]
 
 [[package]]
 name = "wado-manifest"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "indexmap",
  "pubgrub",
@@ -2910,11 +2941,12 @@ dependencies = [
  "tokio",
  "toml",
  "unicode-normalization",
+ "wado-path-pattern",
 ]
 
 [[package]]
 name = "wado-path-pattern"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "serde",
  "serde_json",
@@ -2922,7 +2954,7 @@ dependencies = [
 
 [[package]]
 name = "wado-playground"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "serde_json",
  "wado-compiler",
@@ -2931,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "wado-run-pjrt"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "libloading",
@@ -2942,7 +2974,7 @@ dependencies = [
 
 [[package]]
 name = "wado-runtime"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "anyhow",
  "libc",
@@ -2953,7 +2985,7 @@ dependencies = [
 
 [[package]]
 name = "wado-wasm-embed"
-version = "0.0.55"
+version = "0.0.56"
 dependencies = [
  "wasm-encoder",
  "wasmparser",

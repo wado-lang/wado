@@ -238,7 +238,7 @@ which today renders no operand values
 bounds-check elimination from collapsing an index-write loop into `array.fill`
 ([#1856](https://github.com/wado-lang/wado/issues/1856)).
 
-A read marked `unchecked` (`unchecked xs.at(i)`, `unchecked xs[i]`) leaves
+A read marked `vouched` (`vouched xs.at(i)`, `vouched xs[i]`) leaves
 this contract to the caller:
 
 > The caller must guarantee `0 <= index < len()`. Violating it yields an
@@ -246,7 +246,7 @@ this contract to the caller:
 > compromises memory safety.
 
 That is structural, not aspirational: every path bottoms out in `array.get`,
-which Wasm GC always bounds-checks. `unchecked` elides a semantic check, not a
+which Wasm GC always bounds-checks. `vouched` elides a semantic check, not a
 memory check — categorically weaker than Rust's `get_unchecked`, and why Wado
 needs no `unsafe`. The read began as `get_unchecked`, borrowed from Rust, and
 became `at` under [Contract Checks](./wep-2026-10-06-contract-checks.md).

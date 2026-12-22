@@ -24,9 +24,9 @@ use super::sem::decls::ModuleDecls;
 use super::trait_env::{NamespaceImports, TraitEnv};
 use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
-use crate::ast::{AstId, GenericParam};
+use crate::ast::{AstId, GenericParam, SelfKind};
 use crate::defs::DefId;
-use crate::elaborator::sig::{self, DeclSig};
+use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
@@ -91,10 +91,6 @@ pub(crate) struct TypeSystem {
     /// See [WEP: Declared Absence](../../../docs/wep-2026-09-13-declared-absence.md).
     pub(crate) unavailable: Rc<IndexMap<DefId, String>>,
 
-    /// Each written type name the name check reported as naming no type. What
-    /// it types is judged no further, so the name is the one report.
-    pub(crate) unknown_type_sites: Rc<IndexSet<AstId>>,
-
     /// Every source declaration's decl-pass facts — signatures, globals,
     /// associated constants, data sections. See [`super::sig::Signatures`]
     /// for the membership rule.
@@ -136,7 +132,7 @@ impl TypeSystem {
             if let ResolvedType::Struct {
                 def: StructDef::Anon(shape),
                 ..
-            } = table.get(table.peel_refs(type_id))
+            } = table.get(table.peel_spelled_refs(type_id))
             {
                 return Some(
                     table
@@ -231,6 +227,14 @@ impl TypeSystem {
 
     /// The declaration `callee` is called by.
     fn callee_decl(&self, callee: DefId) -> Option<&DeclSig> {
+        match self.callee_method_sig(callee) {
+            Some(sig) => Some(&sig.decl),
+            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
+        }
+    }
+
+    /// The method declaration `callee` is called by: an impl's, or a trait's.
+    fn callee_method_sig(&self, callee: DefId) -> Option<&MethodSig> {
         let trait_method = || {
             let table = self.type_table.borrow();
             let defs = table.defs();
@@ -242,10 +246,13 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => Some(&sig.decl),
-            None => self.signatures.function_sig(callee).map(|sig| &sig.decl),
-        }
+        self.signatures.method_sig(callee).or_else(trait_method)
+    }
+
+    /// Whether `callee` is a method declared to take `&mut self`.
+    pub(crate) fn takes_mut_receiver(&self, callee: DefId) -> bool {
+        self.callee_method_sig(callee)
+            .is_some_and(|sig| sig.self_kind == SelfKind::MutRef)
     }
 
     /// Whether a borrow passed at parameter `operand` of a call of `callee`
@@ -672,7 +679,7 @@ impl TypeSystem {
         let tt = self.type_table.borrow();
         links(&tt, type_id)
             .take_while(|&tid| tid != link)
-            .any(|tid| matches!(tt.get(tid), ResolvedType::Ref(_) | ResolvedType::MutRef(_)))
+            .any(|tid| tt.is_spelled_reference(tid))
     }
 
     /// [`Self::impl_link`], stopping above a scalar base: a primitive's
@@ -716,7 +723,8 @@ impl TypeSystem {
             | ResolvedType::Resource { .. }
             | ResolvedType::Tuple(_)
             | ResolvedType::Newtype { .. }
-            | ResolvedType::Flags { .. } => true,
+            | ResolvedType::Flags { .. }
+            | ResolvedType::Shared(_) => true,
             _ => false,
         };
         receives.then(|| table.base_type_name(ty))
@@ -794,7 +802,7 @@ impl TypeSystem {
 
     /// Peel reference / mutable-reference wrappers to reach the underlying type.
     pub(crate) fn get_base_type(&self, type_id: TypeId) -> TypeId {
-        self.type_table.borrow().peel_refs(type_id)
+        self.type_table.borrow().peel_spelled_refs(type_id)
     }
 
     /// Whether `type_id` is a kind that participates in `Eq`/`Ord` auto-derive.
@@ -955,8 +963,10 @@ impl TypeSystem {
     /// instances of themselves, as `Nested<T>` holding a `Nested<List<T>>`
     /// does. Every instance is a type of its own, so a program using one would
     /// need infinitely many. A member's type argument is a step of
-    /// [`ExpandingSteps`].
-    pub(crate) fn expanding_decls(&self) -> IndexSet<DefId> {
+    /// [`ExpandingSteps`]. Only the declarations `among` admits are read: a
+    /// cycle runs through declarations that name one another, so one through
+    /// a block's local items stays among them.
+    pub(crate) fn expanding_decls(&self, among: impl Fn(DefId) -> bool) -> IndexSet<DefId> {
         let table = self.type_table.borrow();
         let members =
             self.data
@@ -965,7 +975,8 @@ impl TypeSystem {
                 .map(|(def, info)| (*def, info.fields.iter().map(|(_, ty, _)| *ty).collect()))
                 .chain(self.data.variant_cases.iter().map(|(def, info)| {
                     (*def, info.cases.iter().map(|case| case.payload).collect())
-                }));
+                }))
+                .filter(|(def, _)| among(*def));
         let mut steps = ExpandingSteps::default();
         for (def, member_types) in members {
             let member_types: Vec<TypeId> = member_types;
@@ -1202,7 +1213,7 @@ impl HeldTypes for DropGlue<'_> {
         let (mut_ref, nominal) = {
             let table = types.type_table.borrow();
             (
-                table.represents_mut_ref(type_id),
+                table.is_mut_ref(type_id),
                 table.nominal_def(table.representation_head(type_id)),
             )
         };

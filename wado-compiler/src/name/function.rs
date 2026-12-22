@@ -189,10 +189,11 @@ pub struct LocalMethodName {
     /// Whether the struct name is a type parameter that should be substituted directly
     /// during monomorphization (e.g., `T^Ord::cmp` where T should become i32).
     pub is_type_param_receiver: bool,
-    /// The parameter a type-parameter receiver is, where it is one rather than
-    /// a projection. Its spelling cannot say which: a method's own `T` may
-    /// shadow its impl's.
-    pub receiver_param: Option<tir::TypeParamId>,
+    /// The type a receiver awaiting substitution is: a type parameter, or a
+    /// projection off one. Its spelling cannot say which: a method's own `T`
+    /// may shadow its impl's, and a trait argument holding no parameter
+    /// (`bool` in `T::X` off `Lift<bool>`) names no type.
+    pub receiver_type: Option<tir::TypeId>,
     /// Whether this method came from an `impl Trait for &T` / `&mut T` block —
     /// a semantic flag (self-adjustment, codegen), distinct from the receiver's
     /// head being `&` (which `receiver` records).
@@ -562,14 +563,14 @@ impl LocalMethodName {
             method_name,
             method_type_args: vec![],
             is_type_param_receiver: false,
-            receiver_param: None,
+            receiver_type: None,
             is_ref_impl: false,
             cm_name: None,
         }
     }
 
     /// Whether this names the method's `unchecked` twin, which a call marked
-    /// `unchecked` reaches. The suffix is the only record: no Wado identifier
+    /// `vouched` reaches. The suffix is the only record: no Wado identifier
     /// can spell its `$`, so a copied [`Self::method_name`] carries it along.
     #[must_use]
     pub fn is_unchecked(&self) -> bool {
@@ -633,7 +634,7 @@ impl LocalMethodName {
             method_name,
             method_type_args,
             is_type_param_receiver: false,
-            receiver_param: None,
+            receiver_type: None,
             is_ref_impl: false,
             cm_name: None,
         }
@@ -660,7 +661,7 @@ impl LocalMethodName {
             method_name: self.method_name.clone(),
             method_type_args: method_type_args.to_vec(),
             is_type_param_receiver: self.is_type_param_receiver,
-            receiver_param: self.receiver_param,
+            receiver_type: self.receiver_type,
             is_ref_impl: self.is_ref_impl,
             cm_name: self.cm_name.clone(),
         }
@@ -716,7 +717,7 @@ impl LocalMethodName {
             receiver: head,
             struct_type_args: args,
             is_type_param_receiver: false,
-            receiver_param: None,
+            receiver_type: None,
             ..self.clone()
         }
     }
@@ -893,14 +894,14 @@ mod tests {
             &interner.entry_point("/abs/pkg/src/main.wado"),
             "main",
         );
-        assert_eq!(entry.to_string(), "main.wado/main");
+        assert_eq!(entry.to_string(), "./main.wado/main");
     }
 
     #[test]
     fn test_struct_name_to_string() {
         let mut interner = ModuleSourceInterner::new();
         let struct_name = StructName::new(interner.local("./geometry.wado"), "Point".to_string());
-        assert_eq!(struct_name.to_string(), "geometry.wado/Point");
+        assert_eq!(struct_name.to_string(), "./geometry.wado/Point");
     }
 
     #[test]

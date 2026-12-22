@@ -1,5 +1,6 @@
 // A newtype over a reference is that reference's slot once erased: boxed where
-// a reference to it is taken, and compared as the reference's pointee is.
+// a reference to it is taken, compared as the reference's pointee is, and read
+// through as the reference is by a field, a call, a subscript and a loop.
 
 struct P {
     x: i32,
@@ -19,6 +20,160 @@ test "a reference to a newtype over a reference reads through both" {
     assert **cc == 2;
 }
 
+type Inner = &P;
+type Outer = &Inner;
+type InnerMut = &mut P;
+type OuterMut = &mut InnerMut;
+
+fn read_x(p: Outer) -> i32 {
+    return p.x;
+}
+
+fn write_x(p: OuterMut) {
+    p.x = 7;
+}
+
+test "a field reads through a reference to a newtype over a reference" {
+    let p = P { x: 3 };
+    let i = &p as Inner;
+    assert read_x(&i as Outer) == 3;
+}
+
+test "a field writes through a reference to a newtype over a reference" {
+    let mut p = P { x: 3 };
+    let mut i = &mut p as InnerMut;
+    write_x(&mut i as OuterMut);
+    assert p.x == 7;
+}
+
+type Adder = fn(i32) -> i32;
+type AdderRef = &Adder;
+type AdderRefRef = &AdderRef;
+
+fn call_once(f: AdderRef) -> i32 {
+    return f(1);
+}
+
+fn call_twice(f: AdderRefRef) -> i32 {
+    return f(2);
+}
+
+test "a newtype over a reference to a function is called as the function" {
+    let f: Adder = |x| x + 1;
+    let r = &f as AdderRef;
+    assert call_once(r) == 2;
+    assert call_twice(&r as AdderRefRef) == 3;
+}
+
+type Ints = &List<i32>;
+type IntsMut = &mut List<i32>;
+
+fn second(xs: Ints) -> i32 {
+    return xs[1];
+}
+
+fn total(xs: Ints) -> i32 {
+    let mut acc = 0;
+    for let x of xs {
+        acc += *x;
+    }
+    return acc;
+}
+
+fn reset_first(xs: IntsMut) {
+    xs[0] = 9;
+}
+
+test "a newtype over a reference to a list is indexed and walked as the list" {
+    let mut xs: List<i32> = [1, 2, 3];
+    assert second(&xs as Ints) == 2;
+    assert total(&xs as Ints) == 6;
+    reset_first(&mut xs as IntsMut);
+    assert xs[0] == 9;
+}
+
+type Offset = &List<i32>;
+type Appender = &mut List<i32>;
+
+impl IndexValue<i32> for Offset {
+    type Output = i32;
+    fn index_value(&self, index: i32) -> i32 {
+        return 100 + index;
+    }
+}
+
+impl IndexAssign<i32> for Appender {
+    type Output = i32;
+    fn index_assign(&mut self, index: i32, value: i32) {
+        self.push(index + value);
+    }
+}
+
+test "a newtype over a reference indexes by its own impl where it has one" {
+    let mut xs: List<i32> = [1, 2];
+    let o = &xs as Offset;
+    assert o[0] == 100;
+    let mut a = &mut xs as Appender;
+    a[1] = 5;
+    assert xs.len() == 3;
+    assert xs[2] == 6;
+    assert a[0] == 1;
+}
+
+type Counter = fn mut() -> i32;
+type CounterMut = &mut Counter;
+
+fn tick(c: CounterMut) -> i32 {
+    return c();
+}
+
+test "a newtype over a mutable reference to a fn mut calls it" {
+    let mut n = 0;
+    let mut c: Counter = || {
+        n += 1;
+        return n;
+    };
+    assert tick(&mut c as CounterMut) == 1;
+    assert tick(&mut c as CounterMut) == 2;
+}
+
+interface Tally {
+    fn next() -> i32;
+}
+
+impl Tally for P {
+    fn next(&mut self) -> i32 {
+        self.x += 1;
+        resume self.x
+    }
+}
+
+impl Tally for H {
+    fn next(&mut self) -> i32 {
+        resume 100
+    }
+}
+
+test "a newtype over a reference handles an effect by its own impl where it has one" {
+    let mut p = P { x: 0 };
+    with Tally => &mut p do {
+        assert Tally::next() == 1;
+    }
+    let mut h = &mut p as H;
+    with Tally => &mut h do {
+        assert Tally::next() == 100;
+    }
+    with &mut h do {
+        assert Tally::next() == 100;
+    }
+    with Tally => h do {
+        assert Tally::next() == 100;
+    }
+    with &mut p do {
+        assert Tally::next() == 2;
+    }
+}
+
 test "== on a newtype over a reference compares the pointees" {
     let mut a = P { x: 1 };
     let mut b = P { x: 1 };
@@ -28,6 +183,120 @@ test "== on a newtype over a reference compares the pointees" {
     let hc = &mut c as H;
     assert ha == hb;
     assert ha != hc;
+}
+
+type StrRef = &String;
+
+fn view_of(s: StrRef) -> String {
+    let v = s.as_str_slice();
+    return match v {
+        "hi" => v.to_string(),
+        _ => "",
+    };
+}
+
+test "a method returning a view reads through a newtype over a reference" {
+    let s: String = "hi";
+    assert view_of(&s as StrRef) == "hi";
+}
+
+interface Steps {
+    fn step() -> i32;
+}
+
+struct Stepper {
+    n: i32,
+}
+
+impl Steps for Stepper {
+    fn step(&mut self) -> i32 {
+        self.n += 1;
+        resume self.n
+    }
+}
+
+type StepperMut = &mut Stepper;
+
+fn two_steps(h: StepperMut) -> i32 {
+    let mut sum = 0;
+    with Steps => h do {
+        sum = Steps::step() + Steps::step();
+    }
+    return sum;
+}
+
+test "a handler is installed from a newtype over a reference to it" {
+    let mut s = Stepper { n: 0 };
+    assert two_steps(&mut s as StepperMut) == 3;
+    assert s.n == 2;
+}
+
+fn double_each(xs: IntsMut) {
+    for let x of xs {
+        *x *= 2;
+    }
+}
+
+test "a loop over a newtype over a mutable reference writes each element" {
+    let mut xs: List<i32> = [1, 2];
+    double_each(&mut xs as IntsMut);
+    assert xs == [2, 4];
+}
+
+fn shout(s: StrRef) -> String {
+    return `${s}!`;
+}
+
+test "a newtype over a reference interpolates as what it points to" {
+    let s: String = "hi";
+    assert shout(&s as StrRef) == "hi!";
+}
+
+type Quoted = &String;
+
+impl Display for Quoted {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`"${**self}"`);
+    }
+}
+
+test "a newtype over a reference interpolates through its own Display" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert `${q}` == "\"hi\"";
+}
+
+trait Describe {
+    fn describe(&self) -> String;
+}
+
+impl<T: Display> Describe for T {
+    fn describe(&self) -> String {
+        return `${self}`;
+    }
+}
+
+type Pair = &[i32, i32];
+type Columns = &[[i32, String], [bool, i32]];
+
+test "a newtype over a reference to a tuple counts, zips and walks it" {
+    let t = [1, 2];
+    let p = &t as Pair;
+    assert p.len() == 2;
+    let mut sum = 0;
+    for let x of p {
+        sum += *x;
+    }
+    assert sum == 3;
+    let c = [[1, "a"], [true, 2]];
+    let [first, second] = (&c as Columns).zip();
+    assert first.0 == 1 && first.1 && second.0 == "a" && second.1 == 2;
+}
+
+test "a blanket whose bound the newtype's own impl meets answers at the newtype" {
+    let s: String = "hi";
+    let q = &s as Quoted;
+    assert q.describe() == "\"hi\"";
 }
 
 __DATA__

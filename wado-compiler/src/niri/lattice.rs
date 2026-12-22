@@ -217,7 +217,7 @@ impl Interpreter<'_> {
     /// itself, so what the holder was built with says nothing of what a later
     /// read through it finds.
     fn holds_written_storage(&self, body: &Body, op: Operand) -> bool {
-        operand_type(body, op).is_some_and(|ty| self.type_table.is_mut_ref(ty))
+        operand_type(body, op).is_some_and(|ty| self.type_table.is_spelled_mut_ref(ty))
     }
 
     /// The lattice of a struct / tuple literal: `Const` only when every field
@@ -268,6 +268,35 @@ impl Interpreter<'_> {
                 payload: Some(Arc::new(v)),
             }),
             other => other,
+        }
+    }
+
+    /// What `project` reads off the variant `inner` denotes, given its case and
+    /// payload. A projection it answers `None` for stays unevaluated, as does a
+    /// variant the frame does not hold as one.
+    fn variant_projection(
+        &self,
+        body: &Body,
+        inner: Operand,
+        project: impl FnOnce(u32, Option<&Value>) -> Option<Value>,
+    ) -> Lattice {
+        match self.projected_lattice(body, inner) {
+            Lattice::Const(Value::Variant {
+                case_index,
+                payload,
+                ..
+            }) => {
+                project(case_index, payload.as_deref()).map_or(Lattice::Unevaluated, Lattice::Const)
+            }
+            // An enum is a variant whose cases carry nothing, its value the
+            // case index `EnumConstruct` denotes.
+            Lattice::Const(Value::Int { value, .. }) => {
+                let case = u32::try_from(value).expect("an enum case index fits a u32");
+                project(case, None).map_or(Lattice::Unevaluated, Lattice::Const)
+            }
+            Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
+            Lattice::Unevaluated => Lattice::Unevaluated,
+            Lattice::NonConst => Lattice::NonConst,
         }
     }
 
@@ -343,6 +372,30 @@ impl Interpreter<'_> {
                 ..
             } => self.variant_lattice(body, *variant_type, *case_index, *payload),
             ExprKind::Index { expr: inner, index } => self.index_lattice(body, *inner, *index),
+            ExprKind::VariantTag { expr: inner } => {
+                self.variant_projection(body, *inner, |case, _| {
+                    Some(Value::Int {
+                        value: u64::from(case),
+                        prim: PrimitiveType::I32,
+                    })
+                })
+            }
+            ExprKind::VariantTest {
+                expr: inner,
+                case_index: tested,
+                ..
+            } => {
+                self.variant_projection(body, *inner, |case, _| Some(Value::Bool(case == *tested)))
+            }
+            // A payload read off another case traps, so it stays for the program
+            // to run.
+            ExprKind::VariantPayload {
+                expr: inner,
+                case_index: read,
+                ..
+            } => self.variant_projection(body, *inner, |case, payload| {
+                (case == *read).then(|| payload.cloned()).flatten()
+            }),
             ExprKind::Call { .. } => self.try_ctfe_builtin_fold(body, e),
             ExprKind::Unary {
                 op: NirUnaryOp::Ref | NirUnaryOp::Deref,

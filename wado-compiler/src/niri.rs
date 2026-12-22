@@ -599,9 +599,12 @@ struct FrameState {
     /// Locals a compile-time frame cannot track — see [`clobbered_locals`].
     /// Empty outside a frame.
     ctfe_clobbered: LocalSet,
-    /// The body's [`const_view_locals`] — the locals naming storage nothing
-    /// writes, so a value read off one can outlive the read.
+    /// The body's [`Trackability::const_views`] — the locals naming storage
+    /// nothing writes, so a value read off one can outlive the read.
     const_views: LocalSet,
+    /// The body's [`Trackability::unwritten`]: storage nothing writes after its
+    /// one binding.
+    unwritten: LocalSet,
     alias_classes: AliasClasses,
     /// What this frame folded a node to, read back by
     /// [`Interpreter::expr_to_lattice`]. Load-bearing on both backends: the
@@ -930,6 +933,7 @@ impl<'a> Interpreter<'a> {
         self.frame.aggregate_locals = track.aggregate_locals;
         self.frame.unshared_locals = track.unshared;
         self.frame.const_views = track.const_views;
+        self.frame.unwritten = track.unwritten;
     }
 
     /// Record which locals a `let` bound to `&GLOBAL`.
@@ -1143,7 +1147,7 @@ fn place_roots_at_reference(body: &Body, place: Operand, type_table: &TypeTable)
                 None => return false,
             },
             _ => {
-                return type_table.is_reference(body.exprs[e].type_id);
+                return type_table.is_spelled_reference(body.exprs[e].type_id);
             }
         }
     }

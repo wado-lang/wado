@@ -608,7 +608,7 @@ impl WriteBack<'_> {
                 return false;
             }
         }
-        if !self.type_table.is_reference(sibling.type_id) {
+        if !self.type_table.is_spelled_reference(sibling.type_id) {
             return false;
         }
         place_root(sibling) == Some(root)
@@ -884,25 +884,24 @@ impl WriteBack<'_> {
             if !replaced.contains(&u32::try_from(position).unwrap()) {
                 continue;
             }
-            // The store is the temp's last read, so it hands the storage over
-            // rather than copying the whole payload.
-            let mut store_back: Vec<TirStmt> = Vec::new();
+            // This is the temp's last read, so it hands the storage over rather
+            // than copying the whole payload. The witness test and the store
+            // share it: each read of the temp loads the cell its `&mut` puts
+            // it in.
             let lent_local = matches!(place.kind, TirExprKind::Local { .. });
             let moved = self.bind(
-                &mut store_back,
+                &mut write_backs,
                 "moved_",
                 temp.read(),
                 false,
                 LetStorage::Taken,
             );
-            store_back.push(TirStmt::new(
-                TirStmtKind::Expr(assign(place, moved.read(), span)),
-                span,
-            ));
+            let store_back =
+                TirStmt::new(TirStmtKind::Expr(assign(place, moved.read(), span)), span);
             // Nothing but the temp reaches a lent local, so its store needs no
             // witness.
             if lent_local {
-                write_backs.append(&mut store_back);
+                write_backs.push(store_back);
                 continue;
             }
             // Store back only what the callee replaced. An unconditional store
@@ -920,11 +919,11 @@ impl WriteBack<'_> {
             // An `externref` has no `ref.eq`: its identity is the host's to
             // answer, unless a guest value backs it.
             let replaced = if self.type_table.is_externref(temp.type_id) {
-                not_expr(handle_identical(temp.read(), before.read()), span)
+                not_expr(handle_identical(moved.read(), before.read()), span)
             } else {
                 TirExpr::new(
                     TirExprKind::Binary {
-                        left: Box::new(temp.read()),
+                        left: Box::new(moved.read()),
                         op: TirBinaryOp::NotIdentical,
                         right: Box::new(before.read()),
                     },
@@ -936,7 +935,7 @@ impl WriteBack<'_> {
                 TirStmtKind::If {
                     condition: replaced,
                     then_block: TirBlock {
-                        stmts: store_back,
+                        stmts: vec![store_back],
                         span,
                     },
                     else_block: None,

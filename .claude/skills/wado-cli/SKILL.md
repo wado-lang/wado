@@ -30,6 +30,7 @@ Commands:
   test [options] [files or dirs...]                  Run tests in Wado source files
   tool [options] <dependency | file.wado> [-- args]  Run a dependency's CLI, or a file with dev-dependencies
   format [options] <file.wado>...                    Format a Wado source file
+  edit <feature> [options] <operands>                Edit source by what it means, such as renaming a declaration
   doc [options] <file.wado | module>...              Generate or search the API reference of modules
   spec [options] [<name>[#section]]                  Read or search the bundled language specification
   dump [options] <file.wado>...                      Dump compiler internal state
@@ -127,7 +128,7 @@ wado compile --wat-to-stdout file.wado # output WAT to stdout
 
 Optimization levels: `-O0` (none), `-O1` (development; the default of `run`,
 `serve`, `test` and each `run-*`), `-O2` (production; the default elsewhere), `-O3`
-(aggressive), `-Os` (`-O2` + strip symbols). Below `-O2`, a call marked `unchecked` has its
+(aggressive), `-Os` (`-O2` + strip symbols). Below `-O2`, a call marked `vouched` has its
 contract checked, so pass `-O2` to measure what ships.
 
 To inspect invalid Wasm when debugging codegen bugs, skip validation:
@@ -210,6 +211,7 @@ wado test --coverage=lcov,json      # also report what ran, into build/coverage/
 wado test --pgo                     # record the #[workload] tests into pgo/default.pgo
 wado test --no-cache                # also rerun the files that passed before
 wado test --explain-cache           # say on stderr why each file missed or was not stored
+wado test --on wado-run-pjrt f.wado # run the tests on a runner's host, such as its device
 ```
 
 A file that passed, or that runs no test, is skipped while nothing it read has
@@ -335,7 +337,7 @@ the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 `scip` takes a directory (default `.`) and writes a
 [SCIP](https://github.com/scip-code/scip) index of every `.wado` file under it,
 each analyzed as its own entry, to `--output` (default `index.scip`).
-`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to that directory, leaves files out:
+`--exclude <pattern>`, a path pattern (`docs/spec-path-patterns.md`), repeatable and relative to the working directory, leaves files out:
 
 ```sh
 wado query scip --output wado.scip --exclude 'wado-compiler/tests/**' .
@@ -388,6 +390,29 @@ bypasses the filters.
 
 What the formatter decides — width, wrapping, comment placement — is in
 `docs/formatter.md`.
+
+## Edit
+
+`wado edit <feature>` edits source by what it means. It prints each edit and
+writes nothing without `--apply`.
+
+```sh
+wado edit rename src/a.wado:3:12 total             # a position, its column in bytes
+wado edit rename ./src/a.wado#Point::x xx --apply  # a symbol notation, relative to --base
+```
+
+`rename` renames the declaration and every name that refers to it in the
+`.wado` files of the package holding `--base` (default `.`), or under `--base`
+outside a package. A trait or interface member renames
+with the same-named member of every impl. It refuses when any file there does
+not analyze, when a use lies outside the package, and when the renamed program
+fails to compile or resolves a name to another declaration.
+
+A rename warns of each name it changes outside the source: a field's or case's
+serialized name, `${…:?}` and `${…}` output, a component export, an effect a
+library imports, and a `#[param]` global's `-D` name.
+`--keep-wire-name` keeps a field's or case's serialized name instead, adding
+`#[wire(name = "…")]` to it.
 
 ## New Packages and Workspaces
 

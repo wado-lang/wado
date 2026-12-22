@@ -1,11 +1,10 @@
 import TranslatedBitWriter
-import TranslatedInflateDecode
 
 /-!
 # `Matcher`, as `wado lean` translates it, finds only genuine back-references
 -/
 
-open Wado Translated TranslatedStep
+open Wado Translated TranslatedStep TranslatedLinear
 
 namespace TranslatedMatcher
 
@@ -316,7 +315,7 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
   simp only [«core:zlib/core:zlib/Matcher::longest_match»,
     «core:zlib/core:zlib/Matcher::longest_match$loop_1».eq_unfold, «core:zlib/MAX_MATCH», «core:zlib/WINDOW», hlen,
     pure_bind]
-  refine bind_ex ((TranslatedInflateDecode.at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
+  refine bind_ex ((at_yields self.head Qh h vh F fh hph hh).mono fun _ h => h.2.1) ?_
   wado_step
   generalize hml : min (L - pos) 258 = ml
   have hml1 : ml ≤ 258 ∧ pos + ml ≤ L := by omega
@@ -344,7 +343,7 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
       obtain ⟨v, hv⟩ := hprev (c % 32768) (by omega)
       rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low c 15 (by omega)]
       refine ⟨_, Or.inl ⟨_, rfl, ⟨bL', bD', n + 1, rfl, rfl, rfl, by omega, hf'⟩, ?_⟩,
-        Yields.bind ((TranslatedInflateDecode.at_yields self.prev Qp _ v F fp hpp hv).mono
+        Yields.bind ((at_yields self.prev Qp _ v F fp hpp hv).mono
           fun _ h => h.2.2) (Yields.pure _ _ _)⟩
       simp only [μ]; rw [toNat_ofNat _ (by omega), toNat_ofNat _ (by omega)]; omega
     simp only
@@ -386,7 +385,7 @@ theorem longest_match_ok (self : Matcher) (P Qh Qp : Nat) (data : ByteArray) (fh
             have hb : ∀ k, k < data.size → Yields F («core:zlib/core:zlib/Matcher::byte» self (Int32.ofNat k))
                 data[k]! T := fun k hk => by
               simp only [«core:zlib/core:zlib/Matcher::byte»]
-              exact (TranslatedInflateBits.input_at_yields data self.bytes P k F hp hk).mono fun _ h => h.1
+              exact (input_at_yields data self.bytes P k F hp hk).mono fun _ h => h.1
             refine bind_ex (hb _ (by omega)) (bind_ex (hb _ (by omega)) ?_)
             by_cases e1 : data[c + max bL 2]!.toNat = data[pos + max bL 2]!.toNat
             · wado_step

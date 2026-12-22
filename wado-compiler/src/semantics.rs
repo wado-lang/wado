@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, Module,
-    SelfKind, UseDecl, Visibility,
+    AstId, AstIdSpace, AstVisitor, ExportTarget, Expr, IdCollector, ImplBlock, Item, ItemBodies,
+    Module, SelfKind, UseDecl, Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{
@@ -38,13 +38,16 @@ use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
+use crate::name::RefKind;
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, FunctionRef, ResolvedType, TirFunction, TirModule, TypeId};
+use crate::tir::{
+    EffectRows, FunctionRef, ResolvedType, TemplateId, TirFunction, TirModule, TypeId,
+};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -100,7 +103,7 @@ pub struct Semantics {
     /// TIR modules produced by [`crate::elaborator::Elaborator::build_tir_from_state`].
     /// The batch compiler consumes these directly, and only when complete.
     /// Otherwise a module is left out when its walk, its parse or a misplaced
-    /// `unchecked` logged an error outside every body, when its walk typed an
+    /// `vouched` logged an error outside every body, when its walk typed an
     /// expression there with the error type, or when its reify
     /// copies a default or an associated constant's value from a module left
     /// out.
@@ -800,6 +803,21 @@ impl Semantics {
         callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
     }
 
+    /// Whether a call of `func` takes its receiver `&mut`: the declaration
+    /// its signature instantiates says so, or, with none, the receiver's own
+    /// type, which reify gave the parameter's.
+    pub(crate) fn takes_mut_receiver(&self, func: &FunctionRef, receiver: TypeId) -> bool {
+        let tysys = &self
+            .state
+            .as_ref()
+            .expect("the write check runs on annotated semantics")
+            .tysys;
+        match self.declared_callee(func) {
+            Some(def) => tysys.takes_mut_receiver(def),
+            None => self.types.ref_kind(receiver) == Some(RefKind::Mut),
+        }
+    }
+
     /// Every function reify made of the module `source`, `module` in
     /// `tir_modules`, emitted or not.
     pub(crate) fn reified_functions<'s>(
@@ -814,11 +832,11 @@ impl Semantics {
     }
 
     /// The declaration whose signature a call of `func` instantiates: the one
-    /// it selected, or, for a dispatch through a bound, which selects none,
-    /// the trait's own declaration of the method.
+    /// it selected, or, where it selected none (a dispatch through a bound,
+    /// a method the compiler derives), the trait's own declaration of it.
     pub(crate) fn declared_callee(&self, func: &FunctionRef) -> Option<DefId> {
-        if let Some(template) = &func.template {
-            return template.def();
+        if let Some(def) = func.template.as_ref().and_then(TemplateId::def) {
+            return Some(def);
         }
         let method = func.method_info.as_ref()?;
         let trait_ = method.trait_name.as_ref()?.canonical()?;
@@ -1035,6 +1053,67 @@ impl Semantics {
         self.declaration_of(b.trait_type.as_ref()?)
     }
 
+    /// The declarations that must share the name of the member `id`: a trait or
+    /// interface member, together with the member of that name in every loaded
+    /// `impl` of it. A member of an `impl` of a trait reaches the trait's
+    /// declaration and so every other `impl`. Anything else is its own family.
+    /// The trait's or interface's member comes first, where it is loaded.
+    #[must_use]
+    pub fn member_family(&self, id: AstId) -> Vec<AstId> {
+        let Some((name, item)) = self.member_and_item_at(id) else {
+            return vec![id];
+        };
+        let declaring = match item {
+            Item::Impl(b) => match self.implemented(b) {
+                Some(declaring) => declaring,
+                None => return vec![id],
+            },
+            Item::Trait(_) | Item::Interface(_) => item,
+            Item::Use(_)
+            | Item::Function(_)
+            | Item::Struct(_)
+            | Item::Enum(_)
+            | Item::Variant(_)
+            | Item::Flags(_)
+            | Item::Newtype(_)
+            | Item::TupleTypeDecl(_)
+            | Item::BuiltinTypeDecl(_)
+            | Item::Resource(_)
+            | Item::World(_)
+            | Item::Test(_)
+            | Item::Global(_)
+            | Item::Error(_) => return vec![id],
+        };
+        let declaring_id = declaring.id();
+        let mut family: Vec<AstId> = member_named(declaring, name).into_iter().collect();
+        for module in self.modules.values() {
+            for item in &module.items {
+                if let Item::Impl(b) = item
+                    && self.implemented(b).is_some_and(|d| d.id() == declaring_id)
+                    && let Some(member) = member_named(item, name)
+                {
+                    family.push(member);
+                }
+            }
+        }
+        if !family.contains(&id) {
+            family.push(id);
+        }
+        family
+    }
+
+    /// The name of the method `id` declares, with the item holding it.
+    fn member_and_item_at(&self, id: AstId) -> Option<(&str, &Item)> {
+        let module = self.modules.get(self.module_of_id(id)?)?;
+        module.items.iter().find_map(|item| match item.bodies() {
+            ItemBodies::Functions(functions) => functions
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| (f.name.as_str(), item)),
+            ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
+        })
+    }
+
     /// The item declaring the head of `ty`: `Option` for `Option<T>`.
     #[must_use]
     pub fn declaration_of(&self, ty: &ast::Type) -> Option<&Item> {
@@ -1096,10 +1175,12 @@ impl Semantics {
         &self,
         notation: &SymbolNotation,
     ) -> Result<Definition, SymbolResolveError> {
-        let module = self.resolve_notation_module(&notation.module);
-        if !self.modules.contains_key(&module) {
+        let Some(module) = self
+            .resolve_notation_module(&notation.module)
+            .filter(|module| self.modules.contains_key(module))
+        else {
             return Err(SymbolResolveError::ModuleNotLoaded);
-        }
+        };
         let Some(receiver) = &notation.receiver else {
             let symbol = self
                 .symbols
@@ -1221,22 +1302,28 @@ impl Semantics {
 
     /// Resolve the module half of a symbol notation to a [`ModuleSource`],
     /// anchored at the entry module (relative paths from its directory;
-    /// `core:` / `wasi:` location-independent).
+    /// `core:` / `wasi:` location-independent). `None` where the fold refuses
+    /// the path.
     #[must_use]
-    pub fn resolve_notation_module(&self, module_spec: &str) -> ModuleSource {
+    pub fn resolve_notation_module(&self, module_spec: &str) -> Option<ModuleSource> {
         self.resolve_module_from(&self.entry_module_source, module_spec)
     }
 
     /// The module `module_spec` names when a `use` in `from` without a
-    /// generator imports it.
+    /// generator imports it. `None` where the fold refuses the path.
     #[must_use]
-    pub fn resolve_module_from(&self, from: &ModuleSource, module_spec: &str) -> ModuleSource {
+    pub fn resolve_module_from(
+        &self,
+        from: &ModuleSource,
+        module_spec: &str,
+    ) -> Option<ModuleSource> {
         resolve_import_with_entry(
             &mut self.interner.borrow_mut(),
             from,
             module_spec,
             Some(&self.entry_module_source),
         )
+        .ok()
     }
 
     /// The module `use_decl`, a `use` in `from`, imports, as the loader
@@ -2028,6 +2115,14 @@ fn register_user_cm_bindings<H: CompilerHost>(
         .map_or_else(|msg| refuse(Code::UnknownType, msg), |()| true)
 }
 
+/// The method `item` declares under `name`.
+fn member_named(item: &Item, name: &str) -> Option<AstId> {
+    match item.bodies() {
+        ItemBodies::Functions(functions) => functions.iter().find(|f| f.name == name).map(|f| f.id),
+        ItemBodies::Test(_) | ItemBodies::Global(_) | ItemBodies::None => None,
+    }
+}
+
 /// True when `b` is an `impl` on `want_type` and — if `want_trait` is set —
 /// implements that trait. Both type names are compared by base name (generic
 /// arguments are not matched; see `resolve_member`). Shared by member
@@ -2103,6 +2198,44 @@ mod tests {
                 !sem.types.expression_types.is_empty() && !sem.bindings.references.is_empty()
             });
         assert!(stdlib_facts);
+    }
+
+    /// A trait's member, an interface's operation and an inherent method each
+    /// gather what must share their name, from any member of the family.
+    #[test]
+    fn a_member_family_spans_the_trait_and_its_impls() {
+        let host = InMemoryCompilerHost::new();
+        let sem = block_on(semantics(
+            "trait T { fn go(&self) -> i32; }
+             struct A {}
+             struct B {}
+             impl T for A { fn go(&self) -> i32 { return 1; } }
+             impl T for B { fn go(&self) -> i32 { return 2; } }
+             impl A { fn own(&self) -> i32 { return 3; } }
+             interface Tick { fn tick() -> i32; }
+             struct H {}
+             impl Tick for H { fn tick(&mut self) -> i32 { resume 1 } }",
+            &host,
+            Some("entry.wado"),
+        ));
+        let entry = &sem.modules[&sem.entry_module_source];
+        let ids_of = |name: &str| -> Vec<AstId> {
+            entry
+                .items
+                .iter()
+                .filter_map(|item| member_named(item, name))
+                .collect()
+        };
+        let go = ids_of("go");
+        assert_eq!(go.len(), 3);
+        for id in &go {
+            assert_eq!(sem.member_family(*id), go);
+        }
+        let tick = ids_of("tick");
+        assert_eq!(tick.len(), 2);
+        assert_eq!(sem.member_family(tick[1]), tick);
+        let own = ids_of("own");
+        assert_eq!(sem.member_family(own[0]), own);
     }
 
     /// A stdlib module served from the snapshot reads the snapshot's facts in
@@ -2224,7 +2357,7 @@ mod tests {
         let map = sem.coverage.as_ref().expect("the compile measures");
         assert_eq!(base_of(map, "core:prelude"), base_of(seed, "core:prelude"));
         assert!(base_of(map, "core:json") >= Some(seed.end()));
-        assert!(base_of(map, "entry.wado") >= Some(seed.end()));
+        assert!(base_of(map, "./entry.wado") >= Some(seed.end()));
     }
 
     /// A stdlib trait's default body that reify replays in the entry module
@@ -2337,8 +2470,8 @@ mod tests {
         assert_eq!(
             sem.marked_regions(),
             [
-                "entry.wado:1:47 else unlikely cold",
-                "entry.wado:1:48 rest unlikely cold"
+                "./entry.wado:1:47 else unlikely cold",
+                "./entry.wado:1:48 rest unlikely cold"
             ]
         );
         let markers = markers([&sem.tir_modules[&sem.entry_module_source]]);
@@ -2370,7 +2503,7 @@ mod tests {
         };
         // `f` ran 1000 times, took `rare` once, and looped 1000 times there.
         let profile = pgo::parse(&format!(
-            "wado-pgo 3\nmodule entry.wado\nfn {:016x} g\n0 1000\n\
+            "wado-pgo 3\nmodule ./entry.wado\nfn {:016x} g\n0 1000\n\
              fn {:016x} f\n0 1000\n1 1\n2 1000\n3 999\n",
             hash("g"),
             hash("f")
@@ -2413,7 +2546,7 @@ mod tests {
         // Region 1 of each caller is its `?`'s failure path, which never ran
         // in `rarely` and took 0.1% of its runs in `often`.
         let profile = pgo::parse(&format!(
-            "wado-pgo 3\nmodule entry.wado\n\
+            "wado-pgo 3\nmodule ./entry.wado\n\
              fn {:016x} rarely\n0 1000000\n\
              fn {:016x} often\n0 1000000\n1 1000\n\
              fn {:016x} half\n0 2000000\n1 1999000\n2 1000\n3 1000\n\
@@ -2540,7 +2673,7 @@ mod tests {
         // The entry module is emitted whole, so the dead function lives in
         // another.
         let host = InMemoryCompilerHost::with_files(&[(
-            "./lib.wado",
+            "lib.wado",
             "fn helper(n: i32) -> i32 { return n; }
              fn dead(n: i32) -> i32 contract n > 0 { return helper(n); }
              pub fn live() {}",

@@ -18,7 +18,7 @@ use super::infer::unify;
 use super::pending_selection::{
     ElementHome, PendingSelection, SelectedDispatch, Undecided, Waiting,
 };
-use super::scope::{ParamRef, ScopeParams, TraitContext};
+use super::scope::{BoundsOf, ParamRef, ScopeParams, TraitContext};
 use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
@@ -41,13 +41,24 @@ use crate::elaborator::typecheck::{
 use crate::name::{FqTraitName, FqTypeName, RefKind, TypeHead, mangle_generic_name};
 use crate::tir;
 
+/// What a `_` the source wrote means where it stands.
+#[derive(Clone, Copy, Default)]
+pub(super) enum WrittenHole {
+    /// Nothing: the position takes none.
+    #[default]
+    Refused,
+    /// A variable inference answers.
+    Variable,
+    /// An argument left out, which nothing there asks for.
+    Omitted,
+}
+
 /// One body's inference variables and what is owed once they settle.
 #[derive(Default)]
 pub(crate) struct InferHoleTable {
     vars: VarStore,
-    /// Whether the type being resolved is one where a written `_` is a
-    /// variable.
-    pub(super) holes_writable: bool,
+    /// What a `_` written in the type being resolved means.
+    pub(super) written_as: WrittenHole,
     /// Where an error was reported since the variables last absorbed one.
     /// The error says what was wrong there, so each open variable whose
     /// origin it covers, or which its statement minted, takes the error type
@@ -1483,7 +1494,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         assert_eq!(names.len(), args.len(), "every slot is named");
         assert_eq!(owners.len(), args.len(), "every slot is declared");
-        let space: ParamSpace = names.iter().cloned().zip(args.iter().copied()).collect();
+        let space: Vec<(ParamRef, TypeId)> =
+            names.iter().cloned().zip(args.iter().copied()).collect();
         for (param, &owner) in owners.iter().zip(args) {
             for bound in &param.bounds {
                 if bound.assoc_types.is_empty() {
@@ -1494,16 +1506,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 };
                 let written = (!bound.type_args.is_empty()).then(|| {
-                    self.with_type_params_bound(&space, |e| {
+                    self.with_declared_params_bound(owners, &space, self_binding, |e| {
                         e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
                     })
                 });
                 for assoc in &bound.assoc_types {
                     let target = match assoc_target_slot(assoc, names, &self.tysys.resolutions) {
                         Some(slot) => args[slot],
-                        None => match self.with_type_params_bound(&space, |e| {
-                            e.equality_requirement(&assoc.ty, self_binding)
-                        }) {
+                        None => match self.with_declared_params_bound(
+                            owners,
+                            &space,
+                            self_binding,
+                            |e| e.equality_requirement(&assoc.ty, self_binding),
+                        ) {
                             Some(required) => required,
                             None => continue,
                         },
@@ -1716,7 +1731,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // A parameter has what its bounds in force say, and no block.
         let in_force: Vec<_> = self
-            .carried_bounds(subject)
+            .frame_bounds(BoundsOf::Type(subject))
             .into_iter()
             .filter(|carried| self.trait_decl_of(carried) == bound.trait_.canonical())
             .collect();
@@ -2099,8 +2114,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for kv in facts.key_value_coercions.values_mut() {
             sub_key_value_coercion(tt, kv, subst);
         }
-        for call in facts.literal_conversions.values_mut() {
-            sub_literal_from_call(tt, call, subst);
+        for conversion in facts.literal_conversions.values_mut() {
+            if let Some(call) = &mut conversion.call {
+                sub_literal_from_call(tt, call, subst);
+            }
+            if let Some(cast) = &mut conversion.newtype_cast_to {
+                *cast = sub(tt, *cast, subst);
+            }
         }
         for site in facts.default_sites.values_mut() {
             if let Some(self_type) = &mut site.self_type {

@@ -326,7 +326,7 @@ fn generate_field_schema(
     schema
 }
 
-/// Build an `unchecked key[index_expr] as i32` expression on a `ByteSlice`
+/// Build a `vouched key[index_expr] as i32` expression on a `ByteSlice`
 /// (`Slice<u8>`) key, whose length the caller has already tested.
 fn key_get_byte_as_i32_expr(
     key_ref: TirExpr,

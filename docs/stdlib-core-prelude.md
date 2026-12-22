@@ -58,12 +58,12 @@ caller can lead the run here, check the contract with `panic` or `assert`.
 
 ## Traits
 
-### `pub affine trait Eq<Rhs = Self> with ()`
+### `pub affine trait Eq with ()`
 
 Trait for equality comparisons.
 Types implementing this trait can be compared with `==` and `!=` operators.
 
-#### `fn eq(&self, other: &Rhs) -> bool`
+#### `fn eq(&self, other: &Self) -> bool`
 
 Returns true if self equals other.
 
@@ -942,7 +942,7 @@ Trait for creating a collection from any iterator of `Elem`.
 
 #### `fn from_iter<affine I: Iterator<Item = Self::Elem>>(iter: &mut I) -> Self with _`
 
-### `pub trait AsStrSlice: Eq<String> + Display with ()`
+### `pub trait AsStrSlice: Display with ()`
 
 Conversion to a `StrSlice` that copies no bytes, so one signature takes an
 owned string, a reference to one, or a view of part of one.
@@ -1097,7 +1097,7 @@ range.
 
 #### `fn get_unchecked(&self)`
 
-``#[unavailable("write `unchecked xs.at(i)`")]``
+``#[unavailable("write `vouched xs.at(i)`")]``
 
 #### `fn is_empty(&self) -> bool`
 
@@ -1178,12 +1178,13 @@ Types that can be incremented by one step (for range iteration).
 
 ### `pub affine trait Waitable with ()`
 
-What a `WaitableSet` waits on: a value the host reports events for by its
-handle. It is sealed, so a set holds only what it can account for: the
+What a `Selector` waits on: a value the host reports events for by its
+handle. It is sealed, so a selector holds only what it can account for: the
 standard library implements it on the calls, and a variant whose cases each
-hold one derives it with `impl Waitable for V;`. A bare stream or future end
-is none, since no copy on it is in flight: a copy started on one,
-`ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
+hold one derives it with `impl Waitable for V;`. A tuple whose first element
+is one is one too, so a case can carry data beside its member. A bare
+stream or future end is none, since no copy on it is in flight: a copy
+started on one, `ReadCopy`, `WriteCopy` or `FutureReadCopy`, is one.
 
 #### `fn wait_on(&self) -> WaitOn`
 
@@ -1228,7 +1229,7 @@ Drop the readable end of the future.
 
 #### `pub fn start_read(self) -> FutureReadCopy<T>`
 
-Start the read without waiting for it, so a `WaitableSet` can wait on
+Start the read without waiting for it, so a `Selector` can wait on
 it beside other work. The end moves into the read.
 
 ### `pub resource FutureWritable<T>`
@@ -1364,6 +1365,19 @@ copy, and `WriteCopy::finish` hands it back.
 
 Write every element, or stop early when the readable end drops.
 Returns the result of the copy that ended the loop.
+
+### `pub resource WaitableSet`
+
+The host's waitable set, which holds handles. A `Selector` wraps one and
+holds the values behind them, and a call or copy in flight owns one to
+wait through alone. Its name is public, so a signature can declare it; its
+operations stay the standard library's.
+
+#### `fn drop(self)`
+
+`#[cm("waitable-set-drop")]`
+
+Traps where a handle is still joined.
 
 ### `pub resource Subtask`
 
@@ -1527,6 +1541,58 @@ aliases a variable or a field.
 #### `impl Eq for Shared<T>`
 
 ##### `pub fn eq(&self, other: &Self) -> bool`
+
+#### `impl Ord for Shared<T>`
+
+##### `pub fn cmp(&self, other: &Self) -> Ordering`
+
+#### `impl Add<Shared<R>> for Shared<T>`
+
+##### `pub fn add(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Sub<Shared<R>> for Shared<T>`
+
+##### `pub fn sub(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Mul<Shared<R>> for Shared<T>`
+
+##### `pub fn mul(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Div<Shared<R>> for Shared<T>`
+
+##### `pub fn div(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Rem<Shared<R>> for Shared<T>`
+
+##### `pub fn rem(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitAnd<Shared<R>> for Shared<T>`
+
+##### `pub fn bitand(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitOr<Shared<R>> for Shared<T>`
+
+##### `pub fn bitor(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl BitXor<Shared<R>> for Shared<T>`
+
+##### `pub fn bitxor(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Shl<Shared<R>> for Shared<T>`
+
+##### `pub fn shl(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Shr<Shared<R>> for Shared<T>`
+
+##### `pub fn shr(&self, rhs: &Shared<R>) -> T::Output`
+
+#### `impl Neg for Shared<T>`
+
+##### `pub fn neg(&self) -> T::Output`
+
+#### `impl BitNot for Shared<T>`
+
+##### `pub fn bitnot(&self) -> T::Output`
 
 #### `impl Default for Shared<T>`
 
@@ -3707,7 +3773,7 @@ answers for a value that may not be one.
 
 #### `pub fn from_u32_unchecked(value: u32)`
 
-``#[unavailable("write `unchecked char::from_u32(value)`")]``
+``#[unavailable("write `vouched char::from_u32(value)`")]``
 
 #### `pub fn is_scalar_value(value: u32) -> bool`
 
@@ -5017,13 +5083,13 @@ A sequence cut short at the end fails too, with `error_len() == None`.
 
 Copy bytes that must be valid UTF-8 into a `String`.
 
-`unchecked String::from_utf8(bytes)` skips the validation where the
+`vouched String::from_utf8(bytes)` skips the validation where the
 build does not check contracts. A marked call on invalid bytes builds an
 invalid string, and the behavior is unconstrained.
 
 #### `pub fn from_utf8_unchecked()`
 
-``#[unavailable("write `unchecked String::from_utf8(bytes)`")]``
+``#[unavailable("write `vouched String::from_utf8(bytes)`")]``
 
 #### `pub fn from_utf8_slice()`
 
@@ -5125,10 +5191,6 @@ view per call, which a scan over a generic body's text pays per byte.
 
 Already a `String`: the default would rebuild one byte by byte, which a
 per-field wire name pays on every serialization.
-
-#### `impl Eq<StrSlice> for String`
-
-##### `pub fn eq(&self, other: &StrSlice) -> bool`
 
 ### `pub struct StrUtf8ByteIter`
 
@@ -5308,8 +5370,8 @@ Byte order against any text, the `cmp` a generic body cannot reach:
 
 #### `pub fn eq_str<S: AsStrSlice>(&self, other: S) -> bool`
 
-Byte equality against any text. `==` reaches a `String` and another
-`StrSlice`; this reaches whatever a type parameter turns out to be.
+Byte equality against any text. `==` compares two `StrSlice`s; this
+reaches a `String` or whatever a type parameter turns out to be.
 
 #### `pub fn eq_ignore_ascii_case<S: AsStrSlice>(&self, other: S) -> bool`
 
@@ -5393,6 +5455,10 @@ If `count` is negative, replaces all occurrences.
 
 ##### `fn as_str_slice(&self) -> StrSlice`
 
+#### `impl From<String> for StrSlice`
+
+##### `fn from(value: String) -> StrSlice`
+
 #### `impl Eq for StrSlice`
 
 ##### `pub fn eq(&self, other: &Self) -> bool`
@@ -5404,10 +5470,6 @@ If `count` is negative, replaces all occurrences.
 #### `impl Hash for StrSlice`
 
 ##### `pub fn hash<H: Hasher>(&self, h: &mut H)`
-
-#### `impl Eq<String> for StrSlice`
-
-##### `pub fn eq(&self, other: &String) -> bool`
 
 ### `pub affine struct Formatter`
 
@@ -5769,7 +5831,7 @@ Appends a single element to the end.
 Appends a single element assuming the capacity was already reserved
 (see `reserve`). Skips the grow check `push` performs on every call, so
 a burst of appends after one `reserve` pays a single capacity check
-instead of one per element, when the call is marked `unchecked`. The
+instead of one per element, when the call is marked `vouched`. The
 Wasm array bounds check still guards the store, so an under-reserved call
 traps rather than corrupting memory.
 
@@ -6099,10 +6161,10 @@ Dropping one in flight cancels it, and drops a value it had read.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> Option<T> with Future`
+#### `pub fn finish(self) -> Option<T> with (Future, WaitableSet)`
 
 The value, or None where the writer dropped without writing. Waits for a
-read that has not settled, so a read never inserted into a set finishes
+read that has not settled, so a read never inserted into a selector finishes
 as well. The end drops, as a read consumes it.
 
 #### `impl Drop for FutureReadCopy<T>`
@@ -6180,10 +6242,10 @@ Dropping one in flight cancels it, and drops what it had copied.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with Stream`
+#### `pub fn finish(self) -> [Stream<T>, StreamChunk<T>] with (Stream, WaitableSet)`
 
 The end and what the copy moved. Waits for a copy that has not settled,
-so a copy never inserted into a set finishes as well.
+so a copy never inserted into a selector finishes as well.
 
 #### `impl Drop for ReadCopy<T>`
 
@@ -6219,10 +6281,10 @@ Dropping one in flight cancels it.
 
 _Fields are private._
 
-#### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>]`
+#### `pub fn finish(self) -> [StreamWritable<T>, StreamWrite<T>] with WaitableSet`
 
 The end and what the copy left of its data. Waits for a copy that has
-not settled, so a copy never inserted into a set finishes as well.
+not settled, so a copy never inserted into a selector finishes as well.
 
 #### `impl Drop for WriteCopy<T>`
 
@@ -6232,51 +6294,46 @@ not settled, so a copy never inserted into a set finishes as well.
 
 ##### `fn wait_on(&self) -> WaitOn`
 
-### `pub affine struct WaitableSet<affine W: Waitable>`
+### `pub affine struct Selector<affine W: Waitable>`
 
-A set of values the host reports events for, owning each while it waits.
-A wait moves the member that is ready back out. Dropping the set drops the
-members it still holds.
+Values the host reports events for, owned while they wait. A wait moves the
+member that is ready back out. Dropping the selector drops the members it
+still holds.
 
-A set has one member type. A loop waiting on several kinds declares a
+A selector has one member type. A loop waiting on several kinds declares a
 variant of its own and derives `Waitable` on it with `impl Waitable for V;`.
 
 _Fields are private._
 
-#### `pub fn new() -> WaitableSet<W>`
+#### `pub fn new() -> Selector<W> with WaitableSet`
 
-`#[ambient(RawWaitableSet)]`
+#### `pub fn insert(&mut self, member: W) with WaitableSet`
 
-#### `pub fn insert(&mut self, member: W)`
+Moves `member` in, joining its handle to the selector's set. Whether the
+host has an event left for it is settled here.
 
-Moves `member` into the set. A member is in one set at a time, so
-whether the host has an event left for it is settled here.
-
-#### `pub fn wait(&mut self) -> Ready<W>`
-
-`#[ambient(RawWaitableSet)]`
+#### `pub fn wait(&mut self) -> Ready<W> with WaitableSet`
 
 Blocks until a member is ready, and moves it out: a copy once it
 settled, a call once it resolved. A member ready without the host comes
-first. Traps on an empty set.
+first. Traps on an empty selector.
 
-#### `pub fn poll(&mut self) -> Option<Ready<W>>`
-
-`#[ambient(RawWaitableSet)]`
+#### `pub fn poll(&mut self) -> Option<Ready<W>> with WaitableSet`
 
 The member that is ready, as `wait` means it, moved out, or None where
 none is yet.
 
-#### `pub fn drain(&mut self) -> List<W>`
+#### `pub fn drain(&mut self) -> List<W> with WaitableSet`
 
-Moves every member out, the ready ones first, leaving the set empty. A
-race keeps its losers this way, where dropping the set would drop them.
+Moves every member out, the ready ones first, leaving the selector
+empty. A race keeps its losers this way, where dropping the selector
+would drop them.
 
 #### `pub fn len(&self) -> i32`
 
 #### `pub fn is_empty(&self) -> bool`
 
-#### `impl Drop for WaitableSet<W>`
+#### `impl Drop for Selector<W>`
 
 ##### `fn drop(self)`
 
@@ -6285,7 +6342,7 @@ host traps on dropping a set that still has one.
 
 ### `pub struct Ready<affine W>`
 
-A member of a `WaitableSet` that is ready, moved out of the set with
+A member of a `Selector` that is ready, moved out of it with
 the event.
 
 #### `member: W`
@@ -6327,11 +6384,11 @@ private fields, so user code can neither peek nor forge one.
 
 _Fields are private._
 
-#### `pub fn wait(self) -> T with Subtask`
+#### `pub fn wait(self) -> T with WaitableSet`
 
 Wait for the subtask to complete and return the lifted result.
 
-#### `pub fn cancel(self) with Subtask`
+#### `pub fn cancel(self)`
 
 Cancel the in-flight subtask. A result it returned before the cancel
 is lifted and dropped, since it may own handles.
@@ -6456,7 +6513,7 @@ Applies `f` to the contained Err value, leaving an Ok untouched.
 
 ### `pub variant WaitOn`
 
-How a `WaitableSet` learns that a `Waitable` is ready.
+How a `Selector` learns that a `Waitable` is ready.
 
 #### `Host(ResourceId)`
 
@@ -6468,7 +6525,7 @@ It is ready already, with this event: the host has none left to report.
 
 ### `pub variant ReadyEvent`
 
-What the host reported for a `WaitableSet` member.
+What the host reported for a `Selector` member.
 
 #### `Unreported`
 

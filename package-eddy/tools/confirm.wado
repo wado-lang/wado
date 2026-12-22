@@ -107,10 +107,11 @@ fn judges_each_once(judged: &List<Confirmation>, count: i32) -> bool {
     return seen.len() == count;
 }
 
-/// Each Run call of `r` with what it output, or empty when it ran nothing.
+/// Each Run call of `r`, in any of its steps, with what it output, or empty
+/// when it ran nothing.
 fn run_outputs(r: &Run) -> String {
     let mut text = "";
-    for let c of &r.calls {
+    for let c of &r.review().every_call() {
         if let Some(output) = &c.output {
             text.push_str(`<run input=${to_string(&c.input).unwrap()}>\n${*output}\n</run>\n`);
         }

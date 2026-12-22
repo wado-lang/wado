@@ -8,12 +8,13 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_lsp::host::discovery::{Disk, relative_path};
+use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
-use wado_path_pattern::{PathNames, PathNamesError, PathPattern, PathPatternError};
+use wado_path_pattern::{PathPattern, PathPatternError, Subpath, WadoPath};
 
 use crate::args::CliExit;
 use crate::git;
+use crate::init::current_dir;
 use crate::manifest::{self as project_manifest, absolute};
 
 /// Which filter layer a [`GlobSet`] is, selecting only its error variant.
@@ -75,13 +76,17 @@ impl<R: GlobRole> GlobSet<R> {
     }
 
     /// True when `path` matches any pattern.
-    pub fn matches(&self, path: &PathNames<'_>) -> bool {
+    pub fn matches(&self, path: &Subpath) -> bool {
         self.patterns.iter().any(|p| p.matches(path))
     }
 
-    /// True when `path`, as [`spelled_names`] reads it, matches any pattern.
+    /// True when `path`, a host path below the base the patterns are written
+    /// against, matches any pattern. A name the fold refuses, a file `C:x` at
+    /// the base, matches none.
     pub fn matches_path(&self, path: &Path) -> bool {
-        spelled_names(path).is_some_and(|names| self.matches(&names))
+        WadoPath::of_host(path).is_ok_and(|path| {
+            self.matches(&Subpath::try_from(path).expect("the path lies below the base"))
+        })
     }
 
     /// True when no patterns were compiled. Asked of the include layer: with
@@ -464,80 +469,109 @@ fn discover_dir(dir: &Path, filters: Filters<'_>) -> Result<Vec<PackageFiles>, C
     }
 }
 
-/// Canonical path shape: forward-slashes, no leading `./`, no trailing one,
-/// regardless of OS or invocation root. `wado test`'s `--filter` and the
-/// `exclude` globs are documented as forward-slash globs and rely on this.
+/// `p` folded as a Wado path, the shape `wado test`'s `--filter` and the
+/// `exclude` patterns are matched against. A name the fold refuses, a file
+/// `C:x` at the top of a relative walk, is shown as the host wrote it.
 pub fn display_path(p: &Path) -> String {
-    let raw = p.display().to_string();
-    let normalised = if cfg!(windows) {
-        raw.replace('\\', "/")
-    } else {
-        raw
-    };
-    let stripped = normalised.trim_prefix("./");
-    // Shell completion appends the separator to a directory argument, and a
-    // path joined from one already ending in it arrives with several. The root
-    // is the one path a separator belongs to. The working directory is `.`,
-    // which an emptied spelling would no longer name.
-    let trimmed = stripped.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return if stripped.is_empty() { "." } else { "/" }.to_string();
-    }
-    trimmed.to_string()
+    WadoPath::of_host(p).map_or_else(|_| p.display().to_string(), WadoPath::into_string)
 }
 
-/// The names `path` spells, or `None` where one is not UTF-8, which no pattern
-/// matches. `path` holds no `..`: a walk reached it by names, or
-/// [`resolve_spelling`] spelled it.
-pub fn spelled_names(path: &Path) -> Option<PathNames<'_>> {
-    match PathNames::parse(path) {
-        Ok(names) => Some(names),
-        Err(PathNamesError::NotUtf8) => None,
-        Err(PathNamesError::ParentComponent) => {
-            unreachable!("{} is spelled free of `..`", path.display())
+/// `--filter` and `--exclude`: path patterns matched against a file's path
+/// from the working directory, as a pattern on the command line reads from
+/// where it is typed. They apply to the files a walk found or the command
+/// line named, after the walk.
+pub struct CommandLinePatterns {
+    filters: Vec<PathPattern>,
+    excludes: ExcludeSet,
+    base: WadoPath,
+}
+
+impl CommandLinePatterns {
+    /// The patterns, or `None` where neither list holds one.
+    pub fn parse(filters: &[String], excludes: &[String]) -> Result<Option<Self>, CliExit> {
+        if filters.is_empty() && excludes.is_empty() {
+            return Ok(None);
         }
+        Self::at(filters, excludes, host_path(&current_dir()?)?).map(Some)
+    }
+
+    fn at(filters: &[String], excludes: &[String], base: WadoPath) -> Result<Self, CliExit> {
+        let filters = filters
+            .iter()
+            .map(|s| {
+                PathPattern::parse(s)
+                    .map_err(|e| CliExit::error(format!("invalid --filter pattern {s:?}: {e}")))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            filters,
+            excludes: ExcludeSet::compile(excludes).map_err(CliExit::error)?,
+            base,
+        })
+    }
+
+    /// Keep the files that some filter matches, where any is given, and that
+    /// no exclude does.
+    ///
+    /// # Errors
+    /// A file lies outside the working directory, where no pattern written
+    /// there reaches.
+    pub fn retain<P: AsRef<Path>>(&self, files: &mut Vec<P>) -> Result<(), CliExit> {
+        let mut kept = Vec::with_capacity(files.len());
+        for file in files.drain(..) {
+            let path = self.subpath(file.as_ref())?;
+            let wanted = self.filters.is_empty() || self.filters.iter().any(|p| p.matches(&path));
+            if wanted && !self.excludes.matches(&path) {
+                kept.push(file);
+            }
+        }
+        *files = kept;
+        Ok(())
+    }
+
+    fn subpath(&self, file: &Path) -> Result<Subpath, CliExit> {
+        host_path(&absolute(file))?
+            .subpath_of(&self.base)
+            .ok_or_else(|| {
+                CliExit::error(format!(
+                    "{}: a command-line pattern matches a file from the working directory {}, and \
+                 this file lies outside it",
+                    file.display(),
+                    self.base
+                ))
+            })
     }
 }
 
-/// The one spelling of `arg`, a path the user named, that every later step
-/// reads: matching, compiling and finding its package. A path free of `..` is
-/// kept as spelled. Where a `..` leads depends on the filesystem, so a path
-/// holding one is resolved there, then spelled from the working directory
-/// where it lies under it, or absolute where it does not, without the verbatim
-/// prefix Windows resolves to. A resolved name that is not UTF-8 is an error:
-/// no spelling of it reads back as the same file.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "folding `..` as text is wrong past a symbolic link"
-)]
-pub fn resolve_spelling(arg: &str) -> Result<String, CliExit> {
-    let spelled = Path::new(arg);
-    match PathNames::parse(spelled) {
-        Ok(_) => return Ok(display_path(spelled)),
-        Err(PathNamesError::ParentComponent) => {}
-        Err(PathNamesError::NotUtf8) => unreachable!("a `str` is UTF-8"),
+fn host_path(path: &Path) -> Result<WadoPath, CliExit> {
+    WadoPath::of_host(path)
+        .map_err(|reason| CliExit::error(format!("{}: {reason}", path.display())))
+}
+
+/// `arg`, a path the user named, in the one form every later step reads:
+/// matching, compiling and finding its package. It is folded by its text
+/// alone, as `core:fs` folds one, so a `..` cancels the name before it, past a
+/// symbolic link too. A path that climbs above the working directory is
+/// joined onto the working directory, since a later step reads no `..`.
+pub fn resolve_arg_path(arg: &str) -> Result<String, CliExit> {
+    let folded = WadoPath::of_host(Path::new(arg))
+        .map_err(|reason| CliExit::error(format!("invalid path '{arg}': {reason}")))?;
+    let text = folded.as_str();
+    if text != ".." && !text.starts_with("../") {
+        return Ok(folded.into_string());
     }
-    let cannot = |e: io::Error| CliExit::error(format!("cannot resolve '{arg}': {e}"));
-    let resolved = spelled.canonicalize().map_err(cannot)?;
     let cwd = std::env::current_dir()
-        .and_then(fs::canonicalize)
-        .map_err(cannot)?;
-    if resolved.to_str().is_none() {
-        return Err(CliExit::error(format!(
-            "cannot resolve '{arg}': it leads to a name that is not UTF-8"
-        )));
-    }
-    let base = if resolved.starts_with(&cwd) {
-        cwd.as_path()
-    } else {
-        Path::new("")
-    };
-    Ok(relative_path(base, &resolved))
+        .map_err(|e| CliExit::error(format!("cannot resolve '{arg}': {e}")))?;
+    let cwd = WadoPath::of_host(&cwd).expect("the working directory is absolute");
+    Ok(cwd
+        .join(text)
+        .expect("a folded path joins onto a root")
+        .into_string())
 }
 
 /// Keep only the files under `dir`, dropping the packages left with none, and
-/// spell each kept file from `dir`. The package may have been found through
-/// `..`, a spelling the user never wrote, so the two are compared absolute.
+/// make each kept file relative to `dir`. The package may have been found
+/// through `..`, a path the user never wrote, so the two are compared absolute.
 fn retain_under(packages: Vec<PackageFiles>, dir: &Path) -> Vec<PackageFiles> {
     let dir_abs = absolute(dir);
     packages
@@ -751,6 +785,7 @@ mod tests {
     use super::*;
     use std::assert_matches;
     use std::collections::BTreeSet;
+    use wado_path_pattern::wado_path;
 
     use super::discover_wado_files as discover_with_listings;
     use super::fixture::{git_init, one, touch, write_manifest};
@@ -1030,7 +1065,7 @@ mod tests {
 
     #[test]
     fn dir_globstar_excludes_subpackage_root_too() {
-        // `--exclude package/**` must also stop the runner from recursing
+        // An exclude of `package/**` must also stop the runner from recursing
         // into the sub-package.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
@@ -1385,56 +1420,76 @@ mod tests {
         assert!(excludes.matches_path(Path::new("skip.wado")));
     }
 
-    // Past a symbolic link, `link/..` is not where text folding puts it, so
-    // the one spelling every later step reads is where the filesystem leads.
+    // A pattern on the command line reads a file from the working directory,
+    // whatever package holds it, and a file outside that directory is refused.
+    #[test]
+    fn a_filter_matches_a_file_from_the_working_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cwd = tmp.path().join("work");
+        let file = cwd.join("pkg/src/b_test.wado");
+        touch(&file);
+        write_manifest(&cwd.join("pkg"), "");
+        let patterns = CommandLinePatterns::at(
+            &["pkg/**/*_test.wado".to_string()],
+            &["pkg/src/c_test.wado".to_string()],
+            WadoPath::of_host(&cwd).unwrap(),
+        )
+        .unwrap();
+
+        let excluded = cwd.join("pkg/src/c_test.wado");
+        let mut files = vec![file.clone(), cwd.join("pkg/src/d.wado"), excluded];
+        patterns.retain(&mut files).unwrap();
+        assert_eq!(files, [file]);
+
+        let mut outside = vec![tmp.path().join("other_test.wado")];
+        assert!(patterns.retain(&mut outside).is_err());
+    }
+
+    // A `..` cancels the name before it as text, past a symbolic link too, so
+    // the fold never depends on the filesystem.
     #[cfg(unix)]
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the expected spelling is where the temporary directory really is"
-    )]
-    fn a_spelling_with_a_parent_step_is_spelled_where_it_leads() {
+    fn a_parent_step_cancels_the_name_before_it() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(tmp.path()).unwrap();
-        touch(&root.join("f.wado"));
-        touch(&root.join("real/f.wado"));
+        let root = tmp.path();
         fs::create_dir_all(root.join("real/sub")).unwrap();
         std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
-        let spelled = display_path(&root.join("link/../f.wado"));
+        let arg = display_path(&root.join("link/../f.wado"));
         assert_eq!(
-            resolve_spelling(&spelled).unwrap(),
-            display_path(&root.join("real/f.wado"))
+            resolve_arg_path(&arg).unwrap(),
+            display_path(&root.join("f.wado"))
         );
-        assert_eq!(resolve_spelling("src/a.wado").unwrap(), "src/a.wado");
+        assert_eq!(resolve_arg_path("src/a.wado").unwrap(), "./src/a.wado");
+        assert_eq!(resolve_arg_path("src/../a.wado").unwrap(), "./a.wado");
     }
 
-    // The working directory is `.` however it is spelled: an empty spelling
-    // reads back as no directory at all.
+    // A path above the working directory has no relative form the later steps
+    // read, so it is joined onto the working directory.
     #[test]
-    fn the_working_directory_is_spelled_as_a_dot() {
-        assert_eq!(resolve_spelling("./").unwrap(), ".");
-        assert_eq!(resolve_spelling("src/..").unwrap(), ".");
+    fn a_path_above_the_working_directory_is_rooted() {
+        let path = resolve_arg_path("../a.wado").unwrap();
+        assert!(wado_path::is_rooted(&path), "{path}");
+        assert!(path.ends_with("/a.wado"), "{path}");
     }
 
-    // A name that is not UTF-8 has no spelling the later steps read back.
-    #[cfg(unix)]
     #[test]
-    fn a_parent_step_that_reaches_a_name_not_in_utf8_is_an_error() {
-        use std::os::unix::ffi::OsStrExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let bad = tmp.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
-        fs::create_dir_all(bad.join("sub")).unwrap();
-        touch(&bad.join("f.wado"));
-        std::os::unix::fs::symlink(bad.join("sub"), tmp.path().join("link")).unwrap();
-        let spelled = display_path(&tmp.path().join("link/../f.wado"));
-        assert!(resolve_spelling(&spelled).is_err());
+    fn a_drive_relative_path_is_refused() {
+        assert!(resolve_arg_path("./C:a.wado").is_err());
+    }
+
+    // The working directory is `.` however it is written: an empty path reads
+    // back as no directory at all.
+    #[test]
+    fn the_working_directory_folds_to_a_dot() {
+        assert_eq!(resolve_arg_path("./").unwrap(), ".");
+        assert_eq!(resolve_arg_path("src/..").unwrap(), ".");
     }
 
     #[test]
     fn a_trailing_separator_leaves_the_same_display_path() {
-        assert_eq!(display_path(Path::new("pkg/tests/")), "pkg/tests");
-        assert_eq!(display_path(Path::new("./pkg/tests/")), "pkg/tests");
-        assert_eq!(display_path(Path::new("pkg/tests//")), "pkg/tests");
+        assert_eq!(display_path(Path::new("pkg/tests/")), "./pkg/tests");
+        assert_eq!(display_path(Path::new("./pkg/tests/")), "./pkg/tests");
+        assert_eq!(display_path(Path::new("pkg/tests//")), "./pkg/tests");
         assert_eq!(display_path(Path::new("/")), "/");
         assert_eq!(display_path(Path::new("./")), ".");
     }
@@ -1459,11 +1514,11 @@ mod tests {
     #[test]
     fn retain_under_matches_whole_segments() {
         let files = ["pkg/lib/core/a.wado", "pkg/lib/core2/a.wado"];
-        assert_eq!(retained(&files, "pkg/lib/core"), ["pkg/lib/core/a.wado"]);
+        assert_eq!(retained(&files, "pkg/lib/core"), ["./pkg/lib/core/a.wado"]);
         // Shell completion writes `wado test some/dir/`.
-        assert_eq!(retained(&files, "pkg/lib/core/"), ["pkg/lib/core/a.wado"]);
+        assert_eq!(retained(&files, "pkg/lib/core/"), ["./pkg/lib/core/a.wado"]);
         let docs = ["pkg/lib/core/a.md", "pkg/lib/core2/a.md"];
-        assert_eq!(retained(&docs, "pkg/lib/core"), ["pkg/lib/core/a.md"]);
+        assert_eq!(retained(&docs, "pkg/lib/core"), ["./pkg/lib/core/a.md"]);
     }
 
     // The walk and the filters that select a `*.wado` file select a `*.md` one
@@ -1476,9 +1531,7 @@ mod tests {
         for name in ["README.md", "a.wado", "gen/b.md", "gen/b.wado", "notes.txt"] {
             fixture::touch(&root.join(name));
         }
-        let filters =
-            |pkg: &Path| filters_at(pkg, |m| (&m.test.exclude, &m.test.include), &[""; 0]);
-        let (files, markdown) = sources_in_dir(root, &filters).unwrap();
+        let (files, markdown) = sources_in_dir(root, &section_filters).unwrap();
         assert_eq!(files, [root.join("a.wado")]);
         assert_eq!(markdown, [root.join("README.md")]);
     }

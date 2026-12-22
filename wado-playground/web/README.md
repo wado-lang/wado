@@ -43,6 +43,7 @@ Every option is required, and a malformed one rejects with a `TypeError`:
 ```js
 const { stdout, stderr, exitCode } = await run({
   source,                              // the program's Wado source
+  optLevel: "O1",                      // "O0", "O1", "O2", "O3" or "Os", as `wado -O`
   stdin: "",                           // a string or a Uint8Array
   args: ["one"],                       // what follows the program name
   files: { "data/in.txt": "text" },    // the program's `.`, fresh per run; no `./`

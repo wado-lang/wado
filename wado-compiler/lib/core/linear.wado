@@ -109,7 +109,7 @@ impl<T: AnyBits> IndexValue<i32> for ListView<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len
     {
-        return unchecked self.at(index);
+        return vouched self.at(index);
     }
 }
 
@@ -199,11 +199,11 @@ impl<T: AnyBits> LinearArray<T> {
     pub fn filled(len: i32, value: T) -> LinearArray<T>
         contract 0 <= len <= i32::MAX / builtin::size_of::<T>()
     {
-        let mut array = unchecked LinearArray::<T>::unwritten(len);
+        let mut array = vouched LinearArray::<T>::unwritten(len);
         if len == 0 {
             return array;
         }
-        unchecked array.set(0, value);
+        vouched array.set(0, value);
         // Each copy doubles the elements written, so a large array takes a
         // few block copies rather than a store per element.
         let total = array.block.bytes;
@@ -220,7 +220,7 @@ impl<T: AnyBits> LinearArray<T> {
     pub fn from_slice<S: AsSlice<Elem = T>>(source: &S) -> LinearArray<T> {
         let mut array = LinearArray::<T>::unwritten(source.len());
         for let i of 0..<source.len() {
-            unchecked array.set(i, unchecked source.at(i));
+            vouched array.set(i, vouched source.at(i));
         }
         return array;
     }
@@ -249,7 +249,7 @@ impl<T: AnyBits> LinearArray<T> {
 
     /// A second array holding the same elements.
     pub fn duplicate(&self) -> LinearArray<T> {
-        let copy = unchecked LinearArray::<T>::unwritten(self.len);
+        let copy = vouched LinearArray::<T>::unwritten(self.len);
         builtin::memory_copy(copy.block.ptr, self.block.ptr, copy.block.bytes);
         return copy;
     }
@@ -302,7 +302,7 @@ impl LinearArray<u8> {
         contract 0 <= zeros <= i32::MAX - len
     {
         let view = bytes.as_byte_slice();
-        let array = unchecked LinearArray::<u8>::unwritten(len + zeros);
+        let array = vouched LinearArray::<u8>::unwritten(len + zeros);
         gc_array_to_memory(view.internal_repr(), view.internal_start() + start, array.block.ptr, len);
         builtin::memory_fill(array.block.ptr + len, 0, zeros);
         return array;
@@ -385,7 +385,7 @@ impl LinearArray<u8> {
         contract streams.len() == lens.len(), lens.into_iter().all(|len| *len >= 0)
     {
         let mut arrays: List<LinearArray<u8>> = [];
-        let mut set = WaitableSet::<Landing>::new();
+        let mut set = Selector::<Landing>::new();
         for let i of 0..<lens.len() {
             let mut array = LinearArray::<u8>::unwritten(lens[i]);
             array.len = 0;
@@ -592,11 +592,11 @@ impl<T: AnyBits> LinearArray64<T> {
     pub fn filled(len: i64, value: T) -> LinearArray64<T>
         contract 0 <= len <= MEMORY64_MOST / builtin::size_of::<T>() as i64
     {
-        let mut array = unchecked LinearArray64::<T>::unwritten(len);
+        let mut array = vouched LinearArray64::<T>::unwritten(len);
         if len == 0 {
             return array;
         }
-        unchecked array.set(0, value);
+        vouched array.set(0, value);
         // Each copy doubles the elements written, as `LinearArray::filled`'s do.
         let total = len * builtin::size_of::<T>() as i64;
         let mut written = builtin::size_of::<T>() as i64;
@@ -776,7 +776,7 @@ impl<T: AnyBits> IndexValue<i32> for LinearArray<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len()
     {
-        return unchecked self.at(index);
+        return vouched self.at(index);
     }
 }
 
@@ -786,6 +786,6 @@ impl<T: AnyBits> IndexAssign<i32> for LinearArray<T> {
     fn index_assign(&mut self, index: i32, value: Self::Output)
         contract 0 <= index < self.len()
     {
-        unchecked self.set(index, value);
+        vouched self.set(index, value);
     }
 }

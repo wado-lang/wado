@@ -23,6 +23,7 @@ use crate::kiln::options_check::CanonicalOptions;
 use crate::module_path::module_parent_dir;
 use crate::remote::{Integrity, PinMismatch, PinnedBy, held_to_use, is_remote};
 use crate::token::{Span, widen};
+use wado_path_pattern::WadoPath;
 
 /// Log level for filtering diagnostics and log messages
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -153,9 +154,9 @@ pub enum Code {
     /// missing or mismatching turbofish, no usable expected type, or
     /// arity mismatch against an expected `fn(...)` signature.
     GenericFunctionRef,
-    /// An `unchecked` whose operand is not a call to a function with a
+    /// A `vouched` whose operand is not a call to a function with a
     /// `contract` clause
-    UncheckedInvalid,
+    VouchedInvalid,
 
     // Module errors
     /// An import path that resolves to no module
@@ -461,7 +462,7 @@ impl std::fmt::Display for Code {
             Code::ParamInvalid => "PARAM_INVALID",
             Code::ParamMissing => "PARAM_MISSING",
             Code::GenericFunctionRef => "GENERIC_FUNCTION_REF",
-            Code::UncheckedInvalid => "UNCHECKED_INVALID",
+            Code::VouchedInvalid => "VOUCHED_INVALID",
         };
         write!(f, "{name}")
     }
@@ -478,6 +479,26 @@ pub struct Diagnostic {
     pub message: String,
     /// Source location (if available)
     pub span: Option<DiagnosticSpan>,
+}
+
+impl Severity {
+    /// Whether a diagnostic of this severity fails the compile.
+    pub fn is_error(self) -> bool {
+        matches!(self, Self::Fatal | Self::Error)
+    }
+}
+
+impl Diagnostic {
+    /// The message prefixed with `file:line:column: `, where it has a span.
+    pub fn located_message(&self) -> String {
+        match &self.span {
+            Some(span) => format!(
+                "{}:{}:{}: {}",
+                span.file, span.line, span.column, self.message
+            ),
+            None => self.message.clone(),
+        }
+    }
 }
 
 /// Source location for a diagnostic
@@ -1297,19 +1318,20 @@ impl InMemoryCompilerHost {
     pub fn with_files(files: &[(&str, &str)]) -> Self {
         let mut host = Self::new();
         for (path, source) in files {
-            host.add_source(*path, *source);
+            host.add_source(path, *source);
         }
         host
     }
 
-    /// Add a source file (text)
-    pub fn add_source(&mut self, path: impl Into<String>, source: impl Into<String>) {
-        self.sources.insert(path.into(), source.into().into_bytes());
+    /// Add a source file (text), served at `path` folded.
+    pub fn add_source(&mut self, path: &str, source: impl Into<String>) {
+        self.add_bytes(path, source.into().into_bytes());
     }
 
-    /// Add a binary file
-    pub fn add_bytes(&mut self, path: impl Into<String>, bytes: Vec<u8>) {
-        self.sources.insert(path.into(), bytes);
+    /// Add a binary file, served at `path` folded.
+    pub fn add_bytes(&mut self, path: &str, bytes: Vec<u8>) {
+        let key = WadoPath::parse(path).expect("a host serves a path that folds");
+        self.sources.insert(key.into_string(), bytes);
     }
 
     /// Get all collected diagnostics
@@ -1334,8 +1356,9 @@ impl InMemoryCompilerHost {
 
 impl CompilerHost for InMemoryCompilerHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        self.sources
-            .get(path)
+        WadoPath::parse(path)
+            .ok()
+            .and_then(|key| self.sources.get(key.as_str()))
             .cloned()
             .ok_or_else(|| SourceError::NotFound {
                 path: path.to_string(),

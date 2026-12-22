@@ -35,6 +35,7 @@ use super::method_call::primitive_receiver_type;
 use super::method_call::static_call_symbol_name;
 use super::method_lookup::settled_impl_args;
 use super::pending_selection::PendingStatic;
+use super::scope::BoundsOf;
 use super::sem::types::CalleeParams;
 use super::sem::types::StaticMethodDispatch;
 use super::sig::MethodSig;
@@ -446,7 +447,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let arg_count = pretyped_args.map_or(call.args.len(), <[TypeId]>::len);
-        let bounds = self.carried_bounds(type_param_type_id);
+        let bounds = self.frame_bounds(BoundsOf::Type(type_param_type_id));
 
         if let Some((found_trait, method_info_result)) = {
             self.find_method_in_trait_bounds(
@@ -587,15 +588,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 Some(found_trait),
                 method_name.to_string(),
             );
-            method_info.is_type_param_receiver = true;
-            method_info.receiver_param = self
-                .tysys
-                .type_table
-                .borrow()
-                .substitution_slot(type_param_type_id);
-            method_info
-                .trait_type_args
-                .clone_from(&method_info_result.trait_args);
+            self.tysys.type_table.borrow().mark_receiver(
+                &mut method_info,
+                type_param_type_id,
+                &method_info_result.trait_args,
+            );
             if !method_type_arg_names.is_empty() {
                 method_info.method_type_args = method_type_arg_names;
             }
@@ -760,24 +757,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.resolve_reflection_trait_call(head, dispatch, static_call, ctx);
         }
 
-        // Resolve the target type first to get struct name for parameter type
-        // lookup. A `_` in its turbofish is filled once the arguments answer it.
-        if let Some(head) = &head {
-            self.reject_unresolved_args(head.args);
-        }
-        let mut target_type_id =
-            self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
-
-        // `Tag::<Point>::tag()` where `Tag` is a trait resolves to no type;
-        // unreported it types `unknown` and lowering builds an invalid module.
-        if target_type_id == TypeTable::UNKNOWN
-            && let Some(head) = &head
+        // `Tag::<Point>::tag()` names a trait, not a type.
+        if let Some(head) = &head
             && self
                 .decl_key_at(Some(head.site))
                 .is_some_and(|key| self.tysys.trait_env.declares_trait(&key))
         {
             return self.resolve_trait_headed_call(head, static_call, ctx, expected_type);
         }
+        // Resolve the target type first to get struct name for parameter type
+        // lookup. A `_` in its turbofish is filled once the arguments answer it.
+        let mut target_type_id =
+            self.with_writable_holes(|e| e.resolve_type(&static_call.target_type));
 
         if static_call.self_type.is_some() {
             let _ = self.emit(TypeError::SelfBindingOnType {

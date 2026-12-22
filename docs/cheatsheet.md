@@ -421,9 +421,9 @@ part.len();                      // 3, in bytes
 part.to_string();                // copies out, here and only here
 for let c of part.chars() { ... }
 
-part == "ana";                   // `==` and a match pattern both reach a literal,
-match part { "ana" => 1, _ => 0 };  // for a String, a &String or an S: AsStrSlice too,
-                                    // with no as_str_slice()
+part == "ana";                   // a literal converts to a StrSlice, so `==` and
+match part { "ana" => 1, _ => 0 };  // a match pattern compare two of one type
+// `==` compares one type: `*r == s` for r: &String, `s.as_str_slice() == "x"` for S: AsStrSlice
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();
@@ -715,8 +715,9 @@ ref_eq(hits, same);            // true: the two are one cell
 `${hits:?}`;                   // "Shared(1)"
 ```
 
-A cell has no `Ord`, `Hash` or `Serialize`, holds no affine value, and does not
-cross a component boundary.
+A pair of cells has the operators of what they hold; `hits == 1` is an error,
+`*hits == 1` is not. A cell has no `Hash` or `Serialize`, holds no affine
+value, and does not cross a component boundary.
 
 ## Operators
 
@@ -988,7 +989,7 @@ assert x > 0, "x must be positive";
 ```
 
 A `contract` clause states what a caller owes. An unmarked call checks it in
-every build; a call marked `unchecked` vouches for it, and only a build that
+every build; a call marked `vouched` vouches for it, and only a build that
 checks contracts checks it: `wado test` at any level, `-O0` and `-O1` (the
 default of `wado run`, `wado serve` and `wado test`), or `-f contract-checks`. A
 clause runs at the call, so a `return` or `?` inside it is an error. See
@@ -1002,7 +1003,7 @@ fn half(n: i32) -> i32
 }
 
 half(4);             // checked, always
-unchecked half(4);   // the caller vouches; checked only where the build checks
+vouched half(4);     // the caller vouches; checked only where the build checks
 
 trait Pick {
     fn pick(&self, i: i32) -> i32
@@ -1011,12 +1012,12 @@ trait Pick {
 }
 ```
 
-Mark a call `unchecked` where the code around it plainly keeps the contract,
+Mark a call `vouched` where the code around it plainly keeps the contract,
 not where the call is hot.
 
 ```wado
 for let i of 0..<xs.len() {
-    sum += unchecked xs[i];   // the loop bound keeps i in range
+    sum += vouched xs[i];   // the loop bound keeps i in range
 }
 ```
 
@@ -1351,8 +1352,9 @@ Traits use static dispatch. Use `Self::TypeName` to refer to associated types.
 // folding back into its own parameter writes `T: Add<Output = T>`
 trait Add<Rhs = Self> with () { type Output; fn add(&self, rhs: &Rhs) -> Self::Output; }
 
-// For == and != operators
-affine trait Eq<Rhs = Self> with () { fn eq(&self, other: &Rhs) -> bool; }
+// For == and != operators. A relation compares one type, so Eq, like Ord,
+// takes no `Rhs`; an operation such as Add keeps one.
+affine trait Eq with () { fn eq(&self, other: &Self) -> bool; }
 
 // A total order: what `<` `<=` `>` `>=`, `sort()`, `TreeMap` and a `T: Ord`
 // bound read, on every type. `a == b` exactly when `cmp` answers `Equal`.
@@ -1365,7 +1367,7 @@ affine trait Ord: Eq with () { fn cmp(&self, other: &Self) -> Ordering; }
 affine trait Default with () { fn default() -> Self; }
 
 // For [] operators. List's and Slice's impls require the index in range, so
-// `unchecked xs[i]` on one skips the range check as a marked call does.
+// `vouched xs[i]` on one skips the range check as a marked call does.
 affine trait IndexRef<I> with () { affine type Output: Ref; fn index_ref(&self, index: I) -> &Self::Output; }
 affine trait IndexRefMut<I> with () { affine type Output: RefMut; fn index_ref_mut(&mut self, index: I) -> &mut Self::Output; }
 affine trait IndexValue<I> with () { type Output; fn index_value(&self, index: I) -> Self::Output; }
@@ -1527,7 +1529,7 @@ x.div_ceil(2)                         // x = -7: -3, toward +Inf (every integer 
 let code = 'A' as i32;                // 65
 let c = char::from_u32(65);           // 'A'; traps on a surrogate or past 0x10FFFF
 let d = char::try_from(n);            // Result<char, ConvertError>, for a u32
-let e = unchecked char::from_u32(65); // if you have already validated the value
+let e = vouched char::from_u32(65);   // if you have already validated the value
 'A'.is_ascii_uppercase()              // true
 'a'.is_ascii_lowercase()              // true
 'A'.to_ascii_lowercase()              // 'a'
@@ -1798,7 +1800,8 @@ boundaries (each sub-package is run in its own context). Add
 
 `--filter <pattern>` is a [path pattern](./spec-path-patterns.md),
 not a regex: `*` stays inside one path component and `**` spans any number. To
-match a file name at any depth, write `'**/*foo*'`. The runner exits non-zero
+match a file name at any depth, write `'**/*foo*'`. It matches a file's path
+from the working directory. The runner exits non-zero
 on any compile failure, test failure, or `#[TODO]` test that unexpectedly
 passed.
 
@@ -1988,10 +1991,10 @@ tests.matches(&fs::Path::parse("src/a/b_test.wado")?);       // true, no I/O
 for let found of fs::glob(&tests)? { println(`${found?.path}`); }
 for let found of fs::glob("docs/*.md")? { ... }          // text: InvalidPattern if malformed
 
-// A Path folds its spelling, with no I/O; every call above takes one, or text
-let path = fs::Path::parse("a/./b/../c.txt")?;   // "a/c.txt"; NotPermitted past the preopen
-path.join("d")?;                                 // "a/c.txt/d"; a rooted `d` is refused
-path.parent();                                   // Some("a"); None on the preopen
+// A Path folds its text, with no I/O; every call above takes one, or text
+let path = fs::Path::parse("a/./b/../c.txt")?;   // "./a/c.txt"; NotPermitted past the preopen
+path.join("d")?;                                 // "./a/c.txt/d"; a rooted `d` is refused
+path.parent();                                   // Some("./a"); None on the preopen
 path.file_name();                                // Some("c.txt"); None on the preopen
 path.file_stem();                                // Some("c")
 path.extension();                                // Some("txt")

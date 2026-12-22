@@ -1,0 +1,46 @@
+// A `&` an index accessor called by name hands out is a reference like any
+// other: nothing writes through it. A subscript's accessor is the
+// subscript's, reported once, as the write the source spelled.
+
+struct Cell { n: i32 }
+
+impl Cell {
+    fn bump(&mut self) { self.n += 1; }
+}
+
+fn set(p: &mut i32) { *p = 1; }
+
+fn idx() -> i32 { return 0; }
+
+fn through_shared(wr: &List<Cell>) {
+    wr[0].n += 1;
+}
+
+fn reset(p: &mut Cell, to: i32 = p.n) { p.n = to; }
+
+export fn run() {
+    let mut xs: List<Cell> = [Cell { n: 0 }];
+    xs.index_ref(0).n = 3;
+    xs.index_ref(0).bump();
+    set(&mut xs.index_ref(0).n);
+    let ys: List<Cell> = [Cell { n: 0 }];
+    ys[0].n += 1;
+    let zs: List<List<i32>> = [[0]];
+    zs[idx()][idx()] += 1;
+    through_shared(&xs);
+    // A default reading an earlier argument binds the lend ahead of the call.
+    let ws: List<Cell> = [Cell { n: 0 }];
+    reset(&mut ws[0]);
+    ws[0].restore();
+}
+
+impl Cell {
+    fn restore(&mut self, to: i32 = self.n) { self.n = to; }
+}
+
+__DATA__
+{
+    "compile_error": ":16:5: analysis error: cannot assign through immutable reference; 23:5: cannot assign through immutable reference; 24:5: cannot call `&mut self` method `bump` through immutable reference; 25:9: cannot take &mut through immutable reference; 27:5: cannot assign into immutable 'ys'; 29:5: cannot assign into immutable 'zs'; 33:11: cannot take &mut of immutable variable 'ws'; 34:5: cannot call `&mut self` method `restore` on immutable 'ws'",
+    "compile_error_codes": ["IMMUTABLE_ASSIGNMENT"],
+    "compile_errors_not_contains": ["index_ref_mut"]
+}

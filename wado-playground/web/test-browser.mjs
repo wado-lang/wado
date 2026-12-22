@@ -100,7 +100,7 @@ try {
   const refused = await page.evaluate(async () => {
     const { runInWorker } = await import("./runner.js");
     try {
-      runInWorker({ source: "", stdin: "", args: [], files: { "./a": "x" }, onEvent: () => {} });
+      runInWorker({ source: "", optLevel: "O1", stdin: "", args: [], files: { "./a": "x" }, onEvent: () => {} });
       return "accepted";
     } catch (e) {
       return `${e.constructor.name}: ${e.message}`;
@@ -118,7 +118,7 @@ try {
       onEvent: (e) => e.type === "stage" && e.stage === "running" && job.cancel(),
     });
     return job.result.then(() => "settled", (e) => e.message);
-  }, { source: `export fn run() {\n    loop { }\n}\n`, stdin: "", args: [], files: {} });
+  }, { source: `export fn run() {\n    loop { }\n}\n`, optLevel: "O1", stdin: "", args: [], files: {} });
   const cancelPass = cancelled === "cancelled";
   console.log(`${cancelPass ? "✅" : "❌"} runInWorker cancel: ${cancelled}`);
   if (!cancelPass) failed++;

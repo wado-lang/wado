@@ -70,7 +70,7 @@ pub(super) fn points(
     checks: &[NodeRef],
 ) -> Option<Vec<(BlockId, StmtId)>> {
     let root_ty = engine.locals().get(root as usize)?.type_id;
-    if !types.is_seq_container(types.peel_refs(root_ty))
+    if !types.is_seq_container(types.peel_spelled_refs(root_ty))
         || subtree_redefines(engine, loop_body, &[root])
     {
         return None;
@@ -97,7 +97,7 @@ pub(super) fn points(
         frame: heap.get(engine.body),
         types,
         root,
-        key: types.peel_refs(root_ty),
+        key: types.peel_spelled_refs(root_ty),
         loop_body,
         checks,
         reads: IndexMap::default(),
@@ -318,7 +318,7 @@ impl Walk<'_> {
     }
 
     fn of_key(&self, ty: TypeId) -> bool {
-        self.types.peel_refs(ty) == self.key
+        self.types.peel_spelled_refs(ty) == self.key
     }
 
     /// The worst `node`'s subtree does to the bound, `None` for

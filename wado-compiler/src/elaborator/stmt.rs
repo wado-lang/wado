@@ -10,6 +10,7 @@ use crate::ast::{
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
+use crate::name::RefKind;
 use crate::tir::{InstancePattern, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
 use crate::token::Span;
@@ -17,8 +18,10 @@ use crate::type_table::TypeTable;
 use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_pattern_source};
 
 use super::held_mut_ref::Holder;
+use super::infer_hole::WrittenHole;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
+use super::orchestration::{CircularNewtypes, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -34,7 +37,6 @@ use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
     OperatorDispatch,
 };
-use crate::elaborator::synth::ArgClass;
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
 use crate::elaborator::types::{GenericNewtypeInfo, ImplMemberKind, ParamSlot, StructFieldInfo};
@@ -49,6 +51,15 @@ use crate::source_place::Write;
 use crate::symbol_notation::render;
 use crate::tir::StructDef;
 use crate::{hashmap, tir};
+
+/// The traits a for-of walks a value by: an iterator walks itself, and an
+/// affine collection `ForOf`, which `IntoIterator`'s unmarked impls do not
+/// reach (WEP: Affine Types). Each with the method the walk calls first.
+const WALK_TRAITS: [(CompilerItem, &str); 3] = [
+    (CompilerItem::Iterator, "next"),
+    (CompilerItem::IntoIterator, "into_iter"),
+    (CompilerItem::ForOf, "start"),
+];
 
 /// Tracks the reference binding mode for match ergonomics.
 /// When matching a reference-typed scrutinee, bindings inherit the reference kind.
@@ -166,6 +177,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => None,
             })
             .collect();
+        let circular = CircularNewtypes::of(items.iter().copied(), &self.tysys.resolutions);
+        if !circular.members.is_empty() {
+            Rc::make_mut(&mut self.tysys.data)
+                .circular_newtypes
+                .extend(circular.members);
+        }
+        for (_, error) in circular.errors {
+            let _ = self.emit(error);
+        }
         // A local may name one declared after it, or itself, so what the
         // types owe is asked once every local is stated to the solver.
         let ((), held) = self.holding_bounds(|this| this.resolve_local_items(&items));
@@ -179,6 +199,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !defs.is_empty() {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
+            let expanding = self.tysys.expanding_decls(|def| defs.contains(&def));
+            let refused = refused_expanding(items.iter().copied(), &expanding, |id| {
+                self.tysys.def_at(id)
+            });
+            for (def, error) in refused {
+                Rc::make_mut(&mut self.tysys.data).refuse_members(def);
+                self.sem.decls.local.refuse_members(def);
+                let _ = self.emit(error);
+            }
         }
         if self.tysys.solver_built {
             // Taken out of the table, which every clone of the type system
@@ -221,19 +250,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.declare_local_struct(struct_decl);
             }
         }
-        let mut pending: Vec<&ast::Newtype> = items
-            .iter()
-            .filter_map(|item| match item {
+        let newtypes = || {
+            items.iter().filter_map(|item| match item {
                 ast::Item::Newtype(newtype_decl) => Some(newtype_decl),
                 _ => None,
             })
-            .collect();
+        };
+        let mut pending: Vec<&ast::Newtype> = newtypes().collect();
         while !pending.is_empty() {
             let before = pending.len();
             pending.retain(|newtype_decl| !self.resolve_local_newtype(newtype_decl));
             if pending.len() == before {
                 break;
             }
+        }
+        // A generic one is declared before its base resolves, which may name
+        // any newtype above.
+        for newtype_decl in newtypes().filter(|decl| !decl.type_params.is_empty()) {
+            self.resolve_generic_newtype_base(newtype_decl);
         }
         for item in items {
             self.resolve_local_item(item);
@@ -418,25 +452,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .fields = fields;
     }
 
-    /// Report what a signature's written types cannot mean.
+    /// [`Self::reject_non_pack_spreads`] over a signature's written types. A
+    /// receiver's `Self` is the parser's, not written.
     pub(super) fn reject_signature_annotations(
-        &mut self,
+        &self,
         params: &[ast::Param],
         return_type: Option<&ast::Type>,
     ) {
-        for param in params {
-            self.reject_written_annotation(&param.ty);
+        for param in params.iter().filter(|p| p.self_kind == ast::SelfKind::None) {
+            self.reject_non_pack_spreads(&param.ty);
         }
         if let Some(ty) = return_type {
-            self.reject_written_annotation(ty);
+            self.reject_non_pack_spreads(ty);
         }
-    }
-
-    /// Report what a written type cannot mean: a name no declaration answers,
-    /// then a `..X` naming something that is not a pack.
-    pub(super) fn reject_written_annotation(&mut self, ty: &ast::Type) {
-        self.reject_unresolved_annotation(ty);
-        self.reject_non_pack_spreads(ty);
     }
 
     /// Report every `..X` in a written type whose `X` no type parameter list
@@ -458,52 +486,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Report a written type position naming a type no declaration answers
-    /// here, and say whether it did. Unlike a bound or a signature it names no
-    /// type parameter it does not already have in scope, so the site's answer
-    /// is decisive.
-    pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
-        !self.logger.has_errors() && self.reject_unresolved_heads(ty)
-    }
-
-    /// [`Self::reject_unresolved_annotation`] over each of a turbofish's
-    /// arguments, which name types as an annotation does. Each is reported
-    /// whatever was reported before, as the call's own resolution reaches it.
-    pub(super) fn reject_unresolved_args(&mut self, args: &[ast::Type]) {
-        for arg in args {
-            self.reject_unresolved_heads(arg);
-        }
-    }
-
-    /// Report each head of `ty` naming no type here, and say whether one did.
-    fn reject_unresolved_heads(&mut self, ty: &ast::Type) -> bool {
-        let mut reported = false;
-        self.walk_type_heads(ty, &mut |scope, id, name, span, has_args| {
-            if name == "Self" || scope.binder_at(id, name).is_some() {
-                return false;
-            }
-            if scope.reject_non_type_decl(id, name, span) {
-                reported = true;
-                return true;
-            }
-            if scope.decl_key_at(Some(id)).is_some() {
-                return false;
-            }
-            // A bare name has tiers the module scope does not hold, `Self` and
-            // the frame's parameters among them. A head carrying arguments has none.
-            if !has_args && scope.resolve_named_type(id, name, span, false) != TypeTable::UNKNOWN {
-                return false;
-            }
-            let _ = scope.emit(TypeError::UnknownType {
-                name: name.to_string(),
-                span,
-            });
-            reported = true;
-            true
-        });
-        reported
-    }
-
     /// Resolve a local newtype, reporting whether its base came out known.
     ///
     /// An unknown base registers nothing: a newtype registered against
@@ -514,19 +496,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // base AST with its arguments substituted, so what is recorded is the
         // declaration — the same entry a module-level generic newtype makes.
         let def = self.tysys.def_at(newtype_decl.id);
+        let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
             self.sem
                 .decls
                 .local
                 .generic_newtypes
-                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
             self.sem
                 .decls
                 .fn_local_items
                 .insert(newtype_decl.name.clone(), def);
             return true;
         }
-        let base_type_id = self.resolve_type(&newtype_decl.ty);
+        let base_type_id = self.resolve_type(&base);
         if base_type_id == TypeTable::UNKNOWN {
             return false;
         }
@@ -587,7 +570,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Check for tuple literal to array coercion when type annotation is present
         let (value_type, type_id) = if let Some(annotated_type) = &let_stmt.ty {
             let target_type = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-            self.reject_unresolved_annotation(annotated_type);
             // Publish the resolved whole-pattern annotation so reify reads it
             // instead of re-running `resolve_type` against the AST.
             let key = let_stmt.id;
@@ -763,7 +745,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // refutable outright (or a parser-recovery placeholder). Never flag.
             Pattern::Tuple(..)
             | Pattern::Struct { .. }
-            | Pattern::Literal(_)
+            | Pattern::Literal { .. }
             | Pattern::Variant { .. }
             | Pattern::Or(_)
             | Pattern::Range { .. }
@@ -877,7 +859,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_ref()
             .expect("parser ensures type annotation for uninit let");
         let type_id = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-        self.reject_unresolved_annotation(annotated_type);
         match (&let_stmt.pattern, let_stmt.pattern.as_name()) {
             (_, Some(n)) => {
                 self.refuse_held_mut_ref(type_id, Holder::Held("a variable"), n.span);
@@ -1163,10 +1144,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether one written qualifier argument is the scrutinee's at that
     /// position.
     fn qualifier_arg_agrees(&mut self, written: &Type, scrutinee: TypeId) -> bool {
-        let resolved = self.resolve_type(written);
-        if resolved == TypeTable::UNKNOWN && !matches!(written, Type::Infer(_)) {
-            self.reject_unresolved_annotation(written);
-        }
+        let resolved = self.with_written_holes(WrittenHole::Omitted, |e| e.resolve_type(written));
         let tt = self.tysys.type_table.borrow();
         // A generic body's own parameter, an `_`, or a name that reached no
         // type names no instantiation, so it can disagree with none.
@@ -1616,10 +1594,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Where the constant pattern `written`'s `scrutinee == constant` is a
-    /// trait call, dispatch it on the pattern and reserve the local reify holds
-    /// the scrutinee in. A constant holding a float names a value only the run
-    /// shows, so it is noted for `float_literal_pattern` at `site`.
+    /// Check the constant pattern `written` against the value `scrutinee`
+    /// matches, read through every reference. Where its `scrutinee == constant`
+    /// is a trait call, dispatch it on the pattern and reserve the local reify
+    /// holds the scrutinee in. A constant holding a float names a value only
+    /// the run shows, so it is noted for `float_literal_pattern` at `site`.
     fn resolve_constant_pattern(
         &mut self,
         written: &Pattern,
@@ -1629,6 +1608,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Span,
     ) {
         let (pattern_id, span) = util::constant_pattern_site(written);
+        let matched = self.tysys.type_table.borrow().peel_refs(scrutinee);
+        self.typecheck(constant, matched, span);
         if self.tysys.holds_float(constant) {
             self.note_inexact_float_pattern(site, unparse_pattern_source(written));
         }
@@ -1636,20 +1617,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let type_table = self.tysys.type_table.borrow();
             // A scalar compares by instruction, and a wide int's constant is
             // folded to a literal pattern.
-            if type_table.is_scalar_primitive_like(scrutinee) || type_table.is_wide_int(scrutinee) {
+            if type_table.is_scalar_primitive_like(matched) || type_table.is_wide_int(matched) {
                 return;
             }
         }
-        self.resolve_binary_op(
-            scrutinee,
-            BinaryOp::Eq,
-            constant,
-            span,
-            span,
-            Some(pattern_id),
-        );
+        self.dispatch_constant_eq(pattern_id, span, [matched, constant], scrutinee, ctx);
+    }
+
+    /// Resolve the `==` a constant pattern at `pattern_id` tests `operands`
+    /// with, and where it is a trait call, reserve the local of `local_type`
+    /// that reify's `compare_constant_by_eq` holds the scrutinee in. An `==`
+    /// compiled to an instruction takes none, there as here.
+    fn dispatch_constant_eq(
+        &mut self,
+        pattern_id: AstId,
+        span: Span,
+        [left, right]: [TypeId; 2],
+        local_type: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
+        self.resolve_binary_op(left, BinaryOp::Eq, right, span, span, Some(pattern_id));
         if self.sem.types.operator_dispatch.contains_key(&pattern_id) {
-            ctx.add_local(constant_pattern_local_name(), scrutinee, false, None);
+            ctx.add_local(constant_pattern_local_name(), local_type, false, None);
         }
     }
 
@@ -1745,14 +1734,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let index = self.bind_local(ctx, *id, name, *name_span, is_mut, binding_type);
                 vec![(name.clone(), index, binding_type)]
             }
-            Pattern::Literal(lit) => {
-                match lit {
+            Pattern::Literal { value, .. } => {
+                match value {
                     Literal::Null => {
                         // If the scrutinee is a variant type with a `None` case,
                         // `null` lowers to a `None` variant pattern (no binding).
                         let _ = self.try_null_as_none_pattern(scrutinee_type);
                     }
-                    _ => self.resolve_literal_pattern(lit, scrutinee_type, ctx, span, site),
+                    Literal::String(..) => {
+                        self.resolve_string_pattern(pattern, scrutinee_type, ctx, span);
+                    }
+                    _ => self.resolve_literal_pattern(value, scrutinee_type, ctx, span, site),
                 }
                 Vec::new()
             }
@@ -1834,7 +1826,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     // An associated constant (`i32::MAX`, `f64::PI`) or a
                     // namespaced global binds nothing: it matches by value.
                     if let Some(constant) = self.resolve_pattern_constant(pattern, ctx) {
-                        self.typecheck(constant, scrutinee_type, *span);
                         self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                         return Vec::new();
                     }
@@ -2039,6 +2030,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         }
                         None => TypeTable::ERROR,
                     };
+                    if head.is_some() {
+                        self.record_field_reference(scrutinee_type, &field.field_name, field.id);
+                    }
                     if head.is_some_and(|(_, type_name_matches)| type_name_matches) {
                         self.check_field_visibility(
                             scrutinee_type,
@@ -2194,10 +2188,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                     return Vec::new();
                 }
-                let Pattern::Ident {
-                    span: name_span, ..
-                } = &**operand
-                else {
+                let Pattern::Ident { .. } = &**operand else {
                     return self.resolve_if_pattern_inner(
                         operand,
                         scrutinee_type,
@@ -2210,8 +2201,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let constant = self
                     .resolve_pattern_constant(operand, ctx)
                     .expect("`names_pattern_constant` answered for it");
-                let (peeled, _) = self.tysys.peel_scrutinee_refs(scrutinee_type, ref_binding);
-                self.typecheck(constant, peeled, *name_span);
                 self.resolve_constant_pattern(pattern, constant, scrutinee_type, ctx, site);
                 Vec::new()
             }
@@ -2271,7 +2260,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Resolve the type a type pattern ascribes, and record it for reify.
     fn resolve_ascription(&mut self, id: AstId, ty: &Type) -> TypeId {
         let target = self.resolve_type(ty);
-        self.reject_unresolved_annotation(ty);
         self.sem.types.pattern_ascriptions.insert(id, target);
         target
     }
@@ -2349,49 +2337,53 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         util::settles_literal_patterns(&self.tysys.type_table.borrow(), scrutinee_type)
     }
 
-    /// Whether a string-literal pattern names no value of the settled
-    /// `scrutinee_type`. The arm tests the scrutinee with `==`, so any type
-    /// answering `Eq<String>` matches one the way a `String` does.
-    pub(super) fn string_pattern_mismatch(&mut self, scrutinee_type: TypeId) -> bool {
-        if !self.settles_literal_patterns(scrutinee_type) {
-            return false;
-        }
-        let is_string = {
-            let type_table = self.tysys.type_table.borrow();
-            type_table.is_string(type_table.representation_head(scrutinee_type))
+    /// A string-literal pattern `written` on `scrutinee_type`. A type other
+    /// than a `String` converts the literal as a literal converts anywhere,
+    /// a type parameter through its `From<String>` bound, and tests it with
+    /// its own `Eq`, all recorded at the pattern for reify.
+    fn resolve_string_pattern(
+        &mut self,
+        written: &Pattern,
+        scrutinee_type: TypeId,
+        ctx: &mut FunctionContext,
+        span: Span,
+    ) {
+        let target = util::string_pattern_target(&self.tysys.type_table.borrow(), scrutinee_type);
+        let Some(target) = target else {
+            return;
         };
-        !is_string && !self.compares_with_string_literal(scrutinee_type)
-    }
-
-    /// Whether `scrutinee == "…"` resolves, which is what a string-literal
-    /// pattern lowers to.
-    fn compares_with_string_literal(&mut self, scrutinee: TypeId) -> bool {
-        let Some(eq_trait) = self.tysys.compiler_trait_def(CompilerItem::Eq) else {
-            return false;
-        };
-        let (written, method) = {
+        let (id, _) = util::constant_pattern_site(written);
+        let string = self.get_string_struct_type();
+        let (from_string, eq, is_param) = {
             let type_table = self.tysys.type_table.borrow();
             (
-                type_table.name(scrutinee),
-                type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
+                type_table.from_trait_fq(string),
+                type_table.compiler_trait_fq(CompilerItem::Eq),
+                matches!(type_table.get(target), ResolvedType::TypeParam { .. }),
             )
         };
-        // A newtype inherits its base's `Eq`, which is where the impl is.
-        self.tysys
-            .trait_impl_base_lookups(&written, scrutinee, eq_trait)
-            .into_iter()
-            .any(|(_, receiver)| {
-                self.find_arithmetic_trait_impl(
-                    receiver,
-                    eq_trait,
-                    &method,
-                    Some(&ArgClass::StrLit),
-                )
-                .is_some()
-            })
+        let converts = if is_param {
+            self.tysys
+                .type_implements_trait(&self.annotate_ctx, target, &from_string)
+        } else {
+            self.record_literal_conversion_at(id, string, target)
+        };
+        if !converts
+            || !self
+                .tysys
+                .type_implements_trait(&self.annotate_ctx, target, &eq)
+        {
+            self.emit_pattern_literal_error(
+                util::PatternLiteralError::Mismatch("String".to_string()),
+                scrutinee_type,
+                span,
+            );
+            return;
+        }
+        if is_param {
+            self.resolve_from_call(target, string, &from_string, id);
+        }
+        self.dispatch_constant_eq(id, span, [target, target], scrutinee_type, ctx);
     }
 
     /// Report a literal pattern that names no value of `scrutinee_type`: one
@@ -2405,16 +2397,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         site: Span,
     ) {
-        if let Literal::String(..) = lit {
-            if self.string_pattern_mismatch(scrutinee_type) {
-                self.emit_pattern_literal_error(
-                    util::PatternLiteralError::Mismatch("String".to_string()),
-                    scrutinee_type,
-                    span,
-                );
-            }
-            return;
-        }
         match util::literal_pattern(lit) {
             Ok(pattern) => self.resolve_instance_pattern(&pattern, scrutinee_type, ctx, span, site),
             Err(Some(message)) => {
@@ -2670,6 +2652,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 iterable_type_id
             };
+        // A newtype over a reference walks as that reference, unless a walk
+        // answers at one of its own links.
+        let iterable_type_id = self
+            .wrapped_reference_view(iterable_type_id, |this| {
+                WALK_TRAITS
+                    .into_iter()
+                    .filter_map(|(item, method)| {
+                        let trait_ = this.tysys.compiler_trait_def(item)?;
+                        this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
+                    })
+                    .min()
+            })
+            .unwrap_or(iterable_type_id);
 
         // Check if it's a tuple type — looking through a single `&`/`&mut`
         // wrapper. A reference iterable (`&[..T]`) iterates element-by-ref
@@ -2750,12 +2745,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
             // Check that the iterable type implements IntoIterator
-            let mut inner_type_id = iterable_type_id;
-            while let ResolvedType::Ref(t) | ResolvedType::MutRef(t) =
-                self.tysys.type_table.borrow().get(inner_type_id).clone()
-            {
-                inner_type_id = t;
-            }
+            let inner_type_id = self
+                .tysys
+                .type_table
+                .borrow()
+                .peel_spelled_refs(iterable_type_id);
             let implements = |this: &Self, ty: TypeId, item: CompilerItem| {
                 this.tysys.compiler_trait(item).is_some_and(|trait_| {
                     this.tysys
@@ -2765,10 +2759,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // `&mut I` is an iterator only where `I: RefMut`, which a loop
             // could hold across its turns. Any other is walked through the
             // reference with a `next` on `*it` each turn, as a place is.
-            let mut_pointee = match self.tysys.type_table.borrow().get(iterable_type_id) {
-                ResolvedType::MutRef(pointee) => Some(*pointee),
-                _ => None,
-            };
+            let mut_pointee = self
+                .tysys
+                .type_table
+                .borrow()
+                .spelled_mut_referent(iterable_type_id);
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
@@ -2776,12 +2771,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
             let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
-            // An iterator walks itself; an affine collection `ForOf`, which
-            // `IntoIterator`'s unmarked impls do not reach (WEP: Affine Types).
             let walks = |ty: TypeId| {
-                implements(self, ty, CompilerItem::Iterator)
-                    || implements(self, ty, CompilerItem::IntoIterator)
-                    || implements(self, ty, CompilerItem::ForOf)
+                WALK_TRAITS
+                    .into_iter()
+                    .any(|(item, _)| implements(self, ty, item))
             };
             let implements_into_iter = walks_cell
                 || walks(iterable_type_id)
@@ -3261,7 +3254,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
-            && !self.tysys.type_table.borrow().is_reference(iterable_type)
+            && !self
+                .tysys
+                .type_table
+                .borrow()
+                .is_spelled_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)
@@ -3315,7 +3312,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .types
                     .expression_types
                     .get(&base.id())
-                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_reference(ty))
+                    .is_some_and(|&ty| self.tysys.type_table.borrow().is_spelled_reference(ty))
         };
         match expr {
             ast::Expr::Ident(_) => true,
@@ -3336,8 +3333,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .compiler_trait(item)
             .and_then(|fq| fq.canonical());
-        tt.ref_kind(operand)
-            .zip(tt.ref_pointee(operand))
+        tt.spelled_ref_kind(operand)
+            .zip(tt.spelled_ref_pointee(operand))
             .zip(walk_trait)
             .is_some_and(|((kind, referent), trait_)| {
                 std::iter::successors(Some(referent), |&link| match tt.get(link) {
@@ -3372,7 +3369,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .tysys
             .type_table
             .borrow()
-            .ref_pointee(cell_ref)
+            .spelled_ref_pointee(cell_ref)
             .expect("a `&mut`");
         self.tysys
             .compiler_trait(CompilerItem::Iterator)
@@ -3396,9 +3393,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> Option<ForOfIndexWalk> {
-        let ResolvedType::MutRef(container) = *self.tysys.type_table.borrow().get(operand) else {
-            return None;
-        };
+        let container = self
+            .tysys
+            .type_table
+            .borrow()
+            .spelled_mut_referent(operand)?;
         let states_its_walk = [CompilerItem::IntoIterator, CompilerItem::ForOf]
             .into_iter()
             .any(|item| {
@@ -3622,31 +3621,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// `type_id` with its reference layers peeled, and the reference kind a
+    /// [`TypeTable::peel_refs`] of `type_id`, and the reference kind a
     /// binding beneath takes under match ergonomics: any `&` downgrades `&mut`.
     pub(super) fn peel_scrutinee_refs(
         &self,
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let tt = self.type_table.borrow();
-        let mut current = type_id;
-        let mut ref_binding = ref_binding;
-        loop {
-            match tt.get(current) {
-                ResolvedType::Ref(inner) => {
-                    current = *inner;
-                    ref_binding = RefBinding::Ref;
-                }
-                ResolvedType::MutRef(inner) => {
-                    current = *inner;
-                    if ref_binding == RefBinding::None {
-                        ref_binding = RefBinding::MutRef;
-                    }
-                }
-                _ => return (current, ref_binding),
-            }
-        }
+        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
+        let ref_binding =
+            kinds
+                .into_iter()
+                .fold(ref_binding, |binding, kind| match (kind, binding) {
+                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
+                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+                    (RefKind::Mut, binding) => binding,
+                });
+        (matched, ref_binding)
     }
 
     /// Whether a struct pattern's qualifier declares the scrutinee's own head;
@@ -3662,8 +3653,11 @@ impl TypeSystem {
 /// Why a pattern that tests its value can fail, read off its shape alone.
 fn refutable_shape(pattern: &Pattern) -> Option<String> {
     match pattern {
-        Pattern::Literal(ast::Literal::Null) => Some("`null` may not match".to_string()),
-        Pattern::Literal(_) => Some("literal patterns may not match".to_string()),
+        Pattern::Literal {
+            value: ast::Literal::Null,
+            ..
+        } => Some("`null` may not match".to_string()),
+        Pattern::Literal { .. } => Some("literal patterns may not match".to_string()),
         Pattern::Variant { .. } => Some(format!(
             "`{}` may not match",
             unparse_pattern_source(pattern)
@@ -3691,7 +3685,7 @@ fn shape_checked_subpatterns(pattern: &Pattern) -> Option<Vec<&Pattern>> {
         Pattern::Ident { .. }
         | Pattern::MutIdent { .. }
         | Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Or(_)
@@ -3734,7 +3728,7 @@ pub(super) fn collect_ast_pattern_binding_ids(
         }
         Pattern::Typed { pattern, .. } => collect_ast_pattern_binding_ids(pattern, out),
         Pattern::Wildcard
-        | Pattern::Literal(_)
+        | Pattern::Literal { .. }
         | Pattern::Range { .. }
         | Pattern::Equal { .. }
         | Pattern::Error(_) => {}

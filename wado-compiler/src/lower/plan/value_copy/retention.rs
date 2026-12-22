@@ -1226,8 +1226,8 @@ impl RefCarrying<'_> {
         analyze::for_each_pattern_binding_in(pattern, scrutinee, self, &mut |local, ty, slot| {
             let carries = match slot.ty {
                 Some(held)
-                    if !tt.is_reference(held)
-                        && tt.is_reference(ty)
+                    if !tt.is_spelled_reference(held)
+                        && tt.is_spelled_reference(ty)
                         && PlaceRef::of(slot.kind, held, tt) == PlaceRef::NewCell =>
                 {
                     held
@@ -1471,7 +1471,7 @@ fn facts_of_body(
         // A reference parameter is only what it points at. What its referent's
         // elements hold is the caller's to account for, not this body's — see
         // `retain_elements_of_a_local_view.wado`.
-        if type_table.is_reference(*type_id) {
+        if type_table.is_spelled_reference(*type_id) {
             entry.is.insert(position);
         } else if carrying.holds(*type_id) {
             entry.holds.insert(position);
@@ -1670,7 +1670,7 @@ impl StoresWalker<'_> {
         if positions.is_empty() {
             return out;
         }
-        if self.type_table.is_reference(type_id) {
+        if self.type_table.is_spelled_reference(type_id) {
             out.is = positions;
         } else if self.carrying.holds(type_id) {
             out.holds = positions;
@@ -1959,7 +1959,7 @@ impl StoresWalker<'_> {
     fn lands_in_place(&mut self, place: &TirExpr, carried: &IndexSet<u32>, value_type: TypeId) {
         let escaping = IndexSet::from_iter([value_type]);
         match Self::place_root(place) {
-            Some((root, ty)) if !self.type_table.is_reference(ty) => {
+            Some((root, ty)) if !self.type_table.is_spelled_reference(ty) => {
                 self.hold_into(root, carried);
             }
             Some((root, _)) => {

@@ -26,7 +26,7 @@ fn sum(a: u8, b: u8) -> i32 {
 
 fn stored_low_byte(a: i32) -> LinearArray<u8> {
     let mut out = LinearArray::<u8>::filled(1, 0);
-    unchecked out.set(0, a as u8);
+    vouched out.set(0, a as u8);
     return out;
 }
 
@@ -43,5 +43,5 @@ __DATA__
     "test": {},
     "wir_pass": {"O2": ["wir/run_peephole", "wir/fold_forwarded_comparisons", "wir/drop_undemanded_masks"]},
     "wir_expect:O2": ["+ 100) & 255) != 44"],
-    "wir_not_expect:O2": ["(v %u 10_i64) & 255", "(v %u 10_i64) & 255)) & 255", "+ 100) & 255);", "i = i & 255;"]
+    "wir_not_expect:O2": ["(v %u 10_i64) & 255", "(v %u 10_i64) & 255)) & 255", "+ 100) & 255);", "store_u8(value_{}, i & 255);"]
 }

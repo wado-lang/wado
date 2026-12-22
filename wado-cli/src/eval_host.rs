@@ -1,6 +1,5 @@
-//! The `wado` host for `core:eval`: compile a source string as a command,
-//! run it with nothing but stdout, stderr, exit and a fixed-seed insecure
-//! `wasi:random`, and cache the outcome.
+//! The `wado` host for `core:eval`: compile a source string as a command, run
+//! it on [`ProgramRunner`], and cache the outcome.
 //!
 //! See WEP 2026-09-26 (Eval).
 
@@ -9,17 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, TryAcquireError, oneshot};
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, GcHeapOutOfMemory, ResourceLimiter, Store, Trap};
-use wasmtime_wasi::cli::{WasiCli, WasiCliView};
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-use wasmtime_wasi::p3::bindings::Command;
-use wasmtime_wasi::p3::bindings::cli::{exit, stderr, stdout};
-use wasmtime_wasi::{I32Exit, WasiCtx, WasiCtxView, WasiView};
 
 use wado_compiler::hashmap::IndexMap;
 use wado_compiler::{
@@ -37,21 +29,10 @@ use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
 use crate::knobs::{CompileKnobs, cores};
 use crate::run_cache::ReadLog;
-use wado_host::engine::{DEFAULT_GC_HEAP_INITIAL_SIZE, fuel_engine};
-use wado_host::guest::CAPTURED_STDIO_CAPACITY;
+use wado_host::eval_program::{CompileFailure, MEMORY_CEILING, Outcome, ProgramRunner, eval_host};
 use wado_host::options::OptLevel;
-use wado_host::random;
-use wado_host::sync::{join_in_drop, joined, lock};
-
-wasmtime::component::bindgen!({
-    inline: "package wado:eval-runner; world runner { import core:eval/eval-host@0.1.0; }",
-    path: "../wado-compiler/lib/core/eval",
-    world: "wado:eval-runner/runner",
-    imports: { default: async },
-    additional_derives: [serde::Serialize, serde::Deserialize],
-});
-
-use self::core::eval::eval_host::{self, CompileFailure, Outcome, Ran, Status, TrapKind};
+use wado_host::sync::{current_thread_runtime, join_in_drop, joined, lock};
+use wado_host::test_run::TestClock;
 
 /// The file name an evaluated program's diagnostics carry, placed in the
 /// calling file's directory, where the dependency index is anchored.
@@ -60,32 +41,6 @@ const EVAL_FILE: &str = "eval.wado";
 /// How long a compile may run. Only a compiler bug makes one loop, and a
 /// machine-dependent limit is why a timeout is never cached.
 const COMPILE_TIME_LIMIT: Duration = Duration::from_secs(120);
-
-/// The most any one memory of an evaluated program may grow to, in bytes.
-const MEMORY_CEILING: usize = 1 << 30;
-
-/// The most elements any one table may grow to: as many pointers as fit under
-/// [`MEMORY_CEILING`]. Derived from it, so the cache key covers it.
-const TABLE_CEILING: usize = MEMORY_CEILING / size_of::<usize>();
-
-// The GC heap grows through the same limiter, so it has to start below the
-// ceiling or no program could allocate at all.
-const _: () = assert!(MEMORY_CEILING as u64 > DEFAULT_GC_HEAP_INITIAL_SIZE);
-
-/// The `wasi:cli` interfaces the program is linked against, beside
-/// [`random::INTERFACES`].
-const CLI_INTERFACES: &[&str] = &[
-    "wasi:cli/types@0.3.0",
-    "wasi:cli/stdout@0.3.0",
-    "wasi:cli/stderr@0.3.0",
-    "wasi:cli/exit@0.3.0",
-];
-
-/// Whether the program's linker provides `interface`. A component importing
-/// anything else is refused as `Unavailable` before it is instantiated.
-fn is_linked(interface: &str) -> bool {
-    CLI_INTERFACES.contains(&interface) || random::INTERFACES.contains(&interface)
-}
 
 /// The level an evaluated program compiles at: the test's, but no higher than
 /// `-O1`. A test evaluates a program per case, so the compile is most of its
@@ -105,7 +60,7 @@ pub struct EvalHost {
     /// program, which may never call it.
     compiler_digest: OnceLock<[u8; 32]>,
     knobs: CompileKnobs,
-    engine: OnceLock<(Engine, Linker<Program>)>,
+    runner: ProgramRunner,
     /// One slot per key being evaluated, so calls sharing a key at once
     /// evaluate once. A resolved slot leaves, and a later call reads the cache.
     slots: Mutex<IndexMap<[u8; 32], Arc<OnceCell<Outcome>>>>,
@@ -167,13 +122,14 @@ impl EvalHost {
 
     fn unstarted(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
         assert!(parallelism > 0, "a CPU budget of zero never runs anything");
+        let opt_level = eval_opt_level(knobs.opt_level);
         Self {
             compiler_digest: OnceLock::new(),
             knobs: CompileKnobs {
-                opt_level: eval_opt_level(knobs.opt_level),
+                opt_level,
                 ..knobs.clone()
             },
-            engine: OnceLock::new(),
+            runner: ProgramRunner::new(opt_level.to_wasmtime()),
             slots: Mutex::new(IndexMap::default()),
             dependencies: Mutex::new(IndexMap::default()),
             cpu,
@@ -309,8 +265,7 @@ impl EvalHost {
         let outcome = joined(
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                let (engine, linker) = host.engine();
-                current_thread_runtime().block_on(run(engine, linker, &wasm, fuel))
+                host.runner.run(&wasm, fuel)
             })
             .await,
         );
@@ -369,15 +324,6 @@ impl EvalHost {
             Err(TryAcquireError::Closed) => unreachable!("the strand semaphore is never closed"),
         }
         lock(&self.stranded).push(thread);
-    }
-
-    fn engine(&self) -> &(Engine, Linker<Program>) {
-        self.engine.get_or_init(|| {
-            let engine =
-                fuel_engine(self.knobs.opt_level.to_wasmtime()).expect("building the eval engine");
-            let linker = program_linker(&engine).expect("linking the eval host");
-            (engine, linker)
-        })
     }
 }
 
@@ -692,166 +638,6 @@ fn compile_failure(diagnostics: &[Diagnostic]) -> CompileFailure {
     }
 }
 
-pub(crate) fn current_thread_runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("building a current-thread runtime")
-}
-
-/// The store data of an evaluated program.
-struct Program {
-    ctx: WasiCtx,
-    table: ResourceTable,
-    ceiling: Ceiling,
-}
-
-impl WasiView for Program {
-    fn ctx(&mut self) -> WasiCtxView<'_> {
-        WasiCtxView {
-            ctx: &mut self.ctx,
-            table: &mut self.table,
-        }
-    }
-}
-
-/// Stops a program that would grow a memory past [`MEMORY_CEILING`] or a table
-/// past [`TABLE_CEILING`]. It fails the growth rather than denying it, so the
-/// program stops on an error that [`stopped`] can name.
-struct Ceiling;
-
-#[derive(Debug)]
-struct CeilingReached;
-
-impl std::fmt::Display for CeilingReached {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("grew past the eval ceiling")
-    }
-}
-
-impl std::error::Error for CeilingReached {}
-
-fn within(desired: usize, ceiling: usize) -> wasmtime::Result<bool> {
-    if desired > ceiling {
-        return Err(CeilingReached.into());
-    }
-    Ok(true)
-}
-
-impl ResourceLimiter for Ceiling {
-    fn memory_growing(
-        &mut self,
-        _current: usize,
-        desired: usize,
-        _maximum: Option<usize>,
-    ) -> wasmtime::Result<bool> {
-        within(desired, MEMORY_CEILING)
-    }
-
-    fn table_growing(
-        &mut self,
-        _current: usize,
-        desired: usize,
-        _maximum: Option<usize>,
-    ) -> wasmtime::Result<bool> {
-        within(desired, TABLE_CEILING)
-    }
-}
-
-fn program_linker(engine: &Engine) -> wasmtime::Result<Linker<Program>> {
-    let mut linker = Linker::new(engine);
-    stdout::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    stderr::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    exit::add_to_linker::<_, WasiCli>(&mut linker, Program::cli)?;
-    random::add_to_linker(&mut linker)?;
-    Ok(linker)
-}
-
-async fn run(engine: &Engine, linker: &Linker<Program>, wasm: &[u8], fuel: u64) -> Outcome {
-    let component = Component::new(engine, wasm)
-        .unwrap_or_else(|e| panic!("wasmtime rejected the compiler's output: {e:#}"));
-    if let Some((name, _)) = component
-        .component_type()
-        .imports(engine)
-        .find(|(name, _)| !is_linked(name))
-    {
-        return Outcome::Unavailable(name.to_string());
-    }
-
-    let stdout = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
-    let stderr = MemoryOutputPipe::new(CAPTURED_STDIO_CAPACITY);
-    let mut builder = WasiCtx::builder();
-    random::fixed_seed(&mut builder, 0);
-    builder.stdout(stdout.clone());
-    builder.stderr(stderr.clone());
-    let mut store = Store::new(
-        engine,
-        Program {
-            ctx: builder.build(),
-            table: ResourceTable::new(),
-            ceiling: Ceiling,
-        },
-    );
-    store.limiter(|program| &mut program.ceiling);
-    store.set_fuel(fuel).expect("the eval engine consumes fuel");
-
-    let status = match Command::instantiate_async(&mut store, &component, linker).await {
-        Ok(command) => {
-            let ran = store
-                .run_concurrent(async |accessor| command.wasi_cli_run().call_run(accessor).await)
-                .await;
-            match ran {
-                Ok(Ok(Ok(()))) => Status::Exited(0),
-                // How a command reports failure without calling exit; wasmtime's
-                // own CLI exits with 1 on it.
-                Ok(Ok(Err(()))) => Status::Exited(1),
-                Ok(Err(e)) | Err(e) => stopped(&e),
-            }
-        }
-        Err(e) => stopped(&e),
-    };
-    Outcome::Ran(Ran {
-        stdout: stdout.contents().to_vec(),
-        stderr: stderr.contents().to_vec(),
-        status,
-    })
-}
-
-/// How a program that did not return from `run` stopped.
-fn stopped(error: &wasmtime::Error) -> Status {
-    if let Some(I32Exit(code)) = error.downcast_ref::<I32Exit>() {
-        return Status::Exited(*code);
-    }
-    // The GC heap swallows a failed growth and reports the allocation instead.
-    if error.is::<CeilingReached>() || error.is::<GcHeapOutOfMemory<()>>() {
-        return Status::OutOfMemory;
-    }
-    match error.downcast_ref::<Trap>() {
-        Some(Trap::OutOfFuel) => Status::OutOfFuel,
-        Some(trap) => Status::Trapped(trap_kind(*trap)),
-        None => Status::Trapped(TrapKind::Other),
-    }
-}
-
-fn trap_kind(trap: Trap) -> TrapKind {
-    match trap {
-        Trap::UnreachableCodeReached => TrapKind::Unreachable,
-        Trap::StackOverflow => TrapKind::StackOverflow,
-        Trap::MemoryOutOfBounds => TrapKind::MemoryOutOfBounds,
-        Trap::TableOutOfBounds => TrapKind::TableOutOfBounds,
-        Trap::IndirectCallToNull => TrapKind::IndirectCallToNull,
-        Trap::BadSignature => TrapKind::BadSignature,
-        Trap::IntegerOverflow => TrapKind::IntegerOverflow,
-        Trap::IntegerDivisionByZero => TrapKind::IntegerDivisionByZero,
-        Trap::BadConversionToInteger => TrapKind::BadConversionToInteger,
-        Trap::NullReference => TrapKind::NullReference,
-        Trap::ArrayOutOfBounds => TrapKind::ArrayOutOfBounds,
-        Trap::AllocationTooLarge => TrapKind::AllocationTooLarge,
-        Trap::CastFailure => TrapKind::CastFailure,
-        _ => TrapKind::Other,
-    }
-}
-
 /// The file whose program calls `eval`, and how the command running it built
 /// it, which a program it evaluates is built as too.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -979,7 +765,7 @@ impl EvalSession {
 impl eval_host::Host for EvalSession {
     async fn run(&mut self, source: String, fuel: u64) -> Outcome {
         if let Some(test) = &mut self.test {
-            lock(&test.clock.eval).entered = Some(Instant::now());
+            test.clock.enter_eval();
             drop(
                 test.cpu
                     .take()
@@ -992,61 +778,10 @@ impl eval_host::Host for EvalSession {
             .await;
         if let Some(test) = &mut self.test {
             test.cpu = Some(self.host.cpu_permit().await);
-            let mut eval = lock(&test.clock.eval);
-            let entered = eval
-                .entered
-                .take()
-                .expect("a test leaves only the eval it entered");
-            eval.paused += entered.elapsed();
+            test.clock.leave_eval();
         }
         outcome
     }
-}
-
-/// A test's own time, which its deadline counts: the time since it started,
-/// less the time inside `eval`.
-pub struct TestClock {
-    start: Instant,
-    eval: Mutex<EvalTime>,
-}
-
-#[derive(Default)]
-struct EvalTime {
-    paused: Duration,
-    /// When the `eval` the test is inside began, where it is inside one.
-    entered: Option<Instant>,
-}
-
-impl TestClock {
-    #[must_use]
-    pub fn new(start: Instant) -> Self {
-        Self {
-            start,
-            eval: Mutex::default(),
-        }
-    }
-
-    #[must_use]
-    pub fn own(&self) -> Duration {
-        let eval = lock(&self.eval);
-        let inside = eval
-            .entered
-            .map_or(Duration::ZERO, |entered| entered.elapsed());
-        self.start.elapsed().saturating_sub(eval.paused + inside)
-    }
-}
-
-/// Link `core:eval` into a test linker, reaching each store's session through
-/// `session`.
-///
-/// # Errors
-///
-/// Returns an error if the linker already defines the interface.
-pub fn add_to_linker<T: Send + 'static>(
-    linker: &mut Linker<T>,
-    session: fn(&mut T) -> &mut EvalSession,
-) -> wasmtime::Result<()> {
-    eval_host::add_to_linker::<T, HasSelf<EvalSession>>(linker, session)
 }
 
 #[cfg(test)]
@@ -1055,25 +790,9 @@ mod tests {
 
     use tokio::sync::Semaphore;
 
-    use super::{EvalHost, Outcome, current_thread_runtime, program_linker, run};
+    use super::EvalHost;
     use crate::knobs::CompileKnobs;
-    use wado_host::engine::fuel_engine;
     use wado_host::options::OptLevel as Level;
-    use wasm_encoder::{
-        Component, ComponentImportSection, ComponentTypeRef, ComponentTypeSection, InstanceType,
-    };
-    use wasmtime::OptLevel;
-
-    /// A component whose one import is an empty instance named `interface`.
-    fn importing(interface: &str) -> Vec<u8> {
-        let mut types = ComponentTypeSection::new();
-        types.instance(&InstanceType::new());
-        let mut imports = ComponentImportSection::new();
-        imports.import(interface, ComponentTypeRef::Instance(0));
-        let mut component = Component::new();
-        component.section(&types).section(&imports);
-        component.finish()
-    }
 
     #[test]
     fn a_program_compiles_at_the_tests_level_capped_at_o1() {
@@ -1091,14 +810,5 @@ mod tests {
             let host = EvalHost::new(&knobs, Arc::new(Semaphore::new(1)), 1);
             assert_eq!(host.knobs.opt_level, program, "{test:?}");
         }
-    }
-
-    #[test]
-    fn an_import_the_host_does_not_link_is_unavailable() {
-        let engine = fuel_engine(OptLevel::None).expect("building the eval engine");
-        let linker = program_linker(&engine).expect("linking the eval host");
-        let wasm = importing("acme:absent/iface");
-        let outcome = current_thread_runtime().block_on(run(&engine, &linker, &wasm, 1));
-        assert!(matches!(outcome, Outcome::Unavailable(name) if name == "acme:absent/iface"));
     }
 }

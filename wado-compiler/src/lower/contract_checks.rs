@@ -5,7 +5,7 @@
 //! each as `if $contract_clause() { … }`, and a call to the twin. Here each
 //! call to `F` becomes a call to the twin carrying a copy of the clauses,
 //! reading the call's arguments, so a failed clause reports the call's position as
-//! `$contract_site`. A call `unchecked` marks already names the twin, unless
+//! `$contract_site`. A call `vouched` marks already names the twin, unless
 //! `-f contract-checks` turned it back (see [`check_marked_calls`]). `F` itself
 //! is left to the calls that reach it as a value, which check at the clause.
 
@@ -39,11 +39,12 @@ use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-/// Under `-f contract-checks`, point every call `unchecked` marks back at its
+/// Under `-f contract-checks`, point every call `vouched` marks back at its
 /// checked function, so that it is checked as an unmarked call is, and record
 /// it in `flat.marked_calls`. Runs ahead of monomorphization, which then
-/// instantiates the checked function the call reaches.
-pub fn check_marked_calls(flat: &mut FlatPackage) {
+/// instantiates the checked function the call reaches. `only` narrows it to
+/// the calls a compile `Reverify` runs names.
+pub fn check_marked_calls(flat: &mut FlatPackage, only: Option<&IndexSet<Span>>) {
     if !flat.codegen_flags.contract_checks {
         return;
     }
@@ -53,6 +54,7 @@ pub fn check_marked_calls(flat: &mut FlatPackage) {
         if let Some(body) = func.body.as_mut() {
             MarkedCalls {
                 own,
+                only,
                 marked: &mut flat.marked_calls,
             }
             .visit_block(body);
@@ -64,6 +66,7 @@ struct MarkedCalls<'a> {
     /// The declaration the function holding the calls was reified from: its
     /// own call to its twin is the split, not a mark.
     own: Option<DefId>,
+    only: Option<&'a IndexSet<Span>>,
     marked: &'a mut IndexSet<Span>,
 }
 
@@ -79,7 +82,7 @@ impl TirMutVisitor for MarkedCalls<'_> {
                     .as_ref()
                     .is_some_and(LocalMethodName::is_unchecked),
             };
-            if marked {
+            if marked && self.only.is_none_or(|only| only.contains(&expr.span)) {
                 func.retarget_to_checked();
                 self.marked.insert(expr.span);
             }
@@ -681,7 +684,7 @@ struct Expander<'a> {
     declared: Vec<TirStmt>,
     /// Every `F$contract_report{k}`, by module and name.
     reports: &'a IndexSet<(ModuleSource, String)>,
-    /// The spans of the calls `unchecked` marks, under `-f contract-checks`.
+    /// The spans of the calls `vouched` marks, under `-f contract-checks`.
     marked: &'a IndexSet<Span>,
     /// The marked calls whose copy calls a report, which then takes the
     /// call's span, so a remark can tell whether any of it survives.
@@ -1097,7 +1100,7 @@ impl TirMutVisitor for Substitute<'_> {
 }
 
 /// Span each report call in a marked call's copy as that call, so the remark
-/// on a needless `unchecked` finds which of them survive optimization.
+/// on a needless `vouched` finds which of them survive optimization.
 struct RetagReports<'a> {
     reports: &'a IndexSet<(ModuleSource, String)>,
     span: Span,

@@ -1,0 +1,37 @@
+// A `let mut` tuple refers as a whole into what any of its elements does, at
+// its binding or by a later store: a store may land in any element.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+struct Holder {
+    r: &Tok,
+}
+
+test {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    let mut t = [&a, &b];
+    builtin::drop(a);
+    assert t.1.id == 2;
+
+    let c = Tok { id: 3 };
+    let d = Tok { id: 4 };
+    let e = Tok { id: 5 };
+    let mut u = [Holder { r: &c }, Holder { r: &d }];
+    u.1.r = &e;
+    builtin::drop(e);
+    assert u.0.r.id == 3;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":21:12: analysis error: `t` refers into `a`, which moved at 20:19",
+    "compile_errors_contains": ["`u` refers into `e`, which moved at 28:19"]
+}

@@ -27,7 +27,7 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-const MIN_ACCESS_COUNT: usize = 4;
+const MIN_ACCESS_COUNT: usize = 2;
 
 /// What a field's scalar is minted under, narrowed by the field name.
 const SCALAR: &str = "hfs";
@@ -3085,7 +3085,7 @@ fn is_immut_ref_arg(body: &Body, e: ExprId, type_table: &TypeTable) -> bool {
         } => true,
         ExprKind::Local { .. } => {
             matches!(type_table.get(body.exprs[e].type_id), ResolvedType::Ref(inner)
-                if !type_table.is_mut_ref(*inner))
+                if !type_table.is_spelled_mut_ref(*inner))
         }
         _ => false,
     }

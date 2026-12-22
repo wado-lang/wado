@@ -1,0 +1,36 @@
+// A bound that holds a copy of a length stays non-negative after a write to
+// another list that may be the same one, so its range check is still one
+// unsigned compare.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn pick(out: &mut List<i32>, xs: &List<i32>, i: i32) -> i32 {
+    let n = xs.len();
+    let mut m = n;
+    if builtin::black_box(true) {
+        m = xs.len();
+    }
+    let mut got = -1;
+    if 0 <= i && i < m {
+        got = i;
+    }
+    out.push(n);
+    return got + n;
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = builtin::black_box([10, 20, 30]);
+    let mut out: List<i32> = [];
+    for let i of [-1, 0, 2, 3] as List<i32> {
+        println(`${pick(&mut out, &xs, builtin::black_box(i))}`);
+    }
+}
+
+__DATA__
+{
+    "stdout": "2\n3\n5\n2\n",
+    "wir_scope": "/pick\"",
+    "wir_pass": {"O2": ["nir/unsigned_range_check"]},
+    "wir_not_expect:O2": ["0 <= "]
+}

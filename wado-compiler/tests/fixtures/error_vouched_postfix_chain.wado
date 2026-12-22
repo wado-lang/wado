@@ -1,0 +1,17 @@
+// Postfix operators bind tighter than `vouched`, so here it marks `?`, not
+// the contracted call inside it, and the error says how to mark the call.
+fn half(n: i32) -> Result<i32, String>
+    contract n % 2 == 0
+{
+    return Ok(n / 2);
+}
+
+fn run() -> Result<i32, String> {
+    let v = vouched half(4)?;
+    return Ok(v);
+}
+
+__DATA__
+{
+  "compile_error": ":10:13: analysis error: postfix operators bind tighter than `vouched`, so it marks the whole chain; write `(vouched …)` around the call it vouches for"
+}

@@ -5,6 +5,7 @@
 //! output directory populated. See WEP 2026-04-12 §"Build integration".
 
 use super::invocation::{DeclSite, Invocation};
+use wado_path_pattern::WadoPath;
 
 /// A scheduling plan for a set of invocations.
 #[derive(Debug, Clone)]
@@ -190,10 +191,11 @@ pub fn depends_on(a: &Invocation, b: &Invocation) -> bool {
 }
 
 fn path_inside(candidate: &str, dir: &str) -> bool {
-    candidate == dir
-        || candidate
-            .strip_prefix(dir)
-            .is_some_and(|rest| rest.starts_with('/'))
+    dir != "."
+        && match (WadoPath::parse(dir), WadoPath::parse(candidate)) {
+            (Ok(dir), Ok(candidate)) => dir.contains(&candidate),
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -236,17 +238,17 @@ mod tests {
 
     #[test]
     fn path_inside_direct_child() {
-        assert!(path_inside("build/kiln/a/out.wado", "build/kiln/a"));
+        assert!(path_inside("./build/kiln/a/out.wado", "./build/kiln/a"));
     }
 
     #[test]
     fn path_inside_equal() {
-        assert!(path_inside("build/kiln/a", "build/kiln/a"));
+        assert!(path_inside("./build/kiln/a", "./build/kiln/a"));
     }
 
     #[test]
     fn path_inside_rejects_prefix_without_slash() {
-        assert!(!path_inside("build/kiln/abc", "build/kiln/a"));
+        assert!(!path_inside("./build/kiln/abc", "./build/kiln/a"));
     }
 
     #[test]
@@ -259,7 +261,7 @@ mod tests {
 
     #[test]
     fn path_inside_rejects_unrelated() {
-        assert!(!path_inside("src/main.wado", "build/kiln/a"));
+        assert!(!path_inside("./src/main.wado", "./build/kiln/a"));
     }
 
     #[test]
@@ -343,7 +345,7 @@ mod tests {
         let err = build_plan(vec![a1, a2]).unwrap_err();
         match err {
             PlanError::DuplicateGenerator { from, sites } => {
-                assert_eq!(from, "s.proto");
+                assert_eq!(from, "./s.proto");
                 assert_eq!(sites.len(), 2);
             }
             other => panic!("expected duplicate, got {other:?}"),

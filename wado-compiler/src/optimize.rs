@@ -44,12 +44,14 @@ mod known_case;
 mod labeled_block_fusion;
 mod let_block_flatten;
 mod licm;
+mod load_reuse;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
+mod overwritten_stores;
 mod param_specialize;
 mod peephole;
 mod range_comparison;
@@ -178,8 +180,6 @@ impl OptConfig {
         let (level_iterations, level_threshold) = match level {
             OptLevel::O0 => return None,
             OptLevel::O1 => (2, 6),
-            // Every source in the tree settles by 8, so 15 is slack.
-            //
             // Threshold 24 against the fuel benchmarks, on prices that count
             // what a round splices into the callee. At 20 microgpt infer loses
             // 6.4%; 28 buys no row and grows fts 14% and cbor_twitter 6%.
@@ -360,6 +360,14 @@ fn shape_for_wir(
     // element read this moves.
     run_pass("nir/entry_guarded_hoist", project, profiler, |p| {
         entry_guarded_hoist::hoist_entry_guarded_reads(p, exec, &mut heap_effects)
+    });
+    // Again after the passes since the loop, which copy and hoist reads: a
+    // versioned loop's two arms, a hoisted bound, a scalar's shadow init.
+    run_bounded_fixpoint("nir/load_reuse", project, profiler, exec, |p, g| {
+        load_reuse::reuse_loads(p, g, &mut heap_effects)
+    });
+    run_bounded_fixpoint("nir/overwritten_stores", project, profiler, exec, |p, g| {
+        overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
     });
     // After every bounds-check eliminator, which read the signed halves.
     run_pass("nir/unsigned_range_check", project, profiler, |p| {
@@ -1126,6 +1134,18 @@ fn run_optimization_passes(
             // `field_forward`, which used to alternate one statement per round and
             // left `-O3` non-convergent. No `cse` pass: hash-consing already shares.
             gated!("nir/const_fold", GatedPass::ConstFold, fold_constants);
+            // After `const_fold`, which forwards the stored constants, so what
+            // is left to reuse is a value only a local can carry.
+            gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
+                load_reuse::reuse_loads(p, g, &mut heap_effects)
+            });
+            // After `load_reuse`, which leaves a store's value to the reads it
+            // fed, so no read is left between it and the next store.
+            gated!(
+                "nir/overwritten_stores",
+                GatedPass::OverwrittenStores,
+                |p, g| { overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects) }
+            );
             // Trivial-block / dead-statement pruning moved into the pre-inline
             // `nir/peephole` run above; the post-loop runs keep their own engine
             // sessions (`prune_constant_branches`).

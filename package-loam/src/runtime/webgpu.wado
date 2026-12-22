@@ -27,7 +27,6 @@ use {
     KeptWeight,
     Prologue,
     Read,
-    RowOp,
     Tensor,
     UnaryOp,
     arg_max,
@@ -47,7 +46,7 @@ use { Worker, available_parallelism } from "core:worker";
 use { HostWeight } from "./weight.wado";
 use { ExpertsOnHost } from "./cpu_experts.wado";
 use { Experts, ProjectionShape } from "./experts.wado";
-use { Quantized, capacity_of } from "./hlo.wado";
+use { Fold, Quantized, capacity_of } from "./hlo.wado";
 use { Any, Untyped } from "./recorded.wado";
 use {
     Webgpu,
@@ -6168,7 +6167,7 @@ fn fold_slots(op: &Expr) -> i32 {
 
 /// Lines folding `kind` over the row's `len` elements in order, `value` being
 /// the lines that bind the value at `e` to `v`, into `target`.
-fn serial_fold_wgsl(kind: RowOp, value: String, target: String, indent: String) -> String {
+fn serial_fold_wgsl(kind: Fold, value: String, target: String, indent: String) -> String {
     let [init, combine] = fold_combine(kind);
     return `${indent}var acc = ${init};
 ${indent}for (var e = 0u; e < len; e++) {
@@ -6179,10 +6178,12 @@ ${indent}${target} = acc;
 }
 
 /// What a fold of `kind` starts from, and how it takes in `v` to `acc`.
-fn fold_combine(kind: RowOp) -> [String, String] {
+fn fold_combine(kind: Fold) -> [String, String] {
     return match kind {
         _::Sum => ["0.0", "acc + v"],
         _::Max => ["non_finite(0xff800000u)", "max(acc, v)"],
+        _::Min => ["non_finite(0x7f800000u)", "min(acc, v)"],
+        _::Prod => ["1.0", "acc * v"],
     };
 }
 
@@ -6191,7 +6192,7 @@ fn fold_combine(kind: RowOp) -> [String, String] {
 /// lane folds its part, the parts add in halves through `partial`, and lane 0
 /// stores the whole to `target`.
 fn fold_wgsl(
-    kind: RowOp,
+    kind: Fold,
     value: String,
     index: String,
     bound: String,

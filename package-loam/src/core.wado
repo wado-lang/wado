@@ -7,7 +7,7 @@ use { Condition, Poly } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Extent } from "./extent.wado";
 use { Geometry } from "./window.wado";
-use { Binary, Comparison } from "./runtime/hlo.wado";
+use { Binary, Comparison, Fold } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 
 /// A core operation, each carrying its attributes typed.
@@ -386,6 +386,22 @@ impl Reduction {
 pub enum Reducer {
     Sum,
     Mean,
+    Max,
+    Min,
+    Prod,
+}
+
+impl Reducer {
+    /// The backend's fold, whose identity is also what padding past a valid
+    /// length is read as. A mean folds as a sum.
+    pub fn fold(&self) -> Fold {
+        return match self {
+            _::Sum | _::Mean => Fold::Sum,
+            _::Max => Fold::Max,
+            _::Min => Fold::Min,
+            _::Prod => Fold::Prod,
+        };
+    }
 }
 
 /// The axis `ArgMax` ranks along, resolved against the operand's rank, which

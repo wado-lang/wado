@@ -1,12 +1,14 @@
 //! Module paths and import resolution. A module path is a filesystem
-//! representation, not a URI: normalized lexically ([`crate::path::normalize`]),
+//! representation, not a URI: folded by its text ([`WadoPath::parse`]),
 //! never percent-encoded, and project-root-relative.
 
 use crate::ast::UseDecl;
 use crate::kiln::InvocationIndex;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
-use crate::path::{is_cwd_relative, normalize, relative_path};
+use crate::path::is_cwd_relative;
 use crate::remote::{is_remote, resolve_url};
+use wado_path_pattern::WadoPath;
+use wado_path_pattern::wado_path::PathError;
 
 /// Validate that a string can name a module.
 ///
@@ -38,36 +40,39 @@ fn has_special_prefix(path: &str) -> bool {
     path.starts_with("core:") || CmNamespace::split_specifier(path).is_some() || is_remote(path)
 }
 
-/// Normalize a module path lexically via [`crate::path::normalize`] — resolve
-/// `.`/`..`, collapse duplicate slashes, unify separators to `/`. Never
-/// percent-encoded, so a space survives intact. Special prefixes (`core:`,
-/// `wasi:`, `http://`, `https://`) are opaque and returned verbatim. Infallible:
-/// every filesystem path normalizes.
-pub fn normalize_module_path(path: &str) -> String {
+/// A module path folded by [`WadoPath::parse`], a space and a `%` kept as they
+/// are. Special prefixes (`core:`, `wasi:`, `http://`, `https://`) are opaque
+/// and returned verbatim.
+///
+/// # Errors
+/// The fold's refusal, for a path no host reads the same way.
+pub fn normalize_module_path(path: &str) -> Result<String, PathError> {
     if has_special_prefix(path) {
-        return path.to_string();
+        return Ok(path.to_string());
     }
-    normalize(path)
+    WadoPath::parse(path).map(WadoPath::into_string)
 }
 
-/// [`normalize_module_path`] gated by [`validate_module_path`]. Normalization
-/// itself cannot fail, but callers accepting untrusted input (e.g. a CLI
-/// `--symbol` notation) use this to reject a string that cannot name a module
-/// with a clean error instead of letting it flow downstream.
+/// [`normalize_module_path`] gated by [`validate_module_path`], for a caller
+/// accepting untrusted input (e.g. a CLI `--symbol` notation): a string that
+/// cannot name a module is a clean error instead of flowing downstream.
 pub fn try_normalize_module_path(path: &str) -> Result<String, String> {
     validate_module_path(path)?;
-    Ok(normalize_module_path(path))
+    normalize_module_path(path).map_err(|refusal| refusal.to_string())
 }
 
 /// Resolve an import against the importing module's path: base `./sub/main.wado`
 /// with `../lib.wado` gives `./lib.wado`. A URI base keeps its scheme and
 /// authority, and a remote one resolves as a URL reference does.
-pub fn resolve_module_path(base: &str, relative: &str) -> String {
+///
+/// # Errors
+/// The fold's refusal of the joined path.
+pub fn resolve_module_path(base: &str, relative: &str) -> Result<String, PathError> {
     if has_special_prefix(relative) {
-        return relative.to_string();
+        return Ok(relative.to_string());
     }
     if is_remote(base) {
-        return resolve_url(base, relative);
+        return Ok(resolve_url(base, relative));
     }
     let (origin, base_path) = split_uri_origin(base);
     let joined = match base_path.rfind('/') {
@@ -75,7 +80,12 @@ pub fn resolve_module_path(base: &str, relative: &str) -> String {
         None if origin.contains("//") => format!("/{relative}"),
         None => relative.to_string(),
     };
-    format!("{origin}{}", normalize(&joined))
+    let path = WadoPath::parse(&joined)?;
+    Ok(if origin.is_empty() {
+        path.into_string()
+    } else {
+        format!("{origin}{}", path.suffix())
+    })
 }
 
 /// Split a URI's `scheme:` and `//authority` off its path. A one-letter scheme is
@@ -105,15 +115,31 @@ fn split_uri_origin(path: &str) -> (&str, &str) {
 /// its physical file, relative to `entry_dir`. Composing relative steps from the
 /// importer is not canonical — a path climbing above `entry_dir` and re-entering
 /// spells the same file two ways — so re-anchoring is what lets the loader intern
-/// each file once. Empty `entry_dir` just normalizes.
-#[must_use]
-fn canonical_local_path(entry_dir: &str, resolved: &str) -> String {
+/// each file once. Empty `entry_dir` just folds, and a path under a root other
+/// than `entry_dir`'s is spelled from that root.
+fn canonical_local_path(entry_dir: &str, resolved: &str) -> Result<String, PathError> {
     if entry_dir.is_empty() {
         return normalize_module_path(resolved);
     }
-    // `relative_path` normalizes both arguments, so the anchored join needs no
-    // separate normalize pass.
-    relative_path(entry_dir, &format!("{entry_dir}/{resolved}"))
+    let entry_dir = WadoPath::parse(entry_dir)?;
+    let anchored = entry_dir.join(resolved)?;
+    Ok(anchored
+        .relative_to(&entry_dir)
+        .unwrap_or(anchored)
+        .into_string())
+}
+
+/// The folded `path`, relative to `base` where a relative path reaches it, and
+/// as it is otherwise: under another root than `base`'s, where `base` climbs
+/// out of the names they share, or where either is refused.
+#[must_use]
+pub fn relative_from(base: &str, path: &str) -> String {
+    match (WadoPath::parse(base), WadoPath::parse(path)) {
+        (Ok(base), Ok(folded)) => folded
+            .relative_to(&base)
+            .map_or_else(|| path.to_string(), WadoPath::into_string),
+        _ => path.to_string(),
+    }
 }
 
 /// The entry directory of an entry [`ModuleSource`], for use as the
@@ -147,15 +173,17 @@ pub fn module_parent_dir(path: &str) -> &str {
 
 /// The loader identity of `import_source` imported from the local module
 /// `from_path`, or from the entry module where `None`, anchored at `entry_dir`.
-#[must_use]
+///
+/// # Errors
+/// The fold's refusal of the path the import names.
 pub fn resolve_local_identity(
     entry_dir: &str,
     from_path: Option<&str>,
     import_source: &str,
-) -> String {
+) -> Result<String, PathError> {
     let resolved = match from_path {
-        Some(from_path) => resolve_module_path(from_path, import_source),
-        None => normalize_module_path(import_source),
+        Some(from_path) => resolve_module_path(from_path, import_source)?,
+        None => normalize_module_path(import_source)?,
     };
     canonical_local_path(entry_dir, &resolved)
 }
@@ -210,37 +238,57 @@ pub fn split_exported_file(specifier: &str) -> Option<(&str, &str)> {
 /// Resolve `use_decl`, into the module a Kiln invocation generated where it
 /// names a generator. The one resolver the loader, analysis and the elaborator
 /// share.
+///
+/// # Errors
+/// The fold's refusal of the path the import names.
 pub fn resolve_import_with_invocations(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
     use_decl: &UseDecl,
     entry_module: Option<&ModuleSource>,
     invocations: &InvocationIndex,
-) -> ModuleSource {
+) -> Result<ModuleSource, PathError> {
     let import_source = use_decl.source.as_str();
     if use_decl.names_generator()
         && let Some(entry_uri) = invocations.redirect(decl_file_of(from_module), import_source)
     {
-        return interner.redirected(entry_uri, from_module);
+        return Ok(interner.redirected(entry_uri, from_module));
     }
     resolve_import_with_entry(interner, from_module, import_source, entry_module)
 }
 
+/// [`resolve_import_with_invocations`] for an import of a module loading
+/// accepted, where loading has already reported every refused path.
+pub fn resolve_loaded_import(
+    interner: &mut ModuleSourceInterner,
+    from_module: &ModuleSource,
+    use_decl: &UseDecl,
+    entry_module: Option<&ModuleSource>,
+    invocations: &InvocationIndex,
+) -> ModuleSource {
+    resolve_import_with_invocations(interner, from_module, use_decl, entry_module, invocations)
+        .expect("loading reports an import whose path is refused")
+}
+
+/// The module `import_source` names from `from_module`.
+///
+/// # Errors
+/// The fold's refusal of the path the import names.
 pub fn resolve_import_with_entry(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
     import_source: &str,
     entry_module: Option<&ModuleSource>,
-) -> ModuleSource {
+) -> Result<ModuleSource, PathError> {
     // Handle special prefixes
     if let Some(name) = import_source.strip_prefix("core:") {
-        return interner.core(name);
+        return Ok(interner.core(name));
     }
     if let Some((namespace, interface)) = CmNamespace::split_specifier(import_source) {
-        return interner.binding(namespace, interface);
+        return Ok(interner.binding(namespace, interface));
     }
     if is_remote(import_source) {
-        return interner.remote(import_source);
+        return Ok(interner.remote(import_source));
     }
 
     let relative = is_cwd_relative(import_source);
@@ -248,18 +296,18 @@ pub fn resolve_import_with_entry(
     if relative {
         match from_module {
             ModuleSource::Dependency { pkg, path, .. } => {
-                let resolved = resolve_module_path(path, import_source);
+                let resolved = resolve_module_path(path, import_source)?;
                 let pkg = pkg.to_string();
-                return interner.dependency_module(&pkg, &resolved);
+                return Ok(interner.dependency_module(&pkg, &resolved));
             }
             ModuleSource::Remote { pkg, url } => {
-                let resolved = resolve_module_path(url, import_source);
+                let resolved = resolve_module_path(url, import_source)?;
                 let pkg = pkg.to_string();
-                return interner.remote_module(&pkg, &resolved);
+                return Ok(interner.remote_module(&pkg, &resolved));
             }
             ModuleSource::Redirected { uri, .. } => {
-                let resolved = resolve_module_path(uri, import_source);
-                return interner.redirected(&resolved, from_module);
+                let resolved = resolve_module_path(uri, import_source)?;
+                return Ok(interner.redirected(&resolved, from_module));
             }
             ModuleSource::Core { .. }
             | ModuleSource::Binding { .. }
@@ -278,16 +326,16 @@ pub fn resolve_import_with_entry(
     if !relative {
         if let Some((package, file)) = split_exported_file(import_source) {
             if let Some(Ok(module)) = interner.resolve_exported_file(from_module, package, file) {
-                return module;
+                return Ok(module);
             }
         } else {
             if let Some(dep) = interner.resolve_dependency(from_module, import_source) {
-                return dep;
+                return Ok(dep);
             }
             if let Some(component) =
                 interner.resolve_component_dependency(from_module, import_source)
             {
-                return component;
+                return Ok(component);
             }
         }
     }
@@ -305,7 +353,8 @@ pub fn resolve_import_with_entry(
         | ModuleSource::Effect(_) => None,
     };
     if let Some(importer) = importer {
-        let resolved = resolve_local_identity(&entry_dir_of(entry_module), importer, import_source);
+        let resolved =
+            resolve_local_identity(&entry_dir_of(entry_module), importer, import_source)?;
         // A path back to the entry, from any module the entry itself included,
         // names the entry, so it keeps a single type identity.
         if let Some(entry) = entry_module {
@@ -321,33 +370,21 @@ pub fn resolve_import_with_entry(
                 | ModuleSource::Effect(_) => entry.to_string(),
             };
             if resolved == entry_canonical {
-                return entry.clone();
+                return Ok(entry.clone());
             }
         }
-        return interner.local(&resolved);
+        return Ok(interner.local(&resolved));
     }
 
     // Fallback: normalize and return as Local path (bare/other imports).
-    interner.local(&normalize_module_path(import_source))
+    Ok(interner.local(&normalize_module_path(import_source)?))
 }
 
-/// Get the canonical name for an entry point file.
-///
-/// The entry point file gets a canonical name based on its filename,
-/// prefixed with `./` to indicate it's in the project root.
-///
-/// Example: `main.wado` → `./main.wado`
+/// The entry point's identity: its file name, in the directory every identity
+/// [`canonical_local_path`] makes is read from. `src/main.wado` gives
+/// `./main.wado`.
 pub fn canonicalize_entry_point(filename: &str) -> String {
-    // Extract just the filename if a path is provided
-    let name = filename
-        .rsplit('/')
-        .next()
-        .unwrap_or(filename)
-        .rsplit('\\')
-        .next()
-        .unwrap_or(filename);
-
-    format!("./{name}")
+    format!("./{}", filename.rsplit('/').next().unwrap_or(filename))
 }
 
 #[cfg(test)]
@@ -372,132 +409,89 @@ mod tests {
         interner.set_dependencies(index);
         let entry = interner.entry_point("main.wado");
         // From the consuming project, a key binds to its dependency.
-        let from_entry = resolve_import_with_entry(&mut interner, &entry, "lib:logger", None);
+        let from_entry =
+            resolve_import_with_entry(&mut interner, &entry, "lib:logger", None).unwrap();
         assert_matches!(from_entry, ModuleSource::Dependency { .. });
         // From inside a dependency, the same key must NOT bind to the
         // consumer's deps — it falls through to the local fallback.
         let from_dep = interner.dependency("../greet/src/lib.wado");
-        let resolved = resolve_import_with_entry(&mut interner, &from_dep, "lib:logger", None);
+        let resolved =
+            resolve_import_with_entry(&mut interner, &from_dep, "lib:logger", None).unwrap();
         let logger_dep = interner.dependency("../logger/src/lib.wado");
         assert_ne!(resolved, logger_dep);
     }
 
     #[test]
-    fn test_normalize_simple_path() {
-        assert_eq!(normalize_module_path("./geometry.wado"), "./geometry.wado");
-        assert_eq!(normalize_module_path("./sub/file.wado"), "./sub/file.wado");
+    fn a_module_path_folds_by_its_text() {
+        let cases = [
+            ("./geometry.wado", "./geometry.wado"),
+            ("./a/b/../c/./d.wado", "./a/c/d.wado"),
+            ("../lib.wado", "../lib.wado"),
+            // A filesystem string: never percent-decoded (#1417).
+            ("./a b.wado", "./a b.wado"),
+            ("./a%20b.wado", "./a%20b.wado"),
+            ("/abs/a/../b.wado", "/abs/b.wado"),
+            // Opaque identifiers stay as written.
+            ("core:cli", "core:cli"),
+            ("wasi:filesystem", "wasi:filesystem"),
+            (
+                "https://example.com//lib.wado",
+                "https://example.com//lib.wado",
+            ),
+        ];
+        for (path, folded) in cases {
+            assert_eq!(normalize_module_path(path).unwrap(), folded, "{path}");
+        }
+        assert!(normalize_module_path("./C:lib.wado").is_err());
     }
 
     #[test]
-    fn test_normalize_dot_segments() {
+    fn an_import_resolves_against_its_module() {
+        let cases = [
+            ("./main.wado", "./geometry.wado", "./geometry.wado"),
+            ("./a/b/main.wado", "./file.wado", "./a/b/file.wado"),
+            ("./sub/main.wado", "../lib.wado", "./lib.wado"),
+            ("./a/b/main.wado", "../../c.wado", "./c.wado"),
+            ("./main.wado", "../lib.wado", "../lib.wado"),
+            // A rooted base keeps its root, spaces and all (#1417).
+            (
+                "/abs/My Project/sub/main.wado",
+                "../eval.wado",
+                "/abs/My Project/eval.wado",
+            ),
+            ("/x.wado", "./c.wado", "/c.wado"),
+            ("C:/a/x.wado", "./c.wado", "C:/a/c.wado"),
+            // A URI base keeps its scheme and authority.
+            (
+                "file:///abs/gen/x.wado",
+                "./h.wado",
+                "file:///abs/gen/h.wado",
+            ),
+            ("https://host/a/b.wado", "../c.wado", "https://host/c.wado"),
+            ("kiln:/abs/gen/x.wado", "../h.wado", "kiln:/abs/h.wado"),
+            (
+                "core:json/value.wado",
+                "./parse.wado",
+                "core:json/parse.wado",
+            ),
+            ("https://host:8080", "./c.wado", "https://host:8080/c.wado"),
+            // An opaque identifier is not joined.
+            ("./sub/main.wado", "core:cli", "core:cli"),
+            ("./sub/main.wado", "wasi:filesystem", "wasi:filesystem"),
+        ];
+        for (base, import, resolved) in cases {
+            assert_eq!(
+                resolve_module_path(base, import).unwrap(),
+                resolved,
+                "{import} from {base}"
+            );
+        }
+        // Where the joined path starts as a drive, the fold refuses it;
+        // inside a directory the same name is a file's.
+        assert!(resolve_module_path("./main.wado", "./C:x.wado").is_err());
         assert_eq!(
-            normalize_module_path("./sub/../geometry.wado"),
-            "./geometry.wado"
-        );
-        assert_eq!(
-            normalize_module_path("./sub/./file.wado"),
-            "./sub/file.wado"
-        );
-        assert_eq!(normalize_module_path("./a/b/../c/./d.wado"), "./a/c/d.wado");
-    }
-
-    #[test]
-    fn test_normalize_special_prefixes() {
-        // Special prefixes should not be modified
-        assert_eq!(normalize_module_path("core:cli"), "core:cli");
-        assert_eq!(normalize_module_path("wasi:filesystem"), "wasi:filesystem");
-        assert_eq!(
-            normalize_module_path("https://example.com/lib.wado"),
-            "https://example.com/lib.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_same_directory() {
-        assert_eq!(
-            resolve_module_path("./main.wado", "./geometry.wado"),
-            "./geometry.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_subdirectory() {
-        assert_eq!(
-            resolve_module_path("./sub/main.wado", "./utils.wado"),
-            "./sub/utils.wado"
-        );
-        assert_eq!(
-            resolve_module_path("./a/b/main.wado", "./file.wado"),
-            "./a/b/file.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_parent_directory() {
-        assert_eq!(
-            resolve_module_path("./sub/main.wado", "../lib.wado"),
-            "./lib.wado"
-        );
-        assert_eq!(
-            resolve_module_path("./a/b/main.wado", "../../c.wado"),
-            "./c.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_absolute_base_with_space() {
-        // The Kiln harvest uses the entry's absolute filesystem path as the
-        // resolve base; a directory with a space must not panic and must keep
-        // the absolute root (regression for #1417).
-        assert_eq!(
-            resolve_module_path("/abs/My Project/main.wado", "./eval.wado"),
-            "/abs/My Project/eval.wado"
-        );
-        assert_eq!(
-            resolve_module_path("/abs/My Project/sub/main.wado", "../eval.wado"),
-            "/abs/My Project/eval.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_against_a_uri_or_root() {
-        assert_eq!(
-            resolve_module_path("file:///abs/gen/x.wado", "./h.wado"),
-            "file:///abs/gen/h.wado"
-        );
-        assert_eq!(
-            resolve_module_path("https://host/a/b.wado", "../c.wado"),
-            "https://host/c.wado"
-        );
-        assert_eq!(
-            resolve_module_path("kiln:/abs/gen/x.wado", "../h.wado"),
-            "kiln:/abs/h.wado"
-        );
-        assert_eq!(
-            resolve_module_path("core:json/value.wado", "./parse.wado"),
-            "core:json/parse.wado"
-        );
-        assert_eq!(
-            resolve_module_path("https://host:8080", "./c.wado"),
-            "https://host:8080/c.wado"
-        );
-        assert_eq!(resolve_module_path("/x.wado", "./c.wado"), "/c.wado");
-        assert_eq!(
-            resolve_module_path("C:/a/x.wado", "./c.wado"),
-            "C:/a/c.wado"
-        );
-    }
-
-    #[test]
-    fn test_resolve_special_prefixes() {
-        // Special prefixes should pass through unchanged
-        assert_eq!(
-            resolve_module_path("./sub/main.wado", "core:cli"),
-            "core:cli"
-        );
-        assert_eq!(
-            resolve_module_path("./sub/main.wado", "wasi:filesystem"),
-            "wasi:filesystem"
+            resolve_module_path("./sub/main.wado", "./C:x.wado").unwrap(),
+            "./sub/C:x.wado"
         );
     }
 
@@ -508,33 +502,13 @@ mod tests {
             canonicalize_entry_point("/absolute/path/main.wado"),
             "./main.wado"
         );
-        assert_eq!(
-            canonicalize_entry_point("C:\\Windows\\path\\main.wado"),
-            "./main.wado"
-        );
+        assert_eq!(canonicalize_entry_point("C:/path/main.wado"), "./main.wado");
     }
 
     #[test]
     fn test_module_parent_dir() {
-        assert_eq!(module_parent_dir("./sub/file.wado"), "./sub");
-        assert_eq!(module_parent_dir("./file.wado"), ".");
+        assert_eq!(module_parent_dir("sub/file.wado"), "sub");
         assert_eq!(module_parent_dir("file.wado"), "");
-    }
-
-    #[test]
-    fn test_normalize_module_path_filesystem_literal() {
-        // A module path is a filesystem string: URI-unsafe characters such as
-        // spaces are preserved, never percent-encoded, and never panic
-        // (regression for #1417).
-        assert_eq!(normalize_module_path("./a b.wado"), "./a b.wado");
-        assert_eq!(
-            normalize_module_path("/home/user/My Project/eval.wado"),
-            "/home/user/My Project/eval.wado"
-        );
-        // A literal `%` is part of the filename, not an escape sequence.
-        assert_eq!(normalize_module_path("./a%20b.wado"), "./a%20b.wado");
-        // Absolute paths keep their root through dot-segment resolution.
-        assert_eq!(normalize_module_path("/abs/a/../b.wado"), "/abs/b.wado");
     }
 
     #[test]

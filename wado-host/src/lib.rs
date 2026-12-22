@@ -4,6 +4,8 @@
 
 pub mod atomic_write;
 pub mod engine;
+#[cfg(feature = "cranelift")]
+pub mod eval_program;
 pub mod exe;
 #[cfg(feature = "toolchain")]
 pub mod fixture;
@@ -25,6 +27,12 @@ pub mod streams;
 #[cfg(feature = "toolchain")]
 pub mod stub_host;
 pub mod sync;
+pub mod test_host;
+#[cfg(feature = "cranelift")]
+pub mod test_protocol;
+pub mod test_run;
+#[cfg(feature = "cranelift")]
+pub mod test_serve;
 pub mod ticker;
 pub mod timezone;
 pub mod tls_trust;

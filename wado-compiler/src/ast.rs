@@ -1249,7 +1249,9 @@ pub fn walk_pattern<'ast, V: AstVisitor<'ast>>(v: &mut V, pat: &'ast Pattern) {
             }
             other => unreachable!("the parser makes an `==` operand a path, not {other:?}"),
         },
-        Pattern::Literal(_) | Pattern::Wildcard | Pattern::Error(_) => {}
+        // A literal converted through `From` dispatches at its own id.
+        Pattern::Literal { id, span, .. } => v.visit_id(*id, *span),
+        Pattern::Wildcard | Pattern::Error(_) => {}
     }
 }
 
@@ -1641,6 +1643,16 @@ impl Item {
             Item::Global(d) => Some(d.visibility),
             Item::Use(_) | Item::Impl(_) | Item::World(_) | Item::Test(_) | Item::Error(_) => None,
         }
+    }
+
+    /// The head of a type a component may publish: any but a file-private one,
+    /// which no signature that crosses the boundary may name. An `internal`
+    /// type crosses as a field of a `pub` one.
+    pub fn publishable_type_decl(&self) -> Option<TypeDeclHead<'_>> {
+        self.visibility()
+            .is_some_and(Visibility::reaches_beyond_file)
+            .then(|| self.type_decl())
+            .flatten()
     }
 
     /// The head of a `struct`, `enum`, `variant`, `flags` or newtype: the
@@ -3657,7 +3669,7 @@ impl Expr {
             Expr::MethodCall(e) => e.span,
             Expr::StaticMethodCall(e) => e.span,
             Expr::FieldAccess(e) => e.span,
-            Expr::Index(e) => e.unchecked.unwrap_or(e.span),
+            Expr::Index(e) => e.vouched.unwrap_or(e.span),
             Expr::Block(e) => e.span,
             Expr::If(e) => e.span,
             Expr::Match(e) => e.span,
@@ -4204,10 +4216,10 @@ pub enum UnaryOp {
     Ref,
     MutRef,
     Deref,
-    /// `unchecked call`: the caller vouches for the callee's contract, so only
+    /// `vouched call`: the caller vouches for the callee's contract, so only
     /// a build under `-f contract-checks` checks it. A marked subscript is
-    /// [`IndexExpr::unchecked`] instead.
-    Unchecked,
+    /// [`IndexExpr::vouched`] instead.
+    Vouched,
 }
 
 #[derive(Debug, Clone)]
@@ -4281,10 +4293,10 @@ pub struct IndexExpr {
     pub expr: Expr,
     pub index: Expr,
     pub span: Span,
-    /// The span of `unchecked c[i]` where the subscript is marked. The mark
+    /// The span of `vouched c[i]` where the subscript is marked. The mark
     /// sits on the subscript rather than around it, so the marked subscript is
     /// still the place `c[i]` to every rule that reads one.
-    pub unchecked: Option<Span>,
+    pub vouched: Option<Span>,
 }
 
 /// An `if`, in expression and in statement position alike.
@@ -4347,7 +4359,13 @@ pub enum Pattern {
         name: String,
         span: Span,
     },
-    Literal(Literal),
+    /// Literal pattern: `42`, `"text"`, `null`. `id` keys what a literal that
+    /// reaches the scrutinee's type through `From` dispatches to.
+    Literal {
+        id: AstId,
+        value: Literal,
+        span: Span,
+    },
     Wildcard,
     Tuple(Vec<Pattern>, /* has_rest */ bool),
     /// Variant pattern: `Some(x)` or `None`
@@ -4435,7 +4453,7 @@ impl Pattern {
                 span: *span,
                 is_mut: true,
             }),
-            Pattern::Literal(_)
+            Pattern::Literal { .. }
             | Pattern::Wildcard
             | Pattern::Tuple(..)
             | Pattern::Variant { .. }
@@ -4929,6 +4947,19 @@ pub struct InterfaceDecl {
     pub span: Span,
 }
 
+impl InterfaceDecl {
+    /// Whether the package declares the effect itself rather than binding a
+    /// Component Model interface with `#[cm]`. A library imports such an
+    /// effect, under names its own, where it leaves the effect unhandled.
+    #[must_use]
+    pub fn is_guest_effect(&self) -> bool {
+        !self
+            .methods
+            .iter()
+            .any(|m| cm_import_of(&m.attrs).is_some())
+    }
+}
+
 /// An associated type binding inside a trait bound, e.g., `Output = T` in `Builder<Output = T>`.
 #[derive(Debug, Clone)]
 pub struct AssocTypeBound {
@@ -4940,7 +4971,7 @@ pub struct AssocTypeBound {
 }
 
 /// A single trait bound on a generic parameter.
-/// Simple: `Ord`; with the trait's own arguments: `Eq<String>`; with
+/// Simple: `Ord`; with the trait's own arguments: `Add<String>`; with
 /// associated type bindings: `Builder<Output = T>`.
 /// `fn(...)` / `fn mut(...)` closure-type bound: `<F: fn(i32) -> i32>` —
 /// surface syntax for the internal `Fn` / `FnMut` traits; the parsed function
@@ -4957,7 +4988,7 @@ pub struct TraitBound {
     pub name: String,
     /// Where `name` is written; `span` covers the namespace too.
     pub name_span: Span,
-    /// The trait's own arguments, positionally (`String` in `Eq<String>`). A
+    /// The trait's own arguments, positionally (`String` in `Add<String>`). A
     /// position the bound leaves out takes the trait's declared default.
     pub type_args: Vec<Type>,
     pub assoc_types: Vec<AssocTypeBound>,
@@ -4987,6 +5018,17 @@ impl TraitBound {
             Some(namespace) => format!("{namespace}::{}", self.name),
             None => self.name.clone(),
         }
+    }
+
+    /// Whether a trait argument the bound writes mentions one of `names`.
+    pub fn reads_any(&self, names: &[impl AsRef<str>]) -> bool {
+        let mut mentioned = Vec::new();
+        for arg in &self.type_args {
+            arg.mentioned_names(&mut mentioned);
+        }
+        mentioned
+            .iter()
+            .any(|m| names.iter().any(|name| name.as_ref() == m))
     }
 
     /// Whether any type the bound writes is rooted at `Self`, so reading it

@@ -97,7 +97,7 @@ impl MockUpstream {
 }
 
 impl Client for MockUpstream {
-    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> {
+    fn send(&mut self, request: Request) -> Result<Response, ErrorCode> with (Request, Response) {
         let path = match request.get_path_with_query() {
             Some(p) => p,
             null => "",

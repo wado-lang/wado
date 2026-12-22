@@ -3,7 +3,9 @@ use std::future::Future;
 
 use indexmap::IndexMap;
 
-use crate::manifest::{Manifest, is_absolute, join_path};
+use wado_path_pattern::WadoPath;
+
+use crate::manifest::Manifest;
 use crate::version::Version;
 
 /// Information about a registry package at a specific version.
@@ -121,7 +123,7 @@ pub trait DependencyProvider: Send + Sync {
     ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send;
 
     /// The package a local `path` names: the place it is read from, one
-    /// spelling however the path reaches it, and its manifest.
+    /// folded path however the path reaches it, and its manifest.
     fn load_path_manifest(
         &self,
         path: &str,
@@ -216,8 +218,9 @@ impl InMemoryDependencyProvider {
     }
 
     /// Add a manifest at a local path.
-    pub fn add_path_manifest(&mut self, path: impl Into<String>, manifest: Manifest) {
-        self.path_manifests.insert(path.into(), manifest);
+    pub fn add_path_manifest(&mut self, path: &str, manifest: Manifest) {
+        let key = WadoPath::parse(path).expect("a provider serves a path that folds");
+        self.path_manifests.insert(key.into_string(), manifest);
     }
 }
 
@@ -227,11 +230,15 @@ impl Default for InMemoryDependencyProvider {
     }
 }
 
-/// `path` from `directory` of a repository, as a directory from its root (`""`
-/// for the root itself). `None` when it climbs out of the repository.
+/// `path` from `directory` of a repository, as a git `directory` names a
+/// directory from its root: no leading `./`, and `""` for the root itself.
+/// `None` when it climbs out of the repository or the fold refuses it.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = join_path(directory, path);
-    (joined != ".." && !joined.starts_with("../") && !is_absolute(&joined)).then_some(joined)
+    let joined = WadoPath::parse(directory).ok()?.join(path).ok()?;
+    match joined.as_str() {
+        "." => Some(String::new()),
+        joined => joined.strip_prefix("./").map(str::to_string),
+    }
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a

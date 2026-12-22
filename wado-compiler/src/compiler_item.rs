@@ -233,6 +233,9 @@ pub enum CompilerItem {
     FutureWritable,
     /// `Subtask` — the subtask an async import call runs as.
     Subtask,
+    /// `WaitableSet` — the host's waitable set, which a call or copy in
+    /// flight waits through.
+    WaitableSet,
     /// `ExternObject` — any extern handle, whatever resource declares it: what
     /// a closure crosses to a web import as.
     ExternObject,
@@ -317,7 +320,7 @@ pub enum CompilerItem {
     /// `AnyBits` — sealed marker of a type every bit pattern of its width is a
     /// value of, so `builtin::load` may read one from any bytes.
     AnyBits,
-    /// `Waitable` — what a `WaitableSet` holds, sealed: the standard library
+    /// `Waitable` — what a `Selector` holds, sealed: the standard library
     /// implements it, and a variant derives it from its cases.
     Waitable,
     /// `Copyable` — sealed marker of a type no value of which is affine: what
@@ -807,6 +810,15 @@ pub enum CompilerItem {
     CmWaitableSetWait,
     /// `core:rt::cm_waitable_set_poll`.
     CmWaitableSetPoll,
+    /// `core:rt::cm_waitable_join`.
+    CmWaitableJoin,
+    /// `core:rt::cm_waitable_leave`.
+    CmWaitableLeave,
+    /// `core:rt::cm_copy_buffer` — a copy's buffer, with the set it waits
+    /// through where it blocked.
+    CmCopyBuffer,
+    /// `core:rt::cm_call_set` — the set a call in flight waits through.
+    CmCallSet,
     /// `core:rt::f16_widen` — the exact `f32`; lowers `f16 as T`.
     F16Widen,
     /// `core:rt::bf16_widen` — the exact `f32`; lowers `bf16 as T`.
@@ -888,6 +900,7 @@ impl CompilerItem {
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
+        Self::WaitableSet,
         Self::ExternObject,
         Self::Stream,
         Self::StreamWritable,
@@ -1098,6 +1111,10 @@ impl CompilerItem {
         Self::CmErrorContextDebugMessage,
         Self::CmWaitableSetWait,
         Self::CmWaitableSetPoll,
+        Self::CmWaitableJoin,
+        Self::CmWaitableLeave,
+        Self::CmCopyBuffer,
+        Self::CmCallSet,
         Self::F16Widen,
         Self::Bf16Widen,
         Self::F16FromF64,
@@ -1113,6 +1130,23 @@ impl CompilerItem {
 
     /// Total number of variants. `ALL.len()` at compile time.
     pub const COUNT: usize = Self::ALL.len();
+
+    /// The arithmetic, bitwise and shift operator traits, unary ones included:
+    /// every operator but a comparison.
+    pub const OPERATORS: [Self; 12] = [
+        Self::Add,
+        Self::Sub,
+        Self::Mul,
+        Self::Div,
+        Self::Rem,
+        Self::Neg,
+        Self::BitAnd,
+        Self::BitOr,
+        Self::BitXor,
+        Self::BitNot,
+        Self::Shl,
+        Self::Shr,
+    ];
 
     /// The reflection traits: the root, which holds of every kind ungated by
     /// field visibility, and one per reflected kind. A blanket bounded on one
@@ -1187,6 +1221,7 @@ impl CompilerItem {
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
+            Self::WaitableSet => "waitable_set",
             Self::ExternObject => "extern_object",
             Self::Stream => "stream",
             Self::StreamWritable => "stream_writable",
@@ -1338,6 +1373,10 @@ impl CompilerItem {
             Self::CmErrorContextDebugMessage => "cm_error_context_debug_message",
             Self::CmWaitableSetWait => "cm_waitable_set_wait",
             Self::CmWaitableSetPoll => "cm_waitable_set_poll",
+            Self::CmWaitableJoin => "cm_waitable_join",
+            Self::CmWaitableLeave => "cm_waitable_leave",
+            Self::CmCopyBuffer => "cm_copy_buffer",
+            Self::CmCallSet => "cm_call_set",
             Self::F16Widen => "f16_widen",
             Self::Bf16Widen => "bf16_widen",
             Self::F16FromF64 => "f16_from_f64",
@@ -1459,6 +1498,10 @@ impl CompilerItem {
             | Self::CmErrorContextDebugMessage
             | Self::CmWaitableSetWait
             | Self::CmWaitableSetPoll
+            | Self::CmWaitableJoin
+            | Self::CmWaitableLeave
+            | Self::CmCopyBuffer
+            | Self::CmCallSet
             | Self::F16Widen
             | Self::Bf16Widen
             | Self::F16FromF64
@@ -1522,6 +1565,7 @@ impl CompilerItem {
             | Self::Future
             | Self::FutureWritable
             | Self::Subtask
+            | Self::WaitableSet
             | Self::ExternObject
             | Self::Stream
             | Self::StreamWritable
@@ -1813,6 +1857,10 @@ impl CompilerItem {
             | Self::CmErrorContextDebugMessage
             | Self::CmWaitableSetWait
             | Self::CmWaitableSetPoll
+            | Self::CmWaitableJoin
+            | Self::CmWaitableLeave
+            | Self::CmCopyBuffer
+            | Self::CmCallSet
             | Self::F16Widen
             | Self::Bf16Widen
             | Self::F16FromF64
@@ -1850,6 +1898,7 @@ impl CompilerItem {
             | Self::Stream
             | Self::StreamWritable
             | Self::Subtask
+            | Self::WaitableSet
             | Self::ExternObject => CompilerItemKind::Resource,
             Self::ByteList | Self::ByteSlice => CompilerItemKind::Newtype,
             Self::Option | Self::Result => CompilerItemKind::Variant,
@@ -2501,7 +2550,7 @@ impl CompilerItems {
     }
 
     /// The trait's declaration identity, which is what an impl of it is matched
-    /// by: an impl writes the trait with its own type arguments (`Eq<String>`),
+    /// by: an impl writes the trait with its own type arguments (`Add<String>`),
     /// so the spelling does not settle which trait it is.
     #[must_use]
     pub fn trait_def(&self, item: CompilerItem) -> Option<DefId> {

@@ -26,17 +26,17 @@ struct Tag {
     name: String,
 }
 
-impl Eq<String> for Tag { fn eq(&self, other: &String) -> bool { return self.name == *other; } }      // specific — wins for String
-impl<R: Text> Eq<R> for Tag { fn eq(&self, other: &R) -> bool { return self.name == other.text(); } } // general
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
-fn same<A: Eq<U>, U>(a: A, u: U) -> bool {
-    return a == u;
+fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
+    return a + u;
 }
 
 test {
     let t = Tag { name: "x" };
-    let s: String = "x";
-    assert t == "x" && t == Name { s: "x" } && t != Name { s: "y" };
-    assert t.eq(&s) && !t.eq(&Name { s: "y" });
-    assert same(t, "x") && same(t, Name { s: "x" });
+    let s: String = "y";
+    assert t + "y" == "x:y" && t + Name { s: "y" } == "x~y";
+    assert t.add(&s) == "x:y" && t.add(&Name { s: "y" }) == "x~y";
+    assert joined(t, "y") == "x:y" && joined(t, Name { s: "y" }) == "x~y";
 }

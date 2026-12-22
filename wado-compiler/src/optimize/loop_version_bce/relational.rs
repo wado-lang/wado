@@ -21,7 +21,7 @@ use std::rc::Rc;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FunctionRef, NirBinaryOp};
 use crate::nir_arena::{BlockId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
-use crate::nir_engine::Engine;
+use crate::nir_engine::{Beside, Engine};
 use crate::nir_value_graph::ValueKind;
 use crate::optimize::arena_query::{
     binary_parts, is_pure_operand, local_read, local_written_by, operand_local,
@@ -1249,13 +1249,7 @@ fn version(engine: &mut Engine, stmt: StmtId, parent: BlockId, rows: &[Lin]) -> 
         },
         span,
     );
-    let mut stmts = engine.body.blocks[parent].stmts.clone();
-    let at = stmts
-        .iter()
-        .position(|&s| s == stmt)
-        .expect("a loop is a statement of its parent");
-    stmts[at] = if_stmt;
-    engine.set_block_stmts(parent, stmts);
+    engine.place_stmt(parent, stmt, Beside::Instead, if_stmt);
     fast_body
 }
 

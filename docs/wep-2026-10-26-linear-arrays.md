@@ -124,7 +124,7 @@ Each way linear memory goes wrong maps to a rule the language already enforces:
 - Out of bounds. Every element access states its range as a `contract`. An
   unmarked call checks it in every build. `loop_version_bce` deletes the check
   in a loop that keeps the index in range, so a loop rarely needs more.
-  `unchecked a[i]` skips it outside a build that checks contracts, as it does
+  `vouched a[i]` skips it outside a build that checks contracts, as it does
   on a `List`, and is written only where the index is proven in range and the
   check is left standing. A wrong vouch here writes past the block and nothing
   traps, so the test world, which checks every contract, is where it shows.

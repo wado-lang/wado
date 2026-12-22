@@ -4515,7 +4515,8 @@ fn a_method_call_writes_back_through_its_receiver() {
 fn a_mutating_call_outside_statement_position_is_not_run() {
     // The lattice projection is re-entrant, so a write applied there could
     // land twice. Only the executor runs a mutating call, and only where it
-    // runs exactly once.
+    // runs exactly once: a call in a right operand is neither a statement nor
+    // the call it completes first.
     let mut table = TypeTable::new();
     let list_ty = fixture_struct(&mut table, "List<u8>", ModuleSource::default());
 
@@ -4536,11 +4537,11 @@ fn a_mutating_call_outside_statement_position_is_not_run() {
             let_mut_stmt_b("c", 0, list_ty, seq_lit(&mut table, list_ty, vec![5, 6])),
             return_stmt(binary(
                 NirBinaryOp::Add,
+                used_of_local(list_ty),
                 call_expr_args(
                     &bump_get,
                     vec![(mut_ref(local_expr(0, list_ty), list_ty), true)],
                 ),
-                used_of_local(list_ty),
                 TypeTable::I32,
             )),
         ],

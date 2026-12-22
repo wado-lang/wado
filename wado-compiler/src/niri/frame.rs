@@ -15,14 +15,14 @@ use crate::nir_visitor::NirRefVisitor;
 use crate::tir::ResolvedType;
 use crate::type_table::TypeTable;
 
-use super::callee::{CallSite, CalleeKey};
+use super::callee::{CallSite, Callee, CalleeKey};
 use super::place::{
     is_array_place, named_local, place_aliased_by_another, place_of, places_overlap,
     referenced_place_operand, write_root_local,
 };
 use super::region::{block_shape, region_needs, region_shape, value_block_shape};
 use super::rewrite::is_discardable_operand;
-use super::trackability::Trackability;
+use super::trackability::{Trackability, leading_call};
 use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
 
@@ -102,9 +102,10 @@ impl FrameState {
     }
 
     /// Whether a value snapshot of `index` can outlive every write to it:
-    /// nothing writes the storage it names, and no alias renames it here.
+    /// nothing writes the storage it names or is, and no alias renames it here.
     fn place_is_settled(&self, index: u32) -> bool {
-        self.const_views.contains(index) && !self.alias_involves(index)
+        (self.const_views.contains(index) || self.unwritten.contains(index))
+            && !self.alias_involves(index)
     }
 
     /// The state a call's body runs under: what `body` lets a frame track, with
@@ -118,6 +119,7 @@ impl FrameState {
             unshared_locals: track.unshared,
             reassigned: track.reassigned,
             const_views: track.const_views,
+            unwritten: track.unwritten,
             ..Self::default()
         };
         for (index, value) in params {
@@ -365,6 +367,9 @@ impl Interpreter<'_> {
             return Flow::Bail;
         }
         self.step_budget -= 1;
+        if self.run_leading_writing_call(body, s).is_none() {
+            return Flow::Bail;
+        }
         match &body.stmts[s].kind {
             StmtKind::Let {
                 local_index,
@@ -409,7 +414,8 @@ impl Interpreter<'_> {
                 // Past the aliases, the binding copies what it reads. A reference
                 // the frame cannot name a place for would copy its referent, which
                 // a later write leaves stale, unless nothing writes the referent.
-                if self.type_table.is_reference(type_id) && !self.frame.const_views.contains(index)
+                if self.type_table.is_spelled_reference(type_id)
+                    && !self.frame.const_views.contains(index)
                 {
                     return Flow::Bail;
                 }
@@ -609,6 +615,41 @@ impl Interpreter<'_> {
             Some(()) => Some(Flow::Fallthrough(run.result)),
             None => Some(Flow::Bail),
         }
+    }
+
+    /// Run the call statement `s` completes first, when it writes through a
+    /// `&mut` parameter, and leave its value in `scratch_folds` for the value
+    /// path, which declines such a call because a projection may run twice.
+    /// Nothing else in the statement has run yet, so its writes land where the
+    /// program puts them. A call that is the whole of a `let` value or an
+    /// expression statement is left to [`Self::exec_call_stmt`], which those
+    /// arms run. `None` when the call ran and reached no constant.
+    fn run_leading_writing_call(&mut self, body: &mut Body, s: StmtId) -> Option<()> {
+        let kind = &body.stmts[s].kind;
+        let Some(op) = kind.leading_operand().and_then(Operand::as_expr) else {
+            return Some(());
+        };
+        let Some(call) = leading_call(body, op) else {
+            return Some(());
+        };
+        let runs_itself = call == op && matches!(kind, StmtKind::Let { .. } | StmtKind::Expr(_));
+        if runs_itself || !self.writes_through_mut_param(body, call) {
+            return Some(());
+        }
+        match self.exec_call_stmt(body, call)? {
+            Flow::Fallthrough(Lattice::Const(value)) => {
+                self.frame.scratch_folds.insert(call, value);
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `e` calls a known callee that takes a `&mut` parameter.
+    fn writes_through_mut_param(&self, body: &Body, e: ExprId) -> bool {
+        self.call_target(body, e)
+            .and_then(|(key, _)| self.facts.callees?.get(&key))
+            .is_some_and(Callee::writes_any_param)
     }
 
     /// Run the block-shaped arguments, the shape inlining leaves in an argument
@@ -1106,7 +1147,7 @@ impl Interpreter<'_> {
         // `place_of` drops a deref, so `*h.f` names the place field `h.f` does;
         // only the reference itself rebinds.
         let type_id = body.exprs[value.as_expr()?].type_id;
-        if !self.type_table.is_reference(type_id) {
+        if !self.type_table.is_spelled_reference(type_id) {
             return None;
         }
         if index.is_some() {
@@ -1275,8 +1316,10 @@ impl Interpreter<'_> {
     }
 
     /// Fold a call to the value it computes. One writing through a `&mut`
-    /// parameter is never folded here — this projection is re-entrant, and a
-    /// write applied twice is worse than none; those run at statement position.
+    /// parameter is never run here: this projection is re-entrant, and a write
+    /// applied twice is worse than none. Such a call runs at statement position,
+    /// or ahead of the statement that reads its value
+    /// ([`Self::run_leading_writing_call`]), which leaves the value in the memo.
     /// `Unevaluated` on any miss, so the original call and any trap inside it
     /// survive. A repeat run answers from the fold memo.
     pub(super) fn try_call_fold(&mut self, body: &Body, e: ExprId) -> Lattice {
@@ -1376,7 +1419,7 @@ impl Interpreter<'_> {
         if args.len() != callee.params.len() {
             return None;
         }
-        if !may_write && callee.params.iter().any(|p| p.is_mut_ref) {
+        if !may_write && callee_rc.writes_any_param() {
             return self.decline(&key, "writes a &mut parameter at value position");
         }
         let callee_body = callee.body.as_ref()?;
@@ -1390,7 +1433,7 @@ impl Interpreter<'_> {
         // reference — would leave the snapshot standing for a value the program
         // no longer holds. The writes it performs are still applied; only its
         // result is refused.
-        let returns_reference = self.type_table.is_reference(callee.return_type);
+        let returns_reference = self.type_table.is_spelled_reference(callee.return_type);
 
         let mut bound: Vec<(u32, Value)> = Vec::with_capacity(args.len());
         let mut targets: Vec<(u32, u32, Vec<u32>)> = Vec::new();
@@ -1399,7 +1442,7 @@ impl Interpreter<'_> {
         for (arg, param) in args.iter().zip(&callee.params) {
             let place = self.frame_place_of(body, *arg);
             retains_unsettled_storage |= callee.retains.contains(&param.name)
-                && self.type_table.is_reference(param.type_id)
+                && self.type_table.is_spelled_reference(param.type_id)
                 && !place
                     .as_ref()
                     .is_some_and(|(root, _)| self.frame.place_is_settled(*root));
@@ -1437,7 +1480,13 @@ impl Interpreter<'_> {
         // as a snapshot the next write to that storage leaves stale. A scalar
         // embeds nothing, and so does a retained reference to a place this frame
         // settles: `"abc".as_str_slice()` views a literal no write reaches.
-        let may_embed_caller_storage = !targets.is_empty() || retains_unsettled_storage;
+        // A result whose type reaches no `&mut` parameter's object cannot
+        // hold one: `advance(&mut cursor)` returning a `Result<i32, String>`.
+        let may_embed_caller_storage = retains_unsettled_storage
+            || callee.params.iter().filter(|p| p.is_mut_ref).any(|p| {
+                self.type_table
+                    .reaches_object(callee.return_type, self.type_table.object_kind(p.type_id))
+            });
 
         // Below here is the expensive half: a whole-body copy and a
         // trackability walk over it.
@@ -1450,7 +1499,13 @@ impl Interpreter<'_> {
         self.call_stack.push(key);
         let arena = self.arena_reads(callee_body);
         let mut scratch = callee_body.nodes_only_clone();
-        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table);
+        let track = Trackability::in_frame(
+            &scratch,
+            self.facts,
+            &arena,
+            self.type_table,
+            &callee.params,
+        );
         let caller = self.swap_frame(FrameState::for_call(track, bound));
         let run = self.exec_frame(&mut scratch, targets, returns_unit);
         self.swap_frame(caller);
@@ -1523,7 +1578,7 @@ impl Interpreter<'_> {
         if let Some(value) = self.frame.scratch_folds.get(&e) {
             return Some(value.clone());
         }
-        if self.type_table.is_reference(body.exprs[e].type_id) {
+        if self.type_table.is_spelled_reference(body.exprs[e].type_id) {
             compiler_trace!("region_seed", "region {e:?}: reference-shaped, refused");
             return None;
         }
@@ -1575,7 +1630,7 @@ impl Interpreter<'_> {
         let arena = self.arena_reads(body);
         let mut scratch = body.nodes_only_clone();
         scratch.set_root(block);
-        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table);
+        let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table, &[]);
         let caller = self.swap_frame(FrameState::for_call(track, seeds));
         let flow = self.exec_block(&mut scratch, block);
         self.swap_frame(caller);

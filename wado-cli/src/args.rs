@@ -24,6 +24,26 @@ pub fn require_inputs(inputs: Vec<String>, usage: &str) -> Result<Vec<String>, C
     }
 }
 
+/// The member of `all` that `name_of` calls `name`, or an error naming every
+/// one as a `what`.
+pub fn pick_named<T: Copy>(
+    all: &[T],
+    name_of: impl Fn(T) -> &'static str,
+    name: &str,
+    what: &str,
+) -> Result<T, CliExit> {
+    all.iter()
+        .copied()
+        .find(|&member| name_of(member) == name)
+        .ok_or_else(|| {
+            let available: Vec<&str> = all.iter().map(|&member| name_of(member)).collect();
+            CliExit::error(format!(
+                "unknown {what} '{name}'. Available: {}",
+                available.join(", ")
+            ))
+        })
+}
+
 /// Take `arg` as a subcommand's one directory operand, or reject it.
 pub fn take_dir_operand(
     arg: Arg<'_>,
@@ -110,6 +130,17 @@ const fn compiler_log_level(level: HostLogLevel) -> LogLevel {
         HostLogLevel::Warn => LogLevel::Warn,
         HostLogLevel::Info => LogLevel::Info,
         HostLogLevel::Debug => LogLevel::Debug,
+    }
+}
+
+/// What [`compiler_log_level`] took `level` from, to pass it on as spelled.
+pub const fn host_log_level(level: LogLevel) -> HostLogLevel {
+    match level {
+        LogLevel::Off => HostLogLevel::Off,
+        LogLevel::Error => HostLogLevel::Error,
+        LogLevel::Warn => HostLogLevel::Warn,
+        LogLevel::Info => HostLogLevel::Info,
+        LogLevel::Debug => HostLogLevel::Debug,
     }
 }
 

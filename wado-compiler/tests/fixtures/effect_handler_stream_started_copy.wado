@@ -1,6 +1,6 @@
 // A handler answers the copies a program starts (WEP: Concurrent Stream
 // Copies): `begin_read` / `begin_write` return a copy already settled, so
-// `start_read`, a `WaitableSet`, `finish` and the loops all reach the handler
+// `start_read`, a `Selector`, `finish` and the loops all reach the handler
 // and none waits on the host.
 use { println, Stdout } from "core:cli";
 
@@ -36,7 +36,7 @@ export fn run() with Stdout {
     let mut scripted = Scripted { input: [1, 2, 3, 4, 5] };
     with &mut scripted do {
         let [rx, tx] = Stream::<u8>::new();
-        let mut set = WaitableSet::<ReadCopy<u8>>::new();
+        let mut set = Selector::<ReadCopy<u8>>::new();
         set.insert(rx.start_read(2));
         let ready = set.wait();
         let [reader, chunk] = ready.member.finish();

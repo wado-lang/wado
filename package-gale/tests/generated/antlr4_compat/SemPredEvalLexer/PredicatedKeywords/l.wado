@@ -1,4 +1,4 @@
-#![generated(by = "src/generator.wado", sources = ["tests/antlr4-compat/grammars/SemPredEvalLexer/PredicatedKeywords.g4"])]
+#![generated(by = "./src/generator.wado", sources = ["./tests/antlr4-compat/grammars/SemPredEvalLexer/PredicatedKeywords.g4"])]
 
 pub struct Span {
     pub start: i32,
@@ -18,7 +18,7 @@ impl Span {
 internal fn char_at(src: &StrSlice, pos: i32) -> char
     contract 0 <= pos < src.len()
 {
-    let b = unchecked src.byte_at(pos);
+    let b = vouched src.byte_at(pos);
     if b < 0x80 {
         return b as char;
     }
@@ -49,9 +49,9 @@ internal fn span_text(src: &StrSlice, start: i32, end: i32) -> String {
 internal fn push_escaped(out: &mut String, src: &StrSlice, start: i32, end: i32) {
     let mut run = start;
     for let mut i = start; i < end; i += 1 {
-        let b = unchecked src.byte_at(i);
+        let b = vouched src.byte_at(i);
         if b matches { b'\n' | b'\r' | b'\t' } {
-            out.push_str(unchecked src.slice(run, i));
+            out.push_str(vouched src.slice(run, i));
             out.push_str(match b {
                 b'\n' => "\\n",
                 b'\r' => "\\r",
@@ -60,7 +60,7 @@ internal fn push_escaped(out: &mut String, src: &StrSlice, start: i32, end: i32)
             run = i + 1;
         }
     }
-    out.push_str(unchecked src.slice(run, end));
+    out.push_str(vouched src.slice(run, end));
 }
 
 pub type TokenKind = i32;
@@ -107,7 +107,7 @@ internal fn with_expected<S: AsStrSlice>(message: S, expected: &List<String>) ->
 internal fn char_pos_in_line(src: &StrSlice, pos: i32) -> i32 {
     let end = i32::min(pos, src.len());
     let mut line_start = end;
-    while line_start > 0 && unchecked src.byte_at(line_start - 1) != b'\n' {
+    while line_start > 0 && vouched src.byte_at(line_start - 1) != b'\n' {
         line_start -= 1;
     }
     return char_count(src, line_start, end);
@@ -116,7 +116,7 @@ internal fn char_pos_in_line(src: &StrSlice, pos: i32) -> i32 {
 internal fn line_starts(src: &StrSlice) -> List<i32> {
     let mut starts: List<i32> = [0];
     for let mut i = 0; i < src.len(); i += 1 {
-        if unchecked src.byte_at(i) == b'\n' {
+        if vouched src.byte_at(i) == b'\n' {
             starts.push(i + 1);
         }
     }
@@ -216,10 +216,10 @@ impl TokenStream {
             self.trivia_fields.reserve(self.trivia_kinds.capacity() * 3 - self.trivia_fields.len());
             assert self.trivia_fields.capacity() == self.trivia_kinds.capacity() * 3, "TokenStream trivia_fields must grow with trivia_kinds";
         }
-        unchecked self.trivia_kinds.push_within_capacity(kind);
-        unchecked self.trivia_fields.push_within_capacity(start);
-        unchecked self.trivia_fields.push_within_capacity(end);
-        unchecked self.trivia_fields.push_within_capacity(channel);
+        vouched self.trivia_kinds.push_within_capacity(kind);
+        vouched self.trivia_fields.push_within_capacity(start);
+        vouched self.trivia_fields.push_within_capacity(end);
+        vouched self.trivia_fields.push_within_capacity(channel);
     }
 
     internal fn push_token(&mut self, kind: TokenKind, start: i32, end: i32, triv_lo: i32, triv_hi: i32) {
@@ -242,12 +242,12 @@ impl TokenStream {
             self.token_fields.reserve(self.kinds.capacity() * 5 - self.token_fields.len());
             assert self.token_fields.capacity() == self.kinds.capacity() * 5, "TokenStream token_fields must grow with kinds";
         }
-        unchecked self.kinds.push_within_capacity(kind);
-        unchecked self.token_fields.push_within_capacity(start);
-        unchecked self.token_fields.push_within_capacity(end);
-        unchecked self.token_fields.push_within_capacity(triv_lo);
-        unchecked self.token_fields.push_within_capacity(triv_hi);
-        unchecked self.token_fields.push_within_capacity(flags as u32 as i32);
+        vouched self.kinds.push_within_capacity(kind);
+        vouched self.token_fields.push_within_capacity(start);
+        vouched self.token_fields.push_within_capacity(end);
+        vouched self.token_fields.push_within_capacity(triv_lo);
+        vouched self.token_fields.push_within_capacity(triv_hi);
+        vouched self.token_fields.push_within_capacity(flags as u32 as i32);
         return idx;
     }
 
@@ -663,10 +663,10 @@ impl TreeBuilder {
                 && self.offset.capacity() == self.tag.capacity()
                 && self.alt.capacity() == self.tag.capacity(), "TreeBuilder event columns must grow in lockstep";
         }
-        unchecked self.tag.push_within_capacity(tag);
-        unchecked self.id.push_within_capacity(id);
-        unchecked self.offset.push_within_capacity(offset);
-        unchecked self.alt.push_within_capacity(-1);
+        vouched self.tag.push_within_capacity(tag);
+        vouched self.id.push_within_capacity(id);
+        vouched self.offset.push_within_capacity(offset);
+        vouched self.alt.push_within_capacity(-1);
     }
 
     internal fn start_node(&mut self, kind: NodeKind, start: i32) {
@@ -934,7 +934,7 @@ impl SourceCursor {
             if src.is_char_boundary(i) {
                 self.char += 1;
             }
-            if unchecked src.byte_at(i) == b'\n' {
+            if vouched src.byte_at(i) == b'\n' {
                 self.line += 1;
                 self.line_char = self.char;
             }
@@ -1075,7 +1075,7 @@ fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
     let mut accept_0: i32 = -1;
     let mut la_end_0: i32 = -1;
     if pos >= src.len() { return; }
-    if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { return; }
+    if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return; }
     pos += 1;
     loop {
         let mut la_tot_1: i32 = -1;
@@ -1092,7 +1092,7 @@ fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
         let la_saved_0 = pos;
         la_rep_0: {
             if pos >= src.len() { break la_rep_0; }
-            if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { break la_rep_0; }
+            if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { break la_rep_0; }
             pos += 1;
             continue;
         }
@@ -1105,7 +1105,7 @@ fn apply_ENUM_actions(lx: &mut Lexer, start: i32, end: i32) {
     pos = la_start_0;
     while pos < accept_0 {
         if pos >= src.len() { panic("lexer replay invariant: the action pass must re-walk exactly the iterations the scan accepted"); }
-        if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { panic("lexer replay invariant: the action pass must re-walk exactly the iterations the scan accepted"); }
+        if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { panic("lexer replay invariant: the action pass must re-walk exactly the iterations the scan accepted"); }
         pos += 1;
     }
     if pos != accept_0 { panic("lexer replay invariant: the action pass must re-walk exactly the iterations the scan accepted"); }
@@ -1125,14 +1125,14 @@ fn apply_ID_actions(lx: &mut Lexer, start: i32, end: i32) {
     let src = &lx.src;
     let mut pos = start;
     if pos >= src.len() { return; }
-    if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { return; }
+    if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return; }
     pos += 1;
     if pos > end { return; }
     loop {
         let rep_saved_0 = pos;
         rep_0: {
             if pos >= src.len() { break rep_0; }
-            if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { break rep_0; }
+            if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { break rep_0; }
             pos += 1;
             if pos > end { break rep_0; }
             continue;
@@ -1147,7 +1147,7 @@ fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
     let mut pos = start;
     let mut la_end_0: i32 = -1;
     if pos >= src.len() { return -1; }
-    if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
+    if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
     pos += 1;
     loop {
         let mut la_tot_1: i32 = -1;
@@ -1163,7 +1163,7 @@ fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
         let la_saved_0 = pos;
         la_rep_0: {
             if pos >= src.len() { break la_rep_0; }
-            if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { break la_rep_0; }
+            if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { break la_rep_0; }
             pos += 1;
             continue;
         }
@@ -1180,12 +1180,12 @@ fn try_ENUM(src: &StrSlice, start: i32) -> i32 {
 fn try_ID(src: &StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
-    if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
+    if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { return -1; }
     pos += 1;
     loop {
         rep_0: {
             if pos >= src.len() { break rep_0; }
-            if !(unchecked src.byte_at(pos) matches { b'a'..=b'z' }) { break rep_0; }
+            if !(vouched src.byte_at(pos) matches { b'a'..=b'z' }) { break rep_0; }
             pos += 1;
             continue;
         }
@@ -1197,7 +1197,7 @@ fn try_ID(src: &StrSlice, start: i32) -> i32 {
 fn try_WS(src: &StrSlice, start: i32) -> i32 {
     let mut pos = start;
     if pos >= src.len() { return -1; }
-    if !(unchecked src.byte_at(pos) matches { b' ' | b'\x0a' }) { return -1; }
+    if !(vouched src.byte_at(pos) matches { b' ' | b'\x0a' }) { return -1; }
     pos += 1;
     return pos;
 }
@@ -1732,7 +1732,7 @@ pub fn to_string_tree(result: &ParseResult) -> String {
 }
 
 pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String {
-    let Some(kind) = RULE_NAMES.position(|name| rule == name) else { return ""; };
+    let Some(kind) = RULE_NAMES.position(|name| rule.eq_str(name)) else { return ""; };
     let sub = result.cst.find_child(0, kind as NodeKind);
     if sub < 0 { return ""; }
     return result.cst.to_string_tree(sub, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);

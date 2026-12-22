@@ -21,6 +21,50 @@ fn use_a() -> i32 with A {
     return A::a_op();
 }
 
+// Each element installs a handler of a different effect, and both effects
+// mention `Stream`: the body holds `Stream` on every walk, though no effect is
+// installed on both.
+interface Left {
+    fn left() -> Stream<u8>;
+}
+
+interface Right {
+    fn right() -> Stream<u8>;
+}
+
+struct L {}
+
+impl Left for L {
+    fn left() -> Stream<u8> {
+        let [rx, tx] = Stream::<u8>::new();
+        tx.drop();
+        resume rx;
+    }
+}
+
+struct R {}
+
+impl Right for R {
+    fn right() -> Stream<u8> {
+        let [rx, tx] = Stream::<u8>::new();
+        tx.drop();
+        resume rx;
+    }
+}
+
+fn streams_made() -> i32 {
+    let mut made = 0;
+    for let mut side of [L {}, R {}] {
+        with &mut side do {
+            let [rx, tx] = Stream::<u8>::new();
+            rx.drop();
+            tx.drop();
+            made += 1;
+        }
+    }
+    return made;
+}
+
 export fn run() with Stdout {
     let mut h = H {};
     for let v of [10, 20] {
@@ -28,7 +72,8 @@ export fn run() with Stdout {
             println(`${use_a() + v}`);
         }
     }
+    println(`${streams_made()}`);
 }
 
 __DATA__
-{"stdout": "11\n21\n"}
+{"stdout": "11\n21\n2\n"}

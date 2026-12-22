@@ -10,9 +10,7 @@ use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{
-    FqTypeName, LocalMethodName, Projected, Receiver, RefKind, minted_name, minted_what,
-};
+use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name, minted_what};
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
@@ -21,7 +19,8 @@ use crate::tir::{
     hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
 use crate::tir_place::{Step, base_through, step};
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
+use crate::tir_visitor::{TirMutVisitor, TirOptVisitor, TirRefVisitor};
+use crate::trait_solver::args_per_param;
 use crate::type_table::{AnonStructId, TypeTable};
 
 use super::call_instance::{named_at_trait_args, open_slots};
@@ -684,7 +683,7 @@ impl TirMutVisitor for MethodTypeArgInferer<'_> {
         // Infer T from the first non-self argument's inner type. For
         // `element<T: Serialize>(&mut self, value: &T)` the first arg is `&T`,
         // so unwrap references to reach T.
-        let arg_type = self.type_table.peel_refs(first_arg.expr.type_id);
+        let arg_type = self.type_table.peel_spelled_refs(first_arg.expr.type_id);
         // Only set if `arg_type` is concrete (not a type param) and is not
         // already an impl-level type arg of the receiver (e.g. `List<String>`'s
         // `String`), which would double-count during instantiation.
@@ -694,7 +693,7 @@ impl TirMutVisitor for MethodTypeArgInferer<'_> {
         );
         let receiver_impl_type_args = self
             .type_table
-            .nominal_type_args(self.type_table.peel_refs(receiver.type_id))
+            .nominal_type_args(self.type_table.peel_spelled_refs(receiver.type_id))
             .unwrap_or_default();
         let is_impl_type_arg = receiver_impl_type_args.contains(&arg_type);
         if is_concrete && !is_impl_type_arg {
@@ -880,18 +879,19 @@ impl Monomorphizer {
         &self,
         info: &LocalMethodName,
         substitution: &TypeArgMap,
-        type_table: &TypeTable,
+        type_table: &mut TypeTable,
     ) -> Option<TypeId> {
         if !info.is_type_param_receiver {
             return None;
         }
-        if info.receiver_param.is_some() {
-            return self.receiver_param_answer(info, substitution);
+        let receiver = info
+            .receiver_type
+            .expect("a receiver awaiting substitution records its type");
+        if type_table.substitution_slot(receiver).is_some() {
+            return self.receiver_param_answer(info, substitution, type_table);
         }
-        let receiver = info.fq_struct_name();
-        receiver.projected()?;
-        let bound = |binder: &FqTypeName| self.named_answer(substitution, binder);
-        Self::type_at_instance(&receiver, &bound, type_table)
+        let answer = self.substitute_type(receiver, substitution, type_table);
+        (answer != receiver).then_some(answer)
     }
 
     /// What `substitution` fills the slot the call receiving `info` recorded
@@ -900,15 +900,10 @@ impl Monomorphizer {
         &self,
         info: &LocalMethodName,
         substitution: &TypeArgMap,
+        type_table: &TypeTable,
     ) -> Option<TypeId> {
-        substitution.get(&info.receiver_param?).copied()
-    }
-
-    /// What `substitution` fills the current frame's parameter `binder` with.
-    fn named_answer(&self, substitution: &TypeArgMap, binder: &FqTypeName) -> Option<TypeId> {
-        substitution
-            .get(self.current_param_substitution_key.get(binder)?)
-            .copied()
+        let slot = type_table.substitution_slot(info.receiver_type?)?;
+        substitution.get(&slot).copied()
     }
 
     /// Resolve a `T^Trait::method` static call's dispatch receiver, in order:
@@ -1063,7 +1058,7 @@ impl Monomorphizer {
         let (Some(receiver), [other]) = args.split() else {
             return None;
         };
-        let receiver_type = type_table.peel_refs(receiver.expr.type_id);
+        let receiver_type = type_table.peel_spelled_refs(receiver.expr.type_id);
         if !self.operator_lowers_to_scalar(type_table, receiver_type, Some(trait_name)) {
             return None;
         }
@@ -1098,18 +1093,9 @@ impl Monomorphizer {
     ) -> Vec<TirFunction> {
         let ShapeSubstitution { origin, params } =
             type_table.shape_substitution(shape, index).clone();
-        let written = type_table.make_struct(StructDef::Anon(origin));
-        let concrete = type_table.make_struct(StructDef::Anon(shape));
-        let assoc_types = self
-            .structs
-            .shape_assoc_types
-            .entry(origin)
-            .or_insert_with(|| type_table.assoc_types_of(written));
-        type_table.instantiate_assoc_types(assoc_types, concrete, &params);
         let Some(methods) = self.structs.shape_methods.get(&origin).cloned() else {
             return Vec::new();
         };
-        let param_key_by_binder = type_table.anon_shape_type_params(origin);
         let subject = type_table.fq_struct_head(StructDef::Anon(shape));
         let mut instances = Vec::new();
         for method in &methods {
@@ -1135,13 +1121,7 @@ impl Monomorphizer {
                 monomorph_info: None,
                 method_info: Some(info),
             };
-            instances.push(self.instantiate_with(
-                &method,
-                &params,
-                param_key_by_binder.clone(),
-                identity,
-                type_table,
-            ));
+            instances.push(self.instantiate_with(&method, &params, identity, type_table));
         }
         instances
     }
@@ -1162,21 +1142,6 @@ impl Monomorphizer {
                 key.impl_type_args
             )
         });
-
-        let param_key_by_binder: IndexMap<FqTypeName, TypeParamId> = generic
-            .impl_type_params
-            .iter()
-            .chain(&generic.type_params)
-            .map(|param| {
-                let declared = type_table.make_declared_param(
-                    param.id.owner,
-                    param.name.clone(),
-                    param.id.index,
-                    param.is_pack,
-                );
-                (type_table.fq_type_name(declared), param.id)
-            })
-            .collect();
 
         // Mangle through `mangle_type_arg_for_generic` so the definition-side
         // struct name matches what call-site rewrites produce. With
@@ -1239,32 +1204,23 @@ impl Monomorphizer {
                 .zip(&key.effect_args)
                 .map(|(param, row)| (RowVar::Param(param.binder), row.clone())),
         );
-        let instance = self.instantiate_with(
-            generic,
-            &substitution,
-            param_key_by_binder,
-            identity,
-            type_table,
-        );
+        let instance = self.instantiate_with(generic, &substitution, identity, type_table);
         self.current_effect_rows = IndexMap::default();
         Some(instance)
     }
 
     /// `generic` with `substitution` applied throughout, under the identity the
-    /// caller gives the instance. `param_key_by_binder` resolves a
-    /// `T^Trait::method` receiver to its slot by the parameter's binder.
+    /// caller gives the instance.
     fn instantiate_with(
         &mut self,
         generic: &TirFunction,
         substitution: &TypeArgMap,
-        param_key_by_binder: IndexMap<FqTypeName, TypeParamId>,
         identity: InstanceIdentity,
         type_table: &mut TypeTable,
     ) -> TirFunction {
         // Claims are per instantiation: this function gets its own `locals`
         // table, so no slot it unrolls into is shared with another's.
         self.unrolled_local_claims.borrow_mut().clear();
-        self.current_param_substitution_key = param_key_by_binder;
         self.instantiating_module = Some(generic.module_source.clone());
 
         // Substitute types in parameters
@@ -1492,7 +1448,13 @@ impl Monomorphizer {
                 );
             }
             TirStmtKind::LetDestructure { pattern, value, .. } => {
-                self.substitute_types_in_pattern(pattern, substitution, type_table);
+                self.substitute_types_in_arm_pattern(
+                    pattern,
+                    substitution,
+                    type_table,
+                    local_count,
+                    locals,
+                );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
             TirStmtKind::TaskReturn { .. } => {
@@ -1502,6 +1464,33 @@ impl Monomorphizer {
                 unreachable!("VariadicForOf should be expanded in substitute_types_in_block")
             }
         }
+    }
+
+    /// Substitute type parameters in `pattern`: its own types, and the
+    /// expressions a constant or a narrowing test holds, which call through a
+    /// bound as any expression of the body does.
+    fn substitute_types_in_arm_pattern(
+        &self,
+        pattern: &mut TirPattern,
+        substitution: &TypeArgMap,
+        type_table: &mut TypeTable,
+        local_count: &mut u32,
+        locals: &mut Vec<TirLocal>,
+    ) {
+        self.substitute_types_in_pattern(pattern, substitution, type_table);
+        /// Hands each expression a pattern holds to `substitute`, without
+        /// descending into it: the substitution walks it whole.
+        struct PatternExprs<F>(F);
+        impl<F: FnMut(&mut TirExpr)> TirOptVisitor for PatternExprs<F> {
+            fn visit_expr(&mut self, expr: &mut TirExpr) -> bool {
+                (self.0)(expr);
+                false
+            }
+        }
+        PatternExprs(|expr: &mut TirExpr| {
+            self.substitute_types_in_expr(expr, substitution, type_table, local_count, locals);
+        })
+        .visit_pattern(pattern);
     }
 
     /// `T::from(x)` at an instance where `T` and `x`'s type convert with no
@@ -1693,8 +1682,13 @@ impl Monomorphizer {
                             .map(|&tid| type_table.fq_type_name(tid))
                             .collect();
                     }
-                    if info.is_type_param_receiver {
-                        new_info = self.named_by_impl(new_info);
+                    let receiver_tid = self
+                        .receiver_substitution_tid(&info, substitution, type_table)
+                        .map(|tid| self.type_param_dispatch_tid(tid, &info, type_table));
+                    if info.is_type_param_receiver
+                        && let Some(owner) = receiver_tid
+                    {
+                        new_info = self.named_by_impl(new_info, owner, type_table);
                     }
                     let new_func_name = new_info.to_mangled_name();
 
@@ -1703,9 +1697,6 @@ impl Monomorphizer {
                     // needs queueing exactly when it resolved concretely — the
                     // name stays `S^…` for a user struct named `S`, and skipping
                     // it there leaves the instance unresolved at WIR build.
-                    let receiver_tid = self
-                        .receiver_substitution_tid(&info, substitution, type_table)
-                        .map(|tid| self.type_param_dispatch_tid(tid, &info, type_table));
                     let receiver_is_concrete = receiver_tid.is_some_and(|tid| {
                         !matches!(
                             type_table.get(tid),
@@ -1911,7 +1902,7 @@ impl Monomorphizer {
             } => {
                 let (receiver, args) = args.split_mut();
                 let receiver = &mut receiver.expect("the arm above takes a free call").expr;
-                let written_layers = type_table.ref_depth(receiver.type_id);
+                let written_layers = type_table.spelled_ref_depth(receiver.type_id);
                 self.substitute_types_in_expr(
                     receiver,
                     substitution,
@@ -1968,14 +1959,15 @@ impl Monomorphizer {
                         .is_some_and(|info| info.ref_receiver().is_none())
                 {
                     let substituted = receiver.take();
-                    let own = type_table.ref_depth(type_table.peel_refs(substituted.type_id));
+                    let own = type_table
+                        .spelled_ref_depth(type_table.peel_spelled_refs(substituted.type_id));
                     *receiver = deref_to_layers(substituted, written_layers + own, type_table);
                 }
 
                 // Primitives use direct Wasm instructions, not trait methods.
                 // Convert back to a binary op when monomorphization concretized to a primitive.
                 if let Some((trait_name_before, method_name_before)) = type_param_trait_info {
-                    let recv_inner = type_table.peel_refs(receiver.type_id);
+                    let recv_inner = type_table.peel_spelled_refs(receiver.type_id);
                     let trait_decl = trait_name_before.as_ref().and_then(FqTraitName::canonical);
                     // Which operator this is, by declaration: a user trait
                     // spelled `Neg` supplies no instruction of its own.
@@ -2135,13 +2127,7 @@ impl Monomorphizer {
                     }
                 }
                 // Second pass: expand TupleSpread and TypePackExpansion nodes
-                let has_expansion = elements.iter().any(|e| {
-                    matches!(
-                        e.kind,
-                        TirExprKind::TupleSpread { .. } | TirExprKind::TypePackExpansion { .. }
-                    )
-                });
-                if has_expansion {
+                if elements.iter().any(TirExpr::splices_pack) {
                     let old_elements = std::mem::take(elements);
                     for elem in old_elements {
                         if let TirExprKind::TupleSpread { ref expr } = elem.kind {
@@ -2236,29 +2222,8 @@ impl Monomorphizer {
             TirExprKind::ListViewOf { .. } => {
                 unreachable!("synthesis::list_view expands every conversion")
             }
-            TirExprKind::TupleSpread { expr: inner } => {
+            TirExprKind::TupleSpread { expr: inner } | TirExprKind::TupleLen { expr: inner } => {
                 self.substitute_types_in_expr(inner, substitution, type_table, local_count, locals);
-            }
-            TirExprKind::TupleLen { expr: len_inner } => {
-                self.substitute_types_in_expr(
-                    len_inner,
-                    substitution,
-                    type_table,
-                    local_count,
-                    locals,
-                );
-                // After substitution the tuple arity is concrete; fold to a
-                // literal. The receiver may be behind a `&`/`&mut` (e.g. a
-                // `self: &[..T]` impl), so peel refs before reading the arity.
-                let peeled = type_table.peel_refs(len_inner.type_id);
-                if let Some(elems) = type_table.as_tuple(peeled) {
-                    let len = elems.len() as u64;
-                    expr.kind = TirExprKind::IntLiteral {
-                        value: len,
-                        repr: len.to_string(),
-                    };
-                    expr.type_id = TypeTable::I32;
-                }
             }
             TirExprKind::TupleZip { expr: zip_inner } => {
                 self.substitute_types_in_expr(
@@ -2308,7 +2273,13 @@ impl Monomorphizer {
                     locals,
                 );
                 for arm in arms {
-                    self.substitute_types_in_pattern(&mut arm.pattern, substitution, type_table);
+                    self.substitute_types_in_arm_pattern(
+                        &mut arm.pattern,
+                        substitution,
+                        type_table,
+                        local_count,
+                        locals,
+                    );
                     if let Some(guard) = &mut arm.guard {
                         self.substitute_types_in_expr(
                             guard,
@@ -2599,29 +2570,36 @@ impl Monomorphizer {
     /// Only a receiver the substitution answers carries its trait's arguments
     /// with it. An impl's own spelling is what defines it, whatever the caller's
     /// parameters are named.
+    ///
+    /// The arguments are spelled from the types the call recorded, not
+    /// rewritten from their names: a name holding no parameter (`bool` in
+    /// `T::X` off `Lift<bool>`) does not say which type it is. The name keeps
+    /// to the arguments it spelled, which
+    /// [`TypeTable::mark_receiver`] holds the recorded types to cover.
     fn trait_named_at_instance(
         &self,
         info: LocalMethodName,
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> LocalMethodName {
-        let info = self.trait_rows_at_instance(info);
-        if !info.is_type_param_receiver {
-            return info;
-        }
-        let Some(trait_name) = info.trait_name.as_ref() else {
-            return info;
+        let Some(trait_name) = info
+            .trait_name
+            .as_ref()
+            .filter(|name| info.is_type_param_receiver && name.args_mention_binder())
+        else {
+            return self.trait_rows_at_instance(info);
         };
-        if !trait_name.args_mention_binder() {
-            return info;
-        }
-        let bound = |binder: &FqTypeName| self.named_answer(substitution, binder);
-        let args: Vec<FqTypeName> = trait_name
-            .args()
-            .iter()
-            .map(|arg| Self::trait_arg_at_instance(arg, &bound, type_table))
+        let spelled = trait_name.args().len();
+        assert!(
+            info.trait_type_args.len() >= spelled,
+            "a receiver awaiting substitution records each trait argument's type: {info:?}"
+        );
+        let args: Vec<FqTypeName> = self
+            .substitute_types(&info.trait_type_args[..spelled], substitution, type_table)
+            .into_iter()
+            .map(|arg| type_table.fq_type_name(arg))
             .collect();
-        info.with_trait_type_args(&args)
+        self.trait_rows_at_instance(info.with_trait_type_args(&args))
     }
 
     /// `info` with each effect parameter its trait's arguments name replaced by
@@ -2638,88 +2616,18 @@ impl Monomorphizer {
         info.with_trait_type_args(at_instance.args())
     }
 
-    /// One trait argument re-spelled at the instance, at every position a type
-    /// stands in: `Make<List<T::Base>>` under `T = Bag` names `Make<List<String>>`.
-    ///
-    /// A position the frame does not bind stays as written: the instance is
-    /// still inside a template, and the substitution that does bind it settles
-    /// its name.
-    fn trait_arg_at_instance(
-        arg: &FqTypeName,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
+    /// The name with the trait's arguments cut back to what the impl the order
+    /// selects at `owner`, `info`'s receiver, names itself by. An instance
+    /// minted under a longer name defines nothing.
+    fn named_by_impl(
+        &self,
+        info: LocalMethodName,
+        owner: TypeId,
         type_table: &TypeTable,
-    ) -> FqTypeName {
-        arg.rewrite(&|node| {
-            // A family's projection is named at its arguments, which may be
-            // any type, so it is spelled rather than looked up.
-            if let Some(projected) = node.projected()
-                && !node.args().is_empty()
-            {
-                let owning_trait = projected.owning_trait?;
-                let family = Self::family_at_instance(&projected, bound, type_table)?;
-                let args: Vec<FqTypeName> = node
-                    .args()
-                    .iter()
-                    .map(|arg| Self::trait_arg_at_instance(arg, bound, type_table))
-                    .collect();
-                return Some(type_table.family_name_at(
-                    owning_trait,
-                    projected.assoc,
-                    family,
-                    &args,
-                ));
-            }
-            let answer = Self::type_at_instance(node, bound, type_table)?;
-            Some(type_table.fq_type_name(answer))
-        })
-    }
-
-    /// The type a name stands for at the instance: a binder the frame binds, or
-    /// a projection off one — through any depth, since `C::Iter::Item` answers
-    /// only once its own base does.
-    fn type_at_instance(
-        node: &FqTypeName,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &TypeTable,
-    ) -> Option<TypeId> {
-        if !node.args().is_empty() {
-            return None;
-        }
-        if let Some(projected) = node.projected() {
-            return Self::family_at_instance(&projected, bound, type_table);
-        }
-        bound(node)
-    }
-
-    /// What the projection `projected` binds at the instance, its own
-    /// parameters still open: answered by the impl its trait is reached at.
-    /// `None` for one written with no trait settled, which names no member.
-    fn family_at_instance(
-        projected: &Projected<'_>,
-        bound: &impl Fn(&FqTypeName) -> Option<TypeId>,
-        type_table: &TypeTable,
-    ) -> Option<TypeId> {
-        let owning_trait = projected.owning_trait?;
-        let base_id = Self::type_at_instance(projected.base, bound, type_table)?;
-        let trait_args: Option<Vec<TypeId>> = projected.trait_args.and_then(|args| {
-            args.iter()
-                .map(|arg| Self::type_at_instance(arg, bound, type_table))
-                .collect()
-        });
-        type_table.resolve_assoc_type_qualified(
-            base_id,
-            &owning_trait,
-            trait_args.as_deref(),
-            projected.assoc,
-        )
-    }
-
-    /// The name with the trait's arguments cut back to what the answering impl
-    /// writes. An instance minted under a longer name defines nothing.
-    fn named_by_impl(&self, info: LocalMethodName) -> LocalMethodName {
+    ) -> LocalMethodName {
         let shorter = || {
             let args = info.trait_name.as_ref()?.args();
-            let kept = self.impl_written_trait_args(&info)?.len();
+            let kept = self.selected_impl_args(&info, owner, type_table)?.len();
             (kept < args.len()).then(|| info.with_trait_type_args(&args[..kept]))
         };
         shorter().unwrap_or(info)
@@ -2747,21 +2655,38 @@ impl Monomorphizer {
             )
         {
             let spelled = at_link.with_trait_type_args(&filled);
-            if self.impl_written_trait_args(&spelled).is_some() {
-                return self.named_by_impl(spelled);
+            if self
+                .selected_impl_args(&spelled, link, type_table)
+                .is_some()
+            {
+                return self.named_by_impl(spelled, link, type_table);
             }
         }
-        self.named_by_impl(at_link)
+        self.named_by_impl(at_link, link, type_table)
     }
 
-    /// The trait arguments the impl on `info`'s receiver answering its trait
-    /// writes, its own parameters left standing.
-    fn impl_written_trait_args(&self, info: &LocalMethodName) -> Option<&[FqTypeName]> {
+    /// The trait arguments the impl the order selects for `owner` at `info`'s
+    /// trait names itself by, where one answers at `owner`'s own level, a
+    /// blanket included: its instance is named by the same spelling.
+    fn selected_impl_args(
+        &self,
+        info: &LocalMethodName,
+        owner: TypeId,
+        type_table: &TypeTable,
+    ) -> Option<&[FqTypeName]> {
         let trait_fq = info.trait_name.as_ref()?;
-        let trait_ = self.functions.trait_env.trait_def_of_fq(trait_fq)?;
-        self.functions
-            .trait_env
-            .impl_written_trait_args(info.receiver(), trait_, trait_fq.args())
+        let trait_env = &self.functions.trait_env;
+        let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
+        let InstanceOrder::One(InstanceImpl {
+            body: InstanceBody::Block(block),
+            depth: 0,
+        }) = type_table
+            .solver()
+            .instance_order(type_table, owner, trait_, trait_fq.args())?
+        else {
+            return None;
+        };
+        Some(trait_env.spelled_trait_args(block, trait_))
     }
 
     /// The impl written on the reference a type-param receiver binds
@@ -2775,9 +2700,9 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &TypeTable,
     ) -> Option<(LocalMethodName, TemplateId)> {
-        let bound = self.receiver_param_answer(info, substitution)?;
+        let bound = self.receiver_param_answer(info, substitution, type_table)?;
         let kind = RefKind::from_resolved(type_table.get(bound))?;
-        let referent = type_table.peel_refs(bound);
+        let referent = type_table.peel_spelled_refs(bound);
         let trait_env = &self.functions.trait_env;
         let trait_fq = info.trait_name.as_ref()?;
         let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
@@ -2849,11 +2774,7 @@ impl Monomorphizer {
                 .as_ref()
                 .expect("a call on a projection's block records its slots");
             let [impl_type_args, method_type_args] = [&mi.impl_type_args, &mi.method_type_args]
-                .map(|args| {
-                    args.iter()
-                        .map(|&tid| self.substitute_type(tid, substitution, type_table))
-                        .collect::<Vec<_>>()
-                });
+                .map(|args| self.substitute_types(args, substitution, type_table));
             let names = |args: &[TypeId]| -> Vec<FqTypeName> {
                 args.iter()
                     .map(|&tid| type_table.fq_type_name(tid))
@@ -2893,7 +2814,7 @@ impl Monomorphizer {
         // that happen to appear inside a generic impl block.
         let has_explicit_type_params = info.struct_name() != info.base_struct_name();
         let receiver_is_generic = {
-            let base = type_table.peel_refs(receiver_type_id);
+            let base = type_table.peel_spelled_refs(receiver_type_id);
             // Unwrap Newtype to check if the underlying base type is generic
             let effective = match type_table.get(base) {
                 ResolvedType::Newtype { base_type, .. } => *base_type,
@@ -2941,10 +2862,14 @@ impl Monomorphizer {
             ref_impl
         } else if info.is_type_param_receiver && !type_names.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
-            let inner = type_table.peel_refs(receiver_type_id);
+            let inner = type_table.peel_spelled_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
             // call: the receiver where its own written impl answers.
-            let candidate = self.named_by_impl(info.at_owner(&type_table.fq_type_name(inner)));
+            let candidate = self.named_by_impl(
+                info.at_owner(&type_table.fq_type_name(inner)),
+                inner,
+                type_table,
+            );
             let written_at_receiver = info.trait_name.as_ref().is_some_and(|trait_name| {
                 written_impl_at(&self.functions.trait_env, trait_name, inner, type_table)
             });
@@ -2963,8 +2888,7 @@ impl Monomorphizer {
         } else if needs_struct_type_args {
             // Resolve through newtypes so the receiver matches the TraitEnv key
             // for the template's home module (issue #1110).
-            let recv_inner = type_table.peel_refs(receiver_type_id);
-            let resolved_recv = type_table.representation_head(recv_inner);
+            let resolved_recv = type_table.object_kind(receiver_type_id);
             let mut new_info = info.at_owner(&type_table.fq_type_name(resolved_recv));
             // For ref-type impls (e.g., impl IntoIterator for &List<T>), preserve
             // the ref receiver (`&` / `&mut`) so that the monomorphizer selects the
@@ -3025,10 +2949,7 @@ impl Monomorphizer {
         substitution: &TypeArgMap,
         type_table: &mut TypeTable,
     ) -> Vec<TypeId> {
-        info.trait_type_args
-            .iter()
-            .map(|&tid| self.substitute_type(tid, substitution, type_table))
-            .collect()
+        self.substitute_types(&info.trait_type_args, substitution, type_table)
     }
 
     /// Every slot of `template`'s block at `receiver`, where its trait reference
@@ -3048,7 +2969,7 @@ impl Monomorphizer {
         let block = template.block()?;
         let template = self.functions.templates.get(template)?.borrow();
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
-        let referent = type_table.peel_refs(receiver);
+        let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
         // A block on a reference is asked at that reference to the link of
         // the referent's newtype chain the block names.
@@ -3125,7 +3046,7 @@ impl Monomorphizer {
             module_source,
         } = call;
         let receiver_module = {
-            let inner = type_table.peel_refs(receiver_type_id);
+            let inner = type_table.peel_spelled_refs(receiver_type_id);
             self.impl_module_of_receiver(type_table, inner, &new_info)
         };
         // Consult `concrete_impl_module_for` only: a broader `impl_module_for`
@@ -3142,7 +3063,7 @@ impl Monomorphizer {
         // Module and receiver param must be read off this same blanket: the
         // call-site type-param head matches only a direct `T::method` call.
         let blanket = if ref_impl.is_none() && generic_or_concrete.is_none() {
-            let recv_inner = type_table.peel_refs(receiver_type_id);
+            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
             new_info.trait_name.as_ref().and_then(|tn| {
                 ranked_value_blanket(&self.functions.trait_env, tn, recv_inner, type_table).cloned()
             })
@@ -3154,7 +3075,7 @@ impl Monomorphizer {
             self.served_template(
                 blanket.as_ref(),
                 &new_info,
-                type_table.peel_refs(receiver_type_id),
+                type_table.peel_spelled_refs(receiver_type_id),
                 receiver_module.as_ref().unwrap_or(&module_source),
                 type_table,
             )
@@ -3165,7 +3086,7 @@ impl Monomorphizer {
             .or(receiver_module);
 
         let receiver_has_type_args = {
-            let inner = type_table.peel_refs(receiver_type_id);
+            let inner = type_table.peel_spelled_refs(receiver_type_id);
             // Peel newtypes: `type FieldValue = List<u8>` inherits
             // List's generic-impl dispatch, so the call must not be
             // marked blanket even though FieldValue itself has no impl.
@@ -3187,7 +3108,7 @@ impl Monomorphizer {
         let trait_slots = template.as_ref().and_then(|template| {
             self.trait_bound_slots(
                 template,
-                type_table.peel_refs(receiver_type_id),
+                type_table.peel_spelled_refs(receiver_type_id),
                 &new_info.trait_type_args,
                 type_table,
             )
@@ -3205,7 +3126,7 @@ impl Monomorphizer {
             // Blanket impl: an associated-type projection (`S::SeqSerializer^…`)
             // keeps `new_func_name`; every other blanket is keyed by its own
             // receiver param.
-            let recv_inner = type_table.peel_refs(receiver_type_id);
+            let recv_inner = type_table.peel_spelled_refs(receiver_type_id);
             // A blanket `impl<T: Bound<Assoc = P>, P> Trait for T` is keyed by
             // `[T, T::Assoc, …]`, so its instance name matches the template's
             // arity. A plain one-arg blanket (`impl<I: Iterator> IntoIterator
@@ -4535,41 +4456,30 @@ pub(super) fn instance_substitution(
         substitution = type_table
             .solver()
             .impl_slots(type_table, None, block, &key.impl_type_args);
-    }
-    let non_pack_impl_params_count = generic
-        .impl_type_params
-        .iter()
-        .filter(|p| !p.is_pack)
-        .count();
-    for param in &generic.impl_type_params {
-        let id = param.id;
-        if substitution.contains_key(&id) {
-            continue;
-        }
-        if param.is_pack && !param.projected {
-            let before = id.index as usize;
-            let pack_type = if one_arg_per_param {
-                key.impl_type_args
-                    .get(before)
-                    .copied()
-                    .unwrap_or_else(|| type_table.make_tuple(vec![]))
-            } else {
-                let pack_args_count = key
-                    .impl_type_args
-                    .len()
-                    .saturating_sub(non_pack_impl_params_count);
-                let pack_args: Vec<TypeId> = key
-                    .impl_type_args
-                    .iter()
-                    .skip(before)
-                    .take(pack_args_count)
-                    .copied()
-                    .collect();
-                type_table.make_tuple(pack_args)
+    } else {
+        // A key in slot order holds one argument per parameter, a pack's run
+        // as one tuple, and none for a pack whose run is empty: the receiver
+        // places no slot of `impl<..T> Tr<[..T]> for Host`. Any other is the
+        // impl's arguments written flat, a pack taking the run its neighbours
+        // leave over and a projected pack answered whole, at one position.
+        // Positions are indices.
+        let pack = (generic.impl_type_params.iter())
+            .find(|p| p.is_pack && !p.projected)
+            .map(|p| p.id.index as usize);
+        let per_param = args_per_param(
+            &key.impl_type_args,
+            generic.impl_type_params.len(),
+            pack.filter(|_| !one_arg_per_param),
+            |run| type_table.make_tuple(run),
+        );
+        for param in &generic.impl_type_params {
+            let at = param.id.index as usize;
+            let arg = match per_param.get(at) {
+                Some(&Some(arg)) => arg,
+                _ if pack == Some(at) => type_table.make_tuple(Vec::new()),
+                _ => continue,
             };
-            substitution.insert(id, pack_type);
-        } else if let Some(&arg) = key.impl_type_args.get(id.index as usize) {
-            substitution.insert(id, arg);
+            substitution.insert(param.id, arg);
         }
     }
     if (generic.impl_type_params.iter()).any(|param| !substitution.contains_key(&param.id)) {

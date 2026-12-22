@@ -278,19 +278,19 @@ One entry of a directory.
 
 ### `pub struct Path`
 
-A path under the preopen, as its spelling defines it: the names it reaches,
-one `/` between each, and `.` for the preopen itself. Every call of this
-module reads its path as one, so the text a call is given never reaches the
-host. See [the spec](../../../../docs/spec-paths.md).
+A path under the preopen, as its text defines it: `./` and the names it
+reaches, one `/` between each, and `.` for the preopen itself. Every call of
+this module reads its path as one, so the text a call is given never reaches
+the host. See [the spec](../../../../docs/spec-paths.md).
 
-A `Path` is text too: it goes wherever text does, and compares equal to
-text spelled as it is.
+A `Path` is text too: it goes wherever text does, and its view
+(`as_str_slice()`) compares equal to text written as it is.
 
 _Fields are private._
 
 #### `pub fn parse<S: AsStrSlice>(path: S) -> Result<Path, FsError>`
 
-`path` folded by its spelling: an empty or `.` component is dropped, and
+`path` folded by its text: an empty or `.` component is dropped, and
 `..` drops the name before it. Only `/` separates; `\` is part of a
 name. A `..` is not read through the filesystem, so a symlink before it
 does not change where it leads. A rooted path, one starting with `/` or
@@ -328,10 +328,6 @@ Whether this path is the preopen itself.
 #### `impl Display for Path`
 
 ##### `fn fmt(&self, f: &mut Formatter)`
-
-#### `impl Eq<String> for Path`
-
-##### `fn eq(&self, other: &String) -> bool`
 
 #### `impl AsStrSlice for Path`
 

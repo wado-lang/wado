@@ -33,8 +33,8 @@ export fn run() with Stdout {
     let mut sum = 0;
     let mut i = 0;
     while i < 4 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         let val = if i % 2 == 0 {
             b.v + 1
         } else {
@@ -44,7 +44,7 @@ export fn run() with Stdout {
             b.v = b.v + 1;
         }
         sum = sum + val;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${sum} ${b.v}`);

@@ -20,7 +20,7 @@ use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{
     FuncCell, FuncId, FunctionKind, FunctionRef, InlineHint, NirFunction, NirLocal, NirParam,
-    ParamAbi, ReturnAbi,
+    ReturnAbi,
 };
 use crate::nir_arena::{
     ArenaCallArg, BlockId, BlockNode, Body, ExprKind, ExprNode, NodeRef, Operand, PatKind, StmtId,
@@ -320,7 +320,7 @@ fn free_vars(
         let storage_in_slot = type_table.cell_payload(type_id).is_none();
         // A reference's pointee is shared, so a write through it lands where
         // the caller reads it too.
-        let value_in_slot = storage_in_slot && !type_table.is_reference(type_id);
+        let value_in_slot = storage_in_slot && !type_table.is_spelled_reference(type_id);
         // One question, asked of every crossing that leaves the storage behind:
         // a write inside the region is one no call carries back.
         if crossing.leaves_storage_behind()
@@ -476,27 +476,37 @@ fn outline(project: &mut NirPackage, fi: usize, region: Region, ordinal: u32) {
     let id = project.next_func_id();
     let helper = {
         let mut parent = project.functions[fi].borrow_mut();
-        build_helper(&mut parent, &region, id, ordinal)
+        build_helper(
+            &mut parent,
+            &region,
+            id,
+            ordinal,
+            &project.type_table.borrow(),
+        )
     };
     let key = FunctionRef::from_resolved(&helper, helper.module_source.clone()).function_id();
+    // The helper takes the enclosing parameter list, then the locals the region
+    // reads, so the call passes each parameter straight back and each of those
+    // locals by value. `is_mut` is the helper parameter's `is_mut_ref`, whether
+    // the callee may write the caller's storage through the slot, as `lower`
+    // reads it.
+    let lifted_from = helper.params.len() - region.args.len();
+    let passed: Vec<(u32, TypeId, String, bool)> = helper
+        .params
+        .iter()
+        .enumerate()
+        .map(|(k, p)| {
+            let index = k
+                .checked_sub(lifted_from)
+                .map_or(p.local_index, |j| region.args[j]);
+            (index, p.type_id, p.name.clone(), p.is_mut_ref)
+        })
+        .collect();
     project.func_index.insert(key, id);
     project.functions.push(FuncCell::new(helper));
 
     let mut parent = project.functions[fi].borrow_mut();
     let span = parent.span;
-    // The helper takes the enclosing parameter list, then the locals the region
-    // reads, so the call passes each parameter straight back and each of those
-    // locals by value. `is_mut` is `is_mut_ref` — whether the callee may write
-    // the caller's storage through the slot — the same reading `lower` gives it.
-    let passed: Vec<(u32, TypeId, String, bool)> = parent
-        .params
-        .iter()
-        .map(|p| (p.local_index, p.type_id, p.name.clone(), p.is_mut_ref))
-        .chain(region.args.iter().map(|&i| {
-            let l = &parent.locals[i as usize];
-            (i, l.type_id, l.name.clone(), false)
-        }))
-        .collect();
     let body = parent.body.as_mut().expect("a region implies a body");
     let args = passed
         .iter()
@@ -537,6 +547,7 @@ fn build_helper(
     region: &Region,
     id: FuncId,
     ordinal: u32,
+    type_table: &TypeTable,
 ) -> NirFunction {
     let inherited = parent.params.len() as u32;
     // The helper's frame is the enclosing one with the region's read-only
@@ -576,15 +587,14 @@ fn build_helper(
     let mut lifted_slots: Vec<NirLocal> = Vec::with_capacity(region.args.len());
     for (k, &idx) in region.args.iter().enumerate() {
         let local = &parent.locals[idx as usize];
-        helper.params.push(NirParam {
-            name: local.name.clone(),
-            type_id: local.type_id,
-            local_index: inherited + k as u32,
-            is_mut: false,
-            is_mut_ref: false,
-            span: parent.span,
-            param_abi: ParamAbi::default(),
-        });
+        helper.params.push(NirParam::declared(
+            local.name.clone(),
+            local.type_id,
+            inherited + k as u32,
+            false,
+            parent.span,
+            type_table,
+        ));
         lifted_slots.push(NirLocal {
             is_mut: false,
             ..local.clone()

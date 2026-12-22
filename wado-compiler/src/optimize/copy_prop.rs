@@ -22,8 +22,8 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
-    MutRefAliases, RootMutation, for_each_mutated_root, mutates_besides, operand_read_locals,
-    promoted_reads_at,
+    MutRefAliases, RootMutation, for_each_mutated_root, for_each_mutation_under, mutates_besides,
+    operand_read_locals, promoted_reads_at,
 };
 use super::gate::{FunctionGate, GatedPass};
 use super::value_copy::mutation::MutationOracle;
@@ -131,15 +131,6 @@ fn unwrap_copy_value(body: &Body, expr: ExprId, copy_value_id: Option<FuncId>) -
     expr
 }
 
-/// Root local of a pure `FieldAccess` chain (`local.f.g`), else `None`.
-fn field_chain_root(body: &Body, e: ExprId) -> Option<u32> {
-    match &body.exprs[e].kind {
-        ExprKind::Local { index, .. } => Some(*index),
-        ExprKind::FieldAccess { expr: inner, .. } => field_chain_root(body, inner.as_expr()?),
-        _ => None,
-    }
-}
-
 fn analyze_copy_binding(
     body: &Body,
     stmt: StmtId,
@@ -217,7 +208,7 @@ fn analyze_copy_binding(
                     }
                 }
             } else {
-                let root_local = field_chain_root(body, ie)?;
+                let root_local = body.field_chain_root(ie)?;
                 CopySource::RefProjection {
                     root_local,
                     op,
@@ -282,6 +273,24 @@ impl AnalysisCtx<'_> {
             .place_replaced(self.heap.effects, body, root, &path, |site| {
                 between.contains(&site)
             })
+    }
+
+    /// Whether `stmt` is `local = value` whose value writes `local` nowhere.
+    fn stores_after_reading(&self, body: &Body, stmt: StmtId, local: u32) -> bool {
+        assign_of(body, stmt).is_some_and(|(target, value)| {
+            let mut writes = false;
+            if let Some(value) = value.as_expr() {
+                for_each_mutation_under(
+                    body,
+                    NodeRef::Expr(value),
+                    self.type_table,
+                    self.oracle,
+                    &self.aliases,
+                    &mut |m| writes |= m.local() == local,
+                );
+            }
+            assigned_local(body, target) == Some(local) && !writes
+        })
     }
 }
 
@@ -468,8 +477,9 @@ fn analyze_block(body: &Body, block: BlockId, result: &mut AnalysisResult, ctx: 
                         // target's last read, `src = …` gives the source a new
                         // value and leaves the one the target shared alone; an
                         // in-place write would reach wherever the target went.
-                        // At that read only `src = target` is admitted, which
-                        // reads the target before anything writes the source.
+                        // At that read only `src = value` is admitted, whose
+                        // value reads the target before the store writes the
+                        // source, and writes the source nowhere itself.
                         let target = binding.target_local;
                         let last_read = scan.last_read.get(&target).copied();
                         scan.first_read.get(&target).is_none_or(|&u| u > k)
@@ -478,7 +488,7 @@ fn analyze_block(body: &Body, block: BlockId, result: &mut AnalysisResult, ctx: 
                                     last_read.is_some_and(|u| match i.cmp(&u) {
                                         Ordering::Greater => replaces_local(body, stmts[i], src),
                                         Ordering::Equal => {
-                                            assigns_read_of(body, stmts[i], src, target)
+                                            ctx.stores_after_reading(body, stmts[i], src)
                                         }
                                         Ordering::Less => false,
                                     })

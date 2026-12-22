@@ -74,7 +74,7 @@ under `wado run -O2` timing each step with `wasi:clocks`
 - Reuse an entry's indexes across evaluation runs instead of rebuilding
   them with each snapshot. `rust-analyzer scip` dominates and cannot be made
   faster here.
-- Run a review's searches at once. They read and never write, so nothing
-  but the agent loop's blocking requests keeps them in turn, and a review
-  takes about as long as its steps added up. The reproducers write into one
-  tree, so running them at once also needs a tree each.
+- Run a review's searches at once. The agent loop's blocking requests keep
+  them in turn, and a review takes about as long as its searches added up.
+  A search that runs code writes into the one tree, so under `--no-run` they
+  can share it, and otherwise each needs a tree of its own.

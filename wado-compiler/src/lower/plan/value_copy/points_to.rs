@@ -316,7 +316,10 @@ pub(super) fn retains_storage<P>(
     type_table: &TypeTable,
     names: &HoldsHandle<'_>,
 ) -> bool {
-    match (spec.elements, type_table.get(type_table.peel_refs(source))) {
+    match (
+        spec.elements,
+        type_table.get(type_table.peel_spelled_refs(source)),
+    ) {
         (true, ResolvedType::BuiltinArray(element)) => {
             carries_storage(*element, type_table) || names.of(*element)
         }
@@ -411,9 +414,8 @@ impl<'a> HoldsHandle<'a> {
                     return true;
                 }
                 let frame = EnvFrame {
-                    template: Some(*def),
+                    template: *def,
                     args: type_args,
-                    family: &[],
                     parent: env,
                 };
                 // An instance whose arguments resolve is under way once, so a
@@ -469,6 +471,14 @@ impl Slot {
         by_ref: true,
         writes: true,
     };
+
+    /// A parameter of type `ty`.
+    pub(super) fn of(type_table: &TypeTable, ty: TypeId) -> Slot {
+        Slot {
+            by_ref: type_table.is_spelled_reference(ty),
+            writes: type_table.is_spelled_mut_ref(ty),
+        }
+    }
 }
 
 /// What a callee is, as a call sees it.
@@ -1286,10 +1296,7 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         let slots = func
             .params
             .iter()
-            .map(|p| Slot {
-                by_ref: type_table.is_reference(p.type_id),
-                writes: type_table.is_mut_ref(p.type_id),
-            })
+            .map(|p| Slot::of(&type_table, p.type_id))
             .collect();
         let dispatches = matches!(func.kind, FunctionKind::FnCanonicalDispatch { .. });
         b.callees.push(Callee {
@@ -1473,7 +1480,7 @@ impl Builder<'_> {
     /// The storage a projection over `base` names: `base`'s own, or what it
     /// refers to where it is a reference read through.
     fn projected(&mut self, base: &TirExpr) -> Option<u32> {
-        if self.type_table.is_reference(base.type_id) {
+        if self.type_table.is_spelled_reference(base.type_id) {
             Some(self.referent(base))
         } else {
             self.place(base)
@@ -1522,7 +1529,7 @@ impl Builder<'_> {
     /// value where its type holds a writable handle, and its own storage where
     /// the slot is a `&mut`.
     fn hand(&mut self, arg: &TirExpr, slot: Slot) -> Option<u32> {
-        let (value, own) = if slot.by_ref && !self.type_table.is_reference(arg.type_id) {
+        let (value, own) = if slot.by_ref && !self.type_table.is_spelled_reference(arg.type_id) {
             self.operand(arg)
         } else {
             (self.eval(arg), None)
@@ -1575,16 +1582,10 @@ impl Builder<'_> {
     /// How each parameter of a value of type `callee` takes its argument.
     fn fn_slots(&self, callee: TypeId) -> Vec<Slot> {
         let tt = self.type_table;
-        let ResolvedType::Function { params, .. } = tt.get(tt.peel_refs(callee)) else {
+        let ResolvedType::Function { params, .. } = tt.get(tt.peel_spelled_refs(callee)) else {
             unreachable!("an indirect call's callee is a function value");
         };
-        params
-            .iter()
-            .map(|&p| Slot {
-                by_ref: tt.is_reference(p),
-                writes: tt.is_mut_ref(p),
-            })
-            .collect()
+        params.iter().map(|&p| Slot::of(tt, p)).collect()
     }
 
     /// A body-less callee: what any argument carries or names, or what that
@@ -1706,7 +1707,7 @@ impl Builder<'_> {
         }
         // A binding takes part of the value, or what it refers to, or — lifted
         // to a reference to the scrutinee — the scrutinee's own storage.
-        let referent = if self.type_table.is_reference(scrutinee.type_id) {
+        let referent = if self.type_table.is_spelled_reference(scrutinee.type_id) {
             self.deref(value)
         } else {
             None
@@ -1813,7 +1814,7 @@ impl Builder<'_> {
     /// is a reference read through, what the storage it names holds.
     fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
         let v = self.eval(whole);
-        if self.type_table.is_reference(whole.type_id) {
+        if self.type_table.is_spelled_reference(whole.type_id) {
             self.deref(v)
         } else {
             v
@@ -1853,8 +1854,8 @@ impl Builder<'_> {
             | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
             TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
                 let v = self.eval(inner);
-                if self.type_table.is_reference(inner.type_id)
-                    && !self.type_table.is_reference(expr.type_id)
+                if self.type_table.is_spelled_reference(inner.type_id)
+                    && !self.type_table.is_spelled_reference(expr.type_id)
                 {
                     self.deref(v)
                 } else {
@@ -1974,7 +1975,7 @@ impl Builder<'_> {
                         CaptureSource::Local(index) => {
                             let node = self.local(self.frame, index);
                             // A capture by reference holds the local's storage.
-                            if self.type_table.is_reference(capture.type_id) {
+                            if self.type_table.is_spelled_reference(capture.type_id) {
                                 held.push(self.naming(node));
                             }
                             held.push(node);
@@ -1994,7 +1995,7 @@ impl Builder<'_> {
                 struct_type,
                 fields,
                 ..
-            } if self.type_table.is_reference(expr.type_id) => {
+            } if self.type_table.is_spelled_reference(expr.type_id) => {
                 let call = self.functor_struct_calls[struct_type];
                 let held = fields.iter().filter_map(|f| self.eval(&f.value)).collect();
                 Some(self.function_value(call, true, held))

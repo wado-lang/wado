@@ -617,8 +617,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let receiver = self.tysys.type_table.borrow().fq_type_name(subject);
         let mut method_info = LocalMethodName::new(receiver, Some(reflect_trait_name), method);
-        method_info.is_type_param_receiver = true;
-        method_info.receiver_param = self.tysys.type_table.borrow().substitution_slot(subject);
+        // A reflect trait takes no arguments.
+        self.tysys
+            .type_table
+            .borrow()
+            .mark_receiver(&mut method_info, subject, &[]);
 
         let func_ref = FunctionRef {
             module_source: self.current_module_source.clone(),
@@ -800,7 +803,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return false;
         }
         let arg_ty = arg_types[0];
-        let peeled = self.tysys.type_table.borrow().peel_refs(arg_ty);
+        let peeled = self.tysys.type_table.borrow().peel_spelled_refs(arg_ty);
         if arg_ty != TypeTable::ERROR && peeled != self_ty {
             let found = self.tysys.type_table.borrow().name(peeled);
             let _ = self.emit(TypeError::TypeMismatch {
@@ -1541,9 +1544,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A reflect trait's associated type for a *concrete* subject, computed
     /// the way the synthesized impl would.
     ///
-    /// Synthesis registers these after elaboration, so a call site needing one
-    /// — projecting a pack out of `T: ReflectFlags<Members = [..M]>` — finds
-    /// nothing in the registry and must compute it.
+    /// The solver states each kind's associated types where the lowering can
+    /// spell them, and a template's `Members` nowhere, so a call site the
+    /// solver leaves unanswered computes it.
     pub(super) fn concrete_reflect_assoc_type(
         &self,
         subject: TypeId,
@@ -1564,7 +1567,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow_mut()
-                            .template_holes_tuple(&holes),
+                            .make_tuple_of_steps(&holes),
                     ),
                     REFLECT_MEMBERS_ASSOC => Some(self.payload_members_ty(
                         CompilerItem::ReflectTemplateHole,

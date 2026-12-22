@@ -2377,6 +2377,15 @@ impl WirInstr {
         }
     }
 
+    /// The local whose value this node yields: the one it reads, or the one a
+    /// tee stores what it yields to.
+    pub fn local_value(&self) -> Option<WirLocalId> {
+        match self {
+            Self::LocalGet { local, .. } | Self::LocalTee { local, .. } => Some(*local),
+            _ => None,
+        }
+    }
+
     /// The locals this node itself writes, its children aside. Each write lands
     /// once the children are evaluated, a multi-value bind's all at once.
     pub fn local_writes(&self) -> impl Iterator<Item = WirLocalId> + '_ {

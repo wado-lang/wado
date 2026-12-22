@@ -1,0 +1,283 @@
+// A projection satisfies its declared bound at the arguments its trait is
+// reached at: the trait's own parameters, `Self`, and a generic associated
+// type's own parameters each read as what the projection writes there.
+
+trait Conv<T> with () {
+    fn conv(&self, t: T) -> i32;
+}
+
+fn need<T, X: Conv<T>>(x: &X, t: T) -> i32 {
+    return x.conv(t);
+}
+
+struct Len {}
+
+impl Conv<String> for Len {
+    fn conv(&self, t: String) -> i32 {
+        return t.len();
+    }
+}
+
+impl Conv<i32> for Len {
+    fn conv(&self, t: i32) -> i32 {
+        return t;
+    }
+}
+
+impl Conv<Box> for Len {
+    fn conv(&self, t: Box) -> i32 {
+        return t.n;
+    }
+}
+
+// The trait's own parameter.
+trait Holder<U> with () {
+    type It: Conv<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Box {
+    n: i32,
+}
+
+impl Holder<i32> for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_param<H: Holder<i32>>(h: &H) -> i32 {
+    return need::<i32, H::It>(&h.it(), 7);
+}
+
+// `Self`, the projection's base.
+trait Selfish with () {
+    type It: Conv<Self>;
+
+    fn it(&self) -> Self::It;
+}
+
+impl Selfish for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_self<H: Selfish>(h: &H) -> i32 {
+    return need::<H, H::It>(&h.it(), *h);
+}
+
+// A generic associated type's own parameter.
+trait Store with () {
+    type Buf<E>: Conv<E>;
+
+    fn buf<E>(&self) -> Self::Buf<E>;
+}
+
+struct Any {}
+
+impl<E> Conv<E> for Any {
+    fn conv(&self, _t: E) -> i32 {
+        return 3;
+    }
+}
+
+struct Lens {}
+
+impl Store for Lens {
+    type Buf<E> = Any;
+
+    fn buf<E>(&self) -> Any {
+        return Any {};
+    }
+}
+
+fn via_family<S: Store>(s: &S) -> i32 {
+    return need::<String, S::Buf<String>>(&s.buf::<String>(), "abcd");
+}
+
+// A trait's parameter pack, which its arguments spell as a run.
+trait Packed<..Q> with () {
+    type It: Conv<[..Q]>;
+
+    fn it(&self) -> Self::It;
+}
+
+impl Conv<[i32, bool]> for Len {
+    fn conv(&self, t: [i32, bool]) -> i32 {
+        return t.0;
+    }
+}
+
+impl Packed<i32, bool> for Box {
+    type It = Len;
+
+    fn it(&self) -> Len {
+        return Len {};
+    }
+}
+
+fn via_pack<H: Packed<i32, bool>>(h: &H) -> i32 {
+    return need::<[i32, bool], H::It>(&h.it(), [9, true]);
+}
+
+// A supertrait clause of the bound's trait, naming the projection's own
+// associated type: `Self::X` there is `H::It`'s, at the arguments `Lift` is
+// reached at.
+trait Wrap<Z> with () {
+    fn wrap(&self) -> Z;
+}
+
+trait Lift<V>: Wrap<Self::X> with () {
+    type X;
+
+    fn lift(&self) -> Self::X;
+}
+
+trait Lifter<U> with () {
+    type It: Lift<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Up {}
+
+impl Wrap<i32> for Up {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<bool> for Up {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 5;
+    }
+}
+
+impl Lifter<bool> for Box {
+    type It = Up;
+
+    fn it(&self) -> Up {
+        return Up {};
+    }
+}
+
+fn same<T>(_a: T, _b: T) -> i32 {
+    return 2;
+}
+
+fn via_supertrait<H: Lifter<bool>>(h: &H) -> i32 {
+    let it = h.it();
+    return same(it.wrap(), it.lift());
+}
+
+// The clause binds the projection's associated type to the trait's argument,
+// which the declared bound reads in its own trait's frame: `U` is `Pinned`'s,
+// not the reading function's.
+trait Pinned<U> with () {
+    type It: Lift<U, X = U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Down {}
+
+impl Wrap<i32> for Down {
+    fn wrap(&self) -> i32 {
+        return 4;
+    }
+}
+
+impl Lift<i32> for Down {
+    type X = i32;
+
+    fn lift(&self) -> i32 {
+        return 5;
+    }
+}
+
+impl Pinned<i32> for Box {
+    type It = Down;
+
+    fn it(&self) -> Down {
+        return Down {};
+    }
+}
+
+fn via_clause_binding<U, H: Pinned<i32>>(h: &H) -> i32 {
+    return h.it().lift() + h.it().wrap();
+}
+
+// A binding on a supertrait clause, its argument the trait's own parameter.
+trait Sizes<W> with () {
+    type Y;
+
+    fn size(&self) -> Self::Y;
+}
+
+trait Measured<V>: Sizes<V, Y = V> with () {}
+
+trait Measurer<U> with () {
+    type It: Measured<U>;
+
+    fn it(&self) -> Self::It;
+}
+
+struct Ruler {}
+
+impl Sizes<i32> for Ruler {
+    type Y = i32;
+
+    fn size(&self) -> i32 {
+        return 6;
+    }
+}
+
+impl Measured<i32> for Ruler {}
+
+impl Measurer<i32> for Box {
+    type It = Ruler;
+
+    fn it(&self) -> Ruler {
+        return Ruler {};
+    }
+}
+
+fn via_inherited_binding<U, H: Measurer<i32>>(h: &H) -> i32 {
+    return h.it().size();
+}
+
+test "a supertrait clause reads the projection's associated type" {
+    assert via_supertrait(&Box { n: 1 }) == 2;
+}
+
+test "a binding on a projection's bound reads the bound's own frame" {
+    assert via_clause_binding::<String, Box>(&Box { n: 1 }) == 9;
+}
+
+test "a supertrait clause's binding reaches the projection" {
+    assert via_inherited_binding::<String, Box>(&Box { n: 1 }) == 6;
+}
+
+test "a projection's bound reads the trait's parameter pack" {
+    assert via_pack(&Box { n: 1 }) == 9;
+}
+
+test "a projection's bound reads the trait's parameter" {
+    assert via_param(&Box { n: 1 }) == 7;
+}
+
+test "a projection's bound reads Self" {
+    assert via_self(&Box { n: 5 }) == 5;
+}
+
+test "a projection's bound reads the family's parameter" {
+    assert via_family(&Lens {}) == 3;
+}

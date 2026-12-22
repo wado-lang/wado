@@ -1,0 +1,18 @@
+// Each site naming an unknown type reports it, so two parameters naming one
+// report it twice, each with its own position.
+
+fn first(_x: Missing) {}
+
+fn second(_y: Missing) {}
+
+test {}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 2,
+    "compile_errors_contains": [
+        ":4:14: analysis error: unknown type 'Missing'",
+        ":6:15: analysis error: unknown type 'Missing'"
+    ]
+}

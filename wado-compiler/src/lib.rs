@@ -90,6 +90,7 @@ mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
+mod write_check;
 mod write_sites;
 use crate::ast::{Item, Type, UseDecl, attrs_allow, inner_attrs_allow, lint};
 use std::sync::Arc;
@@ -192,6 +193,7 @@ pub use token::Span;
 pub use trace::{TraceSink, set_sink as set_trace_sink};
 use wasm_module_calls::calls_out_of_wasm_modules;
 use world_conformance::JudgedEntry;
+pub use write_check::{WriteError, check_writes};
 
 /// Build the diagnostic message for an unresolved `Type^Trait::method` call —
 /// `Type` does not implement `Trait` (see the WIR-build trait-bound check).
@@ -349,7 +351,7 @@ fn bind_monomorphized<H: CompilerHost>(
         // the scan matches, which a fresh instance still carries.
         let validated =
             synthesis::cm_binding::reject_unresolvable_payloads_monomorphized(flat, unbound)
-                .map_err(|message| bail_with(logger, Code::UnsupportedFeature, message))?;
+                .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
         synthesis::effect_dispatch::rewrite_resource_calls_monomorphized(flat, unbound);
         synthesis::cm_binding::rewrite_async_primitives_monomorphized(flat, &validated, unbound);
         let bound = flat.functions.len();
@@ -743,8 +745,8 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`compile_package`]. Each member is a path
-/// relative to `root`, `/`-separated.
+/// One package's source files, for [`compile_package`]. Each member is a
+/// folded path relative to `root`, which is also its `use` specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: String,
@@ -764,7 +766,7 @@ impl PackageSources {
     fn entry_source(&self) -> String {
         self.members
             .iter()
-            .map(|member| use_declaration("_", &format!("./{member}")))
+            .map(|member| use_declaration("_", member))
             .collect()
     }
 
@@ -812,7 +814,8 @@ impl PackageSources {
 
     /// The identity the package's load gives `member`.
     pub fn member_identity(&self, member: &str) -> String {
-        module_path::resolve_local_identity(&self.root, None, &format!("./{member}"))
+        module_path::resolve_local_identity(&self.root, None, member)
+            .expect("the package's load reported a member it cannot name")
     }
 
     /// Fold `index`, what a Kiln pipeline run with `member` as its entry
@@ -833,6 +836,7 @@ impl PackageSources {
                 member_identity.clone()
             } else {
                 module_path::resolve_local_identity(&self.root, Some(&member_identity), decl)
+                    .expect("a pipeline run names modules its load named")
             };
             into.insert(&decl, from, uri);
         }
@@ -1169,14 +1173,7 @@ fn collect_lib_surface(
                 Item::Interface(decl) if decl.visibility.is_public() => {
                     submodule_interfaces.push(decl.clone());
                 }
-                // Not `is_public`: a lowered type carries its fields whatever
-                // their scope, so an `internal` type reaches the CM interface
-                // through a `pub` one that holds it.
-                _ if item.type_decl().is_some()
-                    && item
-                        .visibility()
-                        .is_some_and(ast::Visibility::reaches_beyond_file) =>
-                {
+                _ if item.publishable_type_decl().is_some() => {
                     submodule_type_decls.push((source.clone(), item.clone()));
                 }
                 _ => {}
@@ -1792,12 +1789,22 @@ fn check_effects_and_moves<H: CompilerHost>(
         let _span = logger.span("effect-check/moves");
         affine_move_check::check_affine_moves_semantic(sem)
     };
+    let write_errors = {
+        let _span = logger.span("effect-check/writes");
+        write_check::check_writes(sem)
+    };
     let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) =
         scoped_places::scoped_place_diagnostics(sem, lints)
             .into_iter()
             .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
-    let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
+    let had_error = !diags.is_empty()
+        || !move_errors.is_empty()
+        || !write_errors.is_empty()
+        || !scoped_errors.is_empty();
+    for error in write_errors {
+        let _ = logger.error(error);
+    }
     for error in scoped_errors {
         let _ = logger.error(error);
     }
@@ -1858,7 +1865,9 @@ fn compile_after_load<H: CompilerHost>(
         logger,
         filename,
         None,
-    )?;
+        CheckedMarks::All,
+    )?
+    .built();
 
     // === Phase 14: Emit Wasm (WirPackage → Wasm component bytes) ===
     let wasm = {
@@ -1939,7 +1948,8 @@ fn build_after_load<H: CompilerHost>(
     logger: &Logger<'_, H>,
     filename: Option<String>,
     mut views: Option<&mut DumpViews>,
-) -> Result<Built, Bail> {
+    checked_marks: CheckedMarks<'_>,
+) -> Result<Pipeline, Bail> {
     let _skipped = optimize::pass_dump::SkipScope::enter(&options.opt.skip_passes);
     let module_name = filename.unwrap_or_else(|| "module".to_string());
     // Kept for attributing optimizer remarks to the entry file; `module_name`
@@ -1948,6 +1958,29 @@ fn build_after_load<H: CompilerHost>(
     let implicit_modules = load_result.implicit_modules.clone();
     let entry_ast = load_result.entry_ast.clone();
     let mut load_result = load_result;
+
+    let is_test_world = options.target_world.as_deref() == Some(TEST_WORLD);
+    assert!(
+        options.coverage.is_none() || is_test_world,
+        "coverage instruments the test world only"
+    );
+    let codegen_flags = parse_codegen_flags(
+        &options.codegen_flags,
+        options.opt_level,
+        is_test_world,
+        logger,
+    )?;
+    let remarks_logged = logger.would_log(compiler_host::Severity::Info);
+    let reverify = (remarks_logged
+        && codegen_flags.contract_checks
+        && matches!(checked_marks, CheckedMarks::All))
+    .then(|| Reverify {
+        load_result: load_result.clone(),
+        dependencies: dependencies.clone(),
+        options: options.clone(),
+        provided_import_fqs: provided_import_fqs.clone(),
+        filename: entry_filename.clone(),
+    });
 
     // === Phase 1a: Kiln `Request<T>` adapter rewrite ===
     kiln::request_adapter::inject_kiln_request_adapter(
@@ -1967,17 +2000,6 @@ fn build_after_load<H: CompilerHost>(
     // compilation refuses to continue on an incomplete one — the downstream
     // phases assume populated `state` / `tir_modules` — and its diagnostics have
     // already reached the host.
-    let is_test_world = options.target_world.as_deref() == Some(TEST_WORLD);
-    assert!(
-        options.coverage.is_none() || is_test_world,
-        "coverage instruments the test world only"
-    );
-    let codegen_flags = parse_codegen_flags(
-        &options.codegen_flags,
-        options.opt_level,
-        is_test_world,
-        logger,
-    )?;
     let liveness_scope = match &options.package {
         Some(package) => {
             let scope = package.scope(&load_result);
@@ -2017,10 +2039,10 @@ fn build_after_load<H: CompilerHost>(
     let marked_regions = sem.marked_regions().to_vec();
 
     // Clone the WIT subset before `sem` is destructured into codegen (issue
-    // #1654), so it survives the move. Captured pre-`--lib`-registration to
-    // match the removed second-analysis path; `is_complete()` guarantees the
+    // #1654), so it survives the move. Its CM registry is replaced once the
+    // `--lib` registrations below complete it; `is_complete()` guarantees the
     // registries are built.
-    let wit_emit_snapshot = options.embed_wit_contract.as_ref().map(|contract| {
+    let mut wit_emit_snapshot = options.embed_wit_contract.as_ref().map(|contract| {
         wit_emit::WitEmitSnapshot::new(
             snapshot_tir_modules(&sem.tir_modules),
             sem.types.clone(),
@@ -2181,7 +2203,7 @@ fn build_after_load<H: CompilerHost>(
         .map(|m| {
             m.items
                 .iter()
-                .filter_map(ast::Item::type_decl)
+                .filter_map(ast::Item::publishable_type_decl)
                 .map(|decl| decl.name.to_string())
                 .collect()
         })
@@ -2232,7 +2254,7 @@ fn build_after_load<H: CompilerHost>(
                 format!(
                     "type `{dup}` is defined in {}; the types a component \
                      publishes must have distinct names, and every type but a \
-                     file-private one in a submodule is published",
+                     file-private one is published",
                     modules.join(" and "),
                 ),
             ));
@@ -2255,7 +2277,7 @@ fn build_after_load<H: CompilerHost>(
         let published = entry
             .into_iter()
             .flat_map(|module| &module.items)
-            .filter(|item| item.type_decl().is_some())
+            .filter(|item| item.publishable_type_decl().is_some())
             .chain(lib_surface.published_type_decls().map(|(_, item)| item));
         let binder = LibTypeBinder::new(resolutions, registry, fq, &sem.modules, published);
         let mut entry = entry.cloned();
@@ -2373,7 +2395,6 @@ fn build_after_load<H: CompilerHost>(
         }
     }
 
-    let remarks_logged = logger.would_log(compiler_host::Severity::Info);
     // Owned: `sem` is taken apart below.
     let destructuring_fallbacks = if remarks_logged {
         let fallbacks = sem.destructuring_fallbacks().into_iter();
@@ -2445,6 +2466,11 @@ fn build_after_load<H: CompilerHost>(
         guest_interfaces.extend(lib_surface.submodule_interfaces.iter());
         if let Err(msg) = registry.register_lib_guest_effect_imports(&guest_interfaces, fq) {
             return Err(bail_with(logger, Code::DuplicateDefinition, msg));
+        }
+        // The component imports and exports what these registered, so its
+        // WIT reads them too.
+        if let Some(snapshot) = &mut wit_emit_snapshot {
+            snapshot.set_cm_interface_registry(Arc::clone(&tysys.cm_interface_registry));
         }
     }
 
@@ -2612,7 +2638,7 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
     let instantiated = {
         let _span = logger.span("monomorphize");
-        lower::contract_checks::check_marked_calls(&mut flat);
+        lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
         let judged_whole = (import_bounds.iter())
             .map(|bound| bound.entry.clone())
             .collect();
@@ -2722,6 +2748,14 @@ fn build_after_load<H: CompilerHost>(
 
     prelower_reach::audit(prelower_reached.as_ref(), &nir);
 
+    // A reverify has what it came for. The phases past here can still reject
+    // the program, and only the compile that reports it may.
+    if let CheckedMarks::Only(_) = checked_marks {
+        let entry = EntryCode::new(&nir, &space_modules);
+        let needless = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
+        return Ok(Pipeline::Reverified(needless.into_keys().collect()));
+    }
+
     // Emit optimizer remarks for residual value-semantic copies that survived
     // the NIR pipeline. NIR is the last IR with per-expression spans; see
     // `remarks` and WEP `wep-2026-06-03-optimizer-remarks.md`. Gated on the log
@@ -2729,6 +2763,13 @@ fn build_after_load<H: CompilerHost>(
     // out (the default CLI level is `warn`).
     if remarks_logged {
         let entry = EntryCode::new(&nir, &space_modules);
+        let needless_vouched = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
+        let needless_vouched = match reverify {
+            Some(reverify) if !needless_vouched.is_empty() => {
+                reverify.confirm(needless_vouched, logger.host())
+            }
+            _ => needless_vouched,
+        };
         let residual = remarks::collect_value_copy_remarks(&nir, &entry)
             .into_iter()
             .map(|mut remark| {
@@ -2751,11 +2792,7 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
-            .chain(remarks::collect_needless_unchecked_remarks(
-                &nir,
-                &entry,
-                &marked_calls,
-            ))
+            .chain(remarks::needless_vouched_remarks(needless_vouched))
             .chain(
                 nir.specialization_cap
                     .as_ref()
@@ -2833,14 +2870,97 @@ fn build_after_load<H: CompilerHost>(
     }
     wir_package.declare_memory64();
 
-    Ok(Built {
+    Ok(Pipeline::Built(Box::new(Built {
         nir,
         wir_package,
         entry_ast,
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
-    })
+    })))
+}
+
+/// Where [`build_after_load`] stops.
+enum Pipeline {
+    /// At optimized WIR, which a compile checking every marked call reaches.
+    Built(Box<Built>),
+    /// Short of WIR build, with the marked calls whose check the optimizer
+    /// removed: what a compile [`Reverify`] runs reaches.
+    Reverified(IndexSet<Span>),
+}
+
+impl Pipeline {
+    /// The program, from a compile under [`CheckedMarks::All`].
+    fn built(self) -> Built {
+        match self {
+            Self::Built(built) => *built,
+            Self::Reverified(_) => unreachable!("only a reverify stops short of WIR"),
+        }
+    }
+}
+
+/// Which calls `vouched` marks a compile under `-f contract-checks` checks.
+#[derive(Clone, Copy)]
+enum CheckedMarks<'m> {
+    /// Every one: what the flag asks for.
+    All,
+    /// Only these, by span, the rest left unchecked as a build without the
+    /// flag leaves them: what [`Reverify`] compiles.
+    Only(&'m IndexSet<Span>),
+}
+
+impl<'m> CheckedMarks<'m> {
+    fn only(self) -> Option<&'m IndexSet<Span>> {
+        match self {
+            Self::All => None,
+            Self::Only(only) => Some(only),
+        }
+    }
+}
+
+/// What a compile under `-f contract-checks` keeps to compile its program
+/// again, to confirm which marked calls are needless where a build without the
+/// flag is concerned. There only the calls still in question are checked, so
+/// a marked call already settled lends none of them a fact.
+struct Reverify {
+    load_result: loader::LoadResult,
+    dependencies: Option<Rc<semantics::Semantics>>,
+    options: CompilerOptions,
+    provided_import_fqs: IndexSet<String>,
+    filename: String,
+}
+
+impl Reverify {
+    /// Narrow `needless` to the marked calls whose check is removed with only
+    /// them checked, round after round until it holds: one removed by
+    /// another's check is dropped in the round that leaves the other out.
+    fn confirm<H: CompilerHost>(
+        self,
+        mut needless: IndexMap<Span, ModuleSource>,
+        host: &H,
+    ) -> IndexMap<Span, ModuleSource> {
+        let logger = Logger::new(host, LogLevel::Off);
+        loop {
+            let checked = needless.keys().copied().collect();
+            let Ok(Pipeline::Reverified(removed)) = build_after_load(
+                self.load_result.clone(),
+                self.dependencies.clone(),
+                self.options.clone(),
+                self.provided_import_fqs.clone(),
+                &logger,
+                Some(self.filename.clone()),
+                None,
+                CheckedMarks::Only(&checked),
+            ) else {
+                panic!("a program that passed optimization failed to pass it again");
+            };
+            let before = needless.len();
+            needless.retain(|span, _| removed.contains(span));
+            if needless.len() == before || needless.is_empty() {
+                return needless;
+            }
+        }
+    }
 }
 
 /// Deep-clone TIR modules into a fully independent, frozen view.
@@ -3018,7 +3138,9 @@ async fn dump_body(
         &logger,
         filename,
         Some(&mut views),
-    );
+        CheckedMarks::All,
+    )
+    .map(Pipeline::built);
     let (rejected, optimized_package, wir_package) = match built {
         Ok(built) => (false, Some(built.nir), Some(built.wir_package)),
         Err(Bail) if views.analysis.is_some() => (true, None, None),

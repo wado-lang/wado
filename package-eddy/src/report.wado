@@ -1,127 +1,41 @@
 //! What a report needs of a finding beyond the reviewer's words: the line it
-//! is at, and the test that reproduces it. A second model draws both from what
-//! the reviewer did, so the reviewer's own instructions hold nothing about how
-//! a finding is reported. The code then cuts the test out of the reviewer's
-//! tree and tries it alone, so neither model's word is taken for a
-//! reproduction.
+//! is at. A second model draws it from the diff, so the reviewer's own
+//! instructions hold nothing about how a finding is reported.
 
-use fs from "core:fs";
-use { Preopens } from "core:fs";
-use { from_string, to_string } from "core:json";
-use { Process } from "core:process";
-use { from_value } from "core:value";
+use { to_string } from "core:json";
 use { Client } from "wasi:http";
 use { MonotonicClock } from "wasi:clocks";
-use { Call } from "./agent.wado";
 use { ask_json, shaped, Credential, Usage } from "./anthropic.wado";
 use { numbered, shows } from "./diff.wado";
-use { git, try_git } from "./git.wado";
-use { Finding, Repro, Reviewed, Submission, Told } from "./review.wado";
-use { checkout_at, reset_snapshot, Worktree } from "./snapshot.wado";
-use { Ran, RunInput, Runner, Workspace, WriteInput, RUN_TIMEOUT } from "./tools.wado";
+use { Finding, Reviewed, Submission, Told } from "./review.wado";
 
 global REPORT: String = #"You prepare the findings of a code review for reporting. You do not judge, reword or drop a finding.
-You are given the FINDINGS a reviewer reported on a pull request, the CALLS it made while reviewing (each file it wrote, and each command it ran with the end of its output, in order), and the DIFF of the files the findings name, with the number of each line as the pull request leaves it.
-For each finding, in order, answer two things.
-line: the number of the one line in the DIFF where the defect the finding describes is. 0 if the DIFF does not show that line.
-repro: the test that reproduced the finding, or null if no run among the CALLS failed showing this finding. In it, paths is every file among the written ones that the run needs; run is the command of that failing run, copied exactly; expect is a short text copied exactly from that run's output, on one line, that a passing run would not print, such as the assertion's message.
+You are given the FINDINGS a reviewer reported on a pull request and the DIFF of the files they name, with the number of each line as the pull request leaves it.
+For each finding, in order, answer line: the number of the one line in the DIFF where the defect the finding describes is. 0 if the DIFF does not show that line.
 Answer with one JSON object and nothing else, one entry per finding in the same order:
-{"findings": [{"line": <number>, "repro": {"paths": ["<path>"], "run": ["<word>"], "expect": "<text>"}}]}"#;
+{"findings": [{"line": <number>}]}"#;
 
-/// The most of a written file, of a run's output from its end, and of the
-/// numbered diff that the reporter is shown, in bytes.
-global WRITTEN_SHOWN: i32 = 20_000;
-global OUTPUT_SHOWN: i32 = 8_000;
+/// The most of the numbered diff that the reporter is shown, in bytes.
 global DIFF_SHOWN: i32 = 400_000;
 
 /// What the reporter answers of one finding.
 struct Placed {
     line: i32 = 0,
-    repro: Option<Claim> = null,
-}
-
-/// What is said to reproduce a finding: the files, by path, rather than their
-/// content, which is read from the tree the reviewer left.
-struct Claim {
-    paths: List<String>,
-    run: List<String>,
-    expect: String,
 }
 
 struct Answer {
     findings: List<Placed>,
 }
 
-/// Reports `reviewed`, a review of `change` in the tree at `w` checked out at
-/// `commit`, by its steps: each reproduction that reports a finding, in the
-/// tree as its reproducer left it, or a review with no reproductions whole,
-/// and then the review keeps as findings only those a test reproduced again
-/// alone, where `w` can run one. A step that fails to report is named in the
-/// error and the others are still reported.
-/// What `model` took is added to `spent`.
+/// Gives each finding of `reviewed`, a review of `change`, the line of the
+/// diff it is at, as `model` places it. What `model` took is added to `spent`.
 pub fn report_all(
     credential: &mut Credential,
     model: String,
     change: &Submission,
-    w: &Workspace,
-    commit: &String,
     reviewed: &mut Reviewed,
     spent: &mut Usage,
-) -> Result<(), String> with (Client, Preopens, Process, MonotonicClock) {
-    let mut errors: List<String> = [];
-    let mut reported: List<Finding> = [];
-    if reviewed.reproductions.is_empty() {
-        replay(w, commit, &reviewed.calls);
-        if let Err(e) = report(credential, model, change, w, commit, reviewed, spent) {
-            errors.push(e);
-        }
-        reported = reviewed.findings;
-    }
-    for let i of 0..<reviewed.reproductions.len() {
-        let tried = &mut reviewed.reproductions[i];
-        if tried.findings.is_empty() {
-            continue;
-        }
-        replay(w, commit, &tried.calls);
-        if let Err(e) = report(credential, model, change, w, commit, tried, spent) {
-            errors.push(`reproduction ${i + 1}: ${e}`);
-        }
-        reported.extend(&tried.findings);
-    }
-    if w.runner matches { Some(_) } {
-        reset_snapshot(&w.repo, &w.root, commit);
-        reported = reported.into_iter().filter(|f| f.repro matches { Some(r) && r.verified }).collect();
-    }
-    reviewed.findings = reported;
-    return if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) };
-}
-
-/// The tree at `w`, reset to `commit`, with the files `calls` wrote.
-fn replay(w: &Workspace, commit: &String, calls: &List<Call>) with (Preopens, Process) {
-    if w.runner matches { null } {
-        return;
-    }
-    reset_snapshot(&w.repo, &w.root, commit);
-    for let c of calls {
-        if c.name == "Write" && !c.is_error {
-            w.call(&c.name, &c.input).unwrap();
-        }
-    }
-}
-
-/// Gives each finding of `reviewed`, a review of `change` in the tree at `w`
-/// checked out at `commit`, its line and its reproduction, as `model` draws
-/// them from what the reviewer did. A reproduction is then tried alone, where
-/// `w` can run one. What `model` took is added to `spent`.
-fn report(
-    credential: &mut Credential,
-    model: String,
-    change: &Submission,
-    w: &Workspace,
-    commit: &String,
-    reviewed: &mut Reviewed,
-    spent: &mut Usage,
-) -> Result<(), String> with (Client, Preopens, Process, MonotonicClock) {
+) -> Result<(), String> with (Client, MonotonicClock) {
     if reviewed.findings.is_empty() {
         return Ok(());
     }
@@ -129,47 +43,15 @@ fn report(
     if placed.len() != reviewed.findings.len() {
         return Err(`the reporter answered ${placed.len()} findings of ${reviewed.findings.len()}`);
     }
-    // Every patch is cut before the first reset takes the reviewer's files.
     for let [i, p] of placed.into_iter().enumerate() {
         let finding = &mut reviewed.findings[i];
         finding.line = if shows(&change.diff, &finding.file, p.line) { p.line } else { 0 };
-        if let Some(claim) = p.repro && w.runner matches { Some(_) } {
-            finding.repro = Some(untried(w, commit, claim));
-        }
-    }
-    for let finding of &mut reviewed.findings {
-        if let Some(repro) = &mut finding.repro && !repro.patch.is_empty() {
-            reset_snapshot(&w.repo, &w.root, commit);
-            match run_alone(w, repro) {
-                Ok(ran) => {
-                    repro.verified = reproduced(&ran, &repro.expect);
-                    repro.output = ran.report;
-                },
-                Err(e) => repro.output = e,
-            }
-        }
     }
     return Ok(());
 }
 
-/// `claim` as a reproduction yet to be tried: its files cut from the tree at
-/// `w` as a patch against `commit`. One that cannot be tried, for naming no
-/// command or no file that differs, has no patch and says why in `output`.
-fn untried(w: &Workspace, commit: &String, claim: Claim) -> Repro with (Preopens, Process) {
-    let cut: Result<String, String> = if claim.run.is_empty() {
-        Err("the reproduction names no command");
-    } else {
-        patch_of(w, commit, &claim.paths);
-    };
-    let [patch, output] = match cut {
-        Ok(patch) => [patch, ""],
-        Err(e) => ["", e],
-    };
-    return Repro { patch, run: claim.run, expect: claim.expect, verified: false, output };
-}
-
-/// What the reporter reads: the findings in the reviewer's words, what the
-/// reviewer wrote and ran, and the diff of the files the findings name.
+/// What the reporter reads: the findings in the reviewer's words and the diff
+/// of the files they name.
 fn request(change: &Submission, reviewed: &Reviewed) -> String {
     let mut told: List<Told> = [];
     let mut files: List<String> = [];
@@ -182,187 +64,36 @@ fn request(change: &Submission, reviewed: &Reviewed) -> String {
 ${to_string(&told).unwrap()}
 </findings>
 
-<calls>
-${calls_shown(&reviewed.calls)}</calls>
-
 <diff>
 ${if shown.len() <= DIFF_SHOWN { shown } else { "(too large to show: answer 0 for every line)\n" }}</diff>`;
 }
 
-/// The files the reviewer wrote and the runs it made, in order. A call that
-/// was refused did nothing.
-fn calls_shown(calls: &List<Call>) -> String {
-    let mut out = "";
-    for let c of calls {
-        if c.is_error {
-            continue;
-        }
-        if c.name == "Write" {
-            let wrote = from_value::<WriteInput>(&c.input).unwrap();
-            let cut = wrote.content.substr_bytes(0, wrote.content.floor_char_boundary(WRITTEN_SHOWN));
-            out.push_str(`<wrote path="${wrote.file_path}">\n${cut}\n</wrote>\n`);
-        } else if c.name == "Run" {
-            let command = from_value::<RunInput>(&c.input).unwrap().command();
-            let output = c.output.unwrap_or("");
-            let from = output.ceil_char_boundary(i32::max(0, output.len() - OUTPUT_SHOWN));
-            out.push_str(
-                `<ran command='${to_string(&command).unwrap()}'>\n${output.substr_bytes(from, output.len())}\n</ran>\n`,
-            );
-        }
-    }
-    return out;
+test "the reporter answers a line for each finding" {
+    let answer = shaped::<Answer>(&`{"findings": [{"line": 0}, {"line": 12}]}`).unwrap();
+    assert answer.findings[0].line == 0 && answer.findings[1].line == 12;
 }
 
-/// What the tree at `w` changed in `paths` since `commit`, new files included.
-fn patch_of(w: &Workspace, commit: &String, paths: &List<String>) -> Result<String, String> with (Preopens, Process) {
-    let mut inside: List<String> = [];
-    for let p of paths {
-        match w.resolve(p)?.strip_prefix(`${w.root}/`) {
-            Some(relative) => inside.push(relative.to_string()),
-            null => {
-                return Err(`${*p} names the whole tree, not a file of the reproduction`);
-            },
-        }
-    }
-    if inside.is_empty() {
-        return Err("the reproduction names no file");
-    }
-    // `git diff` shows an untracked file only once the index knows of it, and
-    // an ignored one only when forced in.
-    let mut add = ["add", "--force", "--intent-to-add", "--"] as List<String>;
-    add.extend(&inside);
-    let tree = Worktree::of(&w.repo, &w.root);
-    if try_git(tree.args(add)) matches { null } {
-        return Err("a file of the reproduction is not in the tree");
-    }
-    let mut diff = ["diff", "--binary", *commit, "--"] as List<String>;
-    diff.extend(&inside);
-    let patch = tree.git(diff);
-    if patch.is_empty() {
-        return Err("the files of the reproduction do not differ from the reviewed commit");
-    }
-    return Ok(patch);
-}
-
-/// `repro`'s run in the tree at `w`, a clean checkout, with its patch applied.
-fn run_alone(w: &Workspace, repro: &Repro) -> Result<Ran, String> with (Preopens, Process) {
-    apply(w, &repro.patch)?;
-    return w.run_command(&repro.run, RUN_TIMEOUT);
-}
-
-fn apply(w: &Workspace, patch: &String) -> Result<(), String> with (Preopens, Process) {
-    // Beside the tree, where no tool lists it.
-    let name = `${fs::Path::parse(&w.root).unwrap().file_name().unwrap()}.patch`;
-    let path = `${w.root}.patch`;
-    fs::write(&path, patch).map_err(|e| `${e}`)?;
-    let applied = try_git(Worktree::of(&w.repo, &w.root).args(["apply", `../${name}`]));
-    fs::remove_file(&path).map_err(|e| `${e}`)?;
-    return match applied {
-        Some(_) => Ok(()),
-        null => Err("the patch does not apply to the reviewed commit"),
+test "the reporter reads the findings and the diff of their files" {
+    let diff = "diff --git a/a.rs b/a.rs
+--- a/a.rs
++++ b/a.rs
+@@ -1 +1 @@
+-x
++y
+diff --git a/b.rs b/b.rs
+--- a/b.rs
++++ b/b.rs
+@@ -1 +1 @@
+-p
++q
+";
+    let change = Submission { heading: "PULL REQUEST #1: t", diff };
+    let reviewed = Reviewed {
+        findings: [
+            Finding { file: "a.rs", summary: "s", detail: "d" },
+        ],
     };
-}
-
-/// Whether `ran` shows the defect: a failure that prints `expect`. The test
-/// asserts the right behaviour, so its failure is the defect, and the text
-/// tells that failure from a test that did not compile, which `cargo` ends
-/// the same way.
-fn reproduced(ran: &Ran, expect: &String) -> bool {
-    return !ran.succeeded && !expect.is_empty() && ran.report.contains(expect);
-}
-
-test "a finding is reproduced only by a run that fails and prints what was expected" {
-    let failed = Ran { succeeded: false, report: "exit code 101\nassertion `left == right` failed" };
-    assert reproduced(&failed, &"left == right");
-    assert !reproduced(&failed, &"another message");
-    assert !reproduced(&failed, &"");
-    assert !reproduced(&Ran { succeeded: true, report: "left == right" }, &"left == right");
-}
-
-test "the reporter reads what the reviewer wrote and ran, not what was refused" {
-    let calls: List<Call> = [
-        Call { name: "Grep", input: from_string(`{"pattern": "x"}`).unwrap(), is_error: false },
-        Call {
-            name: "Write",
-            input: from_string(`{"file_path": "tests/t.rs", "content": "fn t() {}"}`).unwrap(),
-            is_error: false,
-        },
-        Call { name: "Run", input: from_string(`{"args": ["test", "a b"]}`).unwrap(), is_error: true },
-        Call {
-            name: "Run",
-            input: from_string(`{"args": ["test", "--test", "t"], "timeout": 60}`).unwrap(),
-            is_error: false,
-            output: Some("exit code 101"),
-        },
-    ];
-    assert calls_shown(&calls) == #"<wrote path="tests/t.rs">
-fn t() {}
-</wrote>
-<ran command='["cargo","test","--test","t"]'>
-exit code 101
-</ran>
-"#;
-}
-
-test "the reporter may leave a finding without a reproduction" {
-    let answer = shaped::<Answer>(
-        &`{"findings": [
-            {"line": 0, "repro": null},
-            {"line": 12, "repro": {"paths": ["tests/b.rs"], "run": ["test", "--test", "b"], "expect": "boom"}}
-        ]}`,
-    ).unwrap();
-    assert answer.findings[0].repro matches { null };
-    assert answer.findings[1].line == 12;
-    assert answer.findings[1].repro matches { Some(r) && r.paths == ["tests/b.rs"] && r.expect == "boom" };
-}
-
-test "a reproduction's files leave the tree as a patch that applies to a clean one" {
-    let repo = "build/repro-test";
-    fs::remove_dir_all(repo).unwrap();
-    fs::create_dir_all(repo).unwrap();
-    fs::write(`${repo}/Cargo.toml`, &"[workspace]\n").unwrap();
-    fs::write(`${repo}/kept.txt`, &"old\n").unwrap();
-    git(["-C", repo, "init", "--quiet"]);
-    git(["-C", repo, "add", "--all"]);
-    git(["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--message", "base"]);
-    let commit = git(["-C", repo, "rev-parse", "HEAD"]).trim().to_string();
-    let root = checkout_at(&repo, &"tree", &commit).root;
-    let w = Workspace { root, repo, runner: Some(Runner {
-        target_dir: "build/target",
-        cargo_home: "",
-        rustup_home: "",
-        mise_data_dir: "",
-    }) };
-
-    fs::create_dir_all(`${root}/tests`).unwrap();
-    fs::write(`${root}/tests/new.rs`, &"#[test] fn t() {}\n").unwrap();
-    fs::write(`${root}/kept.txt`, &"new\n").unwrap();
-    fs::write(`${root}/unnamed.txt`, &"another finding's\n").unwrap();
-    git(["init", "--quiet", `${root}/nested`]);
-    fs::write(`${root}/nested/fixture.txt`, &"a run's\n").unwrap();
-    let patch = patch_of(&w, &commit, &["tests/new.rs", "/kept.txt"]).unwrap();
-    assert patch_of(&w, &commit, &["tests/absent.rs"]).is_err();
-    assert patch_of(&w, &commit, &["Cargo.toml"]).is_err();
-    assert patch_of(&w, &commit, &["../outside.rs"]).is_err();
-    assert patch_of(&w, &commit, &[]).is_err();
-    let commandless = untried(&w, &commit, Claim {
-        paths: ["tests/new.rs"],
-        run: [],
-        expect: "e",
-    });
-    assert commandless.patch == "" && commandless.output.contains("no command");
-    let whole = untried(&w, &commit, Claim {
-        paths: ["tests/new.rs"],
-        run: ["cargo", "test"],
-        expect: "e",
-    });
-    assert whole.patch.contains("tests/new.rs") && whole.output == "" && !whole.verified;
-
-    reset_snapshot(&repo, &root, &commit);
-    assert !fs::exists(`${root}/tests/new.rs`) && !fs::exists(`${root}/nested`);
-    apply(&w, &patch).unwrap();
-    assert fs::read_to_string(`${root}/tests/new.rs`).unwrap() == "#[test] fn t() {}\n";
-    assert fs::read_to_string(`${root}/kept.txt`).unwrap() == "new\n";
-    assert !fs::exists(`${root}/unnamed.txt`);
-    assert apply(&w, &patch).is_err();
+    let asked = request(&change, &reviewed);
+    assert asked.starts_with("<findings>\n[{\"file\":\"a.rs\"");
+    assert asked.contains("     1 +y") && !asked.contains("+q");
 }

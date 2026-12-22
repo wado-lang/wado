@@ -37,12 +37,12 @@ export fn run() with Stdout {
     let mut b = Buf { v: 0, pad: 0 };
     let mut i = 0;
     while i < 4 {
-        b.v = b.v + 0;
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
+        b.v = b.v + builtin::black_box(0);
         if probe(&mut b) > 0 {
             b.v = b.v + 1;
         }
-        b.v = b.v + 0;
+        b.v = b.v + builtin::black_box(0);
         i = i + 1;
     }
     println(`${b.v}`);

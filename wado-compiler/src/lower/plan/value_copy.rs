@@ -277,10 +277,10 @@ pub fn plan(
     for f in &flat.functions {
         let f = f.borrow();
         let receiver = f.params.first().map(|p| p.type_id);
-        if receiver.is_some_and(|ty| type_table.is_mut_ref(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_spelled_mut_ref(ty)) {
             mut_receiver_methods.insert(f.module_source.clone(), f.name.clone());
         }
-        if receiver.is_some_and(|ty| type_table.is_reference(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_spelled_reference(ty)) {
             ref_receiver_methods.insert(f.module_source.clone(), f.name.clone());
         }
         if f.def_id.is_some() && f.def_id == list_index_assign {
@@ -291,7 +291,7 @@ pub fn plan(
             f.name.clone(),
             f.params
                 .iter()
-                .map(|p| type_table.is_mut_ref(p.type_id))
+                .map(|p| type_table.is_spelled_mut_ref(p.type_id))
                 .collect(),
         );
     }
@@ -442,22 +442,17 @@ impl<'a> CopyNeeds<'a> {
 /// `TypeParam`s in. Each arg is in the parent frame's terms; frames borrow
 /// per descent, so classification never interns substituted types.
 struct EnvFrame<'a> {
-    /// The declaration `args` instantiate; `None` under a projection, whose
-    /// frame gives only `family`.
-    template: Option<DefId>,
+    /// The declaration `args` instantiate.
+    template: DefId,
     args: &'a [TypeId],
-    /// The arguments a generic associated type's projection gives the
-    /// family's own parameters, in the parent frame's terms.
-    family: &'a [TypeId],
     parent: Option<&'a EnvFrame<'a>>,
 }
 
 impl EnvFrame<'_> {
     /// What this frame gives `param`, where `param` is its template's.
     fn arg(&self, param: TypeParamId) -> Option<TypeId> {
-        let template = self.template?;
         assert_eq!(
-            param.owner, template,
+            param.owner, self.template,
             "a member names its template's parameters"
         );
         self.args.get(param.index as usize).copied()
@@ -468,23 +463,51 @@ impl EnvFrame<'_> {
 /// `true` (copy) is the safe answer.
 const NEEDS_COPY_DEPTH_LIMIT: usize = 32;
 
-/// Resolve `param::assoc_name` to a concrete type without interning.
-/// `None` when the param stays abstract or the resolution is unrecorded.
+/// Resolve `projection` to a concrete type without interning: what the trait
+/// it names, at the arguments it names, binds there. `None` when a part stays
+/// abstract or monomorphization asked no such question.
 fn resolve_projection_in_env(
-    param_id: TypeId,
-    assoc_name: &str,
+    projection: &ResolvedType,
     env: Option<&EnvFrame<'_>>,
     type_table: &TypeTable,
 ) -> Option<TypeId> {
-    let concrete = resolve_param_in_env(param_id, env, type_table)?;
-    let concrete = type_table.peel_refs(concrete);
-    if let Some(resolved) = type_table.resolve_assoc_type(concrete, assoc_name) {
+    let ResolvedType::AssocTypeProjection {
+        param_id,
+        assoc_name,
+        args,
+        owning_trait,
+        trait_args,
+        ..
+    } = projection
+    else {
+        unreachable!("only a projection is resolved as one");
+    };
+    let resolve_all = |types: &[TypeId]| -> Option<Vec<TypeId>> {
+        (types.iter())
+            .map(|&ty| resolve_param_in_env(ty, env, type_table))
+            .collect()
+    };
+    let trait_args = match trait_args {
+        Some(at) => Some(resolve_all(at)?),
+        None => None,
+    };
+    let args = resolve_all(args)?;
+    let answered = |base: TypeId| {
+        type_table.answered_projection(
+            base,
+            *owning_trait,
+            trait_args.clone(),
+            assoc_name,
+            args.clone(),
+        )
+    };
+    let concrete = resolve_param_in_env(*param_id, env, type_table)?;
+    let concrete = type_table.peel_spelled_refs(concrete);
+    if let Some(resolved) = answered(concrete) {
         return Some(resolved);
     }
     let base = type_table.representation_head(concrete);
-    (base != concrete)
-        .then(|| type_table.resolve_assoc_type(base, assoc_name))
-        .flatten()
+    (base != concrete).then(|| answered(base)).flatten()
 }
 
 fn resolve_param_in_env(
@@ -557,9 +580,8 @@ fn copy_shaped(
         // one of its payloads does.
         ResolvedType::Variant { def, type_args } => {
             let frame = EnvFrame {
-                template: Some(*def),
+                template: *def,
                 args: type_args,
-                family: &[],
                 parent: env,
             };
             let env = (!type_args.is_empty()).then_some(&frame);
@@ -572,32 +594,15 @@ fn copy_shaped(
         }
         // An unresolvable projection gets `true`: a spurious copy is
         // safe, a missed one aliases.
-        ResolvedType::AssocTypeProjection {
-            param_id,
-            assoc_name,
-            args,
-            ..
-        } => match resolve_projection_in_env(*param_id, assoc_name, env, type_table) {
-            Some(payload) => {
-                let frame = EnvFrame {
-                    template: None,
-                    args: &[],
-                    family: args,
-                    parent: env,
-                };
-                needs_copy_in_env(payload, Some(&frame), type_table, depth + 1, walk)
+        projection @ ResolvedType::AssocTypeProjection { .. } => {
+            match resolve_projection_in_env(projection, env, type_table) {
+                // Answered at concrete arguments, it names no parameter.
+                Some(payload) => needs_copy_in_env(payload, None, type_table, depth + 1, walk),
+                None => true,
             }
-            None => true,
-        },
-        ResolvedType::AssocParam(param) => {
-            let frame = env.expect("a family parameter is read under its projection's frame");
-            needs_copy_in_env(
-                frame.family[param.index as usize],
-                frame.parent,
-                type_table,
-                depth + 1,
-                walk,
-            )
+        }
+        ResolvedType::AssocParam(_) => {
+            unreachable!("a projection is read at its arguments, so no family parameter is left")
         }
         // A bare param with no frame is an unmonomorphized template
         // body — no copy decision applies.

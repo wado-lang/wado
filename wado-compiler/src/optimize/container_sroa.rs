@@ -1031,7 +1031,7 @@ fn demote_element_reading_queries(
         // A bodyless function's signature types may already be gone.
         f.body.as_ref()?;
         let first = f.params.first()?;
-        let ty = type_table.peel_refs(first.type_id);
+        let ty = type_table.peel_spelled_refs(first.type_id);
         f.id.filter(|_| matches!(type_table.get(ty), ResolvedType::BuiltinArray(_)))
     });
     let mut length_only: IndexSet<FuncId> = queries.iter().copied().chain(array_subjects).collect();

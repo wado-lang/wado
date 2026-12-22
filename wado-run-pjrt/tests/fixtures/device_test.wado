@@ -1,0 +1,20 @@
+//! Tests `wado test --on wado-run-pjrt` hands to the runner: each reaches the
+//! device, and `core:eval` reaches `wado`.
+
+use { eval } from "core:eval";
+use { PjrtHost } from "../../src/pjrt.wado";
+
+test "a test reaches the device" {
+    assert PjrtHost::platform().unwrap() == "cpu";
+}
+
+test "a test evaluates through wado" {
+    let out = eval(`use { println, Stdout } from "core:cli";
+export fn run() with Stdout { println("evaluated"); }`).unwrap();
+    assert out.stdout == "evaluated\n";
+}
+
+#[expect_trap]
+test "a trap on the runner is the test's" {
+    PjrtHost::compile("not a module").unwrap();
+}

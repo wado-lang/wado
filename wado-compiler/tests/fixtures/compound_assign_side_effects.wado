@@ -156,5 +156,33 @@ test "a write to a global's field lands on the global" {
     assert HELD.value == 2;
 }
 
+// The `&mut` an index accessor lends is a reference, read once.
+struct Rack {
+    cells: List<Cell>,
+}
+
+global mut LEND_CALLS: i32 = 0;
+
+impl IndexRefMut<i32> for Rack {
+    type Output = Cell;
+
+    fn index_ref_mut(&mut self, i: i32) -> &mut Cell {
+        LEND_CALLS += 1;
+        return self.cells.index_ref_mut(i);
+    }
+}
+
+test "an index accessor's lend is taken once" {
+    LEND_CALLS = 0;
+    let mut rack = Rack { cells: [Cell { value: 1 }] };
+    rack[0].value += 1;
+    assert LEND_CALLS == 1;
+    for let i of 0..<1 {
+        rack[i].value -= 3;
+    }
+    assert LEND_CALLS == 2;
+    assert rack.cells[0].value == -1;
+}
+
 __DATA__
 {"test": {}}

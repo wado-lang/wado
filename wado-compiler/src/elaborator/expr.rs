@@ -10,7 +10,7 @@ use crate::ast::{
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, mangle_generic_name, split_local_method};
+use crate::name::{FqTraitName, RefKind, mangle_generic_name, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -22,6 +22,7 @@ use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
+use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::solver_bridge::ImplAsk;
@@ -45,7 +46,7 @@ use crate::elaborator::control_flow::{
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{
-    AssignPlace, DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
+    DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
 };
 use crate::elaborator::types::{
     ImplMemberKind, RealTypeParams, StructFieldInfo, newtype_member_owner,
@@ -237,7 +238,7 @@ fn debug_assert_key_matches(impl_key: Option<TypeId>, elaborated: TypeId) {
 /// `(name, defining module, type arguments)`. Shared by the resolve and reify
 /// spread-field projections so both classify a base identically.
 pub(super) fn peel_to_struct(tt: &TypeTable, type_id: TypeId) -> Option<(StructDef, Vec<TypeId>)> {
-    let peeled = tt.peel_refs(type_id);
+    let peeled = tt.peel_spelled_refs(type_id);
     match tt.get(peeled) {
         // An anonymous shape names no declaration, so the head is what
         // answers for it — a `DefId` would drop the whole anon-composition
@@ -462,22 +463,13 @@ fn char_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<Stri
         .then(|| "char can only be cast to integer types".to_string())
 }
 
-/// Whether the reference `id` is `&mut`, and its referent.
-fn reference_parts(tt: &TypeTable, id: TypeId) -> Option<(bool, TypeId)> {
-    match tt.get(tt.representation_head(id)) {
-        ResolvedType::Ref(referent) => Some((false, *referent)),
-        ResolvedType::MutRef(referent) => Some((true, *referent)),
-        _ => None,
-    }
-}
-
 /// The reason a cast to a reference is refused: only a reference converts to
 /// one, whose referent it already is, and `&mut` narrows to `&`. A cast to
 /// anything else reads through its operand's references first.
 fn ref_cast_hint(tt: &TypeTable, source: TypeId, target: TypeId) -> Option<String> {
-    let (to_mut, to) = reference_parts(tt, target)?;
-    match reference_parts(tt, source) {
-        Some((false, _)) if to_mut => {
+    let (to_kind, to) = tt.reference(target)?;
+    match tt.reference(source) {
+        Some((RefKind::ImmutableReference, _)) if to_kind == RefKind::Mut => {
             Some("`as` narrows `&mut` to `&`, never the reverse".to_string())
         }
         Some((_, from)) => representation_refusal(tt, from, to),
@@ -738,7 +730,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .borrow_mut()
                 .close_effect_rows_read_since(reads, &closing);
         }
-        self.record_expression_type(ast_id, type_id);
+        // A literal converted through `From` keeps its own type; the
+        // conversion's call is what has `type_id`.
+        let own_type = self
+            .sem
+            .types
+            .literal_conversions
+            .get(&ast_id)
+            .map_or(type_id, |conversion| conversion.literal_type);
+        self.record_expression_type(ast_id, own_type);
         if matches!(
             expr,
             Expr::Call(_)
@@ -1282,10 +1282,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Reify rebuilds the `Local` (`reify_ident`);
-                    // record the place so `assign_to_target` can classify an
-                    // ident l-value without the resolved `kind`.
-                    self.record_assign_place(ident.id, AssignPlace::Local);
                     type_id
                 }
                 VarRef::Capture {
@@ -1294,30 +1290,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Reify rebuilds the `Capture`. A by-value
-                    // capture is not an l-value, so no place is recorded.
                     type_id
                 }
                 VarRef::DerefCapture {
                     index: _,
-                    ref_type_id,
+                    ref_type_id: _,
                     inner_type_id,
                     defining_ast_id,
                 } => {
                     self.record_reference_opt(ident.id, defining_ast_id);
-                    // Deref capture: `*self.$capture_N` where the field holds
-                    // `&mut T` (mutable closure capture). Reify
-                    // rebuilds the `*capture` shape; record the place so the
-                    // assign path can validate it (assignable iff the captured
-                    // reference is `&mut`, not a shared `&`).
-                    let through_mut_ref = !matches!(
-                        self.tysys.type_table.borrow().get(ref_type_id),
-                        ResolvedType::Ref(_)
-                    );
-                    self.record_assign_place(
-                        ident.id,
-                        AssignPlace::DerefCapture { through_mut_ref },
-                    );
                     inner_type_id
                 }
             };
@@ -1368,13 +1349,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !ident.type_args_on_prefix {
                 return self.value_without_turbofish(ident, assoc.ty);
             }
-            self.reject_unresolved_args(&ident.type_args);
-            // The constant reads no argument, so a `_` among them asks for
-            // nothing, as an omitted one does.
-            let owner_type = self.with_writable_holes(|e| {
+            // The constant reads no argument.
+            let owner_type = self.with_written_holes(WrittenHole::Omitted, |e| {
                 e.resolve_generic_type(owner.id, &owner.name, &ident.type_args, ident.span)
             });
-            self.unwrite_holes_in(owner_type);
             return if owner_type == TypeTable::ERROR {
                 TypeTable::ERROR
             } else {
@@ -1398,42 +1376,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return result;
         }
 
-        // Check for global variables in current module
-        if let Some(&(ty, mutable)) = self.sem.decls.current_module_globals.get(&ident.name) {
-            self.record_item_reference_by_name(ident.id, &ident.name);
-            // Reify rebuilds the `GlobalVarGet`; record the place so
-            // `assign_to_target` validates global mutability + emits the
-            // `GlobalVarSet` projection without the resolved `kind`.
-            self.record_assign_place(
-                ident.id,
-                AssignPlace::Global {
-                    name: ident.name.clone(),
-                    mutable,
-                },
-            );
-            return self.value_without_turbofish(ident, ty);
-        }
-
-        // Check for imported global variables
-        if let Some((original_name, ty, mutable)) = self
+        // A global of this module, or an imported one.
+        let global = (self
             .sem
             .decls
-            .imported_globals
+            .current_module_globals
             .get(&ident.name)
-            .map(|(_src, orig, ty, m)| (orig.clone(), *ty, *m))
-        {
+            .copied())
+        .or_else(|| {
+            (self.sem.decls.imported_globals.get(&ident.name))
+                .map(|&(_, _, ty, mutable)| (ty, mutable))
+        });
+        if let Some((ty, mutable)) = global {
             self.record_item_reference_by_name(ident.id, &ident.name);
-            // Reify rebuilds the imported `GlobalVarGet` (keyed by
-            // the original name); record the place for the assign path. Keep
-            // the original (source) name for the immutable-global diagnostic,
-            // matching the pre-7-B message that read it off `GlobalVarGet`.
-            self.record_assign_place(
-                ident.id,
-                AssignPlace::Global {
-                    name: original_name,
-                    mutable,
-                },
-            );
+            if mutable {
+                self.sem.types.mutable_global_reads.insert(ident.id);
+            }
             return self.value_without_turbofish(ident, ty);
         }
 
@@ -1837,7 +1795,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(expected) = expected_type
             && let Some(instance) = self.compute_func_ref_type_from_sig(sig, written)
         {
-            let expected = self.tysys.type_table.borrow().peel_refs(expected);
+            let expected = self.tysys.type_table.borrow().peel_spelled_refs(expected);
             self.equate(instance, expected);
         }
         let args: Vec<TypeId> = written
@@ -1882,7 +1840,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return type_id;
         }
-        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_refs(ty));
+        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_spelled_refs(ty));
         let Some(expected) = expected.filter(|&ty| {
             matches!(
                 self.tysys.type_table.borrow().get(ty),
@@ -2411,7 +2369,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.resolve_expr(&index.index, ctx, None);
             return expr_type;
         }
-        let base_type_id = self.tysys.through_ref(expr_type);
+        let base_type_id = self.tysys.index_subject(expr_type, access.routes());
         let base_type = self.tysys.type_table.borrow().get(base_type_id).clone();
 
         // Handle tuple indexing: t[0] is equivalent to t.0
@@ -2576,11 +2534,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        let base_type_id = self.tysys.through_ref(receiver);
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        let find = |this: &mut Self, item: CompilerItem| {
+        // A read and its store-back each take the impl that answers them.
+        let base_type_id = self.tysys.index_subject(receiver, access.routes());
+        let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
             let method = this.tysys.operator_method_name(item);
-            this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let lookup = this.tysys.newtype_base_lookup(base);
+            this.index_lookup_or_newtype_base(base, lookup, |s, t| {
                 s.find_indexing_trait_impl(t, item, &method, Some(index_type))
             })
             .map(|(info, _)| info)
@@ -2588,7 +2547,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some((route, info)) = access
             .routes()
             .iter()
-            .find_map(|&item| find(self, item).map(|info| (item, info)))
+            .find_map(|&item| find(self, base_type_id, item).map(|info| (item, info)))
         else {
             if self.report_unmet_trait_impl_bound(
                 base_type_id,
@@ -2629,7 +2588,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             },
         );
         self.settle_store_back(id, access, route, |this| {
-            let Some(assign) = find(this, CompilerItem::IndexAssign) else {
+            let store = this
+                .tysys
+                .index_subject(receiver, &[CompilerItem::IndexAssign]);
+            let Some(assign) = find(this, store, CompilerItem::IndexAssign) else {
                 return false;
             };
             this.record_index_assign(id, span, &assign);
@@ -2648,17 +2610,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<TypeId> {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
-        let base_type_id = self.tysys.through_ref(recv_type);
-        if !self.tysys.has_struct_head(base_type_id) {
+        let read = self
+            .tysys
+            .index_subject(recv_type, IndexAccess::Value.routes());
+        if !self.tysys.has_struct_head(read) {
             return None;
         }
-        let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-        self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+        let read_lookup = self.tysys.newtype_base_lookup(read);
+        self.index_lookup_or_newtype_base(read, read_lookup, |s, t| {
             s.find_index_trait_impl(t, None)
         })
         .and_then(|(i, _)| i.index_type)
         .or_else(|| {
-            self.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
+            let store = self
+                .tysys
+                .index_subject(recv_type, &[CompilerItem::IndexAssign]);
+            let store_lookup = self.tysys.newtype_base_lookup(store);
+            self.index_lookup_or_newtype_base(store, store_lookup, |s, t| {
                 s.find_index_assign_trait_impl(t, None)
             })
             .and_then(|(i, _)| i.index_type)
@@ -3268,13 +3236,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .map(|(t, _)| *t)
                         .find(|&t| t != TypeTable::NEVER)
                 })
-                .unwrap_or_else(|| {
-                    // All arms return `never` — the match itself is `never`.
-                    arm_bodies
-                        .first()
-                        .map(|(t, _)| *t)
-                        .unwrap_or(TypeTable::UNIT)
-                })
+                // Every arm is `never`, or there is none: then the scrutinee
+                // has no value. Either way the match never completes.
+                .unwrap_or(TypeTable::NEVER)
         });
 
         // Whichever order the arms are written in: the first-arm pick above
@@ -3369,7 +3333,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(_, pattern)| pattern)
             .collect();
         let missing = exhaustiveness::uncovered(&guardless);
-        if missing.is_empty() {
+        if missing.is_empty() || self.is_uninhabited(scrutinee_type) {
             return;
         }
         let message = if matches!(missing.as_slice(), [Witness::Wild]) {
@@ -3411,7 +3375,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ast::Pattern::Error(_) => return None,
             ast::Pattern::Wildcard => Pat::Wild,
             ast::Pattern::Ident { .. } | ast::Pattern::MutIdent { .. } => Pat::Wild,
-            ast::Pattern::Literal(lit) => return self.exh_literal(lit, scrutinee_type),
+            ast::Pattern::Literal { value, .. } => return self.exh_literal(value, scrutinee_type),
             ast::Pattern::Variant {
                 variant_name,
                 variant_qualifier,
@@ -3533,7 +3497,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn is_uninhabited_within(&self, ty: TypeId, walk: &mut CutWalk<TypeId>) -> bool {
         let (head, elems) = {
             let tt = self.tysys.type_table.borrow();
-            let head = tt.representation_head(ty);
+            let head = tt.object_kind(ty);
             if tt.is_never(head) {
                 return true;
             }
@@ -3616,9 +3580,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Literal::Number(..) | Literal::Byte(_) | Literal::Char(_) | Literal::Bool(_) => {
                 util::literal_pattern(lit).ok()?
             }
-            Literal::String(..) => {
-                return (!self.string_pattern_mismatch(scrutinee_type)).then_some(Pat::Opaque);
-            }
+            // Text is unbounded, so a string literal covers no case outright.
+            Literal::String(..) => return Some(Pat::Opaque),
             // `null` is the `None` case where the scrutinee has one.
             Literal::Null => {
                 let none = self
@@ -3902,9 +3865,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // Only the outermost `&mut` narrows to `&`, as `ref_cast_hint`
                 // judges: through an inner one, a `&` stored in the slot would
                 // still read as `&mut` from the source.
-                match (reference_parts(&tt, source), reference_parts(&tt, target)) {
-                    (Some((from_mut, from)), Some((to_mut, to)))
-                        if from_mut == to_mut || (outermost && from_mut) =>
+                match (tt.reference(source), tt.reference(target)) {
+                    (Some((from_kind, from)), Some((to_kind, to)))
+                        if from_kind == to_kind || (outermost && from_kind == RefKind::Mut) =>
                     {
                         (source, target) = (from, to);
                         outermost = false;
@@ -3941,13 +3904,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
+        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         // A cast names its own result type, so nothing downstream reports an
         // unresolved target: reify's `ann_expression_types` filters the
         // recorded `UNKNOWN` out and its `.expect` is what fails instead.
-        if self.reject_unresolved_annotation(&cast.target_type) {
-            return TypeTable::ERROR;
-        }
-        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         if target_type == TypeTable::UNKNOWN {
             let _ = self.emit(TypeError::UnknownType {
                 name: self.get_type_name_full(&cast.target_type),
@@ -4296,7 +4256,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .name_id
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
-            self.reject_unresolved_args(&struct_lit.type_args);
             self.with_writable_holes(|e| {
                 e.resolve_generic_type(site, written, &struct_lit.type_args, struct_lit.span)
             })
@@ -4801,7 +4760,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow()
-                            .peel_refs(base_types[base_idx]),
+                            .peel_spelled_refs(base_types[base_idx]),
                     ),
                     field_name: name.clone(),
                     reach,
@@ -5696,11 +5655,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 && !tt.mentions_error(inner_err_type)
         };
         if needs_impl {
-            let from = {
-                let tt = self.tysys.type_table.borrow();
-                tt.compiler_trait_fq(CompilerItem::From)
-                    .with_args(vec![tt.fq_type_name(inner_err_type)])
-            };
+            let from = self.tysys.type_table.borrow().from_trait_fq(inner_err_type);
             if self
                 .tysys
                 .type_implements_trait(&self.annotate_ctx, outer_err_type, &from)
@@ -5729,10 +5684,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Record the facts for `target_type::from(value)` off the
-    /// `impl From<from_type> for target_type`, under the `?` that converts
-    /// through it, so reify rebuilds the `Call` without re-walking impl blocks
-    /// or re-mangling.
-    fn resolve_from_call(
+    /// `impl From<from_type> for target_type`, under the `?` or the
+    /// string-literal pattern that converts through it, so reify rebuilds the
+    /// `Call` without re-walking impl blocks or re-mangling.
+    pub(super) fn resolve_from_call(
         &mut self,
         target_type: TypeId,
         from_type: TypeId,
@@ -5813,6 +5768,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 target_name: target_receiver,
                 type_param_receiver,
                 trait_name,
+                from_type,
                 receiver_args,
                 impl_type_args,
             },

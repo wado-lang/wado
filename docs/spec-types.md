@@ -356,7 +356,7 @@ assert part.to_string() == "ana";    // copies out, here and only here
 `slice(start, end)` takes byte offsets from the view's start. Its
 [contract](./spec-assertions.md#contract-checks) is that the range is in bounds
 and both ends are character boundaries, so a call outside it traps.
-`unchecked v.slice(start, end)` leaves both checks to the caller. A marked call
+`vouched v.slice(start, end)` leaves both checks to the caller. A marked call
 with a range that fails either check is a
 [contract violation](./spec-overview.md#behavior-classes), and the behavior is
 unconstrained: the view breaks its own invariant, and it may read bytes outside
@@ -559,7 +559,7 @@ trap is the whole contract: its message may be any text, and which text is
 [unspecified](./spec-overview.md#behavior-classes).
 
 `at(i)` reads as `xs[i]` does, through `Sequence`, so a generic body can read
-an element. Marked [`unchecked`](./spec-assertions.md#contract-checks),
+an element. Marked [`vouched`](./spec-assertions.md#contract-checks),
 `xs.at(i)` and `xs[i]` leave the check to the caller, who must guarantee
 `0 <= i < len()`. A marked read with any other `i` is a
 [contract violation](./spec-overview.md#behavior-classes), and the result is
@@ -693,6 +693,11 @@ let bad = m + km;
 - Explicit `as` cast required to convert between `T` and `U`
 - Zero runtime cost
 - Literal coercion to `T` when type context expects `T`
+
+A newtype is erased to its base, so its base may not name it, directly or
+through other newtypes: `type Chain = Option<Chain>` would erase to
+`Option<Option<…>>` without end, and is refused. A struct or variant between
+them ends the cycle, as [Recursive Types](#recursive-types) allows.
 
 A newtype does not carry an invariant of its own. `as` converts in both
 directions at no cost, so `T` admits exactly what `U` admits. An invariant the
@@ -856,6 +861,12 @@ the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
 
+An associated type it inherits is substituted as an inherited method's
+signature is: each occurrence of the base, the link the impl is declared on,
+becomes the newtype. Under `impl Out for B { type O = B; }`, `N::O` is `N`, the
+type `n.out()` returns. A trait reference that names the base asks for the
+base's own answer: `Meters: Add<i32>` has `Output = i32`.
+
 ### Newtype-Specific Methods
 
 <!-- {"fixture":"spec_types_newtype_methods.wado"} -->
@@ -930,10 +941,18 @@ A cast to a reference takes a reference and converts its referent the same way:
 anything else reads through its operand's references and converts what they
 point at, so `(&x) as i64` converts `x`.
 
-A cast is a value, as in Rust. `&mut (c as i32)` lends a temporary, an
-assignment into one is an error, and a field taken out of one moves the whole
-operand. A cast of a reference whose referents share a base type keeps the
-reference, so `&mut c as &mut i32` lends `c` itself.
+A cast between two types that share a base keeps the representation: a newtype
+and its base, two newtypes over one base, or a type and itself. Such a cast
+names the place its operand names. `&mut (c as i32)` lends `c` itself,
+`(c as i32) = 4` assigns `c`, and a field taken out of `(p as Pair)` moves that
+field of `p` alone. A cast of a reference whose referents share a base keeps
+the reference, so `&mut c as &mut i32` lends `c` itself too. Any other cast
+converts, and makes a value, as in Rust: `&mut (n as i64)` lends a temporary,
+and an assignment into one is an error.
+
+> Not yet implemented: every cast makes a value. `&mut (c as i32)` lends a
+> temporary, an assignment into a cast is an error, and a field taken out of one
+> moves the whole operand.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
 

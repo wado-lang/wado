@@ -13,7 +13,7 @@ Checked against:
 
 - `vendor/component-model` at `d1daf82` (2026-09-24)
 - `vendor/wasm` at `6087111` (2026-09-22)
-- wasmtime v49.0.0, the version `Cargo.lock` pins
+- wasmtime v49.0.0, the version `Cargo.lock` pinned then
 - jco 1.30.0, the version `tools/jco` installs
 
 ## A host object has no handle a GC guest can let go of

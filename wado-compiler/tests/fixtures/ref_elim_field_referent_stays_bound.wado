@@ -1,6 +1,6 @@
 // `ref_elim` hands a reference back whole to a call only when it borrows a
 // local. Over a field, `emit(out, &r.name)` at each call would load `r.name`
-// again where `s` holds it, and the writing call between them keeps the WIR
+// again where `s` holds it, and the writing call between them keeps the optimizer
 // from sharing those loads.
 use { println, Stdout } from "core:cli";
 
@@ -34,5 +34,5 @@ __DATA__
     "stdout": "abcabc 6\n",
     "wir_contrast": {"O2": [{"let n = write_twice(&mut out, &r.name);": "emit(&mut out, &r.name);\n    let b = r.name.len();\n    emit(&mut out, &r.name);\n    let n = b + r.name.len();"}]},
     "wir_scope": "ref_elim_field_referent_stays_bound.wado/run",
-    "wir_not_expect:O2": ["(r.name)"]
+    "wir_not_expect:O2": [", r.name)"]
 }

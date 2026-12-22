@@ -70,14 +70,20 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFa
 
 /// The reborrows `&*r` the source wrote, each folded to the `r` it names once
 /// the marks have read it as a borrow. Lowering takes a `&mut *p` it meets for
-/// a fresh box of `*p`, which a write through it is stored back from.
+/// a fresh box of `*p`, which a write through it is stored back from. The `r`
+/// stands for the whole reborrow, so it spans it, and is the operand a binding
+/// reify made holds where the reborrow was.
 struct Reborrows;
 
 impl TirMutVisitor for Reborrows {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         self.walk_expr(expr);
+        let operand = expr.marks().operand;
         if let Some(reference) = take_reborrowed(expr) {
+            let span = expr.span;
             *expr = reference;
+            expr.span = span;
+            expr.mark(|marks| marks.operand |= operand);
         }
     }
 }

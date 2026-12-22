@@ -18,8 +18,9 @@ use wado_host::kiln::driver::{
     GeneratorProvider, PipelineOutcome, ProviderError, ResolvedGenerator, run_pipeline,
 };
 use wado_host::kiln::metadata as kiln_metadata;
+use wado_path_pattern::WadoPath;
 
-use crate::common::runtime;
+use crate::common::current_thread_runtime;
 
 struct StubProvider {
     bytes: Vec<u8>,
@@ -56,18 +57,19 @@ struct StubHost {
 }
 
 impl StubHost {
+    /// A host keyed by each path folded, as the pipeline asks for it.
     fn new(sources: &[(&str, &[u8])], responses: Vec<(&str, GeneratorResponse)>) -> Self {
+        let folded = |path: &str| {
+            WadoPath::parse(path)
+                .expect("a test path folds")
+                .into_string()
+        };
         Self {
             sources: sources
                 .iter()
-                .map(|(k, v)| ((*k).to_string(), (*v).to_vec()))
+                .map(|(k, v)| (folded(k), (*v).to_vec()))
                 .collect(),
-            responses: Mutex::new(
-                responses
-                    .into_iter()
-                    .map(|(k, v)| (k.to_string(), v))
-                    .collect(),
-            ),
+            responses: Mutex::new(responses.into_iter().map(|(k, v)| (folded(k), v)).collect()),
             diagnostics: Mutex::new(Vec::new()),
         }
     }
@@ -126,7 +128,7 @@ fn run(
     provider: &StubProvider,
     inline: Vec<Invocation>,
 ) -> PipelineOutcome {
-    runtime()
+    current_thread_runtime()
         .block_on(async { run_pipeline(root, host, provider, inline, false).await })
         .unwrap()
 }
@@ -269,9 +271,9 @@ fn a_cached_output_naming_another_run_warns_as_the_run_that_wrote_it_did() {
             .collect()
     };
     let expected = [
-        "kiln: generated file \"build/kiln/kiln-alpha/alpha.wado\" opens with a header naming \
+        "kiln: generated file \"./build/kiln/kiln-alpha/alpha.wado\" opens with a header naming \
          by = \"test\", sources = []; this run is by = \"ns:proto@1.0.0\", \
-         sources = [\"alpha.proto\"]",
+         sources = [\"./alpha.proto\"]",
     ];
 
     let sources: &[(&str, &[u8])] = &[
@@ -281,7 +283,7 @@ fn a_cached_output_naming_another_run_warns_as_the_run_that_wrote_it_did() {
     let beta = GeneratorResponse {
         files: vec![GeneratorOutputFile {
             path: "beta.wado".to_string(),
-            content: "#![generated(by = \"ns:graphql@1.0.0\", sources = [\"beta.graphql\"])]\n"
+            content: "#![generated(by = \"ns:graphql@1.0.0\", sources = [\"./beta.graphql\"])]\n"
                 .to_string(),
             is_entry: true,
         }],
@@ -489,7 +491,7 @@ fn pipeline_invocations_feed_compiler_options_for_use_redirect() {
     );
     let provider = StubProvider::new(b"component-bytes".to_vec());
 
-    let outcome = runtime()
+    let outcome = current_thread_runtime()
         .block_on(async {
             run_pipeline(tmp.path(), &host, &provider, vec![inline_inv], false).await
         })
@@ -546,7 +548,7 @@ fn inline_invocation_populates_invocation_index_for_redirect() {
     );
     let provider = StubProvider::new(b"component-bytes".to_vec());
 
-    let outcome = runtime()
+    let outcome = current_thread_runtime()
         .block_on(async {
             run_pipeline(tmp.path(), &host, &provider, vec![inline_inv], false).await
         })

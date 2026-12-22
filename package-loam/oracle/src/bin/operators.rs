@@ -36,16 +36,48 @@ use ort::value::{DynValue, Tensor, TensorElementType};
 struct T {
     ty: i32,
     dims: Vec<i64>,
-    values: Option<Vec<f64>>,
+    values: Option<Elements>,
 }
 
-fn tensor(ty: i32, dims: &[i64], values: &[f64]) -> T {
-    T {
-        ty,
-        dims: dims.to_vec(),
-        values: Some(values.to_vec()),
+/// A tensor's elements: a float's as the f64 that holds every f32 and f16
+/// exactly, and an integer's or a bool's exactly.
+#[derive(Clone)]
+enum Elements {
+    Float(Vec<f64>),
+    Int(Vec<i64>),
+}
+
+impl Elements {
+    fn floats(&self) -> &[f64] {
+        match self {
+            Elements::Float(v) => v,
+            Elements::Int(_) => panic!("the elements are integers"),
+        }
+    }
+    fn ints(&self) -> &[i64] {
+        match self {
+            Elements::Int(v) => v,
+            Elements::Float(_) => panic!("the elements are floats"),
+        }
+    }
+    /// Every element as an f64, which holds each integer exactly below 2^53.
+    fn reals(&self) -> Vec<f64> {
+        match self {
+            Elements::Float(v) => v.clone(),
+            Elements::Int(v) => v
+                .iter()
+                .map(|i| {
+                    assert!(
+                        i.unsigned_abs() <= 1 << 53,
+                        "{i} is past what an f64 holds exactly"
+                    );
+                    *i as f64
+                })
+                .collect(),
+        }
     }
 }
+
 fn float(dims: &[i64]) -> T {
     T {
         ty: FLOAT,
@@ -54,10 +86,22 @@ fn float(dims: &[i64]) -> T {
     }
 }
 fn floats(dims: &[i64], values: &[f64]) -> T {
-    tensor(FLOAT, dims, values)
+    T {
+        ty: FLOAT,
+        dims: dims.to_vec(),
+        values: Some(Elements::Float(values.to_vec())),
+    }
 }
-fn int64(dims: &[i64], values: &[f64]) -> T {
-    tensor(INT64, dims, values)
+/// A tensor of the integer or bool element type `ty`.
+fn integers(ty: i32, dims: &[i64], values: &[i64]) -> T {
+    T {
+        ty,
+        dims: dims.to_vec(),
+        values: Some(Elements::Int(values.to_vec())),
+    }
+}
+fn int64(dims: &[i64], values: &[i64]) -> T {
+    integers(INT64, dims, values)
 }
 
 fn count(dims: &[i64]) -> usize {
@@ -291,7 +335,7 @@ fn cast(to_type: i32, back: Option<i32>, values: Option<&[f64]>) -> Spec {
     let a = T {
         ty: FLOAT,
         dims: vec![2, 3],
-        values: values.map(<[f64]>::to_vec),
+        values: values.map(|v| Elements::Float(v.to_vec())),
     };
     let nodes = match back {
         None => one("Cast", &["A"], &[to(to_type)]),
@@ -361,7 +405,7 @@ fn skip_norm(a: Option<&[f64]>, b: Option<&[f64]>, bias: bool, output: usize) ->
     let input = |values: Option<&[f64]>| T {
         ty: FLOAT,
         dims: vec![2, 3],
-        values: values.map(<[f64]>::to_vec),
+        values: values.map(|v| Elements::Float(v.to_vec())),
     };
     Spec::new(
         &[("A", input(a)), ("B", input(b))],
@@ -388,7 +432,7 @@ fn half_gelu(approximate: &str) -> Spec {
     over_halves(c, &["A"])
 }
 
-fn expand(dims: &[i64], shape: &[f64]) -> Spec {
+fn expand(dims: &[i64], shape: &[i64]) -> Spec {
     Spec::new(&[("A", float(dims))], one("Expand", &["A", "S"], &[]))
         .inits(&[("S", int64(&[shape.len() as i64], shape))])
 }
@@ -446,8 +490,8 @@ fn gqa(g: Gqa) -> Spec {
         ("PV", float(&[1, kv, past, dim])),
     ];
     let mut inits = vec![
-        ("L", tensor(INT32, &[1], &[(total - 1) as f64])),
-        ("T", tensor(INT32, &[], &[total as f64])),
+        ("L", integers(INT32, &[1], &[total - 1])),
+        ("T", integers(INT32, &[], &[total])),
     ];
     // Each optional operand at its index, an absent one before it named ''.
     let mut operands = vec!["Q", "K", "V", "PK", "PV", "L", "T"];
@@ -491,7 +535,7 @@ fn gqa(g: Gqa) -> Spec {
 
 /// The lengths as gpt-oss's export computes them, from the mask's values: its
 /// sum less one, as int32.
-fn masked(spec: Spec, mask: &[f64]) -> Spec {
+fn masked(spec: Spec, mask: &[i64]) -> Spec {
     let mut nodes = vec![
         node(
             "ReduceSum",
@@ -511,7 +555,7 @@ fn masked(spec: Spec, mask: &[f64]) -> Spec {
         .filter(|(n, _)| n != "L")
         .cloned()
         .collect();
-    inits.push(("One".to_string(), int64(&[1], &[1.0])));
+    inits.push(("One".to_string(), int64(&[1], &[1])));
     Spec {
         inputs,
         inits,
@@ -561,10 +605,10 @@ fn packed(spec: Spec) -> Spec {
 
 /// Bytes spread over their range, apart for each `seed`, as packed weights.
 fn bytes(dims: &[i64], seed: usize) -> T {
-    let values: Vec<f64> = (0..count(dims))
-        .map(|i| ((i * 37 + seed * 101) % 256) as f64)
+    let values: Vec<i64> = (0..count(dims))
+        .map(|i| ((i * 37 + seed * 101) % 256) as i64)
         .collect();
-    tensor(UINT8, dims, &values)
+    integers(UINT8, dims, &values)
 }
 
 fn scales(dims: &[i64]) -> T {
@@ -650,7 +694,7 @@ fn qmoe(tokens: i64, zeros: bool, bias: bool, attrs: &[(&str, Attr)], layer: usi
         let mut t = bytes(dims, seed);
         t.values = t
             .values
-            .map(|v| v.iter().map(|b| f64::from(*b as u8 & 0xf3)).collect());
+            .map(|v| Elements::Int(v.ints().iter().map(|b| b & 0xf3).collect()));
         t
     };
     let seed = 10 * layer;
@@ -776,8 +820,15 @@ fn qmoe_layers(tokens: i64) -> Spec {
     }
 }
 
-/// A tensor's dims and its elements, as the exact definitions compute them.
+/// A tensor's dims and its elements, as an exact definition writes them.
 struct Values {
+    dims: Vec<i64>,
+    data: Elements,
+}
+
+/// A tensor's dims and its elements as reals, which `QMoE`'s definition computes
+/// in.
+struct Reals {
     dims: Vec<i64>,
     data: Vec<f64>,
 }
@@ -789,12 +840,11 @@ struct Values {
 /// differ, rounded once. A zero takes `B`'s sign: "If `x` is `±0` and `y` is
 /// nonzero, `±0` with the sign of `y` is returned."
 fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
-    let [a, b] = paired(given);
+    let (dims, [a, b]) = paired(given);
     let data = a
-        .values
+        .floats()
         .iter()
-        .flatten()
-        .zip(b.values.iter().flatten())
+        .zip(b.floats())
         .map(|(&x, &y)| {
             let [x, y] = [x as f32, y as f32];
             let r = x % y;
@@ -809,24 +859,27 @@ fn floor_mod_exact(_: &Spec, given: &Named) -> Values {
         })
         .collect();
     Values {
-        dims: a.dims.clone(),
-        data,
+        dims,
+        data: Elements::Float(data),
     }
 }
 
-/// The operands `A` and `B` `given` names, valued and of one shape.
-fn paired(given: &Named) -> [&T; 2] {
+/// The dims of the operands `A` and `B` `given` names, which share them, and
+/// their elements.
+fn paired(given: &Named) -> (Vec<i64>, [&Elements; 2]) {
     let operand = |name: &str| {
         let (_, t) = given
             .iter()
             .find(|(n, _)| n == name)
             .expect("the case feeds A and B");
-        assert!(t.values.is_some(), "every operand is valued");
         t
     };
     let [a, b] = [operand("A"), operand("B")];
     assert_eq!(a.dims, b.dims, "the case broadcasts nothing");
-    [a, b]
+    let [Some(x), Some(y)] = [&a.values, &b.values] else {
+        panic!("every operand is valued")
+    };
+    (a.dims.clone(), [x, y])
 }
 
 /// `BitShift` at opset 28, which onnxruntime does not run, over `A` and `B`
@@ -872,41 +925,64 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
         INT32 => 32,
         _ => 64,
     };
-    let [a, b] = paired(given);
+    let (dims, [a, b]) = paired(given);
     let data = a
-        .values
+        .ints()
         .iter()
-        .flatten()
-        .zip(b.values.iter().flatten())
+        .zip(b.ints())
         .map(|(&x, &y)| {
-            let [x, y] = [wrap(x as i64), wrap(y as i64)];
-            let z = if !(0..bits).contains(&y) {
+            let [x, y] = [wrap(x), wrap(y)];
+            if !(0..bits).contains(&y) {
                 if direction == "RIGHT" && x < 0 { -1 } else { 0 }
             } else if direction == "LEFT" {
                 wrap(x << y)
             } else {
                 x >> y
-            };
-            z as f64
+            }
         })
         .collect();
     Values {
-        dims: a.dims.clone(),
-        data,
+        dims,
+        data: Elements::Int(data),
+    }
+}
+
+/// `ReduceProd` along axis 0 of the int64 matrix `A`, keeping it: each column's
+/// product, exactly.
+fn column_product_exact(_: &Spec, given: &Named) -> Values {
+    let (_, a) = given
+        .iter()
+        .find(|(n, _)| n == "A")
+        .expect("the case feeds A");
+    let [rows, columns] = a.dims[..] else {
+        panic!("A is a matrix")
+    };
+    let data = a.values.as_ref().expect("A is valued").ints();
+    let products = (0..columns)
+        .map(|j| {
+            (0..rows)
+                .map(|r| data[(r * columns + j) as usize])
+                .try_fold(1i64, i64::checked_mul)
+                .expect("each product fits an i64")
+        })
+        .collect();
+    Values {
+        dims: vec![1, columns],
+        data: Elements::Int(products),
     }
 }
 
 /// The `QMoE` nodes of case `c` computed from their definition in f64, in order,
 /// each over the tensors `given` names and those the nodes before it wrote.
 fn qmoe_exact(c: &Spec, given: &Named) -> Values {
-    let mut known: Vec<(String, Values)> = given
+    let mut known: Vec<(String, Reals)> = given
         .iter()
         .map(|(n, t)| {
             (
                 n.clone(),
-                Values {
+                Reals {
                     dims: t.dims.clone(),
-                    data: t.values.clone().expect("every operand is valued"),
+                    data: t.values.as_ref().expect("every operand is valued").reals(),
                 },
             )
         })
@@ -916,14 +992,18 @@ fn qmoe_exact(c: &Spec, given: &Named) -> Values {
         let out = qmoe_of(n, &known);
         known.push((
             n.outputs[0].clone(),
-            Values {
+            Reals {
                 dims: out.dims.clone(),
                 data: out.data.clone(),
             },
         ));
         y = Some(out);
     }
-    y.expect("a QMoE case holds a node")
+    let y = y.expect("a QMoE case holds a node");
+    Values {
+        dims: y.dims,
+        data: Elements::Float(y.data),
+    }
 }
 
 /// The `QMoE` node `n` from its definition: each token's `k` largest logits pick
@@ -931,8 +1011,8 @@ fn qmoe_exact(c: &Spec, given: &Named) -> Values {
 /// every expert, divided by the picks' sum where `normalize_routing_weights` is
 /// set. Each expert is a `SwiGLU` of interleaved gate and up rows between two
 /// products of weights packed in blocks.
-fn qmoe_of(n: &Node, given: &[(String, Values)]) -> Values {
-    let operand = |i: usize| -> Option<&Values> {
+fn qmoe_of(n: &Node, given: &[(String, Reals)]) -> Reals {
+    let operand = |i: usize| -> Option<&Reals> {
         let name = n.inputs.get(i).filter(|name| !name.is_empty())?;
         Some(
             &given
@@ -1029,7 +1109,7 @@ fn qmoe_of(n: &Node, given: &[(String, Values)]) -> Values {
         }
         data.extend(y);
     }
-    Values {
+    Reals {
         dims: x.dims.clone(),
         data,
     }
@@ -1051,7 +1131,7 @@ fn gather_blocks(width: i64, block: i64, zeros: bool, attrs: &[(&str, Attr)]) ->
     let mut node_attrs = vec![("bits", i(4)), ("block_size", i(block))];
     node_attrs.extend(attrs.iter().cloned());
     Spec::new(
-        &[("I", int64(&[2, 2], &[4.0, -1.0, 0.0, 7.0]))],
+        &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
         one("com.microsoft.GatherBlockQuantized", &operands, &node_attrs),
     )
     .inits(&inits)
@@ -1092,23 +1172,27 @@ fn cases() -> Vec<(String, Spec)> {
         ),
     );
     // Every pairing of signs, a zero dividend and an exact quotient.
-    let modulo = |ty: i32, a: &[f64], b: &[f64], fmod: i64| {
-        let dims = [a.len() as i64];
+    let modulo = |a: T, b: T, fmod: i64| {
+        let ty = a.ty;
         Spec::new(
-            &[("A", tensor(ty, &dims, a)), ("B", tensor(ty, &dims, b))],
+            &[("A", a), ("B", b)],
             one("Mod", &["A", "B"], &[("fmod", i(fmod))]),
         )
         .out(ty)
     };
-    let dividends = [7.0, -7.0, 7.0, -7.0, 0.0, 6.0, -6.0, 9.0];
-    let divisors = [3.0, 3.0, -3.0, -3.0, 4.0, -2.0, 2.0, -9.0];
-    add("ModFloorInts", modulo(INT64, &dividends, &divisors, 0));
-    add("ModTruncInts", modulo(INT64, &dividends, &divisors, 1));
+    let float_modulo = |a: &[f64], b: &[f64], fmod: i64| {
+        let dims = [a.len() as i64];
+        modulo(floats(&dims, a), floats(&dims, b), fmod)
+    };
+    let dividends = [7, -7, 7, -7, 0, 6, -6, 9];
+    let divisors = [3, 3, -3, -3, 4, -2, 2, -9];
+    let int_modulo = |fmod: i64| modulo(int64(&[8], &dividends), int64(&[8], &divisors), fmod);
+    add("ModFloorInts", int_modulo(0));
+    add("ModTruncInts", int_modulo(1));
     // A quotient past f32's integers, the infinities, NaN and the zeros.
     add(
         "ModTruncFloats",
-        modulo(
-            FLOAT,
+        float_modulo(
             &[
                 5.5,
                 -5.5,
@@ -1140,8 +1224,7 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "ModFloorFloats",
-        modulo(
-            FLOAT,
+        float_modulo(
             &[
                 5.5,
                 -5.5,
@@ -1236,10 +1319,7 @@ fn cases() -> Vec<(String, Spec)> {
             &[("A", float(&[2, 3]))],
             one("Dropout", &["A", "R", "T"], &[]),
         )
-        .inits(&[
-            ("R", floats(&[], &[0.5])),
-            ("T", tensor(BOOL, &[], &[0.0])),
-        ]),
+        .inits(&[("R", floats(&[], &[0.5])), ("T", integers(BOOL, &[], &[0]))]),
     );
     add(
         "DropoutMask",
@@ -1251,11 +1331,12 @@ fn cases() -> Vec<(String, Spec)> {
             ],
         ),
     );
-    add("DropoutRatio", unary("Dropout", &[("ratio", f(0.3))]).opset(7));
+    add(
+        "DropoutRatio",
+        unary("Dropout", &[("ratio", f(0.3))]).opset(7),
+    );
 
-    let size = |dims: &[i64]| {
-        Spec::new(&[("A", float(dims))], one("Size", &["A"], &[])).out(INT64)
-    };
+    let size = |dims: &[i64]| Spec::new(&[("A", float(dims))], one("Size", &["A"], &[])).out(INT64);
     add("Size", size(&[2, 3, 4]));
     add("SizeOfScalar", size(&[]));
     add("SizeOfEmpty", size(&[2, 0]));
@@ -1421,12 +1502,12 @@ fn cases() -> Vec<(String, Spec)> {
             &[("A", float(&[2, 3, 4]))],
             one("Reshape", &["A", "S"], &[]),
         )
-        .inits(&[("S", int64(&[2], &[0.0, -1.0]))]),
+        .inits(&[("S", int64(&[2], &[0, -1]))]),
     );
     add(
         "ReshapeSplit",
         Spec::new(&[("A", float(&[2, 12]))], one("Reshape", &["A", "S"], &[]))
-            .inits(&[("S", int64(&[3], &[2.0, 3.0, 4.0]))]),
+            .inits(&[("S", int64(&[3], &[2, 3, 4]))]),
     );
     add(
         "FlattenAll",
@@ -1445,7 +1526,7 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "UnsqueezeEnds",
         Spec::new(&[("A", float(&[2, 3]))], one("Unsqueeze", &["A", "X"], &[]))
-            .inits(&[("X", int64(&[2], &[-1.0, 0.0]))]),
+            .inits(&[("X", int64(&[2], &[-1, 0]))]),
     );
     add(
         "SqueezeAll",
@@ -1457,7 +1538,7 @@ fn cases() -> Vec<(String, Spec)> {
             &[("A", float(&[1, 3, 1]))],
             one("Squeeze", &["A", "X"], &[]),
         )
-        .inits(&[("X", int64(&[1], &[-1.0]))]),
+        .inits(&[("X", int64(&[1], &[-1]))]),
     );
 
     add(
@@ -1473,7 +1554,7 @@ fn cases() -> Vec<(String, Spec)> {
             &[("A", float(&[2, 7]))],
             vec![node("Split", &["A", "S"], &["P", "Y"], &[("axis", i(-1))])],
         )
-        .inits(&[("S", int64(&[2], &[2.0, 5.0]))]),
+        .inits(&[("S", int64(&[2], &[2, 5]))]),
     );
 
     add(
@@ -1637,7 +1718,7 @@ fn cases() -> Vec<(String, Spec)> {
     );
     // Before opset 7, arithmetic with `broadcast` aligned B at A's `axis`, which a
     // B unsqueezed along the axes after it restates.
-    let at_axis = |name: &str, op: &str, b: &[i64], axis: i64, after: f64| {
+    let at_axis = |name: &str, op: &str, b: &[i64], axis: i64, after: i64| {
         let mut spec = Spec::new(
             &[("A", float(&[2, 3, 4])), ("B", float(b))],
             one(op, &["A", "B"], &[("broadcast", i(1)), ("axis", i(axis))]),
@@ -1654,9 +1735,9 @@ fn cases() -> Vec<(String, Spec)> {
         });
         (name.to_string(), spec)
     };
-    let (n, c) = at_axis("AddAtAxis", "Add", &[3], 1, 1.0);
+    let (n, c) = at_axis("AddAtAxis", "Add", &[3], 1, 1);
     add(&n, c);
-    let (n, c) = at_axis("SubAtLeadingAxes", "Sub", &[2, 3], 0, 2.0);
+    let (n, c) = at_axis("SubAtLeadingAxes", "Sub", &[2, 3], 0, 2);
     add(&n, c);
 
     // Before opset 13, Softmax normalized every axis from `axis` on as one lane.
@@ -1718,7 +1799,7 @@ fn cases() -> Vec<(String, Spec)> {
             &[("A", float(&[2, 3, 4]))],
             one("ReduceSum", &["A", "X"], &[]),
         )
-        .inits(&[("X", int64(&[1], &[-1.0]))]),
+        .inits(&[("X", int64(&[1], &[-1]))]),
     );
     add(
         "ReduceSumNoop",
@@ -1728,23 +1809,23 @@ fn cases() -> Vec<(String, Spec)> {
         ),
     );
     // Integers sum exactly, where an f32 would round 2^53 + 1 - 7.
-    let p53 = 2f64.powi(53);
+    let p53 = 1i64 << 53;
     add(
         "ReduceSumInt64",
         Spec::new(
-            &[("A", int64(&[2, 3], &[1.0, 0.0, 1.0, p53, 1.0, -7.0]))],
+            &[("A", int64(&[2, 3], &[1, 0, 1, p53, 1, -7]))],
             one("ReduceSum", &["A", "X"], &[]),
         )
-        .inits(&[("X", int64(&[1], &[1.0]))])
+        .inits(&[("X", int64(&[1], &[1]))])
         .out(INT64),
     );
     add(
         "SubInt64",
         Spec::new(
-            &[("A", int64(&[2, 2], &[5.0, -3.0, p53, 0.0]))],
+            &[("A", int64(&[2, 2], &[5, -3, p53, 0]))],
             one("Sub", &["A", "B"], &[]),
         )
-        .inits(&[("B", int64(&[1], &[1.0]))])
+        .inits(&[("B", int64(&[1], &[1]))])
         .out(INT64),
     );
 
@@ -1806,29 +1887,26 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "GatherRows",
         Spec::new(
-            &[("A", float(&[4, 3])), ("I", int64(&[2], &[3.0, -1.0]))],
+            &[("A", float(&[4, 3])), ("I", int64(&[2], &[3, -1]))],
             one("Gather", &["A", "I"], &[]),
         ),
     );
     add(
         "GatherScalarIndex",
         Spec::new(&[("A", float(&[4, 3]))], one("Gather", &["A", "I"], &[]))
-            .inits(&[("I", int64(&[], &[1.0]))]),
+            .inits(&[("I", int64(&[], &[1]))]),
     );
     add(
         "GatherMatrixIndices",
         Spec::new(
-            &[
-                ("A", float(&[4, 3])),
-                ("I", int64(&[2, 2], &[0.0, 1.0, 3.0, 2.0])),
-            ],
+            &[("A", float(&[4, 3])), ("I", int64(&[2, 2], &[0, 1, 3, 2]))],
             one("Gather", &["A", "I"], &[]),
         ),
     );
     add(
         "GatherColumns",
         Spec::new(
-            &[("A", float(&[4, 3])), ("I", int64(&[2], &[2.0, 0.0]))],
+            &[("A", float(&[4, 3])), ("I", int64(&[2], &[2, 0]))],
             one("Gather", &["A", "I"], &[("axis", i(1))]),
         ),
     );
@@ -1840,10 +1918,10 @@ fn cases() -> Vec<(String, Spec)> {
             one("Slice", &["A", "B", "E", "X", "P"], &[]),
         )
         .inits(&[
-            ("B", int64(&[1], &[-1.0])),
-            ("E", int64(&[1], &[-10000.0])),
-            ("X", int64(&[1], &[-1.0])),
-            ("P", int64(&[1], &[-2.0])),
+            ("B", int64(&[1], &[-1])),
+            ("E", int64(&[1], &[-10000])),
+            ("X", int64(&[1], &[-1])),
+            ("P", int64(&[1], &[-2])),
         ]),
     );
     add(
@@ -1853,10 +1931,10 @@ fn cases() -> Vec<(String, Spec)> {
             one("Slice", &["A", "B", "E", "X", "P"], &[]),
         )
         .inits(&[
-            ("B", int64(&[2], &[1.0, 0.0])),
-            ("E", int64(&[2], &[3.0, 5.0])),
-            ("X", int64(&[2], &[0.0, 1.0])),
-            ("P", int64(&[2], &[1.0, 2.0])),
+            ("B", int64(&[2], &[1, 0])),
+            ("E", int64(&[2], &[3, 5])),
+            ("X", int64(&[2], &[0, 1])),
+            ("P", int64(&[2], &[1, 2])),
         ]),
     );
 
@@ -1941,10 +2019,7 @@ fn cases() -> Vec<(String, Spec)> {
         Spec::new(
             &[(
                 "A",
-                int64(
-                    &[2, 3],
-                    &[-3.0, -1.0, 0.0, 1.0, 2.0, 9_007_199_254_740_993.0],
-                ),
+                int64(&[2, 3], &[-3, -1, 0, 1, 2, 9_007_199_254_740_993]),
             )],
             one("Cast", &["A"], &[to(FLOAT)]),
         ),
@@ -2068,10 +2143,10 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add("GeluErf", unary("Gelu", &[]).opset(20));
 
-    add("ExpandUnit", expand(&[2, 1], &[2.0, 3.0]));
-    add("ExpandRank", expand(&[3], &[2.0, 1.0, 3.0]));
+    add("ExpandUnit", expand(&[2, 1], &[2, 3]));
+    add("ExpandRank", expand(&[3], &[2, 1, 3]));
     // The target's 1 keeps the operand's extent, since Expand broadcasts both ways.
-    add("ExpandBothWays", expand(&[2, 1], &[1.0, 3.0]));
+    add("ExpandBothWays", expand(&[2, 1], &[1, 3]));
 
     let g = |s: i64, past: i64, heads: i64, kv: i64| Gqa {
         s,
@@ -2090,12 +2165,12 @@ fn cases() -> Vec<(String, Spec)> {
     add("GqaPacked", packed(gqa(g(3, 2, 4, 2))));
     add(
         "GqaMaskedLengths",
-        masked(gqa(g(3, 2, 2, 1)), &[1.0, 1.0, 1.0, 1.0, 1.0]),
+        masked(gqa(g(3, 2, 2, 1)), &[1, 1, 1, 1, 1]),
     );
     // A prompt padded on the right: the last position is no key.
     add(
         "GqaMaskedPadding",
-        masked(gqa(g(4, 0, 2, 1)), &[1.0, 1.0, 1.0, 0.0]),
+        masked(gqa(g(4, 0, 2, 1)), &[1, 1, 1, 0]),
     );
     add("GqaPast", gqa(g(1, 3, 4, 2)));
     add("GqaPastPrompt", gqa(g(2, 3, 2, 2)));
@@ -2215,7 +2290,7 @@ fn cases() -> Vec<(String, Spec)> {
                 ),
             )
             .inits(&[
-                ("B", tensor(UINT8, &[3, 1, 16], &[129.0; 48])),
+                ("B", integers(UINT8, &[3, 1, 16], &[129; 48])),
                 ("W", floats(&[3, 1], &[1.0, 1.0, 1.0])),
                 ("C", floats(&[3], &[-32768.0, -32768.0, -32768.0])),
             ])
@@ -2290,12 +2365,9 @@ fn cases() -> Vec<(String, Spec)> {
             &[
                 (
                     "A",
-                    int64(
-                        &[2, 3],
-                        &[-16_777_217.0, 5.0, -3.0, 7.0, -33_554_433.0, 0.0],
-                    ),
+                    int64(&[2, 3], &[-16_777_217, 5, -3, 7, -33_554_433, 0]),
                 ),
-                ("S", int64(&[3], &[3.0, 2.0, 5.0])),
+                ("S", int64(&[3], &[3, 2, 5])),
             ],
             one("PRelu", &["A", "S"], &[]),
         )
@@ -2307,14 +2379,14 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "PReluInt32Weight",
         Spec::new(
-            &[("A", int64(&[2, 3], &[-7.0, 5.0, -3.0, 7.0, -11.0, 0.0]))],
+            &[("A", int64(&[2, 3], &[-7, 5, -3, 7, -11, 0]))],
             vec![
                 node("Cast", &["A"], &["N"], &[to(INT32)]),
                 node("PRelu", &["N", "S"], &["R"], &[]),
                 node("Cast", &["R"], &["Y"], &[to(INT64)]),
             ],
         )
-        .inits(&[("S", tensor(INT32, &[3], &[3.0, 2.0, 5.0]))])
+        .inits(&[("S", integers(INT32, &[3], &[3, 2, 5]))])
         .opset(16)
         .out(INT64),
     );
@@ -2373,10 +2445,7 @@ fn cases() -> Vec<(String, Spec)> {
         Spec::new(
             &[(
                 "A",
-                int64(
-                    &[2, 4],
-                    &[-16_777_219.0, -3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 16_777_219.0],
-                ),
+                int64(&[2, 4], &[-16_777_219, -3, -2, -1, 1, 2, 3, 16_777_219]),
             )],
             one("Shrink", &["A"], &[("lambd", f(1.5)), ("bias", f(0.5))]),
         )
@@ -2396,7 +2465,7 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "SignInt64",
         Spec::new(
-            &[("A", int64(&[2, 2], &[-7.0, 0.0, 5.0, -16_777_217.0]))],
+            &[("A", int64(&[2, 2], &[-7, 0, 5, -16_777_217]))],
             one("Sign", &["A"], &[]),
         )
         .out(INT64),
@@ -2467,14 +2536,14 @@ fn cases() -> Vec<(String, Spec)> {
     }
     // Past f32's 24 bits of mantissa, two int64s a float would round together
     // still differ.
-    let p53 = 9_007_199_254_740_993.0;
+    let p53 = 9_007_199_254_740_993;
     for op in ["Equal", "Greater", "LessOrEqual"] {
         add(
             &format!("{op}Int64"),
             compared(
                 op,
-                int64(&[2, 2], &[5.0, -3.0, p53, 0.0]),
-                int64(&[2], &[5.0, p53 - 1.0]),
+                int64(&[2, 2], &[5, -3, 0, p53]),
+                int64(&[2], &[5, p53 - 1]),
             ),
         );
     }
@@ -2507,7 +2576,7 @@ fn cases() -> Vec<(String, Spec)> {
         oracle_nodes.push(node("Unsqueeze", &[b, "S"], &["U"], &[]));
         oracle_nodes.push(node(op, &[a, "U"], &["M"], &[]));
         let mut oracle_inits = inits.clone();
-        oracle_inits.push(("S".to_string(), int64(&[1], &[1.0])));
+        oracle_inits.push(("S".to_string(), int64(&[1], &[1])));
         let mut spec = Spec::new(
             &[("A", float(&[2, 3, 4])), ("B", float(&[3]))],
             floated(nodes),
@@ -2542,7 +2611,12 @@ fn cases() -> Vec<(String, Spec)> {
         .inits(&[("ZA", floats(&[2, 3], &[0.0; 6]))]),
     );
     // A logical operator over `P` broadcast against `Q`.
-    for (name, op) in [("AndBroadcast", "And"), ("OrBroadcast", "Or"), ("XorBroadcast", "Xor"), ("EqualBools", "Equal")] {
+    for (name, op) in [
+        ("AndBroadcast", "And"),
+        ("OrBroadcast", "Or"),
+        ("XorBroadcast", "Xor"),
+        ("EqualBools", "Equal"),
+    ] {
         let mut nodes = signs();
         nodes.push(node(op, &["P", "Q"], &["M"], &[]));
         let mut spec = Spec::new(&[("A", float(&[2, 3])), ("B", float(&[3]))], floated(nodes));
@@ -2550,7 +2624,7 @@ fn cases() -> Vec<(String, Spec)> {
         add(name, spec);
     }
     // `op` over the int64s `A` and `B` cast to `ty`, its result cast back.
-    let in_type = |op: &str, ty: i32, a: &[f64], b: Option<&[f64]>, attrs: &[(&str, Attr)]| {
+    let in_type = |op: &str, ty: i32, a: &[i64], b: Option<&[i64]>, attrs: &[(&str, Attr)]| {
         let dims = [a.len() as i64];
         let mut inputs = vec![("A", int64(&dims, a))];
         let mut nodes = vec![node("Cast", &["A"], &["XA"], &[to(ty)])];
@@ -2565,24 +2639,43 @@ fn cases() -> Vec<(String, Spec)> {
         Spec::new(&inputs, nodes).out(INT64).opset(18)
     };
     // Every bit apart and together, and each type's extremes.
-    let bits_u8: [&[f64]; 2] = [
-        &[0.0, 1.0, 85.0, 170.0, 255.0, 15.0, 240.0, 128.0],
-        &[255.0, 0.0, 170.0, 85.0, 255.0, 51.0, 60.0, 1.0],
+    let bits_u8: [&[i64]; 2] = [
+        &[0, 1, 85, 170, 255, 15, 240, 128],
+        &[255, 0, 170, 85, 255, 51, 60, 1],
     ];
-    let bits_i32: [&[f64]; 2] = [
-        &[0.0, -1.0, 5.0, -6.0, -2_147_483_648.0, 2_147_483_647.0, 12345.0, -98765.0],
-        &[-1.0, 3.0, -3.0, 7.0, -1.0, 1.0, -256.0, 4096.0],
+    let bits_i32: [&[i64]; 2] = [
+        &[0, -1, 5, -6, -2_147_483_648, 2_147_483_647, 12345, -98765],
+        &[-1, 3, -3, 7, -1, 1, -256, 4096],
     ];
-    let bits_i64: [&[f64]; 2] = [
-        &[0.0, -1.0, 1_099_511_627_779.0, -1_125_899_906_842_624.0, 5.0, -6.0, 12345.0, -98765.0],
-        &[-1.0, 1_099_511_627_776.0, -3.0, 4_294_967_296.0, -1.0, 1.0, -256.0, 4096.0],
+    let bits_i64: [&[i64]; 2] = [
+        &[
+            0,
+            -1,
+            1_099_511_627_779,
+            -1_125_899_906_842_624,
+            5,
+            -6,
+            12345,
+            -98765,
+        ],
+        &[-1, 1_099_511_627_776, -3, 4_294_967_296, -1, 1, -256, 4096],
     ];
-    for (suffix, ty, [a, b]) in [("Uint8", UINT8, bits_u8), ("Int32", INT32, bits_i32), ("Int64", INT64, bits_i64)] {
+    for (suffix, ty, [a, b]) in [
+        ("Uint8", UINT8, bits_u8),
+        ("Int32", INT32, bits_i32),
+        ("Int64", INT64, bits_i64),
+    ] {
         for op in ["BitwiseAnd", "BitwiseOr", "BitwiseXor"] {
             add(&format!("{op}{suffix}"), in_type(op, ty, a, Some(b), &[]));
         }
-        add(&format!("BitwiseNot{suffix}"), in_type("BitwiseNot", ty, a, None, &[]));
-        add(&format!("EqualBits{suffix}"), in_type("Equal", ty, a, Some(b), &[]));
+        add(
+            &format!("BitwiseNot{suffix}"),
+            in_type("BitwiseNot", ty, a, None, &[]),
+        );
+        add(
+            &format!("EqualBits{suffix}"),
+            in_type("Equal", ty, a, Some(b), &[]),
+        );
     }
     // Opset 11 shifts only unsigned types, and leaves an amount past the width
     // open.
@@ -2593,32 +2686,32 @@ fn cases() -> Vec<(String, Spec)> {
             in_type(
                 "BitShift",
                 UINT8,
-                &[1.0, 255.0, 128.0, 37.0, 200.0, 3.0, 255.0, 255.0],
-                Some(&[0.0, 1.0, 7.0, 3.0, 2.0, 5.0, 8.0, 9.0]),
+                &[1, 255, 128, 37, 200, 3, 255, 255],
+                Some(&[0, 1, 7, 3, 2, 5, 8, 9]),
                 &[("direction", s(direction))],
             )
             .opset(11),
         );
     }
     // Opset 28 shifts signed types too, and defines every amount.
-    let shifted: [(&str, i32, &[f64], &[f64]); 3] = [
+    let shifted: [(&str, i32, &[i64], &[i64]); 3] = [
         (
             "Uint8",
             UINT8,
-            &[1.0, 255.0, 128.0, 37.0, 200.0, 3.0, 255.0, 255.0],
-            &[0.0, 1.0, 7.0, 3.0, 8.0, 9.0, 200.0, 2.0],
+            &[1, 255, 128, 37, 200, 3, 255, 255],
+            &[0, 1, 7, 3, 8, 9, 200, 2],
         ),
         (
             "Int32",
             INT32,
-            &[1.0, -1.0, -128.0, 5.0, -7.0, 1000.0, -1000.0, 3.0],
-            &[0.0, 1.0, 31.0, -1.0, 40.0, 31.0, 32.0, 2.0],
+            &[1, -1, -128, 5, -7, 1000, -1000, 3],
+            &[0, 1, 31, -1, 40, 31, 32, 2],
         ),
         (
             "Int64",
             INT64,
-            &[1.0, -1.0, -128.0, 5.0, -7.0, 1000.0, -1000.0, 3.0],
-            &[0.0, 1.0, 63.0, -1.0, 64.0, 40.0, 100.0, 2.0],
+            &[1, -1, -128, 5, -7, 1000, -1000, 3],
+            &[0, 1, 63, -1, 64, 40, 100, 2],
         ),
     ];
     for direction in ["LEFT", "RIGHT"] {
@@ -2660,6 +2753,12 @@ fn cases() -> Vec<(String, Spec)> {
     let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
         Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
     };
+    // The same, along the axes its operand X names.
+    let by_operand = |op: &str, opset: i64, a: T, axes: &[i64], attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one(op, &["A", "X"], attrs))
+            .inits(&[("X", int64(&[axes.len() as i64], axes))])
+            .opset(opset)
+    };
     // Every sum ReduceLogSum takes is positive.
     let positive: Vec<f64> = (1..=24).map(|v| f64::from(v) / 4.0).collect();
     add(
@@ -2673,51 +2772,46 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "ReduceSumSquareOperand",
-        Spec::new(
-            &[("A", float(&[2, 3, 4]))],
-            one("ReduceSumSquare", &["A", "X"], &[("keepdims", i(0))]),
-        )
-        .inits(&[("X", int64(&[1], &[-1.0]))])
-        .opset(18),
+        by_operand(
+            "ReduceSumSquare",
+            18,
+            float(&[2, 3, 4]),
+            &[-1],
+            &[("keepdims", i(0))],
+        ),
     );
     // Each integer reduction's first column sums past f32's 24 bits of
     // mantissa, so a step taken in f32 rounds it.
-    let integer_reduction = |op: &str, values: &[f64]| {
+    let integer_reduction = |op: &str, values: &[i64]| {
         reduction(op, 13, int64(&[2, 3], values), &[("axes", ints(&[0]))]).out(INT64)
     };
     add(
         "ReduceSumSquareInt64",
-        integer_reduction("ReduceSumSquare", &[4097.0, -2.0, 3.0, 0.0, -5.0, 6.0]),
+        integer_reduction("ReduceSumSquare", &[4097, -2, 3, 0, -5, 6]),
     );
     add(
         "ReduceL1Int64",
-        integer_reduction("ReduceL1", &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
+        integer_reduction("ReduceL1", &[16_777_217, -2, 3, -2, -5, 7]),
     );
     add(
         "ReduceL2Int64",
-        integer_reduction("ReduceL2", &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]),
+        integer_reduction("ReduceL2", &[1, -2, 3, 4, -5, 7]),
     );
     // Squares summing past f32's mantissa, whose root a step in f32 rounds.
     add(
         "ReduceL2Int64Wide",
-        integer_reduction(
-            "ReduceL2",
-            &[16_777_217.0, 2_000_000_000.0, 3.0, 3.0, 1.0, 7.0],
-        ),
+        integer_reduction("ReduceL2", &[16_777_217, 2_000_000_000, 3, 3, 1, 7]),
     );
     add(
         "ReduceLogSumInt64",
-        integer_reduction("ReduceLogSum", &[1.0, 2.0, 3.0, 40.0, 50.0, 60.0]),
+        integer_reduction("ReduceLogSum", &[1, 2, 3, 40, 50, 60]),
     );
     // Neither the feed nor the fetch holds an int32, so the graph casts to one
     // and back.
     add(
         "ReduceL1Int32",
         Spec::new(
-            &[(
-                "A",
-                int64(&[2, 3], &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
-            )],
+            &[("A", int64(&[2, 3], &[16_777_217, -2, 3, -2, -5, 7]))],
             vec![
                 node("Cast", &["A"], &["N"], &[to(INT32)]),
                 node("ReduceL1", &["N"], &["R"], &[("axes", ints(&[0]))]),
@@ -2758,6 +2852,71 @@ fn cases() -> Vec<(String, Spec)> {
             &[("noop_with_empty_axes", i(1))],
         ),
     );
+    // Values past a half's range, and their products and squares further.
+    let over_wide_halves = |op: &str| {
+        over_halves(
+            reduction(
+                op,
+                13,
+                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
+                &[("axes", ints(&[1]))],
+            ),
+            &["A"],
+        )
+    };
+    // A fold by comparison or product, each over its axes as an attribute
+    // before opset 18, as an operand from it, and over none.
+    for op in ["ReduceMax", "ReduceMin", "ReduceProd"] {
+        add(
+            &format!("{op}Kept"),
+            reduction(op, 13, float(&[2, 3, 4]), &[("axes", ints(&[1]))]),
+        );
+        add(
+            &format!("{op}Operand"),
+            by_operand(op, 18, float(&[2, 3, 4]), &[0, -1], &[("keepdims", i(0))]),
+        );
+        add(
+            &format!("{op}All"),
+            reduction(op, 13, float(&[2, 3, 4]), &[]),
+        );
+        add(
+            &format!("{op}Noop"),
+            reduction(op, 18, float(&[2, 3]), &[("noop_with_empty_axes", i(1))]),
+        );
+        // Over an empty axis: the fold's identity, minus infinity for a
+        // maximum, infinity for a minimum and 1 for a product.
+        add(
+            &format!("{op}Empty"),
+            by_operand(op, 18, float(&[2, 0, 3]), &[1], &[("keepdims", i(0))]),
+        );
+        // Past f32's mantissa, which a step in f32 rounds.
+        add(
+            &format!("{op}Int64"),
+            integer_reduction(op, &[16_777_217, -2, 3, -16_777_219, 5, -7]),
+        );
+        // Over an empty axis of int32: the element's least or greatest value,
+        // which i64's would wrap to 0 or -1.
+        add(
+            &format!("{op}Int32Empty"),
+            Spec::new(
+                &[("A", int64(&[2, 0], &[]))],
+                vec![
+                    node("Cast", &["A"], &["N"], &[to(INT32)]),
+                    node(op, &["N"], &["R"], &[("axes", ints(&[1]))]),
+                    node("Cast", &["R"], &["Y"], &[to(INT64)]),
+                ],
+            )
+            .out(INT64),
+        );
+        add(&format!("{op}Half"), over_wide_halves(op));
+    }
+    // A product past 2^53 that an i64 holds. onnxruntime rounds the first
+    // column's 9223372030926249001 to 9223372030926248960.
+    add(
+        "ReduceProdInt64Wide",
+        integer_reduction("ReduceProd", &[3_037_000_499, -2, 3, 3_037_000_499, 5, -7])
+            .exact(column_product_exact),
+    );
     add(
         "GlobalAveragePool",
         reduction("GlobalAveragePool", 13, float(&[1, 2, 3, 3]), &[]),
@@ -2795,19 +2954,7 @@ fn cases() -> Vec<(String, Spec)> {
         "MeanVarianceNormalization9Constant",
         reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]),
     );
-    // A square past a half's range.
-    add(
-        "ReduceL2Half",
-        over_halves(
-            reduction(
-                "ReduceL2",
-                13,
-                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
-                &[("axes", ints(&[1]))],
-            ),
-            &["A"],
-        ),
-    );
+    add("ReduceL2Half", over_wide_halves("ReduceL2"));
 
     cases
 }
@@ -2815,19 +2962,17 @@ fn cases() -> Vec<(String, Spec)> {
 /// The line of the .txt that states a tensor: its element type, its dims and
 /// its elements, a float by its bits, so that the case reads back exactly what
 /// was fed and computed.
-fn write_line(lines: &mut String, head: &str, ty: i32, dims: &[i64], data: &[f64]) {
+fn write_line(lines: &mut String, head: &str, ty: i32, dims: &[i64], data: &Elements) {
     let joined = |words: Vec<String>| words.join(",");
     let (name, words) = match ty {
         FLOAT => (
             "f32",
-            data.iter()
+            data.floats()
+                .iter()
                 .map(|v| (*v as f32).to_bits().to_string())
                 .collect(),
         ),
-        INT64 => (
-            "i64",
-            data.iter().map(|v| (*v as i64).to_string()).collect(),
-        ),
+        INT64 => ("i64", data.ints().iter().map(ToString::to_string).collect()),
         other => panic!("no spelling for element type {other}"),
     };
     let dims = joined(dims.iter().map(ToString::to_string).collect());
@@ -2835,38 +2980,41 @@ fn write_line(lines: &mut String, head: &str, ty: i32, dims: &[i64], data: &[f64
         .expect("a String takes any write");
 }
 
-fn raw(ty: i32, values: &[f64]) -> Vec<u8> {
+fn raw(ty: i32, values: &Elements) -> Vec<u8> {
     match ty {
         FLOAT => values
+            .floats()
             .iter()
             .flat_map(|v| (*v as f32).to_le_bytes())
             .collect(),
         INT32 => values
+            .ints()
             .iter()
-            .flat_map(|v| (*v as i32).to_le_bytes())
+            .flat_map(|v| i32::try_from(*v).expect("an int32 element").to_le_bytes())
             .collect(),
-        UINT8 => values.iter().map(|v| *v as u8).collect(),
-        BOOL => values.iter().map(|v| u8::from(*v != 0.0)).collect(),
-        INT64 => values
+        UINT8 => values
+            .ints()
             .iter()
-            .flat_map(|v| (*v as i64).to_le_bytes())
+            .map(|v| u8::try_from(*v).expect("a uint8 element"))
             .collect(),
+        BOOL => values.ints().iter().map(|v| u8::from(*v != 0)).collect(),
+        INT64 => values.ints().iter().flat_map(|v| v.to_le_bytes()).collect(),
         other => panic!("no initializer of element type {other}"),
     }
 }
 
-fn feed(ty: i32, dims: &[i64], values: &[f64]) -> DynValue {
+fn feed(ty: i32, dims: &[i64], values: &Elements) -> DynValue {
     let value = match ty {
         FLOAT => Tensor::from_array((
             dims.to_vec(),
-            values.iter().map(|v| *v as f32).collect::<Vec<_>>(),
+            values
+                .floats()
+                .iter()
+                .map(|v| *v as f32)
+                .collect::<Vec<_>>(),
         ))
         .map(Into::into),
-        INT64 => Tensor::from_array((
-            dims.to_vec(),
-            values.iter().map(|v| *v as i64).collect::<Vec<_>>(),
-        ))
-        .map(Into::into),
+        INT64 => Tensor::from_array((dims.to_vec(), values.ints().to_vec())).map(Into::into),
         other => panic!("no feed of element type {other}"),
     };
     value.expect("onnxruntime must hold the feed")
@@ -2907,33 +3055,36 @@ fn model(name: &str, spec: &Spec, nodes: &[Node], inits: &Named, opset: i64, out
 }
 
 /// What onnxruntime computes for `Y` from the model `bytes` over `feeds`.
-fn run(
-    environment: &Environment,
-    bytes: &[u8],
-    feeds: Vec<(String, DynValue)>,
-) -> (Vec<i64>, Vec<f64>) {
+fn run(environment: &Environment, bytes: &[u8], feeds: Vec<(String, DynValue)>) -> Values {
     let mut session = single_threaded(environment)
         .commit_from_memory(bytes)
         .expect("onnxruntime must load the case");
     let outputs = session.run(feeds).expect("onnxruntime must run the case");
     let y = &outputs["Y"];
-    match y.dtype().tensor_type() {
+    let (shape, data) = match y.dtype().tensor_type() {
         Some(TensorElementType::Float32) => {
             let (shape, data) = y.try_extract_tensor::<f32>().expect("a float output");
-            (shape.to_vec(), data.iter().map(|v| f64::from(*v)).collect())
+            (
+                shape,
+                Elements::Float(data.iter().map(|v| f64::from(*v)).collect()),
+            )
         }
         Some(TensorElementType::Float16) => {
             let (shape, data) = y.try_extract_tensor::<f16>().expect("a half output");
             (
-                shape.to_vec(),
-                data.iter().map(|v| f64::from(v.to_f32())).collect(),
+                shape,
+                Elements::Float(data.iter().map(|v| f64::from(v.to_f32())).collect()),
             )
         }
         Some(TensorElementType::Int64) => {
             let (shape, data) = y.try_extract_tensor::<i64>().expect("an int64 output");
-            (shape.to_vec(), data.iter().map(|v| *v as f64).collect())
+            (shape, Elements::Int(data.to_vec()))
         }
         other => panic!("no output of {other:?}"),
+    };
+    Values {
+        dims: shape.to_vec(),
+        data,
     }
 }
 
@@ -2944,7 +3095,10 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
     let mut feeds = Vec::new();
     let mut given = c.inits.clone();
     for (i, t) in &c.inputs {
-        let values = t.values.clone().unwrap_or_else(|| halves(count(&t.dims)));
+        let values = t
+            .values
+            .clone()
+            .unwrap_or_else(|| Elements::Float(halves(count(&t.dims))));
         feeds.push((i.clone(), feed(t.ty, &t.dims, &values)));
         write_line(&mut lines, &format!("input {i}"), t.ty, &t.dims, &values);
         given.push((
@@ -2955,9 +3109,8 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
             },
         ));
     }
-    let (dims, data) = if let Some(definition) = c.exact {
-        let y = definition(c, &given);
-        (y.dims, y.data)
+    let y = if let Some(definition) = c.exact {
+        definition(c, &given)
     } else if let Some(oracle) = &c.oracle {
         let nodes = oracle.nodes.as_ref().unwrap_or(&c.nodes);
         let inits = oracle.inits.as_ref().unwrap_or(&c.inits);
@@ -2973,7 +3126,7 @@ fn write_case(environment: &Environment, dir: &Path, name: &str, c: &Spec) {
     } else {
         run(environment, &written, feeds)
     };
-    write_line(&mut lines, "output", c.out, &dims, &data);
+    write_line(&mut lines, "output", c.out, &y.dims, &y.data);
     std::fs::write(dir.join(format!("{name}.txt")), lines)
         .expect("the expectations must be writable");
 }

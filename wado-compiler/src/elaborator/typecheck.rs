@@ -4,7 +4,7 @@
 //! [`TypeMismatchPayload`], then [`Elaborator::typecheck`] emitting the
 //! diagnostic. The last two each have a `_return` flavour where `UNIT` passes.
 
-use crate::ast::{AstId, Expr};
+use crate::ast::{AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::tir::{
@@ -161,8 +161,8 @@ fn check_at(
     }
     // Both refs: check inner compatibility
     if actual_is_ref && expected_is_ref {
-        let actual_is_mut = type_table.is_mut_ref(actual);
-        let expected_is_mut = type_table.is_mut_ref(expected);
+        let actual_is_mut = type_table.is_spelled_mut_ref(actual);
+        let expected_is_mut = type_table.is_spelled_mut_ref(expected);
         // &mut T -> &T is ok; &T -> &mut T is not. A cell passes for a `&T`,
         // and only a cell for a cell.
         let is_cell = |ty| matches!(type_table.get(ty), ResolvedType::Shared(_));
@@ -398,7 +398,8 @@ pub(super) fn meetings(
     let (actual_inner, actual_is_ref) = unwrap_ref(actual, type_table);
     let (expected_inner, expected_is_ref) = unwrap_ref(expected, type_table);
     if actual_is_ref || expected_is_ref {
-        let into_mut = !type_table.is_mut_ref(actual) && type_table.is_mut_ref(expected);
+        let into_mut =
+            !type_table.is_spelled_mut_ref(actual) && type_table.is_spelled_mut_ref(expected);
         if actual_is_ref && expected_is_ref && !into_mut {
             meetings(actual_inner, expected_inner, type_table, rules, out);
         }
@@ -629,8 +630,9 @@ impl PackedSide<'_> {
 
 /// Whether `actual` and `expected` part at some position: their heads, or
 /// the heads of a pair of arguments one constructor, or one `fn` type, holds
-/// in both. A tuple holding a pack, or a variable or error that may stand for
-/// one, places nothing after it, so its elements are not paired by position.
+/// in both. A tuple holding a pack, or a variable that may stand for one,
+/// places nothing after it, so its elements are not paired by position. A
+/// refused element is one element: a refused spread refuses its whole tuple.
 fn apart_around_holes(actual: TypeId, expected: TypeId, type_table: &TypeTable) -> bool {
     if heads_apart(actual, expected, type_table) {
         return true;
@@ -644,7 +646,6 @@ fn apart_around_holes(actual: TypeId, expected: TypeId, type_table: &TypeTable) 
                         | ResolvedType::PackVar { .. }
                         | ResolvedType::InferVar(_)
                         | ResolvedType::Unknown
-                        | ResolvedType::Error
                 )
             })
         })
@@ -865,7 +866,7 @@ fn packs_named(layout: &[TupleSlot]) -> Vec<TypeParamId> {
 /// Unwrap one layer of reference, a cell included, returning (`inner_type`,
 /// `was_ref`).
 fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
-    match type_table.ref_pointee(type_id) {
+    match type_table.spelled_ref_pointee(type_id) {
         Some(inner) => (inner, true),
         None => (type_id, false),
     }
@@ -898,19 +899,38 @@ impl TypeMismatchPayload {
     }
 }
 
-/// Whether a mismatch says to write `*r`. Only [`TypeSystem::dereference`]
-/// answers yes, from the two types, so a site holding only their names can
-/// never claim it.
+/// What a mismatch says about a reference one level too deep. Only
+/// [`TypeSystem::dereference`] admits it, from the two types, so a site holding
+/// only their names can never claim it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Dereference(bool);
+pub enum Dereference {
+    /// No hint: `*r` would not fit, or the site does not hold the types.
+    None,
+    /// `*r` fits: write it.
+    Star,
+    /// The value is written `&e`, and `e` fits: remove the `&`.
+    RemoveBorrow,
+}
 
 impl Dereference {
     /// No hint: the site does not hold the types the answer needs.
-    pub(crate) const UNKNOWN: Self = Self(false);
+    pub(crate) const UNKNOWN: Self = Self::None;
+}
 
-    pub(crate) fn admitted(self) -> bool {
-        self.0
+impl TypeMismatchPayload {
+    /// The mismatch of a value that `borrows` (is written `&e`): what `*` would
+    /// read is `e` itself, so the hint is to remove the `&`.
+    pub(crate) fn of_value(mut self, borrows: bool) -> Self {
+        if borrows && self.dereference == Dereference::Star {
+            self.dereference = Dereference::RemoveBorrow;
+        }
+        self
     }
+}
+
+/// Whether `value` is written `&e` or `&mut e`.
+pub(super) fn borrows(value: &Expr) -> bool {
+    matches!(value, Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef))
 }
 
 impl TypeSystem {
@@ -963,10 +983,15 @@ impl TypeSystem {
     /// Whether `*r`, for an `r` of type `found`, is admitted where `expected`
     /// is due.
     fn dereference(&self, found: TypeId, expected: TypeId) -> Dereference {
-        Dereference(self.dereferenced(found).is_some_and(|value| {
+        let fits = self.dereferenced(found).is_some_and(|value| {
             check_assignable(value, expected, &self.type_table.borrow())
                 == TypeCheckResult::Compatible
-        }))
+        });
+        if fits {
+            Dereference::Star
+        } else {
+            Dereference::None
+        }
     }
 
     /// The type `*r` has for an `r` of type `reference`: what a `&mut` or a
@@ -1000,7 +1025,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// an `Option<!>` it holds needs there.
     pub(super) fn typecheck_value(&mut self, value: &Expr, actual: TypeId, expected: TypeId) {
         let settles = Settles::of(value);
-        self.typecheck_in(actual, expected, value.span(), SlotFrame::Own, settles);
+        let (span, borrows) = (value.span(), borrows(value));
+        self.typecheck_worded(
+            actual,
+            expected,
+            span,
+            SlotFrame::Own,
+            settles,
+            move |payload| payload.of_value(borrows).at(span),
+        );
         self.record_widening(value.id(), actual, expected);
     }
 
@@ -1169,7 +1202,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let carries_pack = |ty: TypeId| {
             table.contains_type_pack(ty)
                 || matches!(
-                    table.get(table.peel_refs(ty)),
+                    table.get(table.peel_spelled_refs(ty)),
                     ResolvedType::PackElement { .. }
                 )
         };

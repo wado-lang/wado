@@ -6,9 +6,10 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 
-use wado_compiler::OptLevel;
+use wado_compiler::{Diagnostic, OptLevel};
 use wado_host::StubHost;
 use wado_host::kiln::local::run_local_generators;
+use wado_host::sync::current_thread_runtime;
 
 use wado_host::fixture::{compile_inputs, expects_compile_failure, golden_header, wir_golden};
 
@@ -269,10 +270,7 @@ pub fn run_pipeline(
                     #[cfg(unix)]
                     install_alt_stack();
 
-                    let rt = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .expect("failed to build per-worker tokio runtime");
+                    let rt = current_thread_runtime();
 
                     loop {
                         let item = {
@@ -650,16 +648,8 @@ fn diagnostics_summary(host: &StubHost, prefix: &str) -> String {
     let diags = host.diagnostics();
     let errors: Vec<String> = diags
         .iter()
-        .filter(|d| {
-            matches!(
-                d.severity,
-                wado_compiler::Severity::Error | wado_compiler::Severity::Fatal
-            )
-        })
-        .map(|d| match &d.span {
-            Some(span) => format!("{}:{}:{}: {}", span.file, span.line, span.column, d.message),
-            None => d.message.clone(),
-        })
+        .filter(|d| d.severity.is_error())
+        .map(Diagnostic::located_message)
         .collect();
     if errors.is_empty() {
         format!("{prefix} (no error diagnostics were emitted; likely a compiler bug)")
