@@ -83,8 +83,8 @@ for (const optLevel of OPT_LEVELS) {
 // The stdlib's bindings are generated from the WIT the host implements, so the
 // functions they import are the ones a shim must serve, under jco's names: a
 // function on its interface, a resource as a class, a method on its prototype.
-// A resource no function returns has no method to call.
-const UNOBTAINABLE = new Set(["gpu-canvas-context", "gpu-uncaptured-error-event"]);
+// A resource no served function returns has no method to call.
+const UNOBTAINABLE = new Set(["gpu-canvas-context", "gpu-uncaptured-error-event", "responder"]);
 const camel = (kebab) => kebab.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const pascal = (kebab) => camel(kebab).replace(/^\w/, (c) => c.toUpperCase());
 const served = (shim, iface, kind, name) => {
@@ -97,20 +97,20 @@ const served = (shim, iface, kind, name) => {
   return typeof Class?.prototype?.[camel(func)] === "function";
 };
 for (const [spec, file] of Object.entries(SHIMS)) {
-  const pkg = spec.slice("wasi:".length, -"/*".length);
-  await check(`${file} serves wasi:${pkg}`, async () => {
-    const dir = join(WEB, "..", "..", "wado-compiler", "lib", "wasi", pkg);
+  const pkg = spec.slice(0, -"/*".length);
+  await check(`${file} serves ${pkg}`, async () => {
+    const dir = join(WEB, "..", "..", "wado-compiler", "lib", ...pkg.split(":"));
     const sources = await Promise.all((await readdir(dir)).map((name) => readFile(join(dir, name), "utf8")));
     const exported = new Set(sources.flatMap((s) => [...s.matchAll(/^\s*export (\w+);/gm)].map((m) => m[1])));
     const exportedIfaces = new Set(
       sources.flatMap((s) =>
-        [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\w.-]+"\)\]\s*pub interface (\w+)/g)]
+        [...s.matchAll(/#\[cm\("[a-z]+:[a-z]+\/([a-z-]+)@[\w.-]+"\)\]\s*pub interface (\w+)/g)]
           .filter((m) => exported.has(m[2]))
           .map((m) => m[1]),
       ),
     );
     const wanted = sources.flatMap((s) =>
-      [...s.matchAll(/#\[cm\("wasi:[a-z]+\/([a-z-]+)@[\w.-]+#(?:\[(method|static|constructor)\])?([a-z0-9.-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)]
+      [...s.matchAll(/#\[cm\("[a-z]+:[a-z]+\/([a-z-]+)@[\w.-]+#(?:\[(method|static|constructor)\])?([a-z0-9.-]+)"\)\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\b/g)]
         .filter((m) => !exportedIfaces.has(m[1]) && !UNOBTAINABLE.has(m[3].split(".")[0]))
         .map(([, iface, kind = "", name]) => ({ iface, kind, name })),
     );

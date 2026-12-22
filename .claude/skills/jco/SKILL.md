@@ -95,8 +95,8 @@ BA ships a `preview3-shim` implementing P3 `cli` / `clocks` / `filesystem` /
 `http`, with a browser build beside the Node one. A plain `jco transpile` wires
 it, and stdout, float formatting, `wasi:random`, `MonotonicClock` and an HTTP
 `handle` all run through it unaided. The playground takes `cli` and `filesystem`
-from its browser build, and `clocks`, `random` and `webgpu` from hand-written
-modules (`wado-playground/web/shims/`).
+from its browser build, and `clocks`, `random`, `webgpu` and `core:message` from
+hand-written modules (`wado-playground/web/shims/`).
 
 A hand-written clock is where precision goes missing: `system-clock.now` is an
 instant carrying sub-second nanoseconds, and `get-resolution` a bare duration.

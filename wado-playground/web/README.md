@@ -29,13 +29,14 @@ is the UI.
 - **②** `@bytecodealliance/jco-transpile`'s `transpileBytes` is bundled with
   `build-jco.mjs` (esbuild + `node:*` stubs). jco's bindgen already loads its
   `.core.wasm` via `fetch` in the browser.
-- **③** `shims/map.js` routes each WASI P3 import to the module serving it:
+- **③** `shims/map.js` routes each import to the module serving it:
   `wasi:cli` and `wasi:filesystem` to the browser build of
   `@bytecodealliance/preview3-shim`, which `build-jco.mjs` bundles into
   `vendor/preview3-shim/`, and the rest to modules in `shims/`: `wasi:clocks`
-  over `performance.now`, `wasi:random` over `crypto.getRandomValues`, and
-  `wasi:webgpu` over the browser's own WebGPU (`navigator.gpu`). In a browser
-  without WebGPU, `request_adapter` answers no adapter.
+  over `performance.now`, `wasi:random` over `crypto.getRandomValues`,
+  `wasi:webgpu` over the browser's own WebGPU (`navigator.gpu`), and
+  `core:message`. In a browser without WebGPU, `request_adapter` answers no
+  adapter. Nothing serves `core:worker`, so no `Responder` exists.
 
 ## API
 
@@ -127,8 +128,8 @@ runs every example, and two WebGPU programs on Chromium's software adapter:
 `test-node.mjs` builds a `benchmark` example and loads it without running it.
 It runs `playground.js` itself, so it tests the wasm32 compiler, the bundled
 jco and the shims, but not the page or the workers. It also checks that each
-shim in `shims/map.js` serves every function the stdlib's generated `wasi:*`
-bindings import, under jco's name for it.
+shim in `shims/map.js` serves every function the stdlib's generated bindings
+import, under jco's name for it.
 
 ## Run
 
