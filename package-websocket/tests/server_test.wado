@@ -86,7 +86,7 @@ impl Peer {
     fn read_some(&mut self) -> Option<ByteList> with Stream {
         let [end, chunk] = self.received.take().unwrap().start_read(4096).finish();
         self.received = Option::Some(end);
-        if chunk.items.is_empty() && chunk.result != CopyResult::Completed {
+        if chunk.items.is_empty() {
             return null;
         }
         return Option::Some(chunk.items as ByteList);
@@ -264,9 +264,18 @@ test "a client that never reads stalls no other, and its cutoff ends its connect
     // that needs no answer still cuts it off.
     server.send_binary(&id, ByteList::filled(1 << 25, 0)).unwrap();
     stalled.send(masked(Opcode::Text, bytes("hi")));
-    // Past the close of `/done`, which the worker left without a Close.
-    assert server.next() matches { Some(Closed([other, closure])) && other != id && closure.code == 1006 };
-    assert server.next() matches { Some(Message([_, Text(text)])) && text == "hi" };
+    // It and the close of `/done`, which the worker left without a Close, come
+    // in the order the host reports them.
+    let mut seen: List<String> = [];
+    for let _ of 0..<2 {
+        seen.push(match server.next() {
+            Some(Closed([other, closure])) && other != id => `closed ${closure.code}`,
+            Some(Message([_, Text(text)])) => `text ${text}`,
+            _ => unreachable(),
+        });
+    }
+    seen.sort();
+    assert seen == ["closed 1006", "text hi"];
 
     // The echo of its Close does, so it is reported closed with its code
     // (RFC 6455 §7.1.5), but not cleanly.
@@ -489,21 +498,65 @@ test "a request head past the limit is refused" {
     assert reply.wait().unwrap() == "HTTP/1.1 431 Request Header Fields Too Large";
 }
 
-/// Connects to `port` and sends nothing, and says whether the server closed
-/// the connection without an answer.
-fn silent(port: u16) -> Result<bool, String> with (TcpSocket, Stream, StreamWritable) {
-    let mut peer = connect(port);
-    let dropped = peer.closed_unanswered();
-    done(port);
-    return Ok(dropped);
+test "a client that sends no request head in time is dropped unanswered" {
+    let mut server = listen(loopback(0), Limits { max_clients: 1, handshake_timeout: 50_000_000 }).unwrap();
+    let mut silent = connect(port_of(&server));
+    // Admitted only once the silent client leaves the server's only room.
+    let next = connect(port_of(&server));
+    next.send(handshake("/next"));
+    assert server.next() matches { Some(Connecting([_, request])) && request.target == "/next" };
+    assert silent.closed_unanswered();
 }
 
-test "a client that sends no request head in time is dropped unanswered" {
-    let mut server = listen(loopback(0), Limits { handshake_timeout: 50_000_000 }).unwrap();
-    let worker = spawn_typed(silent).unwrap();
+/// Opens a connection to `port`, and sends messages without a pause until the
+/// server is gone.
+fn flood(port: u16) -> Result<(), String> with (TcpSocket, Stream, StreamWritable) {
+    let peer = connect(port);
+    peer.send(handshake("/flood"));
+    let mut burst: ByteList = [];
+    for let _ of 0..<64 {
+        burst.extend(&masked(Opcode::Binary, ByteList::filled(1 << 14, 0)));
+    }
+    let Some(writer) = &peer.writer else {
+        unreachable();
+    };
+    while writer.write_all(burst as List<u8>) == CopyResult::Completed {
+    }
+    return Ok(());
+}
+
+test "a client that never pauses holds back neither another client nor the program's own wait" {
+    let mut server = listen::<AsyncCall<()>>(loopback(0)).unwrap();
+    let worker = spawn_typed(flood).unwrap();
     let reply = worker.request(&port_of(&server));
-    assert echo_until_done(&mut server).is_empty();
-    assert reply.wait().unwrap();
+    let Some(Connecting([flooding, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&flooding, null);
+    // The flood lasts as long as the server. What it holds back comes only when
+    // the client falls behind, so enough rounds outlast the test's timeout.
+    for let _ of 0..<20 {
+        server.wait_for(MonotonicClock::wait_for(1_000_000));
+        let other = connect(port_of(&server));
+        other.send(handshake("/other"));
+        let mut seen: List<String> = [];
+        while seen.len() < 2 {
+            match server.next().unwrap() {
+                Connecting([_, request]) => seen.push(request.target),
+                Ready(call) => {
+                    call.wait();
+                    seen.push("ready");
+                },
+                Message(_) => {
+                },
+                _ => unreachable(),
+            }
+        }
+        seen.sort();
+        assert seen == ["/other", "ready"];
+    }
+    builtin::drop(server);
+    assert reply.wait() matches { Ok(_) };
 }
 
 /// Opens `/a`, then sends `/b`'s handshake while `/a` holds the only room,

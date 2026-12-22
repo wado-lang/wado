@@ -399,8 +399,8 @@ test "a 426 the program chooses carries its Upgrade field" {
     assert text(reject(426)) == "HTTP/1.1 426 Upgrade Required\r\nUpgrade: websocket\r\nConnection: Upgrade, close\r\nContent-Length: 0\r\n\r\n";
 }
 
-// RFC 9110 §15.5.2 and §15.5.6: a 401 needs a WWW-Authenticate field, and a 405
-// an Allow field.
+// RFC 9110 §15.5.2, §15.5.6 and §15.5.8: a 401 needs a WWW-Authenticate field,
+// a 405 an Allow field, and a 407 a Proxy-Authenticate field.
 
 #[expect_trap]
 test "refusing with 401 breaks the contract" {
@@ -410,6 +410,11 @@ test "refusing with 401 breaks the contract" {
 #[expect_trap]
 test "refusing with 405 breaks the contract" {
     reject(405);
+}
+
+#[expect_trap]
+test "refusing with 407 breaks the contract" {
+    reject(407);
 }
 
 #[expect_trap]

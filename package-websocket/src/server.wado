@@ -273,6 +273,7 @@ impl<affine W: Waitable> Server<W> {
             if self.pull() {
                 continue;
             }
+            self.retire();
             if self.clients.is_empty() && self.programs == 0 && self.acceptor matches { _::Failed } {
                 return null;
             }
@@ -297,7 +298,6 @@ impl<affine W: Waitable> Server<W> {
                     let ended = chunk.result != CopyResult::Completed;
                     self.clients[at].inlet = if ended { Inlet::Ended } else { Inlet::Paused(end) };
                     self.on_read(at, chunk.items as ByteList, ended);
-                    self.retire(at);
                 },
                 Write([copy, id]) => {
                     let [end, written] = copy.finish();
@@ -316,7 +316,6 @@ impl<affine W: Waitable> Server<W> {
                         self.clients[at].sent = 0;
                         self.settle(at);
                     }
-                    self.retire(at);
                 },
                 Deadline([call, mark]) => {
                     call.wait();
@@ -350,7 +349,7 @@ impl<affine W: Waitable> Server<W> {
     /// as 403 for an origin the server does not serve (§4.2.2).
     pub fn reject(&mut self, id: &ClientId, status: i32) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
-        contract can_reject_with(status), "a refusal is a client or server error other than 401 and 405"
+        contract can_reject_with(status), "a refusal is a client or server error other than 401, 405 and 407"
     {
         let at = self.deciding(id);
         let _ = self.write(at, reject(status));
@@ -548,7 +547,6 @@ impl<affine W: Waitable> Server<W> {
             },
         }
         let _ = self.flush(at, closure);
-        self.retire(at);
         return true;
     }
 
@@ -740,14 +738,16 @@ impl<affine W: Waitable> Server<W> {
         }
     }
 
-    /// Removes a closing client once both sides of its TCP connection are
+    /// Removes each closing client with both sides of its TCP connection
     /// closed. An open one is first read to its end, which reports it closed.
-    fn retire(&mut self, at: i32) with Stream {
-        let client = &self.clients[at];
-        if client.stage matches { Closing(_) }
-            && client.inlet matches { _::Ended }
-            && client.outlet matches { _::Shut | _::Failed } {
-            self.remove(at);
+    fn retire(&mut self) with Stream {
+        for let mut at = self.clients.len() - 1; at >= 0; at -= 1 {
+            let client = &self.clients[at];
+            if client.stage matches { Closing(_) }
+                && client.inlet matches { _::Ended }
+                && client.outlet matches { _::Shut | _::Failed } {
+                self.remove(at);
+            }
         }
     }
 
