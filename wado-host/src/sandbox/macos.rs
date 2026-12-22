@@ -322,13 +322,80 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
 /// runs in the kernel, on its way to sleep. A `SIGCONT` before it sleeps is
 /// lost on it, and the read never returns, whatever is typed.
 pub(super) fn settle(group: libc::pid_t) {
-    let mut polls = 0;
     while members(group).into_iter().any(is_stopping) {
-        polls += 1;
         std::thread::sleep(Duration::from_micros(100));
     }
-    SETTLED[usize::min(polls, 3)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
+
+fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
+    // SAFETY: the call writes at most `size` bytes into `buffer`.
+    list(|buffer, size| unsafe { libc::proc_listpgrppids(group, buffer.cast(), size) })
+}
+
+/// Whether `pid` is stopped with a thread still on its way to sleep.
+fn is_stopping(pid: libc::pid_t) -> bool {
+    // SAFETY: the flavor fills this type.
+    let process = unsafe { info::<libc::proc_bsdinfo>(pid, libc::PROC_PIDTBSDINFO, 0) };
+    process.is_some_and(|process| process.pbi_status == libc::SSTOP)
+        && threads(pid)
+            .into_iter()
+            .any(|thread| is_moving(pid, thread))
+}
+
+fn threads(pid: libc::pid_t) -> Vec<u64> {
+    /// `<sys/proc_info.h>`'s, which `libc` does not define.
+    const PROC_PIDLISTTHREADS: libc::c_int = 6;
+    list(|buffer: *mut u64, size| {
+        // SAFETY: the call writes at most `size` bytes into `buffer`.
+        let filled =
+            unsafe { libc::proc_pidinfo(pid, PROC_PIDLISTTHREADS, 0, buffer.cast(), size) };
+        filled / size_of::<u64>() as libc::c_int
+    })
+}
+
+/// Whether `thread` runs, or waits for a lock in the kernel and then runs.
+fn is_moving(pid: libc::pid_t, thread: u64) -> bool {
+    // SAFETY: the flavor fills this type.
+    let thread = unsafe { info::<libc::proc_threadinfo>(pid, libc::PROC_PIDTHREADINFO, thread) };
+    thread.is_some_and(|thread| {
+        matches!(
+            thread.pth_run_state,
+            libc::TH_STATE_RUNNING | libc::TH_STATE_UNINTERRUPTIBLE
+        )
+    })
+}
+
+/// What `proc_pidinfo` answers for `flavor`, or `None` once what it asks about
+/// has ended.
+///
+/// # Safety
+///
+/// `T` must be the plain data `flavor` fills.
+unsafe fn info<T>(pid: libc::pid_t, flavor: libc::c_int, arg: u64) -> Option<T> {
+    let mut info = MaybeUninit::<T>::uninit();
+    let size = size_of::<T>() as libc::c_int;
+    // SAFETY: the call writes at most `size` bytes into `info`.
+    let filled = unsafe { libc::proc_pidinfo(pid, flavor, arg, info.as_mut_ptr().cast(), size) };
+    // SAFETY: filled whole, as the caller vouches.
+    (filled == size).then(|| unsafe { info.assume_init() })
+}
+
+/// The whole list `fill` writes into the buffer it is handed, whose size it
+/// takes in bytes. It returns how many it wrote, and one that fills the buffer
+/// may have left some out.
+fn list<T: Copy + Default>(fill: impl Fn(*mut T, libc::c_int) -> libc::c_int) -> Vec<T> {
+    let mut items = vec![T::default(); 64];
+    loop {
+        let size = size_of_val(items.as_slice()) as libc::c_int;
+        let count = fill(items.as_mut_ptr(), size).max(0) as usize;
+        if count < items.len() {
+            items.truncate(count);
+            return items;
+        }
+        items.resize(items.len() * 2, T::default());
+    }
+}
+
 /// TEMPORARY: the process status and each thread's run state and flags.
 pub(super) fn states(pid: libc::pid_t) -> String {
     const PROC_PIDLISTTHREADS: libc::c_int = 6;
@@ -350,7 +417,11 @@ pub(super) fn states(pid: libc::pid_t) -> String {
             handles.as_mut_ptr().cast(),
             size_of_val(&handles) as libc::c_int,
         );
-        let _ = write!(text, "p{}n{}", info.pbsd.pbi_status, info.ptinfo.pti_numrunning);
+        let _ = write!(
+            text,
+            "p{}n{}",
+            info.pbsd.pbi_status, info.ptinfo.pti_numrunning
+        );
         for &handle in &handles[..filled.max(0) as usize / 8] {
             let mut thread: libc::proc_threadinfo = std::mem::zeroed();
             libc::proc_pidinfo(
@@ -364,44 +435,6 @@ pub(super) fn states(pid: libc::pid_t) -> String {
         }
     }
     text
-}
-
-/// TEMPORARY: how many settles took 0, 1, 2 and more polls.
-pub(super) static SETTLED: [std::sync::atomic::AtomicUsize; 4] =
-    [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
-
-fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
-    let mut pids: Vec<libc::pid_t> = vec![0; 64];
-    loop {
-        let size = size_of_val(pids.as_slice()) as libc::c_int;
-        // SAFETY: the call writes at most `size` bytes into `pids`.
-        let count = unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size) };
-        let count = count.max(0) as usize;
-        if count < pids.len() {
-            pids.truncate(count);
-            return pids;
-        }
-        pids.resize(pids.len() * 2, 0);
-    }
-}
-
-/// Whether `pid` is stopped with a thread still running. A process that ended
-/// answers nothing, and is not.
-fn is_stopping(pid: libc::pid_t) -> bool {
-    // SAFETY: `info` is plain data the call fills.
-    let mut info: libc::proc_taskallinfo = unsafe { std::mem::zeroed() };
-    let size = size_of_val(&info) as libc::c_int;
-    // SAFETY: the call writes at most `size` bytes into `info`.
-    let filled = unsafe {
-        libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDTASKALLINFO,
-            0,
-            (&raw mut info).cast(),
-            size,
-        )
-    };
-    filled == size && info.pbsd.pbi_status == libc::SSTOP && info.ptinfo.pti_numrunning > 0
 }
 
 fn null_terminated(strings: &[CString]) -> Vec<*mut libc::c_char> {

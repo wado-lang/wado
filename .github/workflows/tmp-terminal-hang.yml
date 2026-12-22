@@ -36,8 +36,8 @@ jobs:
           end=$(( $(date +%s) + 960 ))
           worker() {
             local runs=0 bad=0
-            # Three workers go without the fix, on the same machine.
-            [ "$1" -gt 3 ] || export TMP_NO_SETTLE=1
+            # One worker goes without the fix, on the same machine.
+            [ "$1" -gt 1 ] || export TMP_NO_SETTLE=1
             while [ "$(date +%s)" -lt "$end" ] && [ "$bad" -lt 20 ]; do
               "$bin" --exact sandbox::tests::a_child_holds_the_terminal_it_inherits > "out/run-$1" 2>&1 || true
               grep '^state ' "out/run-$1" >> "out/states-$1" || true
@@ -51,6 +51,6 @@ jobs:
           }
           for w in 1 2 3 4 5 6; do worker "$w" & done
           wait
-          echo "worker 0: without"; cat out/states-[123] | sort | uniq -c | sort -rn | head -40
-          echo "worker 0: with"; cat out/states-[456] | sort | uniq -c | sort -rn | head -40
+          echo "worker 0: without"; cat out/states-1 | sort | uniq -c | sort -rn | head -40
+          echo "worker 0: with"; cat out/states-[23456] | sort | uniq -c | sort -rn | head -40
           tail -n +1 out/trace-* || echo "no hang"
