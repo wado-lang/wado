@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use wado_compiler::{CompilerHost, use_declaration};
+use wado_compiler::use_declaration;
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
 
@@ -32,7 +32,7 @@ use crate::server::rpc::{
 };
 use crate::text::{self, PositionEncoding};
 use crate::uri::Uri;
-use crate::{Engine, FilesystemCompilerHost, MarkdownFile, RenamePlan, RenameTarget, WireNames};
+use crate::{Engine, FilesystemCompilerHost, RenamePlan, RenameTarget, WireNames, read_markdown};
 
 /// The synthetic entry's file name, beside the package's root manifest. It is
 /// never read: its text is the imports.
@@ -118,19 +118,7 @@ pub(crate) async fn rename(
         )
         .await
         .map_err(|e| e.to_string())?;
-    let mut markdown = Vec::new();
-    for path in &sources.markdown {
-        let display = path.display();
-        let bytes = host
-            .load_source(&path.to_string_lossy())
-            .await
-            .map_err(|e| format!("{display}: {e}"))?;
-        markdown.push(MarkdownFile {
-            uri: Uri::from_file_path(path).as_str().to_string(),
-            text: String::from_utf8(bytes).map_err(|e| format!("{display}: {e}"))?,
-        });
-    }
-    plan.carry_into_markdown(&markdown);
+    plan.carry_into_markdown(&read_markdown(&sources.markdown, &host).await?);
     Ok(workspace_edit(&plan, encoding, notices))
 }
 

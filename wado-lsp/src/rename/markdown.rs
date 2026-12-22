@@ -11,12 +11,13 @@ use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use wado_compiler::CompilerHost;
 use wado_compiler::lexer::lex;
 use wado_compiler::token::TokenKind;
 
-use super::{FileRename, RenameEdit, RenamePlan};
+use super::{FileRename, RenameEdit, RenamePlan, apply};
 use crate::host::discovery::normalize_path;
-use crate::markdown::{FencedBlock, fenced_blocks, quotation, quotes, reference_of};
+use crate::markdown::{FencedBlock, fenced_blocks, offset_in, quotation, quotes, reference_of};
 use crate::uri::Uri;
 
 /// A Markdown file of the renamed package, as the rename reads it.
@@ -80,12 +81,14 @@ impl RenamePlan {
 
     /// The edits `file`'s blocks take, sorted; the blocks left are noted.
     fn block_edits(&mut self, file: &MarkdownFile) -> Vec<RenameEdit> {
-        let dir = path_of(&file.uri)
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
+        let path = path_of(&file.uri);
+        let dir = path.parent().expect("a file has a directory");
+        let blocks = fenced_blocks(&file.text);
         let mut edits = Vec::new();
-        for block in fenced_blocks(&file.text) {
+        // Each block that took edits, by its place among `blocks`, and the
+        // file of `self.files` it quotes.
+        let mut carried_into = Vec::new();
+        for (ordinal, block) in blocks.iter().enumerate() {
             if block.lang != "wado" {
                 continue;
             }
@@ -97,12 +100,14 @@ impl RenamePlan {
                 None => BlockLeft::Unnamed,
                 Some(source) => {
                     let target = normalize_path(&dir.join(&source));
-                    let Some(quoted) = self.files.iter().find(|f| path_of(&f.uri) == target) else {
+                    let Some(quoted) = self.files.iter().position(|f| path_of(&f.uri) == target)
+                    else {
                         continue;
                     };
-                    match carried(quoted, &block, &file.text) {
+                    match carried(&self.files[quoted], block, &file.text) {
                         Some(carried) => {
                             edits.extend(carried);
+                            carried_into.push((ordinal, quoted));
                             continue;
                         }
                         None => BlockLeft::Unquoted { source },
@@ -118,8 +123,40 @@ impl RenamePlan {
                 });
             }
         }
+        let edited = apply(&file.text, &edits);
+        let edited_blocks = fenced_blocks(&edited);
+        for (ordinal, quoted) in carried_into {
+            assert!(
+                quotes(
+                    &self.files[quoted].edited_text(),
+                    &edited_blocks[ordinal].code
+                ),
+                "a carried block quotes the renamed source"
+            );
+        }
         edits
     }
+}
+
+/// Each Markdown file at `paths`, read through `host`, which holds the buffers
+/// an editor has open.
+pub async fn read_markdown<H: CompilerHost>(
+    paths: &[PathBuf],
+    host: &H,
+) -> Result<Vec<MarkdownFile>, String> {
+    let mut files = Vec::new();
+    for path in paths {
+        let display = path.display();
+        let bytes = host
+            .load_source(&path.to_string_lossy())
+            .await
+            .map_err(|e| format!("{display}: {e}"))?;
+        files.push(MarkdownFile {
+            uri: Uri::from_file_path(path).as_str().to_string(),
+            text: String::from_utf8(bytes).map_err(|e| format!("{display}: {e}"))?,
+        });
+    }
+    Ok(files)
 }
 
 fn path_of(uri: &str) -> PathBuf {
@@ -151,39 +188,14 @@ fn carried(quoted: &FileRename, block: &FencedBlock, markdown: &str) -> Option<V
             });
         }
     }
-    assert!(
-        quotes_after(quoted, markdown, block, &edits),
-        "a carried block quotes the renamed source"
-    );
     Some(edits)
-}
-
-/// Whether `block`, once `edits` are made on `markdown`, quotes `quoted` once
-/// its own edits are made.
-fn quotes_after(
-    quoted: &FileRename,
-    markdown: &str,
-    block: &FencedBlock,
-    edits: &[RenameEdit],
-) -> bool {
-    let edited = FileRename {
-        uri: String::new(),
-        text: markdown.to_string(),
-        edits: edits.to_vec(),
-    }
-    .edited_text();
-    let renamed = quoted.edited_text();
-    fenced_blocks(&edited)
-        .iter()
-        .find(|b| b.line == block.line)
-        .is_some_and(|b| quotes(&renamed, &b.code))
 }
 
 /// The byte range of each line of `text`, its line break left out.
 fn line_spans(text: &str) -> Vec<Range<usize>> {
     text.lines()
         .map(|line| {
-            let start = line.as_ptr() as usize - text.as_ptr() as usize;
+            let start = offset_in(text, line);
             start..start + line.len()
         })
         .collect()

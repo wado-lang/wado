@@ -78,9 +78,7 @@ pub fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
                 break;
             }
             let strip = (body.len() - body.trim_start_matches(' ').len()).min(indent);
-            // `lines` yields slices of `text`, so the distance between their
-            // starts is the line's offset.
-            code_offsets.push(body.as_ptr() as usize - text.as_ptr() as usize + strip);
+            code_offsets.push(offset_in(text, body) + strip);
             code.push_str(&body[strip..]);
             code.push('\n');
         }
@@ -97,6 +95,16 @@ pub fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
         });
     }
     blocks
+}
+
+/// Where `part`, a slice of `text` such as `lines` yields, starts in it.
+pub(crate) fn offset_in(text: &str, part: &str) -> usize {
+    let offset = part.as_ptr() as usize - text.as_ptr() as usize;
+    assert!(
+        offset + part.len() <= text.len(),
+        "`part` is a slice of `text`"
+    );
+    offset
 }
 
 /// The body of the comment `rest` continues after its `<!--`, read on through

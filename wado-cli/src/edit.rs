@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lexopt::Arg::Value;
 use wado_compiler::symbol_notation::SymbolNotation;
 use wado_lsp::host::discovery::{Disk, absolute, nearest_manifest_dir};
-use wado_lsp::{MarkdownFile, NameChange, RenamePlan, RenameTarget, Uri, WireNames};
+use wado_lsp::{NameChange, RenamePlan, RenameTarget, Uri, WireNames, read_markdown};
 
 use crate::args::{self, CliExit};
 use crate::discover::display_path;
@@ -292,17 +292,9 @@ async fn rename(
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
         .map_err(|e| CliExit::error(e.to_string()))?;
-    let markdown = markdown
-        .iter()
-        .map(|path| {
-            let text = fs::read_to_string(path)
-                .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-            Ok(MarkdownFile {
-                uri: Uri::from_file_path(path).as_str().to_string(),
-                text,
-            })
-        })
-        .collect::<Result<Vec<_>, CliExit>>()?;
+    let markdown = read_markdown(&markdown, &host)
+        .await
+        .map_err(CliExit::error)?;
     plan.carry_into_markdown(&markdown);
     Ok(plan)
 }
