@@ -13,12 +13,14 @@ This document describes how to develop the Wado compiler toolchain.
 
 ## In Progress: References Are Being Redesigned
 
-Leave `&`, `&mut`, `Shared` and closure capture alone. [WEP: Second-Class References](./docs/wep-2026-12-22-second-class-references.md)
-replaces them, and sweeps away their bugs with them. Only work on that WEP's
-roadmap changes how they behave or how the compiler implements them.
+Do not touch how `&`, `&mut`, `Shared` and closure capture work.
+[WEP: Second-Class References](./docs/wep-2026-12-22-second-class-references.md)
+replaces them, and their bugs go with them. Only work on that WEP's roadmap
+changes their behaviour or their implementation. Code may use them as before.
 
-A bug in them is not fixed, whatever the rules below say of compiler bugs and
-pre-existing issues. Where one blocks your task, tell the user and name the WEP.
+A bug already in them is not fixed, whatever the rules below say of compiler bugs
+and pre-existing issues. Where one blocks your task, tell the user and name the
+WEP. A bug your own change introduces is still yours to fix.
 
 ## Development
 

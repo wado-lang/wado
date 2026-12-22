@@ -154,7 +154,10 @@ for let c of move conns { … }
 A value no variable holds takes no `move`: `open()?.close()`. A `match move opt`
 gives `opt` away whichever arm runs, and so does an `if let` that does not match.
 
-A receiver leaves out the `&` or `&mut` of a lend, and nothing else.
+A receiver leaves out the `&` or `&mut` of a lend, and nothing else. An operator
+stands for a method call, so its operands are taken as the method declares them.
+`a == b` calls `eq(&self, other: &Self)`, which is lent both, so it works on an
+affine value.
 
 A variable the body owns is moved, and so is a field path under one:
 `move h.conn`. Nothing is moved out of a lent name, an element, a `global`, a
@@ -450,6 +453,12 @@ examples there quote fixtures that compile.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
+- WIT allows a `borrow<T>` inside a record, an option or a list, and no rule here
+  gives it a spelling. The bindings of `wasi:webgpu`, `core:process` and PJRT
+  hold such borrows, as `pub view: &GpuTextureView` and `List<&GpuCommandBuffer>`
+  do.
+- A template holds the value of each hole, and an affine value has no copy to
+  hold. So `${conn:?}`, which renders today, has no rule here.
 
 ## Supersedes
 
