@@ -7,6 +7,7 @@ pub mod engine;
 #[cfg(feature = "cranelift")]
 pub mod eval_program;
 pub mod exe;
+pub mod file_identity;
 #[cfg(feature = "toolchain")]
 pub mod fixture;
 pub mod fuel;

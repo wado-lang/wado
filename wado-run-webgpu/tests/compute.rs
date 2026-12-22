@@ -243,12 +243,25 @@ fn a_test_handed_to_the_runner_reaches_the_gpu() {
     let path = dir.path().join("gpu_test.wado");
     std::fs::write(
         &path,
-        r#"use { Webgpu } from "wasi:webgpu";
+        r##"use { eval } from "core:eval";
+use { Webgpu } from "wasi:webgpu";
 
 test "a test reaches an adapter" {
     assert Webgpu::get_gpu().request_adapter(null).wait() matches { Some(_) };
 }
-"#,
+
+test "an evaluated program reaches an adapter" {
+    let out = eval(#"
+        use { println, Stdout } from "core:cli";
+        use { Webgpu } from "wasi:webgpu";
+
+        export fn run() with (Stdout, Webgpu) {
+            println(`${Webgpu::get_gpu().request_adapter(null).wait() matches { Some(_) }}`);
+        }
+    "#).unwrap();
+    assert out.stdout == "true\n", `${out.status} ${out.stderr}`;
+}
+"##,
     )
     .expect("writing the test");
     let output = Command::new(&*WADO)
@@ -260,7 +273,7 @@ test "a test reaches an adapter" {
         .expect("running wado test");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout: {stdout}");
-    assert!(stdout.contains("1 passed, 0 failed"), "stdout: {stdout}");
+    assert!(stdout.contains("2 passed, 0 failed"), "stdout: {stdout}");
 }
 
 #[test]
