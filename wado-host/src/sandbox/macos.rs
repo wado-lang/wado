@@ -322,10 +322,16 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
 /// runs in the kernel, on its way to sleep. A `SIGCONT` before it sleeps is
 /// lost on it, and the read never returns, whatever is typed.
 pub(super) fn settle(group: libc::pid_t) {
+    let mut polls = 0;
     while members(group).into_iter().any(is_stopping) {
+        polls += 1;
         std::thread::sleep(Duration::from_micros(100));
     }
+    SETTLED[usize::min(polls, 3)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
+/// TEMPORARY: how many settles took 0, 1, 2 and more polls.
+pub(super) static SETTLED: [std::sync::atomic::AtomicUsize; 4] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
 
 fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
     let mut pids: Vec<libc::pid_t> = vec![0; 64];

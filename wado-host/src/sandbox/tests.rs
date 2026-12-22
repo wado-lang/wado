@@ -348,6 +348,10 @@ fn terminal() {
     }
     assert!(holds_terminal());
 
+    #[cfg(target_os = "macos")]
+    std::io::stderr()
+        .write_all(format!("settled {:?}\n", super::macos::SETTLED).as_bytes())
+        .unwrap();
     // A child killed with the terminal in its own mode leaves the host's.
     let killed = on_terminal("/bin/sh", "stty -echo && kill -9 $$").unwrap();
     assert_eq!(output(killed).0, ExitStatus::Signaled(libc::SIGKILL as u8));
