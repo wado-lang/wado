@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use lexopt::Arg::Value;
+use wado_lsp::markdown::{fence_open, matches_fence_close};
 
 use crate::args::{self, CliExit};
-use crate::markdown::{fence_open, matches_fence_close};
 use crate::search::{self, Query};
 
 /// Every bundled document, by the name `wado spec` takes, in reading order.

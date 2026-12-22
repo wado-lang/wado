@@ -10,6 +10,7 @@ mod hover;
 mod inlay_hints;
 pub mod kiln;
 mod location;
+pub mod markdown;
 mod query;
 mod references;
 mod rename;
