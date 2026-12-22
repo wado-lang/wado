@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797979102387,
+  "lastUpdate": 1797981622075,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98925,6 +98925,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/30a898d5fa120c1f1f1b695a4baf69816f5b7e00"
         },
         "date": 1797979102132,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e34a998739e2f735694433660e8b3a8f6d937fc7",
+          "message": "Merge pull request #3196 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nfeat(compiler)!: a projection always knows which instantiation of its trait it reads",
+          "timestamp": "2026-12-23T07:59:51+09:00",
+          "tree_id": "a578b9a42fa35c9649c66a1725d3a83b12aaa12f",
+          "url": "https://github.com/wado-lang/wado/commit/e34a998739e2f735694433660e8b3a8f6d937fc7"
+        },
+        "date": 1797981621040,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
