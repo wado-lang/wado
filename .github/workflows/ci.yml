@@ -41,6 +41,9 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       exe: ${{ steps.filter.outputs.exe }}
+      # The `exe` filter covers wado-host/, which holds the sandbox, and what
+      # pins its dependencies. A push to main tests it whatever changed.
+      sandbox: ${{ steps.filter.outputs.exe == 'true' || github.event_name == 'push' }}
     steps:
       # Every checkout below passes `persist-credentials: false`: a job runs the
       # pull request's own code, which would otherwise read the token out of
@@ -328,10 +331,12 @@ jobs:
   # The sandbox's escape tests, on what no other job runs: Seatbelt, and the
   # seccomp filter's arm64 branch, whose architecture check and system call
   # table differ from x86_64's. See docs/wep-2026-10-21-core-process.md.
+  # arm64 Macs are scarce, so a pull request that cannot affect the sandbox
+  # waits for none.
   test-sandbox:
     name: Test (sandbox, ${{ matrix.name }})
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: needs.build-wado.outputs.code == 'true' && needs.build-wado.outputs.sandbox == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -486,11 +491,13 @@ jobs:
       # Every job named in `needs` must have succeeded, `build-wado` included,
       # so adding one there is the only edit needed. A matrix (`test-level`,
       # `test-sandbox`) counts as one job, successful only if every entry was.
+      # `test-sandbox` alone may be skipped, where the filter left it out.
       - name: Check all jobs passed
         env:
           NEEDS: ${{ toJSON(needs) }}
           BUILD_RESULT: ${{ needs.build-wado.result }}
           CODE: ${{ needs.build-wado.outputs.code }}
+          SANDBOX: ${{ needs.build-wado.outputs.sandbox }}
         run: |
           set -euo pipefail
           # Docs-only change: the test jobs were skipped on purpose, so
@@ -499,7 +506,10 @@ jobs:
             echo "Docs-only change: test jobs skipped, reporting success."
             exit 0
           fi
-          failed="$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key) (\(.value.result))"' <<< "$NEEDS")"
+          failed="$(jq -r --arg sandbox "$SANDBOX" 'to_entries[]
+            | select(.value.result != "success")
+            | select((.key == "test-sandbox" and .value.result == "skipped" and $sandbox == "false") | not)
+            | "\(.key) (\(.value.result))"' <<< "$NEEDS")"
           if [ -n "$failed" ]; then
             echo "Did not succeed:"
             echo "$failed"
