@@ -4,9 +4,10 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Store, Trap, UpdateDeadline};
 
@@ -49,7 +50,8 @@ fn epoch_ticks(span: Duration) -> u64 {
 }
 
 /// A test's own time, which its deadline counts: the time since it started,
-/// less the time inside `eval`.
+/// less the time inside `eval`. It reads tokio's clock, which a paused test
+/// runtime advances.
 pub struct TestClock {
     start: Instant,
     eval: Mutex<EvalTime>,
@@ -281,7 +283,9 @@ async fn past(clock: &TestClock, timeout: Option<Duration>) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+
+    use tokio::time::Instant;
 
     use super::TestClock;
 

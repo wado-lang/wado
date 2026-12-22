@@ -15,8 +15,9 @@ use anyhow::Result;
 use lexopt::Arg::{Long, Short};
 use lexopt::Parser;
 use tokio::io::{Stdin, Stdout, stdin, stdout};
-use tokio::sync::Mutex as AsyncMutex;
-use tokio::sync::mpsc;
+use tokio::sync::{Mutex as AsyncMutex, mpsc};
+use tokio::task::JoinHandle;
+use tokio::time;
 use wasmtime::Engine;
 use wasmtime::component::{Component, Linker};
 
@@ -29,7 +30,8 @@ use crate::options::{
 use crate::sync::joined;
 use crate::test_host::{self, TestState, Tested};
 use crate::test_protocol::{
-    FromRunner, Interface, Pending, RanTest, ToRunner, VERSION, broken, receive, send,
+    EVAL_WITHIN, FromRunner, HELLO_WITHIN, Interface, Pending, RanTest, SILENCE, ToRunner, VERSION,
+    broken, heartbeat, receive_within, send,
 };
 use crate::test_run::{Deadline, EPOCH_INTERVAL, EpochTicker, TestClock, run_test, test_engine};
 use crate::worker_host::{WorkerState, WorkersCtx};
@@ -130,9 +132,9 @@ struct Wire {
 impl Wire {
     /// Send `message` to `wado`. A `wado` that is gone ends the runner with it.
     async fn send(&self, message: &FromRunner) {
-        send(&mut *self.out.lock().await, message)
-            .await
-            .unwrap_or_else(|e| panic!("writing to wado test: {e}"));
+        if let Err(e) = send(&mut *self.out.lock().await, message).await {
+            end(&CliExit::error(format!("writing to wado test: {e}")));
+        }
     }
 }
 
@@ -163,17 +165,26 @@ impl eval_host::Host for RemoteEval {
             clock.enter_eval();
         }
         let (eval, answered) = self.wire.evals.wait();
-        self.wire
-            .send(&FromRunner::Eval {
-                eval,
-                module: self.module,
-                source,
-                fuel,
-            })
-            .await;
+        let request = FromRunner::Eval {
+            eval,
+            module: self.module,
+            by_test: self.clock.is_some(),
+            source,
+            fuel,
+        };
+        let asked = async {
+            self.wire.send(&request).await;
+            answered.await
+        };
         // Nothing is left to run a test for once `wado` is gone.
-        let outcome = answered
+        let outcome = time::timeout(EVAL_WITHIN, asked)
             .await
+            .unwrap_or_else(|_| {
+                end(&CliExit::error(format!(
+                    "wado test did not answer core:eval within {}s",
+                    EVAL_WITHIN.as_secs()
+                )))
+            })
             .unwrap_or_else(|reason| panic!("core:eval: {reason}"));
         if let Some(clock) = &self.clock {
             clock.leave_eval();
@@ -191,37 +202,103 @@ struct Module<T: 'static> {
     workers: WorkersCtx,
 }
 
-/// Serve `wado test` on stdin and stdout until it closes stdin. `make` builds
-/// a test's store data over its guest state and its [`TestParts`], and
-/// `link` adds what the runner serves beyond every guest's imports.
+/// A runner that has answered `wado test`'s `Hello`, and from then on beats
+/// and reads what `wado` sends, while it sets up its host.
+pub struct Session {
+    options: ServeOptions,
+    wire: Arc<Wire>,
+    /// Each job `wado` sent, which the reader queues.
+    queued: mpsc::UnboundedReceiver<ToRunner>,
+    reader: JoinHandle<()>,
+}
+
+impl Session {
+    /// Answer `wado test`'s `Hello` on stdin and stdout, before the runner
+    /// sets up anything: a fetch or a device's start counts against no
+    /// deadline of `wado`'s but its setup's.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `wado` is another version or did not open with
+    /// `Hello`.
+    pub async fn greet(options: ServeOptions) -> Result<Self, CliExit> {
+        let mut input = stdin();
+        let wire = Arc::new(Wire {
+            out: AsyncMutex::new(stdout()),
+            evals: Pending::default(),
+        });
+        let Some(ToRunner::Hello { version }) = receive_within(&mut input, HELLO_WITHIN)
+            .await
+            .map_err(protocol_error)?
+        else {
+            return Err(CliExit::error("wado test did not open with Hello"));
+        };
+        wire.send(&FromRunner::Hello {
+            version: VERSION.to_string(),
+        })
+        .await;
+        if version != VERSION {
+            return Err(CliExit::error(format!(
+                "wado {version} cannot hand tests to this runner of Wado {VERSION}"
+            )));
+        }
+        tokio::spawn({
+            let wire = Arc::clone(&wire);
+            async move {
+                let mut every = heartbeat();
+                loop {
+                    every.tick().await;
+                    wire.send(&FromRunner::Alive).await;
+                }
+            }
+        });
+        // A test waits on its `eval` while the reader goes on, so the reader
+        // is a task of its own and the tests take their jobs from it.
+        let (jobs, queued) = mpsc::unbounded_channel();
+        let reader = tokio::spawn({
+            let wire = Arc::clone(&wire);
+            async move {
+                let _closing = wire.evals.closing("wado test is gone");
+                end(&match forward(&mut input, &wire.evals, &jobs).await {
+                    Ok(()) => CliExit::success(),
+                    Err(e) => protocol_error(e),
+                })
+            }
+        });
+        Ok(Self {
+            options,
+            wire,
+            queued,
+            reader,
+        })
+    }
+
+    /// What the runner's host says of itself on stderr.
+    #[must_use]
+    pub fn log_level(&self) -> LogLevel {
+        self.options.log_level
+    }
+}
+
+/// Serve `wado test` on stdin and stdout until it is gone, which ends the
+/// runner. `make` builds a test's store data over its guest state and its
+/// [`TestParts`], and `link` adds what the runner serves beyond every guest's
+/// imports.
 ///
 /// # Errors
 ///
-/// Returns an error if `wado` is another version, or the engine cannot be built.
+/// Returns an error if the engine cannot be built.
 pub async fn serve<T: TestGuest>(
-    options: ServeOptions,
+    session: Session,
     make: impl Fn(GuestState, TestParts) -> T,
     link: impl Fn(&Engine, &Component, &mut Linker<T>) -> Result<()>,
 ) -> Result<(), CliExit> {
-    let mut input = stdin();
-    let wire = Arc::new(Wire {
-        out: AsyncMutex::new(stdout()),
-        evals: Pending::default(),
-    });
-    let Some(ToRunner::Hello { version }) = receive(&mut input).await.map_err(protocol_error)?
-    else {
-        return Err(CliExit::error("wado test did not open with Hello"));
-    };
-    wire.send(&FromRunner::Hello {
-        version: VERSION.to_string(),
-    })
-    .await;
-    if version != VERSION {
-        return Err(CliExit::error(format!(
-            "wado {version} cannot hand tests to this runner of Wado {VERSION}"
-        )));
-    }
-
+    let Session {
+        options,
+        wire,
+        mut queued,
+        reader,
+    } = session;
     let engine = Arc::new(
         test_engine(
             options.opt_level.to_wasmtime(),
@@ -232,21 +309,7 @@ pub async fn serve<T: TestGuest>(
     );
     let ticker = EpochTicker::start(EPOCH_INTERVAL);
     ticker.register(&engine);
-
-    // A test waits on its `eval` while the reader goes on, so the reader is a
-    // task of its own and the tests take their jobs from it.
-    let (jobs, mut queued) = mpsc::unbounded_channel();
-    let reader = tokio::spawn({
-        let wire = Arc::clone(&wire);
-        async move {
-            let _closing = wire.evals.closing("wado test is gone");
-            let read = forward(&mut input, &wire.evals, &jobs).await;
-            if let Err(e) = &read {
-                wire.evals.close(&format!("reading from wado test: {e}"));
-            }
-            read
-        }
-    });
+    wire.send(&FromRunner::Ready).await;
 
     let mut modules: BTreeMap<u32, Module<T>> = BTreeMap::new();
     while let Some(job) = queued.recv().await {
@@ -299,12 +362,24 @@ pub async fn serve<T: TestGuest>(
             ToRunner::Unload { module } => {
                 modules.remove(&module);
             }
-            ToRunner::Hello { .. } | ToRunner::Evaluated { .. } => {
+            ToRunner::Hello { .. } | ToRunner::Alive | ToRunner::Evaluated { .. } => {
                 unreachable!("the reader keeps these")
             }
         }
     }
-    joined(reader.await).map_err(protocol_error)
+    joined(reader.await);
+    unreachable!("the reader ends the runner once wado is gone")
+}
+
+/// End the runner with `exit`, whatever its other threads are doing. A native
+/// call may hold the main thread for good, and the read of stdin holds the
+/// runtime's shutdown until `wado` closes it, so the runner never returns. Nor
+/// does it run the exit handlers: a GPU driver's deadlock with a call still in
+/// it.
+pub(crate) fn end(exit: &CliExit) -> ! {
+    eprint!("{}", exit.message);
+    // SAFETY: `_exit` takes any status and does not return.
+    unsafe { libc::_exit(exit.exit_code) }
 }
 
 /// Answer each `eval` in `evals` as `wado` does, and queue each job on `jobs`,
@@ -314,8 +389,9 @@ async fn forward(
     evals: &Pending<Outcome>,
     jobs: &mpsc::UnboundedSender<ToRunner>,
 ) -> io::Result<()> {
-    while let Some(message) = receive(input).await? {
+    while let Some(message) = receive_within(input, SILENCE).await? {
         match message {
+            ToRunner::Alive => {}
             ToRunner::Evaluated { eval, outcome } => {
                 if !evals.answer(eval, outcome) {
                     return Err(broken(format!("an answer to eval {eval}, never sent")));
@@ -367,7 +443,7 @@ async fn run<T: TestGuest>(
     timeout: Duration,
 ) -> Result<RanTest, String> {
     let start = Instant::now();
-    let clock = Arc::new(TestClock::new(start));
+    let clock = Arc::new(TestClock::new(start.into()));
     let (guest, stdout, stderr) = GuestState::new_capturing_stdio(
         &module.grants,
         slice::from_ref(&module.path),

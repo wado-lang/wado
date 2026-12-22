@@ -10,7 +10,7 @@ use wado_host::guest_views;
 use wado_host::options::{CliExit, LogLevel};
 use wado_host::runner::{self, Program, RunOptions};
 use wado_host::sync;
-use wado_host::test_serve::{self, ServeOptions, TestGuest, TestParts};
+use wado_host::test_serve::{self, Session, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
 use wasi_webgpu_wasmtime::wasi::webgpu::webgpu::{Gpu as GuestGpu, GpuRequestAdapterOptions};
 use wasi_webgpu_wasmtime::{
@@ -183,11 +183,11 @@ pub async fn run(program: &Program, options: &RunOptions, gpu: Gpu) -> Result<()
 }
 
 /// Serve `wado test` the tests it hands over, on the GPU already found.
-pub async fn serve(options: ServeOptions, gpu: Gpu) -> Result<(), CliExit> {
-    let log_level = options.log_level;
+pub async fn serve(session: Session, gpu: Gpu) -> Result<(), CliExit> {
+    let log_level = session.log_level();
     polled(gpu, async |gpu, polls| {
         test_serve::serve(
-            options,
+            session,
             |guest, parts| Host {
                 guest,
                 gpu: Arc::clone(&gpu),
