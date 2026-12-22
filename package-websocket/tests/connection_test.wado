@@ -59,6 +59,21 @@ test "a message split into fragments arrives whole, and the next frame starts a 
     assert events[1] matches { Message(Binary(data)) && data == [1] as ByteList };
 }
 
+/// The test's timeout is what fails a cost per fragment that grows with the
+/// message: 2 MiB in 32768 fragments then takes over 20 seconds.
+test "a message in many small fragments costs its size, not its square" {
+    let count = 32768;
+    let mut connection = Connection::new(Limits {});
+    let payload = List::<u8>::filled(64, b'a') as ByteList;
+    let middle = from_client(false, Opcode::Continuation, payload);
+    let mut events: List<Event> = receive(&mut connection, &from_client(false, Opcode::Text, payload));
+    for let _ of 0..<count - 2 {
+        events.extend(&receive(&mut connection, &middle));
+    }
+    events.extend(&receive(&mut connection, &from_client(true, Opcode::Continuation, payload)));
+    assert events.len() == 1 && events[0] matches { Message(Text(text)) && text.len() == count * 64 };
+}
+
 test "bytes split anywhere arrive as the same messages" {
     let input = from_client(true, Opcode::Binary, [1, 2, 3]);
     let mut connection = Connection::new(Limits {});

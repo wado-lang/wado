@@ -101,12 +101,6 @@ enum State {
     Closed,
 }
 
-/// A message whose final fragment has not arrived.
-struct Partial {
-    opcode: Opcode,
-    data: ByteList,
-}
-
 /// Checks text as UTF-8 piece by piece, as it arrives (§8.1).
 struct Utf8Check {
     /// The start of a code point the pieces so far cut short.
@@ -141,9 +135,13 @@ impl Utf8Check {
 pub struct Connection {
     decoder: FrameDecoder,
     max_message: i32,
-    partial: Option<Partial>,
+    /// The opcode of the message whose final fragment has not arrived.
+    partial: Option<Opcode>,
+    /// What its fragments carried so far. A field of its own, since a `&` of
+    /// an `Option` holding it would copy it for every fragment.
+    data: ByteList,
     /// The text message being read, checked as far as it has arrived: the
-    /// whole frames in `partial`, and of the frame still arriving, its first
+    /// whole frames in `data`, and of the frame still arriving, its first
     /// `arriving_checked` bytes.
     text: Utf8Check,
     arriving_checked: i32,
@@ -157,6 +155,7 @@ impl Connection {
             decoder: FrameDecoder::new(Sender::Client, limits.max_frame),
             max_message: limits.max_message,
             partial: null,
+            data: [],
             text: Utf8Check { tail: [] },
             arriving_checked: 0,
             outgoing: [],
@@ -290,8 +289,7 @@ impl Connection {
                 if frame.opcode != Opcode::Continuation && checked == 0 {
                     self.text = Utf8Check { tail: [] };
                 }
-                let partial = self.partial.take().unwrap_or(Partial { opcode: kind, data: [] });
-                return self.add_fragment(partial, frame, checked);
+                return self.add_fragment(kind, frame, checked);
             },
         }
     }
@@ -301,48 +299,48 @@ impl Connection {
     /// place (§5.4), or a message past `max_message` (§10.4).
     fn admit(&mut self, opcode: Opcode, len: i32) -> Result<Opcode, Event> {
         let mut kind = opcode;
-        let mut stored = 0;
         if opcode == Opcode::Continuation {
-            let Some(partial) = &self.partial else {
+            let Some(partial) = self.partial else {
                 return Err(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
             };
-            kind = partial.opcode;
-            stored = partial.data.len();
+            kind = partial;
         } else if self.partial matches { Some(_) } {
             return Err(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
         }
-        if len > self.max_message - stored {
+        if len > self.max_message - self.data.len() {
             return Err(self.fail(MESSAGE_TOO_BIG, "the message is larger than the limit"));
         }
         return Ok(kind);
     }
 
-    /// A fragment of `partial` arrived, its first `checked` bytes already
-    /// checked as text. Delivers the message if it was the final fragment, and
-    /// keeps it otherwise. Text that cannot become UTF-8 fails the connection
-    /// at the fragment that shows it (§8.1), not at the end.
-    fn add_fragment(&mut self, mut partial: Partial, frame: Frame, checked: i32) -> Option<Event> {
-        if partial.opcode == Opcode::Text {
+    /// A fragment of a `kind` message arrived, its first `checked` bytes
+    /// already checked as text. Delivers the message if it was the final
+    /// fragment, and keeps it otherwise. Text that cannot become UTF-8 fails
+    /// the connection at the fragment that shows it (§8.1), not at the end.
+    fn add_fragment(&mut self, kind: Opcode, frame: Frame, checked: i32) -> Option<Event> {
+        if kind == Opcode::Text {
             let rest = frame.payload.slice(checked, frame.payload.len()).to_list() as ByteList;
             if !self.text.feed(&rest) || frame.fin && !self.text.is_whole() {
                 return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
             }
         }
-        if partial.data.is_empty() {
-            partial.data = frame.payload;
+        if self.data.is_empty() {
+            self.data = frame.payload;
         } else {
-            partial.data.extend(&frame.payload);
+            self.data.extend(&frame.payload);
         }
         if !frame.fin {
-            self.partial = Option::Some(partial);
+            self.partial = Option::Some(kind);
             return null;
         }
         // Data frames that arrive after this end sent its Close are still the
         // client's; they are delivered, and nothing more is sent.
-        let message = if partial.opcode == Opcode::Text {
-            Message::Text(vouched String::from_utf8(partial.data));
+        self.partial = null;
+        let data = builtin::replace(&mut self.data, []);
+        let message = if kind == Opcode::Text {
+            Message::Text(vouched String::from_utf8(data));
         } else {
-            Message::Binary(partial.data);
+            Message::Binary(data);
         };
         return Option::Some(Event::Message(message));
     }
