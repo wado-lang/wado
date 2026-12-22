@@ -175,15 +175,17 @@ struct TestSpec {
     #[serde(default)]
     compile_error: Option<String>,
 
-    /// How many times `compile_error` must occur in the reported message. One
-    /// fault is one diagnostic, and a signature walked twice used to say it
-    /// twice.
+    /// How many errors an occurrence of `compile_error` must begin at, each
+    /// read as the report prints it when it comes first, header and position
+    /// included. One fault is one diagnostic, so a signature walked twice must
+    /// still say it once.
     #[serde(default)]
     compile_error_count: Option<usize>,
 
-    /// Substrings that must each appear in *some* error diagnostic. Where
-    /// `compile_error` pins the one the compilation failed with, this reaches
-    /// the ones behind it.
+    /// Substrings that must each appear in *some* error diagnostic, read as the
+    /// report prints it when it comes first, as `compile_error` is, so one may
+    /// pin a position. Where `compile_error` pins the one the compilation
+    /// failed with, this reaches the ones behind it.
     #[serde(default)]
     compile_errors_contains: Vec<String>,
 
@@ -694,6 +696,21 @@ fn a_twin_edit_names_text_the_program_holds_once() {
     assert!(twin_source(source, &edit("a();"), "unit").starts_with("c(); b();\n__DATA__"));
     let twice = std::panic::catch_unwind(|| twin_source(source, &edit("();"), "unit"));
     assert!(twice.is_err());
+}
+
+#[test]
+fn an_error_expectation_is_not_met_inside_the_file_name() {
+    let text = "dir/missing.wado:3:1: analysis error: boom; 4:2: missing".to_string();
+    let report = common::ErrorReport {
+        own: "dir/missing.wado:3:1: analysis error: boom".len(),
+        file: "dir/missing.wado".len(),
+        text,
+    };
+    assert!(!report.begins("missing"));
+    assert!(report.contains("missing"));
+    assert!(report.begins("missing.wado:3:1:"));
+    assert!(report.begins(":3:1: analysis error"));
+    assert!(!report.contains("dir/miss"));
 }
 
 #[test]
@@ -1272,6 +1289,7 @@ fn run_with_allocator(
         wir_text,
         warnings,
         errors,
+        error_reports,
         remarks,
         marked_regions,
     } = common::compile_fixture_on_worker(
@@ -1338,7 +1356,7 @@ fn run_with_allocator(
 
     for expected in &spec.compile_errors_contains {
         assert!(
-            errors.iter().any(|e| e.message.contains(expected)),
+            error_reports.iter().any(|report| report.begins(expected)),
             "[{test_id}] expected an error containing {expected:?}\n  errors: {}",
             error_text()
         );
@@ -1365,15 +1383,20 @@ fn run_with_allocator(
         match wasm {
             Err(error_msg) => {
                 assert!(
-                    error_msg.contains(expected_error),
+                    error_reports
+                        .first()
+                        .is_some_and(|report| report.contains(expected_error)),
                     "[{test_id}] compile error mismatch:\n  expected to contain: {expected_error}\n  actual error: {error_msg}"
                 );
                 if let Some(expected_count) = spec.compile_error_count {
                     assert!(
                         expected_count > 0,
-                        "[{test_id}] compile_error_count counts occurrences of compile_error, which the fixture already requires at least one of"
+                        "[{test_id}] compile_error_count counts the errors matching compile_error, which the fixture already requires at least one of"
                     );
-                    let actual = error_msg.matches(expected_error.as_str()).count();
+                    let actual = error_reports
+                        .iter()
+                        .filter(|report| report.begins(expected_error))
+                        .count();
                     assert_eq!(
                         actual, expected_count,
                         "[{test_id}] expected '{expected_error}' {expected_count} time(s), found {actual}:\n  {error_msg}"

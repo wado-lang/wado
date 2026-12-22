@@ -22,6 +22,7 @@ use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
+use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::solver_bridge::ImplAsk;
@@ -1348,13 +1349,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !ident.type_args_on_prefix {
                 return self.value_without_turbofish(ident, assoc.ty);
             }
-            self.reject_unresolved_args(&ident.type_args);
-            // The constant reads no argument, so a `_` among them asks for
-            // nothing, as an omitted one does.
-            let owner_type = self.with_writable_holes(|e| {
+            // The constant reads no argument.
+            let owner_type = self.with_written_holes(WrittenHole::Omitted, |e| {
                 e.resolve_generic_type(owner.id, &owner.name, &ident.type_args, ident.span)
             });
-            self.unwrite_holes_in(owner_type);
             return if owner_type == TypeTable::ERROR {
                 TypeTable::ERROR
             } else {
@@ -3238,13 +3236,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .map(|(t, _)| *t)
                         .find(|&t| t != TypeTable::NEVER)
                 })
-                .unwrap_or_else(|| {
-                    // All arms return `never` — the match itself is `never`.
-                    arm_bodies
-                        .first()
-                        .map(|(t, _)| *t)
-                        .unwrap_or(TypeTable::UNIT)
-                })
+                // Every arm is `never`, or there is none: then the scrutinee
+                // has no value. Either way the match never completes.
+                .unwrap_or(TypeTable::NEVER)
         });
 
         // Whichever order the arms are written in: the first-arm pick above
@@ -3339,7 +3333,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(_, pattern)| pattern)
             .collect();
         let missing = exhaustiveness::uncovered(&guardless);
-        if missing.is_empty() {
+        if missing.is_empty() || self.is_uninhabited(scrutinee_type) {
             return;
         }
         let message = if matches!(missing.as_slice(), [Witness::Wild]) {
@@ -3503,7 +3497,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn is_uninhabited_within(&self, ty: TypeId, walk: &mut CutWalk<TypeId>) -> bool {
         let (head, elems) = {
             let tt = self.tysys.type_table.borrow();
-            let head = tt.representation_head(ty);
+            let head = tt.object_kind(ty);
             if tt.is_never(head) {
                 return true;
             }
@@ -3910,13 +3904,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
+        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         // A cast names its own result type, so nothing downstream reports an
         // unresolved target: reify's `ann_expression_types` filters the
         // recorded `UNKNOWN` out and its `.expect` is what fails instead.
-        if self.reject_unresolved_annotation(&cast.target_type) {
-            return TypeTable::ERROR;
-        }
-        let target_type = self.with_writable_holes(|e| e.resolve_type(&cast.target_type));
         if target_type == TypeTable::UNKNOWN {
             let _ = self.emit(TypeError::UnknownType {
                 name: self.get_type_name_full(&cast.target_type),
@@ -4265,7 +4256,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .name_id
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
-            self.reject_unresolved_args(&struct_lit.type_args);
             self.with_writable_holes(|e| {
                 e.resolve_generic_type(site, written, &struct_lit.type_args, struct_lit.span)
             })

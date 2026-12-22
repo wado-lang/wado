@@ -18,8 +18,10 @@ use crate::type_table::TypeTable;
 use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_pattern_source};
 
 use super::held_mut_ref::Holder;
+use super::infer_hole::WrittenHole;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
+use super::orchestration::{CircularNewtypes, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -175,6 +177,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => None,
             })
             .collect();
+        let circular = CircularNewtypes::of(items.iter().copied(), &self.tysys.resolutions);
+        if !circular.members.is_empty() {
+            Rc::make_mut(&mut self.tysys.data)
+                .circular_newtypes
+                .extend(circular.members);
+        }
+        for (_, error) in circular.errors {
+            let _ = self.emit(error);
+        }
         // A local may name one declared after it, or itself, so what the
         // types owe is asked once every local is stated to the solver.
         let ((), held) = self.holding_bounds(|this| this.resolve_local_items(&items));
@@ -188,6 +199,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !defs.is_empty() {
             Rc::make_mut(&mut self.tysys.data).publish(&self.sem.decls.local, &defs);
             self.sem.decls.fn_local_defs.extend(&defs);
+            let expanding = self.tysys.expanding_decls(|def| defs.contains(&def));
+            let refused = refused_expanding(items.iter().copied(), &expanding, |id| {
+                self.tysys.def_at(id)
+            });
+            for (def, error) in refused {
+                Rc::make_mut(&mut self.tysys.data).refuse_members(def);
+                self.sem.decls.local.refuse_members(def);
+                let _ = self.emit(error);
+            }
         }
         if self.tysys.solver_built {
             // Taken out of the table, which every clone of the type system
@@ -230,19 +250,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.declare_local_struct(struct_decl);
             }
         }
-        let mut pending: Vec<&ast::Newtype> = items
-            .iter()
-            .filter_map(|item| match item {
+        let newtypes = || {
+            items.iter().filter_map(|item| match item {
                 ast::Item::Newtype(newtype_decl) => Some(newtype_decl),
                 _ => None,
             })
-            .collect();
+        };
+        let mut pending: Vec<&ast::Newtype> = newtypes().collect();
         while !pending.is_empty() {
             let before = pending.len();
             pending.retain(|newtype_decl| !self.resolve_local_newtype(newtype_decl));
             if pending.len() == before {
                 break;
             }
+        }
+        // A generic one is declared before its base resolves, which may name
+        // any newtype above.
+        for newtype_decl in newtypes().filter(|decl| !decl.type_params.is_empty()) {
+            self.resolve_generic_newtype_base(newtype_decl);
         }
         for item in items {
             self.resolve_local_item(item);
@@ -427,25 +452,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .fields = fields;
     }
 
-    /// Report what a signature's written types cannot mean.
+    /// [`Self::reject_non_pack_spreads`] over a signature's written types. A
+    /// receiver's `Self` is the parser's, not written.
     pub(super) fn reject_signature_annotations(
-        &mut self,
+        &self,
         params: &[ast::Param],
         return_type: Option<&ast::Type>,
     ) {
-        for param in params {
-            self.reject_written_annotation(&param.ty);
+        for param in params.iter().filter(|p| p.self_kind == ast::SelfKind::None) {
+            self.reject_non_pack_spreads(&param.ty);
         }
         if let Some(ty) = return_type {
-            self.reject_written_annotation(ty);
+            self.reject_non_pack_spreads(ty);
         }
-    }
-
-    /// Report what a written type cannot mean: a name no declaration answers,
-    /// then a `..X` naming something that is not a pack.
-    pub(super) fn reject_written_annotation(&mut self, ty: &ast::Type) {
-        self.reject_unresolved_annotation(ty);
-        self.reject_non_pack_spreads(ty);
     }
 
     /// Report every `..X` in a written type whose `X` no type parameter list
@@ -467,52 +486,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Report a written type position naming a type no declaration answers
-    /// here, and say whether it did. Unlike a bound or a signature it names no
-    /// type parameter it does not already have in scope, so the site's answer
-    /// is decisive.
-    pub(super) fn reject_unresolved_annotation(&mut self, ty: &ast::Type) -> bool {
-        !self.logger.has_errors() && self.reject_unresolved_heads(ty)
-    }
-
-    /// [`Self::reject_unresolved_annotation`] over each of a turbofish's
-    /// arguments, which name types as an annotation does. Each is reported
-    /// whatever was reported before, as the call's own resolution reaches it.
-    pub(super) fn reject_unresolved_args(&mut self, args: &[ast::Type]) {
-        for arg in args {
-            self.reject_unresolved_heads(arg);
-        }
-    }
-
-    /// Report each head of `ty` naming no type here, and say whether one did.
-    fn reject_unresolved_heads(&mut self, ty: &ast::Type) -> bool {
-        let mut reported = false;
-        self.walk_type_heads(ty, &mut |scope, id, name, span, has_args| {
-            if name == "Self" || scope.binder_at(id, name).is_some() {
-                return false;
-            }
-            if scope.reject_non_type_decl(id, name, span) {
-                reported = true;
-                return true;
-            }
-            if scope.decl_key_at(Some(id)).is_some() {
-                return false;
-            }
-            // A bare name has tiers the module scope does not hold, `Self` and
-            // the frame's parameters among them. A head carrying arguments has none.
-            if !has_args && scope.resolve_named_type(id, name, span, false) != TypeTable::UNKNOWN {
-                return false;
-            }
-            let _ = scope.emit(TypeError::UnknownType {
-                name: name.to_string(),
-                span,
-            });
-            reported = true;
-            true
-        });
-        reported
-    }
-
     /// Resolve a local newtype, reporting whether its base came out known.
     ///
     /// An unknown base registers nothing: a newtype registered against
@@ -523,19 +496,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // base AST with its arguments substituted, so what is recorded is the
         // declaration — the same entry a module-level generic newtype makes.
         let def = self.tysys.def_at(newtype_decl.id);
+        let base = self.tysys.data.newtype_base(def, newtype_decl);
         if !newtype_decl.type_params.is_empty() {
             self.sem
                 .decls
                 .local
                 .generic_newtypes
-                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
             self.sem
                 .decls
                 .fn_local_items
                 .insert(newtype_decl.name.clone(), def);
             return true;
         }
-        let base_type_id = self.resolve_type(&newtype_decl.ty);
+        let base_type_id = self.resolve_type(&base);
         if base_type_id == TypeTable::UNKNOWN {
             return false;
         }
@@ -596,7 +570,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // Check for tuple literal to array coercion when type annotation is present
         let (value_type, type_id) = if let Some(annotated_type) = &let_stmt.ty {
             let target_type = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-            self.reject_unresolved_annotation(annotated_type);
             // Publish the resolved whole-pattern annotation so reify reads it
             // instead of re-running `resolve_type` against the AST.
             let key = let_stmt.id;
@@ -886,7 +859,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .as_ref()
             .expect("parser ensures type annotation for uninit let");
         let type_id = self.with_writable_holes(|e| e.resolve_type(annotated_type));
-        self.reject_unresolved_annotation(annotated_type);
         match (&let_stmt.pattern, let_stmt.pattern.as_name()) {
             (_, Some(n)) => {
                 self.refuse_held_mut_ref(type_id, Holder::Held("a variable"), n.span);
@@ -1172,10 +1144,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether one written qualifier argument is the scrutinee's at that
     /// position.
     fn qualifier_arg_agrees(&mut self, written: &Type, scrutinee: TypeId) -> bool {
-        let resolved = self.resolve_type(written);
-        if resolved == TypeTable::UNKNOWN && !matches!(written, Type::Infer(_)) {
-            self.reject_unresolved_annotation(written);
-        }
+        let resolved = self.with_written_holes(WrittenHole::Omitted, |e| e.resolve_type(written));
         let tt = self.tysys.type_table.borrow();
         // A generic body's own parameter, an `_`, or a name that reached no
         // type names no instantiation, so it can disagree with none.
@@ -2291,7 +2260,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Resolve the type a type pattern ascribes, and record it for reify.
     fn resolve_ascription(&mut self, id: AstId, ty: &Type) -> TypeId {
         let target = self.resolve_type(ty);
-        self.reject_unresolved_annotation(ty);
         self.sem.types.pattern_ascriptions.insert(id, target);
         target
     }

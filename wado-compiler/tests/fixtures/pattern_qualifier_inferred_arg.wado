@@ -20,6 +20,13 @@ export fn run() {
         Maybe<_>::Nothing => "none",
     };
     assert t == "none";
+
+    let xs: Maybe<List<i32>> = Maybe::Just([1, 2]);
+    let len = match xs {
+        Maybe<List<_>>::Just(v) => v.len(),
+        Maybe<_>::Nothing => 0,
+    };
+    assert len == 2;
 }
 
 __DATA__

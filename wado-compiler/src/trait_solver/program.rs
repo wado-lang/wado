@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
+use super::coherence::CoherenceError;
 use super::holds::is_opaque;
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -698,6 +699,9 @@ pub struct ParamDef {
     /// The closure type the parameter is bounded by (`F: fn mut(I::Item) ->
     /// U`), which its argument's own function type fits under.
     pub fn_bound: Option<FnBound>,
+    /// Stands for a part of the header already refused, which no source
+    /// writes, so no rule about what a source writes judges it.
+    pub refused: bool,
 }
 
 /// A closure-type bound on an impl parameter: an upper bound, met by a
@@ -1051,11 +1055,11 @@ pub struct Program {
     /// The associated types a [`Fact`] binds to a declaration's members. A
     /// pin on one descends into the type, which the cycle rule admits.
     pub member_channels: IndexSet<AssocId>,
-    /// Every impl coherence rejects: one written again after its first copy,
-    /// and a value blanket with no bound. Coherence reports each where it is
-    /// written, and no candidate set holds one, so a copy never ties with its
-    /// original. Set by [`super::mark_rejected`].
-    pub rejected: IndexSet<ImplId>,
+    /// Every impl coherence rejects, and why: one written again after its first
+    /// copy, and a value blanket with no bound. No candidate set holds one, so
+    /// a copy never ties with its original, and the caller reports each. Set
+    /// by [`super::mark_rejected`].
+    pub rejected: IndexMap<ImplId, CoherenceError>,
     /// Impls that answer at their own level alone, never through a newtype's
     /// or a `flags` type's base: the stated `From` impls. Inheriting
     /// `From<Meters> for i64` would make every newtype of `i64` convert from
@@ -1359,7 +1363,7 @@ impl Program {
     ) -> impl Iterator<Item = (ImplId, &ImplDef)> {
         let undeclared = matches!(ty, SolverType::Param(_) | SolverType::Projection { .. });
         ids.filter(move |id| {
-            !self.rejected.contains(id) && (undeclared || !self.undeclared_only.contains(id))
+            !self.rejected.contains_key(id) && (undeclared || !self.undeclared_only.contains(id))
         })
         .map(|id| (id, &self.impls[&id]))
     }

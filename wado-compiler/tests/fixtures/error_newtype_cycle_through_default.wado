@@ -1,0 +1,17 @@
+// A default an application leaves out is part of the type it names: `B<i32>`
+// is `B<i32, A>`, whose base `U` is `A` again.
+
+type A = B<i32>;
+type B<T, U = A> = U;
+
+test {
+    let a: A = 1 as A;
+    assert a as i32 == 1;
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [":4:6: analysis error: circular newtype: 'A' names itself in its own base via A -> A"]
+}

@@ -1,0 +1,24 @@
+// A newtype over a stream is the stream, so a payload it cannot lower is
+// reported at a call through the newtype as at one through the stream.
+
+type Units = Stream<()>;
+
+fn cancel(s: &Units) -> u32 with Stream {
+    return s.cancel_read();
+}
+
+test {
+    let [rx, tx] = Stream::<i32>::new();
+    rx.drop();
+    tx.drop();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [
+        ":7:12: analysis error: `()` has no Component Model representation as a `stream` element"
+    ]
+}

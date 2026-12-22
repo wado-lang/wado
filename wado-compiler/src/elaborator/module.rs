@@ -33,7 +33,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     let mut fields = Vec::new();
                     for field in &struct_decl.fields {
                         let type_id = scope.resolve_type(&field.ty);
-                        scope.reject_written_annotation(&field.ty);
+                        scope.reject_non_pack_spreads(&field.ty);
                         fields.push((field.name.clone(), type_id, field.visibility));
                     }
                     let type_param_type_ids = slot_type_ids(
@@ -54,8 +54,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 Item::Newtype(newtype_decl) => {
                     let def = self.tysys.def_at(newtype_decl.id);
+                    let base = self.tysys.data.newtype_base(def, newtype_decl);
                     if newtype_decl.type_params.is_empty() {
-                        let base_type_id = self.resolve_type(&newtype_decl.ty);
+                        let base_type_id = self.resolve_type(&base);
                         self.sem.decls.local.declare_newtype(
                             &self.tysys.type_table,
                             def,
@@ -63,15 +64,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             base_type_id,
                         );
                     } else {
-                        // Each use instantiates the base from its AST; resolved
-                        // here once, in its own frame, for what it owes there.
-                        self.enter_decl_params_scope(def, &newtype_decl.type_params)
-                            .resolve_type(&newtype_decl.ty);
                         self.sem
                             .decls
                             .local
                             .generic_newtypes
-                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl));
+                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
+                        self.resolve_generic_newtype_base(newtype_decl);
                     }
                 }
                 Item::Variant(variant_decl) => {
@@ -84,7 +82,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     );
 
                     let cases = VariantCaseData::collect(variant_decl, |payload_ty| {
-                        scope.reject_written_annotation(payload_ty);
+                        scope.reject_non_pack_spreads(payload_ty);
                         scope.resolve_type(payload_ty)
                     });
 
@@ -206,20 +204,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for item in &module.items {
             if let Item::Impl(impl_block) = item {
                 let mut scope = self.enter_impl_scope(impl_block);
-
-                // Resolve the trait type for its side effect of recording a
-                // use->def reference from the trait-name identifier in the
-                // impl header (`impl Greet for Bot`) to the trait decl. The
-                // resulting TypeId is unused because trait bounds are
-                // checked via trait_query, not via type substitution.
-                if let Some(trait_type) = &impl_block.trait_type {
-                    let _ = scope.resolve_type(trait_type);
-                }
-                // Resolve the implementing type for its reference-recording
-                // side effect (already performed when method signatures are
-                // later resolved, but doing it here ensures the ref is
-                // recorded even for impls with no methods referencing it).
-                let _ = scope.resolve_type(&impl_block.ty);
 
                 // The receiver is named by the module that declares it — the
                 // written name alone is not an identity.

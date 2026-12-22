@@ -1,0 +1,44 @@
+// Every name in an impl's target stands for a type, so one naming a trait or
+// an interface is refused where it is written, as a bare target and as an
+// argument alike. A block refused in an argument answers any type there, so
+// the calls it could answer report nothing more.
+
+interface Counter {
+    fn next() -> i32;
+}
+
+trait Mark with () {
+    fn mark(&self) -> i32;
+}
+
+struct Box<T> { v: T }
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+impl Tag for Box<Mark> {
+    fn tag(&self) -> i32 {
+        return 1;
+    }
+}
+
+trait Label with () { fn label(&self) -> i32; }
+
+impl Label for Counter {
+    fn label(&self) -> i32 {
+        return 2;
+    }
+}
+
+test {
+    assert Box { v: 1 }.tag() == 1;
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 2,
+    "compile_errors_contains": [
+        ":18:18: analysis error: `Mark` is a trait, not a type",
+        ":26:16: analysis error: `Counter` is an interface, not a type"
+    ]
+}
