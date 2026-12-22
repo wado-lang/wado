@@ -206,6 +206,11 @@ pub fn elementwise<affine G: Graph>(
     let tiny = g.binary(Binary::Remainder, &filled(g, 16.0), &filled(g, 3.0 * f32::MIN_POSITIVE));
     let scaled = g.binary(Binary::Multiply, &tiny, &filled(g, 1.0 / f32::MIN_POSITIVE));
     all = g.concatenate(&all, &scaled, 0);
+    // A `tanh` whose `sinh` and `cosh` both overflow an f32, which is ±1.
+    for let value of [3.0e5, -3.0e5] as List<f32> {
+        let saturated = g.unary(Unary::Tanh, &filled(g, value));
+        all = g.concatenate(&all, &saturated, 0);
+    }
     let whole_x: G::Tensor<i64, [A]> = g.convert(x);
     let whole_y: G::Tensor<i64, [A]> = g.convert(y);
     // Integers, none of the divisors zero.
