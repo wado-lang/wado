@@ -57,11 +57,13 @@ clients meanwhile.
 The server follows RFC 6455, and RFC 9112 and RFC 9110 for the request that
 opens a connection. [The design's conformance table](./docs/design.md#conformance)
 lists every MUST and SHOULD that binds a server, each with the test that holds
-it. Two are left out:
+it. Three are left out:
 
 - TLS. `wasi:tls` offers no server, so `wss://` takes a proxy in front.
 - Extensions. None is negotiated, permessage-deflate included, so a client that
   asks for one is answered without it.
+- Verifying the `Origin`, which the program does, as
+  [below](#security-considerations).
 
 [Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)'s
 `fuzzingclient` judges the server from outside, as the client. The run fails on
