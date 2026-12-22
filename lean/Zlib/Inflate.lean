@@ -54,7 +54,49 @@ structure Env where
   input : ByteArray
   window : Nat
 
-abbrev Dec := ReaderT Env (StateT State (Except Error))
+/-- A failure keeps the state it stopped in, so what the decoder wrote before it
+failed is known. -/
+abbrev Dec := ReaderT Env (EStateM Error State)
+
+/-- What a decoder ends with: a value or an error, and the state either way. -/
+abbrev Result (α : Type) := EStateM.Result Error State α
+
+/-- The state a decoder ends in, whether it failed or not. -/
+@[simp] def Result.state : Result α → State
+  | .ok _ s => s
+  | .error _ s => s
+
+/-! ### Running a decoder
+
+What each operation of `Dec` does, run on an environment and a state. A proof
+steps through a decoder with these rather than with the monad's instances. -/
+
+namespace Dec
+
+@[simp] theorem bind_run (m : Dec α) (f : α → Dec β) (e : Env) (s : State) :
+    (m >>= f) e s = match m e s with
+      | .ok a s' => f a e s'
+      | .error err s' => .error err s' := by
+  simp only [bind, ReaderT.bind, EStateM.bind]
+  rcases m e s with _ | _ <;> rfl
+
+@[simp] theorem pure_run (a : α) (e : Env) (s : State) : (pure a : Dec α) e s = .ok a s := rfl
+
+@[simp] theorem throw_run (err : Error) (e : Env) (s : State) : (throw err : Dec α) e s = .error err s := rfl
+
+@[simp] theorem read_run (e : Env) (s : State) : (read : Dec Env) e s = .ok e s := rfl
+
+@[simp] theorem get_run (e : Env) (s : State) : (get : Dec State) e s = .ok s s := rfl
+
+@[simp] theorem set_run (t : State) (e : Env) (s : State) : (set t : Dec PUnit) e s = .ok ⟨⟩ t := rfl
+
+@[simp] theorem modify_run (g : State → State) (e : Env) (s : State) :
+    (modify g : Dec Unit) e s = .ok () (g s) := rfl
+
+@[simp] theorem modifyGet_run (g : State → α × State) (e : Env) (s : State) :
+    (modifyGet g : Dec α) e s = .ok (g s).1 (g s).2 := rfl
+
+end Dec
 
 /-! ## Packing into bytes (section 3.1.1) -/
 
@@ -369,11 +411,17 @@ def blocks : Nat → Dec Unit
     if final == 0 then blocks fuel
 
 /-- Decodes a raw DEFLATE stream starting at byte `start`, whose distances
-reach at most `window` bytes back, returning the output and the bit position
-just past the final block. -/
+reach at most `window` bytes back: whether it succeeds, and the state it ends
+in, failing or not. -/
+def inflateRun (input : ByteArray) (start : Nat) (window : Nat := 32768) : Result Unit :=
+  blocks (input.size * 8 + 1) { input, window } { pos := start * 8, out := .empty }
+
+/-- The output of a raw DEFLATE stream starting at byte `start`, and the bit
+position just past the final block. -/
 def inflateAt (input : ByteArray) (start : Nat) (window : Nat := 32768) :
-    Except Error (ByteArray × Nat) := do
-  let (_, s) ← (blocks (input.size * 8 + 1)).run { input, window } |>.run { pos := start * 8, out := .empty }
-  return (s.out, s.pos)
+    Except Error (ByteArray × Nat) :=
+  match inflateRun input start window with
+  | .ok () s => .ok (s.out, s.pos)
+  | .error e _ => .error e
 
 end Zlib

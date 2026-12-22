@@ -6,7 +6,7 @@ use wado_host::guest::GuestState;
 use wado_host::guest_views;
 use wado_host::options::CliExit;
 use wado_host::runner::{self, Program, RunOptions};
-use wado_host::test_serve::{self, ServeOptions, TestGuest, TestParts};
+use wado_host::test_serve::{self, Session, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
 use wasmtime::Engine;
 use wasmtime::component::{Component, HasData, Linker, Resource};
@@ -36,7 +36,8 @@ struct Host {
     // still compiles for a topology.
     client: Option<Client>,
     plugin: Arc<Plugin>,
-    /// What a test's store holds; `None` under `run`.
+    /// What a test's store holds; `None` under `run` and for a program a test
+    /// evaluates.
     test: Option<TestParts>,
 }
 
@@ -209,15 +210,17 @@ pub async fn run(
     .await
 }
 
-/// Serves `wado test` the tests it hands over, on `plugin`.
-pub async fn serve(options: ServeOptions, plugin: Arc<Plugin>) -> Result<(), CliExit> {
+/// Serves `wado test` the tests it hands over, on `plugin`, which `device`
+/// tells from any other.
+pub async fn serve(session: Session, plugin: Arc<Plugin>, device: &str) -> Result<(), CliExit> {
     test_serve::serve(
-        options,
-        |guest, parts| Host {
+        session,
+        device,
+        move |guest, test| Host {
             guest,
             client: None,
             plugin: Arc::clone(&plugin),
-            test: Some(parts),
+            test,
         },
         link,
     )

@@ -6,6 +6,7 @@ use std::panic::resume_unwind;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
+use tokio::runtime::Handle;
 use tokio::task::{JoinError, JoinSet};
 
 /// Lock `mutex`, recovering the guard if a previous holder panicked. Every
@@ -65,14 +66,27 @@ pub fn spawn_detached(name: &str, body: impl FnOnce() + Send + 'static) -> io::R
     std::thread::Builder::new()
         .name(name.to_owned())
         .spawn(move || {
-            let _abort = DropGuard::new((), |()| {
-                if std::thread::panicking() {
-                    std::process::abort();
-                }
-            });
+            let _abort = aborting_on_panic();
             body();
         })
         .map(drop)
+}
+
+/// [`spawn_detached`] for a task, on `runtime`.
+pub fn spawn_detached_on(runtime: &Handle, body: impl Future<Output = ()> + Send + 'static) {
+    runtime.spawn(async move {
+        let _abort = aborting_on_panic();
+        body.await;
+    });
+}
+
+/// Ends the process where a panic unwinds past it.
+fn aborting_on_panic() -> impl Drop + Send {
+    DropGuard::new((), |()| {
+        if std::thread::panicking() {
+            std::process::abort();
+        }
+    })
 }
 
 /// Join `thread` from a `Drop`. Its panic continues here, unless the drop is

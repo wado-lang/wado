@@ -47,6 +47,47 @@ fn dead_code_diagnostics_carry_unnecessary_tag() {
     });
 }
 
+/// The engine compiles no provider, and still discharges the effect it
+/// supplies.
+#[test]
+fn a_provided_effect_is_no_error() {
+    futures::executor::block_on(async {
+        let mut host = in_memory_host(&[]);
+        host.add_bytes(
+            "./hlc.wasm",
+            include_bytes!("../../wado-compiler/tests/fixtures/sub/hlc.wasm").to_vec(),
+        );
+        let source = "use { Hlc } from \"./hlc.wasm\" \
+                      with { type: \"wasm\", provider: \"./hl_ext.wado\" };\n\
+                      pub fn wrap(s: String) -> String { return Hlc::wrap(s, \"wado\").text; }\n";
+        let uri = "file:///work/lib.wado";
+        let mut engine = Engine::new();
+        engine.open_document(uri, source.to_string());
+        let diags = engine.diagnostics(uri, &host).await;
+        assert!(errors(&diags).is_empty(), "got {diags:#?}");
+    });
+}
+
+/// A refused `provider` is one error beside the document's others.
+#[test]
+fn a_refused_provider_hides_no_other_error() {
+    futures::executor::block_on(async {
+        let host = in_memory_host(&[("./dep.wado", "pub fn one() -> i32 { return 1; }\n")]);
+        let source = "use { one } from \"./dep.wado\" with { provider: \"./p.wado\" };\n\
+                      pub fn f() -> i32 { let x: Nope = 1; return one(); }\n";
+        let uri = "file:///work/lib.wado";
+        let mut engine = Engine::new();
+        engine.open_document(uri, source.to_string());
+        let diags = engine.diagnostics(uri, &host).await;
+        for expected in ["imports no guest effect", "Nope"] {
+            assert!(
+                errors(&diags).iter().any(|d| d.message.contains(expected)),
+                "expected {expected:?}, got {diags:#?}"
+            );
+        }
+    });
+}
+
 /// A partial snapshot reports no unused lint: the trait import here is reached
 /// only through the dispatch of a call whose receiver failed.
 #[test]

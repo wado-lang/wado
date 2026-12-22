@@ -230,6 +230,7 @@ pub enum CanonicalIntrinsic {
     WaitableSetPoll,
     WaitableSetDrop,
     WaitableJoin,
+    ThreadYield,
     SubtaskDrop,
     SubtaskCancel,
     ErrorContextNew,
@@ -265,6 +266,7 @@ impl CanonicalIntrinsic {
             Self::WaitableSetPoll => "waitable-set-poll".to_string(),
             Self::WaitableSetDrop => "waitable-set-drop".to_string(),
             Self::WaitableJoin => "waitable-join".to_string(),
+            Self::ThreadYield => "thread-yield".to_string(),
             Self::SubtaskDrop => "subtask-drop".to_string(),
             Self::SubtaskCancel => "subtask-cancel".to_string(),
             Self::ErrorContextNew => "error-context-new".to_string(),
@@ -294,6 +296,7 @@ impl CanonicalIntrinsic {
             "waitable-set-poll" => Self::WaitableSetPoll,
             "waitable-set-drop" => Self::WaitableSetDrop,
             "waitable-join" => Self::WaitableJoin,
+            "thread-yield" => Self::ThreadYield,
             "subtask-drop" => Self::SubtaskDrop,
             "subtask-cancel" => Self::SubtaskCancel,
             "error-context-new" => Self::ErrorContextNew,
@@ -342,6 +345,7 @@ impl CanonicalIntrinsic {
             | Self::WaitableSetWait
             | Self::WaitableSetPoll
             | Self::WaitableJoin
+            | Self::ThreadYield
             | Self::SubtaskCancel
             | Self::ErrorContextNew
             | Self::ErrorContextDebugMessage

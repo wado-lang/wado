@@ -776,6 +776,13 @@ pub fn waitable_set_poll(ws: i32, outptr: i32) -> i32;
 #[side_effect(opaque)]
 pub fn waitable_set_drop(ws: i32);
 
+/// Let the host and the component's other tasks run before this one goes on.
+/// Returns 0. Goes on at once where the task may not suspend.
+#[canonical("wasi", "thread-yield")]
+#[storage(none)]
+#[side_effect(opaque, suspend)]
+pub fn thread_yield() -> i32;
+
 // --- Subtask / Waitable ---
 
 /// Drop a completed subtask.

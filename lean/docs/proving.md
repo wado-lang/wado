@@ -11,7 +11,7 @@ the first, as `crcTable` is.
 - `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `x * 2`
   for `x <<< 1` and `x / 2` for `x >>> 1`; otherwise use `UInt8` and `UInt32`
   operations. Those wrap where `Nat` does not, so the values must fit.
-- A `ReaderT`/`StateT`/`Except` stack allocates on every bind. A specification
+- A monad stack such as the spec's `ReaderT` over `EStateM` allocates on every bind. A specification
   keeps it for readability, and a fast version is a second definition.
 
 ## Elaboration
@@ -29,5 +29,9 @@ the first, as `crcTable` is.
   `simp` closes `getElem` goals about the first form.
 - Unfold a function defined by well-founded recursion with `rw [f]`. `simp` with
   its equation lemma loops.
-- `simp` unfolds a monadic step only when given the instance definitions. Copy
-  the list from `bit_run` in `Canonical.lean`.
+- Step through the spec's `Dec` with its run lemmas, `Zlib.Dec.bind_run` and
+  the rest in `Zlib/Inflate.lean`, which `simp` uses unasked. A translation's
+  `Wado.M` has none: `simp` unfolds its steps only when given the instance
+  definitions: `bind`, `StateT.bind`, `ReaderT.bind`, `Except.bind`, `pure`,
+  `StateT.pure`, `ReaderT.pure` and `Except.pure`, and where the step reads
+  the state, `get`, `getThe`, `MonadStateOf.get` and `StateT.get`.

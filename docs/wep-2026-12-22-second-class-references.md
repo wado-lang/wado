@@ -1,0 +1,492 @@
+# WEP: Second-Class References — `&` Lends, and Is Not a Type
+
+> I wanted & to be a "second-class" parameter-passing mode, not a first-class
+> type, and I still think this is the sweet spot for the feature.
+>
+> — Graydon Hoare, the creator of Rust, quoted in
+> [Second-Class References](https://borretti.me/article/second-class-references/)
+
+Status: adopted, and not implemented yet. The specification states the model this
+replaces until the [roadmap](#roadmap) reaches each rule.
+
+## Context
+
+Wado took Rust's spelling and made `&x` a value that names a place. Wasm GC has
+no such value. A GC reference names an object, never a variable, a field or an
+array element. The rest of the model works around that:
+
+- A `&T` shares a `struct` and copies an `i32` or a `variant`, so a generic body
+  answers by the kind of its type argument.
+- A `&mut T` needs write-back, scopes, affinity, reborrowing and `RefMut`.
+- A reference can be stored and returned, so eliding a copy needs an analysis of
+  what every function retains and what every reference points to.
+- `&&T`, `List<&T>`, a newtype over a reference and a type parameter bound to
+  one each need rules of their own.
+
+Every rule meets every other, and the bugs are in the meetings.
+
+Value semantics, and eliding copies by static analysis, work and stay.
+
+### What Wado has that Rust does not
+
+In Rust a `&` does three jobs. It avoids a copy, it keeps a pointer from
+dangling, and it says where a write goes. The first two force it to be a type
+with a lifetime.
+
+Wado's collector already prevents dangling, and its values are already shared
+where nobody can tell. What is left is to say where a write goes, and to be
+certain that no copy is made. Neither needs a type.
+
+Borretti lists what second-class references cost a language. Most of it is the
+cost of losing the first two jobs:
+
+| The cost he names                        | In Wado                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| An iterator cannot store a reference     | It stores the collection, as a value                                 |
+| A function cannot return a reference     | It returns a value, or [projects](#a-projection-lends-a-part) a part |
+| Trees and graphs become pools of indices | A tree is a value, and a graph holds [`Shared<T>`](#sharedt)         |
+| An interned string needs its pool        | A `StrSlice` is a value                                              |
+| What a closure may capture is unclear    | [What it reads is copied, what it writes is lent](#closures)         |
+
+## Decision
+
+The spelling alone says what happens to a variable, whatever its type:
+
+| Written              | Means                           |
+| -------------------- | ------------------------------- |
+| `f(x)`               | `f` receives a copy             |
+| `f(&x)`, `f(&mut x)` | `f` is lent `x`                 |
+| `f(move x)`          | `f` receives `x`, which is gone |
+
+Beside these there is one type, `Shared<T>`, for a mutable object with several
+holders.
+
+The rules are kept few, and a rule has no exception for convenience. In
+particular, a literal is written as a variable is: a parameter that lends takes
+`&` whatever the argument.
+
+```wado
+f(&x);
+f(&[1, 2, 3]);
+xs.sort_by(&by_name);
+xs.sort_by(&|a, b| a.cmp(&b));
+```
+
+### `&` and `&mut` are syntax
+
+A lend gives access to a place until a point the syntax fixes. It is written in
+these positions and no others:
+
+| Position                      | Example                                   | The lend ends                      |
+| ----------------------------- | ----------------------------------------- | ---------------------------------- |
+| A parameter, and its argument | `fn f(p: &T, q: &mut U)`, `f(&x, &mut y)` | when the call returns              |
+| A receiver                    | `&self`, `&mut self`                      | when the call returns              |
+| The scrutinee of an arm       | `if let Some(p) = &mut x { … }`           | at the end of the arm              |
+| The iterable of a loop        | `for let v of &mut xs { … }`              | with the loop, and `v`'s each turn |
+| The handler of a `with`       | `with Counter => &mut c do { … }`         | at the end of the block            |
+| A projection's result         | `fn last(&mut self) -> &mut T`            | with the use of it                 |
+
+A `fn` type states the same modes: `fn(&T, &mut U) -> V`.
+
+Everything else is an error, and the diagnostic names what to write instead:
+`let r = &x`, a field of `&T`, `List<&T>`, `Option<&T>`, `&&T`, a type argument
+of `&T`. So is a `&` scrutinee of a destructuring `let` or a `let … else`, which
+has no arm to end. What was lent cannot be kept.
+
+A lent name is the place itself, and has the place's type. There is no
+dereference, so `*` is no longer a unary operator:
+
+```wado
+fn bump(n: &mut i32) {
+    n += 1;          // not `*n += 1`
+}
+```
+
+The name is used as the variable it stands for would be, with less allowed:
+
+- Used plainly, it is copied.
+- It is lent on by `&`, and by `&mut` only if it was lent by `&mut`.
+- What was lent by `&` is not written. That ends at a [cell](#sharedt), whose
+  `value` is writable whatever reached the cell.
+- It is not moved, since it is not the borrower's.
+
+A value no variable holds may be lent, a literal or a call's result. A write to
+it is gone with it.
+
+One rule holds for every type: a `&mut` is the place for as long as the lend
+lasts. An implementation passes a `struct`'s object, and passes an `i32` in and
+returns it beside the result. Only
+[a write by another route](#a-place-written-while-it-is-lent) could tell the two
+apart.
+
+### A lend never copies
+
+This is a promise, not an optimization. A lend allocates nothing and copies no
+object. `&T` and `T` therefore say different things for a copyable type too. A
+`p: &T` looks at the caller's value, and a `p: T` receives a value of its own.
+
+A scrutinee follows the same rule. Written plainly, what the pattern binds is a
+copy. Written with `&` or `&mut`, it is lent. A pattern that binds nothing copies
+nothing, so `opt matches { Some(_) }` works on an affine value. What a loop does
+follows from [the methods it calls](#iterators-and-slices-are-values).
+
+### `move` hands a value over
+
+`move x` gives the value away without a copy. A later use of `x` is an error
+until `x` is assigned again:
+
+```wado
+let ctx = Ctx { names: move names, depth: 0 };
+```
+
+Every move out of a variable is written, whatever the type. An affine value has
+no copy, so `f(conn)` is an error, and the diagnostic names `f(move conn)` and
+`f(&conn)`. The rule is the same everywhere a value is taken:
+
+```wado
+let b = move a;
+return move conn;
+match move opt { … }
+for let c of move conns { … }
+(move conn).close();
+```
+
+A value no variable holds takes no `move`: `open()?.close()`. A `match move opt`
+gives `opt` away whichever arm runs, and so does an `if let` that does not match.
+
+A receiver leaves out the `&` or `&mut` of a lend, and nothing else. An operator
+stands for a method call, so its operands are taken as the method declares them.
+`a == b` calls `eq(&self, other: &Self)`, which is lent both, so it works on an
+affine value.
+
+A variable the body owns is moved, and so is a field path under one:
+`move h.conn`. Nothing is moved out of a lent name, an element, a `global`, a
+cell or a closure's capture. Two elements of an affine type are exchanged by
+`xs.index_swap(i, j)`, and an `Option` is emptied by `take()`.
+
+A generic body whose parameter is declared `affine T` writes `move` as any code
+handling an affine value does.
+
+### Other copies are elided where possible
+
+`f(x)`, `Ctx { names }` and `return self.items` copy in meaning. The compiler
+elides what it can, and the specification promises nothing about it at first.
+
+The promises then grow:
+
+1. An elision that has proved stable enters the specification as "this does not
+   copy". It qualifies only if a reader can tell from the source that it
+   applies. "Where the analysis can prove it" does not.
+2. A promise is never withdrawn, and a fixture holds each one.
+
+The first candidate is a value at the last use of its variable.
+
+A value that is stored and then still read, with neither side writing it, stays
+best effort. Code that must be certain lends it, moves it or shares it. The
+compiler reports the copies it left as remarks. No attribute turns a remaining
+copy into an error, since the optimizer would then decide which programs
+compile.
+
+### A projection lends a part
+
+A function whose result is a lend ends in `yield` instead of `return`:
+
+```wado
+impl<T> Stack<T> {
+    fn last(&self) -> &T {
+        yield &self.items[self.items.len() - 1];
+    }
+
+    fn last_mut(&mut self) -> &mut T {
+        yield &mut self.items[self.items.len() - 1];
+    }
+}
+
+stack.last_mut().count += 1;
+```
+
+The result is a place, used as any other is:
+
+```wado
+let top = stack.last();         // a copy
+show(&stack.last());            // lent
+bump(&mut stack.last_mut().n);  // lent, and written
+```
+
+The projection is lent its receiver and arguments until that use ends. It then
+resumes after its `yield` and finishes. A write is back in place by then,
+whatever the type. Each path yields once or diverges. Every exit from the use
+finishes the projection: its end, a `return`, a `break`, a `continue` and a `?`.
+A trap does not.
+
+A projection may yield a value it computed, as `&` of any value no variable
+holds. A slice `xs[a..<b]` is one.
+
+A projection is called by name. It is not a value, so no `fn` type returns a
+lend. Nor does a lend sit inside a result, so an `Option<&T>` is not returned.
+
+### Indexing
+
+`c[i]` is a projection, through one of two traits. The use decides which:
+
+- A read or a `&` goes through the reading projection. It replaces `IndexRef`
+  and `IndexValue`.
+- A write into the element, or a `&mut`, goes through the writing projection. It
+  replaces `IndexRefMut`, and takes every element type. `map[k].push(x)` looks
+  `k` up once.
+
+`c[i] = v` stays `IndexAssign`, since `map[k] = v` inserts a key the map does not
+hold, and there is no place to lend before it does.
+
+### Iterators and slices are values
+
+An iterator holds the collection it walks, and yields values:
+
+```wado
+struct ListIter<T> { xs: List<T>, at: i32 }
+```
+
+A `Slice<T>` and a `StrSlice` are values too. A write to the collection or the
+string they came from does not show through them. The write copies the storage
+when it must. A slice copies in meaning, so its elements are of a copyable type.
+
+A `for` is a way to write method calls, so its iterable stands where their
+receiver does, and means what a receiver means:
+
+- `for let v of it` over an iterator calls `it.next()` each turn. The receiver of
+  `next` is `&mut self`, so the loop advances `it` where it is.
+- `for let v of xs` over a collection calls `xs.into_iter()` once, which takes
+  `self` by value. So it walks a copy, and `for let v of move xs` consumes `xs`.
+- `for let v of &xs` and `for let v of &mut xs` lend one element a turn of a
+  sequence indexed by `i32`, through its projections, and copy nothing.
+
+No iterator adapter takes a lend, so an affine collection is walked by `for`, or
+by a function that is lent a closure.
+
+### Closures
+
+A closure copies the variables it reads, and is lent the ones it writes. A
+variable it both reads and writes is lent. A variable of an affine type has no
+copy, so it is always lent.
+
+Being lent a variable, a closure cannot be kept. It is called, lent, or bound
+directly by a `let`, and it is an error to store it, return it or pass it by
+value. The closure's body decides, never where it stands, so a closure means
+the same bound to a variable or not:
+
+```wado
+xs.each(&mut |x| count += x);
+
+let mut add = |x| count += x;
+xs.each(&mut add);
+count = 0;                       // `add` is not being called, so nothing is lent
+xs.each(&mut add);
+```
+
+The `let` keeps no lend. It names which variables the closure is lent, and each
+call of the closure, or lend of it, lends them for that long.
+
+There is no `fn mut` type. A closure that writes a variable is bound by
+`let mut` and lent by `&mut`, as any value that is written:
+
+| Parameter       | The callee    | The closure may write a variable |
+| --------------- | ------------- | -------------------------------- |
+| `f: fn(T)`      | may keep it   | no                               |
+| `f: &fn(T)`     | only calls it | no                               |
+| `f: &mut fn(T)` | only calls it | yes                              |
+
+State that travels with a closure lives in a `Shared<T>`. Writing what a cell
+holds does not write the variable holding the cell, so the closure copies the
+cell and may be kept:
+
+```wado
+let hits = Shared::new(0);
+on_click(|| hits.value += 1);
+on_reset(|| hits.value = 0);
+```
+
+Its type does not show the state, as the type of a closure writing a cell does
+not today. The `Shared` where it is made does.
+
+A closure reads a variable it copied as it was when the closure was made. A lint
+warns where the variable is written after that and the closure is then called.
+
+### `Shared<T>`
+
+`Shared<T>` is for what a value cannot say: several holders of one mutable
+object. A signal copied into two closures and a graph with a cycle need it.
+
+It is an ordinary `struct` in the prelude but for one mark, which the compiler
+knows and only the prelude may write. The name of the mark is provisional:
+
+```wado
+#[identity]
+pub struct Shared<T> {
+    pub value: T,
+}
+```
+
+The mark means that a copy is the same object. What follows from it:
+
+- A deep copy stops there.
+- A write to `value` needs no `mut`.
+- No `Eq`, `Ord`, `Hash`, `Serialize` or `Deserialize` is derived, for a cell or
+  for a `struct` holding one.
+- A cell does not cross a component boundary.
+- `T` is not affine, since no holder of a cell is the one to drop it.
+
+Everything else is a plain field and plain `impl`s:
+
+```wado
+let hits = Shared::new(0);
+let same = hits;
+same.value += 1;       // hits.value is 1
+bump(&mut hits.value); // lent as any place is
+```
+
+Two cells have no `==`, which could mean either of two things. The program says
+which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
+whether they are one. `ref_eq` takes cells and nothing else, since only a cell
+has an identity.
+
+### A place written while it is lent
+
+A lend copies nothing, so a write to the place by another route would show
+through it. This does not take threads. A callee can hold the cell its argument
+came out of:
+
+```wado
+fn add(p: &Point, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p.x;
+}
+
+add(&c.value, c);
+```
+
+#### A variable
+
+A variable is reached by its name alone, so the source decides, and the rule is
+complete. While a place is lent by `&mut`, nothing else uses it, a part of it or
+what holds it. While it is lent by `&`, nothing writes one of them.
+
+- A call's lends start once every argument is evaluated. So `xs.push(xs.len())`
+  is accepted, and so is `f(&mut x, x)`, which hands over a copy taken before.
+  `f(&mut x, &x)` and `f(&x, move x)` are errors.
+- Two fields of one value are apart. Two elements are not, whatever their
+  indexes, since a projection is lent the whole collection.
+- Calling a closure, or lending it, uses the variables it is lent.
+
+#### A cell or a `global`
+
+A `Shared<T>` and a `global` can be reached from anywhere, so the whole program
+is analysed. A write that certainly reaches what is lent is an error, and one
+that may do so warns.
+
+What happens where only a warning stands is unspecified. A read through the lend
+sees the value from before or after the write, a write through it may be lost or
+may win, and a projection may trap as it finishes. No value is ever malformed. A
+build that [checks contracts](./spec-assertions.md#contract-checks) traps at the
+write instead.
+
+A suspension point counts as a call that may write any cell and any `global`,
+since another task may run there. A variable lent across one is safe.
+
+An error rests on certainty alone, so a better analysis turns a warning into an
+error only for a program that was already wrong.
+
+## Declined
+
+- `&T` as sugar for `Box<T>`. If the box copies `x`, a write through `&mut x`
+  never reaches `x`. If it shares with `x`, every alias of today comes back.
+- `inout` in place of `&mut`. A `&` that compiles in both languages lends in
+  both, and existing declarations keep their spelling.
+- `class`. All it adds to `Shared<T>` is a shorter way to write the same thing.
+- `Box<T>` as the name of the cell. A Rust `Box` has one owner, and cloning it
+  makes another box. The nearest Rust type is `Rc<RefCell<T>>`.
+- `&T` in fields only. It brings back retention, and with it the analysis this
+  removes.
+- A keyword on a closure that says how it captures. A plain use already copies.
+- A check at run time in every build. It costs every write to a cell for a case
+  the analysis mostly settles.
+
+## What it costs
+
+- A `struct` holding a `&` or a `&mut` is redesigned by hand. It owns the value,
+  takes the lend at each call, or holds a cell.
+- Turning a `&T` field into a `T` may add a copy where the source is read again.
+- A function returning an `Option<&T>` returns an `Option<T>`. One returning an
+  `Option<&mut T>` splits into a test and a projection.
+- A stored closure that writes a variable moves the variable into a cell.
+- A closure no longer sees a write made to a variable after the closure was made,
+  and no error says so. The lint does.
+- No adapter advances an iterator in place, as `(&mut it).take(2)` does today.
+- Two elements of one list are not lent to one call by `&mut`.
+- Code that shares state writes `.value`.
+- Code that hands a resource on writes `move`.
+
+## Roadmap
+
+Each step writes its rules into the specification in the same change, since the
+examples there quote fixtures that compile.
+
+- [ ] `move` is accepted, the corpus writes it, and then no variable moves
+  without it.
+- [ ] Projections exist, and indexing goes through them.
+- [ ] `Shared<T>` is a `struct` with `value`.
+- [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
+  gone.
+- [ ] Iterators and slices are values.
+- [ ] Gale holds no stored or returned reference, and is no slower for it. It
+  goes first because it spends the most time in copies.
+- [ ] The rest of the corpus holds none either, one package at a time. Each is
+  benchmarked before and after, and what became slower picks the next elision to
+  improve.
+- [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
+  of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
+  `lost_write` are gone.
+- [ ] The analyses that existed for stored references are deleted.
+- [ ] The first promises of no copy enter the specification.
+
+## Known gaps
+
+- A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
+  values of a map are walked as copies, so those of an affine type are not
+  walked at all.
+- WIT allows a `borrow<T>` inside a record, an option or a list, and no rule here
+  gives it a spelling. The bindings of `wasi:webgpu`, `core:process` and PJRT
+  hold such borrows, as `pub view: &GpuTextureView` and `List<&GpuCommandBuffer>`
+  do.
+- A template holds the value of each hole, and an affine value has no copy to
+  hold. So `${conn:?}`, which renders today, has no rule here.
+
+## Supersedes
+
+Once the roadmap lands:
+
+- [Writable References](./wep-2026-11-27-writable-references.md)
+- [Reference Representation and Mutation Write-Back](./wep-2026-06-13-reference-representation.md)
+- [Iterator Reference Model](./wep-2026-07-05-iterator-reference-model.md)
+- [Reference Liveness and Assignment to a Referenced Place](./wep-2026-10-13-referenced-places.md)
+- [A Reference Is Read Only Where the Syntax Shows It](./wep-2026-12-19-reference-reads.md):
+  its rules on references. A relation still compares one type, and a string
+  literal is still a `StrSlice` where one is expected.
+- [Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md):
+  its rules on retention. Value semantics stand.
+- [Affine Types](./wep-2026-10-17-affine-types.md): what it says of references,
+  and the implicit move. Affine values and their drops stand.
+- [Closure Implementation](./wep-2026-01-16-closure-implementation.md): capture
+  of the variable itself, and `fn mut`.
+- [Indexing Traits Design](./wep-2026-01-20-indexing-traits.md): every trait but
+  `IndexAssign`.
+- [String Views](./wep-2026-09-13-string-slice.md): that a view shares the
+  string it was taken from.
+
+## References
+
+- [Second-Class References](https://borretti.me/article/second-class-references/),
+  Fernando Borretti
+- [Mutable value semantics](https://www.jot.fm/issues/issue_2022_02/article2.pdf),
+  the design behind Hylo
+- [Research: Swift's Ownership Decisions](./research-swift-ownership.md)
+- [Research: Rust Reference Semantics Edge Cases](./research-rust-reference-semantics.md)

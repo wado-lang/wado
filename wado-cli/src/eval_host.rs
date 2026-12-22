@@ -1,5 +1,5 @@
 //! The `wado` host for `core:eval`: compile a source string as a command, run
-//! it on [`ProgramRunner`], and cache the outcome.
+//! it on [`ProgramRunner`], or have a runner run it, and cache the outcome.
 //!
 //! See WEP 2026-09-26 (Eval).
 
@@ -29,8 +29,10 @@ use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
 use crate::knobs::{CompileKnobs, cores};
 use crate::run_cache::ReadLog;
-use wado_host::eval_program::{CompileFailure, MEMORY_CEILING, Outcome, ProgramRunner, eval_host};
-use wado_host::options::OptLevel;
+use wado_host::eval_program::{
+    CompileFailure, MEMORY_CEILING, Outcome, ProgramRunner, Status, eval_host, eval_opt_level,
+};
+use wado_host::guest::GuestState;
 use wado_host::sync::{current_thread_runtime, join_in_drop, joined, lock};
 use wado_host::test_run::TestClock;
 
@@ -42,16 +44,9 @@ const EVAL_FILE: &str = "eval.wado";
 /// machine-dependent limit is why a timeout is never cached.
 const COMPILE_TIME_LIMIT: Duration = Duration::from_secs(120);
 
-/// The level an evaluated program compiles at: the test's, but no higher than
-/// `-O1`. A test evaluates a program per case, so the compile is most of its
-/// cost, and `-O2` compiles a generated Gale parser in 1.5 times what `-O1`
-/// takes.
-const fn eval_opt_level(test: OptLevel) -> OptLevel {
-    match test {
-        OptLevel::O0 => OptLevel::O0,
-        OptLevel::O1 | OptLevel::O2 | OptLevel::O3 | OptLevel::Os => OptLevel::O1,
-    }
-}
+/// The host a key names for a program this process runs: the compiler's digest
+/// tells it already.
+const THIS_HOST: &str = "";
 
 /// The `core:eval` host for one `wado run`, `serve` or `test`, shared by every
 /// guest in it.
@@ -60,7 +55,7 @@ pub struct EvalHost {
     /// program, which may never call it.
     compiler_digest: OnceLock<[u8; 32]>,
     knobs: CompileKnobs,
-    runner: ProgramRunner,
+    runner: ProgramRunner<GuestState>,
     /// One slot per key being evaluated, so calls sharing a key at once
     /// evaluate once. A resolved slot leaves, and a later call reads the cache.
     slots: Mutex<IndexMap<[u8; 32], Arc<OnceCell<Outcome>>>>,
@@ -122,14 +117,13 @@ impl EvalHost {
 
     fn unstarted(knobs: &CompileKnobs, cpu: Arc<Semaphore>, parallelism: usize) -> Self {
         assert!(parallelism > 0, "a CPU budget of zero never runs anything");
-        let opt_level = eval_opt_level(knobs.opt_level);
         Self {
             compiler_digest: OnceLock::new(),
             knobs: CompileKnobs {
-                opt_level,
+                opt_level: eval_opt_level(knobs.opt_level),
                 ..knobs.clone()
             },
-            runner: ProgramRunner::new(opt_level.to_wasmtime()),
+            runner: ProgramRunner::new(knobs.opt_level),
             slots: Mutex::new(IndexMap::default()),
             dependencies: Mutex::new(IndexMap::default()),
             cpu,
@@ -140,10 +134,12 @@ impl EvalHost {
     }
 
     /// What the outcome depends on that is known before the compile. The
-    /// dependency sources it reads are not, so the entry records them.
-    fn key(&self, source: &str, fuel: u64, deps: &Dependencies) -> [u8; 32] {
+    /// dependency sources it reads are not, so the entry records them. `host`
+    /// is what the program runs on.
+    fn key(&self, host: &str, source: &str, fuel: u64, deps: &Dependencies) -> [u8; 32] {
         let mut hasher = Sha256::new();
         hasher.update(self.compiler_digest.get_or_init(compiler_digest));
+        hash_field(&mut hasher, host.as_bytes());
         hash_index(&mut hasher, &deps.index);
         hasher.update((deps.index.packages.len() as u64).to_le_bytes());
         for (lib, package) in &deps.index.packages {
@@ -197,10 +193,10 @@ impl EvalHost {
         budget: Budget,
     ) -> Outcome {
         let deps = self.dependencies_of(caller);
-        let key = self.key(&source, fuel, &deps);
+        let key = self.key(THIS_HOST, &source, fuel, &deps);
         let slot = Arc::clone(lock(&self.slots).entry(key).or_default());
         let outcome = slot
-            .get_or_init(|| self.cached_or_evaluate(key, source, fuel, deps, budget))
+            .get_or_init(|| self.evaluate(key, source, fuel, deps, budget))
             .await
             .clone();
         let mut slots = lock(&self.slots);
@@ -211,14 +207,27 @@ impl EvalHost {
         outcome
     }
 
-    async fn cached_or_evaluate(
-        self: &Arc<Self>,
-        key: [u8; 32],
+    /// What `caller`'s `eval` of `source` asks of the runner on `host`.
+    pub async fn prepare_for(
+        &self,
+        host: &str,
+        caller: &Caller,
         source: String,
         fuel: u64,
+    ) -> Prepared {
+        let deps = self.dependencies_of(caller);
+        let key = self.key(host, &source, fuel, &deps);
+        self.prepare(key, source, deps, Budget::Runner).await
+    }
+
+    /// The outcome cached under `key`, or `source` compiled.
+    async fn prepare(
+        &self,
+        key: [u8; 32],
+        source: String,
         deps: Arc<Dependencies>,
         budget: Budget,
-    ) -> Outcome {
+    ) -> Prepared {
         let path = deps
             .cache_dir
             .as_ref()
@@ -230,33 +239,30 @@ impl EvalHost {
                 .and_then(|bytes| serde_json::from_slice::<Entry>(&bytes).ok())
             && entry.inputs.iter().all(Input::unchanged)
         {
-            return entry.outcome;
+            return Prepared::Settled(entry.outcome);
         }
-        let (inputs, outcome) = self.evaluate(source, fuel, deps, budget).await;
-        let Some(inputs) = inputs else {
-            return outcome;
-        };
-        let entry = Entry { inputs, outcome };
-        if let Some(path) = &path {
-            write_entry(path, &entry);
+        let (compiled, inputs) = self.compile(source, deps, budget).await;
+        let record = Record(path.zip(inputs));
+        match compiled {
+            Compiled::Wasm(wasm) => Prepared::Program { wasm, record },
+            Compiled::Failed(failure) => {
+                Prepared::Settled(record.keep(Outcome::CompileFailed(failure)))
+            }
+            Compiled::TimedOut => Prepared::Settled(Outcome::CompileTimedOut),
         }
-        entry.outcome
     }
 
-    /// The outcome, and the files the compile read: `None` where nothing they
-    /// say vouches for it.
     async fn evaluate(
         self: &Arc<Self>,
+        key: [u8; 32],
         source: String,
         fuel: u64,
         deps: Arc<Dependencies>,
         budget: Budget,
-    ) -> (Option<Vec<Input>>, Outcome) {
-        let (compiled, inputs) = self.compile(source, deps, budget).await;
-        let wasm = match compiled {
-            Compiled::Wasm(wasm) => wasm,
-            Compiled::Failed(failure) => return (inputs, Outcome::CompileFailed(failure)),
-            Compiled::TimedOut => return (inputs, Outcome::CompileTimedOut),
+    ) -> Outcome {
+        let (wasm, record) = match self.prepare(key, source, deps, budget).await {
+            Prepared::Settled(outcome) => return outcome,
+            Prepared::Program { wasm, record } => (wasm, record),
         };
         let host = Arc::clone(self);
         let permit = self.permit_on(budget).await;
@@ -269,7 +275,7 @@ impl EvalHost {
             })
             .await,
         );
-        (inputs, outcome)
+        record.keep(outcome)
     }
 
     /// The compile's future is `!Send`, so it runs on a thread of its own. Past
@@ -542,6 +548,38 @@ impl CompilerHost for DependencyHost {
 struct Entry {
     inputs: Vec<Input>,
     outcome: Outcome,
+}
+
+/// What an `eval` comes to before anything runs.
+pub enum Prepared {
+    /// The outcome: a cached one, or that of a program that did not compile.
+    Settled(Outcome),
+    /// The compiled program, still to run, and where its outcome is cached.
+    Program { wasm: Vec<u8>, record: Record },
+}
+
+/// Where a program's outcome is cached, and the files its compile read. `None`
+/// where there is no cache, or nothing the files say vouches for the outcome.
+pub struct Record(Option<(PathBuf, Vec<Input>)>);
+
+impl Record {
+    fn keep(self, outcome: Outcome) -> Outcome {
+        let Some((path, inputs)) = self.0 else {
+            return outcome;
+        };
+        let entry = Entry { inputs, outcome };
+        write_entry(&path, &entry);
+        entry.outcome
+    }
+
+    /// Cache what the program came to on a runner, if it exited with 0. A
+    /// device can fail for a reason of its own, such as another process
+    /// holding it, and that failure must not outlive the reason.
+    pub fn keep_success(self, outcome: Outcome) {
+        if matches!(&outcome, Outcome::Ran(ran) if matches!(ran.status, Status::Exited(0))) {
+            self.keep(outcome);
+        }
+    }
 }
 
 /// A thread that compiles what its queue hands it, one compile at a time.

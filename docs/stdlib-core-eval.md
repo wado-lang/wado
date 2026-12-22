@@ -14,13 +14,16 @@ emitted: generate a program, evaluate it, and read its output.
 Only the `wado` command links it, under `wado run`, `wado test` and
 `wado serve`. A component built for any other host warns where it imports
 this module (`unportable_import`). The evaluated program can use stdout,
-stderr, exit, and `wasi:random/insecure` and `insecure-seed`. Which other
-interfaces the host links is not decided yet. An import it does not link
-stops the program before it runs, as [`EvalError::Unavailable`]. Its `use`
-items may name the standard library (`core:*` and `wasi:*`) and the calling
-package's `[dependencies]`, and nothing else. Every outcome but a compile
-timeout is cached, keyed by the compiler, the knobs, the budget, the source
-and the dependency files it read. See WEP 2026-09-26 (Eval).
+stderr, exit, and `wasi:random/insecure` and `insecure-seed`. Under
+`wado test --on <runner>` it runs on the runner and can use its device too.
+Which other interfaces the host links is not decided yet. An import it does
+not link stops the program before it runs, as [`EvalError::Unavailable`].
+Its `use` items may name the standard library (`core:*` and `wasi:*`) and
+the calling package's `[dependencies]`, and nothing else. An outcome is
+cached, keyed by the compiler, the knobs, the budget, the source, the
+dependency files it read and the runner. A compile timeout is never cached, and
+an outcome from a runner only where the program exited with 0. See WEP
+2026-09-26 (Eval).
 
 ## Synopsis
 

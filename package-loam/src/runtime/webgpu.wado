@@ -4978,7 +4978,7 @@ ${turning}        query[e] = ${rounded_wgsl(stored, "turned")};
             if !masked {
                 sc = select(partial[lid] * scale, partial[lid] / scale, divides);
                 if softcap > 0.0 {
-                    sc = softcap * tanh(sc / softcap);
+                    sc = softcap * ${tanh_wgsl("sc / softcap")};
                 }
             }
 ${biasing}        }
@@ -6277,11 +6277,17 @@ fn max_of(values: &List<i32>) -> i32
     return m;
 }
 
+/// WGSL holds its `tanh` to no more than `sinh(x) / cosh(x)`, which is NaN once
+/// both overflow. An f32's `tanh` is ±1 from 10 on.
+fn tanh_wgsl(v: String) -> String {
+    return `tanh(clamp(${v}, -10.0, 10.0))`;
+}
+
 fn unary_wgsl(op: UnaryOp, v: String) -> String {
     return match op {
         _::Relu => `max(${v}, 0.0)`,
         _::Sigmoid => `sigmoid_(${v})`,
-        _::Tanh => `tanh(${v})`,
+        _::Tanh => tanh_wgsl(v),
         _::Erf => `erf_(${v})`,
         _::Exp => `exp(${v})`,
         _::Log => `log(${v})`,
