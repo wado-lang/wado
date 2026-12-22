@@ -1,0 +1,17 @@
+// `Self::Item` in `Derived<P>` is `Base<P>`'s, and no `bool`.
+
+trait Base<A> with () {
+    type Item;
+    fn base(&self, a: A) -> Self::Item;
+}
+
+trait Derived<P>: Base<P> with () {
+    fn wrong(&self, p: P) -> bool {
+        return self.base(p);
+    }
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": "type mismatch: expected 'bool', found 'Self::Item'"}

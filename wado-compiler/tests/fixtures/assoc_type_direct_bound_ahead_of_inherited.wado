@@ -1,0 +1,52 @@
+// A bound on the trait declaring the name answers for it ahead of a bound
+// inheriting it, whichever is written first, in a field and in a signature.
+
+trait Root<P> with () {
+    type Out;
+    fn get(&self, p: P) -> Self::Out;
+}
+
+trait Sub: Root<i32> with () {}
+
+struct InheritedFirst<T: Sub + Root<bool>> {
+    out: T::Out,
+}
+
+struct DirectFirst<T: Root<bool> + Sub> {
+    out: T::Out,
+}
+
+struct S {}
+
+impl Root<i32> for S {
+    type Out = i64;
+    fn get(&self, p: i32) -> i64 {
+        return p as i64;
+    }
+}
+
+impl Root<bool> for S {
+    type Out = String;
+    fn get(&self, p: bool) -> String {
+        return `${p}`;
+    }
+}
+
+impl Sub for S {}
+
+fn inherited_first<T: Sub + Root<bool>>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+fn direct_first<T: Root<bool> + Sub>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+test {
+    let s = S {};
+    let a = InheritedFirst::<S> { out: s.get(true) };
+    let b = DirectFirst::<S> { out: s.get(false) };
+    assert a.out == "true" && b.out == "false";
+    assert inherited_first(&s, "x") == "x";
+    assert direct_first(&s, "y") == "y";
+}

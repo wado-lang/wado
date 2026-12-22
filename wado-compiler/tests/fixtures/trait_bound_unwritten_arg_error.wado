@@ -1,0 +1,15 @@
+// A bound names an argument for every trait parameter without a default:
+// `T: Pick` says nothing of which `Pick` it asks for.
+
+trait Pick<K> with () {
+    fn p(&self) -> i32;
+}
+
+fn picked<T: Pick>(t: &T) -> i32 {
+    return t.p();
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:14: analysis error: `Pick` takes `K`, which has no default; write `Pick<…>`"}

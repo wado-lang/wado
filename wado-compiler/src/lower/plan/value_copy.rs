@@ -487,10 +487,7 @@ fn resolve_projection_in_env(
             .map(|&ty| resolve_param_in_env(ty, env, type_table))
             .collect()
     };
-    let trait_args = match trait_args {
-        Some(at) => Some(resolve_all(at)?),
-        None => None,
-    };
+    let trait_args = Some(resolve_all(trait_args)?);
     let args = resolve_all(args)?;
     let answered = |base: TypeId| {
         type_table.answered_projection(

@@ -168,9 +168,8 @@ pub(super) struct ProjectionLink {
     /// The right side at the call: the slot it names, or the type it spells.
     pub(super) target: TypeId,
     pub(super) trait_: DefId,
-    /// The bound's own arguments as the call read them, `None` where it
-    /// writes none.
-    pub(super) written: Option<Vec<TypeId>>,
+    /// The bound's own arguments as the call read them.
+    pub(super) written: Vec<TypeId>,
     pub(super) assoc: AssocTypeBound,
     pub(super) trait_name: String,
     pub(super) span: Span,
@@ -1505,10 +1504,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let Some(trait_) = self.tysys.resolutions.bound_decl(bound) else {
                     continue;
                 };
-                let written = (!bound.type_args.is_empty()).then(|| {
-                    self.with_declared_params_bound(owners, &space, self_binding, |e| {
-                        e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
-                    })
+                let written = self.with_declared_params_bound(owners, &space, self_binding, |e| {
+                    e.under_self_binding(self_binding, |e| e.written_bound_args(bound))
                 });
                 for assoc in &bound.assoc_types {
                     let target = match assoc_target_slot(assoc, names, &self.tysys.resolutions) {
@@ -1866,19 +1863,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !self.tysys.is_usable_answer(owner) {
             return false;
         }
-        let written: Option<Vec<TypeId>> = link
+        let written: Vec<TypeId> = link
             .written
-            .as_ref()
-            .map(|written| written.iter().map(|&t| self.apply_infer_holes(t)).collect());
-        if written.as_ref().is_some_and(|written| {
-            let tt = self.tysys.type_table.borrow();
-            written.iter().any(|&t| tt.contains_undecided(t))
-        }) {
+            .iter()
+            .map(|&t| self.apply_infer_holes(t))
+            .collect();
+        if written
+            .iter()
+            .any(|&t| self.tysys.type_table.borrow().contains_undecided(t))
+        {
             return false;
         }
         let mut decided = true;
         for subject in self.tysys.bound_subjects(link.each_element, owner) {
-            decided &= self.settle_projection_of(link, subject, written.as_deref());
+            decided &= self.settle_projection_of(link, subject, &written);
         }
         decided
     }
@@ -1891,10 +1889,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         link: &ProjectionLink,
         owner: TypeId,
-        written: Option<&[TypeId]>,
+        written: &[TypeId],
     ) -> bool {
-        let trait_args =
-            written.and_then(|written| self.trait_args_at(link.trait_, owner, written));
+        // An argument naming no type is reported where it is written.
+        let Some(trait_args) = self.trait_args_at(link.trait_, owner, written) else {
+            return true;
+        };
         let forwarded = self
             .scope_type_param_ids()
             .owns(&self.tysys.type_table.borrow(), owner);

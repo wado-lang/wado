@@ -1,0 +1,20 @@
+// `T::Out` is `Root<bool>`'s, whose bound declares `Out`. `t.sub()` returns
+// `Root<i32>`'s, the one `Sub` inherits, so the two do not agree.
+
+trait Root<A> with () {
+    type Out;
+    fn root(&self, a: A) -> Self::Out;
+}
+
+trait Sub: Root<i32> with () {
+    fn sub(&self) -> Self::Out;
+}
+
+fn wrong<T: Sub + Root<bool>>(t: &T) -> T::Out {
+    return t.sub();
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": "#Root<i32>>::Out'"}

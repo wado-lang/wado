@@ -14,7 +14,6 @@ use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
-use crate::elaborator::trait_env::TraitEnv;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::Dereference;
 use crate::elaborator::tysys::TypeSystem;
@@ -621,6 +620,25 @@ pub enum TypeError {
         name: String,
         expected: usize,
         found: usize,
+        span: Span,
+    },
+
+    /// A trait reference leaving out a parameter that has no default.
+    UnwrittenTraitArgs {
+        name: String,
+        params: Vec<String>,
+        span: Span,
+    },
+
+    /// A bound's argument projecting through that bound (`T: Conv<T::Out>`).
+    ProjectionThroughOwnBound {
+        projection: String,
+        /// The bound declaring the projected name.
+        through: String,
+        /// The bound the projection is written in, where another than
+        /// `through`, whose arguments project back to it.
+        written_in: Option<String>,
+        assoc_name: String,
         span: Span,
     },
 
@@ -2057,6 +2075,43 @@ impl TypeError {
                 ),
                 *span,
             ),
+            TypeError::UnwrittenTraitArgs { name, params, span } => {
+                let name = unalias_namespace_member(name);
+                let params = params
+                    .iter()
+                    .map(|p| format!("`{p}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let which = if params.contains(',') { "have" } else { "has" };
+                (
+                    Code::ArityMismatch,
+                    format!("`{name}` takes {params}, which {which} no default; write `{name}<…>`"),
+                    *span,
+                )
+            }
+            TypeError::ProjectionThroughOwnBound {
+                projection,
+                through,
+                written_in,
+                assoc_name,
+                span,
+            } => {
+                let cycle = match written_in {
+                    None => format!("`{through}`, the bound it is an argument of"),
+                    Some(written_in) => format!(
+                        "`{through}`, whose arguments project back through `{written_in}`, \
+                         the bound it is an argument of"
+                    ),
+                };
+                (
+                    Code::TypeMismatch,
+                    format!(
+                        "`{projection}` projects through {cycle}; name it with a parameter of its \
+                         own, bound by `{assoc_name} = …`"
+                    ),
+                    *span,
+                )
+            }
             TypeError::UnknownFunction { name, span } => (
                 Code::UndefinedVariable,
                 format!("unknown function '{}'", unalias_namespace_member(name)),
@@ -4693,12 +4748,10 @@ impl TraitMethodMatch {
     }
 }
 
-/// One type-parameter slot as a declaration-level resolver sees it: the name
-/// filling it and the bounds that say what `T::Assoc` means.
+/// One type-parameter slot as a declaration-level resolver sees it.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ParamSlot {
     pub(super) name: String,
-    pub(super) bounds: Vec<ast::TraitBound>,
     pub(super) is_pack: bool,
 }
 
@@ -4706,7 +4759,6 @@ impl From<&ast::GenericParam> for ParamSlot {
     fn from(param: &ast::GenericParam) -> Self {
         Self {
             name: param.name.clone(),
-            bounds: param.bounds.clone(),
             is_pack: param.is_pack,
         }
     }
@@ -4922,9 +4974,6 @@ pub(crate) struct TypeLookup<'a> {
     /// This walk's own additions, read ahead of `program`: its local data
     /// declarations, anonymous shapes and function-local items.
     pub(crate) walk: &'a ModuleDecls,
-    /// The declaration indexes, for a caller holding a mangled head rather than
-    /// its site. No import alias steers them; a name several modules declare misses.
-    pub(crate) decls: &'a TraitEnv,
 }
 
 impl<'a> TypeLookup<'a> {
@@ -5107,16 +5156,6 @@ impl<'a> TypeLookup<'a> {
     /// The type the newtype (or `flags` type) `def` declares.
     pub(super) fn newtype_of(&self, def: DefId) -> Option<TypeId> {
         self.data_of(def, |d| &d.newtypes).copied()
-    }
-
-    /// Which of `bounds` declares `assoc_name`.
-    pub(super) fn bound_declaring_assoc_type(
-        &self,
-        bounds: &[ast::TraitBound],
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        self.decls
-            .bound_declaring_assoc_type(bounds, assoc_name, self.resolutions)
     }
 
     /// The declaration a type reference names.

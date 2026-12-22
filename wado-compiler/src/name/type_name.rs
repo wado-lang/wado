@@ -622,7 +622,7 @@ pub struct ProjectionHead {
     owning_trait: Option<DeclaredHead>,
     /// The arguments the trait is reached at, part of the identity too:
     /// `Holder<i32>`'s `Out` and `Holder<String>`'s are two types. `None`
-    /// where a bare bound left one unwritten.
+    /// exactly where `owning_trait` is: a projection as written.
     trait_args: Option<Vec<FqTypeName>>,
 }
 
@@ -803,13 +803,13 @@ impl FqTypeName {
         assoc: &str,
         defs: &DefTable,
         owning_trait: DefId,
-        trait_args: Option<Vec<FqTypeName>>,
+        trait_args: Vec<FqTypeName>,
     ) -> Self {
         Self::of_head_kind(TypeHead::Projection(Box::new(ProjectionHead {
             base,
             assoc: assoc.to_string(),
             owning_trait: Some(DeclaredHead::new(defs, owning_trait)),
-            trait_args,
+            trait_args: Some(trait_args),
         })))
     }
 

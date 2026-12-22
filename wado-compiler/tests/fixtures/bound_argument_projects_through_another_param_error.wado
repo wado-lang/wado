@@ -1,0 +1,20 @@
+// Bounds on two parameters whose arguments project off each other define each
+// type in terms of the other, as two bounds on one parameter do.
+
+trait A<P> with () {
+    type Y;
+}
+
+trait B<Q> with () {
+    type X;
+}
+
+struct Both<T: A<U::X>, U: B<T::Y>> {
+    left: T::Y,
+    right: U::X,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":12:18: analysis error: `U::X` projects through `B`, whose arguments project back through `A`, the bound it is an argument of"}

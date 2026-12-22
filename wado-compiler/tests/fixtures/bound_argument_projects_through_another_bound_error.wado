@@ -1,0 +1,20 @@
+// Two bounds whose arguments project through each other define each type in
+// terms of the other: `T::X` is `B`'s, read at `T::Y`, which is `A`'s, read at
+// `T::X` again.
+
+trait A<P> with () {
+    type Y;
+}
+
+trait B<Q> with () {
+    type X;
+}
+
+fn f<T: A<T::X> + B<T::Y>>(t: &T) -> i32 {
+    return 1;
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":13:11: analysis error: `T::X` projects through `B`, whose arguments project back through `A`, the bound it is an argument of"}

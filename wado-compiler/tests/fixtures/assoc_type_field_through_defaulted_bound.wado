@@ -1,0 +1,15 @@
+// A field's projection through a bound that leaves a defaulted parameter
+// unwritten is reached at the default: `T: Add` is `T: Add<T>`, so
+// `T::Output` is the same type the function's own `T::Output` is.
+
+struct Sum<T: Add> {
+    total: T::Output,
+}
+
+fn sum<T: Add>(a: T, b: T) -> Sum<T> {
+    return Sum { total: a + b };
+}
+
+test {
+    assert sum(2, 3).total == 5;
+}

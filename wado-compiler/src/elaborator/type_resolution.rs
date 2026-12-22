@@ -48,16 +48,6 @@ enum AssocTarget {
     Projection { base: TypeId, owner: DefId },
 }
 
-impl AssocTarget {
-    /// The trait whose declaration says how many arguments it takes.
-    fn owner(&self) -> Option<DefId> {
-        match self {
-            Self::Family { owner, .. } => *owner,
-            Self::Projection { owner, .. } => Some(*owner),
-        }
-    }
-}
-
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
         let head = match ty {
@@ -243,13 +233,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) -> bool {
         let bounds = self.frame_bounds(of);
-        let declaring: Vec<(&ScopedBound, DefId)> = bounds
-            .iter()
-            .filter_map(|bound| {
-                let decl = self.trait_decl_of(bound)?;
-                let declares = self.tysys.trait_env.declares_assoc_type(&decl, assoc_name);
-                declares.then_some((bound, decl))
-            })
+        let declaring: Vec<(&ScopedBound, DefId)> = self
+            .tysys
+            .trait_env
+            .bounds_on_declaring_trait(&bounds, assoc_name, &self.tysys.resolutions)
+            .into_iter()
+            .map(|(at, decl)| (&bounds[at], decl))
             .collect();
         if declaring.len() < 2 {
             return false;
@@ -364,38 +353,42 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(target) = self.assoc_target(namespaced) else {
             return TypeTable::ERROR;
         };
-        // A binding a type supplies is read where its impl stands, which this
-        // frame does not see; a projection where the frame's bound names it.
-        let site = match &target {
-            AssocTarget::Family { .. } => FamilySite {
-                base: self.assoc_base(namespaced),
-                trait_args: None,
-            },
-            AssocTarget::Projection { base, owner } => FamilySite {
-                base: *base,
-                trait_args: self.trait_args_for(*base, *owner),
-            },
-        };
-        let Some(args) = self.assoc_args(namespaced, target.owner(), &site) else {
-            return TypeTable::ERROR;
-        };
         match target {
-            // A binding no declaration is known for takes no arguments.
-            AssocTarget::Family {
-                owner: None,
-                family,
-            } => family,
-            AssocTarget::Family {
-                owner: Some(owner),
-                family,
-            } => self.tysys.type_table.borrow_mut().instantiate_family(
-                owner,
-                &namespaced.name,
-                family,
-                &args,
-            ),
-            AssocTarget::Projection { owner, .. } => {
-                self.make_projection_at(site, owner, &namespaced.name, &args)
+            // A binding a type supplies is read where its impl stands, which
+            // this frame does not see.
+            AssocTarget::Family { owner, family } => {
+                let site = FamilySite {
+                    base: self.assoc_base(namespaced),
+                    trait_args: None,
+                };
+                let Some(args) = self.assoc_args(namespaced, owner, &site) else {
+                    return TypeTable::ERROR;
+                };
+                // One no declaration is known for takes no arguments.
+                let Some(owner) = owner else {
+                    return family;
+                };
+                self.tysys.type_table.borrow_mut().instantiate_family(
+                    owner,
+                    &namespaced.name,
+                    family,
+                    &args,
+                )
+            }
+            // One whose trait's arguments name no type is no type: the
+            // argument that names none is reported where it is written.
+            AssocTarget::Projection { base, owner } => {
+                let Some(trait_args) = self.trait_args_for(BoundsOf::Type(base), owner) else {
+                    return TypeTable::ERROR;
+                };
+                let site = FamilySite {
+                    base,
+                    trait_args: Some(trait_args.clone()),
+                };
+                let Some(args) = self.assoc_args(namespaced, Some(owner), &site) else {
+                    return TypeTable::ERROR;
+                };
+                self.make_projection_at(base, trait_args, owner, &namespaced.name, &args)
             }
         }
     }
@@ -550,8 +543,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // each declare the name.
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some(owner) = declared
-                && let Some(family) =
-                    self.frame_projection_of_trait(self_type, owner, None, &namespaced.name)
+                && let Some(family) = self.frame_projection_of_trait(
+                    BoundsOf::Type(self_type),
+                    owner,
+                    None,
+                    &namespaced.name,
+                )
             {
                 return Some(AssocTarget::Family {
                     owner: Some(owner),
@@ -1187,16 +1184,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(carried) = self.carried_binding(of.base(), assoc) {
             return Some(carried);
         }
-        let resolved = self.frame_assoc_bindings_of(of, assoc);
-        // Two bounds binding it differently is the coin toss the caller's
-        // ambiguity check reports; answering with the first would hide it.
-        let first = *resolved.first()?;
-        resolved.iter().all(|t| *t == first).then_some(first)
+        let owner = self.bound_declaring_assoc_type(of, assoc)?;
+        // Two bounds pinning it to each other's (`I: Src<Item = J::Item>, J:
+        // Src<Item = I::Item>`) lead back here: the re-entrant ask states
+        // nothing, and the projection stays abstract.
+        self.unless_on_walk(
+            |scope| &mut scope.assoc_binding_stack,
+            (of.base(), assoc.to_string()),
+            |e| {
+                let closure = e.bound_closure_of(of)?;
+                let binds = |bound: &ScopedBound| bound.assoc_types.iter().any(|b| b.name == assoc);
+                if !closure.iter().any(|(bound, _)| binds(bound)) {
+                    return None;
+                }
+                let trait_args = e.trait_args_in(&closure, of.base(), owner);
+                e.projection_in(&closure, of.base(), owner, trait_args.as_deref(), assoc)
+            },
+        )
     }
 
     /// Every bound `of` names a projection may be answered from, each with the
     /// parameter space it was written in answered at this frame. A supertrait
-    /// binds an assoc type too, so one walk serves every lookup.
+    /// binds an assoc type too, so one walk serves every lookup. The bounds
+    /// `of` carries itself come first, ahead of every clause they inherit.
     fn bound_closure_of(&mut self, of: BoundsOf) -> Option<Vec<FrameBound>> {
         // A bound's arguments are read while this closure is built, so
         // `T: Uses<T::Item>` asks for it again. The closure cannot answer
@@ -1215,6 +1225,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             binder,
             |e| {
                 let mut out: Vec<FrameBound> = Vec::new();
+                let mut reached: Vec<FrameBound> = Vec::new();
                 for bound in bounds {
                     let Some(decl) = e.trait_decl_of(&bound) else {
                         out.push((bound, Vec::new()));
@@ -1222,15 +1233,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     };
                     let written = e.bound_args_where_written(&bound, &ParamSpace::new());
                     let at_decl = e.param_space_of(decl, &written);
-                    let args: Vec<TypeId> = at_decl.iter().map(|(_, id)| *id).collect();
                     out.push((bound, at_decl));
-                    let inherited = e.inherited_clauses(decl, &args, binder);
-                    out.extend(
+                    let inherited = e.inherited_clauses(decl, &written, binder);
+                    reached.extend(
                         inherited
                             .into_iter()
                             .map(|(_, clause, space)| (clause, space)),
                     );
                 }
+                out.extend(reached);
                 Some(out)
             },
         )
@@ -1315,12 +1326,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The arguments `scoped` writes, read in the frame it was written in with
-    /// `space` answering for its trait's parameters.
+    /// `space` answering for its trait's parameters. A trait's own `Self`
+    /// reaches it at its own parameters, which the registered frame holds by
+    /// identity: a method parameter's name cannot shadow them.
     pub(super) fn bound_args_where_written(
         &mut self,
         scoped: &ScopedBound,
         space: &ParamSpace,
     ) -> Vec<TypeId> {
+        if let Some(owner) = self.trait_decl_of(scoped)
+            && self.is_own_self(owner, &scoped.bound)
+        {
+            let frame = self
+                .trait_frame(owner)
+                .expect("a trait whose `Self` is in scope has a frame");
+            return (frame.params.iter())
+                .map(|param| param.expect("a trait's frame binds each of its parameters"))
+                .collect();
+        }
         self.in_bound_frame(scoped, space, |e| e.written_bound_args(&scoped.bound))
     }
 
@@ -1330,35 +1353,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.with_type_params_bound(space, |e| {
             types.iter().map(|ty| e.resolve_type(ty)).collect()
         })
-    }
-
-    /// What every bound in the closure binds `assoc` to, each resolved in the
-    /// space it was written in. A binding whose space leaves its right-hand side
-    /// unanswered is dropped, so the projection stays abstract rather than
-    /// standing at a type nothing named.
-    fn frame_assoc_bindings_of(&mut self, of: BoundsOf, assoc: &str) -> Vec<TypeId> {
-        // Two bounds pinning it to each other's (`I: Src<Item = J::Item>, J:
-        // Src<Item = I::Item>`) lead back here: the re-entrant ask states
-        // nothing, and the projection stays abstract.
-        let key = (of.base(), assoc.to_string());
-        self.unless_on_walk(
-            |scope| &mut scope.assoc_binding_stack,
-            key,
-            |e| {
-                let mut out = Vec::new();
-                for (bound, space) in e.bound_closure_of(of).unwrap_or_default() {
-                    for binding in bound.assoc_types.iter().filter(|b| b.name == assoc) {
-                        let ty = binding.ty.clone();
-                        let resolved = e.in_bound_frame(&bound, &space, |e| e.resolve_type(&ty));
-                        if resolved != TypeTable::UNKNOWN {
-                            out.push(resolved);
-                        }
-                    }
-                }
-                Some(out)
-            },
-        )
-        .unwrap_or_default()
     }
 
     /// Report `base::member` as a name that denotes no type.
@@ -1376,25 +1370,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     // an expression intern to the same type.
     pub(super) fn make_frame_projection(&mut self, base: TypeId, assoc: &str) -> Option<TypeId> {
         let owning_trait = self.bound_declaring_assoc_type(BoundsOf::Type(base), assoc)?;
-        let site = FamilySite {
-            base,
-            trait_args: self.trait_args_for(base, owning_trait),
+        let Some(trait_args) = self.trait_args_for(BoundsOf::Type(base), owning_trait) else {
+            return Some(TypeTable::ERROR);
         };
-        Some(self.make_projection_at(site, owning_trait, assoc, &[]))
+        Some(self.make_projection_at(base, trait_args, owning_trait, assoc, &[]))
     }
 
-    /// The projection `<site.base as owning_trait>::assoc<args>`, carrying what
-    /// the declaration's bounds bind, read at `site`.
+    /// The projection `<base as owning_trait<trait_args>>::assoc<args>`,
+    /// carrying what the declaration's bounds bind, read there.
     // The one place a projection is built from a trait. It interns by its
     // trait arguments and bindings, so those can only be the declaration's
     // read at the site (WEP 2026-08-12).
     pub(super) fn make_projection_at(
         &mut self,
-        site: FamilySite,
+        base: TypeId,
+        trait_args: Vec<TypeId>,
         owning_trait: DefId,
         assoc: &str,
         args: &[TypeId],
     ) -> TypeId {
+        let site = FamilySite {
+            base,
+            trait_args: Some(trait_args.clone()),
+        };
         let trait_env = Arc::clone(&self.tysys.trait_env);
         let decl = trait_env
             .assoc_type_decl(&owning_trait, assoc)
@@ -1424,9 +1422,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             })
             .collect();
         table.make_assoc_type_projection(
-            site.base,
+            base,
             owning_trait,
-            site.trait_args,
+            trait_args,
             assoc.to_string(),
             args.to_vec(),
             bindings_at,
@@ -1464,29 +1462,37 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The arguments `owner` is reached through for `base`, one per
-    /// parameter: the trait's own parameters inside its declaration, else the
-    /// bound naming it among those `base` carries ([`Self::frame_bounds`]).
-    /// Defaults fill what a bound leaves out. `None` where nothing in the
-    /// frame says.
-    pub(super) fn trait_args_for(&mut self, base: TypeId, owner: DefId) -> Option<Vec<TypeId>> {
-        // A clause the closure inherits may name `base`'s own projection
+    /// The arguments `owner` is reached through for the type `of` names, one
+    /// per parameter: the trait's own parameters inside its declaration, else
+    /// the bound naming it among those the type carries
+    /// ([`Self::frame_bounds`]). Defaults fill what a bound leaves out. `None`
+    /// where nothing in the frame says.
+    pub(super) fn trait_args_for(&mut self, of: BoundsOf, owner: DefId) -> Option<Vec<TypeId>> {
+        // A clause the closure inherits may name the type's own projection
         // (`trait Lift<V>: Wrap<Self::X>`), asking while the closure is built.
-        // The bounds `base` carries itself still answer: they need no closure.
-        let (bound, space) = match self.bound_closure_of(BoundsOf::Type(base)) {
-            Some(closure) => closure,
-            None => self
-                .frame_bounds(BoundsOf::Type(base))
-                .into_iter()
+        // The bounds it carries itself still answer: they need no closure.
+        let closure = self.bound_closure_of(of).unwrap_or_else(|| {
+            (self.frame_bounds(of).into_iter())
                 .map(|bound| (bound, ParamSpace::new()))
-                .collect(),
-        }
-        .into_iter()
-        .find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
+                .collect()
+        });
+        self.trait_args_in(&closure, of.base(), owner)
+    }
+
+    /// [`Self::trait_args_for`] read off the bounds `closure` holds on `base`.
+    fn trait_args_in(
+        &mut self,
+        closure: &[FrameBound],
+        base: TypeId,
+        owner: DefId,
+    ) -> Option<Vec<TypeId>> {
+        let (bound, space) =
+            (closure.iter()).find(|(bound, _)| self.trait_decl_of(bound) == Some(owner))?;
         // Reading the bound's arguments may ask for this projection again
-        // (`T: Conv<T::Out>`); that ask leaves the arguments unsaid. One
-        // another bound answers (`T::Item` under `Src<Item = i32>`) is not
-        // that ask, so the walk holds the trait as well as the base.
+        // (`T: Conv<T::Out>`, reported as projecting through its own bound);
+        // that ask names no arguments. One another bound answers (`T::Item`
+        // under `Src<Item = i32>`) is not that ask, so the walk holds the
+        // trait as well as the base.
         let held_under = {
             let table = self.tysys.type_table.borrow();
             self.annotate_ctx.trait_ctx.bounded_type(&table, base)
@@ -1494,7 +1500,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.unless_on_walk(
             |scope| &mut scope.bound_args_stack,
             (held_under, owner),
-            |e| e.bound_trait_args(base, &bound, &space, owner),
+            |e| e.bound_trait_args(base, bound, space, owner),
         )
     }
 
@@ -1507,20 +1513,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         space: &ParamSpace,
         owner: DefId,
     ) -> Option<Vec<TypeId>> {
-        if self.is_own_self(base, owner, &bound.bound) {
-            return self.trait_frame(owner)?.params.iter().copied().collect();
-        }
         let written = self.bound_args_where_written(bound, space);
         self.trait_args_at(owner, base, &written)
     }
 
-    /// Whether `base` is `owner`'s own `Self`, which reaches the trait at its
-    /// own parameters: the bound its frame synthesizes writes none, and the
-    /// registered frame holds them by identity, which a method parameter's
-    /// name cannot shadow.
-    pub(super) fn is_own_self(&self, base: TypeId, owner: DefId, bound: &ast::TraitBound) -> bool {
-        let own = self.tysys.type_table.borrow().type_param_id(base)
-            == Some(TypeParamId::trait_self(owner));
+    /// Whether `bound` is the one `owner`'s frame synthesizes on the trait's
+    /// own `Self`, standing at the declaration's node.
+    pub(super) fn is_own_self(&self, owner: DefId, bound: &ast::TraitBound) -> bool {
+        let own = self.tysys.resolutions.defs().ast_id(owner) == bound.id;
         assert!(
             !own || bound.type_args.is_empty(),
             "a trait's own `Self` carries only the bound its frame synthesizes"
@@ -1531,7 +1531,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Each argument list `bound`, on `decl`, reaches its supertrait `trait_`
     /// at on `base`: `T: Stacked` with `trait Stacked: Base<i32>` reaches
     /// `Base<i32>`, one list per path the closure inherits it by.
-    fn inherited_trait_args(
+    pub(super) fn inherited_trait_args(
         &mut self,
         base: TypeId,
         bound: &ScopedBound,
@@ -1610,22 +1610,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (!filled.contains(&TypeTable::UNKNOWN)).then_some(filled)
     }
 
-    /// [`Self::frame_projection`] scoped to one trait, so a second bound
-    /// declaring the same name never answers for it: `T: Mul<Output = T>`
-    /// answers `T::Output` where a bare `T: Mul` leaves it abstract. Reached
-    /// at `trait_args`, only the bound written at them answers:
+    /// What the bounds bind `trait_`'s `assoc` to, so a second bound declaring
+    /// the same name never answers for it: `T: Mul<Output = T>` answers
+    /// `T::Output` where a bare `T: Mul` leaves it abstract. Reached at
+    /// `trait_args`, only the bound written at them answers:
     /// `H: Holder<i32, Out = A> + Holder<String, Out = B>` is two answers.
-    /// `base` is the type the bound is read at: the binder, or an element of
-    /// the pack it binds, whose `Self` is the element.
+    /// `of` names the type the bound is read at: the binder, or an element of
+    /// the pack it binds, whose `Self` is the element. A binding whose space
+    /// leaves its right-hand side unanswered is no answer, so the projection
+    /// stays abstract rather than standing at a type nothing named.
     pub(super) fn frame_projection_of_trait(
         &mut self,
+        of: BoundsOf,
+        trait_: DefId,
+        trait_args: Option<&[TypeId]>,
+        assoc: &str,
+    ) -> Option<TypeId> {
+        let closure = self.bound_closure_of(of)?;
+        self.projection_in(&closure, of.base(), trait_, trait_args, assoc)
+    }
+
+    /// [`Self::frame_projection_of_trait`] read off the bounds `closure` holds
+    /// on `base`.
+    fn projection_in(
+        &mut self,
+        closure: &[FrameBound],
         base: TypeId,
         trait_: DefId,
         trait_args: Option<&[TypeId]>,
         assoc: &str,
     ) -> Option<TypeId> {
-        for (bound, space) in self.bound_closure_of(BoundsOf::Type(base))? {
-            let Some(decl) = self.trait_decl_of(&bound) else {
+        for (bound, space) in closure {
+            let Some(decl) = self.trait_decl_of(bound) else {
                 continue;
             };
             // A bound on a subtrait binds what its supertraits declare too
@@ -1645,9 +1661,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             if let Some(wanted) = trait_args {
                 let reached = if inherits {
-                    self.inherited_trait_args(base, &bound, &space, decl, trait_)
+                    self.inherited_trait_args(base, bound, space, decl, trait_)
                 } else {
-                    self.bound_trait_args(base, &bound, &space, trait_)
+                    self.bound_trait_args(base, bound, space, trait_)
                         .into_iter()
                         .collect()
                 };
@@ -1655,7 +1671,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     continue;
                 }
             }
-            let resolved = self.in_bound_frame(&bound, &space, |e| e.resolve_type(&binding.ty));
+            let resolved = self.in_bound_frame(bound, space, |e| e.resolve_type(&binding.ty));
             return (resolved != TypeTable::UNKNOWN).then_some(resolved);
         }
         None
@@ -1698,7 +1714,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     };
                     let asked = ProjectionAnswer {
                         owning_trait: *owning_trait,
-                        trait_args: trait_args.clone(),
+                        trait_args: Some(trait_args.clone()),
                         assoc_name: assoc_name.clone(),
                         answer: TypeTable::UNKNOWN,
                     };
@@ -1709,7 +1725,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut answers = SlotProjections::default();
         for (slot, base, mut asked) in asked {
             if let Some(answer) = self.frame_projection_of_trait(
-                base,
+                BoundsOf::Type(base),
                 asked.owning_trait,
                 asked.trait_args.as_deref(),
                 &asked.assoc_name,
@@ -1888,10 +1904,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ///
     /// They are the declaration's own, read in its trait's frame at the
     /// projection: `Self` its base, the trait's parameters the arguments it
-    /// was reached at, the family's parameters its arguments. Which of them it
-    /// carries is the signature's to say ([`TypeTable::says_at`]); the
-    /// declaration only spells them. A binding reading a trait parameter the
-    /// projection does not know is left out.
+    /// was reached at, the family's parameters its arguments.
     fn declared_projection_bounds(&self, ty: TypeId) -> Vec<ScopedBound> {
         let tt = self.tysys.type_table.borrow();
         let ResolvedType::AssocTypeProjection {
@@ -1907,7 +1920,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // Grouping a pack's run mints its tuple in the table.
         drop(tt);
-        let declaring = self.declaring_space(owning_trait, &assoc_name, trait_args.as_deref());
+        let declaring = self.declaring_space(owning_trait, &assoc_name, Some(&trait_args));
         let tt = self.tysys.type_table.borrow();
         let decl = self
             .tysys
@@ -1915,7 +1928,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .assoc_type_decl(&owning_trait, &assoc_name)
             .expect("a projection's trait declares its associated type");
         let written_self = Some(SelfBinding::of_static(param_id, Some(owning_trait)));
-        let mut space = declaring.space.clone();
+        let mut space = declaring.space;
         let resolutions = &self.tysys.resolutions;
         space.extend(
             decl.type_params
@@ -1941,15 +1954,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         written
             .into_iter()
-            .zip(&sig.bounds)
-            .filter(|(_, typed)| tt.says_at(sig, typed, trait_args.is_some()))
-            .map(|(bound, _)| {
-                let mut bound = bound.clone();
-                bound
-                    .assoc_types
-                    .retain(|binding| !declaring.reads_unknown(&binding.ty));
-                ScopedBound::new(bound, written_self).in_space(space.clone())
-            })
+            .map(|bound| ScopedBound::new(bound.clone(), written_self).in_space(space.clone()))
             .collect()
     }
 }
@@ -2177,32 +2182,10 @@ impl TypeLookup<'_> {
                 type_table.make_mut_ref(inner_type)
             }
             Type::NamespacedGeneric(namespaced) => {
-                if let Some(index) = type_params
-                    .iter()
-                    .position(|p| p.name == namespaced.namespace)
-                {
-                    // The declaring trait is part of the projection's identity,
-                    // so a name no bound declares resolves to nothing here and
-                    // the frame resolver reports it against the written span.
-                    let Some(owning_trait) = self
-                        .bound_declaring_assoc_type(&type_params[index].bounds, &namespaced.name)
-                    else {
-                        return TypeTable::UNKNOWN;
-                    };
-                    let param_id = param(type_table, index, &namespaced.namespace, false);
-                    let args = namespaced
-                        .args
-                        .iter()
-                        .map(|arg| self.resolve_in(arg, type_table, frame))
-                        .collect();
-                    return type_table.make_assoc_type_projection(
-                        param_id,
-                        owning_trait,
-                        None,
-                        namespaced.name.clone(),
-                        args,
-                        vec![],
-                    );
+                // Only a frame's bounds answer a projection, so the decl pass
+                // resolves it and publishes the member it stands in.
+                if type_params.iter().any(|p| p.name == namespaced.namespace) {
+                    return TypeTable::UNKNOWN;
                 }
                 // `ns::Type` namespace-import alias in type position: resolve
                 // the `ns$Type` alias via the `Named` / `Generic` arms, which
