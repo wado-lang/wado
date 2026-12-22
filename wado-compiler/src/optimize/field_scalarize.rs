@@ -460,11 +460,11 @@ fn scalarize_loop_at(
     cache: &FieldUsageCache,
     analysis: &HfsAnalysis<'_>,
 ) -> (Vec<StmtId>, Vec<StmtId>) {
-    let inside_loop_locals = collect_locals_introduced_in_block(body, lb);
+    let loop_bound_locals = collect_locals_bound_in_block(body, lb);
     let result = scalarize_loop(
         body,
         lb,
-        &inside_loop_locals,
+        &loop_bound_locals,
         locals,
         type_table,
         cache,
@@ -493,29 +493,20 @@ struct ScalarizeCandidate {
 fn scalarize_loop(
     body: &mut Body,
     loop_body: BlockId,
-    inside_loop_locals: &IndexSet<u32>,
+    loop_bound_locals: &IndexSet<u32>,
     locals: &mut Vec<NirLocal>,
     type_table: &TypeTable,
     cache: &FieldUsageCache,
     analysis: &HfsAnalysis<'_>,
 ) -> ScalarizeResult {
     // Step 1: Count field accesses (reads + writes) in the loop body
-    let mut access_counts: IndexMap<(u32, u32), FieldAccessInfo> = IndexMap::default();
-    count_field_accesses_in_block(body, loop_body, &mut access_counts, type_table);
+    let accesses = count_field_accesses_in_block(body, loop_body, type_table);
 
-    // Step 1b: `inside_loop_locals` lists locals introduced inside the loop
-    // body (computed on the arena by the caller). These cannot be safely
-    // scalarized at this loop level — their owning storage (the GC struct ref)
-    // is unbound at the loop's pre-header where the hoisted
-    // `let $hfs_field = local.field;` would run, producing a null-reference
-    // trap. Locals declared in the parent scope (i.e., not listed here) are
-    // fine to scalarize.
-
-    // Step 2: Select candidates - fields accessed frequently enough,
-    // where the field is modified only by direct assignment (not by the whole local being reassigned)
+    // Step 2: Select candidates - fields accessed frequently enough, of an
+    // object the loop neither replaces nor reaches by another name
     let mut candidates: Vec<ScalarizeCandidate> = Vec::new();
 
-    for (&(local_idx, field_idx), info) in &access_counts {
+    for (&(local_idx, field_idx), info) in &accesses.fields {
         let total = info.read_count + info.write_count;
         if total < MIN_ACCESS_COUNT {
             continue;
@@ -524,15 +515,9 @@ fn scalarize_loop(
         if info.write_count == 0 {
             continue;
         }
-        // The local must not be fully reassigned in the loop (e.g., `state = new_state`)
-        // Only direct local assignment counts — `Let` for different locals and
-        // field assignments do NOT make the original local "fully assigned"
-        if info.local_fully_assigned {
-            continue;
-        }
         // The local must not be aliased (e.g., `other = pos` creates an alias,
         // and field modifications through the alias would bypass the scalar local)
-        if info.aliased {
+        if accesses.aliased.contains(&local_idx) {
             continue;
         }
         // The local must not have its address captured anywhere in the
@@ -549,11 +534,8 @@ fn scalarize_loop(
         if analysis.aliases.fields.contains(&(local_idx, field_idx)) {
             continue;
         }
-        // The local must be bound in the parent scope (visible at the loop's
-        // pre-header). A local introduced inside the loop body is unbound
-        // before its `Let`, and our hoisted `let _hfs = local.field;`
-        // would null-deref at runtime.
-        if inside_loop_locals.contains(&local_idx) {
+        // The local must hold one object from the loop's pre-header on.
+        if loop_bound_locals.contains(&local_idx) {
             continue;
         }
         // The type must be a GC struct (not a primitive)
@@ -725,24 +707,29 @@ struct FieldAccessInfo {
     field_type_id: TypeId,
     read_count: usize,
     write_count: usize,
-    local_fully_assigned: bool,
-    /// True if the struct reference is copied to another local (alias created),
-    /// meaning field modifications through the alias won't update the scalar local.
-    aliased: bool,
+}
+
+/// What one loop level does with the fields of its locals.
+#[derive(Default)]
+struct FieldAccesses {
+    fields: IndexMap<(u32, u32), FieldAccessInfo>,
+    /// Locals whose object the loop gives a second name, through which a field
+    /// is modified without updating the scalar.
+    aliased: IndexSet<u32>,
 }
 
 fn count_field_accesses_in_block(
     body: &Body,
     block: BlockId,
-    counts: &mut IndexMap<(u32, u32), FieldAccessInfo>,
     type_table: &TypeTable,
-) {
+) -> FieldAccesses {
     let mut scan = FieldAccessScan {
-        counts,
+        out: FieldAccesses::default(),
         type_table,
         ctx: FaCtx::default(),
     };
     scan.visit_node(body, NodeRef::Block(block));
+    scan.out
 }
 
 /// Function-wide alias facts that disqualify scalarization candidates.
@@ -913,46 +900,46 @@ fn gc_alias_source(body: &Body, value: ExprId, type_table: &TypeTable) -> Option
     is_gc_heap_type(body.exprs[place].type_id, type_table).then_some(index)
 }
 
-/// Collects every local index introduced (by `Let`, `LetDestructure`, match-
-/// arm patterns, etc.) anywhere inside `block`, walking through nested
-/// arms / blocks but NOT through nested `Loop` bodies (those are processed
-/// independently by their own `scalarize_loop` call). Used to filter out
-/// locals whose owning storage is unbound at the loop's pre-header — those
-/// locals must not be scalarized at this loop level, otherwise the hoisted
-/// `let $hfs_field = local.field;` null-derefs at runtime.
-struct IntroducedLocals<'a> {
+/// Collects every local bound anywhere inside `block`, nested loops included:
+/// by a `Let`, by a pattern, or by an assignment to the whole local. A loop
+/// scalarizes no field of one. The hoisted `let $hfs_field = local.field;`
+/// reads the object the local holds ahead of the loop, which is null where the
+/// loop introduces the local, and stale once the loop assigns it.
+struct BoundLocals<'a> {
     out: &'a mut IndexSet<u32>,
 }
 
-impl NirRefVisitor for IntroducedLocals<'_> {
+impl NirRefVisitor for BoundLocals<'_> {
     fn visit_node(&mut self, body: &Body, node: NodeRef) {
         match node {
-            NodeRef::Stmt(s) => match &body.stmts[s].kind {
-                StmtKind::Let { local_index, .. } => {
+            NodeRef::Stmt(s) => {
+                if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
                     self.out.insert(*local_index);
                 }
-                StmtKind::Loop { .. } => return,
+            }
+            NodeRef::Expr(e) => match &body.exprs[e].kind {
+                ExprKind::ClosureToCanonical { .. } => return,
+                ExprKind::Assign { target, .. } => {
+                    if let ExprKind::Local { index, .. } = &body.exprs[*target].kind {
+                        self.out.insert(*index);
+                    }
+                }
                 _ => {}
             },
-            NodeRef::Expr(e)
-                if matches!(&body.exprs[e].kind, ExprKind::ClosureToCanonical { .. }) =>
-            {
-                return;
-            }
             NodeRef::Pat(p) => {
                 if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
                     self.out.insert(*local_index);
                 }
             }
-            NodeRef::Expr(_) | NodeRef::Block(_) => {}
+            NodeRef::Block(_) => {}
         }
         self.walk_node(body, node);
     }
 }
 
-fn collect_locals_introduced_in_block(body: &Body, block: BlockId) -> IndexSet<u32> {
+fn collect_locals_bound_in_block(body: &Body, block: BlockId) -> IndexSet<u32> {
     let mut out = IndexSet::default();
-    IntroducedLocals { out: &mut out }.visit_node(body, NodeRef::Block(block));
+    BoundLocals { out: &mut out }.visit_node(body, NodeRef::Block(block));
     out
 }
 
@@ -985,7 +972,7 @@ impl FaCtx {
 /// with no arm here is still walked; the arms name only what depends on
 /// position (`is_assign_target` / `in_call_arg`) or prunes (`Loop`).
 struct FieldAccessScan<'a> {
-    counts: &'a mut IndexMap<(u32, u32), FieldAccessInfo>,
+    out: FieldAccesses,
     type_table: &'a TypeTable,
     /// Context for the node about to be entered, taken as it is entered, so it
     /// reaches exactly one level; every other node sees the default.
@@ -1018,7 +1005,7 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                         && let ExprKind::Local { index, .. } = &body.exprs[ve].kind
                         && is_gc_heap_type(body.exprs[ve].type_id, self.type_table)
                     {
-                        mark_local_aliased(*index, self.counts);
+                        self.out.aliased.insert(*index);
                     }
                 }
                 // Each loop level is tallied independently by its own
@@ -1033,14 +1020,11 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                     self.ctx = FaCtx::assign_target();
                     self.visit_node(body, NodeRef::Expr(target));
                     self.visit_operand(body, value, FaCtx::default());
-                    if let ExprKind::Local { index, .. } = &body.exprs[target].kind {
-                        mark_local_fully_assigned(*index, self.counts);
-                    }
                     if let Some(ve) = value.as_expr()
                         && let ExprKind::Local { index, .. } = &body.exprs[ve].kind
                         && is_gc_heap_type(body.exprs[ve].type_id, self.type_table)
                     {
-                        mark_local_aliased(*index, self.counts);
+                        self.out.aliased.insert(*index);
                     }
                     return;
                 }
@@ -1078,16 +1062,18 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                     if let Some((index, name, local_type_id)) = local_info {
                         let key = (index, field_index);
                         let field_type_id = body.exprs[e].type_id;
-                        let info = self.counts.entry(key).or_insert_with(|| FieldAccessInfo {
-                            local_name: name,
-                            field_name,
-                            local_type_id,
-                            field_type_id,
-                            read_count: 0,
-                            write_count: 0,
-                            local_fully_assigned: false,
-                            aliased: false,
-                        });
+                        let info =
+                            self.out
+                                .fields
+                                .entry(key)
+                                .or_insert_with(|| FieldAccessInfo {
+                                    local_name: name,
+                                    field_name,
+                                    local_type_id,
+                                    field_type_id,
+                                    read_count: 0,
+                                    write_count: 0,
+                                });
                         if ctx.is_assign_target {
                             info.write_count += 1;
                         } else {
@@ -1111,7 +1097,7 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                         if !ctx.in_call_arg
                             && is_gc_heap_type(body.exprs[ie].type_id, self.type_table)
                         {
-                            mark_local_aliased(*index, self.counts);
+                            self.out.aliased.insert(*index);
                         }
                         return;
                     }
@@ -1145,29 +1131,13 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                         && !ctx.is_assign_target
                         && is_gc_heap_type(body.exprs[e].type_id, self.type_table)
                     {
-                        mark_local_aliased(*index, self.counts);
+                        self.out.aliased.insert(*index);
                     }
                 }
                 _ => {}
             },
         }
         self.walk_node(body, node);
-    }
-}
-
-fn mark_local_fully_assigned(local_idx: u32, counts: &mut IndexMap<(u32, u32), FieldAccessInfo>) {
-    for (&(li, _fi), info) in counts.iter_mut() {
-        if li == local_idx {
-            info.local_fully_assigned = true;
-        }
-    }
-}
-
-fn mark_local_aliased(local_idx: u32, counts: &mut IndexMap<(u32, u32), FieldAccessInfo>) {
-    for (&(li, _fi), info) in counts.iter_mut() {
-        if li == local_idx {
-            info.aliased = true;
-        }
     }
 }
 
@@ -2094,8 +2064,7 @@ fn walk_nested_loop(
     // weakening it would buy nothing and cost the next call that wants the
     // field a write-back.
     let reached = loop_body_call_reach(body, block, ctx);
-    let mut body_accesses: IndexMap<(u32, u32), FieldAccessInfo> = IndexMap::default();
-    count_field_accesses_in_block(body, block, &mut body_accesses, ctx.type_table);
+    let body_accesses = count_field_accesses_in_block(body, block, ctx.type_table).fields;
     for i in 0..ctx.candidates.len() {
         let c = &ctx.candidates[i];
         match states[i] {
