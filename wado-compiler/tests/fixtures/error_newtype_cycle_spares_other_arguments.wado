@@ -1,0 +1,86 @@
+// A block over `Box<A, String>` is refused with the cycle, but its `String`
+// already keeps it from answering a `Box<i32, bool>`, so a call, a bound and an
+// operator on one still report what they miss. A part beside `A` inside one
+// argument, and a trait argument, keep a block from answering just the same.
+
+type A = B;
+type B = A;
+
+struct Box<T, U> { v: T, w: U }
+
+fn wrap<T, U>(v: T, w: U) -> Box<T, U> {
+    return Box { v, w };
+}
+
+trait Tag with () { fn tag(&self) -> i32; }
+
+impl Tag for Box<A, String> {
+    fn tag(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Add for Box<A, String> {
+    type Output = Box<A, String>;
+    fn add(&self, rhs: &Box<A, String>) -> Box<A, String> {
+        return Box { v: self.v, w: self.w };
+    }
+}
+
+fn need<T: Tag>(t: T) -> i32 {
+    return t.tag();
+}
+
+test {
+    assert wrap(1, true).tag() == 1;
+    assert need(wrap(2, true)) == 1;
+    let _sum = wrap(3, true) + wrap(4, true);
+    assert cell([5, true]).mark() == 2;
+    assert cell([6, "six"]).mark() == 2;
+    assert pick_bool(cell(7)) == 3;
+    assert pick_i32(cell(8)) == 3;
+}
+
+struct Cell<T> { v: T }
+
+fn cell<T>(v: T) -> Cell<T> {
+    return Cell { v };
+}
+
+trait Mark with () { fn mark(&self) -> i32; }
+
+impl Mark for Cell<[A, String]> {
+    fn mark(&self) -> i32 {
+        return 2;
+    }
+}
+
+trait Pick<K> with () { fn pick(&self) -> i32; }
+
+impl Pick<i32> for Cell<A> {
+    fn pick(&self) -> i32 {
+        return 3;
+    }
+}
+
+fn pick_bool<T: Pick<bool>>(t: T) -> i32 {
+    return t.pick();
+}
+
+fn pick_i32<T: Pick<i32>>(t: T) -> i32 {
+    return t.pick();
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 6,
+    "compile_errors_contains": [
+        ":6:6: analysis error: circular newtype: 'A' names itself in its own base via A -> B -> A",
+        ":35:12: analysis error: no method 'tag' found on type 'Box<i32, bool>'",
+        ":36:12: analysis error: type 'Box<i32, bool>' does not implement trait 'Tag' required by bound on 'T'",
+        ":37:16: analysis error: operator `+` cannot be applied to type `Box<i32, bool>`",
+        ":38:12: analysis error: no method 'mark' found on type 'Cell<[i32, bool]>'",
+        ":40:12: analysis error: type 'Cell<i32>' does not implement trait 'Pick<bool>' required by bound on 'T'"
+    ]
+}

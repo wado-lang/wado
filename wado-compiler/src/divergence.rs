@@ -113,8 +113,9 @@ fn branches_always_exit(
     })
 }
 
+/// A match with no arm has a scrutinee with no value, so it exits too.
 fn arms_always_exit(types: &impl ExprTypes, arms: &[ast::MatchArm]) -> bool {
-    !arms.is_empty() && arms.iter().all(|a| expr_always_exits(types, &a.body))
+    arms.iter().all(|a| expr_always_exits(types, &a.body))
 }
 
 fn labeled_block_always_exits(types: &impl ExprTypes, block: &ast::Block, label: &str) -> bool {
@@ -372,7 +373,7 @@ pub(crate) fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
             else_branch,
         } => tir_if_always_exits(tt, condition, then_branch, else_branch.as_deref()),
         TirExprKind::Match { expr, arms } => {
-            exits(expr) || (!arms.is_empty() && arms.iter().all(|arm| exits(&arm.body)))
+            exits(expr) || arms.iter().all(|arm| exits(&arm.body))
         }
         TirExprKind::StructLiteral { fields, .. } => fields.iter().any(|f| exits(&f.value)),
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {

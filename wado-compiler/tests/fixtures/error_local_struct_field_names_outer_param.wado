@@ -1,0 +1,45 @@
+// A local struct's fields, and a generic local newtype's base, see their own
+// type parameters and none of the enclosing items', so an `impl`'s or a
+// function's parameter there is an unknown type. Each site reports.
+struct Foo<T> {
+    v: T,
+}
+
+impl<T> Foo<T> {
+    fn wrap(&self) -> i32 {
+        struct L { inner: Foo<T>, n: i32 }
+        let l = L { inner: *self, n: 3 };
+        return l.n;
+    }
+}
+
+fn outer<U>(u: U) -> i32 {
+    struct M { m: U }
+    let _x = M { m: u };
+    return 1;
+}
+
+fn mixed<W>(w: W) -> i32 {
+    type Mixed<V> = [W, V];
+    let _m = [w, 1] as Mixed<i32>;
+    return 1;
+}
+
+export fn run() {
+    let f = Foo { v: 1 };
+    f.wrap();
+    outer(2);
+    mixed(3);
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 3,
+    "compile_errors_contains": [
+        ":10:31: analysis error: unknown type 'T'",
+        ":17:19: analysis error: unknown type 'U'",
+        ":23:22: analysis error: unknown type 'W'"
+    ],
+    "compile_errors_not_contains": ["has no resolved type", "was never resolved"]
+}

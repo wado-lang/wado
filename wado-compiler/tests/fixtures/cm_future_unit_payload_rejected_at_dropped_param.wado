@@ -1,0 +1,17 @@
+// A parameter nothing moves is dropped where its function ends, by a drop the
+// compiler writes. A `()` payload met there first is reported at the function,
+// not at the drop, which stands at no place in the source.
+
+fn helper(_v: Future<()>) {}
+
+test {}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [
+        ":5:1: analysis error: `()` has no Component Model representation as a `future` payload"
+    ]
+}

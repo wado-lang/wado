@@ -53,7 +53,9 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `textDocument/formatting`
 - [ ] `textDocument/rangeFormatting`
 - [ ] `textDocument/onTypeFormatting`
-- [ ] `textDocument/rename` / `textDocument/prepareRename`
+- [ ] `textDocument/rename` / `textDocument/prepareRename` where no lister of a
+  package's files is installed: the `wado-lsp` binary and the wasm build.
+  Only `wado lsp` installs one, so only it offers a rename.
 - [ ] `textDocument/inlineCompletion`
 - [ ] `textDocument/documentColor` / `textDocument/colorPresentation`
 
@@ -80,6 +82,25 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `window/logMessage`
 - [ ] `window/workDoneProgress` (create / cancel)
 - [ ] `telemetry/event`
+
+## Open Buffers
+
+- [ ] A query reads the modules its document imports from disk, not from the
+  buffers the client holds open. Hover, definition and `prepareRename` then
+  answer from saved text: a declaration that exists only in an unsaved buffer
+  is unknown to them. So `prepareRename` refuses a name that `rename`, which
+  reads every open buffer, would rename.
+
+## Package-Wide Analysis
+
+The synthetic entry that `wado edit`, `wado query` and the `wado lsp` rename
+analyze imports every module of a package. Kiln generators run only for the
+target module.
+
+- [ ] Every other module that imports a generated file fails to analyze. A
+  rename in such a package is refused, as one in `package-gale` is, and
+  `wado query references` leaves those modules out of its answer, warning of
+  each.
 
 ## Jump-to-Definition Follow-ups
 

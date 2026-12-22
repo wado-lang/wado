@@ -1,0 +1,16 @@
+// A newtype is erased to its base, so one its base names anywhere, here as a
+// type argument, would erase to `Option<Option<…>>` without end.
+
+type Chain<T> = Option<Chain<T>>;
+
+test {
+    let c: Chain<i32> = null;
+    assert c matches { null };
+}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [":4:6: analysis error: circular newtype: 'Chain' names itself in its own base via Chain -> Chain"]
+}

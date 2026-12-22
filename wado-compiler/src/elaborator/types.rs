@@ -25,7 +25,7 @@ use crate::name::{
     FqTraitName, FqTypeName, minted_name, unalias_namespace_member, written_param_name,
 };
 use crate::reach::{Reach, Reaches};
-use crate::resolve::{Resolution, Resolutions};
+use crate::resolve::{Denotes, Resolution, Resolutions};
 use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{LocalFrame, ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
@@ -122,10 +122,9 @@ pub(super) fn forward_type_param_defaults(params: &[ast::GenericParam]) -> Vec<(
         .collect()
 }
 
-/// Every named head `ty` reaches, as a reference site and its spelling. The
-/// scopeless twin of `Elaborator::walk_type_heads`: a `Self::` or `T::` prefix
-/// is collected like any other and left to `declaration_at`, which answers
-/// `None` for a binder.
+/// Every named head `ty` reaches, as a reference site and its spelling. A
+/// `Self::` or `T::` prefix is collected like any other and left to
+/// `declaration_at`, which answers `None` for a binder.
 fn collect_type_heads(ty: &ast::Type, out: &mut Vec<(AstId, String)>) {
     match ty {
         ast::Type::Named(named) => out.push((named.id, named.name.clone())),
@@ -399,8 +398,6 @@ impl FlagsInfo {
 /// A declared `resource`, by its declaration.
 #[derive(Clone)]
 pub(crate) struct ResourceInfo {
-    /// Canonical type name (original declaration name, not import alias).
-    pub(super) name: String,
     /// `AstId` of the `resource` declaration (`ResourceDecl::id`).
     pub(super) defined_at: AstId,
     /// The declaration's real type parameters, like
@@ -415,13 +412,18 @@ pub(crate) struct GenericNewtypeInfo {
     /// [`StructFieldInfo::type_params`].
     pub(super) type_params: RealTypeParams,
     pub(super) base_type_ast: ast::Type,
+    /// The base in the declaration's own frame, once the decl pass resolves
+    /// it there.
+    pub(super) base_type: Option<TypeId>,
 }
 
 impl GenericNewtypeInfo {
-    pub(crate) fn of_decl(decl: &ast::Newtype) -> Self {
+    /// `base` is what [`DataDecls::newtype_base`] makes of `decl`'s.
+    pub(crate) fn of_decl(decl: &ast::Newtype, base: ast::Type) -> Self {
         Self {
             type_params: RealTypeParams::of(&decl.type_params),
-            base_type_ast: decl.ty.clone(),
+            base_type_ast: base,
+            base_type: None,
         }
     }
 }
@@ -592,13 +594,6 @@ pub enum TypeError {
         /// What the declaration is, with its article: `an interface` or
         /// `a trait`.
         kind: &'static str,
-        span: Span,
-    },
-
-    /// An `impl` head names a type the module does not declare. A block's own
-    /// `impl<…>` list is the only way to introduce a type parameter.
-    UndeclaredImplTypeParam {
-        name: String,
         span: Span,
     },
 
@@ -1816,6 +1811,22 @@ pub(super) fn format_operator_not_applicable(
 }
 
 impl TypeError {
+    /// The refusal of `name`, written in a type position at `site`, where it
+    /// denotes no type.
+    pub(super) fn not_a_type_at(
+        resolutions: &Resolutions,
+        site: AstId,
+        name: &str,
+        span: Span,
+    ) -> Option<TypeError> {
+        let name = name.to_string();
+        match resolutions.denotes(site) {
+            Denotes::Type => None,
+            Denotes::NonType(kind) => Some(TypeError::NotAType { name, kind, span }),
+            Denotes::Nothing => Some(TypeError::UnknownType { name, span }),
+        }
+    }
+
     /// The one sentence every use site says when a type parameter goes
     /// unanswered. `owner` names the declaration and `turbofish` shows the
     /// spelling that would answer it, both already backticked.
@@ -1972,13 +1983,6 @@ impl TypeError {
                     "`{}` is {kind}, not a type: it names a set of operations, \
                      and no value has it as its type",
                     unalias_namespace_member(name)
-                ),
-                *span,
-            ),
-            TypeError::UndeclaredImplTypeParam { name, span } => (
-                Code::UnknownType,
-                format!(
-                    "unknown type '{name}' in the impl target; declare it as a type parameter ('impl<{name}> …') or spell a type the module declares"
                 ),
                 *span,
             ),
@@ -2597,7 +2601,7 @@ impl TypeError {
             TypeError::CircularNewtype { name, chain, span } => (
                 Code::UnknownType,
                 format!(
-                    "circular newtype: '{name}' is its own base via {}",
+                    "circular newtype: '{name}' names itself in its own base via {}",
                     chain.join(" -> ")
                 ),
                 *span,
@@ -4758,9 +4762,21 @@ pub(crate) struct DataDecls {
     pub(crate) enum_cases: IndexMap<DefId, EnumInfo>,
     pub(crate) flags_cases: IndexMap<DefId, FlagsInfo>,
     pub(crate) resource_types: IndexMap<DefId, ResourceInfo>,
+    /// The newtypes whose base names them again: `CircularNewtypes::members`.
+    pub(crate) circular_newtypes: IndexSet<DefId>,
 }
 
 impl DataDecls {
+    /// The base `decl` is resolved from: an error in place of the one it
+    /// wrote where it is circular, so no instance unfolds it without end.
+    pub(crate) fn newtype_base(&self, def: DefId, decl: &ast::Newtype) -> ast::Type {
+        if self.circular_newtypes.contains(&def) {
+            ast::Type::Error(decl.ty.span())
+        } else {
+            decl.ty.clone()
+        }
+    }
+
     /// Make each field and payload of `def` the error type. A refused
     /// expanding declaration takes this: each of its instances holds a larger
     /// one, so a walk through its members would never end.
@@ -4795,6 +4811,9 @@ impl DataDecls {
             }
             if let Some(base) = from.newtypes.get(def) {
                 self.newtypes.insert(*def, *base);
+            }
+            if let Some(info) = from.generic_newtypes.get(def) {
+                self.generic_newtypes.insert(*def, info.clone());
             }
         }
     }
@@ -4851,6 +4870,7 @@ impl DataDecls {
             enum_cases,
             flags_cases,
             resource_types: _,
+            circular_newtypes: _,
         } = self;
         struct_fields
             .keys()
@@ -4877,6 +4897,11 @@ impl DataDecls {
             enum_cases: kept(&self.enum_cases, defs),
             flags_cases: kept(&self.flags_cases, defs),
             resource_types: kept(&self.resource_types, defs),
+            circular_newtypes: defs
+                .iter()
+                .filter(|def| self.circular_newtypes.contains(*def))
+                .copied()
+                .collect(),
         }
     }
 }
