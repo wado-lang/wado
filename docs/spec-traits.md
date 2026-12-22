@@ -688,8 +688,10 @@ A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
 where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
 argument it is written in: a type defined by itself. Two bounds projecting
 through each other do the same: in `T: A<T::X> + B<T::Y>`, where `B` declares
-`X` and `A` declares `Y`, each projection is read at the other. The same holds
-for supertraits, which bound `Self`. A parameter of its own names the type
+`X` and `A` declares `Y`, each projection is read at the other. Bounds on two
+parameters are no different: `T: A<U::X>, U: B<T::Y>`. The same holds for
+supertraits, which bound `Self`, unless the trait declares the name itself:
+`Self::Out` is then its own `Out`. A parameter of its own names the type
 instead: `T: Conv<O, Out = O>`.
 
 ### Blanket Implementations

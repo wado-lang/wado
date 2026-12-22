@@ -4228,11 +4228,13 @@ impl TypeTable {
         receiver: TypeId,
         written: &[TypeId],
     ) -> Option<Vec<TypeId>> {
-        // Written flat: a pack takes the run past the parameters before it,
-        // so only those can be left to a default, and a run is never short.
-        let defaulted = frame.pack.unwrap_or(frame.defaults.len());
+        // Written flat: a pack takes only what the scalars around it leave
+        // over, so the arguments stop short of a scalar once they run out.
+        let scalars = (frame.defaults.iter().enumerate())
+            .filter(|&(index, _)| frame.pack != Some(index))
+            .map(|(_, &default)| default);
         let mut filled = written.to_vec();
-        for &default in &frame.defaults[written.len().min(defaulted)..defaulted] {
+        for default in scalars.skip(written.len()) {
             let slots = self.frame_slots(frame, receiver, &filled);
             filled.push(self.substitute_type_params(default?, &slots));
         }

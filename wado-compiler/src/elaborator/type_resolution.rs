@@ -1233,9 +1233,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     };
                     let written = e.bound_args_where_written(&bound, &ParamSpace::new());
                     let at_decl = e.param_space_of(decl, &written);
-                    let args: Vec<TypeId> = at_decl.iter().map(|(_, id)| *id).collect();
                     out.push((bound, at_decl));
-                    let inherited = e.inherited_clauses(decl, &args, binder);
+                    let inherited = e.inherited_clauses(decl, &written, binder);
                     out.extend(
                         inherited
                             .into_iter()
@@ -2006,6 +2005,25 @@ impl DeclParams<'_> {
     fn declares_on_self(&self, decls: &TraitEnv, index: usize, assoc: &str) -> bool {
         self.slots[index].name == "Self" && decls.declares_assoc_type(&self.owner, assoc)
     }
+
+    /// What each slot of a trait's frame stands for with `Self` as `base` and
+    /// the trait at `args`, written flat: a pack's run is one tuple.
+    fn trait_slots_at(
+        &self,
+        base: TypeId,
+        args: &[TypeId],
+        type_table: &mut TypeTable,
+    ) -> TypeArgMap {
+        let params = &self.slots[1..];
+        let pack = params.iter().position(|slot| slot.is_pack);
+        let per_param = args_per_param(args, params.len(), pack, |run| type_table.make_tuple(run));
+        let owner = self.owner;
+        std::iter::once(Some(base))
+            .chain(per_param)
+            .zip(0..)
+            .filter_map(|(arg, index)| Some((TypeParamId { owner, index }, arg?)))
+            .collect()
+    }
 }
 
 /// A `TypeId` per slot, in declaration order, so a slot's position is the
@@ -2074,16 +2092,23 @@ impl TypeLookup<'_> {
             .decls
             .decl_header_of(&trait_)
             .expect("a trait a bound names is declared");
-        let defaults: Vec<Type> = RealTypeParams::borrowed(&header.type_params)
-            .iter()
-            .skip(written.len())
-            .map_while(|param| param.default.clone())
-            .collect();
         let slots = Self::trait_slots(header);
-        let mut settled = std::iter::once(base).chain(written).collect();
-        self.fill_declared_defaults(&mut settled, trait_, &slots, &defaults, type_table);
-        settled.remove(0);
-        settled
+        let frame = DeclParams {
+            owner: trait_,
+            slots: &slots,
+        };
+        let mut filled = written;
+        let left_out: Vec<&Type> = (header.type_params.iter())
+            .filter(|param| param.is_real_type_param() && !param.is_pack)
+            .skip(filled.len())
+            .map_while(|param| param.default.as_ref())
+            .collect();
+        for default in left_out {
+            let resolved = self.resolve_in(default, type_table, Some(frame));
+            let at = frame.trait_slots_at(base, &filled, type_table);
+            filled.push(type_table.substitute_type_params(resolved, &at));
+        }
+        filled
     }
 
     /// A trait's frame as slots, `Self` first so a type written in the trait
@@ -2148,15 +2173,15 @@ impl TypeLookup<'_> {
                     .decl_header_of(&writer)
                     .expect("a trait writing a supertrait clause is declared");
                 let slots = Self::trait_slots(header);
-                let writer_frame = Some(DeclParams {
+                let writer_frame = DeclParams {
                     owner: writer,
                     slots: &slots,
-                });
-                let in_writer: Vec<TypeId> = std::iter::once(base).chain(writer_args).collect();
+                };
+                let in_writer = writer_frame.trait_slots_at(base, &writer_args, type_table);
                 let written = (clause.type_args.iter())
                     .map(|arg| {
-                        let resolved = self.resolve_in(arg, type_table, writer_frame);
-                        type_table.substitute_positional(resolved, writer, &in_writer)
+                        let resolved = self.resolve_in(arg, type_table, Some(writer_frame));
+                        type_table.substitute_type_params(resolved, &in_writer)
                     })
                     .collect();
                 at = (

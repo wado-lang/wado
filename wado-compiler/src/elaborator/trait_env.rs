@@ -587,16 +587,10 @@ impl TraitDeclHeader {
                 span,
             });
         }
-        // Written flat, a pack takes the run between the parameters on either
-        // side of it, which the run covers first before and then after.
-        let pack = positional.iter().position(|p| p.is_pack);
-        let (before, after) = match pack {
-            Some(at) => (&positional[..at], &positional[at + 1..]),
-            None => (&positional[..], &[][..]),
-        };
-        let after_written = written.saturating_sub(before.len()).min(after.len());
-        let unwritten: Vec<String> = (before.iter().skip(written))
-            .chain(&after[..after.len() - after_written])
+        // Written flat, a pack takes only what the scalars around it leave over.
+        let unwritten: Vec<String> = (positional.iter())
+            .filter(|p| !p.is_pack)
+            .skip(written)
             .filter(|p| p.default.is_none())
             .map(|p| p.name.clone())
             .collect();

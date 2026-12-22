@@ -1,15 +1,13 @@
-// A parameter after a pack is written too: the pack takes the run before it,
-// so a bound writing nothing leaves `K` without an argument.
+// A parameter after a pack is written too. The pack takes what the others
+// leave over, so one argument is `K`'s and leaves `L` without any.
 
-trait Foo<..P, K> with () {
-    fn get(&self) -> K;
+trait Foo<..P, K, L> with () {
+    fn get(&self, k: K) -> L;
 }
 
-fn f<T: Foo>(t: &T) -> i32 {
-    return 1;
-}
+fn f<T: Foo<bool>>(_t: &T) {}
 
 export fn run() {}
 
 __DATA__
-{"compile_error": ":8:9: analysis error: `Foo` takes `K`, which has no default; write `Foo<…>`"}
+{"compile_error": ":8:9: analysis error: `Foo` takes `L`, which has no default; write `Foo<…>`"}

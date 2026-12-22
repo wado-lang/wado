@@ -88,23 +88,47 @@ use crate::wit_consume::{
 struct BoundBindingsChecked<'a> {
     resolutions: &'a Resolutions,
     trait_env: &'a TraitEnv,
+    /// The projections reported as cyclic: a trait's parameters are read with
+    /// its `Self`, and then as a parameter list like any other.
+    cyclic: IndexSet<AstId>,
     errors: Vec<TypeError>,
 }
 
+/// A binder whose bounds are read together with others', and what bounds it.
+struct BoundedBinder<'ast> {
+    binder: AstId,
+    /// The trait `binder` is the `Self` of, whose own associated types no
+    /// bound answers for.
+    own: Option<DefId>,
+    bounds: &'ast [ast::TraitBound],
+}
+
+impl<'ast> BoundedBinder<'ast> {
+    fn list(params: &'ast [ast::GenericParam]) -> impl Iterator<Item = Self> {
+        params.iter().map(|param| Self {
+            binder: param.id,
+            own: None,
+            bounds: &param.bounds,
+        })
+    }
+}
+
 impl BoundBindingsChecked<'_> {
-    /// Report each projection off `base` that a bound among `bounds`, the
-    /// bounds on `base`, writes in its arguments and that reaches back to that
-    /// bound: `T::Out` in `T: Conv<T::Out>` is `Conv`'s `Out` at that very
-    /// argument, and in `T: A<T::X> + B<T::Y>` each of `T::X` and `T::Y` is
-    /// read at the other. Either is a type written in terms of itself. A name
-    /// two bounds declare is ambiguous instead, and reported as such.
-    fn reject_cyclic_bound_projections(&mut self, base: AstId, bounds: &[ast::TraitBound]) {
+    /// Report each projection off one of `binders` that a bound on one of them
+    /// writes in its arguments and that reaches back to that bound: `T::Out`
+    /// in `T: Conv<T::Out>` is `Conv`'s `Out` at that very argument, and in
+    /// `T: A<U::X>, U: B<T::Y>` each of `U::X` and `T::Y` is read at the
+    /// other. Either is a type written in terms of itself.
+    fn reject_cyclic_bound_projections(&mut self, binders: &[BoundedBinder<'_>]) {
+        let bounds: Vec<(&BoundedBinder<'_>, &ast::TraitBound)> = binders
+            .iter()
+            .flat_map(|binder| binder.bounds.iter().map(move |bound| (binder, bound)))
+            .collect();
         // Each bound's argument projections, with the bound declaring each.
         let through: Vec<Vec<(&ast::NamespacedGenericType, usize)>> = bounds
             .iter()
-            .map(|bound| {
-                let mut projections = ProjectionsOff {
-                    base,
+            .map(|(_, bound)| {
+                let mut projections = ProjectionsWritten {
                     resolutions: self.resolutions,
                     found: Vec::new(),
                 };
@@ -112,16 +136,8 @@ impl BoundBindingsChecked<'_> {
                     projections.visit_type(arg);
                 }
                 (projections.found.into_iter())
-                    .filter_map(|projection| {
-                        let mut declaring = bounds.iter().enumerate().filter(|(_, other)| {
-                            self.resolutions.bound_decl(other).is_some_and(|trait_| {
-                                self.trait_env
-                                    .trait_declaring_assoc_type(&trait_, &projection.name)
-                                    .is_some()
-                            })
-                        });
-                        let (owner, _) = declaring.next()?;
-                        declaring.next().is_none().then_some((projection, owner))
+                    .filter_map(|(base, projection)| {
+                        Some((projection, self.bound_answering(&bounds, base, projection)?))
                     })
                     .collect()
             })
@@ -139,12 +155,12 @@ impl BoundBindingsChecked<'_> {
             }
             false
         };
-        for (at, bound) in bounds.iter().enumerate() {
+        for (at, (_, bound)) in bounds.iter().enumerate() {
             for &(projection, owner) in &through[at] {
-                if reaches(owner, at) {
+                if reaches(owner, at) && self.cyclic.insert(projection.id) {
                     self.errors.push(TypeError::ProjectionThroughOwnBound {
                         projection: namespaced_name(&projection.namespace, &projection.name),
-                        through: bounds[owner].written_name(),
+                        through: bounds[owner].1.written_name(),
                         written_in: (owner != at).then(|| bound.written_name()),
                         assoc_name: projection.name.clone(),
                         span: projection.span,
@@ -153,21 +169,52 @@ impl BoundBindingsChecked<'_> {
             }
         }
     }
+
+    /// Which of `bounds` declares the name `projection` reads off `base`: a
+    /// bound on the declaring trait ahead of one inheriting the name. `None`
+    /// where the trait whose `Self` `base` is declares it itself, and where
+    /// two bounds do, which is reported as ambiguous.
+    fn bound_answering(
+        &self,
+        bounds: &[(&BoundedBinder<'_>, &ast::TraitBound)],
+        base: AstId,
+        projection: &ast::NamespacedGenericType,
+    ) -> Option<usize> {
+        let name = &projection.name;
+        let declares = |trait_: &DefId| self.trait_env.declares_assoc_type(trait_, name);
+        let on_base: Vec<(usize, DefId)> = (bounds.iter().enumerate())
+            .filter(|(_, (binder, _))| {
+                binder.binder == base && !binder.own.as_ref().is_some_and(declares)
+            })
+            .filter_map(|(at, (_, bound))| Some((at, self.resolutions.bound_decl(bound)?)))
+            .collect();
+        let mut direct = on_base.iter().filter(|(_, trait_)| declares(trait_));
+        match (direct.next(), direct.next()) {
+            (Some(&(at, _)), None) => Some(at),
+            (Some(_), Some(_)) => None,
+            (None, _) => (on_base.iter())
+                .find(|(_, trait_)| {
+                    self.trait_env
+                        .supertrait_declaring_assoc_type(trait_, name)
+                        .is_some()
+                })
+                .map(|&(at, _)| at),
+        }
+    }
 }
 
-/// The projections off one binder a type writes, at any depth.
-struct ProjectionsOff<'a, 'ast> {
-    base: AstId,
+/// The projections a type writes, at any depth, each with the binder it reads.
+struct ProjectionsWritten<'a, 'ast> {
     resolutions: &'a Resolutions,
-    found: Vec<&'ast ast::NamespacedGenericType>,
+    found: Vec<(AstId, &'ast ast::NamespacedGenericType)>,
 }
 
-impl<'ast> AstVisitor<'ast> for ProjectionsOff<'_, 'ast> {
+impl<'ast> AstVisitor<'ast> for ProjectionsWritten<'_, 'ast> {
     fn visit_type(&mut self, ty: &'ast Type) {
         if let Type::NamespacedGeneric(namespaced) = ty
-            && self.resolutions.get(namespaced.id) == Resolution::Projection(self.base)
+            && let Resolution::Projection(base) = self.resolutions.get(namespaced.id)
         {
-            self.found.push(namespaced);
+            self.found.push((base, namespaced));
         }
         ast::walk_type(self, ty);
     }
@@ -177,15 +224,22 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
     fn visit_item(&mut self, item: &ast::Item) {
         // A trait's supertraits bound its `Self`, which the trait binds.
         if let ast::Item::Trait(decl) = item {
-            self.reject_cyclic_bound_projections(decl.id, &decl.supertraits);
+            let on_self = BoundedBinder {
+                binder: decl.id,
+                own: Some(self.resolutions.defs().def_at(decl.id)),
+                bounds: &decl.supertraits,
+            };
+            let binders: Vec<_> = std::iter::once(on_self)
+                .chain(BoundedBinder::list(&decl.type_params))
+                .collect();
+            self.reject_cyclic_bound_projections(&binders);
         }
         ast::walk_item(self, item);
     }
 
     fn visit_generic_params(&mut self, params: &[ast::GenericParam]) {
-        for param in params {
-            self.reject_cyclic_bound_projections(param.id, &param.bounds);
-        }
+        let binders: Vec<_> = BoundedBinder::list(params).collect();
+        self.reject_cyclic_bound_projections(&binders);
         ast::walk_generic_params(self, params);
     }
 
@@ -1320,6 +1374,7 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             let mut checked = BoundBindingsChecked {
                 resolutions,
                 trait_env,
+                cyclic: IndexSet::default(),
                 errors: Vec::new(),
             };
             for item in &module.items {
