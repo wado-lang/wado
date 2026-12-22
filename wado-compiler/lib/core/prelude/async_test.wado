@@ -159,26 +159,26 @@ test "a copy reported again and again holds no other back" {
     let [busy, busy_tx] = Stream::<u8>::new();
     let [other, other_tx] = Stream::<u8>::new();
     let mut set = Selector::<[ReadCopy<u8>, bool]>::new();
-    set.insert([busy.start_read(1), true]);
-    set.insert([other.start_read(1), false]);
+    set.insert([(move busy).start_read(1), true]);
+    set.insert([(move other).start_read(1), false]);
     busy_tx.write_all([1]);
     other_tx.write_all([2]);
     let mut reports = 0;
     loop {
         let [copy, is_busy] = set.wait().member;
-        let [end, _] = copy.finish();
+        let [end, _] = (move copy).finish();
         if !is_busy {
-            end.drop();
+            (move end).drop();
             break;
         }
         reports += 1;
         assert reports < 10;
-        set.insert([end.start_read(1), true]);
+        set.insert([(move end).start_read(1), true]);
         busy_tx.write_all([1]);
     }
-    builtin::drop(set);
-    busy_tx.drop();
-    other_tx.drop();
+    builtin::drop(move set);
+    (move busy_tx).drop();
+    (move other_tx).drop();
 }
 
 test "write_all ends once a waiting reader takes everything" {

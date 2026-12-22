@@ -211,7 +211,7 @@ fn busy_set() -> Selector<Busy> with (MonotonicClock, WaitableSet) {
     let mut set = Selector::<Busy>::new();
     set.insert(Busy::Timer(MonotonicClock::wait_for(1_000_000)));
     set.insert(Busy::Always);
-    return set;
+    return move set;
 }
 
 test "waiting on a member that is always ready still lets the host resolve another" {
