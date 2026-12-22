@@ -27,41 +27,6 @@ use super::{
 };
 
 const PROBE_VAR: &str = "WADO_SANDBOX_PROBE";
-
-/// TEMPORARY: a stamped line libtest does not capture.
-pub(super) fn trace(message: &str) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_micros();
-    let line = format!("[{}] {message}\n", now % 1_000_000_000);
-    TRACE.lock().unwrap().push(line);
-}
-static TRACE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-/// TEMPORARY: write the last events out.
-fn dump(why: &str) {
-    let trace = TRACE.lock().unwrap();
-    let tail = trace[trace.len().saturating_sub(24)..].concat();
-    std::io::stderr()
-        .write_all(format!("--- {why}\n{tail}").as_bytes())
-        .unwrap();
-}
-
-/// TEMPORARY: as many as the terminal's input queue holds.
-const LAPS: usize = 70;
-
-/// TEMPORARY: the slave and master of the terminal under test.
-static PROBED: std::sync::Mutex<Option<(File, File)>> = std::sync::Mutex::new(None);
-
-/// TEMPORARY: the bytes the terminal holds for a reader.
-fn pending(slave: &File) -> libc::c_int {
-    let mut n: libc::c_int = -1;
-    // SAFETY: the call fills `n`.
-    unsafe { libc::ioctl(slave.as_raw_fd(), libc::FIONREAD, &raw mut n) };
-    n
-}
-
 /// The exit code of a probe whose act the kernel refused with `EPERM` or
 /// `EACCES`.
 const DENIED: u8 = 13;
@@ -125,7 +90,7 @@ unsafe fn reexecute(
 ) -> bool {
     use std::os::unix::process::CommandExt;
 
-    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", test, "--test-threads=1", "--quiet"])
@@ -139,16 +104,6 @@ unsafe fn reexecute(
             return status.success();
         }
         if start.elapsed() > DEADLINE {
-            if let Some((slave, master)) = PROBED.lock().unwrap().as_mut() {
-                trace(&format!("HUNG pending={}", pending(slave)));
-                for line in ["probe1\n", "probe2\n"] {
-                    master.write_all(line.as_bytes()).unwrap();
-                    std::thread::sleep(std::time::Duration::from_secs(1));
-                    trace(&format!("after {line:?} pending={}", pending(slave)));
-                }
-                trace(&format!("inner ended: {:?}", child.try_wait()));
-                dump("outer");
-            }
             child.kill().unwrap();
             child.wait().unwrap();
             return false;
@@ -185,13 +140,8 @@ fn a_child_holds_the_terminal_it_inherits() {
         .unwrap();
     // Typed before the child reads it: the terminal holds the line.
     File::from(master.try_clone().unwrap())
-        .write_all(format!("typed\n{}", "first\nsecond\n".repeat(LAPS)).as_bytes())
+        .write_all(b"typed\nfirst\nsecond\n")
         .unwrap();
-    trace(&format!("written, pending={}", pending(&_open)));
-    *PROBED.lock().unwrap() = Some((
-        _open.try_clone().unwrap(),
-        File::from(master.try_clone().unwrap()),
-    ));
     // The terminal echoes, and closing the slave waits until its output is
     // read.
     let mut echo = File::from(master.try_clone().unwrap());
@@ -243,77 +193,8 @@ fn terminal() {
             stdout.read_to_string(&mut out).unwrap();
             out
         });
-        let result = (spawned.child.wait().unwrap(), reader.join().unwrap());
-        trace(&format!("pid {} {result:?}", spawned.child.pid()));
-        result
+        (spawned.child.wait().unwrap(), reader.join().unwrap())
     };
-    std::thread::spawn(|| {
-        let mut seen = 0;
-        loop {
-            std::thread::sleep(std::time::Duration::from_secs(8));
-            let now = TRACE.lock().unwrap().len();
-            if now == seen {
-                // SAFETY: plain system calls.
-                let foreground = unsafe { libc::tcgetpgrp(0) };
-                let held = pending(&File::open("/dev/fd/0").unwrap());
-                #[cfg(target_os = "macos")]
-                trace(&format!("hung now {}", super::macos::states(foreground)));
-                dump(&format!("stuck: foreground={foreground} pending={held}"));
-                let signals = |signals: &[libc::c_int]| {
-                    for &signal in signals {
-                        // SAFETY: plain system call.
-                        unsafe { libc::killpg(foreground, signal) };
-                        std::thread::sleep(std::time::Duration::from_millis(50));
-                    }
-                };
-                let remedies: [(&str, &dyn Fn()); 6] = [
-                    ("SIGCONT", &|| signals(&[libc::SIGCONT])),
-                    ("SIGWINCH", &|| signals(&[libc::SIGWINCH])),
-                    ("tcsetattr", &|| {
-                        // SAFETY: `mode` is plain data the first call fills.
-                        unsafe {
-                            let mut mode: libc::termios = std::mem::zeroed();
-                            libc::tcgetattr(0, &raw mut mode);
-                            let mut ttou: libc::sigset_t = std::mem::zeroed();
-                            libc::sigemptyset(&raw mut ttou);
-                            libc::sigaddset(&raw mut ttou, libc::SIGTTOU);
-                            libc::pthread_sigmask(
-                                libc::SIG_BLOCK,
-                                &raw const ttou,
-                                std::ptr::null_mut(),
-                            );
-                            libc::tcsetattr(0, libc::TCSANOW, &raw const mode);
-                        }
-                    }),
-                    ("SIGTTIN, SIGCONT", &|| {
-                        signals(&[libc::SIGTTIN, libc::SIGCONT]);
-                    }),
-                    ("SIGSTOP, SIGCONT", &|| {
-                        signals(&[libc::SIGSTOP, libc::SIGCONT]);
-                    }),
-                    ("SIGTSTP, SIGCONT", &|| {
-                        signals(&[libc::SIGTSTP, libc::SIGCONT]);
-                    }),
-                ];
-                // Another remedy first each time, so none hides the next.
-                let start = foreground as usize % remedies.len();
-                for at in 0..remedies.len() {
-                    let (name, apply) = &remedies[(start + at) % remedies.len()];
-                    apply();
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                    let freed = TRACE.lock().unwrap().len() != now;
-                    std::io::stderr()
-                        .write_all(format!("--- {name}: freed={freed}\n").as_bytes())
-                        .unwrap();
-                    if freed {
-                        break;
-                    }
-                }
-                return;
-            }
-            seen = now;
-        }
-    });
     // SAFETY: plain system calls.
     let holds_terminal = || unsafe { libc::tcgetpgrp(0) == libc::getpgrp() };
     let echoes = || {
@@ -331,33 +212,12 @@ fn terminal() {
     assert!(holds_terminal());
 
     // One child holds the terminal at a time; the next reads it in its turn.
-    for lap in 0..LAPS {
-        let first = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
-        // Every other lap a grandchild reads, in the group its parent leads.
-        let script = if lap % 2 == 0 {
-            "read line && printf %s \"$line\""
-        } else {
-            "(read line && printf %s \"$line\"); :"
-        };
-        let second = on_terminal("/bin/sh", script).unwrap();
-        trace(&format!(
-            "lap {lap}: first {}, second {}",
-            first.child.pid(),
-            second.child.pid()
-        ));
-        assert_eq!(output(first), (OK, "first".to_owned()));
-        assert_eq!(output(second), (OK, "second".to_owned()));
-    }
+    let first = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
+    let second = on_terminal("/bin/sh", "read line && printf %s \"$line\"").unwrap();
+    assert_eq!(output(first), (OK, "first".to_owned()));
+    assert_eq!(output(second), (OK, "second".to_owned()));
     assert!(holds_terminal());
 
-    let states: String = TRACE
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|line| line.split_once(" state "))
-        .map(|(_, states)| format!("state {states}"))
-        .collect();
-    std::io::stderr().write_all(states.as_bytes()).unwrap();
     // A child killed with the terminal in its own mode leaves the host's.
     let killed = on_terminal("/bin/sh", "stty -echo && kill -9 $$").unwrap();
     assert_eq!(output(killed).0, ExitStatus::Signaled(libc::SIGKILL as u8));

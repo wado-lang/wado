@@ -398,47 +398,6 @@ fn list<T: Copy + Default>(fill: impl Fn(*mut T, libc::c_int) -> libc::c_int) ->
     }
 }
 
-/// TEMPORARY: the process status and each thread's run state and flags.
-pub(super) fn states(pid: libc::pid_t) -> String {
-    const PROC_PIDLISTTHREADS: libc::c_int = 6;
-    let mut handles = [0u64; 8];
-    let mut text = String::new();
-    unsafe {
-        let mut info: libc::proc_taskallinfo = std::mem::zeroed();
-        libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDTASKALLINFO,
-            0,
-            (&raw mut info).cast(),
-            size_of_val(&info) as libc::c_int,
-        );
-        let filled = libc::proc_pidinfo(
-            pid,
-            PROC_PIDLISTTHREADS,
-            0,
-            handles.as_mut_ptr().cast(),
-            size_of_val(&handles) as libc::c_int,
-        );
-        let _ = write!(
-            text,
-            "p{}n{}",
-            info.pbsd.pbi_status, info.ptinfo.pti_numrunning
-        );
-        for &handle in &handles[..filled.max(0) as usize / 8] {
-            let mut thread: libc::proc_threadinfo = std::mem::zeroed();
-            libc::proc_pidinfo(
-                pid,
-                libc::PROC_PIDTHREADINFO,
-                handle,
-                (&raw mut thread).cast(),
-                size_of_val(&thread) as libc::c_int,
-            );
-            let _ = write!(text, "r{}f{}", thread.pth_run_state, thread.pth_flags);
-        }
-    }
-    text
-}
-
 fn null_terminated(strings: &[CString]) -> Vec<*mut libc::c_char> {
     strings
         .iter()
