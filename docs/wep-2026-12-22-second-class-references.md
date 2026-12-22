@@ -138,6 +138,10 @@ An affine value has no copy, so `f(conn)` is an error, and the diagnostic names
 value no variable holds, such as a call's result, is already the receiver's and
 takes no `move`.
 
+A method taking `self` by value follows the same rule: `(move conn).close()`,
+and `open()?.close()`. A receiver leaves out only the `&` of a lend, which
+leaves the variable as it was.
+
 ### Other copies are elided where possible
 
 `f(x)`, `Ctx { names }` and `return self.items` copy in meaning. The compiler
@@ -345,11 +349,6 @@ error only for a program that was already wrong.
   gone.
 - [ ] The analyses that existed for stored references are deleted.
 - [ ] The first promises of no copy enter the specification.
-
-## Known gaps
-
-- How a method taking `self` by value is called on an affine variable. A receiver
-  writes no `&`, so whether it writes `move` is undecided.
 
 ## Supersedes
 
