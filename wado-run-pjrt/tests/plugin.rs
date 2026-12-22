@@ -1,10 +1,16 @@
 //! Runs programs on XLA's CPU plugin, which `wado-run-pjrt` fetches when no
 //! plugin is named, through the same `wado-run-pjrt` a real invocation reaches.
-//! `mise run test-pjrt` sets `WADO` and fetches the TPU plugin as well; they are
-//! ignored by a plain `cargo test`, which would otherwise download them.
+//! `mise run test-pjrt` sets `WADO` and fetches the TPU plugin as well; those
+//! that need a plugin are ignored by a plain `cargo test`, which would
+//! otherwise download them.
 
+use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use wado_host::test_protocol::{FLAG, SILENCE, ToRunner, VERSION, send};
 
 /// How far a program may sit from Loam's `Cpu`: a product summed in another
 /// order, and `erf` as XLA approximates it.
@@ -115,6 +121,40 @@ fn a_test_handed_to_the_runner_reaches_the_device() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
     assert!(stdout.contains("3 passed, 0 failed"), "{stdout}");
+}
+
+/// A runner that cannot set up exits, though `wado` still holds its stdin
+/// open and nothing more arrives there to end the read of it.
+#[tokio::test]
+async fn a_runner_that_cannot_set_up_exits_with_its_stdin_open() {
+    let mut runner = Command::new(env!("CARGO_BIN_EXE_wado-run-pjrt"))
+        .args(["--plugin", "/nonexistent/plugin.so", FLAG])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("wado-run-pjrt runs");
+    let mut hello = Vec::new();
+    let version = VERSION.to_string();
+    send(&mut hello, &ToRunner::Hello { version })
+        .await
+        .expect("a Vec takes every write");
+    let mut stdin = runner.stdin.take().expect("stdin is piped");
+    stdin.write_all(&hello).expect("the runner reads its Hello");
+
+    // Short of the silence that would end it by itself.
+    let deadline = Instant::now() + SILENCE / 2;
+    while runner.try_wait().expect("the runner is a child").is_none() {
+        if Instant::now() > deadline {
+            runner.kill().expect("the runner is killed");
+            panic!("the runner did not exit");
+        }
+        sleep(Duration::from_millis(20));
+    }
+    let output = runner.wait_with_output().expect("the runner has exited");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("/nonexistent/plugin.so"), "{stderr}");
 }
 
 /// An import outside what a runner serves stops the program at its call, as

@@ -89,7 +89,9 @@ and `wado` starts it once for the run.
 `wado` still discovers, compiles and judges each file, and compiles and runs
 each program a test hands to `core:eval`. The runner loads each component and
 runs each test in turn, one at a time. A runner of another Wado version is
-refused before any test runs.
+refused before any test runs. A runner that goes silent, or does not end a test
+shortly after its timeout, is stopped, and every test still waiting on it
+fails with the reason.
 
 `--profile` and `--no-run` do not combine with `--on`.
 

@@ -50,18 +50,13 @@ def indexOf (c : Nat → Nat) : Nat → Nat
 /-! ## Reading bits -/
 
 theorem bit_run (input : ByteArray) (s : State) (h : s.pos / 8 < input.size) :
-    bit ⟨input, w⟩ s = .ok (bitAt input s.pos, { s with pos := s.pos + 1 }) := by
-  simp [bit, h, bitAt, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
-    MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
-    Except.pure, Except.bind, monadLift, MonadLift.monadLift, ReaderT.pure, ByteArray.get!]
+    bit ⟨input, w⟩ s = .ok (bitAt input s.pos) { s with pos := s.pos + 1 } := by
+  simp [bit, h, bitAt, ByteArray.get!]
   rfl
 
 theorem bit_trunc (input : ByteArray) (s : State) (h : ¬ s.pos / 8 < input.size) :
-    bit ⟨input, w⟩ s = .error .truncated := by
-  simp [bit, h, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, read, MonadReader.read,
-    MonadReaderOf.read, readThe, ReaderT.read, bind, ReaderT.bind, StateT.bind, pure, StateT.pure,
-    Except.pure, Except.bind, monadLift, MonadLift.monadLift, liftM, StateT.lift, throw, throwThe,
-    MonadExceptOf.throw]
+    bit ⟨input, w⟩ s = .error .truncated { s with pos := s.pos + 1 } := by
+  simp [bit, h]
 
 theorem bitAt_lt (input : ByteArray) (pos : Nat) : bitAt input pos < 2 := by
   unfold bitAt; omega
@@ -88,19 +83,19 @@ theorem go_step (h : Huffman) (len code first index : Nat) (input : ByteArray) (
     Huffman.decode.go h len code first index ⟨input, w⟩ s =
       let code := code + bitAt input s.pos
       if first ≤ code && code < first + h.count[len]! then
-        .ok (h.symbol[index + (code - first)]!, { s with pos := s.pos + 1 })
+        .ok h.symbol[index + (code - first)]! { s with pos := s.pos + 1 }
       else
         Huffman.decode.go h (len + 1) (code * 2) ((first + h.count[len]!) * 2) (index + h.count[len]!)
           ⟨input, w⟩ { s with pos := s.pos + 1 } := by
   rw [Huffman.decode.go]
-  simp [hlen, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hb]
+  simp only [hlen, ↓reduceIte, Dec.bind_run, bit_run input s hb]
   split <;> rfl
 
 theorem go_trunc (h : Huffman) (len code first index : Nat) (input : ByteArray) (s : State)
     (hlen : len ≤ maxBits) (hb : ¬ s.pos / 8 < input.size) :
-    Huffman.decode.go h len code first index ⟨input, w⟩ s = .error .truncated := by
+    Huffman.decode.go h len code first index ⟨input, w⟩ s = .error .truncated { s with pos := s.pos + 1 } := by
   rw [Huffman.decode.go]
-  simp [hlen, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hb]
+  simp only [hlen, ↓reduceIte, Dec.bind_run, bit_trunc input s hb]
 
 /-- The bits from `pos0` fall among the codes of length `l`. -/
 def Hits (h : Huffman) (input : ByteArray) (pos0 l : Nat) : Prop :=
@@ -117,7 +112,7 @@ theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
     ∀ len, 1 ≤ len → len ≤ L → (∀ l, len ≤ l → l < L → ¬ Hits h input pos0 l) →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
         (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩
-      = .ok (symbolAt h input pos0 L, ⟨pos0 + L, out⟩) := by
+      = .ok (symbolAt h input pos0 L) ⟨pos0 + L, out⟩ := by
   intro len h1 hle hmiss
   induction hk : L - len generalizing len with
   | zero =>
@@ -144,16 +139,14 @@ whose last bit the input holds. -/
 theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) :
     ∀ len, 1 ≤ len →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
-        (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩ = .ok (x, st) →
+        (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩ = .ok x st →
     ∃ L, len ≤ L ∧ L ≤ maxBits ∧ Hits h input pos0 L ∧ x = symbolAt h input pos0 L ∧
       st = ⟨pos0 + L, out⟩ ∧ (pos0 + L - 1) / 8 < input.size := by
   intro len h1 hok
   induction hk : maxBits + 1 - len generalizing len with
   | zero =>
     rw [Huffman.decode.go] at hok
-    simp only [show ¬ len ≤ maxBits by omega, ↓reduceIte] at hok
-    simp [throw, throwThe, MonadExceptOf.throw, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind,
-      Except.bind] at hok
+    simp [show ¬ len ≤ maxBits by omega] at hok
   | succ k ih =>
     obtain ⟨l, rfl⟩ : ∃ l, len = l + 1 := ⟨len - 1, by omega⟩
     have hlen : l + 1 ≤ maxBits := by omega
@@ -162,7 +155,7 @@ theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) 
       simp only [Nat.add_sub_cancel, show pos0 + (l + 1) - 1 = pos0 + l by omega, readMsb_succ] at hok
       split at hok
       · next hit =>
-        simp only [Except.ok.injEq, Prod.mk.injEq] at hok
+        simp only [EStateM.Result.ok.injEq] at hok
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
         exact ⟨l + 1, Nat.le_refl _, hlen, hit, hok.1.symm, by rw [← hok.2, Nat.add_assoc], hb⟩
       · obtain ⟨L, h2, rest⟩ :=
@@ -299,7 +292,7 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
     (input : ByteArray) (pos : Nat) (out : ByteArray)
     (hbits : (pos + lengths[s]! - 1) / 8 < input.size)
     (hread : readMsb input pos lengths[s]! = code lengths s) :
-    (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + lengths[s]!, out⟩) := by
+    (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + lengths[s]!, out⟩ := by
   generalize hLdef : lengths[s]! = L at *
   let h := Huffman.ofLengths lengths
   have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
@@ -341,14 +334,14 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
 holds its last bit, and decoding consumed exactly its bits. -/
 theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out : ByteArray)
     (x : Nat) (st : State)
-    (hok : (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
+    (hok : (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok x st) :
     x < lengths.size ∧ 1 ≤ lengths[x]! ∧ lengths[x]! ≤ maxBits ∧
       st = ⟨pos + lengths[x]!, out⟩ ∧ readMsb input pos lengths[x]! = code lengths x ∧
       (pos + lengths[x]! - 1) / 8 < input.size := by
   let h := Huffman.ofLengths lengths
   have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
   have h0 : h.count[0]! = 0 := by rw [hc 0 (by decide)]; rfl
-  have hgo : Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st) := hok
+  have hgo : Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = .ok x st := hok
   obtain ⟨L, hL1, hL, ⟨lo, hi⟩, hx, hst, hin⟩ := go_ok h input out pos x st 1 (Nat.le_refl _)
     (by simpa [readMsb, firstCode, indexOf, h0] using hgo)
   have hfirst : firstCode (h.count[·]!) L = nextCode lengths L :=

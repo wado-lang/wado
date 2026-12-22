@@ -42,7 +42,7 @@ use crate::sync::lock;
 #[cfg(feature = "cranelift")]
 use crate::test_protocol;
 #[cfg(feature = "cranelift")]
-use crate::test_serve::ServeOptions;
+use crate::test_serve::{ServeOptions, Session, end};
 use crate::ticker::Ticker;
 use crate::worker_host::{WorkerState, WorkersCtx};
 
@@ -454,8 +454,9 @@ fn run_error(error: &anyhow::Error) -> CliExit {
 }
 
 /// A runner's `main`, from its parsed command line. `help` is what `--help`
-/// prints, `run` makes the run and `serve` serves `wado test`, their `T` being
-/// what `parsed` adds to the options every runner takes.
+/// prints, `run` makes the run and `serve` serves `wado test` once it has been
+/// greeted, their `T` being what `parsed` adds to the options every runner
+/// takes.
 #[cfg(feature = "cranelift")]
 pub async fn command_line<T>(
     runner: &str,
@@ -463,17 +464,21 @@ pub async fn command_line<T>(
     parsed: Result<(Invocation, T), CliExit>,
     help: impl FnOnce() -> String,
     run: impl AsyncFnOnce(RunOptions, T) -> Result<(), CliExit>,
-    serve: impl AsyncFnOnce(ServeOptions, T) -> Result<(), CliExit>,
+    serve: impl AsyncFnOnce(Session, T) -> Result<(), CliExit>,
 ) -> ExitCode {
     let exit = match parsed {
         Ok((Invocation::Run(options), own)) => match run(*options, own).await {
             Ok(()) => return ExitCode::SUCCESS,
             Err(exit) => exit,
         },
-        Ok((Invocation::Serve(options), own)) => match serve(options, own).await {
-            Ok(()) => return ExitCode::SUCCESS,
-            Err(exit) => exit,
-        },
+        // Greeted here, so no runner sets up its host before answering.
+        Ok((Invocation::Serve(options), own)) => {
+            let served = match Session::greet(options).await {
+                Ok(session) => serve(session, own).await,
+                Err(exit) => Err(exit),
+            };
+            end(&served.err().unwrap_or_else(CliExit::success))
+        }
         Ok((Invocation::Help, _)) => {
             print!("{}", help());
             return ExitCode::SUCCESS;

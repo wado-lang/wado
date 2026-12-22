@@ -53,18 +53,28 @@ theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : N
 /-! ## The spec's raw stream -/
 
 theorem rawAt_run (data : ByteArray) :
-    rawAt data 0 = (do
-      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩
-      return (st.out, (st.pos + 7) / 8)) := by
-  simp only [rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure]
-  rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+    rawAt data 0 = match inflateRun data 0 with
+      | .ok () st => .ok (st.out, (st.pos + 7) / 8)
+      | .error e _ => .error e := by
+  simp only [rawAt, inflateAt, bind, Except.bind, pure, Except.pure]
+  rcases inflateRun data 0 with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rfl
 
 theorem rawAt_blocks (data : ByteArray) (r : ByteArray × Nat) (hz : rawAt data 0 = .ok r) :
-    ∃ st, blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ = .ok ((), st) ∧ st.out = r.1 := by
+    ∃ st, inflateRun data 0 = .ok () st ∧ st.out = r.1 := by
   rw [rawAt_run] at hz
-  rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ with err | ⟨⟨⟩, st⟩
-  · rw [hR] at hz; cases hz
+  rcases hR : inflateRun data 0 with ⟨⟨⟩, st⟩ | ⟨err, st⟩
   · rw [hR] at hz; cases hz; exact ⟨st, rfl, rfl⟩
+  · rw [hR] at hz; cases hz
+
+/-- What decoding the raw DEFLATE stream at the start of `data` writes before
+it ends or fails. -/
+def rawPeak (data : ByteArray) : Nat := (inflateRun data 0).state.out.size
+
+/-- A stream the spec accepts writes what it returns and no more. -/
+theorem rawAt_peak (data : ByteArray) (r : ByteArray × Nat) (hz : rawAt data 0 = .ok r) : rawPeak data = r.1.size := by
+  obtain ⟨st, hst, heq⟩ := rawAt_blocks data r hz
+  rw [rawPeak, hst, ← heq]
+  rfl
 
 theorem decompress_raw (data : ByteArray) :
     Zlib.decompress .raw data = match rawAt data 0 with
@@ -82,8 +92,8 @@ theorem decompress_raw (data : ByteArray) :
 
 theorem raw_none (data : ByteArray) (h0 : data.size = 0) (r : ByteArray × Nat) : rawAt data 0 ≠ .ok r := by
   intro hz
-  obtain ⟨e, he⟩ := blocks_short data 32768 (0 * 8) (data.size * 8) .empty (by omega)
-  rw [rawAt_run, he] at hz
+  obtain ⟨e, st, he⟩ := blocks_short data 32768 (0 * 8) (data.size * 8) .empty (by omega)
+  rw [rawAt_run, inflateRun, he] at hz
   cases hz
 
 theorem lin_len (p n : Nat) : «core:linear/core:linear/LinearArray<u8>::len» (linAt p n) = pure (Int32.ofNat n) :=
@@ -101,7 +111,7 @@ theorem raw_empty_fails (input : Bytes) (data : ByteArray) (mx F : Nat) (hF : 2 
 /-- `decode_at` decodes a raw stream as `rawAt` does. -/
 theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F K : Nat)
     (hF : 2 ^ 30 + data.size * 8 < F) :
-    FirstReaches input data .Raw (rawAt data 0) mx F K (peakOf (rawAt data 0) data) (fun _ => True)
+    FirstReaches input data .Raw (rawAt data 0) mx F K (rawPeak data) (fun _ => True)
       (· = .None) := by
   intro p fr _ hp32 hroom
   have h30 := hr.h30
@@ -109,13 +119,13 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
   -- `omega` exceeds the recursion depth on these two.
   have hF1 : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (show 2 ^ 27 + 33 ≤ 2 ^ 30 + data.size * 8 by omega) hF
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 30 + data.size * 8 by omega) hF
-  have hroom' : fr + wide 5800 + 8 * (min (clampMax mx) (peakOf (rawAt data 0) data) + 273) + 1024 < 2 ^ 32 :=
+  have hroom' : fr + wide 5800 + 8 * (min (clampMax mx) (rawPeak data) + 273) + 1024 < 2 ^ 32 :=
     Nat.lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right
       (Nat.le_add_right fr K) _) _) _) hroom
-  have hc := capOk_peak data 0 (rawAt_blocks data)
-  rw [Nat.zero_add] at hc
+  have hc : TranslatedInflateFast.CapOk (inflateRun data 0) 0 (rawPeak data) := by
+    unfold TranslatedInflateFast.CapOk rawPeak; omega
   have hraw := raw_runs (linAt p data.size) data p data.size 0 (newOut (clampMax mx)) (newOut (clampMax mx)).bytes
-    fr 0 (clampMax mx) (peakOf (rawAt data 0) data) 32768 F 0 .empty rfl rfl (Nat.le_refl _) hp32 (by omega)
+    fr 0 (clampMax mx) (rawPeak data) 32768 F 0 .empty rfl rfl (Nat.le_refl _) hp32 (by omega)
     (Nat.zero_le _) rfl rfl ⟨rfl, Nat.le_refl _, rfl, rfl, by decide, hcm⟩ (Nat.zero_le _) rfl
     (Nat.lt_of_le_of_lt (by omega) hroom') hroom' hF1 hF2 hc
   simp only [«core:zlib/decode_at», lin_len, pure_bind]
@@ -124,12 +134,13 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
   rintro ⟨r, o2⟩
   rcases r with k | e
   · rintro m ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO⟩
-    refine ⟨_, m, rfl, out, (pos + 7) / 8, by rw [rawAt_run, hR]; rfl,
+    refine ⟨_, m, rfl, out, (pos + 7) / 8, by rw [rawAt_run, inflateRun, hR],
       by rw [i32_add, Nat.sub_zero, Nat.zero_add], by omega, by omega,
       by simp only [TranslatedInflateGrow.outWith, Nat.zero_add], hO, trivial, rfl⟩
   · rintro m ⟨hE, bytes, out, rfl, hO⟩
     refine ⟨_, m, rfl, fun r hzr => ?_, out, hO⟩
     obtain ⟨st, hst, heq⟩ := rawAt_blocks data r hzr
+    rw [inflateRun] at hst
     rw [hst] at hE
     obtain ⟨hlt, rfl⟩ := hE
     exact ⟨by rw [← heq]; simpa using hlt, rfl⟩
@@ -140,7 +151,7 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
 `init`, returns what `Zlib.decompress .raw` does, an output past `max` as
 `OutputExceedsMax`, and an error where the spec errs. -/
 theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
-    (hmem : data.size + 8 * min mx (peakOf (rawAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hmem : data.size + 8 * min mx (rawPeak data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 30 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Raw
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧
@@ -148,21 +159,20 @@ theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input dat
       | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
           else .Err .OutputExceedsMax
       | .error _ => ∃ e, r = .Err e := by
-  refine decompress_of input data hr .Raw (rawAt data 0) (rawAt data 0) _ mx F 0 (peakOf (rawAt data 0) data) hmx
-    (by rw [Nat.add_zero]; exact hmem) hF (decompress_raw data)
-    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
+  refine decompress_of input data hr .Raw (rawAt data 0) (rawAt data 0) _ mx F 0 (rawPeak data) hmx
+    (by rw [Nat.add_zero]; exact hmem) hF (decompress_raw data) (fun r hz => Nat.le_of_eq (rawAt_peak data r hz).symm)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
     (fun _ _ _ _ _ => cont_single rfl (by omega))
 
 /-- `decode` of a raw DEFLATE stream, run from a fresh instance after `init`,
 returns what `Zlib.decode .raw` does, as `Decodes` says, and no header. -/
 theorem decode_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
-    (hmem : data.size + 8 * min mx (peakOf (rawAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hmem : data.size + 8 * min mx (rawPeak data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 30 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Raw
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .raw data) r :=
-  decode_of input data hr .Raw (rawAt data 0) _ mx F (peakOf (rawAt data 0) data) hmx hmem hF
-    (decode_spec .raw data) (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
+  decode_of input data hr .Raw (rawAt data 0) _ mx F (rawPeak data) hmx hmem hF
+    (decode_spec .raw data) (fun r hz => Nat.le_of_eq (rawAt_peak data r hz).symm)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
 
 end TranslatedInflateRaw

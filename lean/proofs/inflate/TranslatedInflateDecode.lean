@@ -199,7 +199,7 @@ theorem lookup_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
       v % 2 ^ (lensOf la lo n)[s]! = rev (lensOf la lo n)[s]! (code (lensOf la lo n) s) ∧
       (∀ (input out : ByteArray) (pos w : Nat), lsb input pos (lensOf la lo n)[s]! = v % 2 ^ (lensOf la lo n)[s]! →
         (pos + (lensOf la lo n)[s]! - 1) / 8 < input.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + (lensOf la lo n)[s]!, out⟩)) ∧
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + (lensOf la lo n)[s]!, out⟩) ∧
       (v < 2 ^ 64 → Yields F («core:zlib/decode_entry» t (Int32.ofNat ts) (Int32.ofNat (rootOf R0 (cntOf la lo n))) (UInt64.ofNat v))
         (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s),
           Int32.ofNat (lensOf la lo n)[s]!) H) := by
@@ -302,10 +302,10 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
     Yields F («core:zlib/core:zlib/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts)
         (Int32.ofNat (rootOf R0 (cntOf la lo n))))
       (match (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
-       | .ok (s, _) =>
+       | .ok s _ =>
          (.Ok (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
            seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))
-       | .error _ => (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+       | .error _ _ => (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
   simp only [«core:zlib/core:zlib/InflateState::decode»]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (tabOf ct R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
@@ -318,8 +318,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
   have hkr : ∀ L, 1 ≤ L → L ≤ 15 → firstCode (blCount (lensOf la lo n)) L + blCount (lensOf la lo n) L ≤ 2 ^ L :=
     fun L _ h15 => h.kraft L h15
   cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
-  | ok r =>
-    obtain ⟨s, st'⟩ := r
+  | ok s st' =>
     obtain ⟨hs, hL1, hL15, -, hread, hin⟩ := decode_sound (lensOf la lo n) data pos out s st' hr
     rw [lensOf_size] at hs
     rw [show maxBits = 15 from rfl] at hL15
@@ -337,7 +336,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
         refine Nat.lt_of_not_le fun hle => ?_
         have := hdec' data out pos w (lsb_mod data pos _ _ hle).symm (by have := hfit i (by omega); omega)
         rw [hr] at this
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj this)
+        obtain ⟨rfl, -⟩ := EStateM.Result.ok.inj this
         omega
       have := pass (b + 8 * i) default s' (hfit i (by omega)) hs' hL1' hL15' (hlook (hlsb _ (hfit i (by omega))))
       simp only [show ¬ (lensOf la lo n)[s']! ≤ b + 8 * i by omega, ↓reduceIte,
@@ -352,8 +351,8 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
       have := pass (b + 8 * k) default s' (hfit k (Nat.le_refl _)) hs' hL1' hL15' (hlook (hlsb _ (hfit k (Nat.le_refl _))))
       simp only [hLm, ↓reduceIte] at this
       exact this
-  | error e =>
-    have hno : ∀ s' st'', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok (s', st'') := by
+  | error e _ =>
+    have hno : ∀ s' st'', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok s' st'' := by
       intro s' st'' h'; rw [hr] at h'; cases h'
     obtain ⟨k, hkdef⟩ : ∃ k, k = (data.size * 8 - pos - b) / 8 := ⟨_, rfl⟩
     have hkb : b + 8 * k = data.size * 8 - pos := by omega
@@ -363,7 +362,7 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
         (∀ (input out : ByteArray) (pos' w : Nat), lsb input pos' (lensOf la lo n)[s']! =
           lsb data pos (b + 8 * i) % 2 ^ (lensOf la lo n)[s']! → (pos' + (lensOf la lo n)[s']! - 1) / 8 < input.size →
           (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos', out⟩ =
-            .ok (s', ⟨pos' + (lensOf la lo n)[s']!, out⟩)) →
+            .ok s' ⟨pos' + (lensOf la lo n)[s']!, out⟩) →
         b + 8 * i < (lensOf la lo n)[s']! := by
       intro i hi s' _ hL1' _ hdec'
       exact Nat.lt_of_not_le fun hle =>

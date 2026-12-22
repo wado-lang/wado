@@ -525,12 +525,9 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
 
 /-! ## The spec's member -/
 
-theorem rawAt_past (data : ByteArray) (i w : Nat) (h : data.size ≤ i) : ∃ e, rawAt data i w = .error e :=
-  ⟨.truncated, by
-    simp [rawAt, inflateAt, blocks, bit, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind, Except.bind,
-      read, readThe, MonadReaderOf.read, ReaderT.read, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-      MonadLift.monadLift, liftM, monadLift, StateT.lift, throw, throwThe, MonadExceptOf.throw, pure, StateT.pure,
-      Except.pure, Nat.mul_div_cancel i (show 0 < 8 by decide), Nat.not_lt.mpr h]⟩
+theorem rawAt_past (data : ByteArray) (i w : Nat) (h : data.size ≤ i) : ∃ e, rawAt data i w = .error e := by
+  obtain ⟨e, st, he⟩ := TranslatedInflateBlocks.blocks_short data w (i * 8) (data.size * 8) .empty (by omega)
+  exact ⟨e, by simp only [rawAt, inflateAt, inflateRun, he, bind, Except.bind]⟩
 
 /-- Where the spec's header ends at all, the member ends past the input. -/
 theorem gzipAt_past (data : ByteArray) (start : Nat) (h : ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i) (r) :
@@ -549,25 +546,36 @@ theorem gzipAt_past (data : ByteArray) (start : Nat) (h : ∀ i, gzipHeaderEnd d
 /-- The spec's member past a header that ends inside the input: the blocks
 from there, then the trailer. -/
 theorem gzipAt_run (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size) :
-    gzipAt data start = (do
-      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩
-      if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
-      if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
-      return (st.out, (st.pos + 7) / 8 + 8)) := by
-  simp only [gzipAt, hh, rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure,
-    show ¬p > data.size by omega, ↓reduceIte]
-  rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+    gzipAt data start = match inflateRun data p with
+      | .ok () st => do
+        if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
+        if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
+        return (st.out, (st.pos + 7) / 8 + 8)
+      | .error e _ => .error e := by
+  simp only [gzipAt, hh, rawAt, inflateAt, bind, Except.bind, pure, Except.pure, show ¬p > data.size by omega,
+    ↓reduceIte]
+  rcases inflateRun data p with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rfl
 
 /-- What `gzipAt` returns is what its blocks decode. -/
 theorem gzipAt_blocks (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size)
-    (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
-    ∃ st, blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ = .ok ((), st) ∧ st.out = r.1 := by
+    (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) : ∃ st, inflateRun data p = .ok () st ∧ st.out = r.1 := by
   rw [gzipAt_run data start p hh hp] at hz
-  rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
-  · cases hz
+  rcases hR : inflateRun data p with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rw [hR] at hz
   · simp only [bind, Except.bind] at hz
     repeat' split at hz
     all_goals first | (cases hz; done) | (cases hz; exact ⟨st, rfl, rfl⟩)
+  · cases hz
+
+/-- What decoding the gzip member at `start` writes before it ends or fails:
+the blocks' output where its header ends inside the input. -/
+def memberPeak (data : ByteArray) (start : Nat) : Nat :=
+  match gzipHeaderEnd data start with
+  | .ok p => if p < data.size then (inflateRun data p).state.out.size else 0
+  | .error _ => 0
+
+theorem memberPeak_run {data : ByteArray} {start p : Nat} (hh : gzipHeaderEnd data start = .ok p)
+    (hp : p < data.size) : memberPeak data start = (inflateRun data p).state.out.size := by
+  simp only [memberPeak, hh, hp, ↓reduceIte]
 
 /-! ## The trailer -/
 
@@ -603,7 +611,8 @@ theorem gzipAt_end (data : ByteArray) (start : Nat) (r : ByteArray × Nat) (hz :
   · simp [gzipAt, hh, bind, Except.bind] at hz
   by_cases hp : p < data.size
   · rw [gzipAt_run data start p hh hp] at hz
-    rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
+    rcases hR : inflateRun data p with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> rw [hR] at hz
+    rotate_left
     · cases hz
     · simp only [bind, Except.bind] at hz
       repeat' split at hz
@@ -613,6 +622,17 @@ theorem gzipAt_end (data : ByteArray) (start : Nat) (r : ByteArray × Nat) (hz :
            by_cases ht : (st.pos + 7) / 8 + 4 + 4 ≤ data.size
            · exact ht
            · exact absurd ‹u32le data ((st.pos + 7) / 8 + 4) = _› (u32le_short data _ (by omega) _))
+  · exact absurd hz (gzipAt_past data start (fun i hi => by rw [hh] at hi; cases hi; omega) r)
+
+/-- A member the spec accepts writes what it returns and no more. -/
+theorem gzipAt_peak (data : ByteArray) (start : Nat) (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
+    memberPeak data start = r.1.size := by
+  rcases hh : gzipHeaderEnd data start with e | p
+  · simp [gzipAt, hh, bind, Except.bind] at hz
+  by_cases hp : p < data.size
+  · obtain ⟨st, hst, heq⟩ := gzipAt_blocks data start p hh hp r hz
+    rw [memberPeak_run hh hp, hst, ← heq]
+    rfl
   · exact absurd hz (gzipAt_past data start (fun i hi => by rw [hh] at hi; cases hi; omega) r)
 
 /-- A trailer word, read from the input's linear copy. -/
@@ -639,7 +659,7 @@ def gzRun (data : ByteArray) (acc i : Nat) : Nat → Nat × Nat
     if startsGzipMember data i then
       match gzipAt data i with
       | .ok (more, next) => ((gzRun data (acc + more.size) next f).1 + 1, (gzRun data (acc + more.size) next f).2)
-      | .error _ => (1, acc + 258 * (data.size * 8))
+      | .error _ => (1, acc + memberPeak data i)
     else (0, acc)
 
 theorem gzRun_ge (data : ByteArray) : ∀ f acc i, acc ≤ (gzRun data acc i f).2
@@ -660,11 +680,11 @@ theorem gzRun_ok (data : ByteArray) (acc i f : Nat) {more : ByteArray} {next : N
 /-- A member ahead takes a part of the heap, and holds what came before it and
 what it decodes. -/
 theorem gzRun_starts (data : ByteArray) (acc i f : Nat) (hs : startsGzipMember data i = true) :
-    1 ≤ (gzRun data acc i (f + 1)).1 ∧ acc + peakOf (gzipAt data i) data ≤ (gzRun data acc i (f + 1)).2 := by
+    1 ≤ (gzRun data acc i (f + 1)).1 ∧ acc + memberPeak data i ≤ (gzRun data acc i (f + 1)).2 := by
   rcases hg : gzipAt data i with e | ⟨more, next⟩
-  · simp only [gzRun, hs, ↓reduceIte, hg, peakOf]
+  · simp only [gzRun, hs, ↓reduceIte, hg]
     exact ⟨Nat.le_refl _, Nat.le_refl _⟩
-  · rw [gzRun_ok data acc i f hs hg]
+  · rw [gzRun_ok data acc i f hs hg, gzipAt_peak data i _ hg]
     exact ⟨Nat.le_add_left _ _, gzRun_ge data f _ _⟩
 
 /-- What `decompress.members` returns holds the output it started from, and
@@ -699,12 +719,12 @@ decodes. -/
 def gzTail (data : ByteArray) : Nat × Nat :=
   match gzipAt data 0 with
   | .ok (out, t) => gzRun data out.size t data.size
-  | .error _ => (0, 258 * (data.size * 8))
+  | .error _ => (0, memberPeak data 0)
 
-theorem gzTail_peak (data : ByteArray) : peakOf (gzipAt data 0) data ≤ (gzTail data).2 := by
+theorem gzTail_peak (data : ByteArray) : memberPeak data 0 ≤ (gzTail data).2 := by
   rcases hg : gzipAt data 0 with e | ⟨out, t⟩
-  · simp only [peakOf, gzTail, hg, Nat.le_refl]
-  · simp only [peakOf, gzTail, hg]
+  · simp only [gzTail, hg, Nat.le_refl]
+  · simp only [gzTail, hg, gzipAt_peak data 0 _ hg]
     exact gzRun_ge data _ _ _
 
 theorem gzWhole_peak (data : ByteArray) (r : ByteArray × Nat) (hW : gzWhole data = .ok r) :
@@ -755,7 +775,7 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     (hlb : linear.block.ptr = Int32.ofNat Pi) (hll : linear.len = Int32.ofNat data.size) (hs : start ≤ data.size)
     (hPi : Pi + data.size < 2 ^ 32) (hmx : mx + 273 < 2 ^ 31)
     (ho : o.len = Int32.ofNat s ∧ o.max = Int32.ofNat mx ∧ o.window = 32768) (hpre : pre.size = s) (hsmx : s ≤ mx)
-    (hmem : base + wide 5800 + 8 * (min mx (s + peakOf (gzipAt data start) data) + 273) + 1024 < 2 ^ 32)
+    (hmem : base + wide 5800 + 8 * (min mx (s + memberPeak data start) + 273) + 1024 < 2 ^ 32)
     (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
     Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) o)
       (OutG base s pre [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes .empty)
@@ -786,15 +806,17 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
       ⟨ho.1, Nat.le_of_eq hpre, ho.2.1, ho.2.2, by decide, hmx⟩
     obtain ⟨P0, B0, cap0, hb0, -, -, -, -, hB04, -⟩ := id hO
     rw [ByteArray.size_empty, Nat.add_zero] at hB04
-    have hmin : s ≤ min mx (s + peakOf (gzipAt data start) data) := Nat.le_min.mpr ⟨hsmx, Nat.le_add_right _ _⟩
+    have hmin : s ≤ min mx (s + memberPeak data start) := Nat.le_min.mpr ⟨hsmx, Nat.le_add_right _ _⟩
     -- `omega` exceeds the recursion depth on these.
     have hds : data.size < 2 ^ 31 := Nat.lt_trans this (by decide)
     have hroom : base + 2 * B0 + 1024 + wide 5800 < 2 ^ 32 := Nat.lt_of_le_of_lt (by omega) hmem
     have hF' : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (by decide) hF
     have hzb := gzipAt_blocks data start q hspec (by omega)
+    have hc : CapOk (inflateRun data q) s (s + memberPeak data start) := by
+      rw [memberPeak_run hspec (by omega)]; exact CapOk.run _ s
+    unfold inflateRun at hz hzb hc
     have hraw := raw_runs linear data Pi data.size q o o.bytes base s mx _ 32768 F B0 pre hlb hll
-      (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) ho.1 rfl oq hsmx (by rw [hb0]) hroom hmem hF' hFd
-      (capOk_peak data s hzb)
+      (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) ho.1 rfl oq hsmx (by rw [hb0]) hroom hmem hF' hFd hc
     refine (?_ : Reaches F _ (OutG base s pre [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes .empty) _)
       _ hO
     refine Reaches.bind hraw ?_
@@ -802,13 +824,14 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     rcases r with k | e
     · intro m hD
       obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2⟩ := hD
-      have h16 := ((blocks_within (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩
-        (by unfold left; dsimp only; omega)).2 () ⟨pos, out⟩ hR).1
+      have h16 := (blocks_within (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩
+        (by unfold left; dsimp only; omega)).2.2 () ⟨pos, out⟩ hR
       dsimp only at h16
       have hk : Int32.ofNat q + Int32.ofNat ((pos + 7) / 8 - q) = Int32.ofNat ((pos + 7) / 8) := by
         rw [i32_add]; congr 1; omega
       have hzo := hz
       rw [hR] at hzo
+      dsimp only at hzo
       simp only [bind, Except.bind] at hzo
       dsimp only
       rw [hk]
@@ -1032,7 +1055,7 @@ def GzipHeaderOf (data : ByteArray) (hdr : HdrOpt) : Prop :=
 /-- `decode_at` decodes the first gzip member as `gzipAt` does, into an output
 whose `max` and window the loop over the members after it reads. -/
 theorem gzip_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F K L : Nat)
-    (hL : peakOf (gzipAt data 0) data ≤ L) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) :
+    (hL : memberPeak data 0 ≤ L) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) :
     FirstReaches input data .Gzip (gzipAt data 0) mx F K L
       (fun o => o.max = Int32.ofNat (clampMax mx) ∧ o.window = 32768) (GzipHeaderOf data) := by
   intro p fr _ hp32 hroom
@@ -1107,14 +1130,14 @@ what `Zlib.decode .gzip` does, as `Decodes` says, with a header whose fields
 are the spec's `gzipHeader`'s. -/
 theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hd : 4 * data.size + 8 < 2 ^ 30)
-    (hmem : data.size + 8 * min mx (peakOf (gzipAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hmem : data.size + 8 * min mx (memberPeak data 0) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 31 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧
       Decodes input data mx (GzipHeaderOf data) (Zlib.decode .gzip data) r :=
-  decode_of input data hr .Gzip (gzipAt data 0) _ mx F (peakOf (gzipAt data 0) data) hmx hmem
+  decode_of input data hr .Gzip (gzipAt data 0) _ mx F (memberPeak data 0) hmx hmem
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)
-    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _) (gzip_none data)
+    (fun r hz => Nat.le_of_eq (gzipAt_peak data 0 r hz).symm) (gzip_none data)
     (gzip_empty_fails input data hr mx F hd hF) _ (gzip_first input data hr mx F 0 _ (Nat.le_refl _) hd hF)
 
 end Member

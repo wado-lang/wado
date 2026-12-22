@@ -17,7 +17,7 @@ open Canonical Encode Fuel
 /-- Started at the bits `ws`, among any others, `m` returns `a` with its
 output turned from `out` into `out'`, and stops where `ws` end. -/
 def Runs (m : Dec α) (ws : List Bool) (w : Nat) (out out' : ByteArray) (a : α) : Prop :=
-  ∀ pre post, m ⟨packBits (pre ++ ws ++ post), w⟩ ⟨pre.length, out⟩ = .ok (a, ⟨pre.length + ws.length, out'⟩)
+  ∀ pre post, m ⟨packBits (pre ++ ws ++ post), w⟩ ⟨pre.length, out⟩ = .ok a ⟨pre.length + ws.length, out'⟩
 
 /-- A reader that leaves the output alone. -/
 def Reads (m : Dec α) (ws : List Bool) (a : α) : Prop := ∀ w out, Runs m ws w out out a
@@ -26,7 +26,7 @@ theorem Runs.bind {m : Dec α} {f : α → Dec β} {ws ws' : List Bool} {w : Nat
     {a : α} {b : β} (hm : Runs m ws w out out' a) (hf : Runs (f a) ws' w out' out'' b) :
     Runs (m >>= f) (ws ++ ws') w out out'' b := by
   intro pre post
-  rw [bind_run, show pre ++ (ws ++ ws') ++ post = pre ++ ws ++ (ws' ++ post) by simp, hm]
+  rw [Dec.bind_run, show pre ++ (ws ++ ws') ++ post = pre ++ ws ++ (ws' ++ post) by simp, hm]
   dsimp only
   rw [show pre ++ ws ++ (ws' ++ post) = (pre ++ ws) ++ ws' ++ post by simp]
   have := hf (pre ++ ws) post
@@ -162,7 +162,7 @@ theorem value_reads (r : Row) (v : Nat) (hlo : r.low ≤ v) (hhi : v ≤ r.high)
     Reads r.value (lsbBits (v - r.low) r.extra) v := by
   intro w out pre post
   unfold Row.value
-  rw [bind_run, bits_reads r.extra (v - r.low) w out pre post, Nat.mod_eq_of_lt hfit]
+  rw [Dec.bind_run, bits_reads r.extra (v - r.low) w out pre post, Nat.mod_eq_of_lt hfit]
   simp only [lsbBits_length, show r.low + (v - r.low) = v by omega, show ¬ v > r.high by omega, ↓reduceIte]
   rfl
 
@@ -187,9 +187,7 @@ theorem bytesOf_get (o : List UInt8) (i : Nat) : (bytesOf o)[i]! = o[i]! := by
 theorem emit_runs (b : UInt8) (o : List UInt8) (w : Nat) : Runs (emit b) [] w (bytesOf o) (bytesOf (o ++ [b])) () := by
   intro pre post
   simp only [List.append_nil, List.length_nil, Nat.add_zero]
-  simp [emit, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, monadLift, MonadLift.monadLift,
-    bytesOf, ByteArray.push]
-  rfl
+  simp [emit, bytesOf, ByteArray.push]
 
 theorem foldl_copy (dist : Nat) : ∀ (l : List Nat) (o : List UInt8),
     l.foldl (fun s _ => s.push s[s.size - dist]!) (bytesOf o) = bytesOf (Lz77.copyN o dist l.length)
@@ -206,10 +204,7 @@ theorem copyBack_runs (dist len w : Nat) (o : List UInt8) (h1 : dist ≤ o.lengt
   unfold copyBack
   simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind]
   have hs : (bytesOf o).size = o.length := by simp [bytesOf, ByteArray.size]
-  simp [show ¬ dist > (bytesOf o).size by omega, show ¬ dist > w by omega, get, getThe, MonadStateOf.get,
-    StateT.get, read, readThe, MonadReaderOf.read, ReaderT.read, set, MonadStateOf.set, StateT.set, modify,
-    modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, bind, ReaderT.bind, StateT.bind, Except.bind, pure,
-    StateT.pure, Except.pure, monadLift, MonadLift.monadLift, liftM]
+  simp [show ¬ dist > (bytesOf o).size by omega, show ¬ dist > w by omega]
   rw [foldl_copy]
   simp
 
@@ -328,19 +323,14 @@ theorem tokens_length (litL distL : Array Nat) (w : Nat) :
     simp only [List.flatMap_cons, List.length_append, List.length_cons]
     omega
 
-theorem bitsLeft_run (e : Env) (s : State) : bitsLeft e s = .ok (e.input.size * 8 - s.pos, s) := by
-  simp [bitsLeft, read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe, MonadStateOf.get, StateT.get,
-    bind, ReaderT.bind, StateT.bind, Except.bind, pure, ReaderT.pure, StateT.pure, Except.pure, monadLift,
-    MonadLift.monadLift, liftM]
-
 /-- A reader given the fuel `blocks` and `dynamicTables` give: one more than
 the bits left, which is more than any `n` its bits are at least. -/
 theorem bitsLeft_runs {m : Nat → Dec α} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α} (n : Nat)
     (hn : n ≤ ws.length) (h : ∀ fuel, n < fuel → Runs (m fuel) ws w out out' a) :
     Runs (do m ((← bitsLeft) + 1)) ws w out out' a := by
   intro pre post
-  rw [bind_run, bitsLeft_run]
-  dsimp only
+  rw [Dec.bind_run, bitsLeft_run]
+  dsimp only [left]
   have hsize := packBits_size (pre ++ ws ++ post)
   simp only [List.length_append] at hsize
   exact h _ (by omega) pre post
@@ -415,7 +405,7 @@ theorem expandFrom_append (o : List UInt8) (ts ts' : List Lz77.Token) :
 /-- `Runs` for bits that start at bit `p` of the stream: what a stored block
 writes depends on where it starts. -/
 def RunsAt (m : Dec α) (p : Nat) (ws : List Bool) (w : Nat) (out out' : ByteArray) (a : α) : Prop :=
-  ∀ pre post, pre.length = p → m ⟨packBits (pre ++ ws ++ post), w⟩ ⟨p, out⟩ = .ok (a, ⟨p + ws.length, out'⟩)
+  ∀ pre post, pre.length = p → m ⟨packBits (pre ++ ws ++ post), w⟩ ⟨p, out⟩ = .ok a ⟨p + ws.length, out'⟩
 
 theorem Runs.at {m : Dec α} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α}
     (h : Runs m ws w out out' a) (p : Nat) : RunsAt m p ws w out out' a := by
@@ -425,7 +415,7 @@ theorem RunsAt.bind {m : Dec α} {f : α → Dec β} {p : Nat} {ws ws' : List Bo
     {out out' out'' : ByteArray} {a : α} {b : β} (hm : RunsAt m p ws w out out' a)
     (hf : RunsAt (f a) (p + ws.length) ws' w out' out'' b) : RunsAt (m >>= f) p (ws ++ ws') w out out'' b := by
   intro pre post hp
-  rw [bind_run, show pre ++ (ws ++ ws') ++ post = pre ++ ws ++ (ws' ++ post) by simp, hm pre _ hp]
+  rw [Dec.bind_run, show pre ++ (ws ++ ws') ++ post = pre ++ ws ++ (ws' ++ post) by simp, hm pre _ hp]
   dsimp only
   rw [show pre ++ ws ++ (ws' ++ post) = (pre ++ ws) ++ ws' ++ post by simp,
     hf (pre ++ ws) post (by simp [hp]), List.length_append, Nat.add_assoc]
@@ -440,8 +430,7 @@ theorem align_runs (p w : Nat) (o : ByteArray) :
     RunsAt (modify fun s : State => { s with pos := (s.pos + 7) / 8 * 8 } : Dec Unit) p (padBits p) w o o () := by
   intro pre post hp
   simp only [padBits, List.length_replicate, show p + ((p + 7) / 8 * 8 - p) = (p + 7) / 8 * 8 by omega]
-  simp [modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, monadLift, MonadLift.monadLift, pure,
-    Except.pure]
+  simp
 
 /-- Bytes as data elements of 8 bits each. -/
 def bytesBits (data : List UInt8) : List Bool := data.flatMap fun b => lsbBits b.toNat 8
@@ -538,11 +527,8 @@ theorem stored_runs (p w : Nat) (o data : List UInt8) (hlen : data.length < 6553
   have hx := extract_bytesBits pre post data hq
   rw [List.append_assoc] at hsize hx
   rw [← hp]
-  simp [read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe, MonadStateOf.get, StateT.get, set,
-    MonadStateOf.set, bind, ReaderT.bind, StateT.bind, Except.bind, pure, StateT.pure,
-    Except.pure, monadLift, MonadLift.monadLift, liftM, show ¬ (packBits (pre ++
-    (bytesBits data ++ post))).size < pre.length / 8 + data.length by omega, hx, bytesBits_length, Nat.mul_comm, StateT.set,
-    bytesOf_append]
+  simp [show ¬ (packBits (pre ++ (bytesBits data ++ post))).size < pre.length / 8 + data.length by omega, hx,
+    bytesBits_length, Nat.mul_comm, bytesOf_append]
 
 theorem RunsAt.congr {m : Dec α} {p q : Nat} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α}
     (h : RunsAt m p ws w out out' a) (hpq : p = q) : RunsAt m q ws w out out' a := hpq ▸ h
@@ -564,7 +550,7 @@ theorem check_reads (h : Huffman) (d : Bool) (hc : Complete h d) : Reads (h.chec
   have h1 : ¬ h.left < 0 := by have := hc.1; omega
   have h2 : (h.left == 0 || d && h.used == 1 && h.count[1]! == 1) = true := by
     rcases hc.2 with e | ⟨e1, e2, e3⟩ <;> simp [*]
-  simp [Huffman.check, h1, h2, pure, ReaderT.pure, StateT.pure, Except.pure]
+  simp [Huffman.check, h1, h2]
 
 /-- The loop that reads the code length code's lengths, three bits each, into
 the places `codeLengthOrder` gives them. -/
@@ -904,9 +890,8 @@ theorem inflate_stream (bs : List Block) (hne : bs ≠ []) (hok : ∀ b ∈ bs, 
   have h := stream_runs 32768 bs 0 [] res ((packBits (stream 0 bs)).size * 8 + 1) hne hok hex (by omega) [] []
     rfl
   simp only [List.nil_append, List.append_nil, Nat.zero_add] at h
-  simp only [inflateAt, Nat.zero_mul]
-  rw [show (ByteArray.empty) = bytesOf [] from rfl]
-  simp [ReaderT.run, StateT.run, h, bind, Except.bind, pure, Except.pure]
+  simp only [inflateAt, inflateRun, Nat.zero_mul]
+  rw [show (ByteArray.empty) = bytesOf [] from rfl, h]
 
 /-- An encoder that explains its input with tokens (genuine back-references,
 `Lz77.Explains`) and writes them in blocks gives a stream that inflates to the

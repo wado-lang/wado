@@ -341,8 +341,8 @@ toolchain that the libraries the task builds import, those included.
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
   It fails with the state's table and an output in a block of the heap as they
-  were (`Kept`), for the drops that follow. A spec run out of fuel constrains
-  nothing. Each symbol's `reserve` may move
+  were (`Kept`), for the drops that follow. It needs the spec's fuel past the
+  bits left, which `blocks` gives `codes`. Each symbol's `reserve` may move
   the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past an output of `M` bytes
   grows to (`Room`: `base + 8 * (M + 273) + 1024`, with `M = min max Lc`),
@@ -350,10 +350,9 @@ toolchain that the libraries the task builds import, those included.
   only blocks apart from the output's, in a memory no smaller (`Supported`,
   which the input's bytes meet: `holds_supported`). `base` is the allocator's
   frontier before the output's first growth, past the input and the tables.
-  `Lc` bounds every output the spec's run passes through (`CapOk`): its end
-  where it succeeds, or else 258 bytes, a symbol's most, per bit of input.
-  The output never holds more than 258 bytes per bit read (`Rel`), so either
-  bound covers it. `OutG` bounds the frontier by `base`, twice the
+  `Lc` bounds the output the spec's run holds where it stops, failing or not
+  (`CapOk`). The spec's output only grows (`Zlib.Fuel.SafeAt`), so that
+  bound covers every output on the way. `OutG` bounds the frontier by `base`, twice the
   block and 32 bytes for each growth, each at least doubling the block, so
   that room suffices however many times the block grows.
   `slow_pass` and `fast_pass` read one symbol each, from a block with room
@@ -408,11 +407,11 @@ toolchain that the libraries the task builds import, those included.
   (`Rep`), a `max_output` of at most `i32::MAX`, fuel past
   `2^30 + data.size * 8`, and the input and eight bytes per byte of output to
   fit under 4 GiB with 64 KiB to spare
-  (`data.size + 8 * min mx (peak data) + 2^16 < 2^32`). `peak data` is the
-  output of `zlibAt` where it succeeds, and 2064 bytes per byte of input where
-  it fails. So under the default `max_output` of `i32::MAX`, it covers a
-  stream `zlibAt` decodes to under about 2^29 bytes, and an input of under
-  about 2^18 bytes on which `zlibAt` fails. `Output::new` keeps a `max` 273 below
+  (`data.size + 8 * min mx (peak data) + 2^16 < 2^32`). `peak data` is what
+  the spec's blocks write past a good header, where they end or fail, and 0
+  past a bad one. So under the default `max_output` of `i32::MAX`, it covers
+  a stream whose blocks write under about 2^29 bytes, whether `zlibAt`
+  succeeds or fails. `Output::new` keeps a `max` 273 below
   `i32::MAX` (`clampMax`), which no output that fits reaches. It states
   nothing of the heap it leaves. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
@@ -420,8 +419,8 @@ toolchain that the libraries the task builds import, those included.
   check for trailing data and what `decode_at` and the loop over the members
   after it reach for it (`Cont`).
 - `TranslatedInflateRaw.decompress_raw_eq`: `decompress_eq` for a raw DEFLATE
-  stream, against `Zlib.decompress .raw`, with `peakOf (rawAt data 0) data` in
-  place of `peak data`. On an empty input `inflate_raw_ex` takes the table
+  stream, against `Zlib.decompress .raw`, with `rawPeak data`, what the
+  spec's blocks write, in place of `peak data`. On an empty input `inflate_raw_ex` takes the table
   block before it fails, so `decompress_of` lets `decode_at` there change the
   heap (`raw_empty`).
 - `TranslatedInflateZlib.decode_zlib_eq`,
@@ -452,7 +451,8 @@ toolchain that the libraries the task builds import, those included.
   That is an allowance, not what `decompress` takes: each member's blocks are
   freed, but the proof does not show the allocator hands them out again, and a
   member that fails before it allocates is counted too. `gzTail` also bounds
-  the output while a member decodes. `member_step` states one pass of the loop over them
+  the output while a member decodes, by what the spec's blocks write
+  (`memberPeak`). `member_step` states one pass of the loop over them
   (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
   member at any `start` within the input as `gzipAt` does, onto an output that
   holds `pre` (`GPost`), with a header whose fields agree with `gzipHeader`'s
@@ -762,10 +762,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                     | Rate     |
 | --------------------------- | -------- |
-| `core:zlib` deflate, `-O2`  | 26 MB/s  |
-| `core:zlib` inflate, `-O2`  | 229 MB/s |
-| Lean decoder (spec) inflate | 28 MB/s  |
-| Lean Adler-32 and CRC-32    | 139 MB/s |
+| `core:zlib` deflate, `-O2`  | 25 MB/s  |
+| `core:zlib` inflate, `-O2`  | 199 MB/s |
+| Lean decoder (spec) inflate | 35 MB/s  |
+| Lean Adler-32 and CRC-32    | 138 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

@@ -6,7 +6,7 @@ use wado_host::guest::GuestState;
 use wado_host::guest_views;
 use wado_host::options::CliExit;
 use wado_host::runner::{self, Program, RunOptions};
-use wado_host::test_serve::{self, ServeOptions, TestGuest, TestParts};
+use wado_host::test_serve::{self, Session, TestGuest, TestParts};
 use wado_host::worker_host::WorkerState;
 use wasmtime::Engine;
 use wasmtime::component::{Component, HasData, Linker, Resource};
@@ -210,9 +210,9 @@ pub async fn run(
 }
 
 /// Serves `wado test` the tests it hands over, on `plugin`.
-pub async fn serve(options: ServeOptions, plugin: Arc<Plugin>) -> Result<(), CliExit> {
+pub async fn serve(session: Session, plugin: Arc<Plugin>) -> Result<(), CliExit> {
     test_serve::serve(
-        options,
+        session,
         |guest, parts| Host {
             guest,
             client: None,
