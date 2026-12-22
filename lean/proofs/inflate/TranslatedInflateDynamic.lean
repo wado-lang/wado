@@ -142,22 +142,20 @@ three bits each from `pos`, and zero for the rest. -/
 def clArr (data : ByteArray) (pos k : Nat) : Array Nat :=
   (List.range k).foldl (fun a i => a.set! codeLengthOrder[i]! (lsb data (pos + 3 * i) 3)) (Array.replicate 19 0)
 
-theorem dec_pure (a : α) (env : Env) (s : Zlib.State) : (pure a : Dec α) env s = .ok (a, s) := rfl
-
 theorem cl_loop (data : ByteArray) (w pos : Nat) (out : ByteArray) :
     ∀ k j (a : Array Nat), pos + 3 * (j + k) ≤ data.size * 8 →
       forIn (m := Dec) (List.range' j k) a (fun i (s : Array Nat) => do
           let b ← bits 3
           pure (ForInStep.yield (s.set! codeLengthOrder[i]! b))) ⟨data, w⟩ ⟨pos + 3 * j, out⟩ =
-        .ok ((List.range' j k).foldl (fun a i => a.set! codeLengthOrder[i]! (lsb data (pos + 3 * i) 3)) a,
-          ⟨pos + 3 * (j + k), out⟩)
-  | 0, j, a, _ => by simp [pure, ReaderT.pure, StateT.pure, Except.pure]
+        .ok ((List.range' j k).foldl (fun a i => a.set! codeLengthOrder[i]! (lsb data (pos + 3 * i) 3)) a)
+          ⟨pos + 3 * (j + k), out⟩
+  | 0, j, a, _ => by simp
   | k + 1, j, a, h => by
     rw [List.range'_succ, List.forIn_cons]
-    simp only [dec_bind]
+    simp only [Dec.bind_run]
     rw [bits_run data w 3 _ (by dsimp only; omega)]
     dsimp only
-    rw [dec_pure]
+    rw [Dec.pure_run]
     dsimp only
     rw [show pos + 3 * j + 3 = pos + 3 * (j + 1) by omega, cl_loop data w pos out k (j + 1) _ (by omega),
       show j + 1 + k = j + (k + 1) by omega, List.foldl_cons]
@@ -167,15 +165,15 @@ theorem cl_trunc (data : ByteArray) (w pos : Nat) (out : ByteArray) :
       forIn (m := Dec) (List.range' j k) a (fun i (s : Array Nat) => do
           let b ← bits 3
           pure (ForInStep.yield (s.set! codeLengthOrder[i]! b))) ⟨data, w⟩ ⟨pos + 3 * j, out⟩ =
-        .error .truncated
+        .error .truncated ⟨data.size * 8 + 1, out⟩
   | 0, j, a, _, h => by omega
   | k + 1, j, a, h0, h => by
     rw [List.range'_succ, List.forIn_cons]
-    simp only [dec_bind]
+    simp only [Dec.bind_run]
     by_cases h3 : pos + 3 * j + 3 ≤ data.size * 8
     · rw [bits_run data w 3 _ (by dsimp only; omega)]
       dsimp only
-      rw [dec_pure]
+      rw [Dec.pure_run]
       dsimp only
       rw [show pos + 3 * j + 3 = pos + 3 * (j + 1) by omega, cl_trunc data w pos out k (j + 1) _ (by omega) (by omega)]
     · rw [bits_trunc data w 3 _ (by dsimp only; omega) (by dsimp only; omega)]
@@ -193,16 +191,17 @@ def dynTail (hlit hdist : Nat) (cl : Array Nat) : Dec (Huffman × Huffman) := do
   return (lit, dist)
 
 /-- The header: HLIT, HDIST and HCLEN, then HCLEN + 4 code length code lengths
-of three bits each. -/
+of three bits each. A failure in it keeps the output. -/
 theorem dyn_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos ≤ data.size * 8) :
     dynamicTables ⟨data, w⟩ ⟨pos, out⟩ =
-      if data.size * 8 < pos + 5 then .error .truncated
-      else if lsb data pos 5 + 257 > 286 then .error .tooManyLengthCodes
-      else if data.size * 8 < pos + 14 + 3 * (lsb data (pos + 10) 4 + 4) then .error .truncated
+      if data.size * 8 < pos + 5 then .error .truncated ⟨data.size * 8 + 1, out⟩
+      else if lsb data pos 5 + 257 > 286 then .error .tooManyLengthCodes ⟨pos + 5, out⟩
+      else if data.size * 8 < pos + 14 + 3 * (lsb data (pos + 10) 4 + 4) then
+        .error .truncated ⟨data.size * 8 + 1, out⟩
       else dynTail (lsb data pos 5 + 257) (lsb data (pos + 5) 5 + 1) (clArr data (pos + 14) (lsb data (pos + 10) 4 + 4))
         ⟨data, w⟩ ⟨pos + 14 + 3 * (lsb data (pos + 10) 4 + 4), out⟩ := by
   unfold dynamicTables
-  simp only [dec_bind]
+  simp only [Dec.bind_run]
   by_cases h5 : data.size * 8 < pos + 5
   · rw [bits_trunc data w 5 _ (by dsimp only; omega) (by dsimp only; omega)]
     simp only [h5, ↓reduceIte]
@@ -211,7 +210,7 @@ theorem dyn_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos 
   by_cases hl : lsb data pos 5 + 257 > 286
   · simp only [hl, ↓reduceIte]
     rfl
-  simp only [hl, ↓reduceIte, dec_bind]
+  simp only [hl, ↓reduceIte, Dec.bind_run]
   by_cases h14 : data.size * 8 < pos + 14
   · simp only [show data.size * 8 < pos + 14 + 3 * (lsb data (pos + 10) 4 + 4) by omega, ↓reduceIte]
     by_cases h10 : data.size * 8 < pos + 10
@@ -230,7 +229,7 @@ theorem dyn_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos 
   · rw [cl_trunc data w (pos + 14) out _ 0 _ (by omega) (by omega)]
     simp only [hcl, ↓reduceIte]
   rw [cl_loop data w (pos + 14) out _ 0 _ (by omega)]
-  simp only [hcl, ↓reduceIte, dynTail, dec_bind, Nat.zero_add, clArr, List.range_eq_range']
+  simp only [hcl, ↓reduceIte, dynTail, Dec.bind_run, Nat.zero_add, clArr, List.range_eq_range']
 
 /-! ## The translation, in pieces -/
 

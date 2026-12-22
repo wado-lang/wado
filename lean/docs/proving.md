@@ -11,7 +11,7 @@ the first, as `crcTable` is.
 - `Nat`'s `<<<`, `>>>` and `^` call GMP even on small values. Write `x * 2`
   for `x <<< 1` and `x / 2` for `x >>> 1`; otherwise use `UInt8` and `UInt32`
   operations. Those wrap where `Nat` does not, so the values must fit.
-- A `ReaderT`/`StateT`/`Except` stack allocates on every bind. A specification
+- A monad stack such as the spec's `ReaderT` over `EStateM` allocates on every bind. A specification
   keeps it for readability, and a fast version is a second definition.
 
 ## Elaboration
