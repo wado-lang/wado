@@ -2234,8 +2234,12 @@ fn export_func_in_instance_type(
     func: &CmFunctionInfo,
 ) {
     let registry = &project.cm_interface_registry;
+    let interface = type_gen
+        .emitting()
+        .expect("an instance type spells one interface")
+        .to_string();
     let mut lower = |ty: &Type| {
-        let resolved = registry.resolve_type_preserving_local_newtypes(ty);
+        let resolved = registry.resolve_member_type(&interface, ty);
         type_gen.ast_type_to_cm(
             &mut InstanceSink(instance_type),
             &resolved,
@@ -2784,9 +2788,7 @@ fn generate_cm_world_func_imports(
 
         let mut val_type =
             |builder: &mut ComponentBuilder, ctx: &mut ComponentModelContext, ty: &Type| {
-                let resolved = project
-                    .cm_interface_registry
-                    .resolve_type_preserving_local_newtypes(ty);
+                let resolved = project.cm_interface_registry.resolve_type(ty);
                 let mut sink = TopLevelSink { builder, ctx };
                 type_gen.ast_type_to_cm(
                     &mut sink,
