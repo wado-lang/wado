@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::Command;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{self, Instant};
 use wado_host::eval_program::eval_host::Host as _;
@@ -18,7 +18,7 @@ use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
     FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending, RUN_GRACE, RanTest,
-    SETUP_WITHIN, SILENCE, ToRunner, VERSION, beat, broken, receive_within, send,
+    SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat, receive_within, send,
 };
 use wado_host::test_run::{EPOCH_INTERVAL, Ended, TestClock};
 use wado_host::test_serve::ServeOptions;
@@ -38,13 +38,16 @@ pub(crate) struct Runner {
     /// The task reading what the runner sends, until the first waiter it
     /// failed joins it.
     reader: AsyncMutex<Option<JoinHandle<()>>>,
-    heartbeat: JoinHandle<()>,
 }
 
 /// `wado`'s side of the pipe: what it writes, and each load and test waiting
 /// on the runner's answer.
 struct Wire {
-    to: AsyncMutex<Writer>,
+    /// Dropped once `wado` gives the runner up, so a runner that `stop` does
+    /// not reach, behind a wrapper it kills, reads the end of its input.
+    to: AsyncMutex<Option<Writer>>,
+    /// Raised once `wado` gives the runner up, which ends every wait on it.
+    given_up: watch::Sender<bool>,
     loads: Pending<Result<Interface, String>>,
     runs: Pending<Result<RanTest, String>>,
     /// The file each loaded module was compiled from, which its `eval` calls
@@ -58,22 +61,41 @@ struct Wire {
 }
 
 impl Wire {
-    /// Send `message`. A runner that is gone fails what waits on it instead,
-    /// once its stdout closes.
+    /// Send `message`, unless the runner is given up first. A runner that is
+    /// gone fails what waits on it instead, once its stdout closes or goes
+    /// silent.
     async fn send(&self, message: &ToRunner) {
-        let _ = send(&mut *self.to.lock().await, message).await;
+        tokio::select! {
+            () = async {
+                if let Some(to) = &mut *self.to.lock().await {
+                    let _ = send(to, message).await;
+                }
+            } => {}
+            () = self.given_up() => {}
+        }
     }
 
-    /// Nothing more will come from the runner, for `reason`.
-    fn close(&self, reason: &str) {
+    /// Once the runner is given up.
+    async fn given_up(&self) {
+        let mut given_up = self.given_up.subscribe();
+        drop(
+            given_up
+                .wait_for(|given_up| *given_up)
+                .await
+                .expect("the wire holds the sender"),
+        );
+    }
+
+    /// End the runner, which can no longer be trusted to answer, for `reason`:
+    /// fail what waits on it, end every wait, stop it and close its input.
+    fn give_up(self: &Arc<Self>, reason: &str) {
         self.loads.close(reason);
         self.runs.close(reason);
-    }
-
-    /// End the runner, which can no longer be trusted to answer, for `reason`.
-    fn give_up(&self, reason: &str) {
-        self.close(reason);
+        self.given_up.send_replace(true);
         (self.stop)();
+        // Each write in flight ends with the wait, so the lock comes free.
+        let wire = Arc::clone(self);
+        tokio::spawn(async move { drop(wire.to.lock().await.take()) });
     }
 }
 
@@ -127,7 +149,8 @@ impl Runner {
         eval_host: Arc<EvalHost>,
     ) -> Result<Self, String> {
         let wire = Arc::new(Wire {
-            to: AsyncMutex::new(to),
+            to: AsyncMutex::new(Some(to)),
+            given_up: watch::Sender::new(false),
             loads: Pending::default(),
             runs: Pending::default(),
             paths: Mutex::default(),
@@ -166,15 +189,25 @@ impl Runner {
                 ))
             })?;
         let reader = tokio::spawn(read(from, Arc::clone(&wire), eval_host));
-        let heartbeat = tokio::spawn({
+        tokio::spawn({
             let wire = Arc::clone(&wire);
-            async move { beat(&wire.to, ToRunner::Alive).await }
+            async move {
+                let mut every = heartbeat();
+                tokio::select! {
+                    () = async {
+                        loop {
+                            every.tick().await;
+                            wire.send(&ToRunner::Alive).await;
+                        }
+                    } => {}
+                    () = wire.given_up() => {}
+                }
+            }
         });
         Ok(Self {
             wire,
             turn: AsyncMutex::new(()),
             reader: AsyncMutex::new(Some(reader)),
-            heartbeat,
         })
     }
 
@@ -251,8 +284,7 @@ enum Answered<T> {
 
 impl Drop for Runner {
     fn drop(&mut self) {
-        self.heartbeat.abort();
-        (self.wire.stop)();
+        self.wire.give_up("the run is over");
     }
 }
 
@@ -343,25 +375,26 @@ async fn read(from: Reader, wire: Arc<Wire>, eval_host: Arc<EvalHost>) {
     // Kept across an `eval` ending, which would otherwise drop a message
     // half read.
     let mut receiving = Box::pin(next_message(from));
-    loop {
+    let ended = loop {
         let (from, message) = tokio::select! {
             received = &mut receiving => received,
             () = next_joined(&mut evals) => continue,
+            () = wire.given_up() => break None,
         };
         receiving = Box::pin(next_message(from));
-        let broke = match message {
+        break Some(match message {
             Ok(Some(message)) => match route(message, &wire, &eval_host, &mut evals) {
                 Ok(()) => continue,
                 Err(broken) => format!("the runner broke the protocol: {broken}"),
             },
-            Ok(None) => break,
+            Ok(None) => EXITED.to_owned(),
             Err(e) if e.kind() == io::ErrorKind::TimedOut => format!("the runner went silent: {e}"),
             Err(e) => format!("the runner broke the protocol: {e}"),
-        };
-        wire.give_up(&broke);
-        break;
+        });
+    };
+    if let Some(reason) = ended {
+        wire.give_up(&reason);
     }
-    wire.close(EXITED);
     // What answers an `eval` the runner no longer waits on still ends, and
     // its panic still ends the run.
     while !evals.is_empty() {
@@ -439,11 +472,10 @@ mod tests {
     use std::time::Duration;
 
     use tokio::io::{DuplexStream, duplex};
-    use tokio::sync::Notify;
     use tokio::time;
     use wado_host::test_protocol::{
-        FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN, ToRunner, VERSION, receive,
-        send,
+        FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN, SILENCE, ToRunner, VERSION,
+        receive, send,
     };
     use wado_host::test_run::Ended;
 
@@ -453,8 +485,9 @@ mod tests {
 
     /// A runner over a pipe, whose far end answers `Hello`, beats through a
     /// `setup` of that long, says it is `Ready`, and then hands each message
-    /// to `answer`, sending `Alive` where `beating`, until stopped: the
-    /// runner, and whether it was stopped.
+    /// to `answer`, sending `Alive` where `beating`, until its input ends: the
+    /// runner, and whether it was stopped. Stopping it does not end it, as it
+    /// does not end a runner behind a wrapper that `stop` kills.
     async fn fake(
         setup: Duration,
         beating: bool,
@@ -463,34 +496,27 @@ mod tests {
         let (to_runner, mut runner_in) = duplex(1 << 16);
         let (mut runner_out, from_runner) = duplex(1 << 16);
         let stopped = Arc::new(AtomicBool::new(false));
-        let stopping = Arc::new(Notify::new());
-        tokio::spawn({
-            let stopping = Arc::clone(&stopping);
-            async move {
-                let hello: Option<ToRunner> = receive(&mut runner_in).await.unwrap();
-                assert!(matches!(hello, Some(ToRunner::Hello { .. })));
-                let hello = FromRunner::Hello {
-                    version: VERSION.to_string(),
-                };
-                send(&mut runner_out, &hello).await.unwrap();
-                let mut every = time::interval(HEARTBEAT);
-                let mut set_up = pin!(time::sleep(setup));
-                loop {
-                    tokio::select! {
-                        () = &mut set_up => break,
-                        _ = every.tick() => send(&mut runner_out, &FromRunner::Alive).await.unwrap(),
-                    }
+        tokio::spawn(async move {
+            let hello: Option<ToRunner> = receive(&mut runner_in).await.unwrap();
+            assert!(matches!(hello, Some(ToRunner::Hello { .. })));
+            let hello = FromRunner::Hello {
+                version: VERSION.to_string(),
+            };
+            send(&mut runner_out, &hello).await.unwrap();
+            let mut every = time::interval(HEARTBEAT);
+            let mut set_up = pin!(time::sleep(setup));
+            loop {
+                tokio::select! {
+                    () = &mut set_up => break,
+                    _ = every.tick() => send(&mut runner_out, &FromRunner::Alive).await.unwrap(),
                 }
-                send(&mut runner_out, &FromRunner::Ready).await.unwrap();
-                serve_fake(runner_in, runner_out, beating, answer, &stopping).await;
             }
+            send(&mut runner_out, &FromRunner::Ready).await.unwrap();
+            serve_fake(runner_in, runner_out, beating, answer).await;
         });
         let stop = {
             let stopped = Arc::clone(&stopped);
-            move || {
-                stopped.store(true, Ordering::SeqCst);
-                stopping.notify_one();
-            }
+            move || stopped.store(true, Ordering::SeqCst)
         };
         let eval_host = Arc::new(EvalHost::for_programs(&CompileKnobs::default()));
         let runner = Runner::over(
@@ -509,14 +535,15 @@ mod tests {
         mut to: DuplexStream,
         beating: bool,
         answer: fn(ToRunner) -> Option<FromRunner>,
-        stopping: &Notify,
     ) {
         let mut every = time::interval(HEARTBEAT);
         loop {
             tokio::select! {
-                () = stopping.notified() => return,
                 _ = every.tick(), if beating => {
-                    send(&mut to, &FromRunner::Alive).await.unwrap();
+                    // `wado` may no longer read what it gave up on.
+                    if send(&mut to, &FromRunner::Alive).await.is_err() {
+                        return;
+                    }
                 }
                 message = receive(&mut from) => {
                     let Some(message) = message.unwrap() else { return };
@@ -564,9 +591,11 @@ mod tests {
         let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
         assert!(matches!(ran.ended, Ended::TimedOut), "{:?}", ran.ended);
         assert!(stopped.load(Ordering::SeqCst));
-        let (_after, loaded) = runner.load("b_test.wado", Vec::new(), Vec::new()).await;
+        let after = time::timeout(SILENCE, module.run("test", Duration::from_secs(1)))
+            .await
+            .expect("a runner given up is waited on no more");
         assert_eq!(
-            loaded.unwrap_err(),
+            after.unwrap_err(),
             "the runner was stopped: the test did not end within 11s"
         );
     }

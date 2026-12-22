@@ -102,11 +102,17 @@ A test's own `eval` calls stop the clock of its `Run` deadline on both ends; an
 constant in `wado_host::test_protocol`, not an option. They are first guesses,
 to revisit once there are more users than Loam.
 
-Past a deadline, `wado` kills the runner. A test that missed its deadline
-reports as timed out, as under a plain `wado test`, and every other load and
-test waiting fails with why. Once `wado` is gone, by end of file, silence or a
-missed `eval`, the runner exits, even with a test still blocked in a native
-call.
+Past a deadline, `wado` gives the runner up. It kills the runner and closes the
+runner's stdin, so a runner behind a wrapper the kill does not reach reads the
+end of its input. A test that missed its deadline reports as timed out, as
+under a plain `wado test`, and every other load and test waiting fails with
+why. From then on nothing of `wado`'s waits on the runner.
+
+The runner reads `wado` from `Hello` on, its setup included. Once `wado` is
+gone, by end of file, silence, a failed write or a missed `eval`, the runner
+ends. Between jobs it returns through its own teardown, which
+`wado-run-webgpu`'s poller needs. During a job or its setup it exits at once,
+since a native call may hold the thread for good.
 
 ### What changes under `--on`
 

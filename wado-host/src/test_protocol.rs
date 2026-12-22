@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
-use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::oneshot;
 use tokio::time;
 use wasmtime::Engine;
@@ -393,15 +392,11 @@ impl<R: AsyncRead + Unpin> AsyncRead for Silence<'_, R> {
     }
 }
 
-/// Send `alive` on `to` every [`HEARTBEAT`], until the other end is gone.
-pub async fn beat<W: AsyncWrite + Unpin, M: Serialize>(to: &AsyncMutex<W>, alive: M) {
-    let mut every = time::interval_at(time::Instant::now() + HEARTBEAT, HEARTBEAT);
-    loop {
-        every.tick().await;
-        if send(&mut *to.lock().await, &alive).await.is_err() {
-            return;
-        }
-    }
+/// When to send each `Alive`: every [`HEARTBEAT`] from now. Each end sends
+/// it through its own send, which decides what a failed write means.
+#[must_use]
+pub fn heartbeat() -> time::Interval {
+    time::interval_at(time::Instant::now() + HEARTBEAT, HEARTBEAT)
 }
 
 #[cfg(test)]
@@ -411,12 +406,11 @@ mod tests {
     use std::io;
 
     use tokio::io::{AsyncWriteExt, duplex};
-    use tokio::sync::Mutex as AsyncMutex;
     use tokio::time;
 
     use super::{
-        FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, beat, receive, receive_within,
-        send,
+        FromRunner, HEARTBEAT, Pending, RanTest, SILENCE, ToRunner, heartbeat, receive,
+        receive_within, send,
     };
     use crate::test_run::Ended;
 
@@ -459,10 +453,15 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_beating_end_is_not_given_up() {
-        let (near, mut far) = duplex(64);
-        let near = AsyncMutex::new(near);
+        let (mut near, mut far) = duplex(64);
+        let mut every = heartbeat();
         tokio::select! {
-            () = beat(&near, ToRunner::Alive) => unreachable!("the far end is there"),
+            () = async {
+                loop {
+                    every.tick().await;
+                    send(&mut near, &ToRunner::Alive).await.unwrap();
+                }
+            } => {}
             () = async {
                 for _ in 0..SILENCE.div_duration_f32(HEARTBEAT).ceil() as u32 * 3 {
                     let alive = receive_within::<_, ToRunner>(&mut far, SILENCE).await.unwrap();
