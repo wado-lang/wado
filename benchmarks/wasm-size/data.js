@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797928600117,
+  "lastUpdate": 1797929821807,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98661,6 +98661,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/64265af0b17346b94b45add9a319af94f83feedc"
         },
         "date": 1797928599406,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3f497916804e12c0cd444d3a507131ffb0eae2f1",
+          "message": "Merge pull request #3198 from wado-lang/gfx/modest-brahmagupta-uoyl8k\n\nrefactor(nir_value_graph): keep the heap generations in one type",
+          "timestamp": "2026-12-22T17:26:54+09:00",
+          "tree_id": "eb70876b53b15096a6ba00a6aa78ade14423e360",
+          "url": "https://github.com/wado-lang/wado/commit/3f497916804e12c0cd444d3a507131ffb0eae2f1"
+        },
+        "date": 1797929820755,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
