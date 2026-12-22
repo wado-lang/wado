@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797921100737,
+  "lastUpdate": 1797928600117,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -98617,6 +98617,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6410e7747bd961e4c0673096670dd4ca6ddf9f95"
         },
         "date": 1797921099861,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64265af0b17346b94b45add9a319af94f83feedc",
+          "message": "Merge pull request #3197 from wado-lang/claude/doc-runs-checks\n\nfix(doc): wado doc refuses a program whose bodies a build refuses",
+          "timestamp": "2026-12-22T16:54:08+09:00",
+          "tree_id": "cc2cda4f6878246f7a273085a8faec755e748dae",
+          "url": "https://github.com/wado-lang/wado/commit/64265af0b17346b94b45add9a319af94f83feedc"
+        },
+        "date": 1797928599406,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
