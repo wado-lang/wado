@@ -580,7 +580,10 @@ impl Child {
     fn follow_stops(&self, fd: RawFd) -> io::Result<terminal::End> {
         let events = libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT;
         loop {
-            match self.wait_id(events)? {
+            let event = self.wait_id(events)?;
+            #[cfg(test)]
+            tests::trace(&format!("pid {} event {event}", self.pid));
+            match event {
                 libc::CLD_STOPPED => {}
                 libc::CLD_EXITED => return Ok(terminal::End::Exited),
                 _ => return Ok(terminal::End::Signaled),

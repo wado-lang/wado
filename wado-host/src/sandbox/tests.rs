@@ -27,6 +27,28 @@ use super::{
 };
 
 const PROBE_VAR: &str = "WADO_SANDBOX_PROBE";
+
+/// TEMPORARY: a stamped line libtest does not capture.
+pub(super) fn trace(message: &str) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_micros();
+    let line = format!("[{}] {message}\n", now % 1_000_000_000);
+    std::io::stderr().write_all(line.as_bytes()).unwrap();
+}
+
+/// TEMPORARY: the slave and master of the terminal under test.
+static PROBED: std::sync::Mutex<Option<(File, File)>> = std::sync::Mutex::new(None);
+
+/// TEMPORARY: the bytes the terminal holds for a reader.
+fn pending(slave: &File) -> libc::c_int {
+    let mut n: libc::c_int = -1;
+    // SAFETY: the call fills `n`.
+    unsafe { libc::ioctl(slave.as_raw_fd(), libc::FIONREAD, &raw mut n) };
+    n
+}
+
 /// The exit code of a probe whose act the kernel refused with `EPERM` or
 /// `EACCES`.
 const DENIED: u8 = 13;
@@ -90,7 +112,7 @@ unsafe fn reexecute(
 ) -> bool {
     use std::os::unix::process::CommandExt;
 
-    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", test, "--test-threads=1", "--quiet"])
@@ -104,6 +126,15 @@ unsafe fn reexecute(
             return status.success();
         }
         if start.elapsed() > DEADLINE {
+            if let Some((slave, master)) = PROBED.lock().unwrap().as_mut() {
+                trace(&format!("HUNG pending={}", pending(slave)));
+                for line in ["probe1\n", "probe2\n"] {
+                    master.write_all(line.as_bytes()).unwrap();
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    trace(&format!("after {line:?} pending={}", pending(slave)));
+                }
+                trace(&format!("inner ended: {:?}", child.try_wait()));
+            }
             child.kill().unwrap();
             child.wait().unwrap();
             return false;
@@ -142,6 +173,11 @@ fn a_child_holds_the_terminal_it_inherits() {
     File::from(master.try_clone().unwrap())
         .write_all(b"typed\nfirst\nsecond\n")
         .unwrap();
+    trace(&format!("written, pending={}", pending(&_open)));
+    *PROBED.lock().unwrap() = Some((
+        _open.try_clone().unwrap(),
+        File::from(master.try_clone().unwrap()),
+    ));
     // The terminal echoes, and closing the slave waits until its output is
     // read.
     let mut echo = File::from(master.try_clone().unwrap());
@@ -193,7 +229,12 @@ fn terminal() {
             stdout.read_to_string(&mut out).unwrap();
             out
         });
-        (spawned.child.wait().unwrap(), reader.join().unwrap())
+        let pid = spawned.child.pid();
+        let terminal = File::open("/dev/fd/0").unwrap();
+        trace(&format!("pid {pid} awaited, pending={}", pending(&terminal)));
+        let result = (spawned.child.wait().unwrap(), reader.join().unwrap());
+        trace(&format!("pid {pid} {result:?} pending={}", pending(&terminal)));
+        result
     };
     // SAFETY: plain system calls.
     let holds_terminal = || unsafe { libc::tcgetpgrp(0) == libc::getpgrp() };

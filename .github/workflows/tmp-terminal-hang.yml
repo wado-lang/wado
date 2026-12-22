@@ -30,7 +30,7 @@ jobs:
             jq -r 'select(.executable != null) | .executable' | tail -n 1)
           test -x "$bin"
           mkdir -p out
-          end=$(( $(date +%s) + 420 ))
+          end=$(( $(date +%s) + 720 ))
           worker() {
             local runs=0 hangs=0 pid start
             while [ "$(date +%s)" -lt "$end" ] && [ "$hangs" -lt 2 ]; do
@@ -38,7 +38,7 @@ jobs:
               pid=$!
               start=$(date +%s)
               while kill -0 "$pid" 2> /dev/null; do
-                if [ $(( $(date +%s) - start )) -ge 15 ]; then
+                if [ $(( $(date +%s) - start )) -ge 30 ]; then
                   hangs=$((hangs + 1))
                   {
                     echo "=== worker $1 run $runs hung, outer pid $pid"
@@ -60,7 +60,12 @@ jobs:
                 fi
                 sleep 0.2
               done
-              wait "$pid" || echo "failed: worker $1 run $runs" >> out/failed
+              if ! wait "$pid"; then
+                echo "failed: worker $1 run $runs" >> out/failed
+                cp "out/run-$1" "out/trace-$1-$runs"
+              elif [ "$runs" = 0 ]; then
+                cp "out/run-$1" "out/trace-$1-ok"
+              fi
               runs=$((runs + 1))
             done
             echo "worker $1: $runs runs, $hangs hangs"
@@ -69,3 +74,4 @@ jobs:
           wait
           cat out/failed 2> /dev/null || true
           cat out/hang-* 2> /dev/null || echo "no hang"
+          tail -n +1 out/trace-*
