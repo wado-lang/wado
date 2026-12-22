@@ -11,6 +11,15 @@ This document describes how to develop the Wado compiler toolchain.
 - A settled question is not asked — what a rule here already decides is done, not put to the user.
 - The long-term ideal is always an option. The options put to the user include the one that is ideal in the long run, however large the change. Every rule of the specification is provisional, so the ideal may change any of them. Recommend it in the words "The long-term ideal is X."
 
+## In Progress: References Are Being Redesigned
+
+Leave `&`, `&mut`, `Shared` and closure capture alone. [WEP: Second-Class References](./docs/wep-2026-12-22-second-class-references.md)
+replaces them, and sweeps away their bugs with them. Only work on that WEP's
+roadmap changes how they behave or how the compiler implements them.
+
+A bug in them is not fixed, whatever the rules below say of compiler bugs and
+pre-existing issues. Where one blocks your task, tell the user and name the WEP.
+
 ## Development
 
 This project uses [mise](https://mise.jdx.dev/) to manage dev tools. Project tasks are defined in `mise.toml`. Run `mise tasks` to discover available tasks.

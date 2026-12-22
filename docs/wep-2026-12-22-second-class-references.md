@@ -6,8 +6,8 @@
 > — Graydon Hoare, the creator of Rust, quoted in
 > [Second-Class References](https://borretti.me/article/second-class-references/)
 
-Status: proposed. Nothing here is implemented, and the specification still
-states the model this replaces.
+Status: adopted, and not implemented yet. The specification states the model this
+replaces until the [roadmap](#roadmap) reaches each rule.
 
 ## Context
 
@@ -424,19 +424,21 @@ error only for a program that was already wrong.
 
 ## Roadmap
 
-- [ ] The parts that carry risk are written in the new form as a trial: the
-  iterators of `List`, the index of `HashMap`, `StrSlice`, `core:serde`, Rill's
-  `Signal`, and a part of Gale that stores references.
-- [ ] The specification states every rule above.
+Each step writes its rules into the specification in the same change, since the
+examples there quote fixtures that compile.
+
+- [ ] `move` is accepted, the corpus writes it, and then no variable moves
+  without it.
 - [ ] Projections exist, and indexing goes through them.
-- [ ] `move` exists, and no variable moves without it.
 - [ ] `Shared<T>` is a `struct` with `value`.
 - [ ] A closure copies what it reads and is lent what it writes, and `fn mut` is
   gone.
 - [ ] Iterators and slices are values.
-- [ ] The corpus holds no stored or returned reference, one package at a time.
-  Each package is benchmarked before and after, and what became slower picks
-  the next elision to improve.
+- [ ] Gale holds no stored or returned reference, and is no slower for it. It
+  goes first because it spends the most time in copies.
+- [ ] The rest of the corpus holds none either, one package at a time. Each is
+  benchmarked before and after, and what became slower picks the next elision to
+  improve.
 - [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
   of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
   `lost_write` are gone.
