@@ -680,14 +680,17 @@ means the argument the trait is reached at. Under `S: Store<i32>`,
 `Holder<i32>`'s `Out` and one of `Holder<String>`'s are two types.
 
 A trait reference writes an argument for every parameter that has no default,
-so `H: Holder` is an error where `Holder`'s parameter has none. A projection
-therefore always names the arguments its trait is reached at.
+so `H: Holder` is an error where `Holder`'s parameter has none. This holds for
+a parameter after a pack too: under `trait Foo<..P, K>`, `T: Foo` writes no
+`K`. A projection therefore always names the arguments its trait is reached at.
 
-A bound's argument cannot project through that bound. In `T: Conv<T::Out>`,
+A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
 where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
-argument it is written in: a type defined by itself. The same holds for a
-supertrait, which bounds `Self`. A parameter of its own names the type instead:
-`T: Conv<O, Out = O>`.
+argument it is written in: a type defined by itself. Two bounds projecting
+through each other do the same: in `T: A<T::X> + B<T::Y>`, where `B` declares
+`X` and `A` declares `Y`, each projection is read at the other. The same holds
+for supertraits, which bound `Self`. A parameter of its own names the type
+instead: `T: Conv<O, Out = O>`.
 
 ### Blanket Implementations
 
@@ -930,10 +933,9 @@ The last call is a compile error: `&mut Counter` does not implement `Bump`.
 A bound that writes no argument names the declared default. `T: Add` is
 `Add<Self>` (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)),
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
-parameter with no default is left open by a bound that writes nothing there:
-`T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
-So a call through it cannot leave out a default that reads `K`.
-`T: Pick<String>` names it, and holds only for `impl Pick<String>`.
+parameter with no default takes a written argument (see
+[Generic Associated Types](#generic-associated-types)): `T: Pick<String>` holds
+only for `impl Pick<String>`.
 
 A bound that writes an argument asks for that argument. `T: Add<Inch>` reaches
 `impl Add<Inch> for Cm`. On an `Inch` receiver it reaches `impl Add for Inch`,

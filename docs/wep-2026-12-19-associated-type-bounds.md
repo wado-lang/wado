@@ -176,8 +176,9 @@ a type implementing the trait twice could have one impl's answer stand for the
 other's.
 
 A bound whose argument projects through itself, `T: Conv<T::Out>`, names a type
-defined by itself. Rust rejects it as a cycle. `T: Conv<O, Out = O>` says the
-same with a parameter of its own.
+defined by itself, and so do two bounds projecting through each other,
+`T: A<T::X> + B<T::Y>`. Rust rejects either as a cycle. `T: Conv<O, Out = O>`
+says the same with a parameter of its own.
 
 Neither form appeared outside the compiler's own fixtures, so the refusal costs
 no program its expressiveness. The one thing the first form said that nothing

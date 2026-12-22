@@ -639,7 +639,11 @@ pub enum TypeError {
     /// A bound's argument projecting through that bound (`T: Conv<T::Out>`).
     ProjectionThroughOwnBound {
         projection: String,
-        trait_name: String,
+        /// The bound declaring the projected name.
+        through: String,
+        /// The bound the projection is written in, where another than
+        /// `through`, whose arguments project back to it.
+        written_in: Option<String>,
         assoc_name: String,
         span: Span,
     },
@@ -2084,17 +2088,27 @@ impl TypeError {
             }
             TypeError::ProjectionThroughOwnBound {
                 projection,
-                trait_name,
+                through,
+                written_in,
                 assoc_name,
                 span,
-            } => (
-                Code::TypeMismatch,
-                format!(
-                    "`{projection}` projects through `{trait_name}`, the bound it is an argument of; \
-                     name it with a parameter of its own, bound by `{assoc_name} = …`"
-                ),
-                *span,
-            ),
+            } => {
+                let cycle = match written_in {
+                    None => format!("`{through}`, the bound it is an argument of"),
+                    Some(written_in) => format!(
+                        "`{through}`, whose arguments project back through `{written_in}`, \
+                         the bound it is an argument of"
+                    ),
+                };
+                (
+                    Code::TypeMismatch,
+                    format!(
+                        "`{projection}` projects through {cycle}; name it with a parameter of its \
+                         own, bound by `{assoc_name} = …`"
+                    ),
+                    *span,
+                )
+            }
             TypeError::UnknownFunction { name, span } => (
                 Code::UndefinedVariable,
                 format!("unknown function '{}'", unalias_namespace_member(name)),

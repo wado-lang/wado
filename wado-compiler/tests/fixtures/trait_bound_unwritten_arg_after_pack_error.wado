@@ -1,0 +1,15 @@
+// A parameter after a pack is written too: the pack takes the run before it,
+// so a bound writing nothing leaves `K` without an argument.
+
+trait Foo<..P, K> with () {
+    fn get(&self) -> K;
+}
+
+fn f<T: Foo>(t: &T) -> i32 {
+    return 1;
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:9: analysis error: `Foo` takes `K`, which has no default; write `Foo<…>`"}

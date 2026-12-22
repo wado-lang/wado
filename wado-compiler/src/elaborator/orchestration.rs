@@ -96,45 +96,66 @@ struct BoundBindingsChecked<'a> {
 }
 
 impl BoundBindingsChecked<'_> {
-    /// Report each projection off `base` that one of `bounds`, the bounds on
-    /// `base`, writes in its arguments and reaches through itself: `T::Out` in
-    /// `T: Conv<T::Out>` is `Conv`'s `Out` at that very argument, a type
-    /// written in terms of itself. A name another bound declares too is
-    /// ambiguous instead, and reported as such.
-    fn reject_projections_through_own_bound(&mut self, base: AstId, bounds: &[ast::TraitBound]) {
-        let declaring = |bound: &ast::TraitBound, name: &str| {
-            let trait_ = self.resolutions.bound_decl(bound)?;
-            self.trait_env.trait_declaring_assoc_type(&trait_, name)
-        };
-        let mut errors = Vec::new();
-        for bound in bounds {
-            let mut projections = ProjectionsOff {
-                base,
-                resolutions: self.resolutions,
-                found: Vec::new(),
-            };
-            for arg in &bound.type_args {
-                projections.visit_type(arg);
-            }
-            for projection in projections.found {
-                let Some(owner) = declaring(bound, &projection.name) else {
-                    continue;
+    /// Report each projection off `base` that a bound among `bounds`, the
+    /// bounds on `base`, writes in its arguments and that reaches back to that
+    /// bound: `T::Out` in `T: Conv<T::Out>` is `Conv`'s `Out` at that very
+    /// argument, and in `T: A<T::X> + B<T::Y>` each of `T::X` and `T::Y` is
+    /// read at the other. Either is a type written in terms of itself. A name
+    /// two bounds declare is ambiguous instead, and reported as such.
+    fn reject_cyclic_bound_projections(&mut self, base: AstId, bounds: &[ast::TraitBound]) {
+        // Each bound's argument projections, with the bound declaring each.
+        let through: Vec<Vec<(&ast::NamespacedGenericType, usize)>> = bounds
+            .iter()
+            .map(|bound| {
+                let mut projections = ProjectionsOff {
+                    base,
+                    resolutions: self.resolutions,
+                    found: Vec::new(),
                 };
-                let ambiguous = bounds
-                    .iter()
-                    .filter_map(|other| declaring(other, &projection.name))
-                    .any(|other| other != owner);
-                if !ambiguous {
-                    errors.push(TypeError::ProjectionThroughOwnBound {
+                for arg in &bound.type_args {
+                    projections.visit_type(arg);
+                }
+                (projections.found.into_iter())
+                    .filter_map(|projection| {
+                        let mut declaring = bounds.iter().enumerate().filter(|(_, other)| {
+                            self.resolutions.bound_decl(other).is_some_and(|trait_| {
+                                self.trait_env
+                                    .trait_declaring_assoc_type(&trait_, &projection.name)
+                                    .is_some()
+                            })
+                        });
+                        let (owner, _) = declaring.next()?;
+                        declaring.next().is_none().then_some((projection, owner))
+                    })
+                    .collect()
+            })
+            .collect();
+        let reaches = |from: usize, target: usize| {
+            let mut seen = vec![false; bounds.len()];
+            let mut stack = vec![from];
+            while let Some(at) = stack.pop() {
+                if at == target {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[at], true) {
+                    stack.extend(through[at].iter().map(|&(_, owner)| owner));
+                }
+            }
+            false
+        };
+        for (at, bound) in bounds.iter().enumerate() {
+            for &(projection, owner) in &through[at] {
+                if reaches(owner, at) {
+                    self.errors.push(TypeError::ProjectionThroughOwnBound {
                         projection: namespaced_name(&projection.namespace, &projection.name),
-                        trait_name: bound.written_name(),
+                        through: bounds[owner].written_name(),
+                        written_in: (owner != at).then(|| bound.written_name()),
                         assoc_name: projection.name.clone(),
                         span: projection.span,
                     });
                 }
             }
         }
-        self.errors.extend(errors);
     }
 }
 
@@ -160,14 +181,14 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
     fn visit_item(&mut self, item: &ast::Item) {
         // A trait's supertraits bound its `Self`, which the trait binds.
         if let ast::Item::Trait(decl) = item {
-            self.reject_projections_through_own_bound(decl.id, &decl.supertraits);
+            self.reject_cyclic_bound_projections(decl.id, &decl.supertraits);
         }
         ast::walk_item(self, item);
     }
 
     fn visit_generic_params(&mut self, params: &[ast::GenericParam]) {
         for param in params {
-            self.reject_projections_through_own_bound(param.id, &param.bounds);
+            self.reject_cyclic_bound_projections(param.id, &param.bounds);
         }
         ast::walk_generic_params(self, params);
     }
