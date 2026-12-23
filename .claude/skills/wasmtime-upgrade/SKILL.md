@@ -21,6 +21,9 @@ A new default limit on a store guards against an untrusted guest, and a Wado
 guest is the user's own program. `guest_store` in `wado-host/src/engine.rs`
 lifts each such cap, and every host builds its guest stores through it.
 
+Where the new version turns on by default what `wado-host/src/engine.rs` sets,
+delete the setting. `Config::features` in `vendor/wasmtime` has the defaults.
+
 ## 2. Re-pin the root workspace
 
 In the root `Cargo.toml`:
