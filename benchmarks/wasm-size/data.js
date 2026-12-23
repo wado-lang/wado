@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798016790797,
+  "lastUpdate": 1798021552319,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99277,6 +99277,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/948593c38fcb9c8cf039b296a877856a20321475"
         },
         "date": 1798016790312,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e2f0aca9b12f88916f06c88222ee4dfc316a6212",
+          "message": "Merge pull request #3210 from wado-lang/claude/loam-operators-on-device\n\nfeat(loam): hold operators to onnxruntime on PJRT and WebGPU too",
+          "timestamp": "2026-12-23T18:35:34+09:00",
+          "tree_id": "aa642fad3bf17d44cafd17bddbe4dd42ec7d0cdc",
+          "url": "https://github.com/wado-lang/wado/commit/e2f0aca9b12f88916f06c88222ee4dfc316a6212"
+        },
+        "date": 1798021551002,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
