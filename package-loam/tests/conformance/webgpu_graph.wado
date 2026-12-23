@@ -124,16 +124,14 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ex)),
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ey)),
     ], &[]);
-    println(`compiled elementwise ${apart(
-        &mut gpu,
-        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
-        &want_every,
-    )}`);
-    println(`compiled arcs ${apart(
-        &mut gpu,
-        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[1]),
-        &want_arcs,
-    )}`);
+    let wants = [
+        ["elementwise", want_every],
+        ["arcs", want_arcs],
+    ] as List<[String, CpuTensor<f32, [cases::A]>]>;
+    for let [i, [name, want_compiled]] of wants.into_iter().enumerate() {
+        let computed = typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[i]);
+        println(`compiled ${name} ${apart(&mut gpu, &computed, &want_compiled)}`);
+    }
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();
