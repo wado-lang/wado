@@ -1287,6 +1287,15 @@ pub(super) fn descriptor_path(file: &File) -> io::Result<PathBuf> {
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }
 
+/// Whether `killpg` failed with `err` because no member of the group is left.
+pub(super) fn group_is_gone(err: &io::Error) -> bool {
+    err.raw_os_error() == Some(libc::ESRCH)
+}
+
+/// Wait until `group`, reported stopped, can take a `SIGCONT`. Linux loses none
+/// sent to a thread still on its way to stop, so there is nothing to wait for.
+pub(super) fn settle(_group: libc::pid_t) {}
+
 /// A standard stream the child inherits on a file. The child may open it again
 /// through `/dev/stdin`, `/dev/stdout` or `/dev/fd/N`, which Landlock judges
 /// on the file wherever it lies, so the file is granted for the direction the
