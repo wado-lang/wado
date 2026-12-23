@@ -92,6 +92,10 @@ test "a fence four columns in is indented code, and closes nothing" {
     assert fenced_code_blocks("```wado\nx\n    ```\n```\n")[0].code == "x\n    ```\n";
 }
 
+test "a fence in a paragraph's lazy line is text" {
+    assert fenced_code_blocks("100. a\n    ```wado\n    x\n    ```\n").is_empty();
+}
+
 test "a fence a tab indents is read by its column" {
     assert fenced_code_blocks("para\n\n\t```wado\n\tx\n\t```\n").is_empty();
 

@@ -201,6 +201,34 @@ test "parse_document starts the content of a bare marker one column out" {
     }
 }
 
+test "parse_document keeps a lazy line as text in every container around it" {
+    for let source of ["100. a\n    - b", "-    a\n    # b", "100. - a\n    - b", "100. > a\n    > b"] {
+        let mut blocks = doc_children(source);
+        while !blocks[0] matches { Paragraph(_) } {
+            assert blocks.len() == 1;
+            blocks = match blocks[0] {
+                List(list) => list.items[0].children,
+                BlockQuote(quoted) => quoted,
+                _ => panic("expected a List or a BlockQuote node"),
+            };
+        }
+        assert blocks.len() == 1;
+    }
+}
+
+test "parse_document reads what follows a box as text" {
+    let children = doc_children("- [ ] # a\n- [x] ```wado\n      b\n      ```");
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items.len() == 2;
+    for let item of list.items {
+        assert item.marker matches { Some(_) };
+        assert item.children.len() == 1;
+        assert item.children[0] matches { Paragraph(_) };
+    }
+}
+
 test "parse_document reads a box with nothing after it as text" {
     let children = doc_children("- [ ]\n\n  text");
     assert children.len() == 1;

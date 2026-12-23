@@ -55,6 +55,9 @@ internal fn parse_document<S: AsStrSlice>(source: S) -> Node {
 struct Line {
     text: String,
     column: i32,
+    /// What holds the line has read it as paragraph text, so it starts no
+    /// block, whatever it looks like.
+    is_text: bool = false,
 }
 
 impl Line {
@@ -64,6 +67,11 @@ impl Line {
 
     fn is_blank(&self) -> bool {
         return is_blank(&self.text);
+    }
+
+    /// The line as paragraph text, which keeps no indentation.
+    fn as_text(&self) -> Line {
+        return Line { ..self.dedent(self.indent()), is_text: true };
     }
 
     /// How many columns of whitespace the line starts with.
@@ -134,35 +142,31 @@ fn build_document(lines: &List<Line>, refs: &RefTable) -> Node {
 
 // --- link reference definitions (first pass) ---
 
+/// The definitions of a document, wherever they stand. What its blocks are does
+/// not depend on what its links resolve to, so a parse with no definition known
+/// finds them all.
 fn collect_ref_defs(lines: &List<Line>) -> RefTable {
     let mut table = new_ref_table();
-    let n = lines.len();
-    let mut start = 0;
-    if let Some([_, consumed]) = try_front_matter(lines) {
-        start = consumed;
-    }
-    let mut in_fence = false;
-    let mut fence_ch = '`';
-    let mut fence_len = 0;
-    for let mut i = start; i < n; i += 1 {
-        let chars = lines[i].chars();
-        if in_fence {
-            if is_code_fence_close(&chars, fence_ch, fence_len) {
-                in_fence = false;
-            }
-            continue;
-        }
-        if let Some([ch, flen, _info]) = fence_marker(&chars) {
-            in_fence = true;
-            fence_ch = ch;
-            fence_len = flen;
-            continue;
-        }
-        if let Some(def) = try_ref_def_line_chars(&chars) {
-            ref_table_insert(&mut table, def);
-        }
+    if lines.into_iter().any(|line| line.text.contains("]:")) {
+        insert_ref_defs(&[build_document(lines, &table)], &mut table);
     }
     return table;
+}
+
+fn insert_ref_defs(nodes: &List<Node>, table: &mut RefTable) {
+    for let node of nodes {
+        match node {
+            Node::LinkReferenceDef(def) => ref_table_insert(table, *def),
+            Node::Document(children) | Node::BlockQuote(children) => insert_ref_defs(children, table),
+            Node::List(list) => {
+                for let item of &list.items {
+                    insert_ref_defs(&item.children, table);
+                }
+            },
+            _ => {
+            },
+        }
+    }
 }
 
 /// Parses a `[label]: url "title"` line from its materialized `chars`, or
@@ -255,7 +259,7 @@ fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &Re
             continue;
         }
         let chars = line.chars();
-        if !para.is_empty() && !line.interrupts_paragraph(false) && !table_starts_at(lines, i, end) {
+        if line.is_text || !para.is_empty() && !line.interrupts_paragraph(false) && !table_starts_at(lines, i, end) {
             para.push(line.text);
             i += 1;
             continue;
@@ -725,10 +729,10 @@ fn parse_blockquote(lines: &List<Line>, start: i32, end: i32, origin: i32, refs:
     let mut inner = ContainerLines {};
     let mut k = start;
     while k < end {
-        if is_blockquote(&lines[k].chars()) {
+        if !lines[k].is_text && is_blockquote(&lines[k].chars()) {
             // The marker is the `>` and one column after it.
             inner.claim(lines[k].dedent(3).after(1).dedent(1));
-        } else if !inner.take_lazy(&lines[k], lines[k], refs) {
+        } else if !inner.take_lazy(&lines[k], refs) {
             break;
         }
         k += 1;
@@ -857,7 +861,7 @@ fn parse_list(
                 j += 1;
                 continue;
             }
-            if inner.take_lazy(&lines[j], lines[j].dedent(content_col), refs) {
+            if inner.take_lazy(&lines[j], refs) {
                 j += 1;
                 continue;
             }
@@ -879,7 +883,8 @@ fn parse_list(
     return k;
 }
 
-/// The box a list item starts with and what follows it. A box is one only with
+/// The box a list item starts with and what follows it. GFM puts a box at the
+/// start of a paragraph, so what follows is text. A box is one only with
 /// whitespace and text after it; alone, it is the item's text.
 fn strip_task_marker(line: &Line) -> [Option<TaskMarker>, Line] {
     let chars = line.text.to_chars();
@@ -889,7 +894,7 @@ fn strip_task_marker(line: &Line) -> [Option<TaskMarker>, Line] {
             let checked = chars[1] matches { 'x' | 'X' };
             return [
                 Option::Some(TaskMarker { checked }),
-                rest.dedent(1),
+                rest.as_text(),
             ];
         }
     }
@@ -911,6 +916,9 @@ impl Line {
     /// if ordered, so a wrapped `2010) …` stays text. A lazy line ends at any
     /// marker, as commonmark.js and markdown-it read it.
     fn interrupts_paragraph(&self, lazy: bool) -> bool {
+        if self.is_text {
+            return false;
+        }
         let chars = self.chars();
         if html_block_interrupts_paragraph(&chars)
             || fence_marker(&chars) matches { Some(_) }
@@ -944,13 +952,13 @@ impl ContainerLines {
         self.open_paragraph = null;
     }
 
-    /// Takes `line` (as `stored`) if it continues the open paragraph lazily:
-    /// it must start no block of its own.
-    fn take_lazy(&mut self, line: &Line, stored: Line, refs: &RefTable) -> bool {
+    /// Takes `line` if it continues the open paragraph lazily: it must start no
+    /// block of its own.
+    fn take_lazy(&mut self, line: &Line, refs: &RefTable) -> bool {
         if line.is_blank() || line.interrupts_paragraph(true) || !self.ends_in_paragraph(refs) {
             return false;
         }
-        self.lines.push(stored);
+        self.lines.push(line.as_text());
         return true;
     }
 
