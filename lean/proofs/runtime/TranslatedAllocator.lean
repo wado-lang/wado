@@ -703,6 +703,13 @@ structure Heap (bs : List Blk) (bins : Nat → List Nat) (fr : Nat) (mem : Mem) 
   req : ∀ b ∈ bs, b.used → 0 < b.req ∧ b.req + 16 ≤ b.size
   live : ∀ p n, (p, n) ∈ mem.blocks ↔ ∃ b ∈ bs, b.used = true ∧ b.addr + 8 = p ∧ b.req = n
 
+/-- A heap with no block records has handed out no block. -/
+theorem Heap.nil_blocks {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap [] bins fr mem) :
+    mem.blocks = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun x hx => by
+    obtain ⟨b, hb, -⟩ := (h.live x.1 x.2).mp hx
+    exact absurd hb List.not_mem_nil
+
 theorem nth_lt {l : List Nat} {n : Nat} (h : n < l.length) : nth l n = l[n] := by
   simp [nth, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
 

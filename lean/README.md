@@ -413,8 +413,10 @@ toolchain that the libraries the task builds import, those included.
   past a bad one. So under the default `max_output` of `i32::MAX`, it covers
   a stream whose blocks write under about 2^29 bytes, whether `zlibAt`
   succeeds or fails. `Output::new` keeps a `max` 273 below
-  `i32::MAX` (`clampMax`), which no output that fits reaches. It states
-  nothing of the heap it leaves. `zlib_at_reaches` states the same of
+  `i32::MAX` (`clampMax`), which no output that fits reaches. Whatever it
+  returns, it leaves the heap holding no block (`mem'.blocks = []`): the run
+  frees every block it takes. `OutG` and `Around` carry the blocks `E` a run
+  never touches, which are none from a fresh instance. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
   is an instance of `decompress_of`, which takes the spec's result before the
   check for trailing data and what `decode_at` and the loop over the members
@@ -422,8 +424,8 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateRaw.decompress_raw_eq`: `decompress_eq` for a raw DEFLATE
   stream, against `Zlib.decompress .raw`, with `rawPeak data`, what the
   spec's blocks write, in place of `peak data`. On an empty input `inflate_raw_ex` takes the table
-  block before it fails, so `decompress_of` lets `decode_at` there change the
-  heap (`raw_empty`).
+  block before it fails and frees it, so `decompress_of` lets `decode_at` there
+  change the heap as long as it leaves no block (`raw_empty`).
 - `TranslatedInflateZlib.decode_zlib_eq`,
   `TranslatedInflateRaw.decode_raw_eq` and `TranslatedGzip.decode_gzip_eq`:
   run after `init` from a fresh instance, the translated `decode` returns what

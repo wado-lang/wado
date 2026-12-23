@@ -181,6 +181,7 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
       (∀ k, k < cap → mem'.bytes[P' + k]! = mem.bytes[P + k]! ∧ mem'.written[P' + k]! = mem.written[P + k]!) ∧
       mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
+      (∀ x ∈ mem'.blocks, x.1 = P' ∨ x ∈ mem.blocks ∧ x.1 ≠ P) ∧
       ∀ q m, (q, m) ∈ mem.blocks → q ≠ P → (q, m) ∈ mem'.blocks ∧ (q + m ≤ P' ∨ P' + B' ≤ q) ∧
         ∀ j, q ≤ j → j < q + m → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
   have hR : L + n ≤ reserveLen cap L n ∧ reserveLen cap L n < 2 ^ 31 := grownSize_bounds cap (L + n) (by omega) hn
@@ -188,7 +189,8 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
   by_cases hfit : reserveLen cap L n ≤ B
   · have hPB : (P, B) ∈ mem.blocks := hown.resolve_right (by omega)
     refine ⟨mem, P, B, bs, bins, fr, ?_, h, Nat.le_refl _, hPB, hR.1, hfit, hB31, .inl ⟨rfl, rfl⟩, fun k _ => ⟨rfl, rfl⟩, rfl,
-      fun _ _ => rfl, fun q m hq hqP => ⟨hq, h.apart hq hPB hqP, fun _ _ _ => ⟨rfl, rfl⟩⟩⟩
+      fun _ _ => rfl, fun x hx => (Classical.em (x.1 = P)).imp id (⟨hx, ·⟩),
+      fun q m hq hqP => ⟨hq, h.apart hq hPB hqP, fun _ _ _ => ⟨rfl, rfl⟩⟩⟩
     rw [bind_ok _ _ _ _ _ _ (lengthen_fits mem F o.bytes P B cap _ hb hcap (by omega) hfit hB31), ← hb]
     rfl
   · obtain ⟨mem', p, bs', bins', fr', hr, h', hfr', hsz', hbl, hGn, hcp, hce, hgl, hko⟩ :=
@@ -196,9 +198,13 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
         (hroom (by omega))
     have hG := (grownSize_bounds B _ hB31 hR.2).2
     refine ⟨mem', p, grownSize B (reserveLen cap L n), bs', bins', fr', ?_, h', hsz', hbl ▸ List.mem_cons_self .., hR.1,
-      hGn, hG, .inr ⟨by omega, rfl, hfr'⟩, hcp, hce, hgl,
+      hGn, hG, .inr ⟨by omega, rfl, hfr'⟩, hcp, hce, hgl, fun x hx => ?_,
       fun q m hq hqP => ⟨?_, (hko q m hq hqP).1, (hko q m hq hqP).2⟩⟩
     · rw [bind_ok _ _ _ _ _ _ hr]; rfl
+    · rw [hbl, List.mem_cons, List.mem_filter] at hx
+      rcases hx with rfl | ⟨hx, hxP⟩
+      · exact .inl rfl
+      · exact .inr ⟨hx, by simpa using hxP⟩
     · rw [hbl]
       simp [hq, hqP]
 

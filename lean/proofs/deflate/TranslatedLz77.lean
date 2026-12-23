@@ -143,8 +143,8 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         { ptr := Int32.ofNat Qp, bytes := Int32.ofNat (32768 * 4) } m4 F = .ok ((), m5) := by
     intro m2 hm2
     obtain ⟨-, -, -, -, -, ⟨bs2, bins2, fr2, hh2, iP, iQh, iQp, ifr⟩, -⟩ := hm2
-    obtain ⟨m3, bs3, bins3, e3, hh3, hk3⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
-    obtain ⟨m4, bs4, bins4, e4, hh4, hk4⟩ := drop_ok m3 F Qh (32768 * 4) hh3
+    obtain ⟨m3, bs3, bins3, e3, hh3, hk3, -⟩ := drop_ok m2 F P data.size hh2 (Or.inl iP)
+    obtain ⟨m4, bs4, bins4, e4, hh4, hk4, -⟩ := drop_ok m3 F Qh (32768 * 4) hh3
       (Or.inl (hk3 _ iQh (by show Qh ≠ P; omega)))
     obtain ⟨m5, bs5, bins5, e5, hh5, -⟩ := drop_ok m4 F Qp (32768 * 4) hh4
       (Or.inl (hk4 _ (hk3 _ iQp (by show Qp ≠ P; omega)) (by show Qp ≠ Qh; omega)))

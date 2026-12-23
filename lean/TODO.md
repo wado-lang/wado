@@ -1,6 +1,5 @@
 # Lean TODO
 
-- [ ] Prove `decompress` leaves no block it allocated in the heap
 - [ ] A fast decoder, proved equal to the spec one
 - [ ] Translate a `Shared` cell of an aggregate
 - [ ] Translate a `&` to a place of a type mutated in place as Wado means it,

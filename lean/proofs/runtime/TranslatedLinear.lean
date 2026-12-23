@@ -62,15 +62,17 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     (h : Heap bs bins fr mem) (ho : Owns mem P B) :
     ∃ mem' bs' bins', «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem') ∧ Heap bs' bins' fr mem' ∧
-      ∀ x ∈ mem.blocks, x.1 ≠ P → x ∈ mem'.blocks := by
+      (∀ x ∈ mem.blocks, x.1 ≠ P → x ∈ mem'.blocks) ∧ ∀ x ∈ mem'.blocks, x ∈ mem.blocks ∧ x.1 ≠ P := by
   simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
   rcases ho with hb | ⟨rfl, rfl⟩
   · obtain ⟨mem', bs', bins', hr, hh, hbl, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
-    refine ⟨mem', bs', bins', ?_, hh, fun x hx hxP => ?_⟩
+    refine ⟨mem', bs', bins', ?_, hh, fun x hx hxP => ?_, fun x hx => ?_⟩
     · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure]
     · rw [hbl, List.mem_filter]
       exact ⟨hx, by simpa using hxP⟩
-  · refine ⟨mem, bs, bins, ?_, h, fun x hx _ => hx⟩
+    · rw [hbl, List.mem_filter] at hx
+      exact ⟨hx.1, by simpa using hx.2⟩
+  · refine ⟨mem, bs, bins, ?_, h, fun x hx _ => hx, fun x hx => ⟨hx, Nat.pos_iff_ne_zero.mp (h.block hx).1⟩⟩
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
