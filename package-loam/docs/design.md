@@ -599,8 +599,8 @@ A program after a host step must not read a weight the step has since written.
 So `split` computes a value that reads only weights again in each program that
 reads it, rather than passing it across the step.
 
-`tests/conformance/operators_test.wado`'s `QMoeLayers` runs two layers that share
-pools holding 6 of their 8 experts, on `Cpu`. Over two layers onnxruntime sits up
+The operator case `QMoeLayers` runs two layers that share pools holding 6 of
+their 8 experts, on every backend. Over two layers onnxruntime sits up
 to 4e-4 from the value computed in f64, so the case holds Loam to that value.
 `held_experts.wado` holds each device's run of it to the same device's run with
 every expert held. Its second token is ill-conditioned: a device parts from

@@ -196,6 +196,24 @@ fn loams_programs_compute_what_its_cpu_graph_does() {
     }
 }
 
+/// Each operator Loam lowers computes on the device what onnxruntime does.
+/// Unoptimized, which compiles the file in under half the time.
+#[test]
+#[ignore = "needs a plugin: run `mise run test-pjrt`"]
+fn loams_operators_compute_what_onnxruntime_does() {
+    let wado = std::env::var_os("WADO").expect("`mise run test-pjrt` sets WADO");
+    let mut command = Command::new(wado);
+    command
+        .args(["test", "-O0", "--on"])
+        .arg(env!("CARGO_BIN_EXE_wado-run-pjrt"));
+    let output = output_of(
+        command,
+        "../package-loam/tests/conformance/operators_pjrt_test.wado",
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+}
+
 /// A checkpoint larger than the guest may grow to, over two files, loads onto
 /// the device a tensor at a time.
 #[test]

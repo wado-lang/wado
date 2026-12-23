@@ -440,6 +440,23 @@ fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
     assert_loam_conformance("webgpu_graph.wado");
 }
 
+/// Each operator Loam lowers computes on the device what onnxruntime does.
+/// Unoptimized, which compiles the file in under half the time.
+#[test]
+fn loams_operators_compute_what_onnxruntime_does() {
+    let output = Command::new(&*WADO)
+        .args(["test", "-O0", "--on"])
+        .arg(env!("CARGO_BIN_EXE_wado-run-webgpu"))
+        .arg(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../package-loam/tests/conformance/operators_webgpu_test.wado"),
+        )
+        .output()
+        .expect("running wado test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "stdout: {stdout}");
+}
+
 /// An error the device reports stops Loam at its next read back, rather than
 /// leaving every later pass to compute on what an invalid buffer holds.
 #[test]

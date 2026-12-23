@@ -45,10 +45,19 @@ Test outward from the change:
 
 1. The test of the file changed, such as `tests/runtime/recorded_test.wado`.
 2. `cargo test --test compute loam` in `wado-run-webgpu/`, for a change
-   `WebGpuBackend` runs. It checks each result against `Cpu`'s.
+   `WebGpuBackend` runs. It checks each graph against `Cpu`, and each operator
+   against onnxruntime.
 3. `mise run test-pjrt`, for a change `PjrtBackend` or the StableHLO writer
    runs. It does the same on XLA's CPU plugin, and compiles for a TPU.
 4. `wado test package-loam`.
+
+The operators alone run on a device through `wado test`, which takes
+`--test-name` to run one case:
+
+```sh
+wado test -O0 --on "wado run-pjrt" package-loam/tests/conformance/operators_pjrt_test.wado
+wado test -O0 --on "wado run-webgpu" package-loam/tests/conformance/operators_webgpu_test.wado
+```
 
 ## Oracles
 
@@ -59,10 +68,20 @@ wrong. `semantics_test.wado` covers shape arithmetic over a symbolic length, at
 two lengths. `mise run loam-oracle-operators` and `loam-oracle-semantics`
 rewrite them: one small model per case and what onnxruntime computes from it.
 Where onnxruntime departs from the operator's definition, as `QMoE` does on
-`normalize_routing_weights`, the oracle computes the definition instead. The
-test builds each model as the generator would and runs the result under
-`core:eval`, so a refused build, a trap and a wrong answer each show as a
-difference from onnxruntime.
+`normalize_routing_weights`, the oracle computes the definition instead.
+
+`semantics_test.wado` builds each model as the generator would and runs the
+result under `core:eval`, so a refused build, a trap and a wrong answer each
+show as a difference from onnxruntime.
+
+The operator cases run on every backend. `loam-oracle-operators` also writes
+`operators/cases.wado`, which imports every model through Kiln, so a test file
+compiles Loam's runtime once for them all. A model Loam refuses therefore stops
+the whole file, and the build's error names it: add a case once Loam lowers its
+operator. The task writes the devices' tests too, `operators_pjrt_test.wado` and
+`operators_webgpu_test.wado`. `operators_test.wado` runs `Cpu`, is written by
+hand, and gives each case a title. The oracle's spec of a case says how far a
+device may sit from the output, and which device does not match it yet.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
 which downloads onnxruntime when it first builds. Each session runs on one
