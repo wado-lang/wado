@@ -1,5 +1,5 @@
-// A newtype whose base has no end is reported once, where its own base is
-// written, however another newtype reaches it.
+// A newtype whose base has no end is reported once, where it is written, and
+// not again at another newtype that reaches it.
 
 trait Src {
     type Item;
@@ -21,4 +21,4 @@ struct Held {
 export fn run() {}
 
 __DATA__
-{"compile_error": ":8:27: analysis error: unknown type 'T::Item'"}
+{"compile_error": ":14:17: analysis error: `Batch<Same>` wraps no type: `Same::Item` does not lead to one"}

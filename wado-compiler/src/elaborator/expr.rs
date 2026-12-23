@@ -1518,11 +1518,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The prefix was answered for in the module that wrote it, so a
         // reference inside a foreign default resolves in the declaring module.
         // A bare case (`None`, `Leaf`) has none: the expected type supplies it.
+        let turbofish = &ident.type_args;
         let (owner, spelled) = if ident.owner_segment().is_some() {
-            (self.case_owner_of_path(ident)?, ident.name.clone())
+            let owner = self.case_owner_of_path(ident, turbofish, expected_type)?;
+            (owner, ident.name.clone())
         } else {
             match self.bare_case(ident, expected_type) {
-                BareCase::Of { owner, spelled } => (self.case_owner_of_decl(owner)?, spelled),
+                BareCase::Of { owner, spelled } => {
+                    let owner =
+                        self.case_owner_of_decl(owner, turbofish, expected_type, ident.span)?;
+                    (owner, spelled)
+                }
                 BareCase::NeedsContext => return Some(TypeTable::ERROR),
                 BareCase::None => return None,
             }

@@ -1,0 +1,67 @@
+// A newtype whose whole base is an associated type names the cases of what the
+// type answers: bare, qualified, and through another newtype.
+
+trait Src {
+    type Item;
+}
+
+variant Shape { Circle(i32), Square }
+enum Hue { Red, Blue }
+variant G<T> { J(T), N }
+
+struct Shapes {}
+struct Hues {}
+struct Generic {}
+
+impl Src for Shapes {
+    type Item = Shape;
+}
+
+impl Src for Hues {
+    type Item = Hue;
+}
+
+impl Src for Generic {
+    type Item = G<i32>;
+}
+
+type V<T: Src> = T::Item;
+type W<T: Src> = V<T>;
+
+struct Holder {
+    shape: W<Shapes>,
+    hue: V<Hues>,
+}
+
+fn radius(w: W<Shapes>) -> i32 {
+    return match w { Circle(n) => n, _::Square => 0 };
+}
+
+fn ninth<T: Src<Item = Shape>>(_t: &T) -> V<T> {
+    return Circle(9);
+}
+
+test "a bare case" {
+    assert radius(Circle(3)) == 3;
+    assert radius(Square) == 0;
+    let held = Holder { shape: Square, hue: Red };
+    assert held.shape matches { _::Square };
+    assert held.hue == V::<Hues>::Red;
+    assert ninth(&Shapes {}) matches { Circle(n) && n == 9 };
+    let j: V<Generic> = J(7);
+    assert j matches { J(n) && n == 7 };
+    let none: V<Generic> = N;
+    assert none matches { _::N };
+}
+
+test "a qualified case" {
+    assert radius(W::<Shapes>::Square) == 0;
+    assert radius(W::<Shapes>::Circle(4)) == 4;
+    assert radius(W::Circle::<Shapes>(5)) == 5;
+    assert radius(W::Circle(6)) == 6;
+    assert radius(W::Square) == 0;
+    assert V::<Generic>::J(8) matches { J(n) && n == 8 };
+}
+
+__DATA__
+{"test": {}}

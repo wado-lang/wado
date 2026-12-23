@@ -1251,7 +1251,8 @@ impl<'a> Query<'a> {
         asked: &ParamArgs,
         defaults: UnwrittenArgs,
     ) -> Option<TargetMatch> {
-        let depth = u32::try_from(self.questions.asked()).expect("fewer than 2^32 open questions");
+        // Counted from the outermost question, whose own matches may be open.
+        let depth = u32::try_from(self.open()).expect("fewer than 2^32 open questions");
         let mut unifier = Unifier::new(depth);
         // A variable may yet be a reference.
         unifier.undecided =

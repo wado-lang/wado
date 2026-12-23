@@ -1105,6 +1105,14 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A generic newtype at arguments whose associated type its base names and
+    /// no impl answers, or whose answer leads back to the newtype without end.
+    NewtypeOverNoType {
+        newtype: String,
+        projection: String,
+        span: Span,
+    },
+
     /// A trait reaches itself through its supertrait clause, so no type could
     /// ever satisfy the obligation. `chain` is the path back to the trait,
     /// starting and ending at it (`A -> B -> A`).
@@ -2708,6 +2716,15 @@ impl TypeError {
                     "circular newtype: '{name}' names itself in its own base via {}",
                     chain.join(" -> ")
                 ),
+                *span,
+            ),
+            TypeError::NewtypeOverNoType {
+                newtype,
+                projection,
+                span,
+            } => (
+                Code::UnknownType,
+                format!("`{newtype}` wraps no type: `{projection}` does not lead to one"),
                 *span,
             ),
             TypeError::CircularSupertrait {

@@ -62,11 +62,6 @@ impl OpenQuestions {
         }
     }
 
-    /// How many questions are open.
-    pub(super) fn asked(&self) -> usize {
-        self.asking.len()
-    }
-
     /// How many steps are open: questions, and projections being read.
     pub(super) fn steps(&self) -> usize {
         self.asking.len() + self.following.len()

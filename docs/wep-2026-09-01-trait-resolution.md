@@ -671,11 +671,13 @@ read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
 back with that base. Every newtype is declared before any field or payload is
 resolved, each after those its base or its bounds name. An instance fills its
 arguments in the base the declaration resolved, whatever they are, and the
-bounds where it is written answer what is left.
+bounds where it is written answer what is left. An associated type nothing
+answers there leaves the instance without a base, and is reported at the
+instance: the declaration is sound at other arguments.
 
 Questions repeat: `N<N<Nums>>` asks what `Nums` binds once for each projection
 naming it, at each level. So the questions under one outermost question share
-their answers, and nesting costs no exponential time. An answer reached by
+their answers, and nesting does not multiply them. An answer reached by
 coming back to an open question stands only inside that question, and is not
 shared.
 
