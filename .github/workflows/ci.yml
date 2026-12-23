@@ -483,7 +483,10 @@ jobs:
 
   test:
     name: Test
-    if: always()
+    # Not `always()`, which keeps a superseded run waiting for a runner for this
+    # job, and the run that replaces it waiting behind that. A job cancelled
+    # here reports `cancelled`, which the required check does not take.
+    if: ${{ !cancelled() }}
     needs: [build-wado, test-core, test-wado, test-gale, test-level, test-webgpu, test-sandbox, check-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 60
