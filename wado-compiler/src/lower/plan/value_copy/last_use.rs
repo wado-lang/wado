@@ -3313,6 +3313,7 @@ impl<'a> Analyzer<'a> {
     ) {
         let after = live.clone();
         let scrut_root = root_local(scrut);
+        let is_place = scrut_root.is_some() || referenced_place(scrut).is_some();
         let arm_binds: Vec<IndexSet<u32>> = arms
             .iter()
             .map(|arm| {
@@ -3344,11 +3345,20 @@ impl<'a> Analyzer<'a> {
                 for b in binds {
                     self.mark_read(*b, None, &mut arm_live);
                 }
-                let start = self.mutations.len();
-                self.walk_expr(guard, &mut arm_live, record);
-                let written = self.mutations[start..].iter().map(|m| m.path.root);
-                self.aliases_live
-                    .extend(written.filter(|root| binds.contains(root)));
+                if record {
+                    // They read the scrutinee again too. That is live in the
+                    // guard alone: the body may take what its bindings name.
+                    let mut guard_live = arm_live.clone();
+                    if is_place {
+                        self.walk_scrutinee(scrut, &[], &mut guard_live, false);
+                    }
+                    let start = self.mutations.len();
+                    self.walk_expr(guard, &mut guard_live, true);
+                    let written = self.mutations[start..].iter().map(|m| m.path.root);
+                    self.aliases_live
+                        .extend(written.filter(|root| binds.contains(root)));
+                }
+                self.walk_expr(guard, &mut arm_live, false);
             }
             // The binding holds its scrutinee's storage under a second name, so
             // it aliases storage something still reads when the scrutinee's chain

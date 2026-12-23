@@ -115,6 +115,56 @@ fn written_binding_of_a_temporary() -> i32 {
     };
 }
 
+fn grow_some(mut o: Option<Bag>) -> i32 {
+    if let Some(bag) = &mut o {
+        bag.xs.push(9);
+        return bag.xs.len();
+    }
+    return 0;
+}
+
+fn scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match bag {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn scrutinee_of_a_variant() -> i32 {
+    let o = some_bag(3);
+    return match o {
+        Some(_) && grow_some(o) > 100 => 0,
+        Some(bag) => bag.xs.len(),
+        null => -1,
+    };
+}
+
+fn field_of_a_scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match bag {
+        _ && grow(bag.xs) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn lent_scrutinee() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    return match &bag {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
+fn scrutinee_through_a_reference() -> i32 {
+    let bag = Bag { xs: list(3), n: 0 };
+    let r = &bag;
+    return match r {
+        _ && grow_bag(bag) > 100 => 0,
+        { xs, .. } => xs.len(),
+    };
+}
+
 fn own_body() -> i32 {
     return match some(3) {
         Some(xs) && grow(xs) > 1 => xs.len(),
@@ -133,6 +183,11 @@ test {
     assert struct_binding() == 3;
     assert written_binding() == 3;
     assert written_binding_of_a_temporary() == 3;
+    assert scrutinee() == 3;
+    assert scrutinee_of_a_variant() == 3;
+    assert field_of_a_scrutinee() == 3;
+    assert lent_scrutinee() == 3;
+    assert scrutinee_through_a_reference() == 3;
     assert own_body() == 3;
 }
 
