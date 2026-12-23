@@ -125,9 +125,11 @@ jobs:
       # The `wado` that runs Eddy is the one main's CI built, so the review
       # builds no second target directory beside the reviewer's. Eddy is taken
       # from the commit that run built, so the two match. A docs-only run
-      # builds nothing, so the newest run with the binary is the one taken.
-      # That commit may predate this workflow's, so it is taken only where the
-      # files the review runs from it are this workflow's commit's.
+      # builds nothing, so the newest run with the binary is the one taken,
+      # whether its tests passed, failed or are still running. That commit may
+      # predate this workflow's, so it is taken only where the files the review
+      # runs from it are this workflow's commit's. Otherwise `run` stays empty,
+      # and the `build` job builds this workflow's commit.
       - id: eddy
         if: steps.pr.outputs.sha
         env:
@@ -141,23 +143,22 @@ jobs:
             gh api "repos/$REPO/contents/.github?ref=$1" --jq '.[] | select(.name == "actions") | .sha'
           }
           wanted="$(run_from "$GITHUB_SHA")"
-          runs="$(gh run list -R "$REPO" -w ci.yml -b main -e push -s success -L 20 \
+          runs="$(gh run list -R "$REPO" -w ci.yml -b main -e push -L 20 \
             --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')"
           while read -r run sha; do
             [ -n "$run" ] || continue
             if [ -n "$(gh api "repos/$REPO/actions/runs/$run/artifacts" \
               --jq '.artifacts[] | select(.name == "prebuilt-wado" and (.expired | not)) | .id')" ]; then
-              if [ "$(run_from "$sha")" != "$wanted" ]; then
-                echo "::error::main's CI has not yet built a wado for Eddy as of ${GITHUB_SHA:0:9}; ask again once it has"
-                exit 1
+              if [ "$(run_from "$sha")" = "$wanted" ]; then
+                echo "run=$run" >> "$GITHUB_OUTPUT"
+                echo "sha=$sha" >> "$GITHUB_OUTPUT"
+                exit 0
               fi
-              echo "run=$run" >> "$GITHUB_OUTPUT"
-              echo "sha=$sha" >> "$GITHUB_OUTPUT"
-              exit 0
+              break
             fi
           done <<< "$runs"
-          echo "::error::no recent CI run on main kept a prebuilt wado"
-          exit 1
+          echo "::notice::main's CI has no wado for Eddy as of ${GITHUB_SHA:0:9}, so this run builds one"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       # The mark a status reads, so a head CodeRabbit reports twice, or one a
       # person already asked about, is reviewed once.
       - id: check
@@ -193,6 +194,36 @@ jobs:
           [The run]($RUN)
           EOF
 
+  # The `wado` main's CI has yet to build, made as its `build-wado` makes it.
+  build:
+    name: Build (wado)
+    needs: gate
+    if: needs.gate.outputs.sha && !needs.gate.outputs.eddy-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.eddy-sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/target-handoff
+        with:
+          mode: resume
+      - run: |
+          node tools/prebuilt.ts build wado
+          tar -cf prebuilt-wado.tar -C target/debug wado wado-dev-tools
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prebuilt-wado
+          path: prebuilt-wado.tar
+          retention-days: 1
+          if-no-files-found: error
+
   # Eddy and everything around it come from main: the pull request's own
   # scripts, mise.toml or Eddy would run outside the sandbox, in a job that can
   # mint the API token. The pull request is only the commit under review, and
@@ -200,8 +231,11 @@ jobs:
   # job past the setup.
   review:
     name: Review
-    needs: gate
-    if: needs.gate.outputs.sha
+    needs: [gate, build]
+    # `build` is skipped where main's CI has the binary.
+    if: >-
+      !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.sha
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -235,6 +269,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           rust-cache: false
           prebuilt: wado
+          # Empty names this run, whose `build` made the binary.
           prebuilt-run-id: ${{ needs.gate.outputs.eddy-run }}
       # Eddy reads `rg` and `git` from /usr/bin.
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
