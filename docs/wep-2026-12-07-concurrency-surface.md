@@ -18,7 +18,7 @@ resource. This WEP keeps that shape and removes the friction the review found.
 ### What the Component Model provides
 
 The source is `vendor/component-model/design/mvp/Concurrency.md` and
-`CanonicalABI.md` at commit `585526a`, checked against the pinned wasmtime 51.
+`CanonicalABI.md` at commit `585526a`, checked against wasmtime 51.
 
 - A call to an `async func` import may block. With the async ABI, a blocked
   call returns a new subtask.

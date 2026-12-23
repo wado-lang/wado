@@ -1059,8 +1059,24 @@ impl<'a> Interpreter<'a> {
         self.frame.env.insert(index, Lattice::NonConst);
     }
 
-    /// Drop what the frame holds for the storage `place` writes into and for
-    /// every local naming it: the frame tracks values per local, not per object.
+    /// Drop what a store into the object `local` names makes stale: the frame
+    /// tracks values per local, not per object, so every local naming it loses
+    /// its aggregate. A scalar in another local is that local's own copy, which
+    /// the store does not reach.
+    pub fn invalidate_object(&mut self, local: u32) {
+        self.invalidate_local(local);
+        for member in self.frame.alias_classes.members(local).to_vec() {
+            let holds_scalar = matches!(
+                self.frame.env.get(&member),
+                Some(Lattice::Const(value)) if value.is_scalar()
+            );
+            if !holds_scalar {
+                self.invalidate_local(member);
+            }
+        }
+    }
+
+    /// Drop what the frame holds for the storage `place` writes into.
     pub fn invalidate_place(&mut self, body: &Body, place: Operand) {
         let Some((root, _)) = self.frame_place_of(body, place) else {
             // A place no frame root names — through a call result, a global —
@@ -1076,10 +1092,7 @@ impl<'a> Interpreter<'a> {
         {
             match self.frame.ref_roots.get(&root).copied() {
                 Some(Some(target)) => {
-                    self.invalidate_local(target);
-                    for member in self.frame.alias_classes.members(target).to_vec() {
-                        self.invalidate_local(member);
-                    }
+                    self.invalidate_object(target);
                     return;
                 }
                 Some(None) => {
@@ -1091,10 +1104,7 @@ impl<'a> Interpreter<'a> {
                 None => {}
             }
         }
-        self.invalidate_local(root);
-        for member in self.frame.alias_classes.members(root).to_vec() {
-            self.invalidate_local(member);
-        }
+        self.invalidate_object(root);
     }
 
     /// Record the local holding what `index` refers to, clearing the entry
