@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Job, type Run, isVersionBump, onlyGateFailed, whyUntested } from './release_pr.ts';
+import { type Job, type Run, isVersionBump, recheckOf, whyUntested } from './release_pr.ts';
 
 const workspace = {
   path: 'wado-workspace.toml',
@@ -29,7 +29,7 @@ test('a version bump touches version lines and the changelog', () => {
 const run = (id: number, conclusion: string | null): Run =>
   ({ id, head_sha: `sha${id}`, status: 'completed', conclusion });
 const tests = (conclusions: Record<number, string>) => (r: Run): Job[] =>
-  [{ name: 'Test (Rust)', conclusion: conclusions[r.id] }];
+  [{ name: 'Test (Rust)', status: 'completed', conclusion: conclusions[r.id] }];
 
 test('the base passes when the run on it ran the tests and passed', () => {
   const runs = [run(3, 'failure'), run(2, 'success'), run(1, 'failure')];
@@ -47,11 +47,23 @@ test('a run that skipped its tests defers to the commit before it', () => {
   assert.match(whyUntested('sha2', [run(2, 'success')], jobs) ?? '', /ran the tests/);
 });
 
+const build = { name: 'Build (wado)', status: 'completed', conclusion: 'success' };
+const gate = { name: 'Test', status: 'completed', conclusion: 'failure' };
+const skipped = { name: 'Test (Rust)', status: 'completed', conclusion: 'skipped' };
+
 test('only a run whose gate alone failed is rerun', () => {
-  const build = { name: 'Build (wado)', conclusion: 'success' };
-  const gate = { name: 'Test', conclusion: 'failure' };
-  const skipped = { name: 'Test (Rust)', conclusion: 'skipped' };
-  assert.equal(onlyGateFailed([build, skipped, gate]), true);
-  assert.equal(onlyGateFailed([build, { ...skipped, conclusion: 'failure' }, gate]), false);
-  assert.equal(onlyGateFailed([build, skipped]), false);
+  const failed = run(1, 'failure');
+  assert.equal(recheckOf(failed, [build, skipped, gate]), 'rerun');
+  assert.equal(recheckOf(failed, [build, { ...skipped, conclusion: 'failure' }, gate]), 'leave');
+  assert.equal(recheckOf(failed, [build, skipped]), 'leave');
+  assert.equal(recheckOf(run(1, 'cancelled'), [build, skipped, gate]), 'leave');
+});
+
+test('a run whose gate may have read main already is waited for', () => {
+  const going = { ...run(1, null), status: 'in_progress' };
+  const running = { ...gate, status: 'in_progress', conclusion: null };
+  assert.equal(recheckOf(going, [build, skipped, running]), 'wait');
+  assert.equal(recheckOf(going, [build, skipped, gate]), 'wait');
+  assert.equal(recheckOf(going, [build, { ...running, status: 'queued' }]), 'leave');
+  assert.equal(recheckOf(going, [build]), 'leave');
 });
