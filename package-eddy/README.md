@@ -104,15 +104,15 @@ findings to `code-review-response`.
 A person with write access to the repository comments `@wado-bot review` on a
 pull request, or dispatches the `Eddy` workflow with its number. The workflow
 also starts by itself on such a person's pull request, when CodeRabbit's
-commit status says that the head was rate limited or changes more files than
-its limit. A comment then says that the review started, and why. A head that
-already carries an `Eddy` check is not started again this way.
+commit status says that its review of the head was rate limited, skipped or
+paused, whatever the reason. A comment then says that the review started, and
+why. A head that already carries an `Eddy` check is not started again this way.
 
 The `Eddy` check on a head says whether a review ran, not what it found:
 
 | Check       | Meaning                                                     |
 | ----------- | ----------------------------------------------------------- |
-| Skipped     | CodeRabbit hit a limit, and the author cannot write.        |
+| Skipped     | CodeRabbit left it unreviewed; its author cannot write.     |
 | In progress | A review is queued or running.                              |
 | Success     | Eddy finished and its comment is posted, whatever it found. |
 | Failure     | Eddy itself failed, an API account out of credit included.  |
