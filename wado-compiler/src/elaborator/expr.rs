@@ -1592,7 +1592,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return Some(TypeTable::ERROR);
         }
         // Reify rebuilds the `EnumConstruct` or the flags constant. Not an l-value.
-        Some(owner.named.unwrap_or(case_type))
+        Some(self.construct_through_case_owner(
+            &owner,
+            prefix,
+            ident.span,
+            expected_type,
+            |_, _| case_type,
+        ))
     }
 
     /// What the bare `ident` is as a case: a type name may be omitted only

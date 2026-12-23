@@ -1434,7 +1434,28 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The value a case construction reached through `owner` makes. A newtype
     /// prefix hands its base the expected type and takes back the constructed one.
+    /// The arguments of the value's type owe the bounds its declaration states.
     pub(super) fn construct_through_case_owner(
+        &mut self,
+        owner: &CaseOwner,
+        prefix: &str,
+        span: Span,
+        expected: Option<TypeId>,
+        construct: impl FnOnce(&mut Self, Option<TypeId>) -> TypeId,
+    ) -> TypeId {
+        let made = self.construct_as_case_owner(owner, prefix, span, expected, construct);
+        let declared = {
+            let table = self.tysys.type_table.borrow();
+            (table.nominal_def(made)).zip(table.declared_type_args(made))
+        };
+        if let Some((def, type_args)) = declared {
+            self.check_type_decl_arg_bounds(def, &type_args, span);
+        }
+        made
+    }
+
+    /// [`Self::construct_through_case_owner`]'s value, before its bounds.
+    fn construct_as_case_owner(
         &mut self,
         owner: &CaseOwner,
         prefix: &str,
