@@ -92,12 +92,15 @@ test "an arg max records as one node, which a run computes as the backend's kern
 test "every recorded elementwise operation computes the CPU's" {
     let cpu = &mut Cpu {};
     let [x, y] = elementwise_inputs();
-    let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+    let [every, arcs] = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
     let recorded = elementwise_pass(&mut Recorder::new());
     assert run(cpu, &recorded, &[
         host_of(&x),
         host_of(&y),
-    ]) == [any_of(&want)] as List<Any<Cpu>>;
+    ]) == [
+        any_of(&every),
+        any_of(&arcs),
+    ] as List<Any<Cpu>>;
 }
 
 test "a recorded graph over halves stores each result in its half, as the CPU does" {

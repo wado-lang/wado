@@ -110,8 +110,10 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`mixed i32 sum ${apart(&mut gpu, &got.5, &want.5)}`);
 
     let [ex, ey] = cases::elementwise_inputs();
-    let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
-    println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
+    let [every, arcs] = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
+    let [want_every, want_arcs] = cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
+    println(`elementwise ${apart(&mut gpu, &every, &want_every)}`);
+    println(`arcs ${apart(&mut gpu, &arcs, &want_arcs)}`);
     // Compiled, each fold is a row kernel of the plan.
     let every_program = cases::compiled_from(&mut gpu, cases::elementwise_pass, &[], &[]);
     let [held_ex, held_ey] = [
@@ -125,14 +127,20 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`compiled elementwise ${apart(
         &mut gpu,
         &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
-        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+        &want_every,
+    )}`);
+    println(`compiled arcs ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[1]),
+        &want_arcs,
     )}`);
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();
     if timed.profile() {
-        let profiled = cases::elementwise(&mut timed, &timed.upload(&ex), &timed.upload(&ey));
-        assert timed.download(&profiled).data == gpu.download(&every).data;
+        let [timed_every, timed_arcs] = cases::elementwise(&mut timed, &timed.upload(&ex), &timed.upload(&ey));
+        assert timed.download(&timed_every).data == gpu.download(&every).data;
+        assert timed.download(&timed_arcs).data == gpu.download(&arcs).data;
         let times = timed.profiled();
         assert times.into_iter().map(|t| t.dispatches).sum() == Option::Some(timed.dispatches());
     }
