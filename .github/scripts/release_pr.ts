@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// CI for the release pull request tagpr keeps open. It changes nothing but the
+// version, so it takes the result of the `main` commit it stands on instead of
+// running the tests again.
+//
+//   release_pr.ts is-bump <base>   print whether HEAD only bumps the version of <base>
+//   release_pr.ts check <base>     fail unless CI passed on the `main` commit <base>
+//   release_pr.ts recheck          rerun a release pull request's failed `check`
+import { execFileSync } from 'node:child_process';
+
+const VERSION_FILES = [
+  'Cargo.toml',
+  'Cargo.lock',
+  'wado-run-webgpu/Cargo.lock',
+  'wado-workspace.toml',
+];
+const CHANGELOG = 'CHANGELOG.md';
+const RELEASE_BRANCH = 'tagpr-from-';
+
+// The jobs of ci.yml this reads, by the names it gives them.
+const GATE_JOB = 'Test';
+const TEST_JOB = 'Test (Rust)';
+
+export type Change = { path: string; before: string; after: string };
+
+function workspaceVersion(manifest: string): string {
+  const version = manifest.match(/^version = "([^"]+)"$/m);
+  if (!version) throw new Error('wado-workspace.toml states no version');
+  return version[1];
+}
+
+/** Whether `changes` move the workspace to another version and do nothing else. */
+export function isVersionBump(changes: Change[]): boolean {
+  const workspace = changes.find((c) => c.path === 'wado-workspace.toml');
+  if (!workspace) return false;
+  const before = `version = "${workspaceVersion(workspace.before)}"`;
+  const after = `version = "${workspaceVersion(workspace.after)}"`;
+  return changes.every((change) => {
+    if (change.path === CHANGELOG) return true;
+    if (!VERSION_FILES.includes(change.path)) return false;
+    const old = change.before.split('\n');
+    const now = change.after.split('\n');
+    return old.length === now.length
+      && old.every((line, i) => line === now[i] || (line === before && now[i] === after));
+  });
+}
+
+export type Run = { id: number; head_sha: string; status: string; conclusion: string | null };
+export type Job = { name: string; conclusion: string | null };
+
+/**
+ * Why `base` is not known to pass, or null when it is. `runs` are CI's on
+ * `main`, newest first. A run that skipped its tests, for a change to Markdown
+ * alone, leaves the answer to the commit before it.
+ */
+export function whyUntested(base: string, runs: Run[], jobsOf: (run: Run) => Job[]): string | null {
+  const start = runs.findIndex((run) => run.head_sha === base);
+  if (start < 0) return `CI has no recent run on main for ${base}`;
+  for (const run of runs.slice(start)) {
+    if (run.conclusion !== 'success') {
+      return `CI on main is ${run.conclusion ?? run.status} for ${run.head_sha}`;
+    }
+    const tests = jobsOf(run).find((job) => job.name === TEST_JOB);
+    if (!tests) throw new Error(`run ${run.id} has no job named ${TEST_JOB}`);
+    if (tests.conclusion === 'success') return null;
+  }
+  return `no recent run on main up to ${base} ran the tests`;
+}
+
+/** Whether `check` is all that failed, so that a rerun repeats no test. */
+export function onlyGateFailed(jobs: Job[]): boolean {
+  const failed = jobs.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
+  return failed.length === 1 && failed[0].name === GATE_JOB && failed[0].conclusion === 'failure';
+}
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+function api<T>(path: string, ...args: string[]): T {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const out = execFileSync('gh', ['api', `repos/${repo}/${path}`, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return (out.trim() === '' ? null : JSON.parse(out)) as T;
+}
+
+function jobsOf(run: Run): Job[] {
+  return api<{ jobs: Job[] }>(`actions/runs/${run.id}/jobs?per_page=100`).jobs;
+}
+
+function ciRuns(query: string): Run[] {
+  return api<{ workflow_runs: Run[] }>(`actions/workflows/ci.yml/runs?${query}`).workflow_runs;
+}
+
+function changesSince(base: string): Change[] {
+  const paths = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
+  // A file added or removed is no version bump, and one side of it has no text.
+  const modified = git('diff', '--name-only', '--no-renames', '--diff-filter=M', base, 'HEAD')
+    .split('\n');
+  return paths.map((path) => modified.includes(path)
+    ? { path, before: git('show', `${base}:${path}`), after: git('show', `HEAD:${path}`) }
+    : { path: `${path} (added or removed)`, before: '', after: '' });
+}
+
+function recheck(): void {
+  type Pull = { number: number; head: { ref: string; sha: string; repo: { full_name: string } | null } };
+  const releases = api<Pull[]>('pulls?state=open&base=main&per_page=100').filter((pull) =>
+    pull.head.ref.startsWith(RELEASE_BRANCH)
+    && pull.head.repo?.full_name === process.env.GITHUB_REPOSITORY);
+  for (const pull of releases) {
+    const [run] = ciRuns(`event=pull_request&head_sha=${pull.head.sha}&per_page=1`);
+    // A run still going reads the result of main itself when it gets there.
+    if (run?.conclusion === 'failure' && onlyGateFailed(jobsOf(run))) {
+      api(`actions/runs/${run.id}/rerun-failed-jobs`, '-X', 'POST');
+      console.log(`#${pull.number}: rerunning ${GATE_JOB}`);
+    } else {
+      console.log(`#${pull.number}: nothing to rerun`);
+    }
+  }
+}
+
+function main(command: string | undefined, base: string | undefined): void {
+  if (command === 'is-bump' && base) {
+    console.log(isVersionBump(changesSince(base)));
+  } else if (command === 'check' && base) {
+    const why = whyUntested(base, ciRuns('event=push&branch=main&per_page=100'), jobsOf);
+    if (why) {
+      console.error(`${why}. This check reruns once CI passes on main.`);
+      process.exit(1);
+    }
+    console.log(`CI passed on main for ${base}`);
+  } else if (command === 'recheck') {
+    recheck();
+  } else {
+    throw new Error('usage: release_pr.ts is-bump <base> | check <base> | recheck');
+  }
+}
+
+if (import.meta.main) main(process.argv[2], process.argv[3]);
