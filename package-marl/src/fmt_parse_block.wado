@@ -706,7 +706,8 @@ fn parse_blockquote(
 // --- lists (ordered/unordered, nested, task markers, loose/tight) ---
 
 struct ListMarker {
-    indent: i32,
+    /// The column the marker is in, a tab reaching the next multiple of four.
+    column: i32,
     content_col: i32,
     ordered: bool,
     delim: char,
@@ -715,10 +716,13 @@ struct ListMarker {
 
 fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
     let len = chars.len();
-    let indent = skip_blanks(chars, 0);
-    let mut p = indent;
+    let mut p = skip_blanks(chars, 0);
     if p >= len {
         return null;
+    }
+    let mut column = 0;
+    for let i of 0..<p {
+        column = if chars[i] == '\t' { column + 4 - column % 4 } else { column + 1 };
     }
     let c = chars[p];
     let mut ordered = false;
@@ -751,15 +755,17 @@ fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
     // code. An item that starts blank has its content one column out too.
     let text = skip_blanks(chars, p);
     let content_col = if p < len && (text == len || text - p > 4) { p + 1 } else { text };
-    return Option::Some(ListMarker { indent, content_col, ordered, delim, number });
+    return Option::Some(ListMarker { column, content_col, ordered, delim, number });
 }
 
 fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
+    let mut base_column = 0;
     let mut ordered = false;
     let mut base_delim = '-';
     let mut start_number = 1;
     match parse_list_marker(&lines[start].to_chars()) {
         Some(m) => {
+            base_column = m.column;
             ordered = m.ordered;
             base_delim = m.delim;
             start_number = m.number;
@@ -785,7 +791,8 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
             Some(m) => {
                 // Siblings need not line up: what the item above did not claim
                 // is no part of it, and up to three columns indent a marker.
-                if m.indent < 4 && m.ordered == ordered && m.delim == base_delim {
+                let sibling = m.column < 4 || m.column == base_column;
+                if sibling && m.ordered == ordered && m.delim == base_delim {
                     content_col = m.content_col;
                     if items.len() == 1 {
                         second_number = m.number;
@@ -813,7 +820,10 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
                 while next < end && is_blank(&lines[next]) {
                     next += 1;
                 }
-                if next == end || line_indent(&lines[next]) < content_col {
+                // "A list item can begin with at most one blank line", and the
+                // marker's own is that line where nothing follows it.
+                let starts_blank = inner.lines.len() == 1 && is_blank(&inner.lines[0]);
+                if starts_blank || next == end || line_indent(&lines[next]) < content_col {
                     break;
                 }
                 while j < next {

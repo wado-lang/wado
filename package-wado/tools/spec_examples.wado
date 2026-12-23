@@ -57,7 +57,7 @@ pub struct Finding {
 }
 
 /// The `wado` blocks of a Markdown document.
-pub fn wado_blocks<S: AsStrSlice>(markdown: S) -> List<FencedCode> {
+pub fn wado_blocks(markdown: String) -> List<FencedCode> {
     return fenced_code_blocks(markdown).into_iter().filter(|b| b.tag == "wado").collect();
 }
 
@@ -351,7 +351,7 @@ fn report(paths: &List<String>) -> i32 with (Stderr, Preopens) {
                 continue;
             },
         };
-        let blocks = wado_blocks(&markdown);
+        let blocks = wado_blocks(markdown);
         read_files(&blocks, &mut files);
         for let f of audit(&blocks, &files, &reached) {
             eprintln(`${*path}:${f.line}: ${f.why}`);
@@ -456,7 +456,7 @@ fn file_map(path: String, text: String) -> HashMap<String, String> {
 
 #[allow(dead_code)]
 fn why_of(markdown: String, files: &HashMap<String, String>) -> Option<String> {
-    let findings = audit(&wado_blocks(&markdown), files, &reached_helpers(files));
+    let findings = audit(&wado_blocks(markdown), files, &reached_helpers(files));
     assert findings.len() <= 1;
     return findings.into_iter().map(|f| f.why).next();
 }
