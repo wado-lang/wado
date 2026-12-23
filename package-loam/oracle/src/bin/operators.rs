@@ -150,11 +150,12 @@ struct Spec {
     domains: Vec<(&'static str, i64)>,
     oracle: Option<Oracle>,
     exact: Option<Definition>,
-    /// The devices that may sit further from the output than the conformance
-    /// tests' `TOLERANCE`, and how far.
-    tolerances: Vec<(Device, &'static str)>,
-    /// The devices that do not match the output yet.
-    unmatched: Vec<Device>,
+    /// How far a device may sit from the output, where the order it sums in
+    /// moves it past the conformance tests' `TOLERANCE`.
+    summed_within: Option<f32>,
+    /// Whether how a sum rounds decides if the output is a NaN, so no device is
+    /// held to it.
+    rounding_decides: bool,
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
     budget: Option<&'static str>,
@@ -162,7 +163,7 @@ struct Spec {
 
 /// A backend whose tests this writes. `Cpu`'s are written by hand, in
 /// `operators_test.wado`.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum Device {
     Pjrt,
     WebGpu,
@@ -176,24 +177,49 @@ impl Device {
             Device::WebGpu => "webgpu",
         }
     }
+
+    /// How far the device's specification lets it sit from what `node` computes
+    /// over the inputs the cases feed, where that is past the conformance
+    /// tests' `TOLERANCE`.
+    fn admitted(self, node: &Node) -> Option<f32> {
+        match self {
+            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
+            Device::Pjrt => None,
+            Device::WebGpu => wgsl_admits(node),
+        }
+    }
 }
 
-/// What WGSL admits of a driver: 4096 ULP for `atan`, which `asin` and `acos`
-/// inherit, and an absolute error of 2^-11 for the `sin` and `cos` that `tan`
-/// inherits from.
-const WGSL_ANGLE: &str = "5e-4";
+/// `Device::admitted` by WGSL's accuracy of its built-in functions.
+fn wgsl_admits(node: &Node) -> Option<f32> {
+    let attr = |name: &str| node.attrs.iter().find(|(n, _)| n == name).map(|(_, a)| a);
+    match node.op.as_str() {
+        // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
+        // `asin` and `acos` inherit.
+        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" => Some(5e-4),
+        // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
+        "Tan" => Some(8e-3),
+        // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
+        // rest inherit from `exp` and `log`, an `asinh` below 0 from the `log`
+        // of a difference.
+        "Tanh" | "Mish" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
+        "Gelu" if matches!(attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => Some(5e-5),
+        "com.microsoft.GroupQueryAttention" if attr("softcap").is_some() => Some(5e-5),
+        _ => None,
+    }
+}
 
 /// A score the bias cancels leaves the rounding of the rotation behind it, up
 /// to 1.5e-6 on either device.
-const ROTARY_BIAS: &str = "2e-6";
+const ROTARY_BIAS: f32 = 2e-6;
 
 /// `QMoE` sums terms of either sign to values far smaller than the terms, so
 /// the order a device sums them in moves an output by up to 6.1e-6.
-const QMOE: &str = "1e-5";
+const QMOE: f32 = 1e-5;
 
 /// The second token of `QMoeLayers` is ill-conditioned: its layers clamp and
 /// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
-const QMOE_LAYERS: &str = "4e-4";
+const QMOE_LAYERS: f32 = 4e-4;
 
 /// An operator's definition, computing case `c`'s output from the tensors
 /// `given` names.
@@ -210,8 +236,8 @@ impl Spec {
             domains: Vec::new(),
             oracle: None,
             exact: None,
-            tolerances: Vec::new(),
-            unmatched: Vec::new(),
+            summed_within: None,
+            rounding_decides: false,
             budget: None,
         }
     }
@@ -235,12 +261,12 @@ impl Spec {
         self.exact = Some(definition);
         self
     }
-    fn within(mut self, tolerance: &'static str, devices: &[Device]) -> Spec {
-        self.tolerances = devices.iter().map(|d| (*d, tolerance)).collect();
+    fn summed_within(mut self, tolerance: f32) -> Spec {
+        self.summed_within = Some(tolerance);
         self
     }
-    fn unmatched_on(mut self, devices: &[Device]) -> Spec {
-        self.unmatched = devices.to_vec();
+    fn decided_by_rounding(mut self) -> Spec {
+        self.rounding_decides = true;
         self
     }
     fn holding(mut self, budget: &'static str) -> Spec {
@@ -250,6 +276,29 @@ impl Spec {
     /// Whether no node rounds an element it outputs.
     fn rounds_nothing(&self) -> bool {
         self.nodes.iter().all(rounds_nothing)
+    }
+    /// How far `device` may sit from the output, where that is past the
+    /// conformance tests' `TOLERANCE`.
+    fn tolerance_on(&self, device: Device) -> Option<f32> {
+        self.nodes
+            .iter()
+            .filter_map(|n| device.admitted(n))
+            .chain(self.summed_within)
+            .reduce(f32::max)
+    }
+    /// Whether the specification of `device` settles what the case computes.
+    /// WGSL lets a shader assume that no operand is a NaN.
+    fn settled_on(&self, device: Device) -> bool {
+        let settled = match device {
+            Device::Pjrt => true,
+            Device::WebGpu => !self.feeds_nan(),
+        };
+        settled && !self.rounding_decides
+    }
+    fn feeds_nan(&self) -> bool {
+        self.inputs.iter().chain(&self.inits).any(
+            |(_, t)| matches!(&t.values, Some(Elements::Float(v)) if v.iter().any(|e| e.is_nan())),
+        )
     }
 }
 
@@ -441,7 +490,7 @@ fn in_half(a: &[f64], nodes: Vec<Node>) -> Spec {
         .inits(&[("C", floats(&[3], &[0.1, -65520.0, 1.000_488_281_25]))])
 }
 
-/// A half constant by its bit patterns.
+/// A half constant by its bit patterns, widened after the operand's elements.
 fn half_constant(ty: i32, bits: &[u16]) -> Spec {
     let c = tensor_attr(
         "c",
@@ -450,11 +499,11 @@ fn half_constant(ty: i32, bits: &[u16]) -> Spec {
         bits.iter().flat_map(|v| v.to_le_bytes()).collect(),
     );
     Spec::new(
-        &[("A", float(&[2, 4]))],
+        &[("A", float(&[4]))],
         vec![
             node("Constant", &[], &["C"], &[("value", c)]),
             node("Cast", &["C"], &["D"], &[to(FLOAT)]),
-            node("Add", &["A", "D"], &["Y"], &[]),
+            node("Concat", &["A", "D"], &["Y"], &[("axis", i(0))]),
         ],
     )
 }
@@ -1360,12 +1409,9 @@ fn cases() -> Vec<(String, Spec)> {
     // neighbour.
     for op in [
         "Relu", "Sigmoid", "Tanh", "Erf", "Exp", "Log", "Sqrt", "Neg", "Abs", "Identity", "Floor",
-        "Ceil", "Round", "Sin", "Cos", "Sinh", "Cosh", "Asinh",
+        "Ceil", "Round", "Sin", "Cos", "Tan", "Atan", "Sinh", "Cosh", "Asinh",
     ] {
         add(op, unary(op, &[]));
-    }
-    for op in ["Tan", "Atan"] {
-        add(op, unary(op, &[]).within(WGSL_ANGLE, &[Device::WebGpu]));
     }
     let edges = |op: &str, values: &[f64]| {
         Spec::new(
@@ -1390,13 +1436,9 @@ fn cases() -> Vec<(String, Spec)> {
     }
     // Within [-1, 1], its ends included, and outside, where each is NaN.
     let bounded = [-1.0, -0.75, -0.1, 0.0, 0.6, 1.0, 1.5];
-    for op in ["Asin", "Acos"] {
-        add(
-            &format!("{op}Bounded"),
-            edges(op, &bounded).within(WGSL_ANGLE, &[Device::WebGpu]),
-        );
+    for op in ["Asin", "Acos", "Atanh"] {
+        add(&format!("{op}Bounded"), edges(op, &bounded));
     }
-    add("AtanhBounded", edges("Atanh", &bounded));
     add(
         "AcoshAboveOne",
         edges("Acosh", &[1.0, 1.5, 3.0, 10.0, 100.0, 0.5]),
@@ -2325,7 +2367,7 @@ fn cases() -> Vec<(String, Spec)> {
             bias: Some(vec![0.0, 0.0, -2.0, lowest, 0.0, 0.0]),
             ..rotary(g(2, 1, 2, 1))
         })
-        .within(ROTARY_BIAS, &[Device::Pjrt, Device::WebGpu]),
+        .summed_within(ROTARY_BIAS),
     );
     // A sink above every score takes most of each softmax and one below takes
     // little. Under a window, the sink joins the positions the window keeps.
@@ -2392,23 +2434,19 @@ fn cases() -> Vec<(String, Spec)> {
     );
 
     // More picks than experts: each expert's rows, masked.
-    let devices = [Device::Pjrt, Device::WebGpu];
     add(
         "QMoePrompt",
-        qmoe(3, false, true, &[], 0).within(QMOE, &devices),
+        qmoe(3, false, true, &[], 0).summed_within(QMOE),
     );
     // One token picks fewer experts than there are: those experts alone.
-    add(
-        "QMoeStep",
-        qmoe(1, false, true, &[], 0).within(QMOE, &devices),
-    );
+    add("QMoeStep", qmoe(1, false, true, &[], 0).summed_within(QMOE));
     // onnxruntime weighs the picks as normalized whether or not
     // `normalize_routing_weights` is set, so the definition computes this one.
     add(
         "QMoeUnnormalized",
         qmoe(3, false, true, &[("normalize_routing_weights", i(0))], 0)
             .exact(qmoe_exact)
-            .within(QMOE, &devices),
+            .summed_within(QMOE),
     );
     add("QMoeZeroPoints", qmoe(3, true, false, &[], 0));
     let half_operands = ["X", "R", "S1", "B1", "S2", "B2"];
@@ -2426,7 +2464,7 @@ fn cases() -> Vec<(String, Spec)> {
         "QMoeLayers",
         qmoe_layers(3)
             .exact(qmoe_exact)
-            .within(QMOE_LAYERS, &devices)
+            .summed_within(QMOE_LAYERS)
             .holding("6 * QMOE_LAYERS_EXPERT_BYTES"),
     );
 
@@ -3057,13 +3095,11 @@ fn cases() -> Vec<(String, Spec)> {
         .collect();
     add(
         "MeanVarianceNormalizationConstant",
-        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[])
-            .unmatched_on(&[Device::Pjrt]),
+        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[]).decided_by_rounding(),
     );
     add(
         "MeanVarianceNormalization9Constant",
-        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[])
-            .unmatched_on(&[Device::WebGpu]),
+        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]).decided_by_rounding(),
     );
     add("ReduceL2Half", over_wide_halves("ReduceL2"));
 
@@ -3276,15 +3312,18 @@ fn cases_module(cases: &[(String, Spec)]) -> String {
     let mut out = format!(
         "{GENERATED}//! Each case the oracle wrote, over the module Loam generates from its model.
 
-use {{ Backend, Budget }} from \"wado-lang:loam\";
+use {{ Backend, Budget, Cpu, Holds }} from \"wado-lang:loam\";
 use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../oracle.wado\";
 use {{ Computed, Inputs, OperatorCase }} from \"../operator_case.wado\";
 "
     );
     for (name, c) in cases {
         let mut inputs = String::new();
+        let mut uploaded = String::new();
         for (at, (_, t)) in c.inputs.iter().enumerate() {
-            write!(inputs, "&inputs.{}({at}), ", held_as(t.ty)).expect("a String takes any write");
+            let input = format!("&inputs.{}({at})", held_as(t.ty));
+            write!(inputs, "{input}, ").expect("a String takes any write");
+            write!(uploaded, "&cpu.upload({input}), ").expect("a String takes any write");
         }
         let model = match c.budget {
             Some(budget) => {
@@ -3312,6 +3351,12 @@ impl OperatorCase for {name}Case {{
         let mut model = {model};
         return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model));
     }}
+
+    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed with _ {{
+        let params = {name}Graph::Params::embedded(cpu);
+        let output = {name}Graph::build(cpu, {uploaded}&params);
+        return Computed::{output}(cpu.download(&output));
+    }}
 }}
 ",
             exact = c.rounds_nothing(),
@@ -3331,7 +3376,8 @@ fn held_as(ty: i32) -> &'static str {
     }
 }
 
-/// The tests that hold `device` to every case, which `wado test --on` runs.
+/// The tests that hold `device` to every case its specification settles, which
+/// `wado test --on` runs.
 fn device_tests(device: Device, cases: &[(String, Spec)]) -> String {
     let device_name = device.name();
     let mut out = format!(
@@ -3343,20 +3389,13 @@ use {{ agrees_on_{device_name} }} from \"./operator_case.wado\";
 use cases from \"./operators/cases.wado\";
 "
     );
-    for (name, c) in cases {
-        let todo = if c.unmatched.contains(&device) {
-            "#[TODO]\n"
-        } else {
-            ""
-        };
+    for (name, c) in cases.iter().filter(|(_, c)| c.settled_on(device)) {
         let tolerance = c
-            .tolerances
-            .iter()
-            .find(|(d, _)| *d == device)
-            .map_or("", |(_, tolerance)| tolerance);
+            .tolerance_on(device)
+            .map_or(String::new(), |t| format!("{t:e}"));
         write!(
             out,
-            "\n{todo}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+            "\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
         )
         .expect("a String takes any write");
     }

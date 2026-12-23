@@ -29,14 +29,17 @@ use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
 
 pub trait OperatorCase with _ {
     /// The inputs and the output, a line each.
-    fn oracle() -> String;
+    fn oracle() -> String with ();
 
     /// Whether the case's operators round no element they output, so each is
     /// onnxruntime's exactly.
-    fn exact() -> bool;
+    fn exact() -> bool with ();
 
     /// What `compute` gives on `backend`, run as the program it compiles.
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed;
+
+    /// What `build` gives, each operation run as it is added.
+    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed;
 }
 
 /// One tensor a case's text spells: its extents, and its elements as written,
@@ -110,15 +113,40 @@ impl Computed {
     }
 }
 
-/// `backend` computes what onnxruntime did: the same elements, a float within
-/// `tolerance` of onnxruntime's where the case rounds.
-fn assert_agrees<C: OperatorCase, affine Bk: Backend>(backend: &mut Bk, tolerance: f32) with _ {
+/// What a NaN of onnxruntime's asks of a backend: a NaN too, or nothing, where
+/// the backend's specification does not say what computes one.
+enum NanElement {
+    Held,
+    Open,
+}
+
+/// The inputs a case feeds, and what onnxruntime computed from them.
+fn stated<C: OperatorCase>() -> [Inputs, Spelled] {
     let mut spelled: List<Spelled> = C::oracle().lines().map(|line| Spelled::of(line.to_string())).collect();
     let want = spelled.pop().unwrap();
-    match C::computed(backend, &Inputs { spelled }) {
+    return [
+        Inputs { spelled },
+        want,
+    ];
+}
+
+/// `got` is what onnxruntime computed: the same elements, a float within
+/// `tolerance` of onnxruntime's where the case rounds.
+fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32, nan: NanElement) {
+    match got {
         Floats([data, extents]) => {
             assert extents == want.extents;
-            assert_close(&data, &want.floats(), if C::exact() { EXACT } else { tolerance });
+            let wanted = want.floats();
+            let mut held = data;
+            if nan == NanElement::Open {
+                assert held.len() == wanted.len();
+                for let i of 0..<held.len() {
+                    if wanted[i].is_nan() {
+                        held[i] = f32::NAN;
+                    }
+                }
+            }
+            assert_close(&held, &wanted, if C::exact() { EXACT } else { tolerance });
         },
         Ints([data, extents]) => {
             assert extents == want.extents;
@@ -127,17 +155,25 @@ fn assert_agrees<C: OperatorCase, affine Bk: Backend>(backend: &mut Bk, toleranc
     }
 }
 
+/// `Cpu` agrees both ways a module runs: through the program `compute`
+/// compiles, and as `build` adds each operation.
 pub fn agrees_on_cpu<C: OperatorCase>(tolerance: f32 = TOLERANCE) with _ {
-    assert_agrees::<C, Cpu>(&mut Cpu {}, tolerance);
+    let [inputs, want] = stated::<C>();
+    let mut cpu = Cpu {};
+    assert_agrees::<C>(C::computed(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
 }
 
 pub fn agrees_on_pjrt<C: OperatorCase>(tolerance: f32 = TOLERANCE) with (_, PjrtHost) {
-    assert_agrees::<C, PjrtBackend>(&mut PjrtBackend::new(), tolerance);
+    let [inputs, want] = stated::<C>();
+    let mut device = PjrtBackend::new();
+    assert_agrees::<C>(C::computed(&mut device, &inputs), &want, tolerance, NanElement::Held);
 }
 
 pub fn agrees_on_webgpu<C: OperatorCase>(
     tolerance: f32 = TOLERANCE,
 ) with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let mut gpu = WebGpuBackend::new().expect("the machine has an adapter");
-    assert_agrees::<C, WebGpuBackend>(&mut gpu, tolerance);
+    let [inputs, want] = stated::<C>();
+    assert_agrees::<C>(C::computed(&mut gpu, &inputs), &want, tolerance, NanElement::Open);
 }

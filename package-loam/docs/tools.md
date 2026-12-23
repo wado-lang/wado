@@ -78,10 +78,15 @@ The operator cases run on every backend. `loam-oracle-operators` also writes
 `operators/cases.wado`, which imports every model through Kiln, so a test file
 compiles Loam's runtime once for them all. A model Loam refuses therefore stops
 the whole file, and the build's error names it: add a case once Loam lowers its
-operator. The task writes the devices' tests too, `operators_pjrt_test.wado` and
-`operators_webgpu_test.wado`. `operators_test.wado` runs `Cpu`, is written by
-hand, and gives each case a title. The oracle's spec of a case says how far a
-device may sit from the output, and which device does not match it yet.
+operator. `operators_test.wado` runs `Cpu`, is written by hand, and gives each
+case a title.
+
+The task writes the devices' tests too, `operators_pjrt_test.wado` and
+`operators_webgpu_test.wado`. A device is held only to what its specification
+settles. On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL
+gives each operator's functions. It leaves out a case fed a NaN, and an element
+onnxruntime computes as a NaN is not compared. Neither device runs a case whose
+rounding decides whether the output is a NaN.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
 which downloads onnxruntime when it first builds. Each session runs on one
