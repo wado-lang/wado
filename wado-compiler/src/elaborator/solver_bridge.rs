@@ -4369,22 +4369,18 @@ impl SolverBridge {
     }
 }
 
-/// How many newtypes one answer may nest through their bases. One whose base
-/// names an associated type bound back to it nests without end:
-/// `type Batch<T: Src> = List<T::Item>` at `N`, whose `Item` is `Batch<N>`.
-const MAX_NEWTYPE_NESTING: usize = 64;
-
 /// Reads the solver's answers to one question back as types.
 struct Readback<'a> {
     lowering: &'a Lowering,
     program: &'a Program,
-    /// The bounds the question was asked under.
-    env: &'a Env,
     noted: &'a Noted,
     /// The variables standing for positions not known yet.
     unknowns: &'a [Var],
-    /// How many newtypes' bases are being read.
-    newtypes: Cell<usize>,
+    /// The bounds the question was asked under, and how many newtypes' bases
+    /// are being read. One whose base names an associated type bound back to
+    /// it nests without end: `type Batch<T: Src> = List<T::Item>` at `N`,
+    /// whose `Item` is `Batch<N>`.
+    asking: Asking<'a>,
 }
 
 impl SolverBridge {
@@ -4392,10 +4388,9 @@ impl SolverBridge {
         Readback {
             lowering: &self.lowering,
             program: &self.program,
-            env,
             noted,
             unknowns,
-            newtypes: Cell::new(0),
+            asking: Asking::first(env),
         }
     }
 }
@@ -4403,7 +4398,7 @@ impl SolverBridge {
 impl Readback<'_> {
     /// `answer` as the type it is: a part of the asked type as the type it was
     /// lowered from, anything else built from its parts. `None` for an answer
-    /// naming one of `unknowns`, a newtype past [`MAX_NEWTYPE_NESTING`], or a
+    /// naming one of `unknowns`, a newtype whose base never ends, or a
     /// shape the lowering does not build back: a binder, an effect row left
     /// open or undeclared.
     fn raise(&self, answer: &SolverType, table: &mut TypeTable) -> Option<TypeId> {
@@ -4525,18 +4520,15 @@ impl Readback<'_> {
     /// The type the newtype `newtype` wraps. `None` where it holds a projection
     /// no impl answers.
     fn raise_newtype_base(&self, newtype: &SolverType, table: &mut TypeTable) -> Option<TypeId> {
-        let nested = self.newtypes.get();
-        if nested == MAX_NEWTYPE_NESTING {
-            return None;
-        }
-        let base = newtype_base(self.program, Asking::first(self.env), newtype)?;
+        let base = newtype_base(self.program, self.asking.clone(), newtype)?;
         if names_unanswered(&base) {
             return None;
         }
-        self.newtypes.set(nested + 1);
-        let read = self.raise(&base, table);
-        self.newtypes.set(nested);
-        read
+        let nested = Readback {
+            asking: self.asking.under(),
+            ..*self
+        };
+        nested.raise(&base, table)
     }
 }
 

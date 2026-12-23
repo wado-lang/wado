@@ -2,6 +2,7 @@
 //! this one, and every step it takes is through an impl's bounds.
 
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
+use super::open::{OpenQuestions, Question};
 use super::program::{
     AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
     Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var, WrittenArgs,
@@ -434,39 +435,6 @@ fn bound_answers(
     )
 }
 
-/// What a question's answer depends on, beside the bounds in force and the
-/// questions open around it.
-#[derive(PartialEq, Eq, Hash)]
-struct Question {
-    ty: SolverType,
-    trait_: TraitDeclId,
-    /// The same trait asked at two instantiations is two questions, and only
-    /// one of them may hold.
-    args: WrittenArgs,
-    /// The newtype asked about, where `ty` is a base it inherits from.
-    subject: Option<SolverType>,
-    /// [`Query::at_itself`].
-    at_itself: Option<SolverType>,
-}
-
-impl Question {
-    /// Whether it names a parameter a match on the stack is still to bind,
-    /// whose name another match takes once that one is over.
-    fn names_a_local(&self) -> bool {
-        let local = |ty: &SolverType| ty.mentions_var(&|var| matches!(var, Var::Local { .. }));
-        local(&self.ty)
-            || self.args.iter().any(local)
-            || self.subject.as_ref().is_some_and(local)
-            || self.at_itself.as_ref().is_some_and(local)
-    }
-}
-
-/// A question open on the stack.
-struct Open {
-    question: Question,
-    through_member: bool,
-}
-
 /// How many questions may be open under one: no program written to terminate
 /// nests its bounds this deep. Past it a bound is unmet, and so is every one
 /// the outermost question has left to ask: a question that grows by asking two
@@ -503,6 +471,15 @@ impl<'a> Asking<'a> {
             shared: Rc::default(),
         }
     }
+
+    /// The frame one step under this one, as for the base of a newtype's base.
+    #[must_use]
+    pub fn under(&self) -> Self {
+        Self {
+            open: self.open + 1,
+            ..self.clone()
+        }
+    }
 }
 
 /// One question and the questions open under it.
@@ -512,12 +489,7 @@ struct Query<'a> {
     /// How many questions are open around this one ([`Asking::open`]).
     around: usize,
     shared: Rc<Shared>,
-    asking: Vec<Open>,
-    /// The first position in `asking` whose question, or one asked under it,
-    /// was answered by what is open around it: by reaching a question below
-    /// that position again, or a projection followed around it. Such an answer
-    /// stands only there.
-    leaning_from: usize,
+    questions: OpenQuestions,
     /// Whether the next question asks about a member of the type a pin
     /// bound it from, rather than about a bound's subject.
     member_next: bool,
@@ -529,11 +501,6 @@ struct Query<'a> {
     /// the same through a chained blanket's bounds, so the restriction travels
     /// with it.
     at_itself: Option<SolverType>,
-    /// The projections whose stated equality [`Self::normalized`] is reading.
-    /// An equality that leads back to one of them states nothing for it:
-    /// `I: Src<Item = I::Item>`, or two bounds naming each other's. Each with
-    /// how many questions of `asking` were open when it was first read.
-    following: Vec<(SolverType, usize)>,
 }
 
 impl<'a> Query<'a> {
@@ -547,11 +514,9 @@ impl<'a> Query<'a> {
             env: asking.env,
             around: asking.open,
             shared: asking.shared,
-            asking: Vec::new(),
-            leaning_from: usize::MAX,
+            questions: OpenQuestions::new(),
             member_next: false,
             at_itself: None,
-            following: Vec::new(),
         }
     }
 
@@ -571,7 +536,7 @@ impl<'a> Query<'a> {
 
     /// How many questions are open around one asked under this one.
     fn open(&self) -> usize {
-        self.around + self.asking.len() + self.following.len() + 1
+        self.around + self.questions.steps() + 1
     }
 
     /// The frame of a question asked under this one.
@@ -596,36 +561,8 @@ impl<'a> Query<'a> {
         if self.too_deep() {
             return Verdict::Fails;
         }
-        if let Some(at) = self.asking.iter().position(|Open { question, .. }| {
-            question.ty == *ty && question.trait_ == trait_ && question.args == *args
-        }) {
-            self.leaning_from = self.leaning_from.min(at + 1);
-            // Reached through a member, it is the type's own recursion, which
-            // holds as a derived `Eq` holds of it; through bounds alone it
-            // grounds nothing.
-            let recursive =
-                through_member || self.asking[at + 1..].iter().any(|open| open.through_member);
-            return if recursive {
-                Verdict::Holds(Holds::default())
-            } else {
-                Verdict::Fails
-            };
-        }
-        // The same question at fresh variables: each step down mints new ones
-        // and asks it again, so descending decides nothing.
-        if let Some(at) = self.asking.iter().position(|Open { question, .. }| {
-            let mut renaming = Vec::new();
-            question.trait_ == trait_
-                && question.ty.alike(ty, &mut renaming)
-                && question.args.len() == args.len()
-                && question
-                    .args
-                    .iter()
-                    .zip(args.iter())
-                    .all(|(a, b)| a.alike(b, &mut renaming))
-        }) {
-            self.leaning_from = self.leaning_from.min(at + 1);
-            return Verdict::Unknown;
+        if let Some(answer) = self.questions.reopened(ty, trait_, args, through_member) {
+            return answer;
         }
         let question = Question {
             ty: ty.clone(),
@@ -637,20 +574,11 @@ impl<'a> Query<'a> {
         if let Some(answer) = self.shared.answers.borrow().get(&question) {
             return answer.clone();
         }
-        let at = self.asking.len();
-        let around = mem::replace(&mut self.leaning_from, usize::MAX);
-        self.asking.push(Open {
-            question,
-            through_member,
-        });
+        self.questions.open(question, through_member);
         let answer = self.decide(ty, trait_, args, subject);
-        let Open { question, .. } = self.asking.pop().expect("pushed above");
-        if self.leaning_from <= at {
-            self.leaning_from = self.leaning_from.min(around);
-            return answer;
-        }
-        self.leaning_from = around;
-        if !self.shared.ran_deep.get() && !question.names_a_local() {
+        if let Some(question) = self.questions.close()
+            && !self.shared.ran_deep.get()
+        {
             (self.shared.answers.borrow_mut()).insert(question, answer.clone());
         }
         answer
@@ -1323,7 +1251,7 @@ impl<'a> Query<'a> {
         asked: &ParamArgs,
         defaults: UnwrittenArgs,
     ) -> Option<TargetMatch> {
-        let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
+        let depth = u32::try_from(self.questions.asked()).expect("fewer than 2^32 open questions");
         let mut unifier = Unifier::new(depth);
         // A variable may yet be a reference.
         unifier.undecided =
@@ -1608,16 +1536,12 @@ impl<'a> Query<'a> {
     /// (`I: Src<Item = I::Item>`, or `type A = Self::B; type B = Self::A`),
     /// and past [`MAX_QUESTION_DEPTH`].
     fn followed(&mut self, projection: &SolverType, read: &SolverType) -> Option<SolverType> {
-        if let Some((_, open)) = (self.following.iter()).find(|(read, _)| read == projection) {
-            self.leaning_from = self.leaning_from.min(*open);
+        if self.questions.follows(projection) || self.too_deep() {
             return None;
         }
-        if self.too_deep() {
-            return None;
-        }
-        self.following.push((projection.clone(), self.asking.len()));
+        self.questions.follow(projection.clone());
         let read = self.normalized(read);
-        self.following.pop();
+        self.questions.followed();
         Some(read)
     }
 
@@ -2154,11 +2078,17 @@ pub(super) fn is_opaque(ty: &SolverType) -> bool {
 /// The type the newtype `ty` wraps at its own arguments, normalized: `List<i32>`
 /// for `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>`. Every reader of
 /// a base asks here. A projection off a concrete type stays where no impl
-/// answers it.
+/// answers it. `None` past [`MAX_QUESTION_DEPTH`] too: a reader of a base's own
+/// base asks [`Asking::under`] the first, since one an associated type leads to
+/// a larger instance of itself never ends.
 #[must_use]
 pub fn newtype_base(program: &Program, asking: Asking<'_>, ty: &SolverType) -> Option<SolverType> {
     let base = stated_base(program, ty)?;
-    Some(Query::within(program, asking).normalized(&base))
+    let mut query = Query::within(program, asking);
+    if query.too_deep() {
+        return None;
+    }
+    Some(query.normalized(&base))
 }
 
 /// The base `ty`'s declaration writes, at `ty`'s arguments.
@@ -2196,16 +2126,14 @@ fn newtype_base_through_ref<'t>(
 
 /// `ty` with every newtype level peeled. A newtype copies where its base does,
 /// and the subject a newtype's base is asked under ranks impls, which a kind
-/// does not. A newtype cycle is reported where it is declared, and one an
-/// associated type leads to a larger instance of itself ends at
-/// [`MAX_QUESTION_DEPTH`].
-fn peel_newtypes(program: &Program, asking: Asking<'_>, ty: &SolverType) -> SolverType {
+/// does not. A newtype cycle is reported where it is declared.
+fn peel_newtypes(program: &Program, mut asking: Asking<'_>, ty: &SolverType) -> SolverType {
     let mut seen = vec![ty.clone()];
-    while seen.len() < MAX_QUESTION_DEPTH
-        && let Some(base) = newtype_base(program, asking.clone(), seen.last().expect("seeded"))
+    while let Some(base) = newtype_base(program, asking.clone(), seen.last().expect("seeded"))
         && !seen.contains(&base)
     {
         seen.push(base);
+        asking = asking.under();
     }
     seen.pop().expect("seeded")
 }

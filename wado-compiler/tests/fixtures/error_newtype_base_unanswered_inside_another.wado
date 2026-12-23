@@ -1,0 +1,24 @@
+// A newtype whose base has no end is reported once, where its own base is
+// written, however another newtype reaches it.
+
+trait Src {
+    type Item;
+}
+
+type Batch<T: Src> = List<T::Item>;
+type Outer<T: Src> = Option<Batch<T>>;
+
+struct Same {}
+
+impl Src for Same {
+    type Item = Batch<Same>;
+}
+
+struct Held {
+    outer: Outer<Same>,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:27: analysis error: unknown type 'T::Item'"}

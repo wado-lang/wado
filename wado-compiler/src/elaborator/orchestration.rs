@@ -599,10 +599,13 @@ pub(super) struct CircularNewtypes {
     pub(super) errors: Vec<(DefId, TypeError)>,
 }
 
-/// The newtypes some items declare, and those among them each one's base names.
+/// The newtypes some items declare, and those among them each one names.
 pub(super) struct NewtypeGraph<'i> {
     newtypes: IndexMap<DefId, &'i ast::Newtype>,
+    /// Those its base names.
     named: IndexMap<DefId, Vec<DefId>>,
+    /// Those its parameters' bounds and defaults name.
+    named_by_params: IndexMap<DefId, Vec<DefId>>,
 }
 
 impl<'i> NewtypeGraph<'i> {
@@ -638,10 +641,6 @@ impl<'i> NewtypeGraph<'i> {
             found: Vec<DefId>,
         }
         impl<'i> AstVisitor<'i> for Named<'_, 'i> {
-            fn visit_id(&mut self, id: AstId, _span: Span) {
-                self.found.extend(self.resolutions.declared(id));
-            }
-
             fn visit_type(&mut self, ty: &'i Type) {
                 walk_type(self, ty);
                 let (site, given) = match ty {
@@ -653,6 +652,7 @@ impl<'i> NewtypeGraph<'i> {
                 let Some(target) = self.resolutions.declared(site) else {
                     return;
                 };
+                self.found.push(target);
                 let type_params = self.type_params;
                 let Some(params) = type_params.get(&target) else {
                     return;
@@ -665,27 +665,45 @@ impl<'i> NewtypeGraph<'i> {
                 }
             }
         }
-        let named: IndexMap<DefId, Vec<DefId>> = newtypes
-            .iter()
-            .map(|(def, decl)| {
-                let mut walk = Named {
-                    resolutions,
-                    type_params: &type_params,
-                    expanded: IndexSet::default(),
-                    found: Vec::new(),
-                };
-                walk.visit_type(&decl.ty);
-                walk.found.retain(|named| newtypes.contains_key(named));
-                (*def, walk.found)
-            })
-            .collect();
-        Self { newtypes, named }
+        let found = |walk: &dyn Fn(&mut Named<'_, 'i>, &'i ast::Newtype)| {
+            (newtypes.iter())
+                .map(|(def, decl)| {
+                    let mut named = Named {
+                        resolutions,
+                        type_params: &type_params,
+                        expanded: IndexSet::default(),
+                        found: Vec::new(),
+                    };
+                    walk(&mut named, decl);
+                    named.found.retain(|named| newtypes.contains_key(named));
+                    (*def, named.found)
+                })
+                .collect()
+        };
+        let named = found(&|walk, decl| walk.visit_type(&decl.ty));
+        let named_by_params = found(&|walk, decl| walk.visit_generic_params(&decl.type_params));
+        Self {
+            newtypes,
+            named,
+            named_by_params,
+        }
     }
 
-    /// Every newtype, each after those its base names, so that a base resolves
-    /// against bases already resolved. The members of a cycle keep the order
+    /// Every newtype, each after those its base names, and those its parameters
+    /// name except one that leads back to it, so that a base resolves against
+    /// bases already resolved. The members of a cycle of bases keep the order
     /// they are met in: none of their bases is resolved.
     pub(super) fn in_order(&self) -> Vec<(DefId, &'i ast::Newtype)> {
+        let every: IndexMap<DefId, Vec<DefId>> = (self.named.iter())
+            .map(|(def, named)| (*def, [&named[..], &self.named_by_params[def]].concat()))
+            .collect();
+        let ahead: IndexMap<DefId, Vec<DefId>> = (self.named.iter())
+            .map(|(&def, named)| {
+                let by_params = (self.named_by_params[&def].iter())
+                    .filter(|&&param| !leads_to(&every, param, def));
+                (def, named.iter().chain(by_params).copied().collect())
+            })
+            .collect();
         let mut ordered = IndexSet::default();
         let mut met = IndexSet::default();
         for &start in self.newtypes.keys() {
@@ -694,7 +712,7 @@ impl<'i> NewtypeGraph<'i> {
                 if next == 0 && !met.insert(at) {
                     continue;
                 }
-                match self.named[&at].get(next) {
+                match ahead[&at].get(next) {
                     Some(&named) => stack.extend([(at, next + 1), (named, 0)]),
                     None => {
                         ordered.insert(at);
@@ -709,7 +727,9 @@ impl<'i> NewtypeGraph<'i> {
     }
 
     pub(super) fn circular(&self) -> CircularNewtypes {
-        let Self { newtypes, named } = self;
+        let Self {
+            newtypes, named, ..
+        } = self;
         let mut circular = CircularNewtypes::default();
         for (index, (start, decl)) in newtypes.iter().enumerate() {
             let Some(path) = cycle_through(named, *start) else {
@@ -775,6 +795,17 @@ pub(super) fn refused_expanding<'i>(
             (def, error)
         })
         .collect()
+}
+
+/// Whether `from` is `to`, or names it directly or through other newtypes.
+fn leads_to(named: &IndexMap<DefId, Vec<DefId>>, from: DefId, to: DefId) -> bool {
+    let mut met = IndexSet::from_iter([from]);
+    let mut index = 0;
+    while let Some(&at) = met.get_index(index) {
+        met.extend(named[&at].iter().copied());
+        index += 1;
+    }
+    met.contains(&to)
 }
 
 /// The shortest path from `start` through what each newtype names back to

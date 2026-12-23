@@ -3,9 +3,8 @@
 //! between them is [`rank`](super::rank).
 
 use super::holds::{
-    AppliedArgs, Asking, MAX_QUESTION_DEPTH, Verdict, answers_args, answers_named_args,
-    comparison_row, impl_applies, newtype_base, peels_to_never, settles_nothing, withheld_at,
-    written_only_at,
+    AppliedArgs, Asking, Verdict, answers_args, answers_named_args, comparison_row, impl_applies,
+    newtype_base, peels_to_never, settles_nothing, withheld_at, written_only_at,
 };
 use super::program::{
     Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ParamArgs, Program, SolverType,
@@ -352,14 +351,15 @@ fn linked_chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<(Sol
     let mut chain: Vec<(SolverType, u32)> = Vec::new();
     let mut wrapped = false;
     let mut link = 0;
+    let mut asking = Asking::first(env);
     while let Some(ty) = level {
         // A newtype cycle is rejected where it is declared; refusing to walk one
-        // twice keeps a malformed program from hanging the query. One an
-        // associated type leads to a larger instance of itself never repeats.
-        if link as usize == MAX_QUESTION_DEPTH || chain.iter().any(|(seen, _)| *seen == ty) {
+        // twice keeps a malformed program from hanging the query.
+        if chain.iter().any(|(seen, _)| *seen == ty) {
             break;
         }
-        let base = newtype_base(program, Asking::first(env), &ty);
+        let base = newtype_base(program, asking.clone(), &ty);
+        asking = asking.under();
         level = match (&base, &ty) {
             (Some(base), _) => Some(base.clone()),
             (None, SolverType::Ref { inner, .. }) if wrapped => Some((**inner).clone()),

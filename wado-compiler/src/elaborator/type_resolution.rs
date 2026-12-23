@@ -1053,8 +1053,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.decls.local.generic_newtypes[&def].base_type = Some(resolved);
     }
 
-    /// The instance of the generic newtype `def` over `type_args`. Its base is a
-    /// type the declaration wrote, so it resolves against the arguments.
+    /// The instance of the generic newtype `def` over `type_args`: its declared
+    /// base at those arguments, each projection answered by this frame.
     pub(super) fn generic_newtype_instance(
         &mut self,
         def: DefId,
@@ -1064,27 +1064,62 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .lookup_generic_newtype_of_decl(def)
             .cloned()
             .expect("`def` declares a generic newtype");
-        // Neither a variable nor, away from the declaration, its own parameter
-        // has a bound here to read `T::Item` off, so the base read there is
-        // filled in.
-        let unbound = |&arg: &TypeId| {
-            let param = self.tysys.type_table.borrow().type_param_id(arg);
-            self.type_has_infer_hole(arg) || param.is_some_and(|param| param.owner == def)
-        };
-        let declared = (gn_info.base_type).filter(|_| type_args.iter().any(unbound));
-        let base_type_id = if let Some(declared) = declared {
-            self.tysys
-                .type_table
-                .borrow_mut()
-                .substitute_positional(declared, def, &type_args)
-        } else {
-            let space = ParamRef::space(&gn_info.type_params, &type_args, &self.tysys.resolutions);
-            self.with_type_param_args(&space, |e| e.resolve_type(&gn_info.base_type_ast))
-        };
+        // Without a base yet, what its own declaration names leads back to it:
+        // no bound holds there for `T::Item` in the base to be read off.
+        let declared = gn_info.base_type.unwrap_or_else(|| {
+            let slots: Vec<ParamSlot> = gn_info.type_params.iter().map(ParamSlot::from).collect();
+            let own = slot_type_ids(def, &slots, &mut self.tysys.type_table.borrow_mut());
+            let space = ParamRef::space(&gn_info.type_params, &own, &self.tysys.resolutions);
+            self.enter_decl_params_scope(def, &[])
+                .with_type_params_bound(&space, |e| e.resolve_type(&gn_info.base_type_ast))
+        });
+        let base = self.substitute_in_frame(declared, def, &type_args);
+        let base = self.reject_unanswered(&gn_info.base_type_ast, base);
         self.tysys
             .type_table
             .borrow_mut()
-            .make_newtype_instance(def, type_args, base_type_id)
+            .make_newtype_instance(def, type_args, base)
+    }
+
+    /// `base`, or an error where it holds an associated type of a concrete type
+    /// that nothing answers: `written`, which it instantiates, then names no
+    /// type there.
+    fn reject_unanswered(&self, written: &ast::Type, base: TypeId) -> TypeId {
+        let unanswered: Vec<(String, String)> = {
+            let table = self.tysys.type_table.borrow();
+            (table.assoc_type_projections(base).into_iter())
+                .filter_map(|projection| match table.get(projection) {
+                    ResolvedType::AssocTypeProjection {
+                        param_id,
+                        assoc_name,
+                        ..
+                    } => (!table.contains_type_param(*param_id)
+                        && !table.contains_undecided(*param_id))
+                    .then(|| (table.name(*param_id), assoc_name.clone())),
+                    _ => unreachable!("`assoc_type_projections` answers projections"),
+                })
+                .collect()
+        };
+        if unanswered.is_empty() {
+            return base;
+        }
+        for (of, assoc) in unanswered {
+            let mut found = false;
+            let _ = written.any(&mut |ty| {
+                if let ast::Type::NamespacedGeneric(node) = ty
+                    && node.name == assoc
+                {
+                    self.unknown_namespaced_type(&node.namespace, &node.name, node.span);
+                    found = true;
+                }
+                false
+            });
+            // It came in through another newtype the base names.
+            if !found {
+                self.unknown_namespaced_type(&of, &assoc, written.span());
+            }
+        }
+        TypeTable::ERROR
     }
 
     /// How many type arguments the declaration `def` requires, when it requires
