@@ -394,8 +394,8 @@ toolchain that the libraries the task builds import, those included.
   fails, and only where `ErrOk` allows. Either way it drops the table block
   `InflateState::new` hands out (`OutG.new`). The frontier bound `base` grows
   by `wide 5800`, or not at all where the heap holds a free block of that size
-  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`),
-  though the statement does not say where. The bit buffer holds under 8 bits
+  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`).
+  The bit buffer holds under 8 bits
   between blocks, which is what makes the count whole bytes: `inflate_fast`
   hands back whole bytes, and the slow path pulls one at a time. Besides `Room` at
   `base + wide 5800`, it needs room for the table block beside an output block
