@@ -1398,11 +1398,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => ty,
             }
         });
-        // The newtype's blame stands ahead of the variant's own.
-        let prefix = unalias_namespace_member(prefix);
         for &hole in &owner.newtype_holes {
             self.read_as_written_hole(hole, span);
-            self.attach_infer_var_diag(hole, span, uninferable_type_param("newtype", &prefix));
         }
         let constructed = construct(self, expected);
         if constructed == TypeTable::ERROR {
@@ -1411,8 +1408,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if owner.newtype_holes.is_empty() {
             return named;
         }
+        let prefix = unalias_namespace_member(prefix);
         let args = (owner.newtype_holes.iter())
-            .map(|&hole| self.apply_infer_holes(hole))
+            .map(|&hole| {
+                // The construction blamed the ones the variant's slots hold.
+                self.attach_infer_var_diag(hole, span, uninferable_type_param("newtype", &prefix));
+                self.apply_infer_holes(hole)
+            })
             .collect();
         self.generic_newtype_instance(newtype_def, args)
     }
