@@ -1695,6 +1695,25 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// What [`SolverBridge::build`] reads of the declarations of `module`: its
+    /// types, its impl headers and its traits.
+    fn annotate_module_headers(&mut self, module: &Module, module_source: ModuleSource) {
+        self.current_module_source = module_source;
+        self.collect_types(module);
+        self.record_impl_block_sigs(module);
+        self.resolve_trait_decls(module);
+        self.register_trait_types(module);
+    }
+
+    fn resolve_trait_decls(&mut self, module: &Module) {
+        self.sem.decls.trait_sigs.clear();
+        for item in &module.items {
+            if let Item::Trait(trait_decl) = item {
+                self.resolve_trait_decl(trait_decl);
+            }
+        }
+    }
+
     /// Per-module declaration pass: types, signatures, globals and associated
     /// constants. Runs for every module before any [`Self::annotate_module_bodies`].
     pub fn annotate_module_decls(&mut self, module: &'a Module, module_source: ModuleSource) {
@@ -1786,18 +1805,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         // Must stay in the decl pass: `Signatures` is assembled once every
         // module's has run, so a body-pass record is invisible to every query.
-        self.sem.decls.trait_sigs.clear();
-        let trait_decls: Vec<ast::TraitDecl> = module
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Trait(decl) => Some(decl.clone()),
-                _ => None,
-            })
-            .collect();
-        for trait_decl in &trait_decls {
-            self.resolve_trait_decl(trait_decl);
-        }
+        self.resolve_trait_decls(module);
         // What the effect index reads before any impl walks a body: every
         // method's signature, which a dispatch through a bound instantiates
         // with no impl to read.

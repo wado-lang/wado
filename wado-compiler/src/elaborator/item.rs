@@ -765,11 +765,18 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 
         let target = scope.resolve_type(&impl_block.ty);
         let target_type_args = scope.resolve_written_type_args(&impl_block.ty);
+        // The header cannot name what the impl binds, which is read under it.
+        (scope.annotate_ctx.trait_ctx.assoc_type_bindings).awaiting_header = impl_block
+            .associated_types
+            .iter()
+            .map(|binding| binding.name.clone())
+            .collect();
         let trait_type_args = impl_block
             .trait_type
             .as_ref()
             .map(|t| scope.resolve_written_type_args(t))
             .unwrap_or_default();
+        scope.annotate_ctx.trait_ctx.assoc_type_bindings.clear();
 
         // The one place the impl's trait is resolved. Everything downstream
         // keys off the written name, so a name that resolves to nothing indexes

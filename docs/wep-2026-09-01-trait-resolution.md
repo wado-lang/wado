@@ -659,9 +659,14 @@ type parameter declared outside the asking frame is known by the bounds its
 declaration writes. The table keeps the answers about a type no inference
 changes, for lowering, which cannot intern a type (`member_answers`). A
 signature names one before the declarations it would need are resolved
-(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
-headers alone, which lower from their source, until the declaration passes end
-and the full one replaces it.
+(`Self::Item` in `impl W<K>`), so a round ahead of the declaration passes
+resolves every type, trait and impl header into a copy of the table and builds
+a solver from it, which answers until the full one replaces it. A header may
+itself name what another impl binds (`impl Takes<Self::Item> for Bar`). The
+first round has no solver to ask, so such a part stands as a projection, or is
+refused where the trait in hand declares no such name. Further rounds ask the
+solver of the round before, until no part is refused or a round settles none. One lowering builds every solver, from the
+type table. An impl's header cannot name what that impl itself binds.
 
 ### One resolution for every call form
 
@@ -896,14 +901,6 @@ it, those whose bounds hold there (`narrow_to_reaching`, `slot_bounds_hold`),
 each from its own candidate list. An instance is keyed by every slot in slot order where the
 trait reference sets one and for a value blanket, and by the target's positions
 otherwise.
-
-### A signature reads no associated type a declaration's facts answer
-
-The solver a signature is resolved under knows the impl headers and nothing the
-declarations state: no derived impl, and no reflection fact (`Members`,
-`FieldTypes`). An associated type of a concrete type
-that only one of those answers is unresolved in a signature, where a body
-resolves it.
 
 ### Specificity is refused, and now has a named cost
 

@@ -4326,10 +4326,10 @@ impl TypeTable {
 
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
-    /// found, about types naming no parameter and nothing undecided. A miss
-    /// may be an impl whose header is still being resolved, and a parameter's
-    /// answer reads the frame it is declared in. Nothing answers before any
-    /// impl is lowered.
+    /// found, about types naming no parameter and nothing undecided. A
+    /// parameter's answer reads the frame it is declared in, and a miss may be
+    /// a body-local type the solver learns later. Nothing answers before a
+    /// solver stands.
     fn answer(
         &mut self,
         question: MemberQuestion,
@@ -4440,6 +4440,11 @@ impl TypeTable {
     pub(crate) fn set_solver(&mut self, solver: Arc<SolverBridge>) {
         self.solver = Some(solver);
         self.member_answers.clear();
+    }
+
+    /// Whether a solver stands to answer an associated type.
+    pub(crate) fn has_solver(&self) -> bool {
+        self.solver.is_some()
     }
 
     /// Take the solver back, so its holder is its only owner while it extends
@@ -7052,14 +7057,6 @@ impl TypeTable {
             .into_iter()
             .map(|arg| self.substitute_type_params(arg, slots))
             .collect()
-    }
-
-    /// Whether impl block `def`'s header is resolved. One still being resolved
-    /// answers nothing yet, so a header naming its own associated type (`impl
-    /// Conv<Self::Item> for X`) finds none.
-    #[must_use]
-    pub fn impl_header_resolved(&self, def: DefId) -> bool {
-        self.impl_targets.contains_key(&def)
     }
 
     /// Whether impl block `def` is written for a projection (`G::Of<E>`),

@@ -476,6 +476,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     family,
                 });
             }
+            // One it binds but cannot say yet is asked inside itself, which no
+            // impl elsewhere answers for it.
+            if (self.annotate_ctx.trait_ctx.assoc_type_bindings).binds(&namespaced.name) {
+                let _ = self.unknown_namespaced_type("Self", &namespaced.name, namespaced.span);
+                return None;
+            }
             // Where the frame stands at the trait's arguments, the impl at those
             // answers: a type may implement the trait at others too.
             let trait_ctx = &self.annotate_ctx.trait_ctx;
@@ -567,14 +573,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // `Self` implements the trait its frame stands in, whatever its
             // shape: `&mut P` is no declaration to register a definition
-            // under, and carries no bound of its own.
+            // under, and carries no bound of its own. Before any solver
+            // stands, a type naming no parameter is left for it to answer too.
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
                 && let Some(owner) = declared
-                && self
-                    .tysys
-                    .type_table
-                    .borrow()
-                    .contains_type_param(self_type)
+                && {
+                    let table = self.tysys.type_table.borrow();
+                    table.contains_type_param(self_type) || !table.has_solver()
+                }
             {
                 return Some(AssocTarget::Projection {
                     base: self_type,

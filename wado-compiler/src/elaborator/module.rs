@@ -194,13 +194,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Collect function signatures for call resolution
-    pub(super) fn collect_function_signatures(&mut self, module: &Module) {
+    pub(super) fn record_impl_block_sigs(&mut self, module: &Module) {
         for item in &module.items {
             if let Item::Impl(impl_block) = item {
                 self.record_impl_block_sig(impl_block);
             }
         }
+    }
+
+    /// Collect function signatures for call resolution
+    pub(super) fn collect_function_signatures(&mut self, module: &Module) {
+        self.record_impl_block_sigs(module);
         for item in &module.items {
             if let Item::Impl(impl_block) = item {
                 let mut scope = self.enter_impl_scope(impl_block);

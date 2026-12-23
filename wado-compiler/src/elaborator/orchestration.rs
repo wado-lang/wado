@@ -54,8 +54,9 @@ use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, TraitEnv, impl_coherence_violations, inherent_impl_overlaps,
-    is_user_local, namespace_imports_of, written_arg_nodes, written_type_source,
+    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
+    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
+    written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -840,6 +841,42 @@ pub(crate) struct AnnotateState {
 }
 
 impl AnnotateState {
+    /// A copy whose type table and caches are its own, asking `solver`, for a
+    /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
+    fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
+        let mut types = self.tysys.type_table.borrow().clone();
+        if let Some(solver) = solver {
+            types.set_solver(solver);
+        }
+        let tysys = TypeSystem {
+            type_table: Rc::new(RefCell::new(types)),
+            ..self.tysys.clone()
+        };
+        Self {
+            tysys,
+            world_registry: Arc::clone(&self.world_registry),
+            sorted_sources: self.sorted_sources.clone(),
+            module_semantics: self.module_semantics.clone(),
+            invocations: Rc::clone(&self.invocations),
+            interner: Rc::clone(&self.interner),
+            abstract_selections: Rc::default(),
+            transpositions: Rc::default(),
+            effect_decls: None,
+            liveness: Liveness::default(),
+            coverage: None,
+            marks: None,
+        }
+    }
+
+    /// The namespace aliases `module` binds.
+    fn namespace_imports(&self, module: &ModuleSource) -> NamespaceImports {
+        self.tysys
+            .trait_env
+            .namespace_imports(module)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// What the phases after the elaborator read, the rest dropped here: a
     /// partly moved state keeps the per-module annotations to the end of the
     /// compile, through its peak.
@@ -1914,6 +1951,61 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// The solver the decl passes ask, over the headers alone. A header may
+    /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
+    /// each round resolves every header against the round before's solver, the
+    /// first against none, until no part refused is left or a round settles
+    /// none. A round resolves into copies, which it drops with its reports: the
+    /// decl passes resolve each header again, and report there.
+    fn header_solver(
+        state: &AnnotateState,
+        symbols: &'a SymbolTable,
+        modules: &'a IndexMap<ModuleSource, Module>,
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+        snapshot: Option<&Semantics>,
+    ) -> Arc<SolverBridge> {
+        let _span = logger.span("elaborate/header_solver");
+        let _quiet = logger.quiet();
+        let mut before: Option<Arc<SolverBridge>> = None;
+        loop {
+            let mut round = state.header_round(before.clone());
+            for module_source in &state.sorted_sources {
+                if !is_snapshot_hit(snapshot, module_source) {
+                    let module = modules.get(module_source).expect("module should exist");
+                    let namespace_imports = round.namespace_imports(module_source);
+                    // A pass owns its module's facts, and `state` keeps its own.
+                    round
+                        .module_semantics
+                        .insert(module_source.clone(), Rc::default());
+                    Self::run_module_pass(
+                        &mut round,
+                        module_source,
+                        symbols,
+                        logger,
+                        entry_module_source,
+                        |elaborator| {
+                            elaborator.sem.imports.namespace_imports = namespace_imports;
+                            elaborator.annotate_module_headers(module, module_source.clone());
+                        },
+                    );
+                }
+                Self::publish_impl_sigs(&mut round, module_source);
+                let sem = &round.module_semantics[module_source];
+                Rc::make_mut(&mut round.tysys.signatures)
+                    .trait_sigs
+                    .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
+            }
+            Self::publish_data_decls(&mut round, &state.sorted_sources);
+            let solver = Arc::new(SolverBridge::build(&round.tysys, &state.sorted_sources));
+            let refused = solver.refused_parts();
+            if refused == 0 || before.is_some_and(|b| b.refused_parts() <= refused) {
+                return solver;
+            }
+            before = Some(solver);
+        }
+    }
+
     /// Run the per-module decl pass, then the body walk that populates each
     /// `ModuleSemantics`, then reify each module to its [`TirModule`] of the
     /// functions the program emits, beside the functions it reified and does
@@ -1963,15 +2055,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
 
         // A signature names an associated type of a concrete type
-        // (`Self::Item` in `impl W<K>`), which an impl answers. Impl headers
-        // lower from their source alone, so the solver built over them picks
-        // that impl while the declarations it does not know yet resolve.
-        let headers = SolverBridge::build_over_written(&state.tysys, &state.sorted_sources);
-        state
-            .tysys
-            .type_table
-            .borrow_mut()
-            .set_solver(Arc::new(headers));
+        // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
+        // over the headers stands while the declarations resolve.
+        let headers = Self::header_solver(
+            state,
+            symbols,
+            modules,
+            &entry_module_source,
+            logger,
+            snapshot,
+        );
+        state.tysys.type_table.borrow_mut().set_solver(headers);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
@@ -1983,12 +2077,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             }
             let module = modules.get(module_source).expect("module should exist");
 
-            let namespace_imports = state
-                .tysys
-                .trait_env
-                .namespace_imports(module_source)
-                .cloned()
-                .unwrap_or_default();
+            let namespace_imports = state.namespace_imports(module_source);
             // Imported function names (namespace type members already in scope).
             let mut imported_functions = IndexSet::default();
             for use_decl in module.use_decls() {

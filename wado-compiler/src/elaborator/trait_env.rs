@@ -1298,15 +1298,6 @@ impl TraitEnv {
         self.module_namespace_imports.get(module)
     }
 
-    /// Every trait's closure, each written in that trait's own parameter space,
-    /// which is what a caller stating declarations rather than reading a site
-    /// wants.
-    pub(super) fn supertrait_closures_in_own_space(
-        &self,
-    ) -> impl Iterator<Item = (&DefId, &Vec<InheritedBound>)> {
-        self.supertrait_closures.iter()
-    }
-
     /// The transitive supertraits of the trait `key` names, deduplicated by
     /// declaration and excluding the trait itself. Empty for a trait with no
     /// supertrait clause, and for a name that declares no trait.
@@ -1933,28 +1924,10 @@ impl TraitEnv {
         assoc_name: &str,
         resolutions: &Resolutions,
     ) -> Option<(usize, DefId)> {
-        self.answering_assoc_type(&bound_decls(bounds, resolutions), assoc_name)
-    }
-
-    /// Which of `decls`, or of their supertraits, declares `assoc_name`.
-    pub(super) fn trait_among_declaring_assoc_type(
-        &self,
-        decls: &[DefId],
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let decls: Vec<(usize, DefId)> = decls.iter().copied().enumerate().collect();
-        self.answering_assoc_type(&decls, assoc_name)
-            .map(|(_, declaring)| declaring)
-    }
-
-    /// The one rule for which trait answers for a name: a trait declaring it
-    /// ahead of every trait inheriting it, whatever order they are written in,
-    /// so a trait redeclaring the name still wins for itself.
-    fn answering_assoc_type(
-        &self,
-        decls: &[(usize, DefId)],
-        assoc_name: &str,
-    ) -> Option<(usize, DefId)> {
+        // A trait declaring the name answers ahead of every trait inheriting
+        // it, whatever order they are written in, so a trait redeclaring the
+        // name still wins for itself.
+        let decls = bound_decls(bounds, resolutions);
         (decls.iter().copied())
             .find(|(_, decl)| self.declares_assoc_type(decl, assoc_name))
             .or_else(|| {
@@ -1962,26 +1935,6 @@ impl TraitEnv {
                     Some((*at, self.supertrait_declaring_assoc_type(decl, assoc_name)?))
                 })
             })
-    }
-
-    /// The trait of the one impl on `target` binding `assoc_name`: what
-    /// `Self::assoc_name` reads where the trait in hand declares none, as the
-    /// elaborator reads it.
-    pub(super) fn impl_trait_binding_assoc(
-        &self,
-        target: &ImplTargetKey,
-        assoc_name: &str,
-    ) -> Option<DefId> {
-        let mut binding = self.all_impl_index.get(target)?.iter().filter_map(|key| {
-            let header = &self.impl_headers[key];
-            header
-                .associated_types
-                .iter()
-                .any(|b| b.name == assoc_name)
-                .then_some(header)
-        });
-        let only = binding.next()?;
-        binding.next().is_none().then(|| only.trait_def())?
     }
 
     /// Produce a new `TraitEnv` carrying the synthesis-layer impls — every

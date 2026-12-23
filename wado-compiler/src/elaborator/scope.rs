@@ -286,18 +286,21 @@ impl BoundSelf {
 pub(super) struct AssocBindings {
     pub(super) resolved: IndexMap<String, TypeId>,
     pub(super) pending: Option<Rc<ImplBindings>>,
+    /// What the impl binds, while the header its bindings are read under
+    /// resolves: a name with no answer yet.
+    pub(super) awaiting_header: Vec<String>,
 }
 
 impl AssocBindings {
-    /// Forget every binding, resolved or pending.
+    /// Forget every binding, resolved or not.
     pub(super) fn clear(&mut self) {
-        self.resolved.clear();
-        self.pending = None;
+        *self = Self::default();
     }
 
     /// Whether the impl binds `name`, resolved or not yet.
     pub(super) fn binds(&self, name: &str) -> bool {
         self.resolved.contains_key(name)
+            || self.awaiting_header.iter().any(|n| n == name)
             || self
                 .pending
                 .as_ref()
@@ -1660,7 +1663,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut frame = self.annotate_ctx.trait_ctx.clone();
         frame.assoc_type_bindings = AssocBindings::default();
         self.annotate_ctx.trait_ctx.assoc_type_bindings = AssocBindings {
-            resolved: IndexMap::default(),
             pending: Some(Rc::new(ImplBindings {
                 impl_id: impl_block.id,
                 site,
@@ -1668,6 +1670,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 bindings: impl_block.associated_types.clone(),
                 resolved: RefCell::default(),
             })),
+            ..AssocBindings::default()
         };
         impl_block
             .associated_types
@@ -1705,8 +1708,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     let mut impl_frame = e.enter_inherited_type_param_scope();
                     impl_frame.annotate_ctx.trait_ctx = pending.frame.clone();
                     impl_frame.annotate_ctx.trait_ctx.assoc_type_bindings = AssocBindings {
-                        resolved: IndexMap::default(),
                         pending: Some(Rc::clone(&pending)),
+                        ..AssocBindings::default()
                     };
                     Some(impl_frame.resolve_assoc_binding(pending.site.as_ref(), binding))
                 },
