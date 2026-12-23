@@ -370,6 +370,11 @@ fn a_profile_path_that_cannot_be_written_fails_before_the_run() {
 /// in another order, and `erf` as WGSL approximates it.
 const LOAM_TOLERANCE: f32 = 1e-4;
 
+/// How far an elementwise operation may sit from the CPU's. WGSL's accuracy
+/// table gives `asin` and `acos` what it gives `atan2`, 4096 ULP, which is
+/// `4096 * 2^-23` of a result in [1, 2), and Mesa's `asin` takes most of it.
+const ELEMENTWISE_TOLERANCE: f32 = 4096.0 * f32::EPSILON;
+
 /// How far `held_experts.wado`'s held passes may sit from its whole ones. Its
 /// second token is ill-conditioned: its layers clamp and cancel, so the order
 /// a held pass sums its experts in moves it by up to 1.7e-4.
@@ -381,7 +386,9 @@ const HELD_EXPERTS_TOLERANCE: f32 = 4e-4;
 const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
 
 fn loam_tolerance(line: &str) -> f32 {
-    if line.starts_with("compiled experts held by half") {
+    if line.starts_with("elementwise ") || line.starts_with("compiled elementwise ") {
+        ELEMENTWISE_TOLERANCE
+    } else if line.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
     } else if line.starts_with("experts hosted") {
         HOSTED_EXPERTS_TOLERANCE
