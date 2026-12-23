@@ -266,9 +266,8 @@ pub fn assoc_is(
 pub enum MemberRead {
     /// The trait does not hold: no impl, bound or fact reaches the receiver.
     NotHeld,
-    /// The member, normalized, and the impl the order selects to bind it,
-    /// where an impl does.
-    Answered(SolverType, Option<ImplId>),
+    /// The member, normalized.
+    Answered(SolverType),
     /// The trait holds, or may, but no one answer is the question's: the
     /// order selects no one impl, the question is open, the answer has no
     /// member to read, or reads as a projection no impl answers (members
@@ -335,7 +334,13 @@ pub fn member(
     if names_unanswered(&member) {
         return MemberRead::NoOneAnswer;
     }
-    MemberRead::Answered(member, selected.map(|chosen| chosen.impl_))
+    MemberRead::Answered(member)
+}
+
+/// `ty` under `env`'s bounds, each projection an impl or a bound answers
+/// replaced by the answer.
+pub fn normalized(program: &Program, env: &Env, ty: &SolverType) -> SolverType {
+    Query::new(program, env).normalized(ty)
 }
 
 /// Whether `ty` holds a projection off a type naming no parameter or
@@ -4088,7 +4093,7 @@ mod tests {
             ITEM,
             &[],
         );
-        assert_eq!(read, MemberRead::Answered(decl(I32), Some(ImplId(1))));
+        assert_eq!(read, MemberRead::Answered(decl(I32)));
     }
 
     /// `impl Mix<Point> for X` and `impl Mix<X> for X` asked `X: Mix` bare:

@@ -661,7 +661,11 @@ changes, for lowering, which cannot intern a type (`member_answers`). A
 signature names one before the declarations it would need are resolved
 (`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
 headers alone, which lower from their source, until the declaration passes end
-and the full one replaces it.
+and the full one replaces it. It reads nothing the table has resolved
+of the answering impl, so a declaration may come before the impl it needs. An
+answer holding a newtype reads back with the newtype's base normalized too: a
+newtype's identity includes its base, and `Batch<Nums>` under
+`type Batch<T: Src> = List<T::Item>` is one type wherever it is written.
 
 ### One resolution for every call form
 

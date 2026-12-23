@@ -1,0 +1,26 @@
+// An impl header names what the target's impl of another trait binds, though
+// that impl is written after it.
+
+trait Conv<T> with () {
+    fn conv(&self, t: T) -> i32;
+}
+
+trait Src {
+    type Of;
+}
+
+struct Y {}
+
+impl Conv<Self::Of> for Y {
+    fn conv(&self, t: i32) -> i32 {
+        return t + 1;
+    }
+}
+
+impl Src for Y {
+    type Of = i32;
+}
+
+test {
+    assert Y {}.conv(1) == 2;
+}

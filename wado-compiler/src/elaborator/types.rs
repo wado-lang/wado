@@ -656,6 +656,14 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// An impl header's trait argument projecting an associated type the impl
+    /// binds (`impl Conv<Self::Out> for X`).
+    ProjectionInOwnImplHeader {
+        projection: String,
+        assoc_name: String,
+        span: Span,
+    },
+
     /// A variant's type arguments written on both its type and its case.
     CaseTurbofishOnBoth {
         type_name: String,
@@ -2141,6 +2149,18 @@ impl TypeError {
                     *span,
                 )
             }
+            TypeError::ProjectionInOwnImplHeader {
+                projection,
+                assoc_name,
+                span,
+            } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{projection}` is bound by the impl whose header names it; write the type \
+                     `{assoc_name}` is bound to"
+                ),
+                *span,
+            ),
             TypeError::UnknownFunction { name, span } => (
                 Code::UndefinedVariable,
                 format!("unknown function '{}'", unalias_namespace_member(name)),

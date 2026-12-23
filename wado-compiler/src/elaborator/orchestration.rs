@@ -170,6 +170,37 @@ impl BoundBindingsChecked<'_> {
         }
     }
 
+    /// Report each `Self::X` among the trait arguments of `block`'s header,
+    /// where `X` is the trait's own: the impl binds it at those very arguments.
+    fn reject_header_naming_own_binding(&mut self, block: &ast::ImplBlock) {
+        let Some(trait_type) = &block.trait_type else {
+            return;
+        };
+        let Some(trait_) = self.resolutions.impl_trait_decl(trait_type) else {
+            return;
+        };
+        let mut projections = ProjectionsWritten {
+            resolutions: self.resolutions,
+            found: Vec::new(),
+        };
+        for arg in written_arg_nodes(trait_type) {
+            projections.visit_type(arg);
+        }
+        for (_, projection) in projections.found {
+            if projection.namespace == "Self"
+                && self
+                    .trait_env
+                    .declares_assoc_type(&trait_, &projection.name)
+            {
+                self.errors.push(TypeError::ProjectionInOwnImplHeader {
+                    projection: namespaced_name(&projection.namespace, &projection.name),
+                    assoc_name: projection.name.clone(),
+                    span: projection.span,
+                });
+            }
+        }
+    }
+
     /// Report each default `decl` gives a parameter after its pack. A trait
     /// reference writes its arguments flat, so the last one written is read as
     /// that parameter or as the pack's last element, and nothing says which.
@@ -247,6 +278,9 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
                 .collect();
             self.reject_cyclic_bound_projections(&binders);
             self.reject_defaults_after_pack(decl);
+        }
+        if let ast::Item::Impl(block) = item {
+            self.reject_header_naming_own_binding(block);
         }
         ast::walk_item(self, item);
     }
