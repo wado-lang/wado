@@ -1103,7 +1103,14 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
     // instantiate, executing its `test` blocks). The latter lets a published
     // library double as a fixture verbatim — see `cm_catalog.wado`.
     let spec: TestSpec = match data_section(source) {
-        Some(data_section) => common::parse_data_section(data_section, &test_id),
+        Some(data_section) => {
+            let data: serde_json::Value = common::parse_data_section(data_section, &test_id);
+            assert!(
+                data != serde_json::json!({"test": {}}) || source.contains("#data"),
+                "[{test_id}] `\"test\": {{}}` alone is what no __DATA__ means: drop the section"
+            );
+            common::parse_data_section(data_section, &test_id)
+        }
         None => TestSpec {
             test_world: Some(TestWorldSpec::default()),
             ..Default::default()
