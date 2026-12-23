@@ -520,26 +520,6 @@ theorem first_alloc (n F : Nat) (hn : n < 2 ^ 31) (hF : 33 < F) (hroom : 152 + w
         rw [hbl] at hx
         simpa [started, show (default : Mem).blocks = [] from rfl] using hx⟩
 
-/-- Dropping the output's block and the input's, or the input's alone,
-returns. -/
-theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (v : α) (mem : Mem) (F P B Q C : Nat)
-    (h : Heap bs bins fr mem) (hP : Owns mem P B) (hQ : Owns mem Q C) (hPQ : (Q, C) ∈ mem.blocks → Q ≠ P) :
-    (∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat P, bytes := Int32.ofNat B } >>= fun _ =>
-      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem')) ∧
-    ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem') := by
-  obtain ⟨m1, bs1, bins1, h1, hh1, hk⟩ := drop_ok mem F P B h hP
-  have hQ1 : Owns m1 Q C := by
-    rcases hQ with hq | hq
-    · exact Or.inl (hk.1 _ hq (hPQ hq))
-    · exact Or.inr hq
-  obtain ⟨m2, -, -, h2, -, -⟩ := drop_ok m1 F Q C hh1 hQ1
-  obtain ⟨m3, -, -, h3, -, -⟩ := drop_ok mem F Q C h hQ
-  exact ⟨⟨m2, by rw [bind_ok _ _ _ _ _ _ h1, bind_ok _ _ _ _ _ _ h2]; rfl⟩,
-    ⟨m3, by rw [bind_ok _ _ _ _ _ _ h3]; rfl⟩⟩
-
 /-- Dropping the output's block and the input's leaves only the blocks `E`
 the heap holds besides them. -/
 theorem drops_within {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {E : List (Nat × Nat)} (v : α)
@@ -561,6 +541,20 @@ theorem drops_within {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr :
   obtain ⟨hx1, hxQ⟩ := hk2 x hx
   obtain ⟨hx0, hxP⟩ := hk1 x hx1
   exact ((hall x hx0).resolve_left hxP).resolve_left hxQ
+
+/-- Dropping the output's block and the input's, or the input's alone,
+returns. -/
+theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (v : α) (mem : Mem) (F P B Q C : Nat)
+    (h : Heap bs bins fr mem) (hP : Owns mem P B) (hQ : Owns mem Q C) (hPQ : (Q, C) ∈ mem.blocks → Q ≠ P) :
+    (∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat P, bytes := Int32.ofNat B } >>= fun _ =>
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem')) ∧
+    ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat Q, bytes := Int32.ofNat C } >>= fun _ => pure v) mem F = .ok (v, mem') := by
+  obtain ⟨m2, h2, -⟩ := drops_within (E := mem.blocks) v mem F P B Q C h hP hQ hPQ fun _ hx => .inr (.inr hx)
+  obtain ⟨m3, -, -, h3, -, -⟩ := drop_ok mem F Q C h hQ
+  exact ⟨⟨m2, h2⟩, ⟨m3, by rw [bind_ok _ _ _ _ _ _ h3]; rfl⟩⟩
 
 /-- Dropping the output's block and the input's leaves only the blocks `E` the
 run never touched. -/
@@ -735,10 +729,7 @@ theorem fresh_input (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx
   refine ⟨init_yields F (by omega) default trivial, p, mem2, bs1, bins1, fr1, hob, new_yields mx F hmx mem2 hH2,
     hH2, by omega, hp32, fun hn0 => ?_, fun hn => ?_⟩
   · obtain ⟨hp, hbs⟩ := hzero hn0
-    refine ⟨hp, hbs, List.eq_nil_iff_forall_not_mem.mpr fun x hx => ?_⟩
-    have := (hH2.block hx).1
-    rw [hone2 x hx, hp] at this
-    exact Nat.lt_irrefl 0 this
+    exact ⟨hp, hbs, (hbs ▸ hH2).nil_blocks⟩
   have hp0 := hpos hn
   exact ⟨0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide, Nat.zero_le _, rfl,
     ⟨⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, hhold, ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩,
