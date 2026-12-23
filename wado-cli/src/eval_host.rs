@@ -15,7 +15,8 @@ use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, TryAcquireError, on
 
 use wado_compiler::hashmap::IndexMap;
 use wado_compiler::{
-    CompilerHost, CompilerOptions, DependencyIndex, Diagnostic, ModuleDir, Severity, SourceError,
+    CompilerHost, CompilerOptions, DependencyIndex, Diagnostic, LogLevel, ModuleDir, Severity,
+    SourceError,
 };
 use wado_lsp::FilesystemCompilerHost;
 use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, absolute};
@@ -296,6 +297,9 @@ impl EvalHost {
         let options = CompilerOptions {
             opt_level: self.knobs.compiler_opt_level(),
             codegen_flags: self.knobs.codegen_flags.clone(),
+            // A failure carries its errors and a success nothing, so a level
+            // that logs more has the compile work out remarks nobody reads.
+            log_level: Some(LogLevel::Error),
             ..CompilerOptions::default()
         };
         let held = Arc::new(Mutex::new(Vec::from_iter(self.permit_on(budget).await)));

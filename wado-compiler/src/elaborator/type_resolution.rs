@@ -1053,24 +1053,62 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.decls.local.generic_newtypes[&def].base_type = Some(resolved);
     }
 
-    /// The instance of the generic newtype `def` over `type_args`. Its base is a
-    /// type the declaration wrote, so it resolves against the arguments.
+    /// The instance of the generic newtype `def` over `type_args`: its declared
+    /// base at those arguments, each projection answered by this frame. One that
+    /// wraps no type is reported at `span`, `None` where every argument is a
+    /// variable, a parameter or one an instance was reported over already.
     pub(super) fn generic_newtype_instance(
         &mut self,
         def: DefId,
         type_args: Vec<TypeId>,
+        span: Option<Span>,
     ) -> TypeId {
         let gn_info = self
             .lookup_generic_newtype_of_decl(def)
             .cloned()
             .expect("`def` declares a generic newtype");
-        let space = ParamRef::space(&gn_info.type_params, &type_args, &self.tysys.resolutions);
-        let base_type_id =
-            self.with_type_param_args(&space, |e| e.resolve_type(&gn_info.base_type_ast));
-        self.tysys
-            .type_table
-            .borrow_mut()
-            .make_newtype_instance(def, type_args, base_type_id)
+        // Without a base yet, what its own declaration names leads back to it:
+        // no bound holds there for `T::Item` in the base to be read off.
+        let declared = gn_info.base_type.unwrap_or_else(|| {
+            let slots: Vec<ParamSlot> = gn_info.type_params.iter().map(ParamSlot::from).collect();
+            let own = slot_type_ids(def, &slots, &mut self.tysys.type_table.borrow_mut());
+            let space = ParamRef::space(&gn_info.type_params, &own, &self.tysys.resolutions);
+            self.enter_decl_params_scope(def, &[])
+                .with_type_params_bound(&space, |e| e.resolve_type(&gn_info.base_type_ast))
+        });
+        let base = self.substitute_in_frame(declared, def, &type_args);
+        let Some(projection) = self.unanswered_projection(base) else {
+            return (self.tysys.type_table.borrow_mut())
+                .make_newtype_instance(def, type_args, base);
+        };
+        if let Some(span) = span {
+            let args: Vec<String> = (type_args.iter())
+                .map(|&arg| self.tysys.type_id_to_string(arg))
+                .collect();
+            let name = self.tysys.resolutions.defs().name(def);
+            let _ = self.emit(TypeError::NewtypeOverNoType {
+                newtype: format!("{name}<{}>", args.join(", ")),
+                projection,
+                span,
+            });
+        }
+        TypeTable::ERROR
+    }
+
+    /// An associated type of a concrete type `ty` holds, which nothing answers.
+    fn unanswered_projection(&self, ty: TypeId) -> Option<String> {
+        let table = self.tysys.type_table.borrow();
+        table
+            .assoc_type_projections(ty)
+            .into_iter()
+            .find(|&projection| {
+                let ResolvedType::AssocTypeProjection { param_id, .. } = table.get(projection)
+                else {
+                    unreachable!("`assoc_type_projections` answers projections")
+                };
+                !table.contains_type_param(*param_id) && !table.contains_undecided(*param_id)
+            })
+            .map(|projection| self.tysys.type_id_to_string(projection))
     }
 
     /// How many type arguments the declaration `def` requires, when it requires
@@ -1153,7 +1191,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         self.check_type_decl_arg_bounds(def, &type_args, span);
         if is_newtype {
-            return self.generic_newtype_instance(def, type_args);
+            return self.generic_newtype_instance(def, type_args, Some(span));
         }
         // Named by the declaration its head resolved to, the arguments beside
         // it rather than fused into a rendered `Box<i32>` no `impl` header writes.

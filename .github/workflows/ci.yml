@@ -38,9 +38,13 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      # A fork can name its branch as tagpr does.
+      RELEASE_BRANCH: ${{ startsWith(github.head_ref, 'tagpr-from-') && github.event.pull_request.head.repo.full_name == github.repository }}
     outputs:
       code: ${{ steps.filter.outputs.code }}
       exe: ${{ steps.filter.outputs.exe }}
+      release: ${{ steps.release.outputs.bump }}
       # The `exe` filter covers wado-host/, which holds the sandbox, and what
       # configures its build. The sandbox calls no other workspace crate. One
       # that fails to compile there shows on main, where every push tests it.
@@ -52,6 +56,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # The release pull request skips the tests where it only bumps the
+      # version, and `test` answers with the result of CI on `main`.
+      - if: env.RELEASE_BRANCH == 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      - id: release
+        if: env.RELEASE_BRANCH == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA"
+          bump="$(node .github/scripts/release_pr.ts is-bump "$BASE_SHA")"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
       # Comparing two trees needs neither the history between them nor any
       # other commit, so the base is fetched alone. One that cannot be fetched
       # (a new branch, a force push) runs everything.
@@ -59,8 +78,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
+          RELEASE: ${{ steps.release.outputs.bump }}
         run: |
           set -euo pipefail
+          if [ "$RELEASE" = true ]; then
+            echo "Version bump: skipping test jobs."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "exe=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           base="${BASE_SHA:-$BEFORE_SHA}"
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
@@ -328,7 +354,7 @@ jobs:
           mode: save
           name: packages
 
-  test-gale-o2:
+  test-gale:
     name: Test (Gale)
     needs: build-wado
     if: needs.build-wado.outputs.code == 'true'
@@ -350,7 +376,7 @@ jobs:
           mode: restore
           name: gale
 
-      - run: mise run test-gale-o2
+      - run: mise run test-gale O2
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/test-cache
         with:
@@ -511,12 +537,32 @@ jobs:
 
   test:
     name: Test
-    if: always()
-    needs: [build-wado, test-core, test-wado, test-gale-o2, test-level, test-webgpu, test-sandbox, check-windows]
+    # Not `always()`, which keeps a superseded run waiting for a runner for this
+    # job, and the run that replaces it waiting behind that. A job cancelled
+    # here reports `cancelled`, which the required check does not take.
+    if: ${{ !cancelled() }}
+    needs: [build-wado, test-core, test-wado, test-gale, test-level, test-webgpu, test-sandbox, check-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions: {}
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - if: needs.build-wado.outputs.release == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: needs.build-wado.outputs.release == 'true'
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      # `release-pr.yml` reruns this job once CI passes on `main`.
+      - name: Check main passed
+        if: needs.build-wado.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/release_pr.ts check "$BASE_SHA"
       # Every job named in `needs` must have succeeded, `build-wado` included,
       # so adding one there is the only edit needed. A matrix (`test-level`,
       # `test-sandbox`) counts as one job, successful only if every entry was.

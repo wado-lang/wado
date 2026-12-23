@@ -17,9 +17,7 @@ use wado_compiler::token::{TemplateTokenPart, TokenKind};
 
 use super::{FileRename, RenameEdit, RenamePlan, apply};
 use crate::host::discovery::normalize_path;
-use crate::markdown::{
-    FencedBlock, Quotation, fenced_blocks, offset_in, quotations, quotes, reference_of,
-};
+use crate::markdown::{FenceReader, FencedBlock, Quotation, quotations, quotes, reference_of};
 use crate::uri::Uri;
 
 /// A Markdown file of the renamed package, as the rename reads it.
@@ -117,11 +115,13 @@ impl RenamePlan {
     /// Carries the plan's edits into the `wado` blocks of the Markdown files at
     /// `paths`, read through `host`, that quote a file it edits, and notes what
     /// it leaves: each block left spelling the old name, each file it cannot
-    /// read, and under [`Carry::Withhold`] each file it would edit.
+    /// read, and under [`Carry::Withhold`] each file it would edit. What each
+    /// file's blocks are is `fenced_blocks`' answer.
     pub async fn carry_into_markdown<H: CompilerHost>(
         &mut self,
         paths: &[PathBuf],
         host: &H,
+        fenced_blocks: FenceReader,
         carry: Carry,
     ) {
         let mut files = Vec::new();
@@ -139,12 +139,12 @@ impl RenamePlan {
                 }),
             }
         }
-        self.carry(&files, carry);
+        self.carry(&files, fenced_blocks, carry);
     }
 
-    fn carry(&mut self, markdown: &[MarkdownFile], carry: Carry) {
+    fn carry(&mut self, markdown: &[MarkdownFile], fenced_blocks: FenceReader, carry: Carry) {
         for file in markdown {
-            let edits = self.block_edits(file);
+            let edits = self.block_edits(file, fenced_blocks);
             if edits.is_empty() {
                 continue;
             }
@@ -164,7 +164,7 @@ impl RenamePlan {
     }
 
     /// The edits `file`'s blocks take, sorted; the blocks left are noted.
-    fn block_edits(&mut self, file: &MarkdownFile) -> Vec<RenameEdit> {
+    fn block_edits(&mut self, file: &MarkdownFile, fenced_blocks: FenceReader) -> Vec<RenameEdit> {
         let path = path_of(&file.uri);
         let dir = path.parent().expect("a file has a directory");
         let blocks = fenced_blocks(&file.text);
@@ -267,18 +267,25 @@ fn edits_at(
     for (i, &md_start) in block.code_offsets.iter().enumerate() {
         let line = source_lines[at.first_line + i].clone();
         let code_start = line.start + at.prefix.len();
-        let md_indent = &markdown[markdown[..md_start].rfind('\n').map_or(0, |n| n + 1)..md_start];
         for edit in quoted.edits.iter().filter(|e| line.contains(&e.start)) {
             assert!(
                 code_start <= edit.start && edit.end <= line.end,
                 "a rename edit stays within the code of one line"
             );
+            // A new line stands under the one edited, so it starts as that does
+            // in either document.
+            let source_line = &quoted.text[line.clone()];
+            let indent = source_line.len() - source_line.trim_start().len();
+            let source_indent = &source_line[..indent];
+            let md_text = md_start + indent - at.prefix.len();
+            let md_line = markdown[..md_text].rfind('\n').map_or(0, |n| n + 1);
+            let md_indent = &markdown[md_line..md_text];
             edits.push(RenameEdit {
                 start: md_start + edit.start - code_start,
                 end: md_start + edit.end - code_start,
                 new_text: edit
                     .new_text
-                    .replace(&format!("\n{}", at.prefix), &format!("\n{md_indent}")),
+                    .replace(&format!("\n{source_indent}"), &format!("\n{md_indent}")),
             });
         }
     }
@@ -289,7 +296,7 @@ fn edits_at(
 fn line_spans(text: &str) -> Vec<Range<usize>> {
     text.lines()
         .map(|line| {
-            let start = offset_in(text, line);
+            let start = line.as_ptr() as usize - text.as_ptr() as usize;
             start..start + line.len()
         })
         .collect()
@@ -347,13 +354,59 @@ mod tests {
         }
     }
 
+    /// Reads the blocks these tests write: closed, each line of one indented as
+    /// its fence is, and each comment one line.
+    fn fenced_blocks(text: &str) -> Vec<FencedBlock> {
+        let mut blocks = Vec::new();
+        let mut comment_before = None;
+        let mut lines = line_spans(text).into_iter().enumerate();
+        while let Some((i, span)) = lines.next() {
+            let line = text[span].trim_start();
+            if let Some(lang) = line.strip_prefix("```") {
+                let mut block = FencedBlock {
+                    lang: lang.to_string(),
+                    line: i + 1,
+                    code: String::new(),
+                    code_offsets: Vec::new(),
+                    comment_before: comment_before.take(),
+                };
+                let indent = text.lines().nth(i).unwrap().len() - line.len();
+                for (_, span) in lines.by_ref() {
+                    let code = &text[span.start + indent..span.end];
+                    if code == "```" {
+                        break;
+                    }
+                    block.code.push_str(code);
+                    block.code.push('\n');
+                    block.code_offsets.push(span.start + indent);
+                }
+                blocks.push(block);
+            } else if !line.is_empty() {
+                comment_before = line
+                    .strip_prefix("<!--")
+                    .and_then(|rest| rest.strip_suffix("-->"))
+                    .map(str::to_string);
+            }
+        }
+        blocks
+    }
+
     fn carry(plan: &mut RenamePlan, markdown: &str) -> Option<String> {
+        carry_read_by(plan, markdown, fenced_blocks)
+    }
+
+    fn carry_read_by(
+        plan: &mut RenamePlan,
+        markdown: &str,
+        fenced_blocks: FenceReader,
+    ) -> Option<String> {
         let md = uri("/pkg/README.md");
         plan.carry(
             &[MarkdownFile {
                 uri: md.clone(),
                 text: markdown.to_string(),
             }],
+            fenced_blocks,
             Carry::Edit,
         );
         plan.files
@@ -390,6 +443,37 @@ mod tests {
             Some(
                 "<!-- {\"source\": \"./a.wado\"} -->\n\n```wado\nstruct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n}\n```\n"
             )
+        );
+    }
+
+    /// The item takes two of the tab's four columns, so its code starts with the
+    /// other two as spaces, one byte ahead of the tab's line.
+    #[test]
+    fn a_line_break_in_an_edit_indents_past_a_split_tab() {
+        let source = "struct P {\n    x: i32,\n}\n";
+        let mut renamed = plan("/pkg/a.wado", source, "x", "xx");
+        renamed.files[0].edits[0].new_text = "#[wire(name = \"x\")]\n    xx".to_string();
+        let markdown = "- ```wado\n\tx: i32,\n  ```\n";
+        let edited = carry_read_by(&mut renamed, markdown, |text| {
+            let mut code = String::new();
+            let mut code_offsets = Vec::new();
+            for (tab, _) in text.match_indices('\t') {
+                code.push_str("  ");
+                code.push_str(text[tab + 1..].lines().next().unwrap());
+                code.push('\n');
+                code_offsets.push(tab - 1);
+            }
+            vec![FencedBlock {
+                lang: "wado".to_string(),
+                line: 1,
+                code,
+                code_offsets,
+                comment_before: Some("{\"source\": \"./a.wado\"}".to_string()),
+            }]
+        });
+        assert_eq!(
+            edited.as_deref(),
+            Some("- ```wado\n\t#[wire(name = \"x\")]\n\txx: i32,\n  ```\n")
         );
     }
 

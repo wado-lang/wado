@@ -23,5 +23,53 @@ test {
     assert show(cj) == 5;
 }
 
+trait Src {
+    type Item;
+}
+
+struct Nums {}
+
+impl Src for Nums {
+    type Item = i32;
+}
+
+type Of<T: Src> = G<T::Item>;
+type Tag<T> = G<i32>;
+
+struct Held {
+    of: Of<Nums>,
+}
+
+test "a bare case takes the newtype it is expected to be" {
+    let j: Wrap<i32> = J(1);
+    let n: Wrap<i32> = N;
+    let q: Wrap<i32> = _::N;
+    assert show(j) == 1;
+    assert show(n) == 0;
+    assert show(q) == 0;
+    assert show(J(2)) == 2;
+    let tag: Tag<String> = J(3);
+    assert tag matches { J(v) && v == 3 };
+    let none: Tag<String> = N;
+    assert none matches { _::N };
+    let held = Held { of: J(4) };
+    assert held.of matches { J(v) && v == 4 };
+    let empty = Held { of: N };
+    assert empty.of matches { _::N };
+}
+
+test "a qualified case where the base is an associated type" {
+    let expected: Of<Nums> = Of::J(1);
+    assert expected matches { J(v) && v == 1 };
+    let hole: Of<Nums> = Of::<_>::J(2);
+    assert hole matches { J(v) && v == 2 };
+    let on_type = Of::<Nums>::J(3);
+    assert on_type matches { J(v) && v == 3 };
+    let on_case = Of::J::<Nums>(4);
+    assert on_case matches { J(v) && v == 4 };
+    let empty = Of::<Nums>::N;
+    assert empty matches { _::N };
+}
+
 __DATA__
 {"test": {}}

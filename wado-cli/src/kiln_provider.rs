@@ -67,7 +67,7 @@ use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
 use crate::manifest::manifest_in;
 use crate::remote::locked_pin;
-use crate::run_cache::RunCache;
+use crate::run_cache::{IndexedBuild, RunCache};
 use wado_host::atomic_write::write_atomic;
 use wado_host::fingerprint::{Input, hex32};
 use wado_host::kiln::driver::{
@@ -84,13 +84,13 @@ pub const CACHE_DIR: &str = "build/kiln/generators";
 /// See [`GeneratorIndex`]. Gitignored.
 pub const INDEX_FILE: &str = "build/kiln/generators.json";
 
-/// One in-flight build per generator. A process global because `wado test`
-/// builds a provider per fixture, so the lock must outlive any one of them;
-/// async because it is held across the build.
+/// One in-flight build per generator, by its entry module. A process global
+/// because `wado test` builds a provider per fixture, so the lock must outlive
+/// any one of them; async because it is held across the build.
 ///
 /// Not a file lock: the component is content-addressed, so racing processes
 /// write identical bytes and only duplicate work.
-static BUILDS: LazyLock<Mutex<IndexMap<(PathBuf, String), Arc<tokio::sync::Mutex<()>>>>> =
+static BUILDS: LazyLock<Mutex<IndexMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(IndexMap::new()));
 
 /// Serializes read-modify-write of a project index; held only across the JSON
@@ -98,12 +98,11 @@ static BUILDS: LazyLock<Mutex<IndexMap<(PathBuf, String), Arc<tokio::sync::Mutex
 /// costing a rebuild, not correctness.
 static INDEX_WRITES: Mutex<()> = Mutex::new(());
 
-/// The build lock for one generator. The map guard is released before the
-/// caller ever awaits, so registering a new generator never blocks a build.
-fn build_lock(index_path: &Path, module_path: &str) -> Arc<tokio::sync::Mutex<()>> {
-    let mut builds = lock(&BUILDS);
-    let key = (index_path.to_path_buf(), module_path.to_string());
-    Arc::clone(builds.entry(key).or_default())
+/// The build lock for the generator at `entry`. The map guard is released
+/// before the caller ever awaits, so registering a new generator never blocks a
+/// build.
+fn build_lock(entry: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    Arc::clone(lock(&BUILDS).entry(entry.to_path_buf()).or_default())
 }
 
 #[derive(Debug, Clone)]
@@ -1063,35 +1062,49 @@ impl CliGeneratorProvider {
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
+        // A generated module is written into this build's own tree, so only a
+        // generator importing none is the same one in another build.
+        let shared = invocations.is_empty();
         if !self.no_cache
             && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
         {
+            if shared {
+                self.record_build(&abs, path.as_str());
+            }
             return Ok(resolved);
         }
         // Single-flight: a parallel `wado test` resolves this generator once
         // per fixture, and every cold-cache miss would build it. `--no-cache`
         // stays unlocked — serializing rebuilds that discard each other's
         // result only adds wall time.
-        let entry_lock = (!self.no_cache).then(|| build_lock(&self.index_path(), path.as_str()));
+        let entry_lock = (!self.no_cache).then(|| build_lock(&abs));
         let _building = match entry_lock.as_ref() {
             Some(lock) => Some(lock.lock().await),
             None => None,
         };
-        if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
-        {
-            return Ok(resolved);
+        if !self.no_cache {
+            let cached = self.try_read_cache(path.as_str(), &host).or_else(|| {
+                shared
+                    .then(|| self.try_read_other_build(&abs, path.as_str(), &host))
+                    .flatten()
+            });
+            if let Some(resolved) = cached {
+                return Ok(resolved);
+            }
         }
         let generator = self
             .compile_local(
                 path.as_str().to_string(),
-                abs,
+                abs.clone(),
                 source_str,
                 invocations,
                 &host,
             )
             .await?;
         self.observe_closure(path.as_str(), &host);
+        if shared {
+            self.record_build(&abs, path.as_str());
+        }
         Ok(generator)
     }
 }
@@ -1171,12 +1184,58 @@ impl CliGeneratorProvider {
         module_path: &str,
         host: &FilesystemCompilerHost,
     ) -> Option<ResolvedGenerator> {
-        let identity = self.indexed_identity(module_path, host)?;
+        self.component_of(&self.indexed_identity(module_path, host)?)
+    }
+
+    /// The component this project's cache holds for `identity`.
+    fn component_of(&self, identity: &IndexedGenerator) -> Option<ResolvedGenerator> {
         Some(ResolvedGenerator {
             wasm: std::fs::read(self.component_path(&identity.source_hash)).ok()?,
-            descriptor: identity.descriptor,
-            source_hash: identity.source_hash,
+            descriptor: identity.descriptor.clone(),
+            source_hash: identity.source_hash.clone(),
         })
+    }
+
+    /// Tell the run that this project's index holds the generator at `entry`.
+    fn record_build(&self, entry: &Path, module_path: &str) {
+        if let Some(run) = &self.run {
+            run.generators().record_build(
+                entry.to_path_buf(),
+                IndexedBuild {
+                    manifest_root: self.manifest_root.clone(),
+                    module_path: module_path.to_string(),
+                },
+            );
+        }
+    }
+
+    /// The generator at `entry` as another project of this run built it, where
+    /// its imports bind here as they did there, taken into this project's own
+    /// cache.
+    fn try_read_other_build(
+        &self,
+        entry: &Path,
+        module_path: &str,
+        host: &FilesystemCompilerHost,
+    ) -> Option<ResolvedGenerator> {
+        let run = self.run.as_ref()?;
+        run.generators().builds_of(entry).into_iter().find_map(
+            |IndexedBuild {
+                 manifest_root,
+                 module_path: built_as,
+             }| {
+                let other = Self {
+                    manifest_root,
+                    ..self.clone()
+                };
+                let identity = other.indexed_identity(&built_as, host)?;
+                let generator = other.component_of(&identity)?;
+                // Best-effort, as after a compile.
+                let _ = write_atomic(&self.component_path(&identity.source_hash), &generator.wasm);
+                self.write_index(module_path, &identity);
+                Some(generator)
+            },
+        )
     }
 }
 
@@ -1513,10 +1572,10 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     }
 
     /// A generator two packages of one run reach by their own relative paths
-    /// is one file, compiled once for each, since its own clauses are placed
-    /// from the build's root. A package reaching it again reuses its compile.
+    /// is one file, compiled once for both. Each keeps it in its own cache, so
+    /// a later run over either alone reuses it.
     #[test]
-    fn one_run_compiles_a_generator_once_for_each_consumer() {
+    fn one_run_compiles_a_generator_once_for_every_consumer() {
         let tmp = tempfile::tempdir().unwrap();
         let generator = tmp.path().join("gen");
         std::fs::create_dir(&generator).unwrap();
@@ -1534,7 +1593,13 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"));
         }
-        assert_eq!([a.compile_count(), b.compile_count()], [1, 1]);
+        assert_eq!([a.compile_count(), b.compile_count()], [1, 0]);
+
+        let later = CliGeneratorProvider::new(tmp.path().join("b"));
+        current_thread_runtime()
+            .block_on(async { later.resolve(&module).await })
+            .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+        assert_eq!(later.compile_count(), 0);
     }
 
     /// Which file a dependency's module names is the dependency's manifest's

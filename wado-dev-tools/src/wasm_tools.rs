@@ -51,8 +51,12 @@ pub fn component_embed(mut parser: lexopt::Parser) {
     let world = resolve
         .select_world(&[package], world.as_deref())
         .unwrap_or_else(|e| panic!("failed to select the world: {e:#}"));
-    let mut core =
-        wit_component::dummy_module(&resolve, world, wit_parser::ManglingAndAbi::Standard32);
+    let mut core = wit_component::dummy_module(
+        &resolve,
+        world,
+        wit_parser::ManglingAndAbi::Standard32,
+        wit_component::IndexType::I32,
+    );
     wit_component::embed_component_metadata(
         &mut core,
         &resolve,

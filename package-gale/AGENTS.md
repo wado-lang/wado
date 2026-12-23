@@ -48,8 +48,9 @@ contradicting itself.
 ## Tests
 
 `wado test package-gale`, `wado test package-gale-rust` and
-`wado test package-gale-typescript` are the whole check for Gale work. `mise run test-wado` leaves out `package-gale`, which CI runs as
-`test-gale-o2`; that run also catches what a compiler change miscompiles.
+`wado test package-gale-typescript` are the whole check for Gale work. `mise run test-wado` leaves out `package-gale`, which
+`mise run test-gale` runs at `-O1` and CI at `-O2`. CI's run also catches what a
+compiler change miscompiles.
 
 - Pass the package directory, never a glob: the descriptor corpus sits one directory deeper (`tests/antlr4-compat/drivers/<Category>/`), and a glob that misses it passes while the drivers it skips drift behind the generator.
 - A test of anything that imports `codegen.wado` belongs in `tests/codegen_test.wado`, and one of a pass below it in `tests/lower_test.wado`. Each test file compiles the part of the generator it reaches, so the two files pay for it once each. Nothing enforces this; a slow compile in `wado test` output shows the breach.

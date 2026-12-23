@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::{fs, io};
 
 use sha2::{Digest, Sha256};
-use wado_compiler::hashmap::IndexMap;
+use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolute};
 use wado_lsp::host::read_prefix;
 
@@ -238,9 +238,35 @@ impl PackageFiles for RunCache {
 #[derive(Default)]
 pub struct GeneratorCache {
     resolved: Mutex<IndexMap<String, (ResolvedGenerator, Option<Vec<Input>>)>>,
+    /// Each generator's entry module, and the builds whose index holds a
+    /// component of it.
+    builds: Mutex<IndexMap<PathBuf, IndexSet<IndexedBuild>>>,
+}
+
+/// Where a project's generator index records a generator.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct IndexedBuild {
+    pub manifest_root: PathBuf,
+    /// The generator's path from `manifest_root`, the key of its entry.
+    pub module_path: String,
 }
 
 impl GeneratorCache {
+    /// Record that `build`'s index holds a component of the generator at
+    /// `entry`.
+    pub fn record_build(&self, entry: PathBuf, build: IndexedBuild) {
+        lock(&self.builds).entry(entry).or_default().insert(build);
+    }
+
+    /// The builds whose index holds a component of the generator at `entry`.
+    #[must_use]
+    pub fn builds_of(&self, entry: &Path) -> Vec<IndexedBuild> {
+        lock(&self.builds)
+            .get(entry)
+            .map(|builds| builds.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
     /// The generator pinned under `key`, its reads replayed into `run`.
     #[must_use]
     pub fn get(&self, key: &str, run: &RunCache) -> Option<ResolvedGenerator> {

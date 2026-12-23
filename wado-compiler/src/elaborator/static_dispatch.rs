@@ -300,7 +300,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &impl_type_args_inferred,
             &method_type_args,
         );
-        let inherited = self.inherited_static(receiver.key(), &owner, &impl_type_args_inferred);
+        let inherited =
+            self.inherited_static(receiver.key(), &owner, &impl_type_args_inferred, call.span);
         self.retype_inherited(inherited, &mut substituted);
         self.answer_frame_projections_in(&mut substituted);
         self.recoerce_literal_args(&call.args, args, &substituted);
@@ -865,7 +866,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if required_trait.is_none()
             && let Some(head) = &head
             && let Some(def) = self.decl_key_at(Some(head.site))
-            && let Some(owner) = self.case_owner_of_decl(def)
+            && let Some(owner) =
+                self.case_owner_of_decl(def, head.args, expected_type, static_call.span)
             && let Some(variant) = self.type_lookup().variant_cases_of(owner.def).cloned()
             && let Some((_, case_data)) = variant.case_named(&static_call.method)
         {
@@ -1191,7 +1193,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
             declaring_args = self.apply_infer_holes_each(&declaring_args);
-            target_type_id = self.with_written_args(target_type_id, &declaring_args);
+            target_type_id =
+                self.with_written_args(target_type_id, &declaring_args, Some(static_call.span));
             let callee_args =
                 self.args_at_callee(target_type_id, &declaring_args, callee_sig.as_ref());
             self.instantiate_static_params(

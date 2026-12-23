@@ -150,6 +150,117 @@ test "parse_document nests a sub-list inside a list item" {
     }
 }
 
+test "parse_document keeps a sub-list in its item across a blank line" {
+    let children = doc_children("- a\n\n  - nested\n- b");
+    assert children.len() == 1;
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items.len() == 2;
+    assert list.items[0].children.get(1) matches { Some(Node::List(_)) };
+}
+
+test "parse_document reads a marker short of the item's content as a sibling" {
+    for let source of ["-   a\n  - b", "- a\n - b", " - a\n- b"] {
+        let children = doc_children(source);
+        assert children.len() == 1;
+        let Some(Node::List(list)) = children.get(0) else {
+            panic("expected a List node");
+        };
+        assert list.items.len() == 2;
+    }
+}
+
+test "parse_document reads a tab as reaching the next multiple of four columns" {
+    for let [tabbed, spaced] of [
+        ["- a\n\t- b\n- c", "- a\n    - b\n- c"],
+        ["- a\n\n\tb", "- a\n\n    b"],
+        ["1.\ta\n\t- b\n\n\t  c", "1.  a\n    - b\n\n      c"],
+        ["-\t\tcode", "-       code"],
+        [">\t\tcode", ">       code"],
+        ["> - a\n>\t- b", "> - a\n>   - b"],
+        ["\t- code", "    - code"],
+        ["- a\n\n  \t\tcode", "- a\n\n        code"],
+    ] {
+        assert parse_document(tabbed) == parse_document(spaced);
+    }
+}
+
+test "parse_document reads a thematic break between items as one" {
+    // "The thematic break takes precedence."
+    let children = doc_children("* a\n* * *\n* b");
+    assert children.len() == 3;
+    assert children[1] matches { Node::ThematicBreak };
+}
+
+test "parse_document starts the content of a bare marker one column out" {
+    for let source of ["-\n foo", "- \n foo"] {
+        let children = doc_children(source);
+        assert children.len() == 2;
+        assert children[1] matches { Paragraph(_) };
+    }
+}
+
+test "parse_document keeps a lazy line as text in every container around it" {
+    for let source of ["100. a\n    - b", "-    a\n    # b", "100. - a\n    - b", "100. > a\n    > b"] {
+        let mut blocks = doc_children(source);
+        while !blocks[0] matches { Paragraph(_) } {
+            assert blocks.len() == 1;
+            blocks = match blocks[0] {
+                List(list) => list.items[0].children,
+                BlockQuote(quoted) => quoted,
+                _ => panic("expected a List or a BlockQuote node"),
+            };
+        }
+        assert blocks.len() == 1;
+    }
+}
+
+test "parse_document reads what follows a box as text" {
+    let children = doc_children("- [ ] # a\n- [x] ```wado\n      b\n      ```");
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items.len() == 2;
+    for let item of list.items {
+        assert item.marker matches { Some(_) };
+        assert item.children.len() == 1;
+        assert item.children[0] matches { Paragraph(_) };
+    }
+}
+
+test "parse_document reads a box with nothing after it as text" {
+    let children = doc_children("- [ ]\n\n  text");
+    assert children.len() == 1;
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items[0].marker == null;
+    assert list.items[0].children.len() == 2;
+}
+
+test "parse_document makes no list without an item" {
+    for let node of doc_children("text\n    - a | b\n    --- | ---") {
+        if let Node::List(list) = node {
+            assert !list.items.is_empty();
+        }
+    }
+}
+
+test "parse_document ends an item that starts blank at the next blank line" {
+    // "A list item can begin with at most one blank line."
+    let children = doc_children("-\n\n  - b");
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items.len() == 2;
+    assert list.items[0].children.is_empty();
+
+    let text = doc_children("-\n\n  b");
+    assert text.len() == 2;
+    assert text.get(1) matches { Some(Node::Paragraph(_)) };
+}
+
 test "parse_document reads a task list item" {
     let children = doc_children("- [ ] todo\n- [x] done");
     if let Some(Node::List(list)) = children.get(0) {
