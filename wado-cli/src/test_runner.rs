@@ -1,15 +1,21 @@
 //! `wado test --on <command>`: the runner `<command>` starts, the far end of
 //! `wado_host::test_protocol`, which loads each component and runs each test
 //! and each program a test evaluates, while `wado` compiles, judges and caches.
+//!
+//! A [`Runner`] outlives the process that serves it. Each process is a
+//! [`Session`], which `wado` gives up once it can no longer be trusted to
+//! answer. The next load or test starts another.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::future::BoxFuture;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard, RwLock, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{self, Instant};
@@ -17,8 +23,8 @@ use wado_host::eval_program::Outcome;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    EVAL_WITHIN, EvalAnswer, FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending,
-    RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
+    EVAL_WITHIN, EXIT_WITHIN, EvalAnswer, FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN,
+    Pending, RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
     receive_within, send,
 };
 use wado_host::test_run::{EPOCH_INTERVAL, Ended, TestClock};
@@ -30,25 +36,64 @@ use crate::eval_host::{Caller, EvalHost, Prepared};
 type Reader = Box<dyn AsyncRead + Send + Unpin>;
 type Writer = Box<dyn AsyncWrite + Send + Unpin>;
 
-/// A runner running a run's tests.
+/// Starts the runner's process: a session with it once it is set up, or why it
+/// did not start.
+type Start = Box<dyn Fn() -> BoxFuture<'static, Result<Session, String>> + Send + Sync>;
+
+/// The runner of a run's tests.
 pub(crate) struct Runner {
-    wire: Arc<Wire>,
+    start: Start,
     /// Held across each load and each test, so the runner has one request at
     /// a time to answer and each deadline counts from its send.
-    turn: AsyncMutex<()>,
-    /// The task reading what the runner sends, until the first waiter it
-    /// failed joins it.
+    turn: AsyncMutex<Latest>,
+}
+
+/// What the runner's last start came to.
+enum Latest {
+    Started(Arc<Session>),
+    /// It did not start again, for this reason, and is not tried any more.
+    Failed(String),
+}
+
+/// The turn to hand the runner a load or a test.
+struct Turn<'a> {
+    session: Arc<Session>,
+    _held: MutexGuard<'a, Latest>,
+}
+
+/// One process of the runner.
+struct Session {
+    wire: Arc<Wire>,
+    /// The task reading what the runner sends, until what waits for its end
+    /// joins it.
     reader: AsyncMutex<Option<JoinHandle<()>>>,
+}
+
+/// The operating system's hold on a runner.
+trait Process: Send + Sync {
+    /// Kill it. One that has exited already is ended.
+    fn kill(&self);
+    fn has_exited(&self) -> bool;
+}
+
+impl Process for Mutex<Child> {
+    fn kill(&self) {
+        drop(lock(self).start_kill());
+    }
+
+    fn has_exited(&self) -> bool {
+        !matches!(lock(self).try_wait(), Ok(None))
+    }
 }
 
 /// `wado`'s side of the pipe: what it writes, and each load, test and
 /// evaluated program waiting on the runner's answer.
 struct Wire {
-    /// Dropped once `wado` gives the runner up, so a runner that `stop` does
-    /// not reach, behind a wrapper it kills, reads the end of its input.
+    /// Dropped once `wado` gives the runner up, so a runner that the kill does
+    /// not reach, behind a wrapper, reads the end of its input.
     to: AsyncMutex<Option<Writer>>,
-    /// Raised once `wado` gives the runner up, which ends every wait on it.
-    given_up: watch::Sender<bool>,
+    /// Why `wado` gave the runner up, which ends every wait on it.
+    given_up: watch::Sender<Option<String>>,
     loads: Pending<Result<Interface, String>>,
     runs: Pending<Result<RanTest, String>>,
     programs: Pending<Option<Outcome>>,
@@ -64,8 +109,7 @@ struct Wire {
     /// The clock of the test the runner is running, which the test's own
     /// `eval` calls stop.
     running: Mutex<Option<Arc<TestClock>>>,
-    /// Ends the runner.
-    stop: Box<dyn Fn() + Send + Sync>,
+    process: Box<dyn Process>,
 }
 
 impl Wire {
@@ -88,20 +132,26 @@ impl Wire {
         let mut given_up = self.given_up.subscribe();
         drop(
             given_up
-                .wait_for(|given_up| *given_up)
+                .wait_for(Option::is_some)
                 .await
                 .expect("the wire holds the sender"),
         );
     }
 
     /// End the runner, which can no longer be trusted to answer, for `reason`:
-    /// fail what waits on it, end every wait, stop it and close its input.
+    /// end every wait, fail what waits on it, stop it and close its input. The
+    /// first reason given stands.
     fn give_up(self: &Arc<Self>, reason: &str) {
+        // Ahead of the answers it fails, whose waiters hand on the turn.
+        self.given_up.send_if_modified(|given_up| {
+            let first = given_up.is_none();
+            given_up.get_or_insert_with(|| reason.to_owned());
+            first
+        });
         self.loads.close(reason);
         self.runs.close(reason);
         self.programs.close(reason);
-        self.given_up.send_replace(true);
-        (self.stop)();
+        self.process.kill();
         // Each write in flight ends with the wait, so the lock comes free.
         let wire = Arc::clone(self);
         tokio::spawn(async move { drop(wire.to.lock().await.take()) });
@@ -121,6 +171,9 @@ impl Wire {
 /// Why a module or a test fails that waited on a runner that exited.
 const EXITED: &str = "the runner exited";
 
+/// How often `wado` looks whether a runner it killed has exited.
+const EXIT_POLL: Duration = Duration::from_millis(10);
+
 impl Runner {
     /// Start `command`, words split at whitespace, as a runner for tests
     /// compiled at `opt_level`, run under `knobs`, the programs they evaluate
@@ -136,40 +189,126 @@ impl Runner {
         knobs: &RuntimeKnobs,
         eval_host: Arc<EvalHost>,
     ) -> Result<Self, CliExit> {
-        let mut words = command.split_whitespace();
+        let mut words = command.split_whitespace().map(OsString::from);
         let program = words
             .next()
             .ok_or_else(|| CliExit::error("--on needs a command"))?;
-        let mut child = Command::new(program)
-            .args(words)
-            .arg(FLAG)
-            .args(ServeOptions::args(opt_level, log_level, knobs))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| CliExit::error(format!("--on {command}: {e}")))?;
-        let from = child.stdout.take().expect("stdout is piped");
-        let to = child.stdin.take().expect("stdin is piped");
-        let child = Mutex::new(child);
-        // A runner that has exited already is ended.
-        let stop = move || drop(lock(&child).start_kill());
-        Self::over(Box::new(from), Box::new(to), Box::new(stop), eval_host)
+        let args: Vec<OsString> = words
+            .chain([FLAG.into()])
+            .chain(ServeOptions::args(opt_level, log_level, knobs))
+            .collect();
+        let start: Start = Box::new(move || {
+            let mut command = Command::new(&program);
+            command.args(&args);
+            Box::pin(Session::start(command, Arc::clone(&eval_host)))
+        });
+        Self::started_by(start)
             .await
             .map_err(|e| CliExit::error(format!("--on {command}: {e}")))
     }
 
-    /// The runner at the far end of `from` and `to`, which `stop` ends, once
-    /// it has answered `Hello` as this version of Wado and set up its host.
+    /// The runner `start` starts, now and each time it is given up.
+    async fn started_by(start: Start) -> Result<Self, String> {
+        let session = start().await?;
+        Ok(Self {
+            start,
+            turn: AsyncMutex::new(Latest::Started(Arc::new(session))),
+        })
+    }
+
+    /// The turn to hand the runner a load or a test, once every program an
+    /// earlier test left running has ended. Each has a deadline of its own, so
+    /// this waits no longer than that. A program still compiling is not waited
+    /// for: the test's stores had dropped by its `Ran`, so the runner does not
+    /// run it. A runner given up by then is started again.
+    ///
+    /// # Errors
+    ///
+    /// Why the runner did not start again.
+    async fn take_turn(&self) -> Result<Turn<'_>, String> {
+        let mut latest = self.turn.lock().await;
+        let session = match &*latest {
+            Latest::Started(session) => Arc::clone(session),
+            Latest::Failed(reason) => return Err(reason.clone()),
+        };
+        drop(session.wire.evaluating.write().await);
+        let given_up = session.wire.given_up.borrow().clone();
+        let Some(reason) = given_up else {
+            return Ok(Turn {
+                session,
+                _held: latest,
+            });
+        };
+        session.ended().await;
+        eprintln!("warning: {reason}; starting the runner again");
+        match (self.start)().await {
+            Ok(session) => {
+                let session = Arc::new(session);
+                *latest = Latest::Started(Arc::clone(&session));
+                Ok(Turn {
+                    session,
+                    _held: latest,
+                })
+            }
+            Err(e) => {
+                let reason = format!("{reason}, and the runner did not start again: {e}");
+                *latest = Latest::Failed(reason.clone());
+                Err(reason)
+            }
+        }
+    }
+
+    /// Load `wasm`, compiled from `path`, for tests granted `grants`: the
+    /// module and its interface.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not load.
+    pub(crate) async fn load(
+        self: &Arc<Self>,
+        path: &str,
+        wasm: Arc<[u8]>,
+        grants: Vec<(String, String)>,
+    ) -> Result<(RemoteModule, Interface), String> {
+        let turn = self.take_turn().await?;
+        let module = RemoteModule {
+            runner: Arc::clone(self),
+            path: path.to_owned(),
+            wasm,
+            grants,
+            held: Mutex::new(None),
+        };
+        let (_, interface) = module.load_on(&turn.session).await?;
+        Ok((module, interface))
+    }
+}
+
+impl Session {
+    /// A session with the runner `command` starts.
+    async fn start(mut command: Command, eval_host: Arc<EvalHost>) -> Result<Self, String> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let from = child.stdout.take().expect("stdout is piped");
+        let to = child.stdin.take().expect("stdin is piped");
+        let process = Box::new(Mutex::new(child));
+        Self::over(Box::new(from), Box::new(to), process, eval_host).await
+    }
+
+    /// The session with `process`, at the far end of `from` and `to`, once it
+    /// has answered `Hello` as this version of Wado and set up its host.
     async fn over(
         mut from: Reader,
         to: Writer,
-        stop: Box<dyn Fn() + Send + Sync>,
+        process: Box<dyn Process>,
         eval_host: Arc<EvalHost>,
     ) -> Result<Self, String> {
         let wire = Arc::new(Wire {
             to: AsyncMutex::new(Some(to)),
-            given_up: watch::Sender::new(false),
+            given_up: watch::Sender::new(None),
             loads: Pending::default(),
             runs: Pending::default(),
             programs: Pending::default(),
@@ -177,7 +316,7 @@ impl Runner {
             stopped: Mutex::default(),
             paths: Mutex::default(),
             running: Mutex::default(),
-            stop,
+            process,
         });
         wire.send(&ToRunner::Hello {
             version: VERSION.to_string(),
@@ -221,9 +360,8 @@ impl Runner {
             }
         });
         // Dropped by a setup that fails, which gives the runner up.
-        let mut runner = Self {
+        let mut session = Self {
             wire,
-            turn: AsyncMutex::new(()),
             reader: AsyncMutex::new(None),
         };
         let host = time::timeout(SETUP_WITHIN, set_up(&mut from))
@@ -235,50 +373,30 @@ impl Runner {
                 ))
             })?;
         let programs = Arc::new(Programs { eval_host, host });
-        let reader = tokio::spawn(read(from, Arc::clone(&runner.wire), programs));
-        *runner.reader.get_mut() = Some(reader);
-        Ok(runner)
+        let reader = tokio::spawn(read(from, Arc::clone(&session.wire), programs));
+        *session.reader.get_mut() = Some(reader);
+        Ok(session)
     }
 
-    /// The turn to hand the runner a load or a test, once every program an
-    /// earlier test left running has ended. Each has a deadline of its own, so
-    /// this waits no longer than that. A program still compiling is not waited
-    /// for: the test's stores had dropped by its `Ran`, so the runner does not
-    /// run it.
-    async fn take_turn(&self) -> MutexGuard<'_, ()> {
-        let turn = self.turn.lock().await;
-        drop(self.wire.evaluating.write().await);
-        turn
+    /// Join the task reading what the runner sends, which has nothing more to
+    /// read. A panic that ended it continues here, ending the run.
+    async fn join_reader(&self) {
+        if let Some(reader) = self.reader.lock().await.take() {
+            joined(reader.await);
+        }
     }
 
-    /// Load `wasm`, compiled from `path`, for tests granted `grants`: the
-    /// module, and its interface or why it did not load.
-    pub(crate) async fn load(
-        self: &Arc<Self>,
-        path: &str,
-        wasm: Vec<u8>,
-        grants: Vec<(String, String)>,
-    ) -> (RemoteModule, Result<Interface, String>) {
-        let _turn = self.take_turn().await;
-        let (module, answered) = self.wire.loads.wait();
-        lock(&self.wire.paths).insert(module, path.to_string());
-        let clock = TestClock::new(Instant::now());
-        let load = ToRunner::Load {
-            module,
-            path: path.to_string(),
-            wasm,
-            grants,
+    /// Once the runner, given up, has exited and let go of its device. One that
+    /// does not exit `EXIT_WITHIN` is waited on no longer.
+    async fn ended(&self) {
+        self.join_reader().await;
+        let mut every = time::interval(EXIT_POLL);
+        let exited = async {
+            while !self.wire.process.has_exited() {
+                every.tick().await;
+            }
         };
-        let asked = self.ask(&load, answered, &clock, LOAD_WITHIN, "a load");
-        let loaded = match asked.await {
-            Answered::Answer(loaded) => loaded,
-            Answered::Missed(reason) => Err(reason),
-        };
-        let module = RemoteModule {
-            runner: Arc::clone(self),
-            module,
-        };
-        (module, loaded)
+        let _ = time::timeout(EXIT_WITHIN, exited).await;
     }
 
     /// Send `request`, and what the runner `answered` while `clock` was within
@@ -302,10 +420,8 @@ impl Runner {
                 return Answered::Missed(self.wire.missed(what, within));
             }
         };
-        if answered.is_err()
-            && let Some(reader) = self.reader.lock().await.take()
-        {
-            joined(reader.await);
+        if answered.is_err() {
+            self.join_reader().await;
         }
         Answered::Answer(answered.and_then(|answer| answer))
     }
@@ -320,7 +436,7 @@ enum Answered<T> {
     Missed(String),
 }
 
-impl Drop for Runner {
+impl Drop for Session {
     fn drop(&mut self) {
         self.wire.give_up("the run is over");
     }
@@ -357,26 +473,73 @@ async fn passed(clock: &TestClock, within: Duration) {
 /// A module the runner holds, until this drops.
 pub(crate) struct RemoteModule {
     runner: Arc<Runner>,
+    path: String,
+    /// Kept to load it again on a runner started again.
+    wasm: Arc<[u8]>,
+    grants: Vec<(String, String)>,
+    held: Mutex<Option<Held>>,
+}
+
+/// The session last asked to load a module, and the module's number there.
+struct Held {
+    session: Arc<Session>,
     module: u32,
 }
 
 impl RemoteModule {
+    /// Load the module on `session`, whose turn the caller holds: its number
+    /// there and its interface, or why it did not load.
+    async fn load_on(&self, session: &Arc<Session>) -> Result<(u32, Interface), String> {
+        let wire = &session.wire;
+        let (module, answered) = wire.loads.wait();
+        lock(&wire.paths).insert(module, self.path.clone());
+        *lock(&self.held) = Some(Held {
+            session: Arc::clone(session),
+            module,
+        });
+        let clock = TestClock::new(Instant::now());
+        let load = ToRunner::Load {
+            module,
+            path: self.path.clone(),
+            wasm: self.wasm.to_vec(),
+            grants: self.grants.clone(),
+        };
+        let asked = session.ask(&load, answered, &clock, LOAD_WITHIN, "a load");
+        match asked.await {
+            Answered::Answer(loaded) => Ok((module, loaded?)),
+            Answered::Missed(reason) => Err(reason),
+        }
+    }
+
+    /// The module's number on `session`, where that is the one last asked to
+    /// load it.
+    fn held_by(&self, session: &Arc<Session>) -> Option<u32> {
+        lock(&self.held)
+            .as_ref()
+            .filter(|held| Arc::ptr_eq(&held.session, session))
+            .map(|held| held.module)
+    }
+
     /// Run the test function `export`, failing it once its own time passes
     /// `timeout`: how it went, or why it could not start.
     pub(crate) async fn run(&self, export: &str, timeout: Duration) -> Result<RanTest, String> {
-        let runner = &self.runner;
-        let wire = &runner.wire;
-        let _turn = runner.take_turn().await;
+        let turn = self.runner.take_turn().await?;
+        let session = &turn.session;
+        let module = match self.held_by(session) {
+            Some(module) => module,
+            None => self.load_on(session).await?.0,
+        };
+        let wire = &session.wire;
         let (test, answered) = wire.runs.wait();
         let clock = Arc::new(TestClock::new(Instant::now()));
         *lock(&wire.running) = Some(Arc::clone(&clock));
         let run = ToRunner::Run {
             test,
-            module: self.module,
+            module,
             export: export.to_string(),
             timeout_ms: u64::try_from(timeout.as_millis()).expect("a timeout fits in u64 ms"),
         };
-        let answered = runner
+        let answered = session
             .ask(&run, answered, &clock, timeout + RUN_GRACE, "the test")
             .await;
         *lock(&wire.running) = None;
@@ -398,8 +561,10 @@ impl RemoteModule {
 
 impl Drop for RemoteModule {
     fn drop(&mut self) {
-        let wire = Arc::clone(&self.runner.wire);
-        let module = self.module;
+        let Some(Held { session, module }) = lock(&self.held).take() else {
+            return;
+        };
+        let wire = Arc::clone(&session.wire);
         lock(&wire.paths).remove(&module);
         tokio::spawn(async move { wire.send(&ToRunner::Unload { module }).await });
     }
@@ -571,22 +736,22 @@ mod tests {
     use std::fs;
     use std::future::pending;
     use std::pin::pin;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use tempfile::{TempDir, tempdir};
     use tokio::io::{DuplexStream, duplex};
     use tokio::sync::mpsc;
-    use tokio::time;
+    use tokio::time::{self, Instant};
     use wado_host::eval_program::{Outcome, Ran, Status};
+    use wado_host::sync::lock;
     use wado_host::test_protocol::{
         EvalAnswer, FromRunner, HEARTBEAT, HELLO_WITHIN, Interface, LOAD_WITHIN, RanTest, SILENCE,
         ToRunner, VERSION, receive, receive_within, send,
     };
     use wado_host::test_run::Ended;
 
-    use super::Runner;
+    use super::{Process, RemoteModule, Runner, Session, Start};
     use crate::eval_host::EvalHost;
     use crate::knobs::CompileKnobs;
 
@@ -601,14 +766,39 @@ mod tests {
         Silent,
         /// Beats, and reads nothing.
         Deaf,
+        /// Beats, loads, and exits once it is handed a test.
+        Exits,
     }
 
-    /// A runner over a pipe, whose far end answers `Hello`, beats through a
-    /// `setup` of that long, says it is `Ready`, and then does as `far` says,
-    /// until its input ends or goes silent: the runner, and whether it was
-    /// stopped. Stopping it does not end it, as it does not end a runner
-    /// behind a wrapper that `stop` kills.
-    async fn fake(setup: Duration, far: Far) -> (Arc<Runner>, Arc<AtomicBool>) {
+    /// The process of a fake runner, which takes [`EXIT_TAKES`] to exit once
+    /// killed. Killing it does not end the far end, as it does not end a runner
+    /// behind a wrapper.
+    #[derive(Default)]
+    struct FakeProcess {
+        killed: Mutex<Option<Instant>>,
+    }
+
+    const EXIT_TAKES: Duration = Duration::from_secs(1);
+
+    impl FakeProcess {
+        fn was_killed(&self) -> bool {
+            lock(&self.killed).is_some()
+        }
+    }
+
+    impl Process for Arc<FakeProcess> {
+        fn kill(&self) {
+            lock(&self.killed).get_or_insert_with(Instant::now);
+        }
+
+        fn has_exited(&self) -> bool {
+            lock(&self.killed).is_some_and(|killed| killed.elapsed() >= EXIT_TAKES)
+        }
+    }
+
+    /// A runner whose one far end beats through a `setup` of that long and then
+    /// does as `far` says: the runner, and the far end's process.
+    async fn fake(setup: Duration, far: Far) -> (Arc<Runner>, Arc<FakeProcess>) {
         fake_on("a host", setup, far).await
     }
 
@@ -617,10 +807,51 @@ mod tests {
         host: &'static str,
         setup: Duration,
         far: Far,
-    ) -> (Arc<Runner>, Arc<AtomicBool>) {
+    ) -> (Arc<Runner>, Arc<FakeProcess>) {
+        let (runner, processes) = fakes(host, vec![(setup, far)]).await;
+        let process = lock(&processes)[0].clone();
+        (runner, process)
+    }
+
+    /// A runner whose starts give one of `fars` each, in order, and fail after
+    /// the last: the runner, and the process of each start.
+    async fn fakes(
+        host: &'static str,
+        fars: Vec<(Duration, Far)>,
+    ) -> (Arc<Runner>, Arc<Mutex<Vec<Arc<FakeProcess>>>>) {
+        let fars = Mutex::new(fars.into_iter());
+        let processes = Arc::new(Mutex::new(Vec::<Arc<FakeProcess>>::new()));
+        let start: Start = {
+            let processes = Arc::clone(&processes);
+            Box::new(move || {
+                let mut processes = lock(&processes);
+                assert!(
+                    processes.iter().all(Process::has_exited),
+                    "the device is taken"
+                );
+                let Some((setup, far)) = lock(&fars).next() else {
+                    return Box::pin(async { Err("no such runner".to_owned()) });
+                };
+                let process = Arc::new(FakeProcess::default());
+                processes.push(Arc::clone(&process));
+                Box::pin(session(host, setup, far, process))
+            })
+        };
+        let runner = Runner::started_by(start).await.unwrap();
+        (Arc::new(runner), processes)
+    }
+
+    /// A session with `process` over a pipe, whose far end answers `Hello`,
+    /// beats through a `setup` of that long, says it is `Ready`, and then does
+    /// as `far` says, until its input ends or goes silent.
+    async fn session(
+        host: &'static str,
+        setup: Duration,
+        far: Far,
+        process: Arc<FakeProcess>,
+    ) -> Result<Session, String> {
         let (to_runner, mut runner_in) = duplex(1 << 16);
         let (mut runner_out, from_runner) = duplex(1 << 16);
-        let stopped = Arc::new(AtomicBool::new(false));
         tokio::spawn(async move {
             let hello: Option<ToRunner> = receive(&mut runner_in).await.unwrap();
             assert!(matches!(hello, Some(ToRunner::Hello { .. })));
@@ -635,20 +866,25 @@ mod tests {
                 () = write_fake(runner_out, host, setup, beats, answered) => {}
             }
         });
-        let stop = {
-            let stopped = Arc::clone(&stopped);
-            move || stopped.store(true, Ordering::SeqCst)
-        };
         let eval_host = Arc::new(EvalHost::for_programs(&CompileKnobs::default()));
-        let runner = Runner::over(
+        Session::over(
             Box::new(from_runner),
             Box::new(to_runner),
-            Box::new(stop),
+            Box::new(process),
             eval_host,
         )
         .await
-        .unwrap();
-        (Arc::new(runner), stopped)
+    }
+
+    async fn load(runner: &Arc<Runner>, path: &str) -> Result<RemoteModule, String> {
+        let loaded = runner.load(path, Arc::default(), Vec::new()).await;
+        loaded.map(|(module, _)| module)
+    }
+
+    /// What the test `module` runs prints.
+    async fn prints(module: &RemoteModule, timeout: Duration) -> String {
+        let ran = module.run("test", timeout).await.unwrap();
+        String::from_utf8(ran.stdout).unwrap()
     }
 
     async fn read_fake(
@@ -660,6 +896,17 @@ mod tests {
             Far::Answers(answer) => answer,
             Far::Silent => Box::new(|_| Vec::new()),
             Far::Deaf => return pending().await,
+            Far::Exits => {
+                while let Ok(Some(message)) = receive_within(&mut from, SILENCE).await {
+                    if matches!(message, ToRunner::Run { .. }) {
+                        return;
+                    }
+                    for answer in loads(message) {
+                        answers.send(answer).unwrap();
+                    }
+                }
+                return;
+            }
         };
         while let Ok(Some(message)) = receive_within(&mut from, SILENCE).await {
             for answer in answer(message) {
@@ -787,19 +1034,15 @@ mod tests {
         let mut codes = [1, 0].into_iter();
         let far = evaluates(move || Some(exited(codes.next().expect("two programs run"))));
         let (runner, _) = fake_on("a host", Duration::ZERO, far).await;
-        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
-        loaded.unwrap();
+        let module = load(&runner, &path).await.unwrap();
         for printed in ["ran", "ran", "cached"] {
-            let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
-            assert_eq!(String::from_utf8(ran.stdout).unwrap(), printed);
+            assert_eq!(prints(&module, Duration::from_secs(1)).await, printed);
         }
 
         let far = evaluates(|| Some(exited(0)));
         let (runner, _) = fake_on("another host", Duration::ZERO, far).await;
-        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
-        loaded.unwrap();
-        let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
-        assert_eq!(ran.stdout, b"ran");
+        let module = load(&runner, &path).await.unwrap();
+        assert_eq!(prints(&module, Duration::from_secs(1)).await, "ran");
     }
 
     fn eval(module: u32, by_test: bool) -> FromRunner {
@@ -846,11 +1089,9 @@ mod tests {
             message => loads(message),
         }));
         let (runner, _) = fake(Duration::ZERO, far).await;
-        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
-        loaded.unwrap();
+        let module = load(&runner, &path).await.unwrap();
         for printed in ["first", "second"] {
-            let ran = module.run("test", Duration::from_secs(60)).await.unwrap();
-            assert_eq!(String::from_utf8(ran.stdout).unwrap(), printed);
+            assert_eq!(prints(&module, Duration::from_secs(60)).await, printed);
         }
     }
 
@@ -889,14 +1130,12 @@ mod tests {
             }
             message => loads(message),
         }));
-        let (runner, stopped) = fake(Duration::ZERO, far).await;
-        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
-        loaded.unwrap();
+        let (runner, process) = fake(Duration::ZERO, far).await;
+        let module = load(&runner, &path).await.unwrap();
         for printed in ["first", "second"] {
-            let ran = module.run("test", Duration::from_secs(60)).await.unwrap();
-            assert_eq!(String::from_utf8(ran.stdout).unwrap(), printed);
+            assert_eq!(prints(&module, Duration::from_secs(60)).await, printed);
         }
-        assert!(!stopped.load(Ordering::SeqCst));
+        assert!(!process.was_killed());
     }
 
     #[tokio::test]
@@ -907,79 +1146,120 @@ mod tests {
             time::pause();
             None
         });
-        let (runner, stopped) = fake(Duration::ZERO, far).await;
-        let (module, loaded) = runner.load(&path, Vec::new(), Vec::new()).await;
-        loaded.unwrap();
+        let (runner, process) = fake(Duration::ZERO, far).await;
+        let module = load(&runner, &path).await.unwrap();
         let ran = module.run("test", Duration::from_secs(1)).await;
         assert_eq!(
             ran.unwrap_err(),
             "the runner was stopped: an eval did not end within 300s"
         );
-        assert!(stopped.load(Ordering::SeqCst));
+        assert!(process.was_killed());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_runner_gone_silent_fails_what_waits_on_it_and_is_stopped() {
-        let (runner, stopped) = fake(Duration::ZERO, Far::Silent).await;
-        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        let (runner, process) = fake(Duration::ZERO, Far::Silent).await;
+        let loaded = load(&runner, "a_test.wado").await;
         assert_eq!(
-            loaded.unwrap_err(),
+            loaded.err().unwrap(),
             "the runner went silent: nothing arrived for 15s"
         );
-        assert!(stopped.load(Ordering::SeqCst));
+        assert!(process.was_killed());
+    }
+
+    /// Loads, and runs a test of a module it loaded, which prints `stdout`.
+    fn runs(stdout: &'static str) -> Far {
+        let mut held = Vec::new();
+        Far::Answers(Box::new(move |message| match message {
+            ToRunner::Run { test, module, .. } => {
+                assert!(held.contains(&module), "the module is not loaded");
+                vec![printed(test, stdout)]
+            }
+            message => {
+                if let ToRunner::Load { module, .. } = message {
+                    held.push(module);
+                }
+                loads(message)
+            }
+        }))
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_test_the_runner_never_reports_times_out_and_stops_the_runner() {
-        let (runner, stopped) = fake(Duration::ZERO, Far::Answers(Box::new(loads))).await;
-        let (module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
-        loaded.unwrap();
+    async fn the_tests_after_one_that_blocks_the_runner_run_on_it_started_again() {
+        let blocked = Far::Answers(Box::new(loads));
+        let fars = vec![(Duration::ZERO, blocked), (Duration::ZERO, runs("ran"))];
+        let (runner, processes) = fakes("a host", fars).await;
+        // The number the second module has on each session differs.
+        let _first = load(&runner, "a_test.wado").await.unwrap();
+        let module = load(&runner, "b_test.wado").await.unwrap();
         let ran = module.run("test", Duration::from_secs(1)).await.unwrap();
         assert!(matches!(ran.ended, Ended::TimedOut), "{:?}", ran.ended);
-        assert!(stopped.load(Ordering::SeqCst));
-        let after = time::timeout(SILENCE, module.run("test", Duration::from_secs(1)))
-            .await
-            .expect("a runner given up is waited on no more");
-        assert_eq!(
-            after.unwrap_err(),
-            "the runner was stopped: the test did not end within 11s"
-        );
+        for _ in 0..2 {
+            assert_eq!(prints(&module, Duration::from_secs(1)).await, "ran");
+        }
+        load(&runner, "c_test.wado").await.unwrap();
+        let killed: Vec<bool> = lock(&processes).iter().map(|p| p.was_killed()).collect();
+        assert_eq!(killed, [true, false]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_test_the_runner_exits_under_fails_and_the_next_runs() {
+        let fars = vec![(Duration::ZERO, Far::Exits), (Duration::ZERO, runs("ran"))];
+        let (runner, _) = fakes("a host", fars).await;
+        let module = load(&runner, "a_test.wado").await.unwrap();
+        let ran = module.run("test", Duration::from_secs(1)).await;
+        assert_eq!(ran.unwrap_err(), "the runner exited");
+        assert_eq!(prints(&module, Duration::from_secs(1)).await, "ran");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_runner_that_does_not_start_again_fails_everything_left() {
+        let (runner, _) = fake(Duration::ZERO, Far::Exits).await;
+        let module = load(&runner, "a_test.wado").await.unwrap();
+        let ran = module.run("test", Duration::from_secs(1)).await;
+        assert_eq!(ran.unwrap_err(), "the runner exited");
+        let why = "the runner exited, and the runner did not start again: no such runner";
+        for _ in 0..2 {
+            let ran = module.run("test", Duration::from_secs(1)).await;
+            assert_eq!(ran.unwrap_err(), why);
+        }
+        assert_eq!(load(&runner, "b_test.wado").await.err().unwrap(), why);
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_runner_that_beats_is_waited_on() {
         let deaf_to_requests = Far::Answers(Box::new(|_| Vec::new()));
-        let (runner, stopped) = fake(Duration::ZERO, deaf_to_requests).await;
-        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
+        let (runner, process) = fake(Duration::ZERO, deaf_to_requests).await;
+        let loaded = load(&runner, "a_test.wado").await;
         assert_eq!(
-            loaded.unwrap_err(),
+            loaded.err().unwrap(),
             "the runner was stopped: a load did not end within 300s"
         );
-        assert!(stopped.load(Ordering::SeqCst));
+        assert!(process.was_killed());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_load_the_runner_never_reads_misses_its_deadline() {
-        let (runner, stopped) = fake(Duration::ZERO, Far::Deaf).await;
-        let (_module, loaded) = time::timeout(
+        let (runner, process) = fake(Duration::ZERO, Far::Deaf).await;
+        let wasm = vec![0; 1 << 20].into();
+        let loaded = time::timeout(
             LOAD_WITHIN * 2,
-            runner.load("a_test.wado", vec![0; 1 << 20], Vec::new()),
+            runner.load("a_test.wado", wasm, Vec::new()),
         )
         .await
         .expect("a load's deadline covers its sending");
         assert_eq!(
-            loaded.unwrap_err(),
+            loaded.err().unwrap(),
             "the runner was stopped: a load did not end within 300s"
         );
-        assert!(stopped.load(Ordering::SeqCst));
+        assert!(process.was_killed());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_runner_setting_up_is_waited_on_past_its_hello() {
         let setup = HELLO_WITHIN + LOAD_WITHIN;
-        let (runner, stopped) = fake(setup, Far::Answers(Box::new(loads))).await;
-        let (_module, loaded) = runner.load("a_test.wado", Vec::new(), Vec::new()).await;
-        loaded.unwrap();
-        assert!(!stopped.load(Ordering::SeqCst));
+        let (runner, process) = fake(setup, Far::Answers(Box::new(loads))).await;
+        load(&runner, "a_test.wado").await.unwrap();
+        assert!(!process.was_killed());
     }
 }

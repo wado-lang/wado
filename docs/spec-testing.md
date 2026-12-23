@@ -83,16 +83,18 @@ test {
 
 `wado test --on <runner>` runs every test on the host of a runner, such as
 `wado-run-pjrt` or `wado-run-webgpu`, so a test reaches what only that host
-serves, such as a device. `<runner>` is a command line, split at whitespace,
-and `wado` starts it once for the run.
+serves, such as a device. `<runner>` is a command line, split at whitespace.
 
 `wado` still discovers, compiles and judges each file, and compiles each program
 a test hands to `core:eval`. The runner loads each component and runs each test
 in turn, one at a time. It also runs each program a test evaluates, which
 reaches the device the test does. A runner of another Wado version is
-refused before any test runs. A runner that goes silent, does not end a test
-shortly after its timeout, or runs an evaluated program for too long is
-stopped, and every test still waiting on it fails with the reason.
+refused before any test runs.
+
+A runner that goes silent, does not end a test shortly after its timeout, or
+runs an evaluated program for too long is stopped. The test it was running
+fails, as it does where the runner exits. The runner is then started again for
+the tests left. Where it does not start, they fail with the reason.
 
 `--profile` and `--no-run` do not combine with `--on`.
 

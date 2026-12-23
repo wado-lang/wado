@@ -27,8 +27,9 @@ hands to `core:eval`. A runner that reimplemented any of this would drift from
 
 ### `wado` keeps the run, and the runner runs the tests
 
-`wado test --on <command>` starts `<command>` once for the run, with
-`--test-protocol` and `wado test`'s choices after it. `<command>` is split at
+`wado test --on <command>` starts `<command>` for the run, with
+`--test-protocol` and `wado test`'s choices after it, and again each time it
+gives the runner up. `<command>` is split at
 whitespace, so `--on "wado run-pjrt --plugin p.so"` works.
 
 | `wado` keeps                           | The runner does                         |
@@ -107,14 +108,32 @@ guesses, to revisit once there are more users than Loam.
 Past a deadline, `wado` gives the runner up. It kills the runner and closes the
 runner's stdin, so a runner behind a wrapper the kill does not reach reads the
 end of its input. A test that missed its deadline reports as timed out, as
-under a plain `wado test`, and every other load and test waiting fails with
-why. From then on nothing of `wado`'s waits on the runner.
+under a plain `wado test`. The tests left run on the runner started again, as
+the next section says.
 
 Each end beats and watches the other from `Hello` on, the runner's setup
 included. Once `wado` is gone, by end of file, silence, a failed write or a
 missed `eval`, the runner exits at once, even with a test still blocked in a
 native call. It runs no exit handlers, since a GPU driver's deadlock with a
 call still in the driver.
+
+### A runner given up is started again
+
+One test must not decide how the others go. A plugin's fault ends its whole
+process, and a call that never returns blocks it, so a runner may be lost to any
+test. `wado` gives the runner up when it misses a deadline, goes silent, exits
+or breaks the protocol, and then:
+
+1. The load or test the runner was on fails, and is not tried again, since it
+   may be what the runner was lost to.
+2. The next load or test starts the runner again. `wado` first waits up to 10 s
+   for the old process to exit, so that the two do not meet on the device, and
+   prints a warning with why the runner was given up.
+3. A module the old process held is loaded again when a test of it next runs.
+
+A runner that does not start again fails everything left with both reasons, and
+is not tried any more. There is no other limit on starts, since each load or
+test starts the runner at most once.
 
 ### What changes under `--on`
 
@@ -171,13 +190,6 @@ device took part in it.
   included, so CI and every local build would compile it once more.
 - Field numbers, or Protocol Buffers, would let two versions talk. Refusing
   every other version is safer, and leaves nothing to keep compatible.
-
-## Roadmap
-
-1. Start the runner afresh. A runner given up for a missed deadline now ends
-   the run's other tests too, each failing with the reason. Instead, `wado`
-   starts the runner again, and the tests left run on it. Done when a run in
-   which one test blocks the runner reports every other test as it ran.
 
 ## Known gaps
 

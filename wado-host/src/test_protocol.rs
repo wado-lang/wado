@@ -75,6 +75,10 @@ pub const EVAL_WITHIN: Duration = Duration::from_secs(300);
 /// it: the time the runner takes to stop the test and clean up after it.
 pub const RUN_GRACE: Duration = Duration::from_secs(10);
 
+/// How long `wado` waits for a runner it killed to exit, and so to let go of
+/// its device, before it starts the runner again.
+pub const EXIT_WITHIN: Duration = Duration::from_secs(10);
+
 /// What `wado` sends a runner.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum ToRunner {
