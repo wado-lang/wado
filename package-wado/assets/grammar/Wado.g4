@@ -926,6 +926,16 @@ primaryNoStruct
     | ifExpr
     | matchExpr
     | labeledBlock
+    | withExprNoStruct
+    ;
+
+withExprNoStruct
+    : 'with' withBindingNoStruct (',' withBindingNoStruct)* 'do' block
+    ;
+
+withBindingNoStruct
+    : typeRef '=>' exprNoStruct
+    | exprNoStruct
     ;
 
 structLiteral
