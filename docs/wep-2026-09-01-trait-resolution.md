@@ -666,10 +666,18 @@ declaration may come before the impl it needs.
 
 A newtype's identity includes its base, so its base is one type wherever it is
 read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
-`List<i32>`. Three rules keep it so. Every reader in the solver asks
+`List<i32>`. Four rules keep it so. Every reader in the solver asks
 `newtype_base`, which normalizes the base. An answer holding a newtype reads
 back with that base. Every newtype is declared before any field or payload is
-resolved, each after those its base names.
+resolved, each after those its base names. An instance at an inference
+variable, which has no bound to read `T::Item` off, fills in the base the
+declaration resolved.
+
+Questions repeat: `N<N<Nums>>` asks what `Nums` binds once for each projection
+naming it, at each level. So the questions under one outermost question share
+their answers, and nesting costs no exponential time. An answer reached by
+coming back to an open question stands only inside that question, and is not
+shared.
 
 ### One resolution for every call form
 

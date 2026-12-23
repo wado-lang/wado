@@ -49,9 +49,7 @@ use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{
     DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
 };
-use crate::elaborator::types::{
-    ImplMemberKind, RealTypeParams, StructFieldInfo, newtype_member_owner,
-};
+use crate::elaborator::types::{ImplMemberKind, RealTypeParams, StructFieldInfo};
 use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
@@ -1625,11 +1623,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The case `name` of the expected type, spelled `Owner::name`.
     fn bare_case_in(&self, expected: Option<TypeId>, name: &str) -> Option<(DefId, String)> {
-        let decl = self.tysys.type_table.borrow().decl_of_type(expected?)?;
-        let owner = self.tysys.resolutions.defs().of_ast_id(decl)?;
+        let (owner, members) = {
+            let table = self.tysys.type_table.borrow();
+            let named = table.peel_spelled_refs(expected?);
+            let structure = table.reflect_structure_head(named);
+            (table.nominal_def(named)?, table.nominal_def(structure)?)
+        };
         let lookup = self.type_lookup();
-        let members =
-            newtype_member_owner(&lookup, &self.tysys, owner).map_or(owner, |(base, _)| base);
         let declared = lookup
             .variant_cases_of(members)
             .is_some_and(|v| v.case_named(name).is_some())

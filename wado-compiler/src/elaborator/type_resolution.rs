@@ -1064,9 +1064,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .lookup_generic_newtype_of_decl(def)
             .cloned()
             .expect("`def` declares a generic newtype");
-        let space = ParamRef::space(&gn_info.type_params, &type_args, &self.tysys.resolutions);
-        let base_type_id =
-            self.with_type_param_args(&space, |e| e.resolve_type(&gn_info.base_type_ast));
+        // Neither a variable nor, away from the declaration, its own parameter
+        // has a bound here to read `T::Item` off, so the base read there is
+        // filled in.
+        let unbound = |&arg: &TypeId| {
+            let param = self.tysys.type_table.borrow().type_param_id(arg);
+            self.type_has_infer_hole(arg) || param.is_some_and(|param| param.owner == def)
+        };
+        let declared = (gn_info.base_type).filter(|_| type_args.iter().any(unbound));
+        let base_type_id = if let Some(declared) = declared {
+            self.tysys
+                .type_table
+                .borrow_mut()
+                .substitute_positional(declared, def, &type_args)
+        } else {
+            let space = ParamRef::space(&gn_info.type_params, &type_args, &self.tysys.resolutions);
+            self.with_type_param_args(&space, |e| e.resolve_type(&gn_info.base_type_ast))
+        };
         self.tysys
             .type_table
             .borrow_mut()
