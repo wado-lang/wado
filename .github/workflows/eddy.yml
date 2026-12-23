@@ -125,11 +125,23 @@ jobs:
       # The `wado` that runs Eddy is the one main's CI built, so the review
       # builds no second target directory beside the reviewer's. Eddy is taken
       # from the commit that run built, so the two match. A docs-only run
+<<<<<<< HEAD
       # builds nothing, so the newest run with the binary is the one taken,
       # whether its tests passed, failed or are still running. That commit may
       # predate this workflow's, so it is taken only where the files the review
       # runs from it are this workflow's commit's. Otherwise `run` stays empty,
       # and the `build` job builds this workflow's commit.
+||||||| a9b34c60a
+      # builds nothing, so the newest run with the binary is the one taken.
+      # That commit may predate this workflow's, so it is taken only where the
+      # files the review runs from it are this workflow's commit's.
+=======
+      # builds nothing, so the newest run with the binary is the one taken. The
+      # run need not have succeeded or finished: a macOS runner GitHub never
+      # assigns fails it, and that says nothing about the binary. That commit may
+      # predate this workflow's, so it is taken only where the files the review
+      # runs from it are this workflow's commit's.
+>>>>>>> origin/main
       - id: eddy
         if: steps.pr.outputs.sha
         env:
