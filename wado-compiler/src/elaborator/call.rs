@@ -1299,7 +1299,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The owner the declaration `def` names: itself, or a newtype's base. A
     /// base that is an associated type names a declaration only at known
-    /// arguments: the turbofish's, else those of `expected`.
+    /// arguments: the turbofish's, with `expected` settling what it leaves open.
     pub(super) fn case_owner_of_decl(
         &mut self,
         def: DefId,
@@ -1315,13 +1315,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     args: CaseOwnerArgs::Open { carried, holes },
                 });
             }
-            let named = if turbofish.is_empty() {
+            let expected = expected.and_then(|expected| {
                 let table = self.tysys.type_table.borrow();
-                let expected = table.peel_spelled_refs(expected?);
-                (table.nominal_def(expected) == Some(def)).then_some(expected)?
+                let expected = table.peel_spelled_refs(expected);
+                (table.nominal_def(expected) == Some(def)).then_some(expected)
+            });
+            let named = if turbofish.is_empty() {
+                expected?
             } else {
                 let prefix = self.tysys.resolutions.defs().name(def).to_string();
-                let args = self.case_turbofish_args(def, &prefix, turbofish, span)?;
+                let mut args = self.case_turbofish_args(def, &prefix, turbofish, span)?;
+                if let Some(expected) = expected {
+                    let written = self.generic_newtype_instance(def, args.clone(), None);
+                    self.settle_written_holes_from(written, expected);
+                    args = args.iter().map(|&t| self.apply_infer_holes(t)).collect();
+                }
                 self.generic_newtype_instance(def, args, Some(span))
             };
             let (owner, read) = self.case_declaration(named)?;

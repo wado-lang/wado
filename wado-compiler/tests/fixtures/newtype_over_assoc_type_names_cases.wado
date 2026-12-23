@@ -63,5 +63,14 @@ test "a qualified case" {
     assert V::<Generic>::J(8) matches { J(n) && n == 8 };
 }
 
+test "a hole the expected type settles" {
+    assert radius(W::<_>::Circle(7)) == 7;
+    assert radius(W::Circle::<_>(8)) == 8;
+    assert radius(W::<_>::Square) == 0;
+    assert radius(W::Square::<_>) == 0;
+    let hue: V<Hues> = V::<_>::Blue;
+    assert hue == Blue;
+}
+
 __DATA__
 {"test": {}}
