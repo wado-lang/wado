@@ -1095,8 +1095,7 @@ impl MarkCell {
     const REPORTED: u16 = 2048;
     const ELEMENT_STORE: u16 = 4096;
     const SUBSCRIPT: u16 = 8192;
-    const HANDED: u16 = 16384;
-    const UNWRITTEN: u16 = 32768;
+    const UNWRITTEN: u16 = 16384;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1114,7 +1113,6 @@ impl MarkCell {
             reported: bits & Self::REPORTED != 0,
             element_store: bits & Self::ELEMENT_STORE != 0,
             subscript: bits & Self::SUBSCRIPT != 0,
-            handed: bits & Self::HANDED != 0,
             unwritten: bits & Self::UNWRITTEN != 0,
         }
     }
@@ -1135,7 +1133,6 @@ impl MarkCell {
             (marks.reported, Self::REPORTED),
             (marks.element_store, Self::ELEMENT_STORE),
             (marks.subscript, Self::SUBSCRIPT),
-            (marks.handed, Self::HANDED),
             (marks.unwritten, Self::UNWRITTEN),
         ]
         .into_iter()
@@ -1231,11 +1228,8 @@ pub struct ExprMarks {
     /// place that reads through it (`tir_place::hoist_place`). It is still the
     /// subscript's, judged with the write through that place.
     pub subscript: bool,
-    /// A read reify made of a binding it made, which hands the value on and so
-    /// needs no `move` in the source.
-    pub handed: bool,
-    /// A `Move` the ownership walk made of a read the source wrote without
-    /// `move`, which the move check refuses.
+    /// A `Move` the ownership walk made of a read with no `move` written, which
+    /// the move check refuses of a binding the source declares.
     pub unwritten: bool,
 }
 

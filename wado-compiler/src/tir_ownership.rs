@@ -680,9 +680,8 @@ fn wrap_moved(expr: &mut TirExpr) {
         expr,
         TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
     );
-    let handed = read.marks().handed;
     *expr = read.moved();
-    expr.mark(|marks| marks.unwritten = !handed);
+    expr.mark(|marks| marks.unwritten = true);
 }
 
 #[cfg(test)]

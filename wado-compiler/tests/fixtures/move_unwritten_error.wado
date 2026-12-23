@@ -66,6 +66,18 @@ fn reference(n: &mut List<i32>) {
     m.push(1);
 }
 
+fn spread_into_tuple(g: [Conn, i32]) {
+    let _more = [..g, true];
+}
+
+fn spread_into_struct(h: Pool) {
+    let _wider = { ..h, spare: true };
+}
+
+fn beside_a_spread(i: Pool, j: Conn) {
+    let _wider = { ..move i, spare: j };
+}
+
 __DATA__
 {
     "test": {},
@@ -82,6 +94,9 @@ __DATA__
         ":49:25: analysis error: `e` holds an affine value",
         ":55:18: analysis error: `conns` holds an affine value",
         ":61:17: analysis error: `value` holds an affine value",
-        ":65:13: analysis error: `n` holds an affine value"
+        ":65:13: analysis error: `n` holds an affine value",
+        ":70:20: analysis error: `g` holds an affine value",
+        ":74:22: analysis error: `h` holds an affine value",
+        ":78:37: analysis error: `j` holds an affine value"
     ]
 }

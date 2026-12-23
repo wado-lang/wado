@@ -28,7 +28,7 @@ fn named(n: i32, t: Tok, m: i32 = n + 1) -> i32 {
 }
 
 fn spread_generic<affine A>(t: [A, i32]) -> [A, i32, i32] {
-    return [..t, 1];
+    return [..move t, 1];
 }
 
 export fn run() with Stdout {
@@ -38,7 +38,7 @@ export fn run() with Stdout {
 
     // A tuple spread.
     let t = [Tok { id: 3 }];
-    let u = [..t, 0];
+    let u = [..move t, 0];
     println(`${u.1}`);
 
     // A functional update.

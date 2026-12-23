@@ -1147,25 +1147,18 @@ impl<'t, 's> Walker<'t, 's> {
             self.report(MoveError::DropSelfMove { type_name }, place.root_span);
             return;
         }
-        // `..base` takes its fields one by one, and the source writes the `move`
-        // on the base.
-        let forwarded = moved.marks().forwarded;
-        if !forwarded {
+        if !moved.marks().forwarded {
             self.refuse_move_out_of_drop(moved);
         }
-        if (unwritten || forwarded) && !is_compiler_minted(&name) {
-            let (fields, span) = if forwarded {
-                let base = &place.fields[..place.fields.len() - 1];
-                (base, forwarded_base(moved).span)
-            } else {
-                (place.fields.as_slice(), moved.span)
-            };
-            let mut place = name;
-            for field in fields {
-                place.push('.');
-                place.push_str(field);
+        // What the source gives a binding the compiler minted was judged where
+        // that binding took it.
+        if unwritten && !is_compiler_minted(&name) {
+            let mut place_text = name;
+            for field in &place.fields {
+                place_text.push('.');
+                place_text.push_str(field);
             }
-            self.report(MoveError::UnwrittenMove { place }, span);
+            self.report(MoveError::UnwrittenMove { place: place_text }, moved.span);
         }
         let event = self.event(place.root_span);
         self.flow
