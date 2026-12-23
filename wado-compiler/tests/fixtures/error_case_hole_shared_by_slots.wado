@@ -1,0 +1,29 @@
+//! A `_` in a case's turbofish is one type wherever it reaches: a default
+//! naming its parameter, and each slot a newtype hands it to.
+
+variant Two<A, B = A> {
+    Pair([A, B]),
+    Neither,
+}
+
+type Named<A, B = A> = Two<A, B>;
+type Same<A> = Two<A, A>;
+
+export fn run() {
+    let _on_case = Two::Pair::<_>([1, 'a']);
+    let _on_type = Two::<_>::Pair([1, "b"]);
+    let _through_newtype = Named::Pair::<_>([1, true]);
+    let _twice_in_newtype = Same::Pair([1, true]);
+    let _unanswered = Named::Neither::<_>;
+}
+
+__DATA__
+{
+  "compile_error": ":13:36: analysis error: type mismatch: expected 'char', found 'i32'",
+  "compile_errors_contains": [
+    ":14:36: analysis error: type mismatch: expected 'String', found 'i32'",
+    ":15:46: analysis error: type mismatch: expected 'bool', found 'i32'",
+    ":16:41: analysis error: type mismatch: expected 'bool', found 'i32'",
+    ":17:23: analysis error: cannot infer type parameter of newtype `Named`"
+  ]
+}

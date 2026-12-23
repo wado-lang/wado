@@ -690,8 +690,9 @@ as `Self::Item`.
 A trait's parameter after its pack takes no default. A trait reference writes
 the pack's arguments flat, so under `trait Foo<..P, A, B = i32>` nothing would
 say whether the last argument written is `B`. A default ahead of the pack
-(`trait Top<A = i32, ..P>`) is read from the left and is legal, and so is one
-after the pack of a type or a function, which takes the pack as one tuple.
+(`trait Top<A = i32, ..P>`) is read from the left and is legal. So is one after
+the pack of a type or a function, whose pack can be written as one tuple, which
+says where the pack ends.
 
 A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
 where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
