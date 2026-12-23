@@ -603,8 +603,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `_` many times, each a use of its own.
     pub(super) fn written_hole(&mut self, span: Span) -> TypeId {
         let var = self.mint_infer_var_named("_");
-        self.infer_holes.vars.origin_mut(var).written = Some(span);
+        self.read_as_written_hole(var, span);
         var
+    }
+
+    /// Treat `var`, a parameter the source left out at `span`, as a `_`
+    /// written there.
+    pub(super) fn read_as_written_hole(&mut self, var: TypeId, span: Span) {
+        self.infer_holes.vars.origin_mut(var).written = Some(span);
     }
 
     /// Whether `ty` holds a variable of `var`'s class.
@@ -738,20 +744,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn is_bare_written_hole(&self, ty: TypeId) -> bool {
         let applied = self.apply_infer_holes(ty);
         self.tysys.type_table.borrow().is_infer_var(applied) && self.holds_written_hole(ty)
-    }
-
-    /// `args` with each `_` standing for a whole slot made `unknown`, an
-    /// omitted slot, which the site's own inference answers and reports.
-    pub(super) fn omit_bare_written_holes(&mut self, args: Vec<TypeId>) -> Vec<TypeId> {
-        args.into_iter()
-            .map(|arg| {
-                if !self.is_bare_written_hole(arg) {
-                    return arg;
-                }
-                self.unwrite_holes_in(arg);
-                TypeTable::UNKNOWN
-            })
-            .collect()
     }
 
     /// Blame each `_` `arg` holds with `message`, the sentence for the slot

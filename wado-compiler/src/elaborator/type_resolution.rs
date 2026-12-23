@@ -35,6 +35,15 @@ pub(super) type ParamSpace = Vec<(ParamRef, TypeId)>;
 /// read in — empty for one the frame wrote itself.
 type FrameBound = (ScopedBound, ParamSpace);
 
+/// How the arguments of a generic declaration are written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArgList {
+    /// In a type, which names every parameter without a default.
+    Type,
+    /// In a turbofish, which may stop short: the rest are inferred.
+    Turbofish,
+}
+
 /// What an associated type named off `Self` or a type parameter is, before
 /// its own arguments are applied.
 enum AssocTarget {
@@ -50,6 +59,17 @@ enum AssocTarget {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn resolve_type(&mut self, ty: &Type) -> TypeId {
+        self.resolve_type_writing(ty, ArgList::Type)
+    }
+
+    /// The type a turbofish names (`Box::<i32>::new`), with a `_` for each
+    /// parameter it stops short of.
+    pub(super) fn resolve_turbofish_type(&mut self, ty: &Type) -> TypeId {
+        self.with_writable_holes(|e| e.resolve_type_writing(ty, ArgList::Turbofish))
+    }
+
+    /// [`Self::resolve_type`] of a `ty` whose own arguments are written as `list`.
+    fn resolve_type_writing(&mut self, ty: &Type, list: ArgList) -> TypeId {
         let head = match ty {
             Type::Named(NamedType { id, name, span, .. })
             | Type::Generic(GenericType { id, name, span, .. })
@@ -73,7 +93,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match ty {
             Type::Named(named) => self.resolve_named_type(named.id, &named.name, named.span, true),
             Type::Generic(generic) => {
-                self.resolve_generic_type(generic.id, &generic.name, &generic.args, generic.span)
+                let (name, args) = (&generic.name, &generic.args);
+                self.resolve_generic_type(generic.id, name, args, list, generic.span)
             }
             Type::Function(func_ty) => {
                 let params: Vec<TypeId> = func_ty
@@ -117,7 +138,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let inner_type = self.resolve_type(inner);
                 self.tysys.type_table.borrow_mut().make_mut_ref(inner_type)
             }
-            Type::NamespacedGeneric(namespaced) => self.resolve_namespaced_generic_type(namespaced),
+            Type::NamespacedGeneric(namespaced) => {
+                self.resolve_namespaced_generic_type(namespaced, list)
+            }
             Type::TypePackSpread(spread) => {
                 let (name, span) = (&spread.name, &spread.span);
                 if let Some(type_id) = self.repeat_pack_at(spread.id, name) {
@@ -343,12 +366,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Resolve a namespaced generic type like `ns::Type<T>` or `Self::Output`
-    pub(super) fn resolve_namespaced_generic_type(
+    fn resolve_namespaced_generic_type(
         &mut self,
         namespaced: &NamespacedGenericType,
+        list: ArgList,
     ) -> TypeId {
         if !self.projects(namespaced) {
-            return self.resolve_namespace_member(namespaced);
+            return self.resolve_namespace_member(namespaced, list);
         }
         let Some(target) = self.assoc_target(namespaced) else {
             return TypeTable::ERROR;
@@ -594,7 +618,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `ns::Type` / `ns::Type<args>`, where `ns` is a namespace import or an
     /// interface declaring `Type`.
-    fn resolve_namespace_member(&mut self, namespaced: &NamespacedGenericType) -> TypeId {
+    fn resolve_namespace_member(
+        &mut self,
+        namespaced: &NamespacedGenericType,
+        list: ArgList,
+    ) -> TypeId {
         // The alias belongs to whichever module wrote this node, so a type a
         // travelled expression spells `ns::Type` reads its author's `use ns`.
         // The resolve walk answered an interface's type at the site.
@@ -613,7 +641,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if namespaced.args.is_empty() {
                 self.resolve_named_type(namespaced.id, &alias, namespaced.span, true)
             } else {
-                self.resolve_generic_type(namespaced.id, &alias, &namespaced.args, namespaced.span)
+                let args = &namespaced.args;
+                self.resolve_generic_type(namespaced.id, &alias, args, list, namespaced.span)
             }
         } else {
             self.unknown_namespaced_type(&namespaced.namespace, &namespaced.name, namespaced.span)
@@ -749,56 +778,78 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.resolve_named_type_at(Some(site), name, span, enforce_arity)
     }
 
-    /// Report an application writing more type arguments than `params` declares,
-    /// and say whether it did. Fewer is [`Self::type_args_of_application`]'s: a
-    /// turbofish may stop short, and the slots it does not name are inferred.
-    fn reject_surplus_type_args(
-        &self,
-        name: &str,
-        params: &[ast::GenericParam],
-        args: &[Type],
-        span: Span,
-    ) -> bool {
-        // A pack swallows every argument past the scalars ahead of it, so an
-        // arity is only a ceiling when the declaration has none.
-        if params.iter().any(|p| p.is_pack) {
-            return false;
-        }
-        let expected = params.iter().filter(|p| !p.is_effect).count();
-        self.reject_surplus_turbofish(name, expected, args.len(), span)
-    }
-
-    /// The type arguments an application of `def` supplies, each slot the site
-    /// left out taken from the declaration's default.
+    /// The type arguments an application of `def` supplies, one per parameter:
+    /// each slot the site left out taken from the declaration's default, or a
+    /// `_` where a turbofish stops short of a parameter without one. `None`
+    /// once arguments that do not fit the parameters are reported.
     ///
     /// A written argument resolves at the use site and a default under the
     /// declaration, which is the whole point of filling them apart.
-    pub(super) fn type_args_of_application(&mut self, def: DefId, args: &[Type]) -> Vec<TypeId> {
-        let mut resolved: Vec<TypeId> = args.iter().map(|t| self.resolve_type(t)).collect();
-        let arity = self
+    pub(super) fn type_args_of_application(
+        &mut self,
+        def: DefId,
+        name: &str,
+        args: &[Type],
+        list: ArgList,
+        span: Span,
+    ) -> Option<Vec<TypeId>> {
+        let params = self
             .type_lookup()
             .declared_generic_params(def)
-            .map_or(0, <[ast::GenericParam]>::len);
-        if !self.type_param_defaults_are_ordered(def) {
-            resolved.resize(arity.max(resolved.len()), TypeTable::ERROR);
-            return resolved;
+            .map_or_else(Vec::new, <[ast::GenericParam]>::to_vec);
+        // An effect parameter takes no argument, but keeps its slot in `params`.
+        let positional: Vec<(usize, &ast::GenericParam)> = (params.iter().enumerate())
+            .filter(|(_, p)| !p.is_effect)
+            .collect();
+        let mut resolved: Vec<TypeId> = args.iter().map(|t| self.resolve_type(t)).collect();
+        // Before the count: the surplus of a pack written flat is its elements.
+        for ((&(_, param), &arg), written) in positional.iter().zip(&resolved).zip(args) {
+            if param.is_pack && !self.fills_pack(arg) {
+                let _ = self.emit(TypeError::PackArgNotTuple {
+                    name: name.to_string(),
+                    pack: param.name.clone(),
+                    span: written.span(),
+                });
+                return None;
+            }
         }
-        for slot in resolved.len()..arity {
-            // A slot whose default does not resolve still takes the parameter it
-            // declared: an application short of its arity reads as a different
-            // type and buries the one diagnostic that names the cause.
-            let filled = self
-                .declared_default_type_arg(def, slot, &resolved)
-                .or_else(|| {
-                    self.type_lookup()
-                        .declared_type_param_ids(def)?
-                        .get(slot)
-                        .copied()
-                })
-                .unwrap_or(TypeTable::ERROR);
+        if self.reject_surplus_turbofish(name, positional.len(), args.len(), span) {
+            return None;
+        }
+        let omitted = &positional[args.len()..];
+        let unwritten: Vec<String> = (omitted.iter())
+            .filter(|(_, p)| p.default.is_none())
+            .map(|(_, p)| p.name.clone())
+            .collect();
+        if list == ArgList::Type && !unwritten.is_empty() {
+            let _ = self.emit(TypeError::UnwrittenTypeArgs {
+                name: name.to_string(),
+                params: unwritten,
+                span,
+            });
+            return None;
+        }
+        for &(slot, param) in omitted {
+            let filled = if param.default.is_some() {
+                // What is wrong with a default is reported at the declaration.
+                self.declared_default_type_arg(def, slot, &resolved)
+                    .unwrap_or(TypeTable::ERROR)
+            } else {
+                self.resolve_type(&Type::Infer(span))
+            };
             resolved.push(filled);
         }
-        resolved
+        Some(resolved)
+    }
+
+    /// Whether `arg` can stand for a declaration's pack: a tuple, or a type
+    /// still to be answered.
+    fn fills_pack(&self, arg: TypeId) -> bool {
+        let table = self.tysys.type_table.borrow();
+        table.is_tuple(arg)
+            || table.is_infer_var(arg)
+            || table.receiver_head_awaits_substitution(arg)
+            || matches!(arg, TypeTable::ERROR | TypeTable::UNKNOWN)
     }
 
     /// Report each default naming its own or a later parameter, which no
@@ -870,11 +921,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let params = self.type_lookup().declared_generic_params(def)?;
         let default = params.get(slot)?.default.clone()?;
         let space = ParamRef::space(params, settled, &self.tysys.resolutions);
-        let resolved = self.with_type_param_args(&space, |e| e.resolve_type(&default));
+        let (resolved, names_param) = self.with_type_param_args(&space, |e| {
+            let names_param = matches!(&default, Type::Named(named)
+                if e.binder_at(named.id, &named.name).is_some());
+            (e.resolve_type(&default), names_param)
+        });
         if resolved == TypeTable::ERROR {
             return None;
         }
-        if resolved == TypeTable::UNKNOWN {
+        // A parameter whose argument the site left open is known all the same.
+        if resolved == TypeTable::UNKNOWN && !names_param {
             // Nothing else reports a default: no application writes it, so the
             // name that reached nothing is named at the declaration instead.
             let _ = self.emit(TypeError::UnknownType {
@@ -948,7 +1004,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // The application writes no argument, so every slot is filled
                 // from the declaration by the one path that fills them.
                 if self.type_lookup().every_type_param_defaults(def) {
-                    return self.resolve_generic_type_at(site, name, &[], span);
+                    return self.resolve_generic_type_at(site, name, &[], ArgList::Type, span);
                 }
                 if enforce_arity {
                     let _ = self.emit(TypeError::MissingTypeArguments {
@@ -1036,9 +1092,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: AstId,
         name: &str,
         args: &[Type],
+        list: ArgList,
         span: Span,
     ) -> TypeId {
-        self.resolve_generic_type_at(Some(site), name, args, span)
+        self.resolve_generic_type_at(Some(site), name, args, list, span)
     }
 
     fn resolve_generic_type_at(
@@ -1046,6 +1103,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Option<AstId>,
         name: &str,
         args: &[Type],
+        list: ArgList,
         span: Span,
     ) -> TypeId {
         let def = self.decl_key_at(site);
@@ -1078,62 +1136,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // The kind of the declaration the head names decides which shape is built.
         let Some(def) = def else {
-            return self.resolve_generic_type_out_of_scope(site, name, args, span);
+            return self.resolve_generic_type_out_of_scope(site, name, args, list, span);
         };
-        let struct_info = self.lookup_struct_fields_of_decl(def).cloned();
         // A trait head (`impl IndexValue<i32> for T`) keeps its parameters on
-        // its own declaration, so only a type declaration's list is a ceiling.
-        let declared = struct_info
-            .as_ref()
-            .map(|info| info.type_params.clone())
-            .or_else(|| {
-                self.lookup_variant_case_of_decl(def)
-                    .map(|info| info.type_params.clone())
-            })
-            .or_else(|| {
-                self.lookup_generic_newtype_of_decl(def)
-                    .map(|info| info.type_params.clone())
-            })
-            .or_else(|| {
-                self.lookup_resource_type_of_decl(def)
-                    .map(|info| info.type_params.clone())
-            });
-        if let Some(params) = declared
-            && self.reject_surplus_type_args(name, &params, args, span)
+        // its own declaration, so only a type declaration's list is read here.
+        let is_newtype = self.lookup_generic_newtype_of_decl(def).is_some();
+        if !is_newtype
+            && self.lookup_struct_fields_of_decl(def).is_none()
+            && self.lookup_variant_case_of_decl(def).is_none()
+            && self.lookup_resource_type_of_decl(def).is_none()
         {
+            return self.resolve_generic_type_out_of_scope(site, name, args, list, span);
+        }
+        let Some(type_args) = self.type_args_of_application(def, name, args, list, span) else {
             return TypeTable::ERROR;
-        }
-        let instance_params = match struct_info {
-            Some(info) if !info.type_params.is_empty() => Some(info.type_params),
-            _ => self
-                .lookup_variant_case_of_decl(def)
-                .map(|info| info.type_params.clone())
-                .or_else(|| {
-                    self.lookup_resource_type_of_decl(def)
-                        .filter(|info| !info.type_params.is_empty())
-                        .map(|info| info.type_params.clone())
-                }),
         };
-        if let Some(params) = instance_params {
-            if params.is_empty() {
-                TypeTable::UNKNOWN
-            } else {
-                let type_args = self.type_args_of_application(def, args);
-                self.check_type_decl_arg_bounds(def, &type_args, span);
-                // Named by the declaration its head resolved to, the arguments beside
-                // it rather than fused into a rendered `Box<i32>` no `impl` header writes.
-                self.tysys
-                    .type_table
-                    .borrow_mut()
-                    .make_generic_instance(def, type_args)
-            }
-        } else if self.lookup_generic_newtype_of_decl(def).is_some() {
-            let type_args = self.type_args_of_application(def, args);
-            self.check_type_decl_arg_bounds(def, &type_args, span);
-            self.generic_newtype_instance(def, type_args)
-        } else {
-            self.resolve_generic_type_out_of_scope(site, name, args, span)
+        self.check_type_decl_arg_bounds(def, &type_args, span);
+        if is_newtype {
+            return self.generic_newtype_instance(def, type_args);
         }
+        // Named by the declaration its head resolved to, the arguments beside
+        // it rather than fused into a rendered `Box<i32>` no `impl` header writes.
+        self.tysys
+            .type_table
+            .borrow_mut()
+            .make_generic_instance(def, type_args)
     }
 
     /// The retry a generic application gets when its head names nothing here.
@@ -1145,6 +1172,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         site: Option<AstId>,
         name: &str,
         args: &[Type],
+        list: ArgList,
         span: Span,
     ) -> TypeId {
         let Some(home) = self.annotate_ctx.resolving_home.clone() else {
@@ -1154,7 +1182,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::UNKNOWN;
         }
         self.with_module_perspective_for(&home, |s| {
-            s.resolve_generic_type_at(site, name, args, span)
+            s.resolve_generic_type_at(site, name, args, list, span)
         })
     }
 

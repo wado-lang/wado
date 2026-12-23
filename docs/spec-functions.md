@@ -1322,7 +1322,7 @@ test {
 }
 ```
 
-Wado accepts a type parameter default wherever a parameter list is written. Rust accepts one only on a type or trait declaration (rust-lang/rust#36887).
+Wado accepts a type parameter default wherever a parameter list is written, except on [a trait's parameter after its pack](./spec-traits.md#generic-associated-types). Rust accepts one only on a type or trait declaration (rust-lang/rust#36887).
 
 The same `= expr` syntax applies to struct fields; see [Struct Field Defaults](./spec-types.md#struct-field-defaults).
 

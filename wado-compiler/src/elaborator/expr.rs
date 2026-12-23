@@ -27,6 +27,7 @@ use super::instantiate::{InstanceKind, Instantiated, Instantiation};
 use super::pending_selection::{PendingOp, PendingOperator, Undecided};
 use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
+use super::type_resolution::ArgList;
 use super::typecheck::{
     Dereference, MeetRules, Meetings, SlotFrame, TypeCheckResult, admits_condition,
     check_assignable, meetings,
@@ -1351,7 +1352,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // The constant reads no argument.
             let owner_type = self.with_written_holes(WrittenHole::Omitted, |e| {
-                e.resolve_generic_type(owner.id, &owner.name, &ident.type_args, ident.span)
+                let (name, args) = (&owner.name, &ident.type_args);
+                e.resolve_generic_type(owner.id, name, args, ArgList::Turbofish, ident.span)
             });
             return if owner_type == TypeTable::ERROR {
                 TypeTable::ERROR
@@ -1506,27 +1508,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// A turbofish on a case path (`Maybe::<i32>::Nothing`, `Maybe::Just::<i32>`)
-    /// must name exactly the declaring type's parameters; an enum or a flags type declares none.
-    pub(super) fn check_case_turbofish_arity(
-        &self,
-        found: usize,
-        type_name: &str,
-        expected: usize,
-        span: Span,
-    ) -> bool {
-        let fits = found == 0 || found == expected;
-        if !fits {
-            let _ = self.emit(TypeError::TypeArgumentCount {
-                name: type_name.to_string(),
-                expected,
-                found,
-                span,
-            });
-        }
-        fits
-    }
-
     /// Resolve a qualified case reference `Type::Case` — a payload-less variant
     /// case, an enum case, or a flags member. `None` when the prefix names no
     /// such type, so the caller can try other interpretations;
@@ -1560,12 +1541,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_case_path(ident, owner.def, case_data.ast_id);
             // A payload-less case has no payload to infer from, so what the
             // path writes is the only source besides the expected type.
-            let Some(written) = self.case_written(
-                &owner,
-                [prefix, case_name],
-                (&ident.type_args, Self::resolve_turbofish_args),
-                ident.span,
-            ) else {
+            let Some(written) =
+                self.case_written(&owner, [prefix, case_name], &ident.type_args, ident.span)
+            else {
                 return Some(TypeTable::ERROR);
             };
             let case = CaseSite {
@@ -1602,17 +1580,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         };
         self.record_case_path(ident, owner.def, case_ast_id);
-        let fits = self
-            .case_written(
-                &owner,
-                [prefix, case_name],
-                (&ident.type_args, Self::resolve_turbofish_args),
-                ident.span,
-            )
-            .is_some_and(|written| {
-                self.check_case_turbofish_arity(written.len(), prefix, 0, ident.span)
-            });
-        if !fits {
+        let path = [prefix, case_name];
+        if self
+            .case_written(&owner, path, &ident.type_args, ident.span)
+            .is_none()
+        {
             return Some(TypeTable::ERROR);
         }
         // Reify rebuilds the `EnumConstruct` or the flags constant. Not an l-value.
@@ -4257,7 +4229,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .zip(name.as_deref())
                 .expect("only a named literal parses a turbofish");
             self.with_writable_holes(|e| {
-                e.resolve_generic_type(site, written, &struct_lit.type_args, struct_lit.span)
+                let args = &struct_lit.type_args;
+                e.resolve_generic_type(site, written, args, ArgList::Turbofish, struct_lit.span)
             })
         });
         if let (Some(written), Some(expected)) = (turbofish_type, expected_type) {
