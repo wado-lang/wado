@@ -28,7 +28,7 @@ use wasmtime_wasi_tls::{
 };
 
 use wado_compiler::ast::TodoMark;
-use wado_compiler::parallel::join_own_pool;
+use wado_compiler::parallel::{STACK_SIZE, join_own_pool};
 use wado_compiler::world_registry::WorldSurface;
 use wado_compiler::{
     CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
@@ -249,10 +249,7 @@ fn take_compile_worker() -> CompileWorker {
     let (sender, receiver) = std::sync::mpsc::channel::<CompileJob>();
     std::thread::Builder::new()
         .name("wado-compile".to_string())
-        // The compiler is recursive-descent end to end, and a deep fixture
-        // overflows a default stack; `wado-cli` gives its compile threads the
-        // same 64 MiB.
-        .stack_size(64 * 1024 * 1024)
+        .stack_size(STACK_SIZE)
         .spawn(move || {
             join_own_pool(FIXTURE_THREADS);
             while let Ok(job) = receiver.recv() {
