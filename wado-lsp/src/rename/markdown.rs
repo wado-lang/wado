@@ -455,15 +455,19 @@ mod tests {
         renamed.files[0].edits[0].new_text = "#[wire(name = \"x\")]\n    xx".to_string();
         let markdown = "- ```wado\n\tx: i32,\n  ```\n";
         let edited = carry_read_by(&mut renamed, markdown, |text| {
-            let tabbed: Vec<_> = text.match_indices('\t').map(|(at, _)| at + 1).collect();
+            let mut code = String::new();
+            let mut code_offsets = Vec::new();
+            for (tab, _) in text.match_indices('\t') {
+                code.push_str("  ");
+                code.push_str(text[tab + 1..].lines().next().unwrap());
+                code.push('\n');
+                code_offsets.push(tab - 1);
+            }
             vec![FencedBlock {
                 lang: "wado".to_string(),
                 line: 1,
-                code: tabbed
-                    .iter()
-                    .map(|&at| format!("  {}\n", text[at..].lines().next().unwrap()))
-                    .collect(),
-                code_offsets: tabbed.iter().map(|at| at - 2).collect(),
+                code,
+                code_offsets,
                 comment_before: Some("{\"source\": \"./a.wado\"}".to_string()),
             }]
         });
