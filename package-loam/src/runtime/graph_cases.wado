@@ -157,10 +157,41 @@ pub fn mixed<affine G: Graph>(
     return [product, placed, widened, above, twice, narrowed];
 }
 
+<<<<<<< HEAD
 /// Every `Unary` and `Binary`, and every `Comparison` of each element type, one
 /// result after the next in one vector, but `Acos` and `Asin` in a second one: a
 /// device may compute those two far less closely. `x` is positive, as `Log` and
 /// `Power` ask.
+||||||| a9b34c60a
+/// Every `Unary` and `Binary`, and every `Comparison` of each element type, one
+/// result after the next in one vector. `x` is positive, as `Log` and `Power` ask.
+=======
+/// Each `Unary` of an angle, one result after the next in one vector. WGSL
+/// admits an error in these far past any other operation's, so they are apart
+/// from `elementwise`. `x` is within [-π, π], outside which it admits any error.
+pub fn angles<affine G: Graph>(
+    g: &mut G,
+    x: &G::Tensor<f32, [A]>,
+    y: &G::Tensor<f32, [A]>,
+) -> G::Tensor<f32, [A]> with _ {
+    let mut all = g.unary(Unary::Atan, x);
+    for let op of [Unary::Cosine, Unary::Sine, Unary::Tan] as List<Unary> {
+        let computed = g.unary(op, x);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    // `tanh(y)` is within (-1, 1), where neither is NaN.
+    let within = g.unary(Unary::Tanh, y);
+    for let op of [Unary::Acos, Unary::Asin] as List<Unary> {
+        let computed = g.unary(op, &within);
+        all = g.concatenate(&all, &computed, 0);
+    }
+    return all;
+}
+
+/// Every `Binary`, every `Unary` but those of `angles`, and every `Comparison`
+/// of each element type, one result after the next in one vector. `x` is
+/// positive, as `Log` and `Power` ask.
+>>>>>>> origin/main
 pub fn elementwise<affine G: Graph>(
     g: &mut G,
     x: &G::Tensor<f32, [A]>,
@@ -168,8 +199,8 @@ pub fn elementwise<affine G: Graph>(
 ) -> [G::Tensor<f32, [A]>, G::Tensor<f32, [A]>] with _ {
     let mut all = g.unary(Unary::Abs, y);
     for let op of [
-        Unary::Asinh, Unary::Atan, Unary::Cosh, Unary::Cosine, Unary::Erf, Unary::Exponential, Unary::Log,
-        Unary::Logistic, Unary::Negate, Unary::Rsqrt, Unary::Sine, Unary::Sinh, Unary::Sqrt, Unary::Tan, Unary::Tanh,
+        Unary::Asinh, Unary::Cosh, Unary::Erf, Unary::Exponential, Unary::Log, Unary::Logistic, Unary::Negate,
+        Unary::Rsqrt, Unary::Sinh, Unary::Sqrt, Unary::Tanh,
     ] as List<Unary> {
         let computed = g.unary(op, x);
         all = g.concatenate(&all, &computed, 0);
@@ -181,9 +212,19 @@ pub fn elementwise<affine G: Graph>(
     }
     // Each on the domain where it is not NaN: `tanh(y)` within (-1, 1), and
     // `exp(x)` above 1.
+<<<<<<< HEAD
     let within = g.unary(Unary::Tanh, y);
     let arcs = g.concatenate(&g.unary(Unary::Acos, &within), &g.unary(Unary::Asin, &within), 0);
     all = g.concatenate(&all, &g.unary(Unary::Atanh, &within), 0);
+||||||| a9b34c60a
+    let within = g.unary(Unary::Tanh, y);
+    for let op of [Unary::Acos, Unary::Asin, Unary::Atanh] as List<Unary> {
+        let computed = g.unary(op, &within);
+        all = g.concatenate(&all, &computed, 0);
+    }
+=======
+    all = g.concatenate(&all, &g.unary(Unary::Atanh, &g.unary(Unary::Tanh, y)), 0);
+>>>>>>> origin/main
     all = g.concatenate(&all, &g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x)), 0);
     for let op of [
         Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
@@ -266,13 +307,23 @@ pub fn elementwise<affine G: Graph>(
     return [all, arcs];
 }
 
-/// `elementwise` recorded, over parameters of `elementwise_inputs`' extents.
+/// `elementwise` and `angles` recorded, over parameters of
+/// `elementwise_inputs`' extents.
 pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
     let [x, y] = elementwise_inputs();
     let rx = r.parameter::<f32, [A]>(x.extents);
     let ry = r.parameter::<f32, [A]>(y.extents);
+<<<<<<< HEAD
     let [all, arcs] = elementwise(r, &rx, &ry);
     return r.finished([all.id, arcs.id]);
+||||||| a9b34c60a
+    return r.finished([elementwise(r, &rx, &ry).id]);
+=======
+    return r.finished([
+        elementwise(r, &rx, &ry).id,
+        angles(r, &rx, &ry).id,
+    ]);
+>>>>>>> origin/main
 }
 
 /// `all` with `t` folded by `fold` after its own.

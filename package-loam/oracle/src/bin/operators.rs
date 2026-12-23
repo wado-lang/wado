@@ -2,9 +2,13 @@
 //! case of an operator Loam lowers, over static shapes and with the attributes
 //! and edge values where an implementation's reading is least safe. Beside each
 //! goes <case>.txt: the inputs the case fed, and what onnxruntime computed from
-//! them, which `operators_test.wado` holds Loam to. A case onnxruntime departs
-//! from the operator's definition on, or does not run, is marked `exact`, and
-//! the definition, computed here, writes its output instead.
+//! them, which Loam is held to. A case onnxruntime departs from the operator's
+//! definition on, or does not run, is marked `exact`, and the definition,
+//! computed here, writes its output instead.
+//!
+//! It also writes the Wado that runs the cases: operators/cases.wado, which
+//! every backend's tests read, and the tests of each `Device`. `Cpu`'s are
+//! `operators_test.wado`, written by hand.
 //!
 //!   mise run loam-oracle-operators
 
@@ -146,7 +150,77 @@ struct Spec {
     domains: Vec<(&'static str, i64)>,
     oracle: Option<Oracle>,
     exact: Option<Definition>,
+    /// How far a device may sit from the output, where the order it sums in
+    /// moves it past the conformance tests' `TOLERANCE`.
+    summed_within: Option<f32>,
+    /// Whether how a sum rounds decides if the output is a NaN, so no device is
+    /// held to it.
+    rounding_decides: bool,
+    /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
+    /// not hold every one.
+    budget: Option<&'static str>,
 }
+
+/// A backend whose tests this writes. `Cpu`'s are written by hand, in
+/// `operators_test.wado`.
+#[derive(Clone, Copy)]
+enum Device {
+    Pjrt,
+    WebGpu,
+}
+
+impl Device {
+    /// The name the tests' file and function take.
+    fn name(self) -> &'static str {
+        match self {
+            Device::Pjrt => "pjrt",
+            Device::WebGpu => "webgpu",
+        }
+    }
+
+    /// How far the device's specification lets it sit from what `node` computes
+    /// over the inputs the cases feed, where that is past the conformance
+    /// tests' `TOLERANCE`.
+    fn admitted(self, node: &Node) -> Option<f32> {
+        match self {
+            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
+            Device::Pjrt => None,
+            Device::WebGpu => wgsl_admits(node),
+        }
+    }
+}
+
+/// `Device::admitted` by WGSL's accuracy of its built-in functions.
+fn wgsl_admits(node: &Node) -> Option<f32> {
+    match node.op.as_str() {
+        // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
+        // `asin` and `acos` inherit.
+        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" => Some(5e-4),
+        // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
+        "Tan" => Some(8e-3),
+        // An absolute 1e-5 for `tanh`, which `Mish` multiplies by up to 3. The
+        // rest inherit from `exp` and `log`, an `asinh` below 0 from the `log`
+        // of a difference.
+        "Tanh" | "Mish" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
+        "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
+            Some(5e-5)
+        }
+        "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => Some(5e-5),
+        _ => None,
+    }
+}
+
+/// A score the bias cancels leaves the rounding of the rotation behind it, up
+/// to 1.5e-6 on either device.
+const ROTARY_BIAS: f32 = 2e-6;
+
+/// `QMoE` sums terms of either sign to values far smaller than the terms, so
+/// the order a device sums them in moves an output by up to 6.1e-6.
+const QMOE: f32 = 1e-5;
+
+/// The second token of `QMoeLayers` is ill-conditioned: its layers clamp and
+/// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
+const QMOE_LAYERS: f32 = 4e-4;
 
 /// An operator's definition, computing case `c`'s output from the tensors
 /// `given` names.
@@ -163,6 +237,9 @@ impl Spec {
             domains: Vec::new(),
             oracle: None,
             exact: None,
+            summed_within: None,
+            rounding_decides: false,
+            budget: None,
         }
     }
     fn inits(mut self, inits: &[(&str, T)]) -> Spec {
@@ -184,6 +261,63 @@ impl Spec {
     fn exact(mut self, definition: Definition) -> Spec {
         self.exact = Some(definition);
         self
+    }
+    fn summed_within(mut self, tolerance: f32) -> Spec {
+        self.summed_within = Some(tolerance);
+        self
+    }
+    fn decided_by_rounding(mut self) -> Spec {
+        self.rounding_decides = true;
+        self
+    }
+    fn holding(mut self, budget: &'static str) -> Spec {
+        self.budget = Some(budget);
+        self
+    }
+    /// Whether no node rounds an element it outputs.
+    fn rounds_nothing(&self) -> bool {
+        self.nodes.iter().all(rounds_nothing)
+    }
+    /// How far `device` may sit from the output, where that is past the
+    /// conformance tests' `TOLERANCE`.
+    fn tolerance_on(&self, device: Device) -> Option<f32> {
+        self.nodes
+            .iter()
+            .filter_map(|n| device.admitted(n))
+            .chain(self.summed_within)
+            .reduce(f32::max)
+    }
+    /// Whether the specification of `device` settles what the case computes.
+    /// WGSL lets a shader assume that no operand is a NaN.
+    fn settled_on(&self, device: Device) -> bool {
+        let settled = match device {
+            Device::Pjrt => true,
+            Device::WebGpu => !self.feeds_nan(),
+        };
+        settled && !self.rounding_decides
+    }
+    fn feeds_nan(&self) -> bool {
+        self.inputs.iter().chain(&self.inits).any(
+            |(_, t)| matches!(&t.values, Some(Elements::Float(v)) if v.iter().any(|e| e.is_nan())),
+        )
+    }
+}
+
+/// Whether `node` selects, moves, compares or negates its operands' elements,
+/// or fills a value it is given, or rounds each to the one nearest value its
+/// type holds. `Shrink` is among them because every bias the cases feed it
+/// subtracts exactly. An integer output is held exactly whatever this says.
+fn rounds_nothing(node: &Node) -> bool {
+    match node.op.as_str() {
+        "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
+        | "Cast" | "CastLike" | "Ceil" | "Clip" | "Concat" | "Constant" | "ConstantOfShape"
+        | "Dropout" | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "Greater"
+        | "GreaterOrEqual" | "Identity" | "IsInf" | "IsNaN" | "Less" | "LessOrEqual" | "Max"
+        | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "ReduceMax" | "ReduceMin" | "Relu"
+        | "Reshape" | "Round" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "Split"
+        | "Squeeze" | "ThresholdedRelu" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
+        _ => false,
     }
 }
 
@@ -357,7 +491,7 @@ fn in_half(a: &[f64], nodes: Vec<Node>) -> Spec {
         .inits(&[("C", floats(&[3], &[0.1, -65520.0, 1.000_488_281_25]))])
 }
 
-/// A half constant by its bit patterns.
+/// A half constant by its bit patterns, widened after the operand's elements.
 fn half_constant(ty: i32, bits: &[u16]) -> Spec {
     let c = tensor_attr(
         "c",
@@ -366,11 +500,11 @@ fn half_constant(ty: i32, bits: &[u16]) -> Spec {
         bits.iter().flat_map(|v| v.to_le_bytes()).collect(),
     );
     Spec::new(
-        &[("A", float(&[2, 4]))],
+        &[("A", float(&[4]))],
         vec![
             node("Constant", &[], &["C"], &[("value", c)]),
             node("Cast", &["C"], &["D"], &[to(FLOAT)]),
-            node("Add", &["A", "D"], &["Y"], &[]),
+            node("Concat", &["A", "D"], &["Y"], &[("axis", i(0))]),
         ],
     )
 }
@@ -890,19 +1024,12 @@ fn paired(given: &Named) -> (Vec<i64>, [&Elements; 2]) {
 /// shift on a negative X, where the fill is a sign bit of 1, and 0 in every
 /// other case."
 fn shift_exact(c: &Spec, given: &Named) -> Values {
-    let attr = |n: &Node, name: &str| {
-        n.attrs
-            .iter()
-            .find(|(a, _)| a == name)
-            .map(|(_, v)| v.clone())
-            .expect("the node carries the attribute")
-    };
     let shift = c
         .nodes
         .iter()
         .find(|n| n.op == "BitShift")
         .expect("the case shifts");
-    let Attr::Str(direction) = attr(shift, "direction") else {
+    let Some(Attr::Str(direction)) = shift.attr("direction") else {
         panic!("direction is a string")
     };
     let cast = c
@@ -910,7 +1037,7 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
         .iter()
         .find(|n| n.op == "Cast" && n.outputs[0] == shift.inputs[0])
         .expect("the case casts X to the type it shifts");
-    let Attr::Int(ty) = attr(cast, "to") else {
+    let Some(&Attr::Int(ty)) = cast.attr("to") else {
         panic!("to is an int")
     };
     // Each value as the cast to the shifted type leaves it.
@@ -1023,12 +1150,11 @@ fn qmoe_of(n: &Node, given: &[(String, Reals)]) -> Reals {
                 .1,
         )
     };
-    let attr = |name: &str| n.attrs.iter().find(|(a, _)| a == name).map(|(_, v)| v);
-    let int = |name: &str| match attr(name) {
+    let int = |name: &str| match n.attr(name) {
         Some(Attr::Int(v)) => *v,
         _ => panic!("QMoE must state {name}"),
     };
-    let number = |name: &str, fallback: f64| match attr(name) {
+    let number = |name: &str, fallback: f64| match n.attr(name) {
         Some(Attr::Float(v)) => *v,
         None => fallback,
         Some(_) => panic!("QMoE's {name} must be a float"),
@@ -2233,7 +2359,8 @@ fn cases() -> Vec<(String, Spec)> {
         gqa(Gqa {
             bias: Some(vec![0.0, 0.0, -2.0, lowest, 0.0, 0.0]),
             ..rotary(g(2, 1, 2, 1))
-        }),
+        })
+        .summed_within(ROTARY_BIAS),
     );
     // A sink above every score takes most of each softmax and one below takes
     // little. Under a window, the sink joins the positions the window keeps.
@@ -2300,14 +2427,19 @@ fn cases() -> Vec<(String, Spec)> {
     );
 
     // More picks than experts: each expert's rows, masked.
-    add("QMoePrompt", qmoe(3, false, true, &[], 0));
+    add(
+        "QMoePrompt",
+        qmoe(3, false, true, &[], 0).summed_within(QMOE),
+    );
     // One token picks fewer experts than there are: those experts alone.
-    add("QMoeStep", qmoe(1, false, true, &[], 0));
+    add("QMoeStep", qmoe(1, false, true, &[], 0).summed_within(QMOE));
     // onnxruntime weighs the picks as normalized whether or not
     // `normalize_routing_weights` is set, so the definition computes this one.
     add(
         "QMoeUnnormalized",
-        qmoe(3, false, true, &[("normalize_routing_weights", i(0))], 0).exact(qmoe_exact),
+        qmoe(3, false, true, &[("normalize_routing_weights", i(0))], 0)
+            .exact(qmoe_exact)
+            .summed_within(QMOE),
     );
     add("QMoeZeroPoints", qmoe(3, true, false, &[], 0));
     let half_operands = ["X", "R", "S1", "B1", "S2", "B2"];
@@ -2321,7 +2453,13 @@ fn cases() -> Vec<(String, Spec)> {
     );
     // onnxruntime parts from the definition over two layers far more than over one,
     // so the definition computes this one.
-    add("QMoeLayers", qmoe_layers(3).exact(qmoe_exact));
+    add(
+        "QMoeLayers",
+        qmoe_layers(3)
+            .exact(qmoe_exact)
+            .summed_within(QMOE_LAYERS)
+            .holding("6 * QMOE_LAYERS_EXPERT_BYTES"),
+    );
 
     let axes = [("gather_axis", i(0)), ("quantize_axis", i(1))];
     add("GatherBlocks", gather_blocks(40, 32, true, &axes));
@@ -2936,7 +3074,9 @@ fn cases() -> Vec<(String, Spec)> {
         reduction(mvn, 9, float(&[2, 3, 2, 2]), &[]),
     );
     // Channel 1 holds one value throughout, so its variance is 0 but for
-    // rounding.
+    // rounding, and onnxruntime divides 0 by 0 where its own is. A backend
+    // whose sum rounds otherwise has a NaN where onnxruntime has none, or none
+    // where it has one.
     let constant_channel: Vec<f64> = (0..24)
         .map(|i| {
             if (i / 4) % 3 == 1 {
@@ -2948,11 +3088,11 @@ fn cases() -> Vec<(String, Spec)> {
         .collect();
     add(
         "MeanVarianceNormalizationConstant",
-        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[]).decided_by_rounding(),
     );
     add(
         "MeanVarianceNormalization9Constant",
-        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]).decided_by_rounding(),
     );
     add("ReduceL2Half", over_wide_halves("ReduceL2"));
 
@@ -3140,7 +3280,117 @@ fn main() {
     let dir = here.join("operators");
     std::fs::create_dir_all(&dir).expect("the operators directory must be writable");
     let environment = onnxruntime();
-    for (name, c) in cases() {
-        write_case(&environment, &dir, &name, &c);
+    let cases = cases();
+    for (name, c) in &cases {
+        write_case(&environment, &dir, name, c);
     }
+    let write = |path: PathBuf, text: String| {
+        std::fs::write(path, text).expect("the conformance tests must be writable");
+    };
+    write(dir.join("cases.wado"), cases_module(&cases));
+    for device in [Device::Pjrt, Device::WebGpu] {
+        write(
+            here.join(format!("operators_{}_test.wado", device.name())),
+            device_tests(device, &cases),
+        );
+    }
+}
+
+const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
+
+/// `operators/cases.wado`: each case as an `OperatorCase`. Every model is a
+/// `use` of one module, so a test file compiles Loam's runtime once for them
+/// all.
+fn cases_module(cases: &[(String, Spec)]) -> String {
+    let mut out = format!(
+        "{GENERATED}//! Each case the oracle wrote, over the module Loam generates from its model.
+
+use {{ Backend, Budget, Cpu, Holds }} from \"wado-lang:loam\";
+use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../oracle.wado\";
+use {{ Computed, Inputs, OperatorCase }} from \"../operator_case.wado\";
+"
+    );
+    for (name, c) in cases {
+        let mut inputs = String::new();
+        let mut uploaded = String::new();
+        for (at, (_, t)) in c.inputs.iter().enumerate() {
+            let input = format!("&inputs.{}({at})", held_as(t.ty));
+            write!(inputs, "{input}, ").expect("a String takes any write");
+            write!(uploaded, "&cpu.upload({input}), ").expect("a String takes any write");
+        }
+        let model = match c.budget {
+            Some(budget) => {
+                format!("{name}Graph::Model::embedded(backend, Budget::Bytes({budget})).unwrap()")
+            }
+            None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(backend))"),
+        };
+        write!(
+            out,
+            "
+use {name}Graph from \"./{name}.onnx\" with {{ type: \"onnx\", generator: {{ module: \"wado-lang:loam\" }} }};
+
+pub struct {name}Case {{}}
+
+impl OperatorCase for {name}Case {{
+    fn oracle() -> String {{
+        return #include_str(\"./{name}.txt\");
+    }}
+
+    fn exact() -> bool {{
+        return {exact};
+    }}
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {{
+        let mut model = {model};
+        return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model));
+    }}
+
+    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed with _ {{
+        let params = {name}Graph::Params::embedded(cpu);
+        let output = {name}Graph::build(cpu, {uploaded}&params);
+        return Computed::{output}(cpu.download(&output));
+    }}
+}}
+",
+            exact = c.rounds_nothing(),
+            output = held_as(c.out),
+        )
+        .expect("a String takes any write");
+    }
+    out
+}
+
+/// The function of `Inputs` and `Computed` for a tensor of element type `ty`.
+fn held_as(ty: i32) -> &'static str {
+    match ty {
+        FLOAT => "floats",
+        INT64 => "ints",
+        other => panic!("no spelling for element type {other}"),
+    }
+}
+
+/// The tests that hold `device` to every case its specification settles, which
+/// `wado test --on` runs.
+fn device_tests(device: Device, cases: &[(String, Spec)]) -> String {
+    let device_name = device.name();
+    let mut out = format!(
+        "{GENERATED}//! Each operator case the device's specification settles, against onnxruntime:
+//!
+//!     wado test -O0 --on \"wado run-{device_name}\" package-loam/tests/conformance/operators_{device_name}_test.wado
+
+use {{ agrees_on_{device_name} }} from \"./operator_case.wado\";
+use cases from \"./operators/cases.wado\";
+"
+    );
+    for (name, c) in cases.iter().filter(|(_, c)| c.settled_on(device)) {
+        let tolerance = c
+            .tolerance_on(device)
+            .map_or(String::new(), |t| format!("{t:e}"));
+        write!(
+            out,
+            "\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+        )
+        .expect("a String takes any write");
+    }
+    out
 }

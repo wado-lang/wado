@@ -1,0 +1,72 @@
+// Each turn of a loop reads what a method wrote to a nested field on the turn
+// before it. The optimizer names `self.first` twice in `Cursor::next`, and the
+// increment goes through the second name, so the loop writes the object the
+// first one names too.
+//
+// The `black_box` calls make `count` too large to inline in the first round,
+// which is what leaves both names standing.
+struct Cursor {
+    items: &Array<i32>,
+    index: i32,
+    end: i32,
+}
+
+impl Cursor {
+    #[inline("never")]
+    fn over(items: &Array<i32>, end: i32) -> Cursor {
+        return Cursor { items, index: 0, end };
+    }
+
+    fn next(&mut self) -> Option<i32> {
+        if self.index >= self.end {
+            return null;
+        }
+        builtin::cold_path();
+        let item = (*self.items)[self.index];
+        self.index += 1;
+        return Option::Some(item);
+    }
+
+    #[inline("never")]
+    fn advance(&mut self) -> bool {
+        self.index += 1;
+        return self.index <= self.end;
+    }
+}
+
+struct Pair {
+    first: Cursor,
+    second: Cursor,
+}
+
+impl Pair {
+    fn next(&mut self) -> Option<i32> {
+        builtin::black_box(0);
+        builtin::black_box(0);
+        if let Some(a) = self.first.next() {
+            if self.second.advance() {
+                return Option::Some(a);
+            }
+        }
+        return null;
+    }
+
+    fn count(&mut self) -> i32 {
+        let mut n = 0;
+        while let Some(_) = self.next() {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+fn pair(first: Cursor, second: Cursor) -> Pair {
+    return Pair { first, second };
+}
+
+test "a pair stops at the shorter" {
+    let a: Array<i32> = [1, 2];
+    let b: Array<i32> = [10, 20, 30, 40];
+    let n = pair(Cursor::over(&a, 2), Cursor::over(&b, 4)).count();
+    assert n == 2;
+}

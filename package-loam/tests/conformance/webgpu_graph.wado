@@ -124,6 +124,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ex)),
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ey)),
     ], &[]);
+<<<<<<< HEAD
     let wants = [
         ["elementwise", want_every],
         ["arcs", want_arcs],
@@ -132,6 +133,27 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let computed = typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[i]);
         println(`compiled ${name} ${apart(&mut gpu, &computed, &want_compiled)}`);
     }
+||||||| a9b34c60a
+    println(`compiled elementwise ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
+        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+    )}`);
+=======
+    println(`compiled elementwise ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
+        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
+    )}`);
+    let want_angles = cases::angles(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
+    let got_angles = cases::angles(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
+    println(`angles ${apart(&mut gpu, &got_angles, &want_angles)}`);
+    println(`angles compiled ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[1]),
+        &want_angles,
+    )}`);
+>>>>>>> origin/main
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();

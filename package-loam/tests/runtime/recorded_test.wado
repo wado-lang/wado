@@ -13,6 +13,7 @@ use {
     Qt,
     St,
     Tt,
+    angles,
     attending,
     attention_case,
     attention_rows,
@@ -92,14 +93,28 @@ test "an arg max records as one node, which a run computes as the backend's kern
 test "every recorded elementwise operation computes the CPU's" {
     let cpu = &mut Cpu {};
     let [x, y] = elementwise_inputs();
+<<<<<<< HEAD
     let [every, arcs] = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+||||||| a9b34c60a
+    let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+=======
+    let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+    let want_angles = angles(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+>>>>>>> origin/main
     let recorded = elementwise_pass(&mut Recorder::new());
     assert run(cpu, &recorded, &[
         host_of(&x),
         host_of(&y),
     ]) == [
+<<<<<<< HEAD
         any_of(&every),
         any_of(&arcs),
+||||||| a9b34c60a
+    ]) == [any_of(&want)] as List<Any<Cpu>>;
+=======
+        any_of(&want),
+        any_of(&want_angles),
+>>>>>>> origin/main
     ] as List<Any<Cpu>>;
 }
 

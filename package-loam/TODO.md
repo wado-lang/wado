@@ -16,9 +16,6 @@ it runs.
 - Adding an operator touches its operand count, the decomposition, the
   element check, the row judgement, the emitter and each backend. Nothing names
   these parts together, so each change finds them by reading.
-- `operators_test.wado` runs each case on `Cpu` alone. A device is held only to
-  `Cpu`, through the cases `graph_cases.wado` writes by hand, so the generated
-  code is held to onnxruntime on no device.
 - `webgpu.wado` holds every WebGPU kernel's shader and dispatch, the largest
   hand-written file in the package by far. Finding where a change goes takes longer than
   writing it.

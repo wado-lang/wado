@@ -2,7 +2,7 @@
 //! compute shader, run it, and read what the GPU wrote back. Loam's WebGPU
 //! backend is run here too, the one place a device is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
@@ -48,6 +48,27 @@ fn run(args: &[&str]) -> std::process::Output {
         .args(args)
         .output()
         .expect("running wado-run-webgpu")
+}
+
+/// What `wado test --on` this crate's runner reports of the tests at `path`,
+/// which pass. A failed test is on stdout, and a runner that cannot start on
+/// stderr.
+fn tested_on_the_runner(args: &[&str], path: &Path) -> String {
+    let output = Command::new(&*WADO)
+        .arg("test")
+        .args(args)
+        .arg("--on")
+        .arg(env!("CARGO_BIN_EXE_wado-run-webgpu"))
+        .arg(path)
+        .output()
+        .expect("running wado test");
+    let stdout = String::from_utf8(output.stdout).expect("the report is text");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "stdout: {stdout}\nstderr: {stderr}"
+    );
+    stdout
 }
 
 fn served() -> PathBuf {
@@ -154,7 +175,7 @@ fn no_input_and_no_manifest_says_so_without_wado_builds_usage() {
 
 /// An executable script in a directory of its own, named `name`.
 #[cfg(unix)]
-fn script(dir: &std::path::Path, name: &str, body: &str) -> PathBuf {
+fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
 
     let path = dir.join(name);
@@ -264,15 +285,7 @@ test "an evaluated program reaches an adapter" {
 "##,
     )
     .expect("writing the test");
-    let output = Command::new(&*WADO)
-        .arg("test")
-        .arg("--on")
-        .arg(env!("CARGO_BIN_EXE_wado-run-webgpu"))
-        .arg(&path)
-        .output()
-        .expect("running wado test");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "stdout: {stdout}");
+    let stdout = tested_on_the_runner(&[], &path);
     assert!(stdout.contains("2 passed, 0 failed"), "stdout: {stdout}");
 }
 
@@ -385,9 +398,20 @@ const HELD_EXPERTS_TOLERANCE: f32 = 4e-4;
 /// within 1/254 of its block's largest, as `cpu_experts_test.wado` holds it.
 const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
 
+/// How far `tan(1.5)`, the angle function's value WGSL leaves widest, may sit
+/// from the CPU's: it is `sin / cos`, each within 2^-11, where `cos` is 0.07.
+const ANGLE_TOLERANCE: f32 = 8e-3;
+
 fn loam_tolerance(line: &str) -> f32 {
+<<<<<<< HEAD
     if line.starts_with("arcs ") || line.starts_with("compiled arcs ") {
         ARCS_TOLERANCE
+||||||| a9b34c60a
+    if line.starts_with("compiled experts held by half") {
+=======
+    if line.starts_with("angles") {
+        ANGLE_TOLERANCE
+>>>>>>> origin/main
     } else if line.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
     } else if line.starts_with("experts hosted") {
@@ -445,6 +469,17 @@ fn loams_webgpu_attention_computes_what_its_cpu_attention_does() {
 #[test]
 fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
     assert_loam_conformance("webgpu_graph.wado");
+}
+
+/// Each operator case WGSL settles computes on the device what onnxruntime does.
+/// Unoptimized, which compiles the file in under half the time.
+#[test]
+fn loams_operators_compute_what_onnxruntime_does() {
+    tested_on_the_runner(
+        &["-O0"],
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../package-loam/tests/conformance/operators_webgpu_test.wado"),
+    );
 }
 
 /// An error the device reports stops Loam at its next read back, rather than
