@@ -6,12 +6,15 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 
+use wado_compiler::parallel::join_own_pool;
 use wado_compiler::{Diagnostic, OptLevel};
 use wado_host::StubHost;
 use wado_host::kiln::local::run_local_generators;
 use wado_host::sync::current_thread_runtime;
 
-use wado_host::fixture::{compile_inputs, expects_compile_failure, golden_header, wir_golden};
+use wado_host::fixture::{
+    FIXTURE_THREADS, compile_inputs, expects_compile_failure, golden_header, wir_golden,
+};
 
 use crate::data_section::{FixtureCompile, read_fixture_compile};
 use crate::template::Template;
@@ -269,6 +272,7 @@ pub fn run_pipeline(
                 .spawn(move || {
                     #[cfg(unix)]
                     install_alt_stack();
+                    join_own_pool(FIXTURE_THREADS);
 
                     let rt = current_thread_runtime();
 
@@ -535,9 +539,7 @@ async fn render_phases(
             retain_wir: needs_wir,
             allocator: Some(allocator),
             invocations,
-            // More than one, so a golden that depends on the thread count
-            // drifts from the one committed.
-            parallelism: 2,
+            parallelism: FIXTURE_THREADS,
             ..wado_compiler::CompilerOptions::default()
         },
         &base_path,
