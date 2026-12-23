@@ -949,7 +949,15 @@ since a qualified call binds `Self` from its receiver argument.
 
 A bound whose question grows at each step never repeats one, so the solver
 stops at a fixed depth of open questions and answers that the bound is not
-met. So is every other bound the outermost question has left to ask, which
-keeps one that grows in two directions from taking exponential time. The report then says the type does not implement the trait, not that the
-question never ends. Selection also reads that answer as a refuted candidate,
-so it may pick another impl where one applies.
+met. Every other bound the outermost question has left to ask is unmet too,
+which keeps one that grows in two directions from taking exponential time. The
+report then says the type does not implement the trait, not that the question
+never ends. Selection also reads that answer as a refuted candidate, so it may
+pick another impl where one applies.
+
+### `From` stops at an associated type that is a newtype
+
+`From` holds between a newtype and each type down its chain of bases. Under
+`type One<T: Src> = T::Item`, where `M` binds `Item` to `Meters` and `Meters`
+is a newtype of `f64`, `One<M>` has `From<Meters>` but not `From<f64>`. `as`
+reaches both.
