@@ -40,7 +40,7 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
       i32_add, TranslatedStep.grown_capacity B (cap + more) hB hmore, Bool.not_true]
   have hPB' := hown.bound h
   have hsz0 := h.hsz
-  obtain ⟨m1, p, bs1, bins1, fr1, hr, h1, hfr1, hbl, hpG, hsz1, hap, -, hce, hgl, hko⟩ :=
+  obtain ⟨m1, p, bs1, bins1, fr1, hr, h1, hfr1, hbl, hpG, hsz1, hap, -, hce, hgl, hko, -⟩ :=
     realloc_alloc_ok mem F (grownSize B (cap + more)) h 0 16 (by omega) hG hF hroom
   rw [cast_u32_i32] at hr
   have h1sz := h1.hsz
@@ -113,7 +113,7 @@ theorem lengthen_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   have hp0 : 0 < p := (h1.block (hbl ▸ List.mem_cons_self ..)).1
   rcases hown with hPB | ⟨rfl, rfl⟩
   · have hpP : p ≠ P := by have := hap P B hPB; have := h.block hPB; omega
-    obtain ⟨m2, bs2, bins2, hf, h2, hbl2, hsz2, hce2, hgl2, -, hko2⟩ :=
+    obtain ⟨m2, bs2, bins2, hf, h2, hbl2, hsz2, hce2, hgl2, -, hko2, -⟩ :=
       realloc_free_ok m1 F P B h1 (hbl ▸ List.mem_cons_of_mem _ hPB) (Int32.ofNat B) 16
     refine ⟨m2, p, bs2, bins2, fr1, ?_, h2, hfr1, by omega, ?_, hGn, fun k hk => ?_, hce2 ▸ hce,
       fun g hg' => by rw [hgl2]; exact hgl g hg', fun q m hq hqP => ⟨hap q m hq, fun j hj1 hj2 => ?_⟩⟩

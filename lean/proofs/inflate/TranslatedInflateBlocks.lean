@@ -274,7 +274,7 @@ theorem OutG.free {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr :
       OutG base s pre S Fr bytes out mem' := by
   obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
   obtain ⟨hqm, hqP⟩ := hS _ (List.mem_cons_self ..)
-  obtain ⟨mem', bs', bins', hr, hh', hbl, hsz, -, -, -, hko⟩ := realloc_free_ok mem F q m hh hqm os al
+  obtain ⟨mem', bs', bins', hr, hh', hbl, hsz, -, -, -, hko, -⟩ := realloc_free_ok mem F q m hh hqm os al
   have hw := hh.hwsz
   have hw' := hh'.hwsz
   have hin : ∀ x ∈ mem.blocks, x.1 ≠ q → x ∈ mem'.blocks := fun x hx hne => by
@@ -308,7 +308,7 @@ theorem OutG.new {base s B0 : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr
     rcases hk with ⟨rfl, -⟩ | hk
     · omega
     · omega
-  obtain ⟨mem', Q, bs', bins', fr', hn, hh', hfr', hbl, hsz, hap, -, -, hko⟩ :=
+  obtain ⟨mem', Q, bs', bins', fr', hn, hh', hfr', hbl, hsz, hap, -, -, hko, -⟩ :=
     TranslatedInflateNew.new_ok mem F next «end» hh (by have := hh.length; omega) (by omega) (by omega)
   have hQ := hh'.block (show (Q, 5800) ∈ mem'.blocks by rw [hbl]; exact List.mem_cons_self ..)
   have hne : ∀ q m, (q, m) ∈ mem.blocks → q ≠ Q := fun q m hqm => by

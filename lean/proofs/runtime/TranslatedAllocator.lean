@@ -709,6 +709,10 @@ theorem nth_lt {l : List Nat} {n : Nat} (h : n < l.length) : nth l n = l[n] := b
 theorem nth_mem {l : List Nat} {n : Nat} (h : n < l.length) : nth l n ∈ l := by
   rw [nth_lt h]; exact List.getElem_mem h
 
+theorem nth_index {l : List Nat} {x : Nat} (hx : x ∈ l) : ∃ i, i < l.length ∧ nth l i = x := by
+  obtain ⟨i, hi, he⟩ := List.getElem_of_mem hx
+  exact ⟨i, hi, by rw [nth_lt hi, he]⟩
+
 /-- A block's header lies 8 past a multiple of 16, and its size is a multiple
 of 16. -/
 theorem Core.align {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W : Nat → Nat}

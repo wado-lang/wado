@@ -215,8 +215,9 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
       mem'.blocks = (Q, n * 4) :: mem.blocks ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + n * 4 ≤ q) ∧ mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
-      KeepsOthers mem mem' Q ∧ Repeats Q (n * 4) (Bits.toNat v) mem' := by
-  obtain ⟨m1, Q, bs1, bins1, fr1, hr, h1, hfr1, hbl, hQ, hsz1, hap, -, hce, hgl, hko⟩ :=
+      KeepsOthers mem mem' Q ∧ Repeats Q (n * 4) (Bits.toNat v) mem' ∧
+      ((∃ b ∈ bs, b.used = false ∧ wide (n * 4) ≤ b.size) → fr' = fr) := by
+  obtain ⟨m1, Q, bs1, bins1, fr1, hr, h1, hfr1, hbl, hQ, hsz1, hap, -, hce, hgl, hko, hfit⟩ :=
     realloc_alloc_ok mem F (n * 4) h 0 16 (by omega) (by omega) hF hroom
   rw [cast_u32_i32] at hr
   have h1sz := h1.hsz
@@ -250,7 +251,7 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
   have ht := Touched.trans ht2 ht3
   refine ⟨m3, Q, bs1, bins1, fr1, ?_, h1.touched ht (hbl ▸ List.mem_cons_self ..) (Nat.le_refl Q) (Nat.le_refl _),
     hfr1, ht.2.2.1 ▸ hbl, by have := ht.1; omega, hap, ht.2.2.2.2.1 ▸ hce, fun g hg => ht.2.2.2.1 ▸ hgl g hg,
-    fun q m hq hqQ j hj1 hj2 => ?_, hr3⟩
+    fun q m hq hqQ j hj1 hj2 => ?_, hr3, hfit⟩
   · have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 4) : M Int32) = pure (Int32.ofNat 536870911) := rfl
     simp only [«core:linear/core:linear/LinearArray<i32>::filled», Builtin.size_of, show Bits.width Int32 = 4 from rfl,
       i32_lit, hdiv, pure_bind, i32_le 0 n (by decide) (by omega), i32_le n 536870911 (by omega) (by decide),
