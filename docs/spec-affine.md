@@ -92,9 +92,10 @@ The check follows control flow, and tracks each place: a binding, or a field
 path under it. Moving `h.f` out of an owned `h` leaves its other fields usable.
 Storing into a place makes it usable again.
 
-A closure body and a `match` guard see what they reach by reference, so neither
-moves it. A global is never read by value, since no check follows it across
-functions.
+A closure body sees what it captures by reference, and a guard what its pattern
+binds, so neither moves it. A guard may move another local, which is then gone in
+the arms after it too, since they run where the guard fails. A global is never
+read by value, since no check follows it across functions.
 
 The scrutinee of a `match`, an `if let` or a `let ... else` is taken by value, so
 an affine place there is written `move opt`, or lent as `&opt`. A `move opt` is

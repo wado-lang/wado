@@ -2575,9 +2575,14 @@ impl<'t, 's> Walker<'t, 's> {
         };
         let mut merged: Option<Flow> = None;
         let own_self = self.is_drop_self(scrutinee.unmoved());
+        // Where the guards walked so far failed.
+        let mut failed: Option<Flow> = None;
         for arm in arms {
             self.flow
                 .clone_from(if arm.consumes { &taken } else { &kept });
+            if let Some(failed) = &failed {
+                self.flow.merge(failed.clone());
+            }
             let diverged = self.in_scope(|walker| {
                 walker.refuse_destructured_drop(&arm.pattern, own_self);
                 walker.bind_pattern(&arm.pattern);
@@ -2590,6 +2595,7 @@ impl<'t, 's> Walker<'t, 's> {
                     });
                     walker.walk_value(guard);
                     walker.guard_bindings = saved;
+                    reach(&mut failed, walker.flow.clone());
                 }
                 walker.visit_expr_diverges(&arm.body)
             });

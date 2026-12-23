@@ -1894,7 +1894,8 @@ pub enum TirUnaryOp {
 #[derive(Debug, Clone)]
 pub struct TirMatchArm {
     pub pattern: TirPattern,
-    /// Optional guard expression (the condition after `&&`)
+    /// The condition after `&&`. Where it fails control goes on to the arms
+    /// after this one, which see what it moved and wrote.
     pub guard: Option<TirExpr>,
     pub body: TirExpr,
     pub span: Span,
