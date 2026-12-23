@@ -669,9 +669,9 @@ read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
 `List<i32>`. Four rules keep it so. Every reader in the solver asks
 `newtype_base`, which normalizes the base. An answer holding a newtype reads
 back with that base. Every newtype is declared before any field or payload is
-resolved, each after those its base names. An instance at an inference
-variable, which has no bound to read `T::Item` off, fills in the base the
-declaration resolved.
+resolved, each after those its base or its bounds name. An instance fills its
+arguments in the base the declaration resolved, whatever they are, and the
+bounds where it is written answer what is left.
 
 Questions repeat: `N<N<Nums>>` asks what `Nums` binds once for each projection
 naming it, at each level. So the questions under one outermost question share
