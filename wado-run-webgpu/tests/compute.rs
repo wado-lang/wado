@@ -380,8 +380,15 @@ const HELD_EXPERTS_TOLERANCE: f32 = 4e-4;
 /// within 1/254 of its block's largest, as `cpu_experts_test.wado` holds it.
 const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
 
+/// How far a case that computes `tan`, `atan`, `asin` and `acos` may sit from
+/// the CPU's. WGSL admits an error of 4096 ULP in `atan`, which `asin` and
+/// `acos` inherit, and of 2^-11 in the `sin` and `cos` that `tan` inherits from.
+const ANGLE_TOLERANCE: f32 = 5e-4;
+
 fn loam_tolerance(line: &str) -> f32 {
-    if line.starts_with("compiled experts held by half") {
+    if line.contains("elementwise") {
+        ANGLE_TOLERANCE
+    } else ifline.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
     } else if line.starts_with("experts hosted") {
         HOSTED_EXPERTS_TOLERANCE
