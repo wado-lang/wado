@@ -3,13 +3,14 @@ name: Eddy
 # Reviews a pull request with Eddy (package-eddy/) and posts the findings as
 # one comment. One with write access to the repository starts it, by commenting
 # `@wado-bot review` on the pull request or by dispatching it with the pull
-# request's number. Their own pull request also gets one where CodeRabbit's
-# review limit leaves its head unreviewed.
+# request's number. Their own pull request also gets one where a limit of
+# CodeRabbit's, on its rate or on the files it reads, leaves its head
+# unreviewed; a comment then says that the review started.
 on:
   issue_comment:
     types: [created]
   # CodeRabbit's comment may be cut short of its reason, so its commit status
-  # is what says a review was rate limited.
+  # is what says a limit stopped the review.
   status:
   workflow_dispatch:
     inputs:
@@ -29,10 +30,12 @@ jobs:
       github.event_name == 'workflow_dispatch'
       || (github.event.issue.pull_request && startsWith(github.event.comment.body, '@wado-bot review'))
       || (github.event_name == 'status' && github.event.context == 'CodeRabbit'
-      && github.event.description == 'Review rate limited' && github.event.sender.login == 'coderabbitai[bot]')
+      && github.event.sender.login == 'coderabbitai[bot]'
+      && (github.event.description == 'Review rate limited'
+      || contains(github.event.description, 'files exceed the limit')))
     runs-on: ubuntu-latest
-    # A rate-limited status reads the head's `Eddy` check, and its gate writes
-    # one, so two for one head go one at a time.
+    # A status reads the head's `Eddy` check, and its gate writes one, so two
+    # for one head go one at a time.
     concurrency:
       group: eddy-gate-${{ github.event_name == 'status' && github.event.sha || github.run_id }}
     permissions:
@@ -61,12 +64,12 @@ jobs:
           RERUNNER: ${{ github.triggering_actor != github.actor && github.triggering_actor || '' }}
           PR: ${{ github.event.issue.number || inputs.pr }}
           COMMENT_ID: ${{ github.event.comment.id }}
-          RATE_LIMITED_SHA: ${{ github.event_name == 'status' && github.event.sha || '' }}
+          UNREVIEWED_SHA: ${{ github.event_name == 'status' && github.event.sha || '' }}
           CHECKS_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          # Nobody asked for a rate-limited head's review, so the pull request's
+          # Nobody asked for the review a status starts, so the pull request's
           # author stands as the one who did. A status that calls for no review
           # is passed over, not failed.
           author=
@@ -76,8 +79,8 @@ jobs:
               -f status=completed -f conclusion=skipped -f details_url="$RUN" > /dev/null
             exit 0
           }
-          if [ -n "$RATE_LIMITED_SHA" ]; then
-            sha="$RATE_LIMITED_SHA"
+          if [ -n "$UNREVIEWED_SHA" ]; then
+            sha="$UNREVIEWED_SHA"
             pull="$(gh api "repos/$REPO/commits/$sha/pulls" \
               --jq ".[] | select(.state == \"open\" and .head.sha == \"$sha\") | \"\(.number) \(.user.login) \(.user.type)\"")"
             read -r PR author type <<< "$pull"
@@ -154,8 +157,8 @@ jobs:
           done <<< "$runs"
           echo "::error::no recent CI run on main kept a prebuilt wado"
           exit 1
-      # The mark a rate-limited status reads, so a head CodeRabbit reports
-      # twice, or one a person already asked about, is reviewed once.
+      # The mark a status reads, so a head CodeRabbit reports twice, or one a
+      # person already asked about, is reviewed once.
       - id: check
         if: steps.pr.outputs.sha
         env:
@@ -168,6 +171,26 @@ jobs:
           id="$(gh api -X POST "repos/$REPO/check-runs" -f name=Eddy -f head_sha="$SHA" \
             -f status=in_progress -f details_url="$RUN" --jq .id)"
           echo "id=$id" >> "$GITHUB_OUTPUT"
+      # Only the job after a passed gate completes the check, so a comment that
+      # cannot be posted does not fail the gate.
+      - if: steps.pr.outputs.sha && github.event_name == 'status'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.pr }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          REASON: ${{ github.event.description }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh pr comment "$PR" --repo "$REPO" --body-file - <<EOF
+          ## Eddy
+
+          Started a review of \`${SHA:0:9}\` automatically, since CodeRabbit did not review it: "$REASON".
+
+          [The run]($RUN)
+          EOF
 
   # Eddy and everything around it come from main: the pull request's own
   # scripts, mise.toml or Eddy would run outside the sandbox, in a job that can
