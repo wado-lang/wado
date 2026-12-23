@@ -22,6 +22,7 @@ test('a version bump touches version lines and the changelog', () => {
   assert.equal(isVersionBump([workspace, added]), false);
   const source = { path: 'wado-cli/src/main.rs', before: '', after: '' };
   assert.equal(isVersionBump([workspace, source]), false);
+  assert.equal(isVersionBump([workspace, { ...lock, after: null }]), false);
   assert.equal(isVersionBump([changelog]), false);
 });
 

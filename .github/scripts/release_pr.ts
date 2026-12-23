@@ -21,7 +21,8 @@ const RELEASE_BRANCH = 'tagpr-from-';
 const GATE_JOB = 'Test';
 const TEST_JOB = 'Test (Rust)';
 
-export type Change = { path: string; before: string; after: string };
+/** A file's text on either side, null where the file is not there. */
+export type Change = { path: string; before: string | null; after: string | null };
 
 function workspaceVersion(manifest: string): string {
   const version = manifest.match(/^version = "([^"]+)"$/m);
@@ -32,12 +33,13 @@ function workspaceVersion(manifest: string): string {
 /** Whether `changes` move the workspace to another version and do nothing else. */
 export function isVersionBump(changes: Change[]): boolean {
   const workspace = changes.find((c) => c.path === 'wado-workspace.toml');
-  if (!workspace) return false;
+  if (!workspace?.before || !workspace.after) return false;
   const before = `version = "${workspaceVersion(workspace.before)}"`;
   const after = `version = "${workspaceVersion(workspace.after)}"`;
   return changes.every((change) => {
     if (change.path === CHANGELOG) return true;
     if (!VERSION_FILES.includes(change.path)) return false;
+    if (change.before === null || change.after === null) return false;
     const old = change.before.split('\n');
     const now = change.after.split('\n');
     return old.length === now.length
@@ -95,13 +97,15 @@ function ciRuns(query: string): Run[] {
 }
 
 function changesSince(base: string): Change[] {
-  const paths = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
-  // A file added or removed is no version bump, and one side of it has no text.
-  const modified = git('diff', '--name-only', '--no-renames', '--diff-filter=M', base, 'HEAD')
-    .split('\n');
-  return paths.map((path) => modified.includes(path)
-    ? { path, before: git('show', `${base}:${path}`), after: git('show', `HEAD:${path}`) }
-    : { path: `${path} (added or removed)`, before: '', after: '' });
+  const lines = git('diff', '--name-status', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
+  return lines.map((line) => {
+    const [status, path] = line.split('\t');
+    return {
+      path,
+      before: status === 'A' ? null : git('show', `${base}:${path}`),
+      after: status === 'D' ? null : git('show', `HEAD:${path}`),
+    };
+  });
 }
 
 function recheck(): void {
