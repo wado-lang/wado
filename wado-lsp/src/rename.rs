@@ -48,6 +48,10 @@ use wado_compiler::{
 
 use crate::text::byte_line_column;
 
+mod markdown;
+
+pub use markdown::{Carry, MarkdownLeft, MarkdownNotice};
+
 /// What to rename.
 pub enum RenameTarget<'a> {
     /// The name at a position in a module the analysis loads. `module` is the
@@ -98,6 +102,10 @@ pub struct RenamePlan {
     pub files: Vec<FileRename>,
     /// What the rename changes beyond the source.
     pub notices: Vec<RenameNotice>,
+    /// The package's Markdown the rename leaves as it is: the `wado` blocks
+    /// left spelling the old name, and the files it cannot read
+    /// ([`RenamePlan::carry_into_markdown`]).
+    pub markdown: Vec<MarkdownNotice>,
 }
 
 /// What a renamed member's wire name does.
@@ -287,6 +295,7 @@ impl Draft {
             new_name: self.new_name,
             files,
             notices: self.notices,
+            markdown: Vec::new(),
         }
     }
 }
