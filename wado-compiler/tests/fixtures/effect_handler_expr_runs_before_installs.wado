@@ -1,0 +1,40 @@
+// A handler answers the body alone, so every handler expression runs before
+// any binding of its `with` installs, and leaving from one leaves none behind.
+interface Seed { fn seed() -> i32; }
+interface Roll { fn roll() -> i32; }
+
+struct Fixed { n: i32 }
+
+impl Seed for Fixed {
+    fn seed(&mut self) -> i32 { resume self.n }
+}
+
+impl Roll for Fixed {
+    fn roll(&mut self) -> i32 { resume self.n * 10 }
+}
+
+fn seeded() -> Fixed with Seed {
+    return Fixed { n: Seed::seed() };
+}
+
+fn rolled() -> i32 with Seed {
+    let mut n = 0;
+    with Seed => Fixed { n: 1 }, Roll => seeded() do { n = Roll::roll() + Seed::seed(); }
+    return n;
+}
+
+fn maybe(n: Option<i32>) -> Option<i32> {
+    with Seed => Fixed { n: 2 }, Roll => Fixed { n: n? } do { return Option::Some(Roll::roll()); }
+}
+
+test {
+    with Seed => Fixed { n: 9 } do {
+        assert rolled() == 91;
+        assert maybe(Option::Some(3)) == Option::Some(30);
+        assert maybe(null) == null;
+        assert Seed::seed() == 9;
+    }
+}
+
+__DATA__
+{"test": {}}
