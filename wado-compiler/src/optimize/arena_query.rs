@@ -1755,7 +1755,7 @@ impl MutRefAliases {
 /// One mutation of a local root: a whole-value rebind (`x = v`) or a write
 /// into storage the root owns or aliases (field / index / payload / deref
 /// store, `&mut` escape, mutating callee channel).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum RootMutation {
     Rebind(u32),
     Through(u32),

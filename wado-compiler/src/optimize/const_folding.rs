@@ -30,7 +30,9 @@ use crate::niri::{
     guard_declares_locals, materializing_globals,
 };
 use crate::optimize::alias::alias_classes;
-use crate::optimize::arena_query::{MutRefAliases, for_each_mutation_under, projected_const_field};
+use crate::optimize::arena_query::{
+    MutRefAliases, RootMutation, for_each_mutation_under, projected_const_field,
+};
 use crate::optimize::value_copy::mutation::{MutationOracle, build_param_mut};
 use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
@@ -1097,7 +1099,7 @@ impl ConstFoldVisitor<'_> {
     fn visit_alternative_block(
         &mut self,
         engine: &mut Engine,
-        writes: &IndexSet<u32>,
+        writes: &IndexSet<RootMutation>,
         block: BlockId,
     ) -> bool {
         self.apply_loop_invalidations(writes);
@@ -1133,9 +1135,9 @@ impl ConstFoldVisitor<'_> {
         changed
     }
 
-    /// Every local the subtree at `node` may mutate, in any way
+    /// Every mutation the subtree at `node` may make, in any way
     /// [`for_each_mutation_under`] counts.
-    fn written_under(&self, body: &Body, node: NodeRef) -> IndexSet<u32> {
+    fn written_under(&self, body: &Body, node: NodeRef) -> IndexSet<RootMutation> {
         let mut written = IndexSet::default();
         for_each_mutation_under(
             body,
@@ -1144,18 +1146,21 @@ impl ConstFoldVisitor<'_> {
             &self.oracle,
             &self.aliases,
             &mut |m| {
-                written.insert(m.local());
+                written.insert(m);
             },
         );
         written
     }
 
-    /// Drop every local in `written` to `NonConst`, so the env before and
-    /// after a subtree [`Self::written_under`] scanned is a sound abstraction
-    /// of any path through it, and of any iteration count.
-    fn apply_loop_invalidations(&mut self, written: &IndexSet<u32>) {
-        for &idx in written {
-            self.interpreter.invalidate_local(idx);
+    /// Drop to `NonConst` what each mutation in `written` reaches, so the env
+    /// before and after a subtree [`Self::written_under`] scanned is a sound
+    /// abstraction of any path through it, and of any iteration count.
+    fn apply_loop_invalidations(&mut self, written: &IndexSet<RootMutation>) {
+        for &mutation in written {
+            match mutation {
+                RootMutation::Rebind(local) => self.interpreter.invalidate_local(local),
+                RootMutation::Through(local) => self.interpreter.invalidate_object(local),
+            }
         }
     }
 }
