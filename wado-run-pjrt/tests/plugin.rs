@@ -196,8 +196,8 @@ fn loams_programs_compute_what_its_cpu_graph_does() {
     }
 }
 
-/// Each operator Loam lowers computes on the device what onnxruntime does.
-/// Unoptimized, which compiles the file in under half the time.
+/// Each operator case StableHLO settles computes on the device what onnxruntime
+/// does. Unoptimized, which compiles the file in under half the time.
 #[test]
 #[ignore = "needs a plugin: run `mise run test-pjrt`"]
 fn loams_operators_compute_what_onnxruntime_does() {

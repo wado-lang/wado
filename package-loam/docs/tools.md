@@ -46,7 +46,7 @@ Test outward from the change:
 1. The test of the file changed, such as `tests/runtime/recorded_test.wado`.
 2. `cargo test --test compute loam` in `wado-run-webgpu/`, for a change
    `WebGpuBackend` runs. It checks each graph against `Cpu`, and each operator
-   against onnxruntime.
+   case WGSL settles against onnxruntime.
 3. `mise run test-pjrt`, for a change `PjrtBackend` or the StableHLO writer
    runs. It does the same on XLA's CPU plugin, and compiles for a TPU.
 4. `wado test package-loam`.
@@ -74,7 +74,8 @@ Where onnxruntime departs from the operator's definition, as `QMoE` does on
 result under `core:eval`, so a refused build, a trap and a wrong answer each
 show as a difference from onnxruntime.
 
-The operator cases run on every backend. `loam-oracle-operators` also writes
+The operator cases run on `Cpu`, and on each device where its specification
+settles them. `loam-oracle-operators` also writes
 `operators/cases.wado`, which imports every model through Kiln, so a test file
 compiles Loam's runtime once for them all. A model Loam refuses therefore stops
 the whole file, and the build's error names it: add a case once Loam lowers its
@@ -84,7 +85,8 @@ case a title.
 The task writes the devices' tests too, `operators_pjrt_test.wado` and
 `operators_webgpu_test.wado`. A device is held only to what its specification
 settles. On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL
-gives each operator's functions. It leaves out a case fed a NaN, and an element
+gives each operator's functions. It leaves out a case fed a NaN, every one of
+`IsNaN` and `IsInf` among them, and an element
 onnxruntime computes as a NaN is not compared. Neither device runs a case whose
 rounding decides whether the output is a NaN.
 

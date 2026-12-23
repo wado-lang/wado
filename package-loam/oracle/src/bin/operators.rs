@@ -3374,7 +3374,7 @@ fn held_as(ty: i32) -> &'static str {
 fn device_tests(device: Device, cases: &[(String, Spec)]) -> String {
     let device_name = device.name();
     let mut out = format!(
-        "{GENERATED}//! Each operator case on a device, against onnxruntime:
+        "{GENERATED}//! Each operator case the device's specification settles, against onnxruntime:
 //!
 //!     wado test -O0 --on \"wado run-{device_name}\" package-loam/tests/conformance/operators_{device_name}_test.wado
 

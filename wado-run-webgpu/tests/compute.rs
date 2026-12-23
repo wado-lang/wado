@@ -446,7 +446,7 @@ fn loams_webgpu_graph_computes_what_its_cpu_graph_does() {
     assert_loam_conformance("webgpu_graph.wado");
 }
 
-/// Each operator Loam lowers computes on the device what onnxruntime does.
+/// Each operator case WGSL settles computes on the device what onnxruntime does.
 /// Unoptimized, which compiles the file in under half the time.
 #[test]
 fn loams_operators_compute_what_onnxruntime_does() {
