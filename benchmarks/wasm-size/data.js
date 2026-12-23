@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798002435668,
+  "lastUpdate": 1798011215042,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99189,6 +99189,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a9b34c60aa4159524693dd45ed67fb4798e59552"
         },
         "date": 1798002435192,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "482c1e5c6e42104c766851e2c79b74a1b4de397e",
+          "message": "Merge pull request #3215 from wado-lang/gfx/modest-euler-s366a8\n\nfix(eddy): reviews start even when main's CI run fails elsewhere",
+          "timestamp": "2026-12-23T16:07:51+09:00",
+          "tree_id": "c17dca6bbadf5fa8d38b725e9d9fd77ca67ac3a4",
+          "url": "https://github.com/wado-lang/wado/commit/482c1e5c6e42104c766851e2c79b74a1b4de397e"
+        },
+        "date": 1798011214375,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
