@@ -21,6 +21,12 @@ pub struct TextDocumentIdentifier {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionedTextDocumentIdentifier {
+    pub uri: String,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextDocumentItem {
     pub uri: String,
@@ -40,7 +46,7 @@ pub struct DidOpenTextDocumentParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DidChangeTextDocumentParams {
-    pub text_document: TextDocumentIdentifier,
+    pub text_document: VersionedTextDocumentIdentifier,
     pub content_changes: Vec<TextDocumentContentChangeEvent>,
 }
 
@@ -226,7 +232,16 @@ pub struct ClientCapabilities {
 #[serde(rename_all = "camelCase")]
 pub struct TextDocumentClientCapabilities {
     #[serde(default)]
+    pub synchronization: Option<TextDocumentSyncClientCapabilities>,
+    #[serde(default)]
     pub rename: Option<RenameClientCapabilities>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextDocumentSyncClientCapabilities {
+    #[serde(default)]
+    pub dynamic_registration: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -351,6 +366,58 @@ pub struct SemanticTokensLegend {
     pub token_modifiers: &'static [&'static str],
 }
 
+/// `client/registerCapability`'s params (LSP 3.18 §`client_registerCapability`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RegistrationParams {
+    pub registrations: Vec<Registration>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Registration {
+    pub id: &'static str,
+    pub method: &'static str,
+    pub register_options: TextDocumentRegistrationOptions,
+}
+
+/// The options of a text document sync registration: `sync_kind` only for
+/// `textDocument/didChange`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextDocumentRegistrationOptions {
+    pub document_selector: &'static [DocumentFilter],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_kind: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DocumentFilter {
+    pub language: &'static str,
+}
+
+/// A message from the client: a request or a notification, or the response to
+/// a request the server sent.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum IncomingMessage {
+    Request(JsonRpcRequest),
+    Response(JsonRpcIncomingResponse),
+}
+
+/// The client's response to a request the server sent. The server waits on
+/// none; [`Lifecycle::receive`](super::dispatch::Lifecycle::receive) takes it
+/// when it comes.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JsonRpcIncomingResponse {
+    pub jsonrpc: String,
+    pub id: Value,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub error: Option<Value>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
     pub jsonrpc: String,
@@ -359,6 +426,15 @@ pub struct JsonRpcRequest {
     pub method: String,
     #[serde(default)]
     pub params: Value,
+}
+
+/// A request the server sends the client.
+#[derive(Debug, Clone, Serialize)]
+pub struct JsonRpcOutgoingRequest<T: Serialize> {
+    pub jsonrpc: &'static str,
+    pub id: &'static str,
+    pub method: &'static str,
+    pub params: T,
 }
 
 #[derive(Debug, Clone, Serialize)]

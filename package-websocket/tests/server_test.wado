@@ -1,0 +1,747 @@
+use { spawn_typed } from "core:worker";
+use { TcpSocket, IpAddressFamily, IpSocketAddress, Ipv4SocketAddress } from "wasi:sockets";
+use { MonotonicClock, Duration } from "wasi:clocks";
+use { ClientId, Frame, FrameDecoder, Limits, Opcode, SendError, Sender, Server, listen } from "../src/lib.wado";
+
+fn loopback(port: u16) -> IpSocketAddress {
+    return IpSocketAddress::Ipv4(Ipv4SocketAddress {
+        port,
+        address: [127, 0, 0, 1],
+    });
+}
+
+fn port_of<affine W: Waitable>(server: &Server<W>) -> u16 with TcpSocket {
+    let IpSocketAddress::Ipv4(address) = server.local_address().unwrap() else {
+        unreachable();
+    };
+    return address.port;
+}
+
+fn bytes(text: String) -> ByteList {
+    return text.bytes().collect();
+}
+
+fn handshake_with(target: String, extra: String) -> ByteList {
+    return bytes(
+        `GET ${target} HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n${extra}\r\n`,
+    );
+}
+
+fn handshake(target: String) -> ByteList {
+    return handshake_with(target, "");
+}
+
+fn masked(opcode: Opcode, payload: ByteList) -> ByteList {
+    return Frame { fin: true, opcode, payload }.encode_masked(0x37fa213d);
+}
+
+/// Where the response head that `input` starts with ends, past its empty line.
+fn head_end(input: &ByteList) -> Option<i32> {
+    for let mut at = 3; at < input.len(); at += 1 {
+        if input[at - 3] == b'\r' && input[at - 2] == b'\n' && input[at - 1] == b'\r' && input[at] == b'\n' {
+            return Option::Some(at + 1);
+        }
+    }
+    return null;
+}
+
+/// A client's TCP connection, driven by hand.
+affine struct Peer {
+    socket: TcpSocket,
+    received: Option<Stream<u8>>,
+    /// None once this side is closed.
+    writer: Option<StreamWritable<u8>>,
+    /// What was read and not yet taken.
+    unread: ByteList,
+}
+
+fn connect(port: u16) -> Peer with (TcpSocket, Stream) {
+    let socket = TcpSocket::create(IpAddressFamily::Ipv4).unwrap();
+    socket.connect(loopback(port)).wait().unwrap();
+    let [received, _received_end] = socket.receive();
+    let [sent, writer] = Stream::<u8>::new();
+    let _sent_end = socket.send(sent);
+    return Peer {
+        socket,
+        received: Option::Some(received),
+        writer: Option::Some(writer),
+        unread: [],
+    };
+}
+
+impl Peer {
+    fn send(&self, output: ByteList) with StreamWritable {
+        let Some(writer) = &self.writer else {
+            unreachable();
+        };
+        let _ = writer.write_all(output as List<u8>);
+    }
+
+    /// Closes this side of the connection.
+    fn close_side(&mut self) {
+        builtin::drop(self.writer.take());
+    }
+
+    /// What one read brings, None once the server has closed its side.
+    fn read_some(&mut self) -> Option<ByteList> with Stream {
+        let [end, chunk] = self.received.take().unwrap().start_read(4096).finish();
+        self.received = Option::Some(end);
+        if chunk.items.is_empty() {
+            return null;
+        }
+        return Option::Some(chunk.items as ByteList);
+    }
+
+    /// Whether the server closes its side before sending anything.
+    fn closed_unanswered(&mut self) -> bool with Stream {
+        return self.unread.is_empty() && self.read_some() matches { null };
+    }
+
+    /// The next response's status line. What followed its head stays unread.
+    fn read_head(&mut self) -> String with Stream {
+        let end = found: {
+            loop {
+                if let Some(end) = head_end(&self.unread) {
+                    break found: end;
+                }
+                self.unread.extend(&self.read_some().unwrap());
+            }
+        };
+        let text = String::from_utf8_lossy(self.unread.slice(0, end) as ByteSlice);
+        self.unread = self.unread.slice(end, self.unread.len()).to_list() as ByteList;
+        return text.split("\r\n").next().unwrap().to_string();
+    }
+
+    /// A decoder of what the server sends, holding what is unread.
+    fn frames(&mut self) -> FrameDecoder {
+        let mut decoder = FrameDecoder::new(Sender::Server, 4 << 20);
+        decoder.push(&builtin::replace(&mut self.unread, []));
+        return decoder;
+    }
+
+    /// Reads until `decoder` holds a frame, or the server closes its side.
+    fn next_frame(&mut self, decoder: &mut FrameDecoder) -> Option<Frame> with Stream {
+        loop {
+            if let Some(frame) = decoder.next().unwrap() {
+                return Option::Some(frame);
+            }
+            let Some(chunk) = self.read_some() else {
+                return null;
+            };
+            decoder.push(&chunk);
+        }
+    }
+
+    /// Each frame until the server closes its side, as `shown` writes it.
+    fn frames_until_closed(&mut self, decoder: &mut FrameDecoder) -> List<String> with Stream {
+        let mut seen: List<String> = [];
+        while let Some(frame) = self.next_frame(decoder) {
+            seen.push(shown(&frame));
+        }
+        return seen;
+    }
+
+    /// The response's status line, then each frame until the server closes
+    /// its side, as `shown` writes it.
+    fn reply_until_closed(&mut self) -> List<String> with Stream {
+        let mut seen: List<String> = [self.read_head()];
+        let mut decoder = self.frames();
+        seen.extend(&self.frames_until_closed(&mut decoder));
+        return seen;
+    }
+
+    /// Sends a Close with 1000, reads until the server closes its side, then
+    /// closes this side. Says each frame read, as `shown` writes it.
+    fn close_normally(&mut self, decoder: &mut FrameDecoder) -> List<String> with (Stream, StreamWritable) {
+        self.send(masked(Opcode::Close, [0x03, 0xe8]));
+        let seen = self.frames_until_closed(decoder);
+        self.close_side();
+        return seen;
+    }
+}
+
+fn shown(frame: &Frame) -> String {
+    return `${frame.opcode:?} ${frame.payload:?}`;
+}
+
+/// Opens a connection to `port`, sends a message and a Ping, and once both
+/// are answered closes it. Says what came back: the status line, then each
+/// frame.
+fn client(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut out = handshake("/chat");
+    out.extend(&masked(Opcode::Text, bytes("hello")));
+    out.extend(&masked(Opcode::Ping, bytes("p")));
+    peer.send(out);
+
+    let mut seen: List<String> = [peer.read_head()];
+    let mut decoder = peer.frames();
+    // The Pong and the echo come in the order the server read the Ping and
+    // the message: in one read or in two.
+    let mut answers: List<String> = [];
+    for let _ of 0..<2 {
+        answers.push(shown(&peer.next_frame(&mut decoder).unwrap()));
+    }
+    answers.sort();
+    seen.extend(&answers);
+
+    seen.extend(&peer.close_normally(&mut decoder));
+    done(port);
+    return Ok(seen);
+}
+
+/// Opens a connection to `/done` and waits for it to be accepted: the
+/// server's cue that the worker has finished, once it has written all it had
+/// for the worker's other connections.
+fn done(port: u16) with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/done"));
+    let _ = peer.read_head();
+}
+
+/// Serves `server` as an echo server until a connection to `/done` arrives,
+/// and says what happened before it.
+fn echo_until_done(server: &mut Server) -> List<String> with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+    let mut events: List<String> = [];
+    while let Some(event) = server.next() {
+        match event {
+            Connecting([id, request]) => {
+                server.accept(&id, null);
+                if request.target == "/done" {
+                    break;
+                }
+                events.push(`connecting ${request.target}`);
+            },
+            Message([id, Text(text)]) => {
+                events.push(`text ${text}`);
+                server.send_text(&id, `echo ${text}`).unwrap();
+            },
+            Message([_, Binary(_)]) => unreachable(),
+            Pong(_) => unreachable(),
+            Closed([_, closure]) => events.push(`closed ${closure.code} ${closure.clean}`),
+        }
+    }
+    return events;
+}
+
+global CHAT: List<String> = [
+    "HTTP/1.1 101 Switching Protocols", "Opcode::Pong [112] as ByteList",
+    "Opcode::Text [101, 99, 104, 111, 32, 104, 101, 108, 108, 111] as ByteList", "Opcode::Close [3, 232] as ByteList",
+];
+
+test "a client's handshake, message, ping and close are each answered" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
+    assert reply.wait().unwrap() == CHAT;
+}
+
+/// Connects to `server` by hand, and accepts the connection.
+fn accept_stalled(server: &mut Server) -> [Peer, ClientId] with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+    let stalled = connect(port_of(server));
+    stalled.send(handshake("/stalled"));
+    let Some(Connecting([id, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&id, null);
+    return [stalled, id];
+}
+
+test "a client that never reads stalls no other, and its cutoff ends its connection" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 25 }).unwrap();
+    let [mut stalled, id] = accept_stalled(&mut server);
+    for let _ of 0..<32 {
+        server.send_binary(&id, ByteList::filled(1 << 20, 0)).unwrap();
+    }
+
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "text hello", "closed 1000 true"];
+    assert reply.wait().unwrap() == CHAT;
+
+    // Past the backlog, behind the write waiting on the client: a message
+    // that needs no answer still cuts it off.
+    server.send_binary(&id, ByteList::filled(1 << 25, 0)).unwrap();
+    stalled.send(masked(Opcode::Text, bytes("hi")));
+    // It and the close of `/done`, which the worker left without a Close, come
+    // in the order the host reports them.
+    let mut seen: List<String> = [];
+    for let _ of 0..<2 {
+        seen.push(match server.next() {
+            Some(Closed([other, closure])) && other != id => `closed ${closure.code}`,
+            Some(Message([_, Text(text)])) => `text ${text}`,
+            _ => unreachable(),
+        });
+    }
+    seen.sort();
+    assert seen == ["closed 1006", "text hi"];
+
+    // The echo of its Close does, so it is reported closed with its code
+    // (RFC 6455 §7.1.5), but not cleanly.
+    stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1000
+        && !closure.clean };
+    // The write waiting on the client is cancelled, so the FIN follows what
+    // it wrote, with no `next` to finish it.
+    while stalled.read_some() matches { Some(_) } {
+    }
+}
+
+test "a client that leaves more than its backlog unread is cut off" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [_stalled, id] = accept_stalled(&mut server);
+    let mut sent = 0;
+    let refused = cut: {
+        loop {
+            let Err(error) = server.send_binary(&id, ByteList::filled(1 << 20, 0)) else {
+                sent += 1;
+                assert sent < 64;
+                continue;
+            };
+            break cut: error;
+        }
+    };
+    // The send that cut the client off did not queue its message.
+    assert refused == SendError::CutOff;
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1008
+        && !closure.clean };
+}
+
+test "a client cut off by a send is read until it closes its side" {
+    let mut server = listen(loopback(0), Limits {
+        max_backlog: 1 << 20,
+        max_clients: 1,
+        close_timeout: 60_000_000_000,
+    }).unwrap();
+    let [mut stalled, id] = accept_stalled(&mut server);
+    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
+    }
+    assert server.next() matches { Some(Closed([closed, _])) && closed == id };
+    stalled.send(masked(Opcode::Text, bytes("unread")));
+    stalled.close_side();
+    builtin::drop(stalled);
+    // The drain sees the client's side close, so the client leaves long
+    // before its close timeout, and makes room for the next.
+    let next = connect(port_of(&server));
+    next.send(handshake("/next"));
+    assert server.next() matches { Some(Connecting([_, request])) && request.target == "/next" };
+}
+
+test "a client cut off by the Pong that answers its Ping is reported cut off" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [stalled, id] = accept_stalled(&mut server);
+    server.send_binary(&id, ByteList::filled(16 << 20, 0)).unwrap();
+    stalled.send(masked(Opcode::Ping, bytes("p")));
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1008
+        && !closure.clean };
+}
+
+// Whether the failed write or the end of the read reaches the server first is
+// the host's to decide, so the race is run many times.
+
+test "a client gone while a write to it is in flight is reported closed" {
+    let mut server = listen(loopback(0)).unwrap();
+    for let _ of 0..<20 {
+        let [stalled, id] = accept_stalled(&mut server);
+        server.send_binary(&id, ByteList::filled(4 << 20, 0)).unwrap();
+        stalled.send(masked(Opcode::Text, bytes("last")));
+        builtin::drop(stalled);
+        let mut seen: List<String> = [];
+        while let Some(event) = server.next() {
+            match event {
+                Message([_, Text(text)]) => seen.push(text),
+                Closed([closed, closure]) => {
+                    assert closed == id && closure.code == 1006 && !closure.clean;
+                    break;
+                },
+                _ => unreachable(),
+            }
+        }
+        assert seen.len() <= 1;
+    }
+}
+
+test "a cutoff sends the FIN at once, even after a write that already settled" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [mut stalled, id] = accept_stalled(&mut server);
+    // The host takes part of the first message as the write starts, and the
+    // rest queues behind it until the cutoff.
+    for let _ of 0..<3 {
+        let _ = server.send_binary(&id, ByteList::filled(4 << 20, 0));
+    }
+    // Nothing more is written, and no `next` is needed to send the FIN.
+    while stalled.read_some() matches { Some(_) } {
+    }
+}
+
+test "a Close whose echo is never written is not a clean close" {
+    let mut server = listen(loopback(0)).unwrap();
+    let [mut stalled, id] = accept_stalled(&mut server);
+    server.send_binary(&id, ByteList::filled(16 << 20, 0)).unwrap();
+    stalled.send(masked(Opcode::Close, [0x03, 0xe8]));
+    stalled.close_side();
+    builtin::drop(stalled);
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id && !closure.clean };
+}
+
+test "a client that never answers this end's Close is dropped once the close timeout passes" {
+    let mut server = listen(loopback(0), Limits { close_timeout: 50_000_000 }).unwrap();
+    let [mut peer, id] = accept_stalled(&mut server);
+    assert server.close(&id, 1001, "bye") matches { Ok(_) };
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1006
+        && !closure.clean };
+    assert peer.reply_until_closed() == [
+        "HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 233, 98, 121, 101] as ByteList",
+    ];
+}
+
+#[expect_trap]
+test "a negative backlog breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { max_backlog: -1 });
+}
+
+#[expect_trap]
+test "limits too small for a control frame break listen's contract" {
+    let _ = listen(loopback(0), Limits { max_frame: 64 });
+}
+
+#[expect_trap]
+test "a timeout the clock cannot reach breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { handshake_timeout: u64::MAX as Duration });
+}
+
+/// A server, and the id of a client it cut off: what is sent to it goes
+/// nowhere, so only the called method's own contract can trap.
+fn cut_off() -> [Server, ClientId] with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let [_stalled, id] = accept_stalled(&mut server);
+    while server.send_binary(&id, ByteList::filled(1 << 20, 0)) matches { Ok(_) } {
+    }
+    return [server, id];
+}
+
+test "a client cut off is sent nothing more" {
+    let [mut server, id] = cut_off();
+    assert server.ping(&id, []) matches { Err(_::Closed) };
+    assert server.close(&id, 1000, "") matches { Err(_::Closed) };
+}
+
+#[expect_trap]
+test "a ping past 125 bytes breaks the server's contract" {
+    let [mut server, id] = cut_off();
+    let _ = server.ping(&id, ByteList::filled(126, 0));
+}
+
+#[expect_trap]
+test "a close code a server never sends breaks the server's contract" {
+    let [mut server, id] = cut_off();
+    let _ = server.close(&id, 1005, "");
+}
+
+#[expect_trap]
+test "no room for any client breaks listen's contract" {
+    let _ = listen(loopback(0), Limits { max_clients: 0 });
+}
+
+#[expect_trap]
+test "a client of one server named to another breaks the contract" {
+    let mut first = listen(loopback(0)).unwrap();
+    let mut second = listen(loopback(0)).unwrap();
+    let peer = connect(port_of(&first));
+    peer.send(handshake("/chat"));
+    let Some(Connecting([id, _])) = first.next() else {
+        unreachable();
+    };
+    second.accept(&id, null);
+}
+
+/// Sends `port` a request head past the server's limit in one write, and
+/// says what the server answered.
+fn oversized(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake_with("/big", `X-Padding: ${"a".repeat(20000)}\r\n`));
+    let status = peer.read_head();
+    done(port);
+    return Ok(status);
+}
+
+/// Sends a handshake and closes this side with it, and says what the server
+/// answered: RFC 9112 §9.6, a half-close "does not delimit a request message,
+/// nor does it imply that the client is no longer interested in a response".
+fn half_closed(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/half"));
+    peer.close_side();
+    let status = peer.read_head();
+    done(port);
+    return Ok(status);
+}
+
+test "a request head the client half-closes behind is answered" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(half_closed).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /half", "closed 1006 false"];
+    assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+}
+
+test "a request head past the limit is refused" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(oversized).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server).is_empty();
+    assert reply.wait().unwrap() == "HTTP/1.1 431 Request Header Fields Too Large";
+}
+
+test "a client that sends no request head in time is dropped unanswered" {
+    let mut server = listen(loopback(0), Limits { max_clients: 1, handshake_timeout: 50_000_000 }).unwrap();
+    let mut silent = connect(port_of(&server));
+    // Admitted only once the silent client leaves the server's only room.
+    let next = connect(port_of(&server));
+    next.send(handshake("/next"));
+    assert server.next() matches { Some(Connecting([_, request])) && request.target == "/next" };
+    assert silent.closed_unanswered();
+}
+
+/// Opens a connection to `port`, and sends messages without a pause until the
+/// server is gone.
+fn flood(port: u16) -> Result<(), String> with (TcpSocket, Stream, StreamWritable) {
+    let peer = connect(port);
+    peer.send(handshake("/flood"));
+    let mut burst: ByteList = [];
+    for let _ of 0..<64 {
+        burst.extend(&masked(Opcode::Binary, ByteList::filled(1 << 14, 0)));
+    }
+    let Some(writer) = &peer.writer else {
+        unreachable();
+    };
+    while writer.write_all(burst as List<u8>) == CopyResult::Completed {
+    }
+    return Ok(());
+}
+
+test "a client that never pauses holds back neither another client nor the program's own wait" {
+    let mut server = listen::<AsyncCall<()>>(loopback(0)).unwrap();
+    let worker = spawn_typed(flood).unwrap();
+    let reply = worker.request(&port_of(&server));
+    let Some(Connecting([flooding, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&flooding, null);
+    // The flood lasts as long as the server. What it holds back comes only when
+    // the client falls behind, so enough rounds outlast the test's timeout.
+    for let _ of 0..<20 {
+        server.wait_for(MonotonicClock::wait_for(1_000_000));
+        let other = connect(port_of(&server));
+        other.send(handshake("/other"));
+        let mut seen: List<String> = [];
+        while seen.len() < 2 {
+            match server.next().unwrap() {
+                Connecting([_, request]) => seen.push(request.target),
+                Ready(call) => {
+                    call.wait();
+                    seen.push("ready");
+                },
+                Message(_) => {
+                },
+                _ => unreachable(),
+            }
+        }
+        seen.sort();
+        assert seen == ["/other", "ready"];
+    }
+    builtin::drop(server);
+    assert reply.wait() matches { Ok(_) };
+}
+
+/// Opens `/a`, then sends `/b`'s handshake while `/a` holds the only room,
+/// then closes `/a`, and says what `/b` was answered.
+fn queued(port: u16) -> Result<String, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut first = connect(port);
+    first.send(handshake("/a"));
+    let _ = first.read_head();
+    let mut second = connect(port);
+    second.send(handshake("/b"));
+    let mut decoder = first.frames();
+    let _ = first.close_normally(&mut decoder);
+    let status = second.read_head();
+    decoder = second.frames();
+    let _ = second.close_normally(&mut decoder);
+    done(port);
+    return Ok(status);
+}
+
+test "a client past the most the server holds waits until one leaves" {
+    let mut server = listen(loopback(0), Limits { max_clients: 1 }).unwrap();
+    let worker = spawn_typed(queued).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /a", "closed 1000 true", "connecting /b", "closed 1000 true"];
+    assert reply.wait().unwrap() == "HTTP/1.1 101 Switching Protocols";
+}
+
+test "a client answered only once the program's own wait ends leaves the others served meanwhile" {
+    let mut server = listen::<FutureReadCopy<u32>>(loopback(0)).unwrap();
+    let mut slow = connect(port_of(&server));
+    slow.send(handshake("/slow"));
+    let Some(Connecting([slow_id, _])) = server.next() else {
+        unreachable();
+    };
+    // The host refuses a future within one component a payload other than a
+    // number.
+    let [decided, decide] = Future::<u32>::new();
+    server.wait_for(decided.start_read());
+    let mut decide = Option::Some(decide);
+    let worker = spawn_typed(client).unwrap();
+    let reply = worker.request(&port_of(&server));
+    // The program decides on `/slow` once `/chat` has closed.
+    let mut events: List<String> = [];
+    let mut finished = 0;
+    // The worker drops `/done` once it is answered, which may close it before
+    // `Ready` comes.
+    let mut done_id: Option<ClientId> = null;
+    while finished < 2 {
+        match server.next().unwrap() {
+            Connecting([id, request]) => {
+                server.accept(&id, null);
+                if request.target == "/done" {
+                    done_id = Option::Some(id);
+                    finished += 1;
+                } else {
+                    events.push(`connecting ${request.target}`);
+                }
+            },
+            Message([id, Text(text)]) => {
+                events.push(`text ${text}`);
+                server.send_text(&id, `echo ${text}`).unwrap();
+            },
+            Closed([id, _]) && done_id == Option::Some(id) => {
+            },
+            Closed([_, closure]) => {
+                events.push(`closed ${closure.code} ${closure.clean}`);
+                let _ = decide.take().unwrap().write(1);
+            },
+            Ready(read) => {
+                assert read.finish() matches { Some(1) };
+                server.accept(&slow_id, null);
+                events.push("ready");
+                finished += 1;
+            },
+            _ => unreachable(),
+        }
+    }
+    assert events == ["connecting /chat", "text hello", "closed 1000 true", "ready"];
+    assert reply.wait().unwrap() == CHAT;
+    assert slow.read_head() == "HTTP/1.1 101 Switching Protocols";
+}
+
+#[expect_trap]
+test "waiting while every client waits for an answer and the program hands over nothing breaks the contract" {
+    // The head's timer, left in the set, fires first.
+    let mut server = listen(loopback(0), Limits { max_clients: 1, handshake_timeout: 50_000_000 }).unwrap();
+    let peer = connect(port_of(&server));
+    peer.send(handshake("/chat"));
+    assert server.next() matches { Some(Connecting(_)) };
+    let _ = server.next();
+}
+
+/// Opens `/chat` expecting `100-continue`, and says both status lines.
+fn continued(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake_with("/chat", "Expect: 100-continue\r\n"));
+    let statuses = [
+        peer.read_head(),
+        peer.read_head(),
+    ] as List<String>;
+    let mut decoder = peer.frames();
+    let _ = peer.close_normally(&mut decoder);
+    done(port);
+    return Ok(statuses);
+}
+
+test "a request that expects 100-continue gets it before the 101" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(continued).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
+    assert reply.wait().unwrap() == ["HTTP/1.1 100 Continue", "HTTP/1.1 101 Switching Protocols"];
+}
+
+/// Opens `/chat`, sends a Close frame right behind the handshake, a message
+/// after it, and closes this side at once, then says what came back.
+fn close_chat_at_once(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut out = handshake("/chat");
+    out.extend(&masked(Opcode::Close, [0x03, 0xe8]));
+    out.extend(&masked(Opcode::Text, bytes("late")));
+    peer.send(out);
+    peer.close_side();
+    let seen = peer.reply_until_closed();
+    done(port);
+    return Ok(seen);
+}
+
+test "a client that closes its side right after its Close gets the echo, and what follows is discarded" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(close_chat_at_once).unwrap();
+    let reply = worker.request(&port_of(&server));
+    assert echo_until_done(&mut server) == ["connecting /chat", "closed 1000 true"];
+    assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 232] as ByteList"];
+}
+
+/// Opens `/chat` and sends an unmasked frame, then says what came back.
+fn unmasked(port: u16) -> Result<List<String>, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    let mut out = handshake("/chat");
+    out.extend(&Frame { fin: true, opcode: Opcode::Text, payload: bytes("x") }.encode());
+    peer.send(out);
+    let seen = peer.reply_until_closed();
+    peer.close_side();
+    done(port);
+    return Ok(seen);
+}
+
+test "a connection that fails is reported with its reason, and its TCP connection closed" {
+    let mut server = listen(loopback(0)).unwrap();
+    let worker = spawn_typed(unmasked).unwrap();
+    let reply = worker.request(&port_of(&server));
+    let Some(Connecting([id, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&id, null);
+    assert server.next() matches { Some(Closed([closed, closure])) && closed == id
+        && closure.code == 1002
+        && !closure.clean
+        && !closure.reason.is_empty() };
+    assert echo_until_done(&mut server).is_empty();
+    assert reply.wait().unwrap() == ["HTTP/1.1 101 Switching Protocols", "Opcode::Close [3, 234] as ByteList"];
+}
+
+/// Opens `/big`, reads one message and closes, and says how long it was.
+fn receive_one(port: u16) -> Result<i32, String> with (TcpSocket, Stream, StreamWritable) {
+    let mut peer = connect(port);
+    peer.send(handshake("/big"));
+    let _ = peer.read_head();
+    let mut decoder = peer.frames();
+    let length = peer.next_frame(&mut decoder).unwrap().payload.len();
+    let _ = peer.close_normally(&mut decoder);
+    done(port);
+    return Ok(length);
+}
+
+test "a message larger than the backlog goes out whole" {
+    let mut server = listen(loopback(0), Limits { max_backlog: 1 << 20 }).unwrap();
+    let worker = spawn_typed(receive_one).unwrap();
+    let reply = worker.request(&port_of(&server));
+    let Some(Connecting([id, _])) = server.next() else {
+        unreachable();
+    };
+    server.accept(&id, null);
+    server.send_binary(&id, ByteList::filled(2 << 20, 0)).unwrap();
+    assert echo_until_done(&mut server) == ["closed 1000 true"];
+    assert reply.wait().unwrap() == 2 << 20;
+}

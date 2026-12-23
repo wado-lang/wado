@@ -1,0 +1,58 @@
+// A turbofish on a type may stop short of its parameters, as one on a function
+// may. The rest are inferred, as a `_` in their place is.
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<A, B> Pair<A, B> {
+    pub const WIDTH: i32 = 2;
+
+    fn of(a: A, b: B) -> Pair<A, B> {
+        return Pair { a, b };
+    }
+}
+
+struct Tail<A, ..P> {
+    a: A,
+    pack: [..P],
+}
+
+impl<A, ..P> Tail<A, [..P]> {
+    fn of(a: A, pack: [..P]) -> Tail<A, [..P]> {
+        return Tail { a, pack };
+    }
+}
+
+variant Either<A, B> {
+    Left(A),
+    Right(B),
+}
+
+struct Defaulted<A, B = String> {
+    a: A,
+    b: B,
+}
+
+test "a static call" {
+    assert Pair::<i32>::of(1, true).b;
+    assert Pair::<i32>::WIDTH == 2;
+}
+
+test "a literal" {
+    assert Pair::<i32> { a: 1, b: true }.b;
+    assert Defaulted::<i32> { a: 1, b: "x" }.b == "x";
+}
+
+test "a pack" {
+    assert Tail::<i32>::of(1, [true]).pack.0;
+    assert Tail::<i32> { a: 1, pack: [true] }.pack.0;
+}
+
+test "a variant's case, on the type or on the case" {
+    let left: Either<i32, bool> = Either::<i32>::Left(1);
+    assert left matches { Left(1) };
+    let right: Either<i32, bool> = Either::Right::<i32>(true);
+    assert right matches { Right(true) };
+}

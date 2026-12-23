@@ -1,5 +1,6 @@
 //! Integration tests for `wado lsp` and `wado query` subcommands.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -186,18 +187,23 @@ impl LspSession {
     /// Open a document and read+return the initial `publishDiagnostics`
     /// notification that the server emits in response.
     fn open_doc(&mut self, uri: &str, text: &str) -> Value {
+        self.open_as(uri, "wado", text);
+        self.read_message()
+    }
+
+    /// Opens `uri` as a document of `language`, reading nothing back.
+    fn open_as(&mut self, uri: &str, language: &str, text: &str) {
         self.send_notification(
             "textDocument/didOpen",
             json!({
                 "textDocument": {
                     "uri": uri,
-                    "languageId": "wado",
+                    "languageId": language,
                     "version": 1,
                     "text": text,
                 }
             }),
         );
-        self.read_message()
     }
 
     fn send_notification(&mut self, method: &str, params: Value) {
@@ -739,6 +745,94 @@ fn edits_in(changes: &Value, uri: &str) -> Vec<(u64, u64, u64, String)> {
         .collect()
 }
 
+/// Each document a `WorkspaceEdit.documentChanges` edits: its version, and its
+/// edits keyed by `""` for [`edits_in`].
+fn versioned_changes(edit: &Value) -> BTreeMap<String, (Value, Value)> {
+    edit["documentChanges"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no documentChanges in {edit}"))
+        .iter()
+        .map(|change| {
+            let document = &change["textDocument"];
+            (
+                document["uri"].as_str().unwrap().to_string(),
+                (document["version"].clone(), json!({ "": change["edits"] })),
+            )
+        })
+        .collect()
+}
+
+/// A client that does not sync Markdown gets no edit of it, since the server
+/// cannot know what its buffer holds; the rename warns of each file instead.
+#[test]
+fn lsp_rename_withholds_markdown_a_client_does_not_sync() {
+    let (tmpdir, root) = rename_package();
+    std::fs::write(
+        tmpdir.path().join("README.md"),
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n",
+    )
+    .unwrap();
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize();
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    let warning = session.read_message();
+    assert_eq!(warning["method"], "window/showMessage", "got: {warning}");
+    let message = warning["params"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("README.md: this editor does not share its Markdown"),
+        "got: {message}"
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let changes = resp["result"]["changes"].as_object().unwrap();
+    assert!(
+        !changes.contains_key(&format!("{root}/README.md")),
+        "got: {resp}"
+    );
+    assert_eq!(changes.len(), 3, "got: {resp}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A rename whose edits reach a file resolving outside the package, through a
+/// symlink, is refused whole.
+#[cfg(unix)]
+#[test]
+fn lsp_rename_refuses_a_file_resolving_outside_the_package() {
+    let (tmpdir, root) = rename_package();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(
+        outside.path().join("notes.md"),
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("notes.md"),
+        tmpdir.path().join("README.md"),
+    )
+    .unwrap();
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize_with(json!({
+        "textDocument": { "synchronization": { "dynamicRegistration": true } }
+    }));
+    let register = session.read_message();
+    session.send(&json!({ "jsonrpc": "2.0", "id": register["id"], "result": null }));
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    let message = resp["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("README.md") && message.contains("outside the package"),
+        "got: {resp}"
+    );
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
 /// Ask to rename what is at the 0-based `(line, character)` of `uri`; the
 /// request's id.
 fn request_rename(
@@ -797,6 +891,125 @@ fn lsp_rename_edits_the_whole_package() {
         ]
     );
     assert_eq!(changes.as_object().unwrap().len(), 3, "got: {changes}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A rename edits the `wado` blocks of the package's Markdown that quote an
+/// edited file, an open document as its buffer reads.
+#[test]
+fn lsp_rename_edits_the_markdown_that_quotes_a_file() {
+    let (tmpdir, root) = rename_package();
+    let block =
+        "<!-- {\"source\": \"./other.wado\"} -->\n\n```wado\nreturn helper() + helper();\n```\n";
+    std::fs::write(tmpdir.path().join("README.md"), block).unwrap();
+    let readme_uri = format!("{root}/README.md");
+    let helper_uri = format!("{root}/helper.wado");
+    let mut session = LspSession::start();
+    session.initialize_with(json!({
+        "textDocument": { "synchronization": { "dynamicRegistration": true } },
+        "workspace": { "workspaceEdit": { "documentChanges": true } },
+    }));
+    // The server asks for Markdown to be synced, and offers it nothing else.
+    let register = session.read_message();
+    assert_eq!(
+        register["method"], "client/registerCapability",
+        "got: {register}"
+    );
+    let markdown = json!([{ "language": "markdown" }]);
+    let registrations = register["params"]["registrations"].as_array().unwrap();
+    let methods: Vec<&str> = registrations
+        .iter()
+        .map(|r| r["method"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "textDocument/didOpen",
+            "textDocument/didChange",
+            "textDocument/didClose"
+        ]
+    );
+    assert!(
+        registrations
+            .iter()
+            .all(|r| r["registerOptions"]["documentSelector"] == markdown),
+        "got: {register}"
+    );
+    session.send(&json!({ "jsonrpc": "2.0", "id": register["id"], "result": null }));
+    // Unsaved: a heading the file on disk does not have.
+    let edited = format!("# Docs\n\n{block}");
+    session.open_as(&readme_uri, "markdown", &edited);
+    session.send_notification(
+        "textDocument/didChange",
+        json!({
+            "textDocument": { "uri": readme_uri, "version": 2 },
+            "contentChanges": [{ "text": edited }],
+        }),
+    );
+    session.open_from_disk(&helper_uri);
+
+    let id = request_rename(&mut session, &helper_uri, (0, 9), "assist");
+    // Markdown is held as text and never analyzed, so the response is the
+    // first message: no diagnostics were published for the README.
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    // Each edit names the version it was computed against: an open document's
+    // as the client last sent it, and none for a file read from disk.
+    let changes = versioned_changes(&resp["result"]);
+    let assist = || "assist".to_string();
+    assert_eq!(changes[&readme_uri].0, json!(2));
+    assert_eq!(changes[&helper_uri].0, json!(1));
+    assert_eq!(changes[&format!("{root}/main.wado")].0, Value::Null);
+    assert_eq!(
+        edits_in(&changes[&readme_uri].1, ""),
+        [(5, 7, 13, assist()), (5, 18, 24, assist())]
+    );
+    assert_eq!(changes.len(), 4, "got: {resp}");
+
+    // A query on the README answers nothing.
+    let id = session.send_request(
+        "textDocument/hover",
+        json!({
+            "textDocument": { "uri": readme_uri },
+            "position": { "line": 5, "character": 8 },
+        }),
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(resp["result"], Value::Null, "got: {resp}");
+    let id = session.send_request(
+        "textDocument/semanticTokens/full",
+        json!({ "textDocument": { "uri": readme_uri } }),
+    );
+    let resp = session.read_message();
+    assert_eq!(resp["id"], id, "got: {resp}");
+    assert_eq!(resp["result"]["data"], json!([]), "got: {resp}");
+    assert_eq!(session.shutdown_and_exit(), 0);
+}
+
+/// A document is held as text only where the client names it Markdown, which
+/// the server asked it to sync; under any other language it is Wado.
+#[test]
+fn lsp_document_of_another_language_id_is_analyzed() {
+    let mut session = LspSession::start();
+    session.initialize();
+    session.open_as(
+        "file:///tmp/lsp_language_id.wado",
+        "Wado",
+        "fn f() { 1 + }\n",
+    );
+    let diagnostics = session.read_message();
+    assert_eq!(
+        diagnostics["method"], "textDocument/publishDiagnostics",
+        "got: {diagnostics}"
+    );
+    assert!(
+        !diagnostics["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "got: {diagnostics}"
+    );
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 
@@ -931,7 +1144,10 @@ fn lsp_rename_warns_of_a_name_outside_the_source() {
     );
     let resp = session.read_message();
     assert_eq!(resp["id"], id, "got: {resp}");
-    assert_eq!(edits_in(&resp["result"]["changes"], &uri).len(), 2);
+    let changes = versioned_changes(&resp["result"]);
+    assert_eq!(changes[&uri].0, json!(1));
+    assert_eq!(edits_in(&changes[&uri].1, "").len(), 2);
+    assert_eq!(resp["result"]["changeAnnotations"], Value::Null);
     assert_eq!(session.shutdown_and_exit(), 0);
 }
 

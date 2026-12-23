@@ -17,6 +17,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::ptr;
 use std::sync::OnceLock;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::terminal::give_terminal;
 use super::{Access, Availability, Child, Command, Network, Policy, Refusals, Spawned, Stdio};
@@ -314,6 +316,101 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
         refusals: Refusals::default(),
         unobserved: Some("Seatbelt reports nothing it refuses to the host"),
     })
+}
+
+/// Whether `killpg` failed with `err` because no member of the group is left.
+/// Darwin answers `EPERM` when the group holds only zombies, as it does while
+/// `Child::wait` keeps the leader unreaped.
+pub(super) fn group_is_gone(err: &io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(libc::ESRCH | libc::EPERM))
+}
+
+/// How long [`settle`] waits at most.
+const SETTLE_LIMIT: Duration = Duration::from_secs(1);
+
+/// Wait until every stopped process of `group` has come to rest. Darwin reports
+/// a stop while the thread that read the terminal from the background still
+/// runs in the kernel, on its way to sleep. A `SIGCONT` before it sleeps is
+/// lost on it, and the read never returns, whatever is typed.
+///
+/// A thread stuck in the kernel, as on a mount that stopped answering, never
+/// rests, so the wait ends at `SETTLE_LIMIT`.
+pub(super) fn settle(group: libc::pid_t) {
+    let start = Instant::now();
+    while start.elapsed() < SETTLE_LIMIT && members(group).into_iter().any(is_stopping) {
+        thread::sleep(Duration::from_micros(100));
+    }
+}
+
+fn members(group: libc::pid_t) -> Vec<libc::pid_t> {
+    list(|buffer: *mut libc::pid_t, size| {
+        // SAFETY: the call writes at most `size` bytes into `buffer`.
+        unsafe { libc::proc_listpgrppids(group, buffer.cast(), size) }
+    })
+}
+
+/// Whether `pid` is stopped with a thread still on its way to sleep.
+fn is_stopping(pid: libc::pid_t) -> bool {
+    // SAFETY: the flavor fills this type.
+    let process = unsafe { info::<libc::proc_bsdinfo>(pid, libc::PROC_PIDTBSDINFO, 0) };
+    process.is_some_and(|process| process.pbi_status == libc::SSTOP)
+        && threads(pid)
+            .into_iter()
+            .any(|thread| is_moving(pid, thread))
+}
+
+fn threads(pid: libc::pid_t) -> Vec<u64> {
+    /// `<sys/proc_info.h>`'s, which `libc` does not define.
+    const PROC_PIDLISTTHREADS: libc::c_int = 6;
+    list(|buffer: *mut u64, size| {
+        // SAFETY: the call writes at most `size` bytes into `buffer`.
+        let filled =
+            unsafe { libc::proc_pidinfo(pid, PROC_PIDLISTTHREADS, 0, buffer.cast(), size) };
+        filled / size_of::<u64>() as libc::c_int
+    })
+}
+
+/// Whether `thread` runs, or waits for a lock in the kernel and then runs.
+fn is_moving(pid: libc::pid_t, thread: u64) -> bool {
+    // SAFETY: the flavor fills this type.
+    let thread = unsafe { info::<libc::proc_threadinfo>(pid, libc::PROC_PIDTHREADINFO, thread) };
+    thread.is_some_and(|thread| {
+        matches!(
+            thread.pth_run_state,
+            libc::TH_STATE_RUNNING | libc::TH_STATE_UNINTERRUPTIBLE
+        )
+    })
+}
+
+/// What `proc_pidinfo` answers for `flavor`, or `None` once what it asks about
+/// has ended.
+///
+/// # Safety
+///
+/// `T` must be the plain data `flavor` fills.
+unsafe fn info<T>(pid: libc::pid_t, flavor: libc::c_int, arg: u64) -> Option<T> {
+    let mut info = MaybeUninit::<T>::uninit();
+    let size = size_of::<T>() as libc::c_int;
+    // SAFETY: the call writes at most `size` bytes into `info`.
+    let filled = unsafe { libc::proc_pidinfo(pid, flavor, arg, info.as_mut_ptr().cast(), size) };
+    // SAFETY: filled whole, as the caller vouches.
+    (filled == size).then(|| unsafe { info.assume_init() })
+}
+
+/// The whole list `fill` writes into the buffer it is handed, whose size it
+/// takes in bytes. It returns how many it wrote, and one that fills the buffer
+/// may have left some out.
+fn list<T: Copy + Default>(fill: impl Fn(*mut T, libc::c_int) -> libc::c_int) -> Vec<T> {
+    let mut items = vec![T::default(); 64];
+    loop {
+        let size = size_of_val(items.as_slice()) as libc::c_int;
+        let count = fill(items.as_mut_ptr(), size).max(0) as usize;
+        if count < items.len() {
+            items.truncate(count);
+            return items;
+        }
+        items.resize(items.len() * 2, T::default());
+    }
 }
 
 fn null_terminated(strings: &[CString]) -> Vec<*mut libc::c_char> {

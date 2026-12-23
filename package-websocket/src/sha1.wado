@@ -1,0 +1,66 @@
+//! SHA-1 (RFC 3174), which the opening handshake's `Sec-WebSocket-Accept`
+//! requires (RFC 6455 §4.2.2). SHA-1 is broken for signatures, so it stays
+//! inside the package: nothing here should hash for security.
+
+/// The 20-byte SHA-1 digest of `data`, computed as RFC 3174 §6.1 (Method 1)
+/// does over the message padded as §4 says.
+internal fn sha1<S: AsByteSlice>(data: &S) -> ByteList {
+    let message = data.as_byte_slice();
+    let mut padded = ByteList::with_capacity(message.len() + 72);
+    padded.extend_from_slice(message as Slice<u8>);
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0x00);
+    }
+    padded.push_be(message.len() as u64 * 8);
+
+    let mut h: List<u32> = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+    let mut w = List::<u32>::filled(80, 0);
+    for let mut block = 0; block < padded.len(); block += 64 {
+        for let mut t = 0; t < 16; t += 1 {
+            let j = block + t * 4;
+            w[t] = padded[j] as u32 << 24 | padded[j + 1] as u32 << 16 | padded[j + 2] as u32 << 8 | padded[j + 3] as u32;
+        }
+        for let mut t = 16; t < 80; t += 1 {
+            w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
+        }
+        let mut a = h[0];
+        let mut b = h[1];
+        let mut c = h[2];
+        let mut d = h[3];
+        let mut e = h[4];
+        for let mut t = 0; t < 80; t += 1 {
+            let [f, k] = if t < 20 {
+                [b & c | ~b & d, 0x5A827999 as u32];
+            } else if t < 40 {
+                [b ^ c ^ d, 0x6ED9EBA1 as u32];
+            } else if t < 60 {
+                [b & c | b & d | c & d, 0x8F1BBCDC as u32];
+            } else {
+                [b ^ c ^ d, 0xCA62C1D6 as u32];
+            };
+            let temp = rotl(a, 5) + f + e + w[t] + k;
+            e = d;
+            d = c;
+            c = rotl(b, 30);
+            b = a;
+            a = temp;
+        }
+        h[0] += a;
+        h[1] += b;
+        h[2] += c;
+        h[3] += d;
+        h[4] += e;
+    }
+
+    let mut digest = ByteList::with_capacity(20);
+    for let word of h {
+        digest.push_be(word);
+    }
+    return digest;
+}
+
+/// RFC 3174's `S^n`: `x` shifted circularly left by `n`.
+fn rotl(x: u32, n: u32) -> u32 {
+    return x << n | x >> 32 - n;
+}

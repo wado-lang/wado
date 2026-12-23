@@ -21,3 +21,11 @@ pub(super) fn spawn(_command: &Command<'_>, _terminal: Option<RawFd>) -> io::Res
 pub(super) fn descriptor_path(_file: &File) -> io::Result<PathBuf> {
     unreachable!("a granted directory is resolved only where a child can be confined")
 }
+
+pub(super) fn group_is_gone(_err: &io::Error) -> bool {
+    unreachable!("no child was spawned to signal")
+}
+
+pub(super) fn settle(_group: libc::pid_t) {
+    unreachable!("no child was spawned to continue")
+}

@@ -517,12 +517,7 @@ impl Child {
         // SAFETY: plain system call; the unreaped leader keeps the group id ours.
         if unsafe { libc::killpg(self.pid, signal) } == -1 {
             let err = io::Error::last_os_error();
-            // The leader exited and every member is gone; nothing to signal.
-            // Darwin answers EPERM instead when the group holds only zombies,
-            // as it does while `wait` keeps the leader unreaped.
-            let nothing_to_signal = err.raw_os_error() == Some(libc::ESRCH)
-                || (cfg!(target_os = "macos") && err.raw_os_error() == Some(libc::EPERM));
-            if nothing_to_signal {
+            if backend::group_is_gone(&err) {
                 return Ok(());
             }
             return Err(err);
@@ -589,7 +584,10 @@ impl Child {
             // alone would then wait forever.
             self.wait_id(libc::WSTOPPED | libc::WNOHANG)?;
             match terminal::follow_stop(fd, self.pid) {
-                terminal::Resume::Continue => self.signal_group(libc::SIGCONT)?,
+                terminal::Resume::Continue => {
+                    backend::settle(self.pid);
+                    self.signal_group(libc::SIGCONT)?;
+                }
                 terminal::Resume::Stay => {}
             }
         }
