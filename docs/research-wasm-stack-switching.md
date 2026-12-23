@@ -158,7 +158,7 @@ shared-everything-threads lands they interleave on a single core.
 Wado declares none of them. The encoding moved under earlier pins: wasmparser 0.252
 read `0x28`, `0x2a`, `0x2b` and `0x2c` as `thread.suspend-to-suspended`,
 `thread.unsuspend`, `thread.yield-to-suspended` and `thread.suspend-to`, and had no
-`0x2d`. The pinned wasmparser 0.263 reads them as upstream names them:
+`0x2d`. The pinned wasmparser 0.264 reads them as upstream names them:
 `thread.resume-later`, `thread.suspend-then-resume`, `thread.yield-then-resume`,
 `thread.suspend-then-promote` and `thread.yield-then-promote`. On the suspending and
 yielding forms it reads the zero byte upstream requires, and refuses the old
@@ -432,7 +432,7 @@ suspension truly invisible at the language level.
 
 ## Appendix: Wasmtime Status
 
-As of wasmtime 51.0.0 (the pinned version), per `wado-host/src/engine.rs`:
+As of wasmtime 52.0.1 (the pinned version), per `wado-host/src/engine.rs`:
 
 | Feature              | Config Flag                                      | Status                                                          |
 | -------------------- | ------------------------------------------------ | --------------------------------------------------------------- |

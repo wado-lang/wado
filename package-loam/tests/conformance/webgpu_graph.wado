@@ -127,6 +127,14 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
         &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
     )}`);
+    let want_angles = cases::angles(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
+    let got_angles = cases::angles(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
+    println(`angles ${apart(&mut gpu, &got_angles, &want_angles)}`);
+    println(`angles compiled ${apart(
+        &mut gpu,
+        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[1]),
+        &want_angles,
+    )}`);
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();

@@ -21,6 +21,9 @@ A new default limit on a store guards against an untrusted guest, and a Wado
 guest is the user's own program. `guest_store` in `wado-host/src/engine.rs`
 lifts each such cap, and every host builds its guest stores through it.
 
+Where the new version turns on by default what `wado-host/src/engine.rs` sets,
+delete the setting. `Config::features` in `vendor/wasmtime` has the defaults.
+
 ## 2. Re-pin the root workspace
 
 In the root `Cargo.toml`:
@@ -75,10 +78,12 @@ Re-pin its `wasmtime`, `wasmtime-wasi` and `wat` in `wado-run-webgpu/Cargo.toml`
 cap wasmtime with an upper bound. When no release accepts the new version,
 patch them from the fork `wado-lang/wasi-gfx-runtime`:
 
-1. Have the user press "Sync fork" on GitHub first. Upstream's workflow changes
-   need the `workflow` OAuth scope to push, which the session's token lacks.
-2. Branch from upstream main (`chore/wasmtime-<N>`), raise the workspace's
-   `wasmtime` and `wasmtime-wasi` bounds, and
+1. Where the fork's main and upstream's differ under `.github/`, have the user
+   press "Sync fork" on GitHub first. Pushing a workflow change needs the
+   `workflow` OAuth scope, which the session's token lacks.
+2. Branch from upstream main (`chore/wasmtime-<N>`). Cherry-pick the previous
+   `chore/wasmtime-*` branch's commits that upstream still lacks, raise the
+   workspace's `wasmtime` and `wasmtime-wasi` bounds, and
    `cargo update -p wasmtime -p wasmtime-wasi --precise <version>`. Then run
    `cargo check --workspace --all-targets` and push. Main is what an upstream
    pull request can target; the user sends that pull request.
