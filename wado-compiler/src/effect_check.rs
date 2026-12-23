@@ -2045,7 +2045,7 @@ fn walk_body_effects(
             rows: Rows::starting_from(rows),
             reach: BodyReach::default(),
         };
-        ast::walk_block(&mut walker, walk.body);
+        walker.visit_block(walk.body);
         let SemEffectWalker {
             rows: mut walked,
             reach,
@@ -3450,7 +3450,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                 let mut granted: Vec<EffectRef> = Vec::new();
                 let mut installed: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
-                    ast::walk_expr(self, &binding.handler);
+                    self.visit_expr(&binding.handler);
                     for (handled, effects) in
                         binding_performed_effects(self.annotations, self.index, binding, &self.rows)
                     {
@@ -3482,7 +3482,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
                     span: with_handler.span,
                 });
                 self.walk_granted(granted, |walker| {
-                    ast::walk_block(walker, &with_handler.body);
+                    walker.visit_block(&with_handler.body);
                 });
                 let scope = self.reach.open.pop().expect("pushed above");
                 self.reach.closed.push(scope);
@@ -4292,7 +4292,7 @@ impl AstVisitor<'_> for PurityWalker<'_> {
                 // walks under the grant. The handler expressions run outside it,
                 // and a binding's handler holds what the bindings before it grant.
                 for binding in &with_handler.handlers {
-                    ast::walk_expr(self, &binding.handler);
+                    self.visit_expr(&binding.handler);
                 }
                 let mut added: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
@@ -4316,7 +4316,7 @@ impl AstVisitor<'_> for PurityWalker<'_> {
                             .filter(|effect| self.granted.insert(effect.clone())),
                     );
                 }
-                ast::walk_block(self, &with_handler.body);
+                self.visit_block(&with_handler.body);
                 for effect in added {
                     self.granted.shift_remove(&effect);
                 }
