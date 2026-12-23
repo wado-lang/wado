@@ -1432,9 +1432,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The value a case construction reached through `owner` makes. A newtype
-    /// prefix hands its base the expected type and takes back the constructed one.
-    /// The arguments of the value's type owe the bounds its declaration states.
+    /// The value a case construction reached through `owner` makes. The
+    /// arguments of its type owe the bounds the type's declaration states.
     pub(super) fn construct_through_case_owner(
         &mut self,
         owner: &CaseOwner,
@@ -1443,7 +1442,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected: Option<TypeId>,
         construct: impl FnOnce(&mut Self, Option<TypeId>) -> TypeId,
     ) -> TypeId {
-        let made = self.construct_as_case_owner(owner, prefix, span, expected, construct);
+        let made = match owner.named {
+            Some(named) => {
+                self.construct_as_newtype(named, &owner.args, prefix, span, expected, construct)
+            }
+            None => construct(self, expected),
+        };
         let declared = {
             let table = self.tysys.type_table.borrow();
             (table.nominal_def(made)).zip(table.declared_type_args(made))
@@ -1454,18 +1458,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         made
     }
 
-    /// [`Self::construct_through_case_owner`]'s value, before its bounds.
-    fn construct_as_case_owner(
+    /// A value of the newtype `named`: its base is handed the expected type, and
+    /// the constructed one is taken back.
+    fn construct_as_newtype(
         &mut self,
-        owner: &CaseOwner,
+        named: TypeId,
+        args: &CaseOwnerArgs,
         prefix: &str,
         span: Span,
         expected: Option<TypeId>,
         construct: impl FnOnce(&mut Self, Option<TypeId>) -> TypeId,
     ) -> TypeId {
-        let Some(named) = owner.named else {
-            return construct(self, expected);
-        };
         let &ResolvedType::Newtype {
             def: newtype_def, ..
         } = self.tysys.type_table.borrow().get(named)
@@ -1481,7 +1484,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => ty,
             }
         });
-        let holes: &[TypeId] = match &owner.args {
+        let holes: &[TypeId] = match args {
             CaseOwnerArgs::Open { holes, .. } => holes,
             CaseOwnerArgs::Written | CaseOwnerArgs::Carried(_) | CaseOwnerArgs::Read(_) => &[],
         };
