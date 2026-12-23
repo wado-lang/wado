@@ -17,6 +17,7 @@ use super::coercion::ExpectedReturn;
 use super::infer_hole::{BoundRows, DeclaredBound};
 use super::scope::ParamRef;
 use super::trait_query::{SelfBinding, spelled_at};
+use super::type_resolution::ParamSpace;
 use super::types::{FunctionContext, TypeError};
 use crate::ast::{self, GenericParam};
 
@@ -131,6 +132,9 @@ pub(super) struct Instantiated {
 pub(super) struct SlotLinks {
     pub(super) owners: Vec<GenericParam>,
     pub(super) names: Vec<ParamRef>,
+    /// What the parameters enclosing the declaration stand for, where `owners`
+    /// does not hold them.
+    pub(super) impl_args: ParamSpace,
     pub(super) self_binding: Option<SelfBinding>,
     pub(super) span: Span,
 }
@@ -429,6 +433,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         inst.links = Some(SlotLinks {
             owners: own_params.to_vec(),
             names: slot_names(own_params, &self.tysys.resolutions),
+            impl_args: of.impl_args.to_vec(),
             self_binding: of.self_binding,
             span: of.span,
         });
@@ -476,8 +481,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if !inferred {
                 continue;
             }
-            let bounds = self.slot_bounds(param, self_binding, impl_args, &at_slots);
+            let bounds = self.slot_bounds(
+                param,
+                self_binding,
+                impl_args,
+                &at_slots,
+                BoundRows::Unbound,
+            );
             self.attach_infer_var_bounds(var, param.name.clone(), bounds, span);
+        }
+    }
+
+    /// Hold the variable `args` gives each of the `opened` slots `params`
+    /// declares to that slot's bounds. A bound may name any other slot, so
+    /// this is asked once `args` answers them all.
+    pub(super) fn hold_opened_slots(
+        &mut self,
+        params: &[GenericParam],
+        args: &[TypeId],
+        opened: &[usize],
+        impl_args: &[(ParamRef, TypeId)],
+        rows: BoundRows<'_>,
+        span: Span,
+    ) {
+        let at_slots = self.tysys.call_site_types(params, args, &[]);
+        for &slot in opened {
+            let param = &params[slot];
+            let bounds = self.slot_bounds(param, None, impl_args, &at_slots, rows);
+            self.attach_infer_var_bounds(args[slot], param.name.clone(), bounds, span);
         }
     }
 
@@ -489,8 +520,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self_binding: Option<SelfBinding>,
         impl_args: &[(ParamRef, TypeId)],
         at_slots: &[(FqTypeName, FqTypeName)],
+        rows: BoundRows<'_>,
     ) -> Vec<DeclaredBound> {
-        let mut bounds = self.declared_bounds(param, self_binding, impl_args, BoundRows::Unbound);
+        let mut bounds = self.declared_bounds(param, self_binding, impl_args, rows);
         for bound in &mut bounds {
             bound.trait_ = spelled_at(&bound.trait_, at_slots);
         }
@@ -506,7 +538,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let at_slots = self.tysys.call_site_types(&links.owners, &inst.vars, &[]);
         for (&var, param) in inst.vars.iter().zip(&links.owners) {
-            for bound in self.slot_bounds(param, links.self_binding, &[], &at_slots) {
+            let rows = BoundRows::Unbound;
+            let bounds =
+                self.slot_bounds(param, links.self_binding, &links.impl_args, &at_slots, rows);
+            for bound in bounds {
                 self.settle_bound_args_by_sole_impl(var, &bound);
             }
         }

@@ -207,6 +207,8 @@ pub(super) struct StaticCallee<'a> {
 pub(super) struct StaticTypeArgs {
     /// The method's own type parameters, `method_args` indexed alike.
     pub(super) params: Vec<ast::GenericParam>,
+    /// The signature the call solved, `None` where none answers.
+    pub(super) sig: Option<MethodSig>,
     pub(super) impl_args: Vec<TypeId>,
     pub(super) method_args: Vec<TypeId>,
     /// What the call binds the method's own effect parameters to.
@@ -454,7 +456,7 @@ pub(super) struct OwnSlots<'a> {
 
 /// Add each of `nearer` to `bindings`, replacing the entry for the same
 /// parameter.
-fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBinding>) {
+pub(super) fn bind_nearer(bindings: &mut Vec<DefaultTypeBinding>, nearer: Vec<DefaultTypeBinding>) {
     for binding in nearer {
         match bindings.iter_mut().find(|held| held.param == binding.param) {
             Some(held) => *held = binding,
@@ -956,6 +958,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &links.owners,
             &links.names,
             &inst.vars,
+            &links.impl_args,
             links.self_binding,
             links.span,
         );
@@ -1095,6 +1098,34 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
+    /// The trait default `sig`, which block `impl_def` inherits, with the
+    /// trait's `Self` and parameters as `frame` fills them, in a frame of the
+    /// slots `declaring`.
+    pub(super) fn default_sig_in_frame(
+        &self,
+        mut sig: MethodSig,
+        impl_def: DefId,
+        frame: &[TypeId],
+        declaring: Vec<(String, TypeId)>,
+    ) -> Option<MethodSig> {
+        let trait_decl = self.signatures.impl_trait(impl_def)?;
+        sig.trait_args = (self.trait_env.trait_type_params(trait_decl).iter())
+            .map(|param| ParamRef::declared(param, &self.resolutions))
+            .zip(frame.iter().skip(1).copied())
+            .collect();
+        let in_frame = sig.decl.instantiate(&self.type_table, frame);
+        sig.decl.param_types = in_frame.param_types;
+        if sig.decl.return_type.is_some() {
+            sig.decl.return_type = Some(in_frame.return_type);
+        }
+        let own = sig.decl.type_params.split_off(sig.declaring_split());
+        sig.declaring_slot_count = declaring.len() as u32;
+        sig.declaring_slot_end = sig.declaring_slot_count;
+        sig.declaring_impl = None;
+        sig.decl.type_params = declaring.into_iter().chain(own).collect();
+        Some(sig)
+    }
+
     /// The signature of the function type `type_id` is, behind any references
     /// or fn-type newtypes such as `type Handler = fn(...);`. A parameter
     /// bounded `<F: fn(...)>` is called through its bound.
@@ -2225,6 +2256,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             inst.links = Some(SlotLinks {
                 owners: owners.clone(),
                 names: names.clone(),
+                impl_args: Vec::new(),
                 self_binding: self_type.map(|receiver| SelfBinding::of_static(receiver, None)),
                 span: call.span,
             });
@@ -3132,12 +3164,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 frame,
                 own,
             } => {
-                let mut bindings = (receiver.declaring_trait)
-                    .map(|trait_decl| {
-                        (self.tysys).trait_declared_bindings(trait_decl, &frame.trait_args)
-                    })
-                    .unwrap_or_default();
-                bind_nearer(&mut bindings, frame.impl_bindings);
+                let mut bindings = (self.tysys).frame_bindings(receiver.declaring_trait, &frame);
                 let own = self.value_default_slot_bindings(
                     own.params,
                     own.ids,
@@ -3549,36 +3576,74 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The slots `sig` declares, its block's and then its own, as a bound's
     /// target names them, and the parameters that declare them.
     pub(super) fn sig_slots(&self, sig: &MethodSig) -> (Vec<ParamRef>, Vec<ast::GenericParam>) {
-        let mut names: Vec<ParamRef> = {
-            let table = self.tysys.type_table.borrow();
-            sig.decl.type_params[..sig.declaring_split()]
-                .iter()
-                .map(|(name, slot)| ParamRef {
-                    owner: table.type_param_id(*slot).map(|id| id.owner),
-                    family_decl: None,
-                    name: name.clone(),
-                })
-                .collect()
-        };
+        let mut names: Vec<ParamRef> = (self
+            .declaring_slots(sig)
+            .into_iter()
+            .map(|(param, _)| param))
+        .collect();
         let mut owners = self.declaring_params(&names);
         names.extend(slot_names(&sig.own_params, &self.tysys.resolutions));
         owners.extend(sig.own_params.iter().cloned());
         (names, owners)
     }
 
+    /// The parameters `sig`'s declaring block writes, each with its slot in the
+    /// block's argument list, which is out of declaration order for one nested
+    /// in the target or pushed past a concrete argument.
+    pub(super) fn declaring_slots(&self, sig: &MethodSig) -> Vec<(ParamRef, usize)> {
+        let table = self.tysys.type_table.borrow();
+        sig.declaring_type_params()
+            .iter()
+            .map(|(name, id)| {
+                let slot = table.declared_param(*id);
+                let param = ParamRef {
+                    owner: Some(slot.owner),
+                    family_decl: None,
+                    name: name.clone(),
+                };
+                (param, slot.index as usize)
+            })
+            .collect()
+    }
+
+    /// What the parameters enclosing `sig`'s method stand for, which its bounds
+    /// may name, where the call settles the declaring block's at `impl_args`: a
+    /// slot past them is left out.
+    pub(super) fn static_frame_args(&self, sig: &MethodSig, impl_args: &[TypeId]) -> ParamSpace {
+        let mut space = self.default_trait_args(sig, impl_args);
+        space.extend(
+            (self.declaring_slots(sig).into_iter())
+                .filter_map(|(param, slot)| Some((param, *impl_args.get(slot)?))),
+        );
+        space
+    }
+
+    /// The trait's parameters alone, of [`Self::static_frame_args`], on a trait
+    /// default `sig` inherits.
+    pub(super) fn default_trait_args(&self, sig: &MethodSig, impl_args: &[TypeId]) -> ParamSpace {
+        let mut table = self.tysys.type_table.borrow_mut();
+        let at_args: TypeArgMap = (sig.declaring_type_params().iter())
+            .filter_map(|&(_, id)| {
+                let slot = table.declared_param(id);
+                Some((slot, *impl_args.get(slot.index as usize)?))
+            })
+            .collect();
+        (sig.trait_args.iter())
+            .map(|(param, arg)| (param.clone(), table.substitute_type_params(*arg, &at_args)))
+            .collect()
+    }
+
     /// Each of `sig`'s declaring block's parameters whose argument in
-    /// `impl_type_args` is `unanswered`, by slot and name. The arguments are
-    /// indexed by slot, which a parameter nested in the target or pushed past a
-    /// concrete argument holds out of declaration order.
+    /// `impl_type_args` is `unanswered`, by slot and name.
     pub(super) fn receiver_slots_where(
         &self,
         sig: &MethodSig,
         impl_type_args: &[TypeId],
         unanswered: impl Fn(&Self, Option<&TypeId>) -> bool,
     ) -> Vec<(usize, String)> {
-        sig.declaring_type_params()
-            .iter()
-            .map(|(name, id)| (self.declared_slot(*id) as usize, name.clone()))
+        self.declaring_slots(sig)
+            .into_iter()
+            .map(|(param, slot)| (slot, param.name))
             .filter(|(slot, _)| unanswered(self, impl_type_args.get(*slot)))
             .collect()
     }
@@ -3757,26 +3822,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ),
         };
 
-        let mut new_args: Vec<TypeId> = Vec::with_capacity(n);
-        for (i, p) in space.iter().enumerate() {
-            if !unresolved(self, i) {
-                new_args.push(type_args[i]);
-                continue;
-            }
-            let bounds = self.declared_bounds(p, None, &[], BoundRows::All(effect_rows));
-            let stand_in = self.defer_slot(
-                type_args.get(i).copied(),
-                span,
-                owner.clone(),
-                p.name.clone(),
-                bounds,
-            );
-            new_args.push(stand_in);
-        }
-        *type_args = new_args;
+        let opened: Vec<usize> = (0..n).filter(|&i| unresolved(self, i)).collect();
         let owners: Vec<ast::GenericParam> = space.iter().map(|&p| p.clone()).collect();
+        *type_args = owners
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let inferred = type_args.get(i).copied();
+                match inferred {
+                    Some(answer) if !opened.contains(&i) => answer,
+                    _ => self.defer_slot(inferred, span, owner.clone(), &p.name),
+                }
+            })
+            .collect();
+        let rows = BoundRows::All(effect_rows);
+        self.hold_opened_slots(&owners, type_args, &opened, &[], rows, span);
         let names = slot_names(&owners, &self.tysys.resolutions);
-        self.link_deferred_assoc_equalities(&owners, &names, type_args, None, span);
+        self.link_deferred_assoc_equalities(&owners, &names, type_args, &[], None, span);
     }
 
     /// Shared core of bound-driven inference, used by both the free-function and
@@ -4261,7 +4323,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn inherited_sig_in_block(
         &mut self,
         impl_def: DefId,
-        mut sig: MethodSig,
+        sig: MethodSig,
     ) -> Option<MethodSig> {
         let (target, decl) = {
             let table = self.tysys.type_table.borrow();
@@ -4299,24 +4361,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let frame = self
             .tysys
             .trait_frame_at(Some(&self.annotate_ctx), impl_def, receiver);
-        let in_frame = sig.decl.instantiate(&self.tysys.type_table, &frame);
-        sig.decl.param_types = in_frame.param_types;
-        if sig.decl.return_type.is_some() {
-            sig.decl.return_type = Some(in_frame.return_type);
-        }
-        let own = sig.decl.type_params.split_off(sig.declaring_split());
-        sig.decl.type_params = {
+        let declaring = {
             let table = self.tysys.type_table.borrow();
-            receiver_params
-                .iter()
+            (receiver_params.iter())
                 .map(|&id| (table.name(id), id))
-                .chain(own)
                 .collect()
         };
-        sig.declaring_slot_count = receiver_params.len() as u32;
-        sig.declaring_slot_end = sig.declaring_slot_count;
-        sig.declaring_impl = None;
-        Some(sig)
+        self.tysys
+            .default_sig_in_frame(sig, impl_def, &frame, declaring)
     }
 
     /// The declaring slots' parameters as their declaration wrote them, in the

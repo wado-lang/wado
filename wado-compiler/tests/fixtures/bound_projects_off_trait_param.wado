@@ -1,0 +1,87 @@
+// A method's bound may name the parameter of the trait declaring it. It is read
+// at the argument the implementation gives the trait, whether the block writes
+// the method or inherits the default, and however the call reaches it.
+
+trait Src with () { type Item; fn get(&self) -> Self::Item; }
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+
+struct Ints { n: i32 }
+impl Src for Ints { type Item = i32; fn get(&self) -> i32 { return self.n; } }
+
+struct Plus {}
+impl Conv<i32> for Plus { fn conv(&self, v: i32) -> i32 { return v + 1; } }
+impl Conv<Ints> for Plus { fn conv(&self, v: Ints) -> i32 { return v.n + 10; } }
+
+trait Run<K: Src> with () {
+    fn run<E: Conv<K::Item>>(&self, k: K, e: E) -> i32 { return e.conv(k.get()); }
+    fn st<E: Conv<K::Item>>(k: K, e: E) -> i32 { return e.conv(k.get()); }
+    fn whole<E: Conv<K>>(k: K, e: E) -> i32 { return e.conv(k); }
+}
+
+struct A {}
+struct B<T> { t: T }
+impl Run<Ints> for A {}
+impl<T: Src> Run<T> for B<T> {}
+
+struct Written<T> { t: T }
+impl<T: Src> Run<T> for Written<T> {
+    fn run<E: Conv<T::Item>>(&self, k: T, e: E) -> i32 { return e.conv(k.get()) + 100; }
+    fn st<E: Conv<T::Item>>(k: T, e: E) -> i32 { return e.conv(k.get()) + 100; }
+}
+
+fn via<K: Src, R: Run<K>, E: Conv<K::Item>>(r: &R, k: K, e: E) -> i32 {
+    return r.run(k, e);
+}
+fn via_static<K: Src, R: Run<K>, E: Conv<K::Item> + Conv<K>>(_r: R, k: K, e: E) -> i32 {
+    return R::st(k, e) + R::whole(k, e);
+}
+
+test "inherited instance method" {
+    assert A {}.run(Ints { n: 1 }, Plus {}) == 2;
+    assert B { t: Ints { n: 0 } }.run(Ints { n: 2 }, Plus {}) == 3;
+}
+
+test "inherited static" {
+    assert A::st(Ints { n: 1 }, Plus {}) == 2;
+    assert A::whole(Ints { n: 1 }, Plus {}) == 11;
+    assert B::<Ints>::st(Ints { n: 1 }, Plus {}) == 2;
+    assert B::<Ints>::st::<Plus>(Ints { n: 1 }, Plus {}) == 2;
+    assert Run::<Ints, Self = A>::st(Ints { n: 1 }, Plus {}) == 2;
+}
+
+test "written method" {
+    assert Written { t: Ints { n: 0 } }.run(Ints { n: 2 }, Plus {}) == 103;
+    assert Written::<Ints>::st(Ints { n: 1 }, Plus {}) == 102;
+    assert Written::st(Ints { n: 1 }, Plus {}) == 102;
+    assert B::st(Ints { n: 1 }, Plus {}) == 2;
+}
+
+test "through a bound" {
+    assert via(&A {}, Ints { n: 3 }, Plus {}) == 4;
+    assert via_static(A {}, Ints { n: 1 }, Plus {}) == 13;
+}
+
+// The block's parameter shares the trait parameter's name and is another one.
+trait Named<K> with () {
+    fn named<E: Conv<K>>(&self, k: K, e: E) -> i32 { return e.conv(k); }
+}
+impl<K> Named<i32> for B<K> {}
+
+test "a block parameter of the same name" {
+    assert B { t: true }.named(2, Plus {}) == 3;
+}
+
+// The block gives the trait's parameters in another order than its own.
+trait Rev<X, Y> with () {
+    fn rev<E: Conv<Y>>(_x: X, y: Y, e: E) -> i32 { return e.conv(y); }
+}
+struct Pair<X, Y> { x: X, y: Y }
+impl<X, Y> Rev<Y, X> for Pair<X, Y> {}
+
+test "swapped parameters" {
+    assert Pair::<i32, bool>::rev(true, 1, Plus {}) == 2;
+    assert Pair::rev(true, 1 as i32, Plus {}) == 2;
+}
+
+__DATA__
+{"test": {}}

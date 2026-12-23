@@ -1,8 +1,6 @@
 //! A static call a value blanket (`impl<T: Bound> Trait for T`) answers: which
 //! blankets cover a receiver, and the template instantiated at it.
 
-use std::sync::Arc;
-
 use super::Elaborator;
 use super::call::ArgSite;
 use super::call::CalleeSignature;
@@ -14,14 +12,13 @@ use super::call::SettledFrame;
 use super::instantiate::InstanceKind;
 use super::method_call::UnappliedStatic;
 use super::method_lookup::MethodInferenceInput;
-use super::method_lookup::settled_impl_args;
+use super::method_lookup::settled_args;
 use super::sem::types::StaticMethodDispatch;
 use super::sig::MethodSig;
 use super::sig::Param;
 use super::static_call::ReceiverId;
 use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
-use super::trait_env::ImplTargetKey;
 use super::trait_env::TraitEnv;
 use super::trait_query::SelfBinding;
 use super::trait_query::Unsettled;
@@ -64,7 +61,8 @@ pub(super) struct BlanketStatic {
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Every value blanket supplying a static `method_name` that the receiver's
-    /// bounds admit, in the order the blocks were written. The bounds are read
+    /// bounds admit, in the order the blocks were written: those some instance
+    /// meets, where the receiver leaves a variable open. The bounds are read
     /// at the receiver itself, not through its newtype chain: each link is
     /// asked on its own. Facts only: which of several answers is
     /// [`Elaborator::resolve_static_callee`]'s to decide.
@@ -72,35 +70,30 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         receiver_type_id: TypeId,
         method_name: &str,
-    ) -> Vec<BlanketStatic> {
-        self.tysys
-            .trait_env
-            .blanket_impls
-            .values()
-            .flatten()
-            .filter(|b| b.receiver == BlanketReceiver::Value)
-            .filter(|b| {
-                let target = ImplTargetKey::TypeParam {
-                    owner: b.def,
-                    name: b.param.clone(),
-                };
-                self.static_method_entries(&target, method_name)
-                    .next()
-                    .is_some()
-            })
-            .filter(|b| {
-                b.bounds.iter().all(|bound| {
-                    bound.trait_.as_ref().is_some_and(|bound_trait| {
+    ) -> Vec<(BlanketStatic, MethodSig)> {
+        let is_newtype = (self.tysys.type_table.borrow()).is_newtype(receiver_type_id);
+        let scope = self.type_lookup();
+        self.value_blanket_statics(&self.tysys.trait_env, method_name)
+            .into_iter()
+            .filter(|(blanket, _)| {
+                // What the base derives is the base link's to answer with.
+                !is_newtype
+                    || (blanket.bounds.iter().filter_map(|b| b.trait_.as_ref())).all(|bound| {
                         self.tysys.type_implements_trait_here(
                             &self.annotate_ctx,
-                            &self.type_lookup(),
+                            &scope,
                             receiver_type_id,
-                            bound_trait,
+                            bound,
                         )
                     })
-                })
             })
-            .filter_map(|b| self.blanket_static(b))
+            .filter(|(blanket, _)| {
+                let slots = self.blanket_block_slots(blanket.def, receiver_type_id, &[]);
+                self.tysys
+                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &slots, Unsettled::MayHold)
+                    .is_none()
+            })
+            .filter_map(|(blanket, sig)| Some((self.blanket_static(blanket)?, sig)))
             .collect()
     }
 
@@ -136,6 +129,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .expect("the resolution picks a blanket the index holds")
     }
 
+    fn picked_blanket_sig(&self, blanket: DefId, method: &str) -> MethodSig {
+        self.tysys
+            .blanket_static_sig(blanket, method)
+            .expect("a blanket is a candidate only where it supplies the static")
+    }
+
     /// The value parameters and the result of the blanket's static `method`
     /// with the block's parameters as `block_slots` settles them: the template
     /// is written against the receiver param, so `-> Self` / `-> T` lands on
@@ -147,15 +146,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method: &str,
         block_slots: &TypeArgMap,
     ) -> (Vec<TypeId>, TypeId) {
-        let method_def = self
-            .tysys
-            .declared_method(blanket, method)
-            .expect("a blanket is a candidate only where it declares the method");
-        let sig = self
-            .tysys
-            .signatures
-            .method_sig(method_def)
-            .expect("the decl pass records every impl-declared method's signature");
+        let sig = self.picked_blanket_sig(blanket, method);
         let template_params = sig.value_param_types();
         let template_return = sig.decl.return_type.unwrap_or(TypeTable::UNIT);
         let param_types = template_params
@@ -241,22 +232,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } = self.picked_blanket_static(blanket);
 
         let template_name = MethodName::format_local(&binder, Some(&trait_name), method);
-        // The blanket's own declaration of the method: its bucket is keyed by
-        // the receiver *param*, which no name written at a call site reaches.
-        let method_def = self
-            .tysys
-            .declared_method(blanket_def, method)
-            .expect("a blanket is a candidate only where it declares the method");
-        // Conformance refuses an unavailable blanket member, so the edge alone.
+        let sig = self.picked_blanket_sig(blanket_def, method);
+        let method_def = sig.def;
         if let Some(use_id) = method_id {
             let node = self.tysys.resolutions.defs().ast_id(method_def);
             self.record_reference_to_def(use_id, node);
         }
-        let sig = self
-            .tysys
-            .signatures
-            .method_sig(method_def)
-            .expect("the decl pass records every impl-declared method's signature");
+        if self.report_unavailable(method_def, span) {
+            return Some(TypeTable::ERROR);
+        }
         // Its defaults come from the template's own signature: no receiver-keyed
         // lookup reaches a blanket, so the call site brings none.
         let static_method_defaults = Param::named_defaults(&sig.params);
@@ -271,9 +255,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let blanket_slot = self.tysys.blanket_param_slot(blanket_def, &blanket_param);
         let trait_decl = trait_name.canonical();
         let self_binding = SelfBinding::of_static(receiver_type_id, trait_decl);
-        // A bound on the method may name the blanket's parameter, which the
-        // receiver settles.
-        let impl_args = settled_impl_args(&slot_type_bindings(
+        // A bound on the block's own parameters may name the blanket's, which
+        // the receiver settles.
+        let receiver_arg = settled_args(&slot_type_bindings(
             &self.tysys.type_table,
             &[blanket_slot],
             &[receiver_type_id],
@@ -320,7 +304,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             // One the call typed its arguments without is solved from them
             // now, as the method's own slots are below.
-            let (_, owners) = self.sig_slots(sig);
+            let (_, owners) = self.sig_slots(&sig);
             let (open_slots, open_params): (Vec<TypeId>, Vec<ast::GenericParam>) =
                 sig.decl.type_params[..sig.declaring_split()]
                     .iter()
@@ -347,7 +331,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         expected_return_type: expected_type,
                         self_binding,
                         declaring_module: Some(blanket_module.clone()),
-                        impl_args: &impl_args,
+                        impl_args: &receiver_arg,
                         inst: None,
                         span,
                     },
@@ -372,6 +356,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let block_slots = self.blanket_block_slots(blanket_def, receiver_type_id, &trait_args);
         let (param_types, return_type) = self.blanket_static_in(blanket_def, method, &block_slots);
+        // The template is written against the blanket parameter, which the
+        // monomorphizer binds to the receiver. A default and a bound of the
+        // method read the block's parameters as the call solved them.
+        let frame = SettledFrame::of_block(
+            &mut self.tysys.type_table.borrow_mut(),
+            blanket_def,
+            &block_slots,
+        );
+        let impl_args = self.tysys.frame_args(trait_decl, &frame);
 
         let mut written = method_type_args.to_vec();
         if self.group_variadic_type_args_of(method, &own_params, &mut written, span) {
@@ -488,14 +481,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }),
             method_info: Some(method_info),
         };
-        // The template is written against the blanket parameter, which the
-        // monomorphizer binds to the receiver. A default reads the method's own
-        // slots as the call solved them.
-        let frame = SettledFrame::of_block(
-            &mut self.tysys.type_table.borrow_mut(),
-            blanket_def,
-            &block_slots,
-        );
         self.record_default_walk(
             DefaultsAt { id: call_id, span },
             args,
@@ -545,17 +530,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .blanket()?;
         let (param_types, return_type) =
             self.picked_blanket_static_at(blanket, method_name, receiver_type, &[]);
-        let sig = self
-            .tysys
-            .declared_method(blanket, method_name)
-            .and_then(|method| self.tysys.signatures.method_sig(method))
-            .expect("the decl pass records every impl-declared method's signature");
+        let sig = self.picked_blanket_sig(blanket, method_name);
         // A block parameter only the trait's arguments set, which the
         // receiver leaves open, is the call's to settle beside the method's
         // own: `A` in `impl<A, T: Marked> Put<A> for T`.
         let settled = self.blanket_block_slots(blanket, receiver_type, &[]);
         let split = sig.declaring_split();
-        let (names, owners) = self.sig_slots(sig);
+        let (names, owners) = self.sig_slots(&sig);
         assert!(
             names.len() == sig.decl.type_params.len() && owners.len() == names.len(),
             "a signature's slots and their declarations are parallel"
@@ -614,40 +595,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let some_instance = self
             .spelled_at_vars(receiver)
             .expect("an unapplied generic is a declaration");
-        let trait_env = Arc::clone(&self.tysys.trait_env);
-        let admitting: Vec<&MethodSig> = self
-            .value_blanket_statics(&trait_env, method_name)
-            .into_iter()
-            .filter(|(blanket, _)| {
-                let slots = self.blanket_block_slots(blanket.def, some_instance, &[]);
-                self.tysys
-                    .unmet_slot_bound(&self.annotate_ctx, blanket.def, &slots, Unsettled::MayHold)
-                    .is_none()
-            })
-            .map(|(_, sig)| sig)
-            .collect();
-        let [sig] = admitting[..] else {
+        let admitting = self.applicable_blanket_statics(some_instance, method_name);
+        let [(_, sig)] = &admitting[..] else {
             return None;
         };
         Some(CalleeSignature::of_method(sig, self.sig_slots(sig)))
     }
 
-    /// Each value blanket declaring a static `method_name`, with the
-    /// declaration's signature.
+    /// Each value blanket supplying a static `method_name`, with its signature.
     pub(super) fn value_blanket_statics<'e>(
-        &'e self,
+        &self,
         trait_env: &'e TraitEnv,
         method_name: &str,
-    ) -> Vec<(&'e BlanketImpl, &'e MethodSig)> {
+    ) -> Vec<(&'e BlanketImpl, MethodSig)> {
         trait_env
             .blanket_impls
             .values()
             .flatten()
             .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
             .filter_map(|blanket| {
-                let method = self.tysys.declared_method(blanket.def, method_name)?;
-                let sig = self.tysys.signatures.method_sig(method)?;
-                (sig.self_kind == ast::SelfKind::None).then_some((blanket, sig))
+                Some((
+                    blanket,
+                    self.tysys.blanket_static_sig(blanket.def, method_name)?,
+                ))
             })
             .collect()
     }
@@ -796,6 +766,44 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
+    /// The static `method` value blanket `blanket` supplies: the one it writes,
+    /// or the trait default it inherits, read in the block's own frame.
+    fn blanket_static_sig(&self, blanket: DefId, method: &str) -> Option<MethodSig> {
+        let sig = if let Some(written) = self.declared_method(blanket, method) {
+            self.signatures
+                .method_sig(written)
+                .expect("the decl pass records every impl-declared method's signature")
+                .clone()
+        } else {
+            let declared = (self
+                .signatures
+                .trait_sig(self.signatures.impl_trait(blanket)?)?)
+            .method(method)?;
+            if !declared.is_inherited() {
+                return None;
+            }
+            let block_slots = self.signatures.impl_sig(blanket).type_params.clone();
+            let slot_end = {
+                let table = self.type_table.borrow();
+                (block_slots.iter())
+                    .map(|&(_, id)| table.declared_param(id).index + 1)
+                    .max()
+                    .expect("a blanket declares its receiver")
+            };
+            MethodSig {
+                declaring_slot_end: slot_end,
+                declaring_impl: Some(blanket),
+                ..self.default_sig_in_frame(
+                    declared.sig.clone(),
+                    blanket,
+                    &self.inherited_frame(blanket),
+                    block_slots,
+                )?
+            }
+        };
+        (sig.self_kind == ast::SelfKind::None).then_some(sig)
+    }
+
     /// The type parameter the blanket impl `blanket` targets, `T` in
     /// `impl<A, T: Holder<Item = A>> Trait for T`: its declared slot, which
     /// need not be the first.

@@ -25,10 +25,10 @@ use crate::trait_solver::{
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
     Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-    answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
-    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
-    instance_candidates, mark_rejected, member, owed, pair_comparisons, rank, rank_open, sourced,
-    written_comparison, written_over,
+    answering_link, args_at_members, assoc_is, bound_candidates, bound_candidates_at_any_args,
+    candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
+    impl_binding, instance_candidates, mark_rejected, member, owed, pair_comparisons, rank,
+    rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
@@ -2471,12 +2471,41 @@ impl SolverBridge {
         let ParamBound { trait_, args } =
             self.lowering
                 .bound_named(&table, asked, &place_head(&binders, &table))?;
+        let args = args_at_members(&self.program, &env, &args);
         Ok(Question {
             env,
             ty,
             trait_,
             args,
         })
+    }
+
+    /// `asked` of `type_id` with each argument naming a projection as the type
+    /// the projection reads, where it reads one the table can name.
+    pub(super) fn named_at_members(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        type_id: TypeId,
+        asked: &FqTraitName,
+    ) -> FqTraitName {
+        let Ok(q) = self.question(tysys, ctx, type_id, asked, Variables::Refused) else {
+            return asked.clone();
+        };
+        let mut table = tysys.type_table.borrow_mut();
+        let args = (asked.args().iter().zip(q.args.iter()))
+            .map(|(written, read)| {
+                written
+                    .mentions(&|head| matches!(head, TypeHead::Projection(_)))
+                    .then(|| {
+                        self.lowering
+                            .raise(&self.program, read, &Noted::default(), &[], &mut table)
+                    })
+                    .flatten()
+                    .map_or_else(|| written.clone(), |read| table.fq_type_name(read))
+            })
+            .collect();
+        asked.clone().with_args(args)
     }
 
     /// Whether `type_id`'s `asked` binds its `assoc` to `expected`, as the
@@ -2683,9 +2712,28 @@ impl SolverBridge {
                 holds_with_args(&self.program, &q.env, &q.ty, q.trait_, &q.args),
                 Verdict::Fails
             ),
-            Err(Unsaid::Failed | Unsaid::Open) => true,
+            Err(Unsaid::Failed) => true,
+            Err(Unsaid::Open) => self.may_hold_at_some_args(tysys, ctx, type_id, asked),
             Err(Unsaid::Unsayable) => false,
         }
+    }
+
+    /// [`Self::may_hold`] where an argument `asked` writes is still open: no
+    /// answer to it helps a type with no impl of the trait at any argument.
+    fn may_hold_at_some_args(
+        &self,
+        tysys: &TypeSystem,
+        ctx: &scope::Scope,
+        type_id: TypeId,
+        asked: &FqTraitName,
+    ) -> bool {
+        let Ok(q) = self.question(tysys, ctx, type_id, &asked.head_only(), Variables::Refused)
+        else {
+            return true;
+        };
+        // A bound in force answers for a parameter, and is no candidate.
+        q.ty.mentions(&|_| true)
+            || !bound_candidates_at_any_args(&self.program, &q.env, &q.ty, q.trait_).is_empty()
     }
 
     /// Each anonymous shape `id` is built over, with its lowering: what a

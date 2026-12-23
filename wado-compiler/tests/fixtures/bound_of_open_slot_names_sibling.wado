@@ -1,0 +1,59 @@
+// A type parameter the call leaves open keeps its bounds until a later use
+// answers it. A bound naming another parameter is then read at what the call
+// settled that one to.
+
+trait Src with () { type Item; fn get(&self) -> Self::Item; }
+trait Conv<T> with () { fn conv(&self, v: T) -> i32; }
+
+struct Ints { n: i32 }
+impl Src for Ints { type Item = i32; fn get(&self) -> i32 { return self.n; } }
+
+struct Plus {}
+impl Conv<i32> for Plus { fn conv(&self, v: i32) -> i32 { return v + 1; } }
+impl Conv<Ints> for Plus { fn conv(&self, v: Ints) -> i32 { return v.n + 10; } }
+
+struct Slot<E> { e: Option<E> }
+impl<E> Slot<E> { fn put(&mut self, e: E) { self.e = Option::Some(e); } }
+
+struct Maker<K> { k: K }
+impl<K> Maker<K> {
+    fn empty<E: Conv<K>>(_k: K) -> Slot<E> { return Slot { e: null }; }
+    fn beside<V, E: Conv<V>>(_k: K, _v: V) -> Slot<E> { return Slot { e: null }; }
+    fn method<V, E: Conv<V>>(&self, _v: V) -> Slot<E> { return Slot { e: null }; }
+}
+struct Reader<K> { k: K }
+impl<K: Src> Reader<K> {
+    fn empty<E: Conv<K::Item>>(_k: K) -> Slot<E> { return Slot { e: null }; }
+}
+struct Two<K, E> { k: K, e: Option<E> }
+impl<K, E: Conv<K>> Two<K, E> { fn of(k: K) -> Two<K, E> { return Two { k, e: null }; } }
+impl<K, E> Two<K, E> { fn put(&mut self, e: E) { self.e = Option::Some(e); } }
+
+fn free<V, E: Conv<V>>(_v: V) -> Slot<E> { return Slot { e: null }; }
+
+trait Make<K: Src> with () {
+    fn made<E: Conv<K::Item>>(_k: K) -> Slot<E> { return Slot { e: null }; }
+}
+struct Inheriting<T> { t: T }
+impl<T: Src> Make<T> for Inheriting<T> {}
+
+fn n() -> i32 { return 1; }
+
+test "a function" { let mut s = free(n()); s.put(Plus {}); }
+test "a method" { let mut s = Maker { k: true }.method(n()); s.put(Plus {}); }
+test "a static" { let mut s = Maker::beside(true, n()); s.put(Plus {}); }
+test "the block's parameter" { let mut s = Maker::empty(n()); s.put(Plus {}); }
+test "a projection off the block's parameter" {
+    let mut s = Reader::empty(Ints { n: 1 });
+    s.put(Plus {});
+    let mut t = Reader::<Ints>::empty(Ints { n: 1 });
+    t.put(Plus {});
+}
+test "the block's own slots" { let mut s = Two::of(n()); s.put(Plus {}); }
+test "a projection off the trait's parameter" {
+    let mut s = Inheriting::<Ints>::made(Ints { n: 1 });
+    s.put(Plus {});
+}
+
+__DATA__
+{"test": {}}

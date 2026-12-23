@@ -1385,11 +1385,13 @@ impl TraitEnv {
 
     /// [`Self::fq_trait_named_by_impl`] for a bound, which writes its arguments
     /// itself. Naming the two alike is what lets a bound reach its impl.
+    /// `projected` names the projection a site among the arguments writes.
     pub(super) fn fq_trait_named_by_bound(
         &self,
         fq: name::FqTraitName,
         bound: &ast::TraitBound,
         resolutions: &Resolutions,
+        projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
     ) -> name::FqTraitName {
         if bound.type_args.is_empty() {
             return fq;
@@ -1400,7 +1402,7 @@ impl TraitEnv {
         let written = bound
             .type_args
             .iter()
-            .map(|arg| written_type_arg(arg, resolutions))
+            .map(|arg| type_arg_named(arg, resolutions, projected))
             .collect();
         fq.with_args(header.defaults.without_restated(written, None))
     }
@@ -2735,18 +2737,23 @@ pub(super) fn written_binder(
 /// [`name::TypeHead::Unresolved`], and so does a function type whose `with`
 /// clause names an effect that reaches none.
 pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> name::FqTypeName {
-    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> {
-        args.iter()
-            .map(|arg| written_type_arg(arg, resolutions))
-            .collect()
-    };
+    type_arg_named(ty, resolutions, &|_| None)
+}
+
+/// [`written_type_arg`] with each projection named as `projected` answers for
+/// the site writing it.
+fn type_arg_named(
+    ty: &ast::Type,
+    resolutions: &Resolutions,
+    projected: &dyn Fn(ast::AstId) -> Option<name::FqTypeName>,
+) -> name::FqTypeName {
+    let named = |ty: &ast::Type| type_arg_named(ty, resolutions, projected);
+    let nested = |args: &[ast::Type]| -> Vec<name::FqTypeName> { args.iter().map(named).collect() };
     match ty {
         ast::Type::Reference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::ImmutableReference)
+            named(inner).with_reference(name::RefKind::ImmutableReference)
         }
-        ast::Type::MutReference(inner) => {
-            written_type_arg(inner, resolutions).with_reference(name::RefKind::Mut)
-        }
+        ast::Type::MutReference(inner) => named(inner).with_reference(name::RefKind::Mut),
         ast::Type::Tuple(elems) => name::FqTypeName::tuple(nested(elems)),
         ast::Type::TypePackSpread(spread) => {
             // A pack no item owns is a family's, rejected where it is declared.
@@ -2756,7 +2763,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             };
             // `[..i32]` spreads the pack its signature mints, mapped to `i32`.
             if let Some(pack) = resolutions.repeat_pack(spread.id) {
-                let element = written_type_arg(&Type::Named(spread.clone()), resolutions);
+                let element = named(&Type::Named(spread.clone()));
                 return pack_of(pack, &name::repeat_pack_name(&spread.name))
                     .with_args(vec![element]);
             }
@@ -2778,7 +2785,7 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
             name::FqTypeName::function(
                 ft.is_mut,
                 nested(&ft.params),
-                written_type_arg(&ft.return_type, resolutions),
+                named(&ft.return_type),
                 with_clause,
             )
         }
@@ -2797,6 +2804,9 @@ pub(super) fn written_type_arg(ty: &ast::Type, resolutions: &Resolutions) -> nam
                     let ast::Type::NamespacedGeneric(ns) = ty else {
                         unreachable!("only `base::Assoc` resolves to a projection");
                     };
+                    if let Some(answer) = projected(ns.id) {
+                        return answer;
+                    }
                     name::FqTypeName::written_projection(
                         written_binder(base, &ns.namespace, resolutions),
                         &ns.name,

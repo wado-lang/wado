@@ -95,6 +95,9 @@ pub struct TypeTable {
     /// The same bound as the frame walked last reads it: a trait default's
     /// body is walked once per implementing block, `Self` that block's target.
     fn_bounds: IndexMap<TypeParamId, TypeId>,
+    /// What each site writing a projection off a parameter (`T::Item`) names
+    /// in the frame declaring that parameter.
+    declared_projections: IndexMap<AstId, TypeId>,
     /// How each trait spells its generic associated types' own parameters.
     assoc_param_names: IndexMap<AssocParamId, String>,
     /// The id the next [`EffectRef::Var`] takes.
@@ -339,6 +342,7 @@ impl TypeTable {
             declared_fn_bounds: IndexMap::default(),
             declared_params: IndexMap::default(),
             fn_bounds: IndexMap::default(),
+            declared_projections: IndexMap::default(),
             assoc_param_names: IndexMap::default(),
             next_effect_var: 0,
             effect_vars_solved: false,
@@ -3661,6 +3665,18 @@ impl TypeTable {
         self.declared_params.get(&id)
     }
 
+    /// Record that the projection written at `site` names `ty`, as the frame
+    /// declaring the parameter it projects off reads it.
+    pub fn declare_projection(&mut self, site: AstId, ty: TypeId) {
+        self.declared_projections.insert(site, ty);
+    }
+
+    /// What [`Self::declare_projection`] recorded of `site`.
+    #[must_use]
+    pub fn declared_projection(&self, site: AstId) -> Option<TypeId> {
+        self.declared_projections.get(&site).copied()
+    }
+
     /// Record that `id`, a use site's slot, is bounded by `bound` there.
     pub fn bound_at_use(&mut self, id: TypeParamId, bound: TypeId) {
         self.declared_fn_bounds.insert(id, bound);
@@ -4440,11 +4456,6 @@ impl TypeTable {
     pub(crate) fn set_solver(&mut self, solver: Arc<SolverBridge>) {
         self.solver = Some(solver);
         self.member_answers.clear();
-    }
-
-    /// Whether a solver stands to answer an associated type.
-    pub(crate) fn has_solver(&self) -> bool {
-        self.solver.is_some()
     }
 
     /// Take the solver back, so its holder is its only owner while it extends

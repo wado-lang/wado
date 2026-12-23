@@ -1747,22 +1747,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         self.applicable_blanket_statics(receiver_type, method_name)
             .into_iter()
-            .filter_map(|blanket| {
-                let header = &self.tysys.trait_env.impl_headers[&blanket.def];
-                let method_id = header.methods.iter().find(|m| m.name == method_name)?.def;
+            .filter_map(|(blanket, sig)| {
                 let trait_decl = self.tysys.signatures.impl_trait(blanket.def)?;
-                let sig = self
-                    .tysys
-                    .signatures
-                    .method_sig(method_id)
-                    .expect("the decl pass records every impl-declared method's signature");
                 Some(Candidate {
                     supply: Some(TraitSupply {
                         impl_def: blanket.def,
                         trait_decl,
                         trait_name: blanket.trait_name,
                     }),
-                    method_id,
+                    method_id: sig.def,
                     origin: CandidateOrigin::Blanket,
                     selector: Selector::Blanket(sig.value_param_types()),
                     return_type: sig.decl.return_type.unwrap_or(TypeTable::UNIT),
@@ -1997,7 +1990,7 @@ impl TypeSystem {
 
     /// [`Self::trait_frame_at`] the block's own target, its parameters open as
     /// a body the block wrote leaves them.
-    fn inherited_frame(&self, impl_def: DefId) -> Vec<TypeId> {
+    pub(super) fn inherited_frame(&self, impl_def: DefId) -> Vec<TypeId> {
         let target = self.type_table.borrow().impl_target_whole(impl_def);
         self.trait_frame_at(None, impl_def, target)
     }

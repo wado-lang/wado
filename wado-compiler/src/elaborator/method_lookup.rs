@@ -30,7 +30,8 @@ use crate::type_table::{Meet, TargetBinding, TypeTable};
 
 use super::Elaborator;
 use super::call::{
-    CallSolve, DefaultTypeBinding, SettledAs, impl_slot_bindings, slot_names, slot_type_bindings,
+    CallSolve, DefaultTypeBinding, SettledAs, SettledFrame, bind_nearer, impl_slot_bindings,
+    slot_names, slot_type_bindings,
 };
 use super::infer::{infer_var_answers, unify};
 use super::infer_hole::{BoundRows, DeclaredBound, Obligation};
@@ -125,8 +126,8 @@ fn impl_header<'a>(trait_env: &'a TraitEnv, r: &ImplBlockRef) -> &'a ImplHeader 
     &trait_env.impl_headers[&r.0]
 }
 
-/// Each impl parameter the receiver settles to one type, with that type.
-pub(super) fn settled_impl_args(bindings: &[DefaultTypeBinding]) -> ParamSpace {
+/// Each parameter `bindings` settles to one type, with that type.
+pub(super) fn settled_args(bindings: &[DefaultTypeBinding]) -> ParamSpace {
     bindings
         .iter()
         .filter_map(|binding| Some((binding.param.clone(), binding.settled.type_id()?)))
@@ -240,7 +241,7 @@ pub(super) struct MethodInferenceInput<'a> {
     /// [`Elaborator::fill_defaulted_method_type_args`].
     pub declaring_module: Option<ModuleSource>,
     /// The matched `impl` block's parameters at the receiver's arguments
-    /// ([`settled_impl_args`]), which a method bound may name: `R` in
+    /// ([`TypeSystem::frame_args`]), which a method bound may name: `R` in
     /// `fn go<T: Mix<R, Out = Q>, Q>` under `impl<R> Holder<R>`.
     pub impl_args: &'a [(ParamRef, TypeId)],
     /// The slots as `args` were resolved through them
@@ -882,9 +883,29 @@ impl TypeSystem {
             .collect()
     }
 
+    /// What the parameters enclosing a method stand for where it was selected
+    /// through `frame`: the ones `trait_decl`, the trait declaring it, writes,
+    /// and then the block's, the nearer.
+    pub(super) fn frame_bindings(
+        &self,
+        trait_decl: Option<DefId>,
+        frame: &SettledFrame,
+    ) -> Vec<DefaultTypeBinding> {
+        let mut bindings = trait_decl.map_or_else(Vec::new, |trait_decl| {
+            self.trait_declared_bindings(trait_decl, &frame.trait_args)
+        });
+        bind_nearer(&mut bindings, frame.impl_bindings.clone());
+        bindings
+    }
+
+    /// [`Self::frame_bindings`] as a bound of the method reads them.
+    pub(super) fn frame_args(&self, trait_decl: Option<DefId>, frame: &SettledFrame) -> ParamSpace {
+        settled_args(&self.frame_bindings(trait_decl, frame))
+    }
+
     /// The trait declaration's own type parameters, under the names it wrote
     /// them, standing at the arguments this impl supplied.
-    pub(super) fn trait_declared_bindings(
+    fn trait_declared_bindings(
         &self,
         trait_decl: DefId,
         trait_args: &[TypeId],
@@ -2182,17 +2203,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             explicit.len() <= input.own_params.len(),
             "a turbofish must be grouped into the method's packs before it is bound"
         );
-        let impl_args = input.impl_args.to_vec();
-        self.with_type_params_bound(&impl_args, |e| {
-            e.bind_method_type_args_in_impl_frame(explicit, input)
-        })
-    }
-
-    fn bind_method_type_args_in_impl_frame(
-        &mut self,
-        explicit: Vec<TypeId>,
-        input: MethodInferenceInput<'_>,
-    ) -> (Vec<TypeId>, TypeArgMap) {
         let (slots, own_params, impl_args, span) =
             (input.slots, input.own_params, input.impl_args, input.span);
         let self_binding = input.self_binding;
@@ -2204,7 +2214,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow()
             .call_effect_binding(input.param_types, input.args);
-        let mut type_args = self.resolve_method_type_args(explicit, input);
+        let mut type_args =
+            self.with_type_params_bound(impl_args, |e| e.resolve_method_type_args(explicit, input));
         self.settle_unreached_packs(own_params, slots, &mut type_args, &reached);
         let subst = self
             .tysys
@@ -2241,9 +2252,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_return_type,
             self_binding,
             declaring_module,
+            impl_args,
             inst,
             span,
-            ..
         } = input;
 
         // The declaration dispatch selected, in both its forms: the slots to
@@ -2307,6 +2318,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &method_type_params,
             &names,
             &inferred,
+            impl_args,
             Some(self_binding),
             span,
         );

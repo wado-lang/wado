@@ -202,6 +202,14 @@ pub fn holds_with_args(
     Query::new(program, env).holds(ty, trait_, args)
 }
 
+/// `args` with each projection they name replaced by the member it reads:
+/// `Conv<<Ints as Src>::Item>` asks what `Conv<i32>` does.
+#[must_use]
+pub fn args_at_members(program: &Program, env: &Env, args: &WrittenArgs) -> WrittenArgs {
+    let mut query = Query::new(program, env);
+    args.map(|arg| query.normalized(arg))
+}
+
 /// What the bounds in force on the parameter at `index` pin `trait_`'s
 /// `assoc` to, among the bounds whose arguments `at` admits: `None` where
 /// they pin none, or disagree.

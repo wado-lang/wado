@@ -489,7 +489,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A variable for a call's type argument `slot` nothing answered yet,
     /// reported at the end of the body as `param_name` [`owner`](
     /// TypeError::cannot_infer_owner) if nothing does. A variable inference
-    /// already put there takes the blame and the bounds: a second one would
+    /// already put there takes the blame: a second one would
     /// orphan it, which the sweep would then pin to `error` behind a diagnostic
     /// nobody asked for.
     pub(super) fn defer_slot(
@@ -497,23 +497,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         slot: Option<TypeId>,
         span: Span,
         owner: String,
-        param_name: String,
-        bounds: Vec<DeclaredBound>,
+        param_name: &str,
     ) -> TypeId {
         let blame = Blame {
             span,
-            param: Some(param_name.clone()),
+            param: Some(param_name.to_string()),
             owner,
         };
         let existing = slot.filter(|&t| self.tysys.type_table.borrow().contains_infer_var(t));
         let var = match existing {
             Some(var) => var,
-            None => self.mint_infer_var_named(&param_name),
+            None => self.mint_infer_var_named(param_name),
         };
         // The site words the report: the blame the variable was minted with
         // knows only the declaration.
         self.infer_holes.vars.reword_class(var, blame);
-        self.attach_infer_var_bounds(var, param_name, bounds, span);
         var
     }
 
@@ -1476,6 +1474,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `names` and `args` list, in their order. `self_binding` is what `Self`
     /// means at the call.
     pub(super) fn link_deferred_assoc_equalities(
+        &mut self,
+        owners: &[GenericParam],
+        names: &[ParamRef],
+        args: &[TypeId],
+        impl_args: &[(ParamRef, TypeId)],
+        self_binding: Option<SelfBinding>,
+        span: Span,
+    ) {
+        self.with_type_params_bound(impl_args, |e| {
+            e.link_deferred_assoc_equalities_in_impl_frame(owners, names, args, self_binding, span);
+        });
+    }
+
+    fn link_deferred_assoc_equalities_in_impl_frame(
         &mut self,
         owners: &[GenericParam],
         names: &[ParamRef],

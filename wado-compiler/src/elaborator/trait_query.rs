@@ -1253,10 +1253,17 @@ impl TypeSystem {
         if bound.type_args.is_empty() {
             return Some(named);
         }
-        Some(
-            self.trait_env
-                .fq_trait_named_by_bound(named, bound, &self.resolutions),
-        )
+        Some(self.trait_named_by_bound(named, bound))
+    }
+
+    /// `named` at the arguments `bound` writes for it, each projection among
+    /// them under the trait its declaration's own frame read it by.
+    fn trait_named_by_bound(&self, named: FqTraitName, bound: &ast::TraitBound) -> FqTraitName {
+        let table = self.type_table.borrow();
+        self.trait_env
+            .fq_trait_named_by_bound(named, bound, &self.resolutions, &|site| {
+                Some(table.fq_type_name(table.declared_projection(site)?))
+            })
     }
 
     /// The first of `bounds` that `type_id` does not answer, each at the
@@ -1278,10 +1285,6 @@ impl TypeSystem {
             .iter()
             .map(|trait_| ctx.trait_awaits_pending_call(&table, trait_))
             .collect();
-        let unsettled = match unsettled {
-            Unsettled::MayHold if table.infer_vars_in(type_id).is_empty() => Unsettled::Fails,
-            Unsettled::MayHold | Unsettled::Fails => unsettled,
-        };
         drop(table);
         bounds
             .iter()
@@ -2895,11 +2898,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let fq_trait_name = FqTraitName::declared(self.tysys.resolutions.defs(), decl);
         // The arguments the bound writes name the trait the way the impl that
         // answers it is named, so `T: Add<String>` reaches `impl Add<String>`.
-        let fq_trait_name = self.tysys.trait_env.fq_trait_named_by_bound(
-            fq_trait_name,
-            &bound,
-            &self.tysys.resolutions,
-        );
+        let fq_trait_name = self.tysys.trait_named_by_bound(fq_trait_name, &bound);
         // An inherited bound wrote its arguments in the declaring trait's
         // parameter space, so a spelling read here means the wrong binder.
         let pick = args_to_resolve(&bound);
@@ -3420,6 +3419,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         effect_rows: &EffectRows,
         span: Span,
     ) {
+        self.with_type_params_bound(impl_args, |e| {
+            e.enforce_type_arg_bounds_in_impl_frame(
+                params,
+                type_args,
+                impl_args,
+                self_binding,
+                effect_rows,
+                span,
+            );
+        });
+    }
+
+    fn enforce_type_arg_bounds_in_impl_frame(
+        &mut self,
+        params: &[ast::GenericParam],
+        type_args: &[TypeId],
+        impl_args: &[(ParamRef, TypeId)],
+        self_binding: Option<SelfBinding>,
+        effect_rows: &EffectRows,
+        span: Span,
+    ) {
         let at_call = self.tysys.call_site_types(params, type_args, impl_args);
         let frame_binders = self.frame_binder_names();
         let site = ParamRef::space(params, type_args, &self.tysys.resolutions);
@@ -3750,6 +3770,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return true;
         }
         let type_name = self.tysys.type_id_to_string(type_arg);
+        let trait_ = &self.tysys.built_solver().map_or_else(
+            || trait_.clone(),
+            |bridge| bridge.named_at_members(&self.tysys, &self.annotate_ctx, type_arg, trait_),
+        );
         let reason = trait_
             .canonical()
             .map(|decl| {

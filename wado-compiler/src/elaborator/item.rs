@@ -755,13 +755,14 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         let impl_def = self.tysys.def_at(impl_block.id);
         let mut scope = self.enter_inherited_type_param_scope();
         scope.annotate_ctx.trait_ctx.clear_binders();
-        scope.enter_impl_frame(
+        let impl_type_params = scope.enter_impl_frame(
             impl_def,
             &impl_block.ty,
             impl_block.trait_type.as_ref(),
             impl_is_concrete,
             &impl_block.type_params,
         );
+        let type_params = scope.bound_slots(&impl_type_params);
 
         let target = scope.resolve_type(&impl_block.ty);
         let target_type_args = scope.resolve_written_type_args(&impl_block.ty);
@@ -842,6 +843,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             trait_type_args.clone(),
         );
         let sig = ImplSig {
+            type_params,
             trait_type_args,
             associated_types,
             target_fq,
@@ -970,6 +972,15 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         }
     }
 
+    /// Each of an impl block's `params`, as the frame it was entered in binds
+    /// it.
+    fn bound_slots(&self, params: &[TirTypeParam]) -> Vec<(String, TypeId)> {
+        let bound = &self.annotate_ctx.trait_ctx.type_params;
+        (params.iter())
+            .filter_map(|param| Some((param.name.clone(), bound.get(&param.name)?.type_id)))
+            .collect()
+    }
+
     pub(super) fn enter_impl_method_frame(
         &mut self,
         impl_def: DefId,
@@ -989,16 +1000,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         );
 
         self.reject_second_effect_param(&func.type_params);
-        let declaring_type_params = impl_type_params
-            .iter()
-            .filter_map(|tp| {
-                self.annotate_ctx
-                    .trait_ctx
-                    .type_params
-                    .get(&tp.name)
-                    .map(|b| (tp.name.clone(), b.type_id))
-            })
-            .collect();
+        let declaring_type_params = self.bound_slots(&impl_type_params);
 
         // Only the parameters taking a slot reach the inference cache. The
         // method owns them, so they number from 0 whatever frame walks its body: a
@@ -1706,6 +1708,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     declaring_slot_count,
                     declaring_slot_end,
                     declaring_impl: Some(impl_def),
+                    trait_args: Vec::new(),
                     own_params: own_params_of(&method.type_params),
                     cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                     is_async: method.is_async,
@@ -2456,6 +2459,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         // zero, so the count is also one past its last.
                         declaring_slot_end: decl_slots.len() as u32,
                         declaring_impl: None,
+                        trait_args: Vec::new(),
                         own_params: own_params_of(&method.type_params),
                         cm_name: method.attrs.iter().find_map(Attribute::cm_identifier),
                         is_async: method.is_async,
@@ -2661,6 +2665,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     // the count is also one past its last.
                     declaring_slot_end: decl_slots.len() as u32,
                     declaring_impl: None,
+                    trait_args: Vec::new(),
                     // An `interface` / `resource` operation declares no type
                     // parameters of its own.
                     own_params: Vec::new(),

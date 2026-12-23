@@ -90,7 +90,8 @@ impl ParamRef {
         }
     }
 
-    fn of_binder(binder: ast::AstId, name: &str, resolutions: &Resolutions) -> Self {
+    /// The parameter written `name` at `binder`.
+    pub(super) fn of_binder(binder: ast::AstId, name: &str, resolutions: &Resolutions) -> Self {
         let owner = resolutions.binder_owner(binder);
         Self {
             owner,

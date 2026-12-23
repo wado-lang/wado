@@ -43,7 +43,6 @@ use crate::tir::TypeArgMap;
 use crate::tir::TypeId;
 use crate::token;
 use crate::type_table::TypeTable;
-use std::sync::Arc;
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// The type arguments a `Type::method(..)` call dispatches with: the impl
@@ -77,30 +76,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the method's own slot count says nothing about.
         let expected_args =
             self.expected_receiver_args(callee.receiver, callee.method_name, expected_type);
-        let (method_def, [declaring_slots, own_slots], effect_rows) = self
-            .owner_static_sig(
-                callee.receiver,
-                callee.method_name,
-                SigChoice::Any,
-                &expected_args,
-            )
-            .map_or((None, [0, 0], EffectRows::default()), |sig| {
-                (
-                    Some(sig.def),
-                    [
-                        sig.declaring_type_params().len(),
-                        sig.own_type_params().len(),
-                    ],
-                    self.tysys
-                        .type_table
-                        .borrow()
-                        .call_effect_binding(&sig.decl.param_types, args),
-                )
-            });
+        let sig = self.owner_static_sig(
+            callee.receiver,
+            callee.method_name,
+            SigChoice::Any,
+            &expected_args,
+        );
+        let own_slots = sig.as_ref().map_or(0, |sig| sig.own_type_params().len());
+        let effect_rows = sig.as_ref().map_or_else(EffectRows::default, |sig| {
+            let table = self.tysys.type_table.borrow();
+            table.call_effect_binding(&sig.decl.param_types, args)
+        });
+        let block_declares_none =
+            (sig.as_ref()).is_none_or(|sig| sig.declaring_type_params().is_empty());
         let names_own = !written.is_empty() && !self.turbofish_leaves_slot(&written, own_slots);
         // A turbofish names only the method's own slots, so the receiver's are
         // inferred wherever it declares any.
-        let (impl_args, mut method_args) = if names_own && declaring_slots == 0 {
+        let (impl_args, mut method_args) = if names_own && block_declares_none {
             (Vec::new(), written)
         } else {
             let (impl_args, inferred) = self.infer_static_method_type_args(
@@ -121,10 +113,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // type (`..V` off `Holes`) is projected once the owner is inferred, as
         // the free-function path does; the bound check then sees it concrete.
         if !method_args.is_empty() {
+            let method_def = sig.as_ref().map(|sig| sig.def);
             self.project_assoc_bound_args(method_def, &params, &mut method_args);
         }
         Some(StaticTypeArgs {
             params,
+            sig,
             impl_args,
             method_args,
             effect_rows,
@@ -141,10 +135,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: token::Span,
     ) {
         let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
+        // A call that infers nothing settles no argument of the block.
+        let impl_args = (type_args.sig.as_ref()).map_or_else(Vec::new, |sig| {
+            self.static_frame_args(sig, &type_args.impl_args)
+        });
         self.enforce_type_arg_bounds(
             &type_args.params,
             &type_args.method_args,
-            &[],
+            &impl_args,
             self_binding,
             &type_args.effect_rows,
             span,
@@ -389,48 +387,41 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return;
         }
         let owner = static_slot_owner(&prefix, suffix, !impl_unresolved.is_empty());
-        let trait_env = Arc::clone(&self.tysys.trait_env);
-        let impl_params: &[ast::GenericParam] = sig
-            .declaring_impl
-            .map_or(&[], |def| &trait_env.impl_headers[&def].type_params);
-        for (type_args, unresolved, declaring) in [
-            (&mut *impl_type_args, &impl_unresolved, true),
-            (&mut *method_type_args, &method_unresolved, false),
+        for (type_args, unresolved) in [
+            (&mut *impl_type_args, &impl_unresolved),
+            (&mut *method_type_args, &method_unresolved),
         ] {
             for (slot, name) in unresolved {
                 let inferred = type_args.get(*slot).copied();
                 if type_args.len() <= *slot {
                     type_args.resize(slot + 1, TypeTable::ERROR);
                 }
-                let param = if declaring {
-                    impl_params.iter().find(|p| &p.name == name)
-                } else {
-                    sig.own_params.get(*slot)
-                };
-                let bounds = param.map_or_else(Vec::new, |p| {
-                    self.declared_bounds(p, None, &[], BoundRows::Unbound)
-                });
-                type_args[*slot] =
-                    self.defer_slot(inferred, span, owner.clone(), name.clone(), bounds);
+                type_args[*slot] = self.defer_slot(inferred, span, owner.clone(), name);
             }
         }
         let (names, owners) = self.sig_slots(&sig);
-        let split = sig.declaring_split();
-        let args: Vec<TypeId> = sig
-            .decl
-            .type_params
-            .iter()
-            .enumerate()
-            .map(|(i, &(_, id))| {
-                if i < split {
-                    impl_type_args[self.declared_slot(id) as usize]
-                } else {
-                    method_type_args[i - split]
-                }
-            })
+        let impl_slots = self.declaring_slots(&sig);
+        let args: Vec<TypeId> = (impl_slots.iter())
+            .map(|&(_, slot)| impl_type_args[slot])
+            .chain(method_type_args.iter().copied())
             .collect();
+        let opened: Vec<usize> = (impl_slots.iter().enumerate())
+            .filter(|(_, (_, slot))| impl_unresolved.iter().any(|(open, _)| open == slot))
+            .map(|(i, _)| i)
+            .chain((method_unresolved.iter()).map(|(i, _)| impl_slots.len() + i))
+            .collect();
+        let trait_args = self.default_trait_args(&sig, impl_type_args);
+        let rows = BoundRows::Unbound;
+        self.hold_opened_slots(&owners, &args, &opened, &trait_args, rows, span);
         let self_binding = receiver.map(|receiver| SelfBinding::of_static(receiver, None));
-        self.link_deferred_assoc_equalities(&owners, &names, &args, self_binding, span);
+        self.link_deferred_assoc_equalities(
+            &owners,
+            &names,
+            &args,
+            &trait_args,
+            self_binding,
+            span,
+        );
     }
 
     /// The newtype a static call's receiver is, where it inherits the static

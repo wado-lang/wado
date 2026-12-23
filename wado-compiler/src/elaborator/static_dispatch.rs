@@ -33,7 +33,6 @@ use super::method_call::nominal_receiver;
 use super::method_call::primitive_receiver;
 use super::method_call::primitive_receiver_type;
 use super::method_call::static_call_symbol_name;
-use super::method_lookup::settled_impl_args;
 use super::pending_selection::PendingStatic;
 use super::scope::BoundsOf;
 use super::sem::types::CalleeParams;
@@ -44,6 +43,7 @@ use super::static_call::StaticLookup;
 use super::static_call::StaticQuery;
 use super::trait_env::ImplTargetKey;
 use super::trait_env::written_arg_nodes;
+use super::type_resolution::ParamSpace;
 use super::types::FunctionContext;
 use super::types::TypeError;
 use crate::Span;
@@ -516,13 +516,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return TypeTable::ERROR;
             }
             let qualified = format!("{type_param_name}::{method_name}");
+            let frame = SettledFrame {
+                impl_bindings: Vec::new(),
+                trait_args: method_info_result.trait_args.clone(),
+            };
+            let trait_args = self.tysys.frame_args(trait_decl, &frame);
             let of = Instantiation {
                 kind: InstanceKind::Method,
                 name: &qualified,
                 span: call.span,
                 type_args: &written,
                 self_binding: Some(SelfBinding::of_static(type_param_type_id, trait_decl)),
-                impl_args: &[],
+                impl_args: &trait_args,
             };
             let (mut args, inst) = match pretyped_args {
                 Some(args) => {
@@ -557,7 +562,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     expected_return_type: expected_type,
                     self_binding: SelfBinding::of_static(type_param_type_id, trait_decl),
                     declaring_module: found_trait.module().cloned(),
-                    impl_args: &[],
+                    impl_args: &trait_args,
                     inst: inst.as_ref(),
                     span: call.span,
                 },
@@ -659,10 +664,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 defaults_module,
                 DefaultCallee::Method {
                     receiver: SelfBinding::of_static(type_param_type_id, trait_decl),
-                    frame: SettledFrame {
-                        impl_bindings: Vec::new(),
-                        trait_args: method_info_result.trait_args.clone(),
-                    },
+                    frame,
                     own: OwnSlots {
                         params: &own_params,
                         ids: &method_slots,
@@ -1112,9 +1114,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // the slots' bounds say, as an instance call's does.
         let mut own_inst = None;
         let args: Vec<TypeId> = if let Some(sig) = open_own_slots {
-            let (_, frame) = self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
-            let impl_args = settled_impl_args(&frame.impl_bindings);
+            let (receiver_args, frame) =
+                self.static_impl_bindings(target_type_id, &[], sig.declaring_impl);
             let declaring_trait = self.tysys.signatures.declaring_trait(sig);
+            let impl_args = self.selected_frame_args(sig, declaring_trait, &frame, &receiver_args);
             let (args, inst) = self.resolve_args_through_slots(
                 ctx,
                 &static_call.args,
@@ -1221,15 +1224,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|sig| sig.own_params.clone())
             .unwrap_or_default();
 
-        // A static's own slots, where the spelling wrote none: solved as an
-        // instance call's are, so that what binds them reaches reify rather
-        // than leaving an abstract `U::default()` to be rejected at the
-        // trait-bound check over WIR.
+        // A static's own slots are held to their bounds, and solved as an
+        // instance call's are where the spelling wrote none, so that what
+        // binds them reaches reify rather than leaving an abstract
+        // `U::default()` to be rejected at the trait-bound check over WIR.
         let own_from = callee_sig
             .as_ref()
             .is_some_and(|sig| self.own_from_sig(sig));
         if let Some(sig) = callee_sig
-            && self.turbofish_leaves_slot(&method_type_args, sig.own_params.len())
             && !sig.own_params.is_empty()
             && let Some(receiver) = &lookup_receiver
         {
@@ -1246,8 +1248,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .return_type;
             let declared_return = self.answer_frame_projections(declared_return);
             // A bound on the method may name the block's parameters, which
-            // the receiver settles.
-            let impl_args = settled_impl_args(&frame.impl_bindings);
+            // the receiver settles, or the trait's where it declares the method.
+            let impl_args =
+                self.selected_frame_args(&sig, declaring_trait, &frame, &declaring_args);
             let qualified = format!("{receiver}::{}", static_call.method);
             let (args_at_base, expected_at_base) =
                 self.at_inherited_base(newtype, declaring_link, &args, expected_type);
@@ -1931,6 +1934,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     required_args,
                 )
             })
+    }
+
+    /// What the parameters enclosing the static a resolution selected stand
+    /// for: those `frame` settles, and the trait's on a default `sig` inherits
+    /// at a receiver of `receiver_args`.
+    fn selected_frame_args(
+        &self,
+        sig: &sig::MethodSig,
+        declaring_trait: Option<DefId>,
+        frame: &SettledFrame,
+        receiver_args: &[TypeId],
+    ) -> ParamSpace {
+        let mut args = self.tysys.frame_args(declaring_trait, frame);
+        args.extend(self.default_trait_args(sig, receiver_args));
+        args
     }
 
     /// The signature of the declaration a static resolution selected, read in

@@ -344,7 +344,6 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         // resolved from the names, and a bound's `Self::Assoc` projects off the
         // target. What the target owes is asked once the bounds are in force.
         let (implementing, mut held) = self.holding_bounds(|this| {
-            this.resolve_frame_bounds();
             this.impl_self_binding(&impl_block.ty, impl_block.trait_type.as_ref())
         });
         self.set_self_binding(implementing);
