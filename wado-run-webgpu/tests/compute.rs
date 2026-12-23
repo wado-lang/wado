@@ -388,7 +388,7 @@ const ANGLE_TOLERANCE: f32 = 5e-4;
 fn loam_tolerance(line: &str) -> f32 {
     if line.contains("elementwise") {
         ANGLE_TOLERANCE
-    } else ifline.starts_with("compiled experts held by half") {
+    } else if line.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
     } else if line.starts_with("experts hosted") {
         HOSTED_EXPERTS_TOLERANCE
