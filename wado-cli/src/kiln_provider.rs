@@ -1192,11 +1192,15 @@ impl CliGeneratorProvider {
         module_path: &str,
         host: &FilesystemCompilerHost,
     ) -> Option<ResolvedGenerator> {
-        let identity = self.indexed_identity(module_path, host)?;
+        self.component_of(&self.indexed_identity(module_path, host)?)
+    }
+
+    /// The component this project's cache holds for `identity`.
+    fn component_of(&self, identity: &IndexedGenerator) -> Option<ResolvedGenerator> {
         Some(ResolvedGenerator {
             wasm: std::fs::read(self.component_path(&identity.source_hash)).ok()?,
-            descriptor: identity.descriptor,
-            source_hash: identity.source_hash,
+            descriptor: identity.descriptor.clone(),
+            source_hash: identity.source_hash.clone(),
         })
     }
 
@@ -1233,15 +1237,11 @@ impl CliGeneratorProvider {
                     ..self.clone()
                 };
                 let identity = other.indexed_identity(&built_as, host)?;
-                let wasm = std::fs::read(other.component_path(&identity.source_hash)).ok()?;
+                let generator = other.component_of(&identity)?;
                 // Best-effort, as after a compile.
-                let _ = write_atomic(&self.component_path(&identity.source_hash), &wasm);
+                let _ = write_atomic(&self.component_path(&identity.source_hash), &generator.wasm);
                 self.write_index(module_path, &identity);
-                Some(ResolvedGenerator {
-                    wasm,
-                    descriptor: identity.descriptor,
-                    source_hash: identity.source_hash,
-                })
+                Some(generator)
             },
         )
     }

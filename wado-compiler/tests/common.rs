@@ -45,8 +45,8 @@ pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
 
-/// The allocator `wado` compiles with. glibc's takes over a quarter of an e2e
-/// run's CPU.
+/// The allocator `wado` compiles with, which costs these compiles far less than
+/// the system's.
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
