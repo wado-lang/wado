@@ -687,6 +687,13 @@ Inside a trait, `Self` reaches it at its own parameters: in
 `trait Derived<P>: Base<P>`, an `Item` that only `Base` declares is `Base<P>`'s
 as `Self::Item`.
 
+A trait's parameter after its pack takes no default. A trait reference writes
+the pack's arguments flat, so under `trait Foo<..P, A, B = i32>` nothing would
+say whether the last argument written is `B`. A default ahead of the pack
+(`trait Top<A = i32, ..P>`) is read from the left and is legal. So is one after
+the pack of a type or a function, whose pack can be written as one tuple, which
+says where the pack ends.
+
 A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
 where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
 argument it is written in: a type defined by itself. Two bounds projecting

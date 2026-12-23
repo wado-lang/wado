@@ -594,7 +594,7 @@ impl TraitDeclHeader {
             .filter(|p| p.default.is_none())
             .map(|p| p.name.clone())
             .collect();
-        (!unwritten.is_empty()).then(|| TypeError::UnwrittenTraitArgs {
+        (!unwritten.is_empty()).then(|| TypeError::UnwrittenTypeArgs {
             name: self.name.clone(),
             params: unwritten,
             span,

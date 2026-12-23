@@ -318,6 +318,13 @@ pub(super) fn spawn(command: &Command<'_>, terminal: Option<RawFd>) -> io::Resul
     })
 }
 
+/// Whether `killpg` failed with `err` because no member of the group is left.
+/// Darwin answers `EPERM` when the group holds only zombies, as it does while
+/// `Child::wait` keeps the leader unreaped.
+pub(super) fn group_is_gone(err: &io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(libc::ESRCH | libc::EPERM))
+}
+
 /// How long [`settle`] waits at most.
 const SETTLE_LIMIT: Duration = Duration::from_secs(1);
 

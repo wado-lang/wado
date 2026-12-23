@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use lexopt::Arg::Value;
+use wado_lsp::markdown::{fence_open, matches_fence_close};
 
 use crate::args::{self, CliExit};
-use crate::markdown::{fence_open, matches_fence_close};
 use crate::search::{self, Query};
 
 /// Every bundled document, by the name `wado spec` takes, in reading order.
@@ -90,14 +90,13 @@ impl<'a> Document<'a> {
         let mut headings: Vec<(usize, usize, &str)> = Vec::new();
         let mut fence = None;
         for (i, line) in lines.iter().enumerate() {
-            let trimmed = line.trim_start();
             if let Some(open) = fence {
-                if matches_fence_close(trimmed, &open) {
+                if matches_fence_close(line, &open) {
                     fence = None;
                 }
                 continue;
             }
-            if let Some(open) = fence_open(trimmed) {
+            if let Some(open) = fence_open(line) {
                 fence = Some(open);
                 continue;
             }

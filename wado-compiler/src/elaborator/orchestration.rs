@@ -171,6 +171,25 @@ impl BoundBindingsChecked<'_> {
         }
     }
 
+    /// Report each default `decl` gives a parameter after its pack. A trait
+    /// reference writes its arguments flat, so the last one written is read as
+    /// that parameter or as the pack's last element, and nothing says which.
+    fn reject_defaults_after_pack(&mut self, decl: &ast::TraitDecl) {
+        let mut after = decl.type_params.iter().skip_while(|p| !p.is_pack);
+        let Some(pack) = after.next() else {
+            return;
+        };
+        for param in after {
+            if let Some(default) = &param.default {
+                self.errors.push(TypeError::TraitDefaultAfterPack {
+                    param: param.name.clone(),
+                    pack: pack.name.clone(),
+                    span: default.span(),
+                });
+            }
+        }
+    }
+
     /// Which of `bounds` declares the name `projection` reads off `base`: a
     /// bound on the declaring trait ahead of one inheriting the name. `None`
     /// where the trait whose `Self` `base` is declares it itself, and where
@@ -228,6 +247,7 @@ impl AstVisitor<'_> for BoundBindingsChecked<'_> {
                 .chain(BoundedBinder::list(&decl.type_params))
                 .collect();
             self.reject_cyclic_bound_projections(&binders);
+            self.reject_defaults_after_pack(decl);
         }
         ast::walk_item(self, item);
     }

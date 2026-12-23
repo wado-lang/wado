@@ -623,8 +623,22 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A trait reference leaving out a parameter that has no default.
-    UnwrittenTraitArgs {
+    /// A default on a trait's parameter after its pack.
+    TraitDefaultAfterPack {
+        param: String,
+        pack: String,
+        span: Span,
+    },
+
+    /// A type argument filling a declaration's pack that is not a tuple.
+    PackArgNotTuple {
+        name: String,
+        pack: String,
+        span: Span,
+    },
+
+    /// A trait reference or a type leaving out a parameter that has no default.
+    UnwrittenTypeArgs {
         name: String,
         params: Vec<String>,
         span: Span,
@@ -2075,7 +2089,22 @@ impl TypeError {
                 ),
                 *span,
             ),
-            TypeError::UnwrittenTraitArgs { name, params, span } => {
+            TypeError::TraitDefaultAfterPack { param, pack, span } => (
+                Code::TraitDeclInvalid,
+                format!(
+                    "`{param}` follows the type pack `..{pack}`, so it takes no default; declare `{param}` ahead of the pack, or drop its default"
+                ),
+                *span,
+            ),
+            TypeError::PackArgNotTuple { name, pack, span } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{}` takes its type pack `..{pack}` as one tuple, such as `[i32, bool]`",
+                    unalias_namespace_member(name)
+                ),
+                *span,
+            ),
+            TypeError::UnwrittenTypeArgs { name, params, span } => {
                 let name = unalias_namespace_member(name);
                 let params = params
                     .iter()
