@@ -1,0 +1,60 @@
+// A field, a payload or another newtype's base names a newtype declared after
+// it, whose own base is an associated type a third newtype projects.
+
+variant Held {
+    One(Row),
+    Empty,
+}
+
+struct Table {
+    rows: Rows,
+    first: Row,
+}
+
+type Rows = List<Row>;
+type Row = Batch<Nums>;
+
+struct Nums {}
+
+impl Src for Nums {
+    type Item = i32;
+}
+
+type Batch<T: Src> = List<T::Item>;
+
+trait Src {
+    type Item;
+}
+
+fn total(row: Row) -> i32 {
+    let mut sum = 0;
+    for let n of row {
+        sum += n;
+    }
+    return sum;
+}
+
+test "a field reads a newtype declared after it" {
+    let row: Row = [1, 2];
+    let table = Table { rows: [row, [3]], first: [4, 5] };
+    assert total(table.first) == 9;
+    assert total(table.rows[0]) == 3;
+    assert table.rows[1][0] == 3;
+}
+
+test "a payload reads a newtype declared after it" {
+    let held = Held::One([6]);
+    assert held matches { One(row) && total(row) == 6 };
+}
+
+test "local declarations read each other in any order" {
+    struct Page {
+        rows: Lines,
+    }
+    type Lines = List<Line>;
+    type Line = Batch<Nums>;
+
+    let page = Page { rows: [[7, 8]] };
+    let line: Line = page.rows[0];
+    assert total(line as List<i32> as Row) == 15;
+}

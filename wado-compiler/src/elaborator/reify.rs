@@ -2583,8 +2583,7 @@ impl<'a> Reify<'a> {
             // A local type/impl declaration emits no runtime instruction —
             // declaring a type has no effect at execution time — but its
             // own TIR (struct/newtype) is built here, in reify, from the
-            // durable facts `resolve_local_struct`/`resolve_local_newtype`
-            // recorded. See `reify_local_item`.
+            // durable facts `resolve_local_items` recorded. See `reify_local_item`.
             ast::Stmt::Item(item) => {
                 self.reify_local_item(item);
                 return None;

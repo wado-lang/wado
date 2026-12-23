@@ -1,0 +1,58 @@
+// A newtype over `T::Item` applied to a concrete type names what the impl
+// binds, in every declaration that writes it and whichever comes first.
+
+use { Src, Nums, Batch } from "./sub/assoc_type_through_newtype_lib.wado";
+
+struct Held {
+    nums: Batch<Nums>,
+    mine: Batch<Mine>,
+    nested: Batch<Outer>,
+}
+
+variant Either {
+    Nums(Batch<Nums>),
+    Mine(Batch<Mine>),
+}
+
+type Tags = Batch<Mine>;
+type Beside<U> = [U, Batch<Mine>];
+
+struct Mine {}
+
+// Bound to a newtype whose own base an impl written later answers.
+impl Src for Outer {
+    type Item = Batch<Mine>;
+}
+
+struct Outer {}
+
+impl Src for Mine {
+    type Item = String;
+}
+
+test "a field" {
+    let held = Held { nums: [1, 2], mine: ["a"], nested: [["b", "c"]] };
+    assert held.nums[1] == 2;
+    assert held.mine[0] == "a";
+    assert held.nested[0][1] == "c";
+}
+
+test "a payload" {
+    let nums = Either::Nums([3]);
+    assert nums matches { Nums(b) && b[0] == 3 };
+    let mine = Either::Mine(["d"]);
+    assert mine matches { Mine(b) && b[0] == "d" };
+}
+
+test "a newtype's base" {
+    let tags: Tags = ["e"];
+    assert tags[0] == "e";
+    let beside: Beside<bool> = [true, ["f"]];
+    assert beside.1[0] == "f";
+}
+
+test "one type wherever it is written" {
+    let held = Held { nums: [1], mine: ["a"], nested: [["a"]] };
+    let inner: Batch<Mine> = held.nested[0];
+    assert inner == held.mine;
+}

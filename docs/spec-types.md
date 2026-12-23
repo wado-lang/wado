@@ -1519,9 +1519,8 @@ An annotation that disagrees with the turbofish is an error:
 let n: Box<i32> = Box::<i64> { value: 1 };
 ```
 
-On a variant, the turbofish may follow the case name instead, as in Rust. It
-means the same thing and names every parameter. Writing one on both the type
-and the case is an error.
+On a variant, the turbofish may follow the case name instead, as in Rust, and
+means the same thing. Writing one on both the type and the case is an error.
 
 <!-- {"fixture":"spec_types_inference.wado"} -->
 

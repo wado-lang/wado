@@ -549,6 +549,10 @@ test {
 
 Within trait methods and implementations, `Self::TypeName` refers to the associated type. The type is resolved at compile time based on the implementing type.
 
+An impl's header cannot name an associated type the impl itself binds, as in
+`impl Conv<Self::Item> for X`: the type is bound at the very arguments the
+header writes. One that another trait binds for the target may be named there.
+
 ### Bounded Associated Types
 
 Associated types can have trait bounds that constrain what types can be used as the associated type:

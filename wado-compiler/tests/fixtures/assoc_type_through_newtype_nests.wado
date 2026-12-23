@@ -1,0 +1,41 @@
+// Combinators nest: each newtype's base projects from the one it wraps, whose
+// own answer projects further in. Each level is read once, not once per
+// projection naming it.
+
+trait Src {
+    type Item;
+    type Err;
+}
+
+struct Seed {}
+
+impl Src for Seed {
+    type Item = i32;
+    type Err = String;
+}
+
+type Step<T: Src> = Result<T::Item, T::Err>;
+
+impl<T: Src> Src for Step<T> {
+    type Item = T::Item;
+    type Err = T::Err;
+}
+
+type Both<T: Src> = [T::Item, T::Item, T::Err, T::Err];
+
+impl<T: Src> Src for Both<T> {
+    type Item = T::Item;
+    type Err = T::Err;
+}
+
+struct Held {
+    step: Step<Step<Step<Step<Step<Step<Step<Step<Step<Step<Step<Step<Seed>>>>>>>>>>>>,
+    both: Both<Both<Both<Both<Both<Both<Both<Both<Both<Both<Both<Both<Seed>>>>>>>>>>>>,
+}
+
+test {
+    let held = Held { step: Ok(1), both: [2, 3, "a", "b"] };
+    assert held.step matches { Ok(n) && n == 1 };
+    assert held.both.1 == 3;
+    assert held == held;
+}
