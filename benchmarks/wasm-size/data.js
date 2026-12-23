@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797985771015,
+  "lastUpdate": 1797991223838,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99013,6 +99013,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5ce40141914c7144a4d49190342be51ecdc6b115"
         },
         "date": 1797985769920,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e10ac56e3b66e8fb9872c2b45f47b0a71b080b56",
+          "message": "Merge pull request #3204 from wado-lang/gfx/exciting-noether-lunu8j\n\nfix(sandbox): a child that waited for the terminal on macOS no longer hangs",
+          "timestamp": "2026-12-23T10:40:36+09:00",
+          "tree_id": "774540ac65ae792d047dd3a8684d9417900cf12d",
+          "url": "https://github.com/wado-lang/wado/commit/e10ac56e3b66e8fb9872c2b45f47b0a71b080b56"
+        },
+        "date": 1797991222912,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
