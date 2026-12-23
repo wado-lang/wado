@@ -23,8 +23,8 @@ use wado_host::eval_program::Outcome;
 use wado_host::options::{CliExit, LogLevel, OptLevel, RuntimeKnobs};
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::test_protocol::{
-    EVAL_WITHIN, EXIT_WITHIN, EvalAnswer, FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN,
-    Pending, RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
+    EVAL_WITHIN, EvalAnswer, FLAG, FromRunner, HELLO_WITHIN, Interface, LOAD_WITHIN, Pending,
+    RUN_GRACE, RanTest, SETUP_WITHIN, SILENCE, ToRunner, VERSION, broken, heartbeat,
     receive_within, send,
 };
 use wado_host::test_run::{EPOCH_INTERVAL, Ended, TestClock};
@@ -170,6 +170,10 @@ impl Wire {
 
 /// Why a module or a test fails that waited on a runner that exited.
 const EXITED: &str = "the runner exited";
+
+/// How long `wado` waits for a runner it killed to exit, and so to let go of
+/// its device, before it starts the runner again.
+const EXIT_WITHIN: Duration = Duration::from_secs(10);
 
 /// How often `wado` looks whether a runner it killed has exited.
 const EXIT_POLL: Duration = Duration::from_millis(10);

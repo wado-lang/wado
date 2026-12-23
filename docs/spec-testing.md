@@ -94,7 +94,8 @@ refused before any test runs.
 A runner that goes silent, does not end a test shortly after its timeout, or
 runs an evaluated program for too long is stopped. The test it was running
 fails, as it does where the runner exits. The runner is then started again for
-the tests left. Where it does not start, they fail with the reason.
+the tests left, with a warning. Where it does not start, they fail with the
+reason. A runner found lost between two tests fails neither of them.
 
 `--profile` and `--no-run` do not combine with `--on`.
 

@@ -131,6 +131,10 @@ or breaks the protocol, and then:
    prints a warning with why the runner was given up.
 3. A module the old process held is loaded again when a test of it next runs.
 
+A runner found lost between two tests, such as to a program that a finished test
+left running, fails neither. The warning is all that reports it. A test handed
+over before `wado` sees that the runner exited fails, though it never ran.
+
 A runner that does not start again fails everything left with both reasons, and
 is not tried any more. There is no other limit on starts, since each load or
 test starts the runner at most once.
@@ -207,6 +211,9 @@ device took part in it.
   the test may hold one. XLA's CPU plugin allows that. A TPU's is untried.
 - `<command>` is split at whitespace with no quoting, so neither the runner's
   path nor an argument to it may hold a space.
+- Before it starts the runner again, `wado` waits for the process it started. A
+  runner behind a wrapper that does not `exec` it, or behind `ssh`, may still be
+  exiting then, and may still hold the device.
 - A runner runs one test at a time, even where its device could run several.
 - Every `Load` sends the whole component, even one the runner already holds.
 - `wado` has no transport of its own to another machine. A command that relays
