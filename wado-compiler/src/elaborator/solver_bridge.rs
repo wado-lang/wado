@@ -21,14 +21,14 @@ use crate::tir::{
     EffectRef, InferVarId, REFLECT_NEWTYPE_BASE, ResolvedType, TypeArgMap, TypeId, TypeParamId,
 };
 use crate::trait_solver::{
-    ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
+    ArgDefault, Asking, AssocEquality, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
     Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
     answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
     cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
-    instance_candidates, mark_rejected, member, normalized, owed, pair_comparisons, rank,
-    rank_open, sourced, written_comparison, written_over,
+    instance_candidates, mark_rejected, member, names_unanswered, newtype_base, owed,
+    pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
 };
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -3369,7 +3369,7 @@ impl SolverBridge {
         method_name: &str,
         required_trait: Option<DefId>,
     ) -> Option<u32> {
-        let (found, receiver) = self.call_candidates(
+        let (found, q) = self.call_candidates(
             tysys,
             ctx,
             module,
@@ -3379,7 +3379,7 @@ impl SolverBridge {
             required_trait,
             &[],
         )?;
-        answering_link(&self.program, &receiver, &found.in_scope).map(|(link, _)| link)
+        answering_link(&self.program, &q.env, &q.ty, &found.in_scope).map(|(link, _)| link)
     }
 
     /// Whether an impl of a trait in scope may answer `method_name` on
@@ -3421,7 +3421,7 @@ impl SolverBridge {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let (found, receiver) = self.call_candidates(
+        let (found, q) = self.call_candidates(
             tysys,
             ctx,
             module,
@@ -3435,7 +3435,7 @@ impl SolverBridge {
             Reach::InScope => &found.in_scope,
             Reach::OutOfScope => &found.out_of_scope,
         };
-        let (link, at) = answering_link(&self.program, &receiver, set)?;
+        let (link, at) = answering_link(&self.program, &q.env, &q.ty, set)?;
         let blocks = at
             .into_iter()
             .filter_map(|i| self.impl_def_of(set[i].impl_))
@@ -3455,7 +3455,7 @@ impl SolverBridge {
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
-    ) -> Option<(Candidates, SolverType)> {
+    ) -> Option<(Candidates, CallQuestion)> {
         let q = self.call_question(
             tysys,
             ctx,
@@ -3466,7 +3466,7 @@ impl SolverBridge {
             required_trait,
             required_args,
         )?;
-        Some((self.question_candidates(tysys, &q), q.ty))
+        Some((self.question_candidates(tysys, &q), q))
     }
 
     /// The question [`Self::call_candidates`] asks, as the solver reads it.
@@ -3642,8 +3642,8 @@ impl SolverBridge {
         table: &TypeTable,
         instance: TypeId,
     ) -> Option<(CompilerItem, DefId)> {
-        let (ty, asking) = self.comparison_subject(table, instance)?;
-        let (written, impl_) = comparison_row(&self.program, &asking, &ty)?;
+        let (ty, env) = self.comparison_subject(table, instance)?;
+        let (written, impl_) = comparison_row(&self.program, Asking::first(&env), &ty)?;
         Some((
             self.comparison_item(written),
             self.impl_def_of(impl_)
@@ -3658,19 +3658,16 @@ impl SolverBridge {
         table: &TypeTable,
         instance: TypeId,
     ) -> Option<CompilerItem> {
-        let (ty, asking) = self.comparison_subject(table, instance)?;
-        Some(self.comparison_item(written_comparison(&self.program, &asking, &ty)?))
+        let (ty, env) = self.comparison_subject(table, instance)?;
+        let written = written_comparison(&self.program, Asking::first(&env), &ty)?;
+        Some(self.comparison_item(written))
     }
 
     /// `instance` lowered, where the comparison table pairs `Eq` with `Ord`,
     /// with the closure bound each parameter it names carries, by the position
     /// the parameter is lowered at. A shape the lowering cannot say is one no
     /// source names, so no written impl reaches it.
-    fn comparison_subject(
-        &self,
-        table: &TypeTable,
-        instance: TypeId,
-    ) -> Option<(SolverType, Vec<Option<SolverType>>)> {
+    fn comparison_subject(&self, table: &TypeTable, instance: TypeId) -> Option<(SolverType, Env)> {
         self.program.comparisons?;
         let placed: RefCell<IndexMap<Binder, u32>> = RefCell::new(IndexMap::default());
         let place = |binder: Binder| {
@@ -3679,7 +3676,8 @@ impl SolverBridge {
             Some(*placed.entry(binder).or_insert(next))
         };
         let ty = self.lowering.type_id(table, instance, &place).ok()?;
-        let mut fn_bounds = Vec::new();
+        let mut env = Env::default();
+        let fn_bounds = &mut env.param_fn_bounds;
         loop {
             // Read apart from the loop: lowering a bound places its own binders.
             let next = placed.borrow().get_index(fn_bounds.len()).map(|(&b, _)| b);
@@ -3693,7 +3691,7 @@ impl SolverBridge {
             fn_bounds
                 .push(bound.and_then(|bound| self.lowering.type_id(table, bound, &place).ok()));
         }
-        Some((ty, fn_bounds))
+        Some((ty, env))
     }
 
     fn comparison_item(&self, trait_: TraitDeclId) -> CompilerItem {
@@ -4468,7 +4466,7 @@ impl Readback<'_> {
                 let args = raise_all(written, table)?;
                 match key {
                     DeclKey::Def(def) if table.defs().kind(*def) == DefKind::Newtype => {
-                        let base = self.raise_newtype_base(*head, written, table)?;
+                        let base = self.raise_newtype_base(answer, table)?;
                         Some(table.make_newtype_instance(*def, args, base))
                     }
                     DeclKey::Def(def) => table.make_decl_instance(*def, args),
@@ -4524,22 +4522,19 @@ impl Readback<'_> {
         }
     }
 
-    /// The base newtype `head` wraps at `args`, each projection in it answered:
-    /// the type it is where the declaration is resolved.
-    fn raise_newtype_base(
-        &self,
-        head: TypeDeclId,
-        args: &[SolverType],
-        table: &mut TypeTable,
-    ) -> Option<TypeId> {
+    /// The type the newtype `newtype` wraps. `None` where it holds a projection
+    /// no impl answers.
+    fn raise_newtype_base(&self, newtype: &SolverType, table: &mut TypeTable) -> Option<TypeId> {
         let nested = self.newtypes.get();
         if nested == MAX_NEWTYPE_NESTING {
             return None;
         }
-        let stated = self.program.types.get(&head)?.newtype_base.as_ref()?;
-        let base = stated.map_params(&|i| args.get(i as usize).cloned())?;
+        let base = newtype_base(self.program, Asking::first(self.env), newtype)?;
+        if names_unanswered(&base) {
+            return None;
+        }
         self.newtypes.set(nested + 1);
-        let read = self.raise(&normalized(self.program, self.env, &base), table);
+        let read = self.raise(&base, table);
         self.newtypes.set(nested);
         read
     }

@@ -3,8 +3,9 @@
 //! between them is [`rank`](super::rank).
 
 use super::holds::{
-    AppliedArgs, Verdict, answers_args, answers_named_args, comparison_row, impl_applies,
-    newtype_base, peels_to_never, settles_nothing, withheld_at, written_only_at,
+    AppliedArgs, Asking, MAX_QUESTION_DEPTH, Verdict, answers_args, answers_named_args,
+    comparison_row, impl_applies, newtype_base, peels_to_never, settles_nothing, withheld_at,
+    written_only_at,
 };
 use super::program::{
     Env, ImplDef, ImplId, ImplOrigin, MethodId, ModuleId, ParamArgs, Program, SolverType,
@@ -65,10 +66,11 @@ pub fn candidates(
 #[must_use]
 pub fn answering_link(
     program: &Program,
+    env: &Env,
     receiver: &SolverType,
     candidates: &[Candidate],
 ) -> Option<(u32, Vec<usize>)> {
-    let levels = linked_chain(program, receiver);
+    let levels = linked_chain(program, env, receiver);
     let link_of = |c: &Candidate| levels[c.depth as usize].1;
     let link = candidates.iter().map(link_of).min()?;
     let at = (0..candidates.len())
@@ -87,7 +89,7 @@ pub fn bound_candidates(
     trait_: TraitDeclId,
     args: &WrittenArgs,
 ) -> Vec<Candidate> {
-    let levels = chain(program, ty);
+    let levels = chain(program, env, ty);
     let asked = program.per_param(Some(trait_), args);
     collect(program, env, ty, &[trait_], &asked, |t, _| t == trait_)
         .in_scope
@@ -140,27 +142,26 @@ pub fn instance_candidates(
     trait_: TraitDeclId,
     args: &WrittenArgs,
 ) -> Vec<Candidate> {
-    let levels = chain(program, ty);
+    let env = Env::default();
+    let levels = chain(program, &env, ty);
     // A binder the call leaves open fits any type, so it determines nothing.
     let asked = program
         .args_at(trait_, args, ty)
         .leaving(|arg| matches!(arg, SolverType::Param(_) | SolverType::Pack(_)));
-    collect(program, &Env::default(), ty, &[trait_], &asked, |t, _| {
-        t == trait_
-    })
-    .in_scope
-    .into_iter()
-    .filter(|c| {
-        answers_named_args(
-            program,
-            &program.impls()[&c.impl_],
-            &levels[c.depth as usize],
-            ty,
-            &c.trait_args,
-            args,
-        )
-    })
-    .collect()
+    collect(program, &env, ty, &[trait_], &asked, |t, _| t == trait_)
+        .in_scope
+        .into_iter()
+        .filter(|c| {
+            answers_named_args(
+                program,
+                &program.impls()[&c.impl_],
+                &levels[c.depth as usize],
+                ty,
+                &c.trait_args,
+                args,
+            )
+        })
+        .collect()
 }
 
 /// The written `Ord` impl whose `cmp` the `==` that `c` answers on `receiver`
@@ -172,7 +173,9 @@ pub fn cmp_giving_eq(program: &Program, receiver: &SolverType, c: &Candidate) ->
     if c.trait_ != eq || program.impls()[&c.impl_].origin == ImplOrigin::Written {
         return None;
     }
-    match comparison_row(program, &[], &chain(program, receiver)[c.depth as usize])? {
+    let env = Env::default();
+    let level = &chain(program, &env, receiver)[c.depth as usize];
+    match comparison_row(program, Asking::first(&env), level)? {
         (row, written) if row == ord => Some(written),
         _ => None,
     }
@@ -203,15 +206,17 @@ fn collect(
         Verdict::Fails => {}
     };
     let own_levels = own_levels(receiver);
-    for (depth, ty) in chain(program, receiver).iter().enumerate() {
+    // Each is a question of its own: one that ran too deep refutes no other.
+    let asking = || Asking::first(env);
+    for (depth, ty) in chain(program, env, receiver).iter().enumerate() {
         // `!` holds every trait with no impl answering, so not even a blanket
         // does (spec-types.md § Trait Bounds on `!`).
-        if peels_to_never(program, ty) {
+        if peels_to_never(program, asking(), ty) {
             break;
         }
         let depth = u32::try_from(depth).expect("a chain shorter than 2^32");
         withhold(
-            withheld_at(program, &env.param_fn_bounds, ty),
+            withheld_at(program, asking(), ty),
             program.comparisons.map(|(_, ord)| ord),
             &mut withheld,
             &mut maybe_withheld,
@@ -264,7 +269,7 @@ fn collect(
                 opens_trait_args,
                 is_variadic,
                 known: applies_everywhere && !maybe_withheld.contains(&trait_),
-                settles_nothing: applies_everywhere || settles_nothing(program, def, ty),
+                settles_nothing: applies_everywhere || settles_nothing(program, asking(), def, ty),
             };
             if in_scope.contains(&trait_) {
                 found.in_scope.push(candidate);
@@ -273,7 +278,7 @@ fn collect(
             }
         }
         withhold(
-            written_only_at(program, &env.param_fn_bounds, ty),
+            written_only_at(program, asking(), ty),
             program.hash,
             &mut withheld,
             &mut maybe_withheld,
@@ -321,8 +326,8 @@ fn own_levels(receiver: &SolverType) -> u32 {
 /// A newtype over a reference (`type W = &mut T`) is called as that reference
 /// is, so the walk goes on from `&mut T` to `T`. Any other reference ends it:
 /// the receiver's own is the caller's to peel, in a pass of its own.
-fn chain(program: &Program, receiver: &SolverType) -> Vec<SolverType> {
-    linked_chain(program, receiver)
+fn chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<SolverType> {
+    linked_chain(program, env, receiver)
         .into_iter()
         .map(|(ty, _)| ty)
         .collect()
@@ -333,7 +338,7 @@ fn chain(program: &Program, receiver: &SolverType) -> Vec<SolverType> {
 /// pointee's link, and so does the pointee a newtype over a reference reaches,
 /// so a link is everything one newtype declaration's inherent impls answer
 /// beside.
-fn linked_chain(program: &Program, receiver: &SolverType) -> Vec<(SolverType, u32)> {
+fn linked_chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<(SolverType, u32)> {
     let (through_ref, mut level) = match receiver {
         SolverType::Ref { is_mut, inner } => (Some(*is_mut), Some((**inner).clone())),
         SolverType::Decl(..)
@@ -349,11 +354,12 @@ fn linked_chain(program: &Program, receiver: &SolverType) -> Vec<(SolverType, u3
     let mut link = 0;
     while let Some(ty) = level {
         // A newtype cycle is rejected where it is declared; refusing to walk one
-        // twice keeps a malformed program from hanging the query.
-        if chain.iter().any(|(seen, _)| *seen == ty) {
+        // twice keeps a malformed program from hanging the query. One an
+        // associated type leads to a larger instance of itself never repeats.
+        if link as usize == MAX_QUESTION_DEPTH || chain.iter().any(|(seen, _)| *seen == ty) {
             break;
         }
-        let base = newtype_base(program, &ty);
+        let base = newtype_base(program, Asking::first(env), &ty);
         level = match (&base, &ty) {
             (Some(base), _) => Some(base.clone()),
             (None, SolverType::Ref { inner, .. }) if wrapped => Some((**inner).clone()),

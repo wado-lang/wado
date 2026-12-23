@@ -1,0 +1,25 @@
+// A newtype whose associated type leads to a larger instance of itself has no
+// base, however many times it names the type.
+
+trait Src {
+    type Item;
+}
+
+type Batch<T: Src> = [T::Item, T::Item];
+
+struct Grows<T> {
+    value: T,
+}
+
+impl<T> Src for Grows<T> {
+    type Item = Batch<Grows<Grows<T>>>;
+}
+
+struct Holder {
+    batch: Batch<Grows<i32>>,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": "unknown type 'T::Item'"}

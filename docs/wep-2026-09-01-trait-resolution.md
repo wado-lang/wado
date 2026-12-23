@@ -662,10 +662,14 @@ signature names one before the declarations it would need are resolved
 (`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
 headers alone, which lower from their source, until the declaration passes end
 and the full one replaces it. That solver needs no header resolved, so a
-declaration may come before the impl it needs. An
-answer holding a newtype reads back with the newtype's base normalized too: a
-newtype's identity includes its base, and `Batch<Nums>` under
-`type Batch<T: Src> = List<T::Item>` is one type wherever it is written.
+declaration may come before the impl it needs.
+
+A newtype's identity includes its base, so its base is one type wherever it is
+read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
+`List<i32>`. Three rules keep it so. Every reader in the solver asks
+`newtype_base`, which normalizes the base. An answer holding a newtype reads
+back with that base. Every newtype is declared before any field or payload is
+resolved, each after those its base names.
 
 ### One resolution for every call form
 
@@ -945,6 +949,7 @@ since a qualified call binds `Self` from its receiver argument.
 
 A bound whose question grows at each step never repeats one, so the solver
 stops at a fixed depth of open questions and answers that the bound is not
-met. The report then says the type does not implement the trait, not that the
+met. So is every other bound the outermost question has left to ask, which
+keeps one that grows in two directions from taking exponential time. The report then says the type does not implement the trait, not that the
 question never ends. Selection also reads that answer as a refuted candidate,
 so it may pick another impl where one applies.

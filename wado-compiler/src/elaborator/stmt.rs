@@ -21,7 +21,7 @@ use super::held_mut_ref::Holder;
 use super::infer_hole::WrittenHole;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
-use super::orchestration::{CircularNewtypes, refused_expanding};
+use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::type_resolution::slot_type_ids;
 use super::types::{BindingSite, FunctionContext, MustBind, TypeError};
@@ -39,7 +39,7 @@ use crate::elaborator::sem::types::{
 };
 use crate::elaborator::trait_env::written_type_source;
 use crate::elaborator::trait_query::assoc_const_owner;
-use crate::elaborator::types::{GenericNewtypeInfo, ImplMemberKind, ParamSlot, StructFieldInfo};
+use crate::elaborator::types::{ImplMemberKind, ParamSlot, StructFieldInfo};
 use crate::elaborator::util::reserve_float_pattern_locals;
 use crate::name::{
     Receiver, constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
@@ -177,7 +177,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => None,
             })
             .collect();
-        let circular = CircularNewtypes::of(items.iter().copied(), &self.tysys.resolutions);
+        let newtypes = NewtypeGraph::of(items.iter().copied(), &self.tysys.resolutions);
+        let circular = newtypes.circular();
+        let newtypes = newtypes.in_order();
         if !circular.members.is_empty() {
             Rc::make_mut(&mut self.tysys.data)
                 .circular_newtypes
@@ -188,7 +190,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         // A local may name one declared after it, or itself, so what the
         // types owe is asked once every local is stated to the solver.
-        let ((), held) = self.holding_bounds(|this| this.resolve_local_items(&items));
+        let ((), held) = self.holding_bounds(|this| this.resolve_local_items(&items, &newtypes));
         let defs: Vec<DefId> = items
             .iter()
             .filter(|item| matches!(item, ast::Item::Struct(_) | ast::Item::Newtype(_)))
@@ -242,33 +244,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .resolve_field_defaults(struct_decl, &field_types);
     }
 
-    /// Structs, then newtypes to a fixpoint (a base may name a later one),
-    /// then struct fields.
-    fn resolve_local_items(&mut self, items: &[&ast::Item]) {
+    /// Structs, then `newtypes`, the newtypes of `items` each after those its
+    /// base names, then struct fields.
+    fn resolve_local_items(&mut self, items: &[&ast::Item], newtypes: &[(DefId, &ast::Newtype)]) {
         for item in items {
             if let ast::Item::Struct(struct_decl) = item {
                 self.declare_local_struct(struct_decl);
             }
         }
-        let newtypes = || {
-            items.iter().filter_map(|item| match item {
-                ast::Item::Newtype(newtype_decl) => Some(newtype_decl),
-                _ => None,
-            })
-        };
-        let mut pending: Vec<&ast::Newtype> = newtypes().collect();
-        while !pending.is_empty() {
-            let before = pending.len();
-            pending.retain(|newtype_decl| !self.resolve_local_newtype(newtype_decl));
-            if pending.len() == before {
-                break;
-            }
-        }
-        // A generic one is declared before its base resolves, which may name
-        // any newtype above.
-        for newtype_decl in newtypes().filter(|decl| !decl.type_params.is_empty()) {
-            self.resolve_generic_newtype_base(newtype_decl);
-        }
+        self.declare_newtypes(newtypes);
+        (self.sem.decls.fn_local_items)
+            .extend(newtypes.iter().map(|(def, decl)| (decl.name.clone(), *def)));
         for item in items {
             self.resolve_local_item(item);
         }
@@ -484,46 +470,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for (name, span) in bad {
             let _ = self.emit(TypeError::SpreadOfNonPack { name, span });
         }
-    }
-
-    /// Resolve a local newtype, reporting whether its base came out known.
-    ///
-    /// An unknown base registers nothing: a newtype registered against
-    /// `UNKNOWN` is indistinguishable from a real one, and the next round of
-    /// the caller's fixpoint would bind a dependent to it and keep it.
-    fn resolve_local_newtype(&mut self, newtype_decl: &ast::Newtype) -> bool {
-        // A generic one names no single type: each instantiation resolves the
-        // base AST with its arguments substituted, so what is recorded is the
-        // declaration — the same entry a module-level generic newtype makes.
-        let def = self.tysys.def_at(newtype_decl.id);
-        let base = self.tysys.data.newtype_base(def, newtype_decl);
-        if !newtype_decl.type_params.is_empty() {
-            self.sem
-                .decls
-                .local
-                .generic_newtypes
-                .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
-            self.sem
-                .decls
-                .fn_local_items
-                .insert(newtype_decl.name.clone(), def);
-            return true;
-        }
-        let base_type_id = self.resolve_type(&base);
-        if base_type_id == TypeTable::UNKNOWN {
-            return false;
-        }
-        self.sem.decls.local.declare_newtype(
-            &self.tysys.type_table,
-            def,
-            newtype_decl.id,
-            base_type_id,
-        );
-        self.sem
-            .decls
-            .fn_local_items
-            .insert(newtype_decl.name.clone(), def);
-        true
     }
 
     pub(super) fn resolve_labeled_block(

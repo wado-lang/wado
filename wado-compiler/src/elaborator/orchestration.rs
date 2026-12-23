@@ -599,14 +599,17 @@ pub(super) struct CircularNewtypes {
     pub(super) errors: Vec<(DefId, TypeError)>,
 }
 
-impl CircularNewtypes {
-    /// Judged among the newtypes of `items`. A base names what an application
-    /// in it leaves to its declaration's defaults too: `B<i32>` under
+/// The newtypes some items declare, and those among them each one's base names.
+pub(super) struct NewtypeGraph<'i> {
+    newtypes: IndexMap<DefId, &'i ast::Newtype>,
+    named: IndexMap<DefId, Vec<DefId>>,
+}
+
+impl<'i> NewtypeGraph<'i> {
+    /// Read off the newtypes of `items`. A base names what an application in it
+    /// leaves to its declaration's defaults too: `B<i32>` under
     /// `type B<T, U = A>` is `B<i32, A>`.
-    pub(super) fn of<'i>(
-        items: impl IntoIterator<Item = &'i Item>,
-        resolutions: &Resolutions,
-    ) -> Self {
+    pub(super) fn of(items: impl IntoIterator<Item = &'i Item>, resolutions: &Resolutions) -> Self {
         let items: Vec<&Item> = items.into_iter().collect();
         let newtypes: IndexMap<DefId, &ast::Newtype> = items
             .iter()
@@ -676,9 +679,40 @@ impl CircularNewtypes {
                 (*def, walk.found)
             })
             .collect();
-        let mut circular = Self::default();
+        Self { newtypes, named }
+    }
+
+    /// Every newtype, each after those its base names, so that a base resolves
+    /// against bases already resolved. The members of a cycle keep the order
+    /// they are met in: none of their bases is resolved.
+    pub(super) fn in_order(&self) -> Vec<(DefId, &'i ast::Newtype)> {
+        let mut ordered = IndexSet::default();
+        let mut met = IndexSet::default();
+        for &start in self.newtypes.keys() {
+            let mut stack = vec![(start, 0)];
+            while let Some((at, next)) = stack.pop() {
+                if next == 0 && !met.insert(at) {
+                    continue;
+                }
+                match self.named[&at].get(next) {
+                    Some(&named) => stack.extend([(at, next + 1), (named, 0)]),
+                    None => {
+                        ordered.insert(at);
+                    }
+                }
+            }
+        }
+        ordered
+            .into_iter()
+            .map(|def| (def, self.newtypes[&def]))
+            .collect()
+    }
+
+    pub(super) fn circular(&self) -> CircularNewtypes {
+        let Self { newtypes, named } = self;
+        let mut circular = CircularNewtypes::default();
         for (index, (start, decl)) in newtypes.iter().enumerate() {
-            let Some(path) = cycle_through(&named, *start) else {
+            let Some(path) = cycle_through(named, *start) else {
                 continue;
             };
             circular.members.insert(*start);
@@ -703,6 +737,17 @@ impl CircularNewtypes {
         }
         circular
     }
+}
+
+/// `newtypes` in runs of one declaring module, the order kept.
+fn by_module<'n, 'i>(
+    newtypes: &'n [(DefId, &'i ast::Newtype)],
+    resolutions: &'n Resolutions,
+) -> impl Iterator<Item = (&'n ModuleSource, &'n [(DefId, &'i ast::Newtype)])> {
+    let module = |&(def, _): &(DefId, &ast::Newtype)| resolutions.defs().module(def);
+    newtypes
+        .chunk_by(move |a, b| module(a) == module(b))
+        .map(move |run| (module(&run[0]), run))
 }
 
 /// The struct and variant declarations of `items` that `expanding` holds, as
@@ -1114,13 +1159,11 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         (pending_extends, resource_method_names)
     }
 
-    /// Resolves every newtype's base, before any struct field is resolved.
-    /// Unlike structs and variants, newtypes are not declared by
-    /// [`Self::declare_nominal_types`], so a field referencing one from a
-    /// module processed later would resolve to `unknown`. Newtype bases name
-    /// primitives or structs, already declared; a cross-module
-    /// newtype→newtype chain resolves by repeating to a fixpoint.
-    fn resolve_newtype_bases_to_fixpoint(&self, data: &mut DataDecls) {
+    /// Resolves every newtype's base, before any struct field is resolved: a
+    /// field may name one from a module processed later. A base names
+    /// primitives, structs already declared, and the newtypes ahead of it in
+    /// `newtypes`.
+    fn resolve_newtype_bases(&self, newtypes: &[(DefId, &ast::Newtype)], data: &mut DataDecls) {
         let Self {
             modules,
             served,
@@ -1133,59 +1176,38 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         } = *self;
         // The collection passes run ahead of any walk, so no walk adds to them.
         let no_walk = ModuleDecls::default();
-        loop {
-            let mut newly_resolved = false;
-            for (module_source, module) in modules {
-                if served.contains(module_source) {
-                    continue;
-                }
-                let namespace_imports = namespace_imports_of(
-                    &mut interner.borrow_mut(),
-                    module,
-                    module_source,
-                    Some(entry_module_source),
-                    invocations,
-                );
-                for item in &module.items {
-                    let Item::Newtype(newtype_decl) = item else {
-                        continue;
-                    };
-                    // One lookup for both branches: each records its progress
-                    // under this identity, and `newly_resolved` claims progress
-                    // was made. Reading it per branch let the generic arm claim
-                    // progress it had not recorded, which is a loop that never
-                    // converges rather than a missing entry.
-                    let def = resolutions.defs().def_at(newtype_decl.id);
-                    let base = data.newtype_base(def, newtype_decl);
-                    if newtype_decl.type_params.is_empty() {
-                        // Skip if already resolved (fixpoint convergence).
-                        if data.newtypes.contains_key(&def) {
-                            continue;
-                        }
-                        let lookup = TypeLookup {
-                            resolutions,
-                            namespace_imports: &namespace_imports,
-                            program: data,
-                            walk: &no_walk,
-                        };
-                        let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
-                        data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
-                        newly_resolved = true;
-                    } else if !data.generic_newtypes.contains_key(&def) {
-                        data.generic_newtypes
-                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
-                        newly_resolved = true;
-                    }
-                }
+        for (module_source, declared) in by_module(newtypes, resolutions) {
+            if served.contains(module_source) {
+                continue;
             }
-            if !newly_resolved {
-                break;
+            let namespace_imports = namespace_imports_of(
+                &mut interner.borrow_mut(),
+                &modules[module_source],
+                module_source,
+                Some(entry_module_source),
+                invocations,
+            );
+            for &(def, newtype_decl) in declared {
+                let base = data.newtype_base(def, newtype_decl);
+                if newtype_decl.type_params.is_empty() {
+                    let lookup = TypeLookup {
+                        resolutions,
+                        namespace_imports: &namespace_imports,
+                        program: data,
+                        walk: &no_walk,
+                    };
+                    let base_type_id = lookup.resolve(&base, &mut type_table.borrow_mut());
+                    data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
+                } else {
+                    data.generic_newtypes
+                        .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
+                }
             }
         }
     }
 
     /// Resolves the members [`Self::declare_nominal_types`] left open: struct
-    /// fields, variant payloads, flags, and the newtypes not yet declared.
+    /// fields, variant payloads and flags.
     /// Each module's lookup goes directly through the in-progress shared
     /// tables via [`TypeLookup`] — no per-module flat-map cloning.
     fn resolve_declared_members(&self, data: &mut DataDecls) -> Result<(), Bail> {
@@ -1253,15 +1275,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                             .expect("the first sub-pass declared every struct");
                         info.fields = fields;
                         info.type_param_type_ids = type_param_type_ids;
-                    }
-                    // The pre-pass already recorded every generic newtype whole.
-                    Item::Newtype(newtype_decl) if newtype_decl.type_params.is_empty() => {
-                        let def = resolutions.defs().def_at(newtype_decl.id);
-                        let base_type_id = lookup.resolve(
-                            &lookup.program.newtype_base(def, newtype_decl),
-                            &mut type_table.borrow_mut(),
-                        );
-                        data.declare_newtype(type_table, def, newtype_decl.id, base_type_id);
                     }
                     Item::Variant(variant_decl) => {
                         let def = resolutions.defs().def_at(variant_decl.id);
@@ -1686,12 +1699,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger,
         };
         let (pending_extends, resource_method_names) = passes.declare_nominal_types(&mut data);
-        let circular = CircularNewtypes::of(
+        let newtypes = NewtypeGraph::of(
             modules.values().flat_map(|module| &module.items),
             &resolutions,
         );
+        let circular = newtypes.circular();
         data.circular_newtypes.extend(circular.members);
-        passes.resolve_newtype_bases_to_fixpoint(&mut data);
+        passes.resolve_newtype_bases(&newtypes.in_order(), &mut data);
         passes.resolve_declared_members(&mut data)?;
         for (def, error) in circular.errors {
             logger.error_in(resolutions.defs().module(def), error)?;
@@ -2029,6 +2043,32 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .type_table
             .borrow_mut()
             .set_solver(Arc::new(headers));
+
+        let resolutions = Rc::clone(&state.tysys.resolutions);
+        let newtypes = NewtypeGraph::of(
+            (modules.iter())
+                .filter(|(module_source, _)| !is_snapshot_hit(snapshot, module_source))
+                .flat_map(|(_, module)| &module.items),
+            &resolutions,
+        )
+        .in_order();
+        for (module_source, declared) in by_module(&newtypes, &resolutions) {
+            Self::run_module_pass(
+                state,
+                module_source,
+                symbols,
+                logger,
+                &entry_module_source,
+                |elaborator| {
+                    elaborator.with_module_perspective_for(module_source, |elaborator| {
+                        elaborator.declare_newtypes(declared);
+                    });
+                },
+            );
+            let local = &state.module_semantics[module_source].decls.local;
+            let defs = declared.iter().map(|(def, _)| def);
+            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
+        }
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
