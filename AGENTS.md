@@ -116,7 +116,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Run what the change can reach, not more: a test-only addition does not need the full suite.
 - An unexplained failure indicts the measurement as often as the change: re-run the exact command by hand before believing it, and never revert a design over one. zsh does not word-split `$VAR`, so a flag list in one variable reaches a command as one argument.
 - A CI-only timeout in a test that reads `wasi:clocks`, once it passes on the merged tree, is the runner's slowness, not the branch.
-- A CI job cancelled because no runner acquired it means GitHub has run out of machines, not that the branch is at fault. Rerun the failed jobs until they pass, however many times it takes.
+- A CI job cancelled because no runner acquired it means GitHub has run out of machines, not that the branch is at fault. Rerun that job until it passes, however many times it takes.
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
 - Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it.
