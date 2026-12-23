@@ -4371,9 +4371,9 @@ impl SolverBridge {
     }
 }
 
-/// How many newtypes one answer may nest through their bases. Only a newtype
-/// an associated type leads back to (`type Batch<T: Src> = List<T::Item>` at an
-/// `Item` of `Batch<Self>`) nests without end.
+/// How many newtypes one answer may nest through their bases. One whose base
+/// names an associated type bound back to it nests without end:
+/// `type Batch<T: Src> = List<T::Item>` at `N`, whose `Item` is `Batch<N>`.
 const MAX_NEWTYPE_NESTING: usize = 64;
 
 /// Reads the solver's answers to one question back as types.

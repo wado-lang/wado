@@ -128,14 +128,7 @@ impl BoundBindingsChecked<'_> {
         let through: Vec<Vec<(&ast::NamespacedGenericType, usize)>> = bounds
             .iter()
             .map(|(_, bound)| {
-                let mut projections = ProjectionsWritten {
-                    resolutions: self.resolutions,
-                    found: Vec::new(),
-                };
-                for arg in &bound.type_args {
-                    projections.visit_type(arg);
-                }
-                (projections.found.into_iter())
+                (ProjectionsWritten::among(&bound.type_args, self.resolutions).into_iter())
                     .filter_map(|(base, projection)| {
                         Some((projection, self.bound_answering(&bounds, base, projection)?))
                     })
@@ -179,14 +172,8 @@ impl BoundBindingsChecked<'_> {
         let Some(trait_) = self.resolutions.impl_trait_decl(trait_type) else {
             return;
         };
-        let mut projections = ProjectionsWritten {
-            resolutions: self.resolutions,
-            found: Vec::new(),
-        };
-        for arg in written_arg_nodes(trait_type) {
-            projections.visit_type(arg);
-        }
-        for (_, projection) in projections.found {
+        let args = written_arg_nodes(trait_type);
+        for (_, projection) in ProjectionsWritten::among(args, self.resolutions) {
             if projection.namespace == "Self"
                 && self
                     .trait_env
@@ -251,6 +238,22 @@ impl BoundBindingsChecked<'_> {
 struct ProjectionsWritten<'a, 'ast> {
     resolutions: &'a Resolutions,
     found: Vec<(AstId, &'ast ast::NamespacedGenericType)>,
+}
+
+impl<'a, 'ast> ProjectionsWritten<'a, 'ast> {
+    fn among(
+        types: &'ast [Type],
+        resolutions: &'a Resolutions,
+    ) -> Vec<(AstId, &'ast ast::NamespacedGenericType)> {
+        let mut projections = Self {
+            resolutions,
+            found: Vec::new(),
+        };
+        for ty in types {
+            projections.visit_type(ty);
+        }
+        projections.found
+    }
 }
 
 impl<'ast> AstVisitor<'ast> for ProjectionsWritten<'_, 'ast> {
