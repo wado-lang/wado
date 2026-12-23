@@ -1,0 +1,24 @@
+// A newtype whose base has no end is reported once, where it is written, and
+// not again at another newtype that reaches it.
+
+trait Src {
+    type Item;
+}
+
+type Batch<T: Src> = List<T::Item>;
+type Outer<T: Src> = Option<Batch<T>>;
+
+struct Same {}
+
+impl Src for Same {
+    type Item = Batch<Same>;
+}
+
+struct Held {
+    outer: Outer<Same>,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":14:17: analysis error: `Batch<Same>` wraps no type: `Same::Item` does not lead to one"}

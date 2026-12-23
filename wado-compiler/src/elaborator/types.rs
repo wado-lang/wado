@@ -656,6 +656,14 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// An impl header's trait argument projecting an associated type the impl
+    /// binds (`impl Conv<Self::Out> for X`).
+    ProjectionInOwnImplHeader {
+        projection: String,
+        assoc_name: String,
+        span: Span,
+    },
+
     /// A variant's type arguments written on both its type and its case.
     CaseTurbofishOnBoth {
         type_name: String,
@@ -1094,6 +1102,14 @@ pub enum TypeError {
     CircularNewtype {
         name: String,
         chain: Vec<String>,
+        span: Span,
+    },
+
+    /// A generic newtype at arguments whose associated type its base names and
+    /// no impl answers, or whose answer leads back to the newtype without end.
+    NewtypeOverNoType {
+        newtype: String,
+        projection: String,
         span: Span,
     },
 
@@ -2141,6 +2157,18 @@ impl TypeError {
                     *span,
                 )
             }
+            TypeError::ProjectionInOwnImplHeader {
+                projection,
+                assoc_name,
+                span,
+            } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{projection}` is bound by the impl whose header names it; write the type \
+                     `{assoc_name}` is bound to"
+                ),
+                *span,
+            ),
             TypeError::UnknownFunction { name, span } => (
                 Code::UndefinedVariable,
                 format!("unknown function '{}'", unalias_namespace_member(name)),
@@ -2688,6 +2716,15 @@ impl TypeError {
                     "circular newtype: '{name}' names itself in its own base via {}",
                     chain.join(" -> ")
                 ),
+                *span,
+            ),
+            TypeError::NewtypeOverNoType {
+                newtype,
+                projection,
+                span,
+            } => (
+                Code::UnknownType,
+                format!("`{newtype}` wraps no type: `{projection}` does not lead to one"),
                 *span,
             ),
             TypeError::CircularSupertrait {

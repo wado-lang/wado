@@ -5,6 +5,7 @@ mod candidates;
 mod coherence;
 mod derive;
 mod holds;
+mod open;
 mod program;
 mod rank;
 #[cfg(test)]
@@ -17,8 +18,9 @@ pub use candidates::{
 pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
-    Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds, holds_with_args,
-    impl_binding, member, owed, written_comparison,
+    Asking, Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds,
+    holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
+    written_comparison,
 };
 pub use program::{
     ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact,
