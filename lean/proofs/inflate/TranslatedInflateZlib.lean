@@ -246,8 +246,8 @@ theorem OutG.recell {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {da
     {bytes : Arr} {out : ByteArray} {mem : Mem} (h : OutG base s pre S (Holds P data 0 n) bytes out mem)
     (c : Array Int) : OutG base s pre S (Holds P data 0 n) bytes out { mem with cells := c } := by
   obtain ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
-  exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k,
-    ⟨hh.core, hh.hoff, hh.hfr, hh.hsz, hh.hpage, hh.hwsz, hh.req, hh.live⟩, hfr, hk⟩, hH⟩
+  exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, heap_recell hh c, hfr,
+    hk⟩, hH⟩
 
 abbrev ZRes := «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>» × Output
 
@@ -342,13 +342,13 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
     have hB0 : (newOut mx).bytes.block.bytes = Int32.ofNat 0 := rfl
     have hl0 : ({ newOut mx with window := Int32.ofNat w } : Output).len = Int32.ofNat 0 := rfl
     have hraw := raw_runs linear data Pi data.size 2 { newOut mx with window := Int32.ofNat w } (newOut mx).bytes
-      base 0 mx (peak data) w F 0 .empty hlb hll (Nat.le_refl _) hPi hds hst hl0 rfl oq (Nat.zero_le _) hB0 hroom hmem
-      (Nat.lt_of_le_of_lt (by decide) hF) hFd hc
-    refine Reaches.bind hraw ?_
+      base (wide 5800) 0 mx (peak data) w F 0 .empty hlb hll (Nat.le_refl _) hPi hds hst hl0 rfl oq (Nat.zero_le _)
+      hB0 hroom hmem (Nat.lt_of_le_of_lt (by decide) hF) hFd hc
+    refine Reaches.bind (hraw.mono (fun _ h => ⟨h, .inl rfl⟩) (fun _ _ h => h)) ?_
     rintro ⟨r, o2⟩
     rcases r with k | e
     · intro m hD
-      obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2⟩ := hD
+      obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2, -⟩ := hD
       have h16 := (blocks_within (data.size * 8 + 1) ⟨data, w⟩ ⟨2 * 8, .empty⟩
         (by unfold left; dsimp only; omega)).2.2 () ⟨pos, out⟩ hR
       dsimp only at h16
@@ -710,11 +710,12 @@ theorem input_slice (input : Bytes) :
       input = pure (sliceOf input) := rfl
 
 /-- The room `FirstReaches` asks for, from a fresh instance's. -/
-theorem fresh_room {n K L mx fr : Nat} (hfr : fr ≤ n + 183) (hmem : n + K + 8 * min mx L + 2 ^ 16 < 2 ^ 32) :
+theorem fresh_room {n K L mx fr : Nat} (hfr : fr ≤ n + 183) (hK : K ≤ 2 ^ 14)
+    (hmem : n + 8 * min mx L + 2 ^ 16 < 2 ^ 32) :
     fr + K + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32 := by
   -- `omega` exceeds the recursion depth on this one.
   have hcm : min (clampMax mx) L ≤ min mx L := by unfold clampMax; omega
-  exact Nat.lt_of_le_of_lt (show _ ≤ n + K + 8 * min mx L + 2 ^ 16 by
+  exact Nat.lt_of_le_of_lt (show _ ≤ n + 8 * min mx L + 2 ^ 16 by
     rw [show wide 5800 = 5824 from rfl]; omega) hmem
 
 /-- From `start`, `decode` copies the input to linear memory at `p` and makes
@@ -775,7 +776,7 @@ loop after it carries that on to `W`. `K` is the heap the members after the
 first may take, and `L` bounds the output. -/
 theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt : «core:zlib/Format»)
     (M W : Except Error (ByteArray × Nat)) (S : Except Error ByteArray) (mx F K L : Nat) (hmx : mx < 2 ^ 31)
-    (hmem : data.size + K + 8 * min mx L + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F)
+    (hK : K ≤ 2 ^ 14) (hmem : data.size + 8 * min mx L + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F)
     (hS : S = match W with
       | .ok (out, t) => if t != data.size then .error .trailingData else .ok out
       | .error e => .error e)
@@ -817,7 +818,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     rcases hz : W with e | ⟨out, t⟩
     · exact ⟨_, rfl⟩
     · exact absurd hz (hnone hn0 _)
-  have hroom := fresh_room (K := K) (L := L) hfr1 hmem
+  have hroom := fresh_room (K := K) (L := L) hfr1 hK hmem
   obtain ⟨res, mem3, hz3, hpost⟩ := hreach p fr1 (by omega) hp32 hroom mem2 (hO (by omega))
   have hpost := hcont p fr1 (by omega) hp32 hroom res mem3 hpost
   rw [bind_ok _ _ _ _ _ _ hz3]
@@ -919,7 +920,7 @@ theorem decode_started (input : Bytes) (data : ByteArray) (hr : Rep input data) 
   subst hS
   have h30 := hr.h30
   have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
-  have hroom := fresh_room (K := 0) (L := L) hfr1 (by rw [Nat.add_zero]; exact hmem)
+  have hroom := fresh_room (K := 0) (L := L) hfr1 (Nat.zero_le _) hmem
   obtain ⟨p, mem2, hob, hnew, hp32, hzero, hO⟩ := hst
   simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
     wado_default]
@@ -1069,7 +1070,7 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
           else .Err .OutputExceedsMax
       | .error _ => ∃ e, r = .Err e := by
   refine decompress_of input data hr .Zlib (zlibAt data 0) (zlibAt data 0) _ mx F 0 (peak data) hmx
-    (by rw [Nat.add_zero]; exact hmem) hF (decompress_zlib data)
+    (Nat.zero_le _) hmem hF (decompress_zlib data)
     (fun r hz => Nat.le_of_eq (zlibAt_peak data r hz).symm)
     (fun h0 r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega) (zlib_empty input data hr mx F)
     _ (zlib_first input data hr mx F 0 hF) (fun _ _ _ _ _ => cont_single rfl (by omega))

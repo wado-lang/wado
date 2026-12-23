@@ -206,7 +206,7 @@ abbrev filledAt (Q n : Nat) : «core:linear/LinearArray<i32>» :=
 
 /-- `filled` of `n` words of `v` hands out a block of `n * 4` bytes, apart from
 every other block, holding `v` in every word, and keeps the heap's records and
-every other block's contents. -/
+every other block's contents. Where a free block fits it, the frontier stays. -/
 theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat) (v : Int32)
     (h : Heap bs bins fr mem) (hn0 : 0 < n) (hn : n < 2 ^ 29) (hF : bs.length + 33 < F) (hF2 : n * 4 < F)
     (hroom : fr + wide (n * 4) < 2 ^ 32) :

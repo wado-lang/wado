@@ -365,4 +365,24 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
       exact Untouched.byte hun hbo' hbu hbal.1 j hj1 (by omega)
     · rw [hwr j (by omega), s2]
 
+/-- The heap's records read no cell. -/
+theorem heap_recell {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
+    (c : Array Int) : Heap bs bins fr { mem with cells := c } :=
+  ⟨h.core, h.hoff, h.hfr, h.hsz, h.hpage, h.hwsz, h.req, h.live⟩
+
+/-- The frontier is the one `heap_offset` holds. -/
+theorem Heap.fr_eq {bs bs' : List Blk} {bins bins' : Nat → List Nat} {fr fr' : Nat} {mem : Mem}
+    (h : Heap bs bins fr mem) (h' : Heap bs' bins' fr' mem) : fr = fr' := by
+  have := Option.some.inj (h.hoff.symm.trans h'.hoff)
+  omega
+
+/-- The heap holds a free block of at least `wide n` bytes, so `realloc` of
+`n` bytes leaves the frontier where it is. -/
+def Spare (n : Nat) (mem : Mem) : Prop :=
+  ∃ bs bins fr, Heap bs bins fr mem ∧ ∃ b ∈ bs, b.used = false ∧ wide n ≤ b.size
+
+theorem Spare.recell {n : Nat} {mem : Mem} (h : Spare n mem) (c : Array Int) : Spare n { mem with cells := c } :=
+  let ⟨bs, bins, fr, hh, hb⟩ := h
+  ⟨bs, bins, fr, heap_recell hh c, hb⟩
+
 end TranslatedAllocator

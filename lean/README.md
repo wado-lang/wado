@@ -392,11 +392,12 @@ toolchain that the libraries the task builds import, those included.
   from `start` through the final block's last byte, `(pos + 7) / 8 - start`
   for the spec's end `pos`, and the spec's output, within `max`. Otherwise it
   fails, and only where `ErrOk` allows. Either way it drops the table block
-  `InflateState::new` hands out (`OutG.new`), and the frontier bound `base`
-  grows by `wide 5800`. The statement does not say the heap no longer holds
-  that block. The bit buffer holds under 8 bits between
-  blocks, which is what makes the count whole bytes: `inflate_fast` hands back
-  whole bytes, and the slow path pulls one at a time. Besides `Room` at
+  `InflateState::new` hands out (`OutG.new`). The frontier bound `base` grows
+  by `wide 5800`, or not at all where the heap holds a free block of that size
+  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`), the
+  freed table block or one it merged into. The bit buffer holds under 8 bits
+  between blocks, which is what makes the count whole bytes: `inflate_fast`
+  hands back whole bytes, and the slow path pulls one at a time. Besides `Room` at
   `base + wide 5800`, it needs room for the table block beside an output block
   of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`).
 - `TranslatedInflateZlib.decompress_eq`: run after `init` from a fresh
@@ -445,17 +446,15 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
-  `2^31 + data.size * 8`, and room for 5824 more bytes of heap for each
-  member after the first that `gzTail` counts
-  (`data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2^16 < 2^32`).
-  That is an allowance, not what `decompress` takes: each member's blocks are
-  freed, but the proof does not show the allocator hands them out again, and a
-  member that fails before it allocates is counted too. `gzTail` also bounds
-  the output while a member decodes, by what the spec's blocks write
-  (`memberPeak`). `member_step` states one pass of the loop over them
-  (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
-  member at any `start` within the input as `gzipAt` does, onto an output that
-  holds `pre` (`GPost`), with a header whose fields agree with `gzipHeader`'s
+  `2^31 + data.size * 8`, and room for the input and the output
+  (`data.size + 8 * min mx (gzTail data) + 2^16 < 2^32`), however many members
+  there are. `gzTail` bounds the output while a member decodes, by what the
+  spec's blocks write (`memberPeak`). `member_step` states one pass of the
+  loop over the members (`MInv`): each member's table block reuses the free
+  block the one before it left, so the heap's frontier stays where it is.
+  `gzip_member_reaches` states that `gzip_member_at` decodes the member at any
+  `start` within the input as `gzipAt` does, onto an output that holds `pre`
+  (`GPost`), with a header whose fields agree with `gzipHeader`'s
   (`HeaderAgrees`).
   `parse_header_ok` states that `gzip_parse_header` leaves memory as it was
   and ends where `gzipHeaderEnd` does, or with both past the input, and that

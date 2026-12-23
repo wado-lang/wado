@@ -125,15 +125,15 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
   have hc : TranslatedInflateFast.CapOk (inflateRun data 0) 0 (rawPeak data) := by
     unfold TranslatedInflateFast.CapOk rawPeak; omega
   have hraw := raw_runs (linAt p data.size) data p data.size 0 (newOut (clampMax mx)) (newOut (clampMax mx)).bytes
-    fr 0 (clampMax mx) (rawPeak data) 32768 F 0 .empty rfl rfl (Nat.le_refl _) hp32 (by omega)
+    fr (wide 5800) 0 (clampMax mx) (rawPeak data) 32768 F 0 .empty rfl rfl (Nat.le_refl _) hp32 (by omega)
     (Nat.zero_le _) rfl rfl ⟨rfl, Nat.le_refl _, rfl, rfl, by decide, hcm⟩ (Nat.zero_le _) rfl
     (Nat.lt_of_le_of_lt (by omega) hroom') hroom' hF1 hF2 hc
   simp only [«core:zlib/decode_at», lin_len, pure_bind]
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_sub _ _ (Nat.zero_le _)]
-  refine Reaches.bind hraw ?_
+  refine Reaches.bind (hraw.mono (fun _ h => ⟨h, .inl rfl⟩) (fun _ _ h => h)) ?_
   rintro ⟨r, o2⟩
   rcases r with k | e
-  · rintro m ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO⟩
+  · rintro m ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO, -⟩
     refine ⟨_, m, rfl, out, (pos + 7) / 8, by rw [rawAt_run, inflateRun, hR],
       by rw [i32_add, Nat.sub_zero, Nat.zero_add], by omega, by omega,
       by simp only [TranslatedInflateGrow.outWith, Nat.zero_add], hO, trivial, rfl⟩
@@ -160,7 +160,7 @@ theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input dat
           else .Err .OutputExceedsMax
       | .error _ => ∃ e, r = .Err e := by
   refine decompress_of input data hr .Raw (rawAt data 0) (rawAt data 0) _ mx F 0 (rawPeak data) hmx
-    (by rw [Nat.add_zero]; exact hmem) hF (decompress_raw data) (fun r hz => Nat.le_of_eq (rawAt_peak data r hz).symm)
+    (Nat.zero_le _) hmem hF (decompress_raw data) (fun r hz => Nat.le_of_eq (rawAt_peak data r hz).symm)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)
     (fun _ _ _ _ _ => cont_single rfl (by omega))
 
