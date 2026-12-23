@@ -352,10 +352,9 @@ set -xe -o pipefail
 # fails in seconds where the tests take minutes.
 mise run check-spec-examples
 touch wado-compiler/tests/e2e.rs
-# Leave a core for the threads wasmtime spawns per e2e test (codegen, epoch
-# ticker, async I/O). Drop back to a fixed 2 if a constrained sandbox SIGSEGVs.
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
-./tools/exclusive.sh test cargo test -- --test-threads="$threads"
+# Tests run one per core. Pass a fixed `--test-threads=2` if a constrained
+# sandbox SIGSEGVs.
+./tools/exclusive.sh test cargo test
 """
 
 [tasks.test-pjrt]
@@ -385,8 +384,7 @@ run = """
 #!/usr/bin/env bash
 set -xe -o pipefail
 touch wado-compiler/tests/e2e.rs
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
-./tools/exclusive.sh test cargo test --workspace --test e2e -- --test-threads="$threads"
+./tools/exclusive.sh test cargo test --workspace --test e2e
 """
 
 [tasks.test-e2e-level]
@@ -406,9 +404,8 @@ case "${level}" in
         ;;
 esac
 touch wado-compiler/tests/e2e.rs
-n=$(nproc); threads=$(( n > 1 ? n - 1 : 1 ))
 ./tools/exclusive.sh test cargo test --workspace --test e2e -- \
-    --include-ignored "fixture_test_${level,,}" --test-threads="$threads"
+    --include-ignored "fixture_test_${level,,}"
 """
 
 [tasks.test-wado]

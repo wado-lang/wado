@@ -5,6 +5,8 @@
 //! (WEP: Parallel Optimizer).
 
 #[cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
+#[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -32,10 +34,54 @@ fn carrying_skips<A, R>(f: impl Fn(A) -> R + Sync + Send) -> impl Fn(A) -> R + S
 /// compiler recurses as deep as the source nests.
 pub const STACK_SIZE: usize = 64 * 1024 * 1024;
 
-/// One pool per thread count, built on first use and kept for the process, so
-/// a compile does not pay for starting its threads.
+/// One pool per thread count, for a compile whose thread is in another pool
+/// already, as a thread can be in one only.
 #[cfg(not(target_arch = "wasm32"))]
 static POOLS: Mutex<BTreeMap<usize, Arc<rayon::ThreadPool>>> = Mutex::new(BTreeMap::new());
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// The pool this thread is one of the threads of, and how many it has,
+    /// kept for the thread's next compile.
+    static OWN_POOL: RefCell<Option<(usize, Arc<rayon::ThreadPool>)>> =
+        const { RefCell::new(None) };
+}
+
+/// The pool a compile on this thread fans out on. This thread is one of its
+/// `threads`, so it starts on the items itself: waking another thread takes
+/// longer than most of the optimizer's sweeps of a small program.
+#[cfg(not(target_arch = "wasm32"))]
+fn pool_of(threads: usize) -> Arc<rayon::ThreadPool> {
+    let builder = || {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .stack_size(STACK_SIZE)
+            .thread_name(|i| format!("wado-opt-{i}"))
+    };
+    OWN_POOL.with_borrow_mut(|own| {
+        if own.is_none() && rayon::current_thread_index().is_none() {
+            let pool = builder()
+                .use_current_thread()
+                .build()
+                .expect("the optimizer's thread pool starts");
+            *own = Some((threads, Arc::new(pool)));
+        }
+        if let Some((held, pool)) = own
+            && *held == threads
+        {
+            return Arc::clone(pool);
+        }
+        let mut pools = lock(&POOLS);
+        let pool = pools.entry(threads).or_insert_with(|| {
+            Arc::new(
+                builder()
+                    .build()
+                    .expect("the optimizer's thread pool starts"),
+            )
+        });
+        Arc::clone(pool)
+    })
+}
 
 /// Lock a memo the visits share. A visit that panics fails the whole compile,
 /// so nothing reads what a poisoned lock holds.
@@ -55,21 +101,9 @@ impl Executor {
     pub fn new(threads: usize) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let pool = (threads > 1).then(|| {
-                let mut pools = lock(&POOLS);
-                let pool = pools.entry(threads).or_insert_with(|| {
-                    Arc::new(
-                        rayon::ThreadPoolBuilder::new()
-                            .num_threads(threads)
-                            .stack_size(STACK_SIZE)
-                            .thread_name(|i| format!("wado-opt-{i}"))
-                            .build()
-                            .expect("the optimizer's thread pool starts"),
-                    )
-                });
-                Arc::clone(pool)
-            });
-            Self { pool }
+            Self {
+                pool: (threads > 1).then(|| pool_of(threads)),
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
