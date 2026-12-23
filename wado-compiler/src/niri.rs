@@ -1059,13 +1059,20 @@ impl<'a> Interpreter<'a> {
         self.frame.env.insert(index, Lattice::NonConst);
     }
 
-    /// Drop what the frame holds for every local naming the object `local`
-    /// does, as a store into that object makes it: the frame tracks values per
-    /// local, not per object.
+    /// Drop what a store into the object `local` names makes stale: the frame
+    /// tracks values per local, not per object, so every local naming it loses
+    /// its aggregate. A scalar in another local is that local's own copy, which
+    /// the store does not reach.
     pub fn invalidate_object(&mut self, local: u32) {
         self.invalidate_local(local);
         for member in self.frame.alias_classes.members(local).to_vec() {
-            self.invalidate_local(member);
+            let holds_scalar = matches!(
+                self.frame.env.get(&member),
+                Some(Lattice::Const(value)) if value.is_scalar()
+            );
+            if !holds_scalar {
+                self.invalidate_local(member);
+            }
         }
     }
 
