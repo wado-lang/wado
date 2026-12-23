@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798011215042,
+  "lastUpdate": 1798016790797,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99253,6 +99253,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "948593c38fcb9c8cf039b296a877856a20321475",
+          "message": "Merge pull request #3213 from wado-lang/claude/emi-fix-20261223\n\nfix(EMI): a loop reads what its last turn wrote through another name",
+          "timestamp": "2026-12-23T17:33:34+09:00",
+          "tree_id": "c25fbed141b9db43185571db1a787c231c2e7877",
+          "url": "https://github.com/wado-lang/wado/commit/948593c38fcb9c8cf039b296a877856a20321475"
+        },
+        "date": 1798016790312,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
             "unit": "bytes"
           }
         ]
