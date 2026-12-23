@@ -1650,7 +1650,7 @@ impl SolverBridge {
         let vars = Variables::Header { wildcard: None };
         let frame = table
             .trait_frame(trait_)
-            .expect("the decl passes resolve every trait's frame");
+            .expect("every trait's frame resolves before the solver states it");
         let defaults = frame
             .defaults
             .iter()
@@ -1672,7 +1672,7 @@ impl SolverBridge {
             .map(|assoc| {
                 let sig = table
                     .assoc_type_sig(trait_, &assoc.name)
-                    .expect("the decl passes resolve every associated type's signature");
+                    .expect("every associated type's signature resolves with its trait");
                 // A bound whose arguments the lowering cannot say states
                 // nothing: answering it at any arguments would be a guess.
                 let bounds = sig

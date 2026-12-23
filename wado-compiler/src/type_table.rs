@@ -4289,7 +4289,7 @@ impl TypeTable {
     /// solver selects for `base` binds it to, at `trait_args` (`None` for the
     /// trait's defaults) and for a family at `args` (none for the family
     /// itself). `owning_trait` may be a subtrait reaching the declaring one.
-    /// `None` where no one impl answers, or before any impl is lowered.
+    /// `None` where no one impl answers, or before a solver stands.
     pub fn answer_projection(
         &mut self,
         base: TypeId,
