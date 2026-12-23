@@ -3443,28 +3443,28 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
             Expr::WithHandler(with_handler) => {
                 // `with H => h do { body }` installs handlers, granting each
                 // handled effect to the body (calls inside it — directly or via
-                // helpers — observe the installed handler). The handler
-                // expressions themselves run outside the grant. A binding
-                // installs inside the ones before it, so its handler holds
-                // what they grant.
+                // helpers — observe the installed handler). A binding installs
+                // inside the ones before it, so its handler expression runs,
+                // and its handler performs, under what they grant.
                 let mut granted: Vec<EffectRef> = Vec::new();
                 let mut installed: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
-                    self.visit_expr(&binding.handler);
-                    for (handled, effects) in
-                        binding_performed_effects(self.annotations, self.index, binding, &self.rows)
-                    {
-                        let effects: Vec<EffectRef> = effects
-                            .into_iter()
-                            .filter(|effect| !granted.contains(effect))
-                            .collect();
-                        self.report_missing_as(
-                            &effects,
-                            handled.name(),
-                            binding.handler.span(),
-                            EffectFault::MissingForHandler,
-                        );
-                    }
+                    self.walk_granted(granted.clone(), |walker| {
+                        walker.visit_expr(&binding.handler);
+                        for (handled, effects) in binding_performed_effects(
+                            walker.annotations,
+                            walker.index,
+                            binding,
+                            &walker.rows,
+                        ) {
+                            walker.report_missing_as(
+                                &effects,
+                                handled.name(),
+                                binding.handler.span(),
+                                EffectFault::MissingForHandler,
+                            );
+                        }
+                    });
                     let installs = binding_installs(self.annotations, self.index, binding);
                     granted.extend(installs.granted);
                     installed.extend(installs.answered);
@@ -4289,13 +4289,11 @@ impl AstVisitor<'_> for PurityWalker<'_> {
             }
             Expr::WithHandler(with_handler) => {
                 // The install discharges what its body dispatches, so the body
-                // walks under the grant. The handler expressions run outside it,
-                // and a binding's handler holds what the bindings before it grant.
-                for binding in &with_handler.handlers {
-                    self.visit_expr(&binding.handler);
-                }
+                // walks under the grant. A binding's handler, and the expression
+                // it comes from, hold what the bindings before it grant.
                 let mut added: Vec<EffectRef> = Vec::new();
                 for binding in &with_handler.handlers {
+                    self.visit_expr(&binding.handler);
                     for (handled, effects) in binding_performed_effects(
                         self.annotations,
                         self.index,

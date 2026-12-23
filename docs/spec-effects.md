@@ -943,7 +943,7 @@ assert o.lines == ["b"];
 - `h` is a unary expression: a name, a reference (`&h`, `&mut h`), a call, a method call, or a field or index access. Anything else, a cast for instance, goes in parentheses: `with E => (h as &mut MockE) do { ... }`.
 - `E` is a concrete effect, never an effect parameter (see [An Effect Parameter Is Only Forwarded](#an-effect-parameter-is-only-forwarded)).
 
-The handler expressions are evaluated before the body, outside the handlers they install.
+A handler expression is evaluated before the body, outside the handler it installs and inside the ones the bindings before it installed.
 
 A handler runs on behalf of the code that installs it, so installing one demands
 what it performs: every effect its methods declare, a method's `with _` read at
