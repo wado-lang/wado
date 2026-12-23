@@ -1,7 +1,7 @@
-// Compile-time evaluation is budgeted per function. `first` spends its whole
-// budget on `heavy` and gives up; `second`, compiled after it, must still get a
-// budget of its own and fold `tiny(14)`. Whether a call folds must not depend on
-// what another function happened to try first.
+// Compile-time evaluation is budgeted per function. `heavy`, called from
+// `first`, does not finish within a whole budget; `second`, compiled after it,
+// must still fold `tiny(14)`, and so must `run` once both are inlined into it.
+// Whether a call folds must not depend on what was tried first.
 
 use { println, Stdout } from "core:cli";
 
@@ -40,7 +40,7 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "220629 91\n",
-    "wir_pass": {"O2": ["nir/peephole"]},
+    "wir_pass": {"O2": ["nir/peephole", "nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]},
     "wir_expect:O2": [
         ", 91_i64, "
     ],

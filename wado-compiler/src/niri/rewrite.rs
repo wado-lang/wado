@@ -1469,11 +1469,34 @@ fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     if declared.is_empty() {
         return false;
     }
-    read_outside(body, e, Some(value), &declared)
+    read_outside(body, e, Some(value), &declared, Dropped::Declarations)
+}
+
+/// What folding a node takes away from the locals something outside it names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dropped {
+    /// Their `let`s, so an assignment to one misses its declaration as a read
+    /// does.
+    Declarations,
+    /// Only the values written to them, so an assignment to one is no read, and
+    /// a read after it does not see what was dropped.
+    Writes,
+}
+
+/// The local that `e`, an assignment to a whole local, writes, with the node
+/// naming it.
+fn assigned_local(body: &Body, e: ExprId) -> Option<(u32, ExprId)> {
+    let ExprKind::Assign { target, .. } = &body.exprs[e].kind else {
+        return None;
+    };
+    let ExprKind::Local { index, .. } = &body.exprs[*target].kind else {
+        return None;
+    };
+    Some((*index, *target))
 }
 
 /// Whether something outside `e` reads one of `locals`, as
-/// [`reads_declared_outside`] judges a read. `value` is what `e` folds to,
+/// [`reads_live_outside`] judges a read. `value` is what `e` folds to,
 /// where that is known.
 ///
 /// A match guard folding to `false` makes its arm body dead, so the body's
@@ -1483,6 +1506,7 @@ pub(super) fn read_outside(
     e: ExprId,
     value: Option<&Value>,
     locals: &LocalIndexSet,
+    dropped: Dropped,
 ) -> bool {
     let mut path = Vec::new();
     let root = NodeRef::Block(body.root());
@@ -1500,7 +1524,7 @@ pub(super) fn read_outside(
     {
         skip.push(NodeRef::Expr(arm_body));
     }
-    reads_declared_outside(body, root, &skip, &path, locals)
+    reads_live_outside(body, root, &skip, &path, locals, dropped)
 }
 
 /// Push the nodes from `node` down to `target`, reporting whether `target`
@@ -1521,28 +1545,39 @@ fn path_to(body: &Body, node: NodeRef, target: NodeRef, path: &mut Vec<NodeRef>)
 }
 
 /// Whether a node under `node`, outside every `skip`, reads one of `live`
-/// before a `let` rebinds it. A `let` hides the rest of its block, except where
-/// the folded node, the end of `path`, comes later in that block: a read after
-/// it reads its declaration.
-fn reads_declared_outside(
+/// before a `let` rebinds it or, where only writes are `dropped`, an assignment
+/// replaces it. Either hides the rest of its block, except where the folded
+/// node, the end of `path`, comes later in that block: a read after it reads
+/// what the node declared or wrote.
+fn reads_live_outside(
     body: &Body,
     node: NodeRef,
     skip: &[NodeRef],
     path: &[NodeRef],
     live: &LocalIndexSet,
+    dropped: Dropped,
 ) -> bool {
     if skip.contains(&node) {
         return false;
     }
+    let overwritten = |e| match dropped {
+        Dropped::Declarations => None,
+        Dropped::Writes => assigned_local(body, e),
+    };
     if let NodeRef::Block(block) = node {
         let stmts = &body.blocks[block].stmts;
         let folded_at = stmts.iter().position(|s| path.contains(&NodeRef::Stmt(*s)));
         let mut live = live.clone();
         for (i, &s) in stmts.iter().enumerate() {
-            if reads_declared_outside(body, NodeRef::Stmt(s), skip, path, &live) {
+            let stmt = NodeRef::Stmt(s);
+            if reads_live_outside(body, stmt, skip, path, &live, dropped) {
                 return true;
             }
-            if let Some(local) = body.bound_local(NodeRef::Stmt(s))
+            let replaced = match &body.stmts[s].kind {
+                StmtKind::Expr(Operand::Expr(e)) => overwritten(*e).map(|(local, _)| local),
+                _ => body.bound_local(stmt),
+            };
+            if let Some(local) = replaced
                 && folded_at.is_none_or(|at| i > at)
             {
                 live.swap_remove(&local);
@@ -1553,9 +1588,14 @@ fn reads_declared_outside(
         }
         return false;
     }
+    let target = match node {
+        NodeRef::Expr(e) => overwritten(e).map(|(_, target)| NodeRef::Expr(target)),
+        NodeRef::Stmt(_) | NodeRef::Block(_) | NodeRef::Pat(_) => None,
+    };
     let mut found = node_reads_any_of(body, node, live);
     body.for_each_child(node, |c| {
-        found = found || reads_declared_outside(body, c, skip, path, live);
+        found = found
+            || (Some(c) != target && reads_live_outside(body, c, skip, path, live, dropped));
     });
     found
 }

@@ -9,6 +9,9 @@
 //! element. The read may trap, so a first read is never pinned ahead of its
 //! statement.
 //!
+//! An array lent to a call through its field is a read of that field where
+//! [`LentArrays`] says so.
+//!
 //! An assignment that stores the value its field already holds is not made;
 //! its value is still computed. The same walk says what the field holds, so
 //! this needs no proof that nothing reads the field in between, which the

@@ -43,6 +43,31 @@ fn rounds_with_a_quote(rounds: i32) -> i32 {
     return count;
 }
 
+// The assignment after the scan hides the counter from its own block alone: the
+// early exit reads what the scan left.
+#[inline(never)]
+fn left_early(early: bool) -> i32 {
+    let quote = "ab\"c";
+    let mut i = 0;
+    let mut found = false;
+    scanned: {
+        found = scan: {
+            while i < quote.len() {
+                if quote.byte_at(i) == b'"' {
+                    break scan: true;
+                }
+                i += 1;
+            }
+            false
+        };
+        if early {
+            break scanned;
+        }
+        i = 7;
+    }
+    return if found { i } else { -1 };
+}
+
 #[inline(never)]
 fn report_quote(n: i32) with Stdout {
     println(`a quote ${n}`);
@@ -65,12 +90,29 @@ export fn run() with Stdout {
     } else {
         report_quote(i32::MAX);
     }
+    // The next scan starts the counter again, so nothing reads what the first
+    // one left in it.
+    let next = "blockId";
+    i = 0;
+    let next_plain = scan: {
+        while i < next.len() {
+            if next.byte_at(i) == b'"' {
+                break scan: false;
+            }
+            i += 1;
+        }
+        true
+    };
+    if !next_plain {
+        report_quote(i32::MIN);
+    }
     println(`${stopped_at(&"xyz")} ${rounds_with_a_quote(builtin::black_box(3))}`);
+    println(`${left_early(builtin::black_box(true))} ${left_early(builtin::black_box(false))}`);
 }
 
 __DATA__
 {
-    "stdout": "plain\n5 2\n",
+    "stdout": "plain\n5 2\n2 7\n",
     "wir_pass": {"O2": ["nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]},
     "wir_not_expect:O2": ["report_quote"]
 }

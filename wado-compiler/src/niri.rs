@@ -191,7 +191,7 @@ pub type GlobalFieldEnv = IndexMap<GlobalKey, IndexMap<String, Value>>;
 
 /// Ceiling on total CTFE work, charged per call entry, statement, and loop
 /// iteration. Reset per function so what one function spends cannot decide
-/// whether the next one folds.
+/// whether the next one folds, and given back by a run that is abandoned.
 pub const DEFAULT_STEP_BUDGET: u32 = 10_000;
 
 mod callee;
@@ -611,11 +611,12 @@ struct FrameState {
     /// consumes the node that produced the value, so an enclosing fold has
     /// nowhere else to read it. Cleared wherever the environment restarts.
     scratch_folds: IndexMap<ExprId, Value>,
-    /// Regions whose run this frame already attempted and abandoned. A seed's
-    /// value is fixed for the frame's flow (a reassigned local is never
-    /// `Const` here), so a failed run stays failed and re-running it would
-    /// re-pay the body copy at every visit. Cleared with [`Self::scratch_folds`]
-    /// wherever the environment restarts.
+    /// Regions writing no outer local whose run this frame already attempted
+    /// and abandoned. A seed's value is fixed for the frame's flow, so a failed
+    /// run stays failed and re-running it would re-pay the body copy at every
+    /// visit. A region writing an outer local starts from what that local holds
+    /// on entry, which is not fixed, so its failure is not recorded. Cleared
+    /// with [`Self::scratch_folds`] wherever the environment restarts.
     ///
     /// Unlike [`Self::scratch_folds`] this records no value, so it is kept on
     /// the real body too: the worst an entry left over from a rewritten node
@@ -686,6 +687,8 @@ pub struct Interpreter<'a> {
     /// Hard ceiling on CTFE work before bailing. On zero, further attempts
     /// return `Unevaluated`.
     step_budget: u32,
+    /// How many runs are in progress, one inside another.
+    run_depth: u32,
     /// The callees whose bodies the engine is currently evaluating, in entry
     /// order. A `Call` to a key already on the stack reports `Unevaluated`
     /// immediately, so direct (`f → f`) and indirect (`f → g → f`) recursion
@@ -765,6 +768,7 @@ impl<'a> Interpreter<'a> {
             frame: FrameState::default(),
             facts: ProgramFacts::default(),
             step_budget: DEFAULT_STEP_BUDGET,
+            run_depth: 0,
             call_stack: Vec::new(),
             call_misses: Vec::new(),
             arena_reads: Vec::new(),

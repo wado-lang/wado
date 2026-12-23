@@ -21,7 +21,7 @@ use super::place::{
     referenced_place_operand, write_root_local,
 };
 use super::region::{RegionNeeds, block_shape, region_needs, region_shape, value_block_shape};
-use super::rewrite::{is_discardable_operand, read_outside};
+use super::rewrite::{Dropped, is_discardable_operand, read_outside};
 use super::trackability::{Trackability, leading_call};
 use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
@@ -1495,7 +1495,6 @@ impl Interpreter<'_> {
             return None;
         }
         self.trace_call(&key, "running");
-        self.charge(1)?;
         self.call_stack.push(key);
         let arena = self.arena_reads(callee_body);
         let mut scratch = callee_body.nodes_only_clone();
@@ -1506,9 +1505,9 @@ impl Interpreter<'_> {
             self.type_table,
             &callee.params,
         );
-        let caller = self.swap_frame(FrameState::for_call(track, bound));
-        let run = self.exec_frame(&mut scratch, targets, returns_unit);
-        self.swap_frame(caller);
+        let run = self.attempt(FrameState::for_call(track, bound), |engine| {
+            engine.exec_frame(&mut scratch, targets, returns_unit)
+        });
         self.call_stack.pop();
         if run.is_none() {
             self.trace_call(&key, "body did not reach a value");
@@ -1626,7 +1625,7 @@ impl Interpreter<'_> {
             }
         }
         let written = seeds.iter().map(|(index, _)| *index).collect();
-        if read_outside(body, e, None, &written) {
+        if read_outside(body, e, None, &written, Dropped::Writes) {
             compiler_trace!(
                 "region_seed",
                 "region {e:?}: a written local is read outside"
@@ -1685,21 +1684,23 @@ impl Interpreter<'_> {
             }
             seeds.push((index, value));
         }
-        self.charge(1)?;
+        if self.step_budget == 0 {
+            return None;
+        }
         let arena = self.arena_reads(body);
         let mut scratch = body.nodes_only_clone();
         scratch.set_root(block);
         let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table, &[]);
-        let caller = self.swap_frame(FrameState::for_call(track, seeds));
-        let flow = self.exec_block(&mut scratch, block);
-        self.swap_frame(caller);
-        let value = value_of_block_flow(flow, label)
-            .ok()
-            .and_then(|lattice| lattice.as_const());
+        let value = self.attempt(FrameState::for_call(track, seeds), |engine| {
+            let flow = engine.exec_block(&mut scratch, block);
+            value_of_block_flow(flow, label).ok()?.as_const()
+        });
         match &value {
             None => {
                 compiler_trace!("region_seed", "region {e:?}: run abandoned");
-                self.frame.region_misses.insert(e);
+                if needs.outer_writes.is_empty() {
+                    self.frame.region_misses.insert(e);
+                }
             }
             Some(v) => {
                 compiler_trace!(
@@ -1710,6 +1711,28 @@ impl Interpreter<'_> {
             }
         }
         value
+    }
+
+    /// Run `run` with `frame` installed, charging a step for the entry. A run
+    /// abandoned leaves the budget as it found it, or whether a later constant
+    /// folds would depend on what was tried before it. A run inside another
+    /// spends the outer one's budget either way, which bounds the outer one.
+    fn attempt<T>(
+        &mut self,
+        frame: FrameState,
+        run: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let budget = self.step_budget;
+        self.charge(1)?;
+        let caller = self.swap_frame(frame);
+        self.run_depth += 1;
+        let result = run(self);
+        self.run_depth -= 1;
+        self.swap_frame(caller);
+        if result.is_none() && self.run_depth == 0 {
+            self.step_budget = budget;
+        }
+        result
     }
 
     /// Charge `cost` steps, or report that the budget cannot cover them.
