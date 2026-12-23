@@ -1,0 +1,110 @@
+use { Frame, FrameDecoder, FrameError, Opcode, Sender } from "../src/lib.wado";
+
+fn hello() -> ByteList {
+    return "Hello".bytes().collect();
+}
+
+fn decode_one(sender: Sender, bytes: ByteList) -> Result<Option<Frame>, FrameError> {
+    let mut decoder = FrameDecoder::new(sender, 1 << 20);
+    decoder.push(&bytes);
+    return decoder.next();
+}
+
+// The examples of RFC 6455 §5.7.
+
+test "a single-frame unmasked text message" {
+    let bytes: ByteList = [0x81, 0x05, 0x48, 0x65, 0x6c, 0x6c, 0x6f];
+    assert Frame { fin: true, opcode: Opcode::Text, payload: hello() }.encode() == bytes;
+    assert decode_one(Sender::Server, bytes) matches { Ok(Some(frame)) && frame.fin
+        && frame.opcode == Opcode::Text
+        && frame.payload == hello() };
+}
+
+test "a single-frame masked text message" {
+    let bytes: ByteList = [0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58];
+    assert Frame { fin: true, opcode: Opcode::Text, payload: hello() }.encode_masked(0x37fa213d) == bytes;
+    assert decode_one(Sender::Client, bytes) matches { Ok(Some(frame)) && frame.payload == hello() };
+}
+
+test "a fragmented unmasked text message" {
+    let mut decoder = FrameDecoder::new(Sender::Server, 1 << 20);
+    decoder.push(&([0x01, 0x03, 0x48, 0x65, 0x6c, 0x80, 0x02, 0x6c, 0x6f] as ByteList));
+    assert decoder.next() matches { Ok(Some(frame)) && !frame.fin
+        && frame.opcode == Opcode::Text
+        && frame.payload == "Hel".bytes().collect::<ByteList>() };
+    assert decoder.next() matches { Ok(Some(frame)) && frame.fin
+        && frame.opcode == Opcode::Continuation
+        && frame.payload == "lo".bytes().collect::<ByteList>() };
+    assert decoder.next() matches { Ok(null) };
+}
+
+test "a ping and its masked pong" {
+    let ping: ByteList = [0x89, 0x05, 0x48, 0x65, 0x6c, 0x6c, 0x6f];
+    let pong: ByteList = [0x8a, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58];
+    assert Frame { fin: true, opcode: Opcode::Ping, payload: hello() }.encode() == ping;
+    assert decode_one(Sender::Client, pong) matches { Ok(Some(frame)) && frame.opcode == Opcode::Pong
+        && frame.payload == hello() };
+}
+
+test "a 256-byte payload takes the 16-bit length, and a 64 KiB one the 64-bit" {
+    let medium = Frame { fin: true, opcode: Opcode::Binary, payload: ByteList::filled(256, 7) }.encode();
+    assert medium.slice(0, 4).to_list() == [0x82, 0x7E, 0x01, 0x00] as List<u8>;
+    assert decode_one(Sender::Server, medium) matches { Ok(Some(frame)) && frame.payload.len() == 256 };
+
+    let large = Frame { fin: true, opcode: Opcode::Binary, payload: ByteList::filled(65536, 7) }.encode();
+    assert large.slice(0, 10).to_list() == [0x82, 0x7F, 0, 0, 0, 0, 0, 1, 0, 0] as List<u8>;
+    assert decode_one(Sender::Server, large) matches { Ok(Some(frame)) && frame.payload.len() == 65536 };
+}
+
+test "a frame split anywhere is read once the rest arrives" {
+    let bytes = Frame { fin: true, opcode: Opcode::Binary, payload: ByteList::filled(300, 1) }.encode_masked(0x01020304);
+    for let split of 0..<bytes.len() {
+        let mut decoder = FrameDecoder::new(Sender::Client, 1 << 20);
+        decoder.push(&(bytes.slice(0, split).to_list() as ByteList));
+        assert decoder.next() matches { Ok(null) };
+        decoder.push(&(bytes.slice(split, bytes.len()).to_list() as ByteList));
+        assert decoder.next() matches { Ok(Some(frame)) && frame.payload == ByteList::filled(300, 1) };
+    }
+}
+
+test "the payload of a frame still arriving is offered unmasked, from where it is asked" {
+    let bytes: ByteList = [0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58];
+    let mut decoder = FrameDecoder::new(Sender::Client, 1 << 20);
+    decoder.push(&(bytes.slice(0, 5).to_list() as ByteList));
+    assert decoder.partial(0) matches { null };
+    decoder.push(&(bytes.slice(5, 9).to_list() as ByteList));
+    assert decoder.next() matches { Ok(null) };
+    assert decoder.partial(0) matches { Some(frame) && frame.fin
+        && frame.opcode == Opcode::Text
+        && frame.payload == "Hel".bytes().collect::<ByteList>() };
+    assert decoder.partial(2) matches { Some(frame) && frame.payload == "l".bytes().collect::<ByteList>() };
+    decoder.push(&(bytes.slice(9, 11).to_list() as ByteList));
+    assert decoder.partial(0) matches { null };
+    assert decoder.next() matches { Ok(Some(frame)) && frame.payload == hello() };
+    assert decoder.partial(0) matches { null };
+}
+
+test "a frame breaking the framing rules is refused" {
+    assert decode_one(Sender::Server, [0xC1, 0x00]) matches { Err(FrameError::ReservedBits) };
+    assert decode_one(Sender::Server, [0x83, 0x00]) matches { Err(FrameError::ReservedOpcode(3)) };
+    assert decode_one(Sender::Server, [0x8B, 0x00]) matches { Err(FrameError::ReservedOpcode(0xB)) };
+    assert decode_one(Sender::Client, [0x81, 0x00]) matches { Err(FrameError::Masking) };
+    assert decode_one(Sender::Server, [0x81, 0x80, 0, 0, 0, 0]) matches { Err(FrameError::Masking) };
+    assert decode_one(Sender::Server, [0x82, 0x7E, 0x00, 0x7D]) matches { Err(FrameError::Length) };
+    assert decode_one(Sender::Server, [0x82, 0x7F, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF]) matches { Err(FrameError::Length) };
+    assert decode_one(Sender::Server, [0x82, 0x7F, 0x80, 0, 0, 0, 0, 1, 0, 0]) matches { Err(FrameError::Length) };
+    assert decode_one(Sender::Server, [0x09, 0x00]) matches { Err(FrameError::Control) };
+    assert decode_one(Sender::Server, [0x89, 0x7E, 0x00, 0x7E]) matches { Err(FrameError::Control) };
+}
+
+test "a payload past the limit is refused before it arrives" {
+    let mut decoder = FrameDecoder::new(Sender::Server, 125);
+    decoder.push(&([0x82, 0x7E, 0x00, 0x7E] as ByteList));
+    assert decoder.next() matches { Err(FrameError::TooLarge) };
+}
+
+test "a length near the largest limit waits for its payload" {
+    let mut decoder = FrameDecoder::new(Sender::Client, i32::MAX);
+    decoder.push(&([0x82, 0xFF, 0, 0, 0, 0, 0x7F, 0xFF, 0xFF, 0xFF, 1, 2, 3, 4] as ByteList));
+    assert decoder.next() matches { Ok(null) };
+}

@@ -2993,7 +2993,7 @@ pub fn is_constant_initializer(expr: &TirExpr, type_table: &TypeTable) -> bool {
 /// wrapping needs no masking. Wasm folds `add` / `sub` / `mul` on these alone.
 fn is_wasm_width_int(type_id: TypeId, type_table: &TypeTable) -> bool {
     matches!(
-        type_table.get(type_id),
+        type_table.get(type_table.representation_head(type_id)),
         ResolvedType::Primitive(
             PrimitiveType::I32 | PrimitiveType::U32 | PrimitiveType::I64 | PrimitiveType::U64
         )
@@ -3004,7 +3004,7 @@ fn is_wasm_width_int(type_id: TypeId, type_table: &TypeTable) -> bool {
 /// function assigns the declared value.
 #[must_use]
 pub fn placeholder_value(type_id: TypeId, type_table: &TypeTable, span: Span) -> TirExpr {
-    let kind = match type_table.get(type_id) {
+    let kind = match type_table.get(type_table.representation_head(type_id)) {
         ResolvedType::Primitive(PrimitiveType::F32 | PrimitiveType::F64) => {
             TirExprKind::FloatLiteral {
                 value: 0.0,

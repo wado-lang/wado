@@ -1,0 +1,44 @@
+// A newtype global whose initializer is no constant holds a zero of its base
+// until the initializer runs, as a global of the base does.
+
+type Nanos = u64;
+type Span = Nanos;
+type Ratio = f64;
+type On = bool;
+type Mark = char;
+type Name = String;
+
+flags Perms { Read, Write }
+enum Color { Red, Green }
+
+fn letter() -> char { return 'z'; }
+fn green() -> Color { return Color::Green; }
+fn not(b: bool) -> bool { return !b; }
+
+global LONGEST: Nanos = 1 << 62;
+global WIDE: Span = 1 << 40;
+global SUM: Nanos = 2 + 3;
+global HALF: Ratio = 1.0 / 2.0;
+global ENABLED: On = not(false) as On;
+global LAST: Mark = letter() as Mark;
+global GREETING: Name = `v${1}` as Name;
+global BOTH: Perms = Perms::Read | Perms::Write;
+global PICKED: Color = green();
+global mut COUNT: Nanos = 1 << 3;
+
+export fn run() {
+    assert LONGEST as u64 == 4611686018427387904;
+    assert WIDE as Nanos as u64 == 1099511627776;
+    assert SUM == 5;
+    assert HALF == 0.5;
+    assert ENABLED as bool;
+    assert LAST as char == 'z';
+    assert GREETING as String == "v1";
+    assert BOTH == Perms::all();
+    assert PICKED == Color::Green;
+    COUNT += 1;
+    assert COUNT == 9;
+}
+
+__DATA__
+{"stdout": ""}
