@@ -120,16 +120,8 @@ pub fn programs(device: &mut PjrtBackend, mut note: fn mut(String, f32) with _) 
         Any::F32(untyped(device, &device.upload(&ex))),
         Any::F32(untyped(device, &device.upload(&ey))),
     ], &[]);
-<<<<<<< HEAD
-    let [want_every, want_arcs] = cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
-    note("elementwise", apart(device, &computed[0], &want_every));
-    note("arcs", apart(device, &computed[1], &want_arcs));
-||||||| a9b34c60a
-    note("elementwise", apart(device, &computed[0], &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
-=======
     note("elementwise", apart(device, &computed[0], &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
     note("angles", apart(device, &computed[1], &cases::angles(cpu, &cpu.upload(&ex), &cpu.upload(&ey))));
->>>>>>> origin/main
 
     let [hx, edges] = cases::halved_inputs();
     let halves = cases::compiled_from(device, |r| {

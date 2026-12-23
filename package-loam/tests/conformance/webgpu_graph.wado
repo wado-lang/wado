@@ -110,10 +110,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`mixed i32 sum ${apart(&mut gpu, &got.5, &want.5)}`);
 
     let [ex, ey] = cases::elementwise_inputs();
-    let [every, arcs] = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
-    let [want_every, want_arcs] = cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey));
-    println(`elementwise ${apart(&mut gpu, &every, &want_every)}`);
-    println(`arcs ${apart(&mut gpu, &arcs, &want_arcs)}`);
+    let every = cases::elementwise(&mut gpu, &gpu.upload(&ex), &gpu.upload(&ey));
+    println(`elementwise ${apart(&mut gpu, &every, &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)))}`);
     // Compiled, each fold is a row kernel of the plan.
     let every_program = cases::compiled_from(&mut gpu, cases::elementwise_pass, &[], &[]);
     let [held_ex, held_ey] = [
@@ -124,22 +122,6 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ex)),
         Any::F32(gpu.relabeled::<f32, [cases::A], Untyped>(&held_ey)),
     ], &[]);
-<<<<<<< HEAD
-    let wants = [
-        ["elementwise", want_every],
-        ["arcs", want_arcs],
-    ] as List<[String, CpuTensor<f32, [cases::A]>]>;
-    for let [i, [name, want_compiled]] of wants.into_iter().enumerate() {
-        let computed = typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[i]);
-        println(`compiled ${name} ${apart(&mut gpu, &computed, &want_compiled)}`);
-    }
-||||||| a9b34c60a
-    println(`compiled elementwise ${apart(
-        &mut gpu,
-        &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
-        &cases::elementwise(cpu, &cpu.upload(&ex), &cpu.upload(&ey)),
-    )}`);
-=======
     println(`compiled elementwise ${apart(
         &mut gpu,
         &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[0]),
@@ -153,14 +135,12 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         &typed::<WebGpuBackend, f32, [cases::A]>(&gpu, &compiled_every[1]),
         &want_angles,
     )}`);
->>>>>>> origin/main
 
     // A profile times every dispatch, and changes nothing computed.
     let mut timed = WebGpuBackend::new().unwrap();
     if timed.profile() {
-        let [timed_every, timed_arcs] = cases::elementwise(&mut timed, &timed.upload(&ex), &timed.upload(&ey));
-        assert timed.download(&timed_every).data == gpu.download(&every).data;
-        assert timed.download(&timed_arcs).data == gpu.download(&arcs).data;
+        let profiled = cases::elementwise(&mut timed, &timed.upload(&ex), &timed.upload(&ey));
+        assert timed.download(&profiled).data == gpu.download(&every).data;
         let times = timed.profiled();
         assert times.into_iter().map(|t| t.dispatches).sum() == Option::Some(timed.dispatches());
     }

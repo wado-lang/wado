@@ -383,11 +383,6 @@ fn a_profile_path_that_cannot_be_written_fails_before_the_run() {
 /// in another order, and `erf` as WGSL approximates it.
 const LOAM_TOLERANCE: f32 = 1e-4;
 
-/// How far `asin` and `acos` may sit from the CPU's. WGSL's accuracy table
-/// gives them what it gives `atan2`, 4096 ULP, which is `4096 * 2^-23` of a
-/// result in [1, 2), and Mesa's `asin` takes most of it.
-const ARCS_TOLERANCE: f32 = 4096.0 * f32::EPSILON;
-
 /// How far `held_experts.wado`'s held passes may sit from its whole ones. Its
 /// second token is ill-conditioned: its layers clamp and cancel, so the order
 /// a held pass sums its experts in moves it by up to 1.7e-4.
@@ -403,15 +398,8 @@ const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
 const ANGLE_TOLERANCE: f32 = 8e-3;
 
 fn loam_tolerance(line: &str) -> f32 {
-<<<<<<< HEAD
-    if line.starts_with("arcs ") || line.starts_with("compiled arcs ") {
-        ARCS_TOLERANCE
-||||||| a9b34c60a
-    if line.starts_with("compiled experts held by half") {
-=======
     if line.starts_with("angles") {
         ANGLE_TOLERANCE
->>>>>>> origin/main
     } else if line.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
     } else if line.starts_with("experts hosted") {
