@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798035975748,
+  "lastUpdate": 1798037824969,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99409,6 +99409,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d7e2fafb9a6c07f44cbb67e1e07508eaa3a57bb3"
         },
         "date": 1798035974769,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bfe89a7fcf95fbfc7e05cb7048a4d121231ceb74",
+          "message": "Merge pull request #3216 from wado-lang/gfx/nice-curie-uvewcn\n\nchore: run on wasmtime 52.0.1",
+          "timestamp": "2026-12-23T23:28:15+09:00",
+          "tree_id": "f5ed6cda27f91944e29f455b0ab9a0720442a8fb",
+          "url": "https://github.com/wado-lang/wado/commit/bfe89a7fcf95fbfc7e05cb7048a4d121231ceb74"
+        },
+        "date": 1798037823941,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
