@@ -556,8 +556,8 @@ theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
   obtain ⟨m3, -, -, h3, -, -⟩ := drop_ok mem F Q C h hQ
   exact ⟨⟨m2, h2⟩, ⟨m3, by rw [bind_ok _ _ _ _ _ _ h3]; rfl⟩⟩
 
-/-- Dropping the output's block and the input's leaves only the blocks `E` the
-run never touched. -/
+/-- Dropping the output's block and the input's leaves only the blocks `E`,
+the only others `OutG` lets the heap hold. -/
 theorem outG_drops {base s p n : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem : Mem} (h : OutG base s pre [(p, n)] E Fr bytes out mem) (F : Nat) :
     ∃ P B, bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes.«$moved» = false ∧

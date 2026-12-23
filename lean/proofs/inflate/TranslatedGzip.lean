@@ -757,8 +757,8 @@ abbrev GRes := HeaderResult × Output
 /-- What `gzip_member_at` returns for the gzip member at `start` in `data`,
 decoded onto the output `o` that holds `pre`, `s` bytes: the spec's output past
 `pre`, the index past the trailer, within `max`, the header's fields, and a
-free block that holds the next member's table block. On an error the output is
-moved out where `o` was. -/
+free block the next member's table block fits in. On an error the output's
+moved flag is `o`'s. -/
 def GPost (data : ByteArray) (start Pi mx base s : Nat) (pre : ByteArray) (E : List (Nat × Nat)) (o : Output) :
     GRes → Mem → Prop
   | (.Ok (w, k), o'), mem => ∃ out t bytes, gzipAt data start = .ok (out, t) ∧ k = Int32.ofNat t ∧

@@ -269,7 +269,7 @@ theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {F
   unfold Owns; rw [t3]; exact hown
 
 /-- Freeing a block of `S` other than the output's keeps the output, and
-leaves a free block that holds the freed one. -/
+leaves a free block at least as large as the freed one. -/
 theorem OutG.free {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem : Mem} {q m : Nat} (hpre : pre.size ≤ s) (h : OutG base s pre ((q, m) :: S) E Fr bytes out mem)
     (hFr : Supported Fr S) (hqS : ∀ x ∈ S, x.1 ≠ q) (F : Nat) (os al : Int32) :
@@ -492,7 +492,7 @@ def Done (data : ByteArray) (Pi mi Q : Nat) (o : Output) (base s mx : Nat) (pre 
 @[simp] theorem codesAt_moved (Q : Nat) : (codesAt Q).«$moved» = false := rfl
 
 /-- Dropping the table block keeps the output in a block of the heap, and
-leaves a free block that holds the table block. -/
+leaves a free block at least as large as the table block. -/
 theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {pre : ByteArray} {Fr : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {F : Nat} (hpre : pre.size ≤ s) (hFr : Supported Fr [(Pi, mi)]) (hPQ : Pi ≠ Q) :
     Reaches F (do «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» (codesAt Q).block; pure v)
@@ -882,7 +882,7 @@ end
 
 /-- What `inflate_raw_ex` returns for the spec's run `R` of the blocks from
 byte `start`: the bytes it read and the output where the spec ends, within
-`max`, and a free block that holds the table block; or an error `ErrOk`
+`max`, and a free block a table block fits in; or an error `ErrOk`
 allows. Either way the output and the input stay in blocks of the heap. -/
 def RawPost (data : ByteArray) (Pi mi : Nat) (o : Output) (base s mx start : Nat) (pre : ByteArray)
     (E : List (Nat × Nat)) (R : Zlib.Result Unit) : RI × Output → Mem → Prop

@@ -394,8 +394,8 @@ toolchain that the libraries the task builds import, those included.
   fails, and only where `ErrOk` allows. Either way it drops the table block
   `InflateState::new` hands out (`OutG.new`). The frontier bound `base` grows
   by `wide 5800`, or not at all where the heap holds a free block of that size
-  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`), the
-  freed table block or one it merged into. The bit buffer holds under 8 bits
+  (`TabRoom`). On success the heap holds such a block afterwards (`Spare`),
+  though the statement does not say where. The bit buffer holds under 8 bits
   between blocks, which is what makes the count whole bytes: `inflate_fast`
   hands back whole bytes, and the slow path pulls one at a time. Besides `Room` at
   `base + wide 5800`, it needs room for the table block beside an output block
@@ -415,8 +415,9 @@ toolchain that the libraries the task builds import, those included.
   succeeds or fails. `Output::new` keeps a `max` 273 below
   `i32::MAX` (`clampMax`), which no output that fits reaches. Whatever it
   returns, it leaves the heap holding no block (`mem'.blocks = []`): the run
-  frees every block it takes. `OutG` and `Around` carry the blocks `E` a run
-  never touches, which are none from a fresh instance. `zlib_at_reaches` states the same of
+  frees every block it takes. `OutG` and `Around` name the blocks `E`, the
+  only ones the heap may hold besides the run's own, and from a fresh instance
+  there are none. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
   is an instance of `decompress_of`, which takes the spec's result before the
   check for trailing data and what `decode_at` and the loop over the members
@@ -452,8 +453,10 @@ toolchain that the libraries the task builds import, those included.
   (`data.size + 8 * min mx (gzTail data) + 2^16 < 2^32`), however many members
   there are. `gzTail` bounds the output while a member decodes, by what the
   spec's blocks write (`memberPeak`). `member_step` states one pass of the
-  loop over the members (`MInv`): each member's table block reuses the free
-  block the one before it left, so the heap's frontier stays where it is.
+  loop over the members (`MInv`). The second member's table block may move the
+  frontier by `wide 5800`, past the first member's blocks. From the third
+  member on, each table block fits the free block the member before it left,
+  so only the output's growth moves the frontier.
   `gzip_member_reaches` states that `gzip_member_at` decodes the member at any
   `start` within the input as `gzipAt` does, onto an output that holds `pre`
   (`GPost`), with a header whose fields agree with `gzipHeader`'s
