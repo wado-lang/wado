@@ -1420,6 +1420,19 @@ A parameter an associated-type equality binds (`E` in `H: Holder<Item = E>`,
 the parameter it bounds, once that one is settled. A type that settles it
 otherwise must agree with the projection.
 
+A numeric literal in a field of a generic struct literal answers last. It takes
+the type the other fields settle, else the type expected of the struct literal,
+else its default:
+
+<!-- {"fixture":"spec_types_inference.wado"} -->
+
+```wado
+struct Span<T> { from: T, to: T }
+let s = Span { from: 0, to: 9 as i64 };  // Span<i64>: `to` settles T
+let from: i64 = s.from;
+assert from == 0;
+```
+
 In a generic call, a numeric literal answers last wherever it stands in an
 argument, a nested generic call or constructor included. It takes the type the
 call's other arguments settle, so with `fn pick<T>(b: Box<T>, fallback: T)` and
@@ -1457,9 +1470,7 @@ checked against the type the literal settles to, so with `big: i128`,
 reads the parameter is walked once it is settled, so
 `pick(Box { value: x }, f(1))` for `fn f<T: Default>(a: T, b: T = T::default())`
 is `u64` throughout, and a field default of a struct literal waits the same way. A `..base` settles its struct's
-parameters as an annotation does. A struct literal waits only where the fields
-it writes mention every parameter of its struct. Where they leave one out, the
-literal settles where it stands, as it would outside a call.
+parameters as an annotation does.
 
 A method's receiver waits as Rust's does. The method is found on the receiver's
 head, and an impl's bounds are checked on the type the literal settles to,

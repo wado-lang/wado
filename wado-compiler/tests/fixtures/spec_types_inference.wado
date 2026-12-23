@@ -17,6 +17,13 @@ test "backward" {
     assert none == null && ok.unwrap() == 42;
 }
 
+test "a struct literal's numeric literal answers last" {
+    struct Span<T> { from: T, to: T }
+    let s = Span { from: 0, to: 9 as i64 };  // Span<i64>: `to` settles T
+    let from: i64 = s.from;
+    assert from == 0;
+}
+
 test "turbofish" {
     struct Tagged<T> { tag: i32 }
     let b = Box::<i64> { value: 1 };        // T = i64, not the i32 the literal infers

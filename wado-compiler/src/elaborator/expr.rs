@@ -20,7 +20,9 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
-use super::coercion::{is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order};
+use super::coercion::{
+    OpenStructLiteral, is_numeric_literal_expr, is_numeric_literal_target, range_endpoint_order,
+};
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiated, Instantiation};
@@ -4109,64 +4111,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The instance a named literal of a generic struct builds over fresh
-    /// variables, one per parameter, where the literal names none of them and
-    /// a field it writes mentions each. A literal taking its fields from a
-    /// `..base` has none: the base answers them. Nor does one leaving a
-    /// parameter to the declaration (`Phantom { n: 1 }`), which the plain
-    /// path answers or reports.
-    pub(super) fn open_struct_literal_instance(
-        &mut self,
-        struct_lit: &ast::StructLiteralExpr,
-    ) -> Option<(TypeId, Instantiated)> {
-        let written = struct_lit.name.as_deref()?;
-        if !struct_lit.type_args.is_empty() || !struct_lit.spreads.is_empty() {
-            return None;
-        }
-        let def = self.tysys.resolutions.declared(struct_lit.name_id?)?;
-        let info = self.lookup_struct_fields_of_decl(def)?;
-        let slots = info.type_param_type_ids.clone();
-        let every_slot_written = {
-            let tt = self.tysys.type_table.borrow();
-            slots.iter().all(|&slot| {
-                let param = tt.declared_param(slot);
-                info.fields.iter().any(|(name, declared, _)| {
-                    struct_lit.fields.iter().any(|f| &f.name == name)
-                        && tt.mentions_param(*declared, param)
-                })
-            })
-        };
-        if slots.is_empty() || !every_slot_written {
-            return None;
-        }
-        let inst = self.instantiate(
-            &slots,
-            &Instantiation {
-                kind: InstanceKind::Struct,
-                name: written,
-                span: struct_lit.span,
-                type_args: &[],
-                self_binding: None,
-                impl_args: &[],
-            },
-        );
-        let open = self
-            .tysys
-            .type_table
-            .borrow_mut()
-            .make_generic_instance(def, inst.vars.clone());
-        Some((open, inst))
-    }
-
     pub(super) fn resolve_struct_literal(
         &mut self,
         struct_lit: &ast::StructLiteralExpr,
         ctx: &mut FunctionContext,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        if let Some(resolved) = self.resolve_open_struct_literal(struct_lit, ctx, expected_type) {
-            return resolved;
-        }
         // A literal with no name is a shape — unless the target declares a
         // struct, in which case `{ x: 1 }` *is* `Point { x: 1 }`. One body
         // decides that; how the declaration was reached is the only difference.
@@ -4372,76 +4322,62 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `struct_lit.fields`, not into `fields`, which is sorted into
         // declaration order before that pass reads it.
         let mut deferred_fields: Vec<usize> = Vec::new();
-        let fields: Vec<ResolvedField> = struct_lit
-            .fields
-            .iter()
-            .enumerate()
-            .map(|(provided_idx, field)| {
-                let is_tuple_literal = matches!(&field.value, ast::Expr::TupleLiteral(_));
+        let mut resolve_fields = |this: &mut Self| -> Vec<ResolvedField> {
+            struct_lit
+                .fields
+                .iter()
+                .enumerate()
+                .map(|(provided_idx, field)| {
+                    let declared_at = struct_field_types
+                        .iter()
+                        .position(|(name, _)| name == &field.name);
+                    let expected_field_type = declared_at.map(|i| struct_field_types[i].1);
 
-                let declared_at = struct_field_types
-                    .iter()
-                    .position(|(name, _)| name == &field.name);
-                let expected_field_type = declared_at.map(|i| struct_field_types[i].1);
+                    let site_type = declared_at.map(|i| site_field_types[i]);
+                    let type_id = this.resolve_expr(&field.value, ctx, site_type);
 
-                // A tuple literal under a field type naming a slot (`List<T>`)
-                // resolves as a plain tuple: the coercion needs the argument
-                // these very values are about to fix.
-                let needs_deferred_coercion = is_tuple_literal
-                    && expected_field_type
-                        .is_some_and(|t| self.tysys.type_table.borrow().contains_type_param(t));
-                let effective_expected = if needs_deferred_coercion {
-                    None
-                } else {
-                    declared_at.map(|i| site_field_types[i])
-                };
+                    // A field whose declared type names a slot is not a
+                    // constraint on the value; the value is what fixes the
+                    // slot. Fields sharing a slot are compared to each other
+                    // in `infer_struct_type_args`.
+                    let check_deferred = expected_field_type
+                        .is_some_and(|t| this.tysys.type_table.borrow().contains_type_param(t));
+                    if check_deferred {
+                        deferred_fields.push(provided_idx);
+                    }
 
-                let type_id = self.resolve_expr(&field.value, ctx, effective_expected);
+                    if struct_fields_known && expected_field_type.is_none() {
+                        let _ = this.emit(TypeError::ExtraField {
+                            struct_name: display_name.clone(),
+                            field_name: field.name.clone(),
+                            span: field.span,
+                        });
+                    }
 
-                // Read from the AST, because a spread tuple used to resolve to
-                // a block and so was never deferred.
-                let tuple_is_spread_free = matches!(
-                    &field.value,
-                    ast::Expr::TupleLiteral(t)
-                        if !t.elements.iter().any(|e| matches!(e, Expr::Spread(..)))
-                );
-                let coercion_deferred = needs_deferred_coercion && tuple_is_spread_free;
-                // A field whose declared type names a slot is not a constraint
-                // on the value; the value is what fixes the slot. Fields
-                // sharing a slot are compared to each other in
-                // `infer_struct_type_args`.
-                let field_names_slot = expected_field_type
-                    .is_some_and(|t| self.tysys.type_table.borrow().contains_rigid_param(t));
-                let check_deferred = coercion_deferred || field_names_slot;
-                if check_deferred {
-                    deferred_fields.push(provided_idx);
-                }
+                    if !check_deferred && let Some(expected_type_id) = expected_field_type {
+                        this.typecheck_value(&field.value, type_id, expected_type_id);
+                    }
 
-                if struct_fields_known && expected_field_type.is_none() {
-                    let _ = self.emit(TypeError::ExtraField {
-                        struct_name: display_name.clone(),
-                        field_name: field.name.clone(),
-                        span: field.span,
-                    });
-                }
+                    let decl_idx = declared_at.unwrap_or(provided_idx);
 
-                // A deferred field still holds its literal shape, so checking it
-                // here would compare `[…]` against the sequence it is about to
-                // become. The second pass checks it once coerced.
-                if !check_deferred && let Some(expected_type_id) = expected_field_type {
-                    self.typecheck_value(&field.value, type_id, expected_type_id);
-                }
-
-                let decl_idx = declared_at.unwrap_or(provided_idx);
-
-                ResolvedField {
-                    name: field.name.clone(),
-                    type_id,
-                    field_index: decl_idx as u32,
-                    span: field.value.span(),
-                }
-            })
-            .collect();
+                    ResolvedField {
+                        name: field.name.clone(),
+                        type_id,
+                        field_index: decl_idx as u32,
+                        span: field.value.span(),
+                    }
+                })
+                .collect()
+        };
+        let settling = expected_type.or(spread_base_type);
+        let (fields, open) = match struct_decl.zip(inst) {
+            Some((def, inst)) => {
+                let (fields, open) =
+                    self.resolve_open_struct_fields(def, inst, settling, resolve_fields);
+                (fields, Some(open))
+            }
+            None => (resolve_fields(self), None),
+        };
 
         // A field left out takes its default, walked in the struct's module; one
         // with none must be written.
@@ -4509,18 +4445,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
 
-        let (struct_type, _mangled_struct_name, _fields) = if let Some(inst) = inst {
-            // `expected_type` lets the caller's annotation (e.g.
-            // `let x: Container<i32> = Container { value: 0 }`) fill phantom
-            // parameters that never appear in a field, matching the
-            // behaviour of plain function calls.
-            let type_args = self.infer_struct_type_args(
-                struct_decl,
-                inst,
-                &fields,
-                expected_type.or(spread_base_type),
-                struct_lit.span,
-            );
+        let struct_type = if let Some(open) = open {
+            let type_args =
+                self.infer_struct_type_args(struct_decl, open, &fields, struct_lit.span, ctx);
             self.walk_field_defaults(
                 struct_decl,
                 &type_args,
@@ -4530,10 +4457,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 struct_lit,
             );
 
-            // Substitute type parameters in field value types.
-            // This is necessary for empty array literals in self-referential fields
-            // (e.g., `children: []` in `Node<K> { children: List<&Node<K>> }`)
-            // which get typed with TypeParams before inference.
             let slots = self
                 .struct_fields_of_written_decl(struct_decl)
                 .map(|info| info.type_param_type_ids.clone())
@@ -4543,24 +4466,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .type_table
                 .borrow()
                 .bind_params(&slots, &type_args);
-            let mut fields: Vec<ResolvedField> = fields
-                .into_iter()
-                .map(|mut field| {
-                    field.type_id = self
-                        .tysys
-                        .type_table
-                        .borrow_mut()
-                        .substitute_type_params(field.type_id, &subst);
-                    field
-                })
-                .collect();
-
-            // Second pass: coerce and check what the first pass deferred, now
-            // that the type arguments are known. `[10, 20, 30]` in
-            // `Container<i32> { items: [10, 20, 30] }` needs its `List<i32>`
-            // coercion, which the first pass saw only as `List<T>`. Every
-            // deferred field is revisited, coercion or not: a deferral that
-            // reaches no second pass is no check at all.
+            // Second pass: check what the first pass deferred, now that the
+            // type arguments are known.
             for &ast_idx in &deferred_fields {
                 let ast_field = &struct_lit.fields[ast_idx];
                 let Some(concrete_type) = struct_field_types
@@ -4573,15 +4480,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let Some(field_idx) = fields.iter().position(|f| f.name == ast_field.name) else {
                     continue;
                 };
-                if let Some(coerced) =
-                    self.try_coerce_tuple_to_sequence(&ast_field.value, ctx, concrete_type)
-                {
-                    fields[field_idx].type_id = coerced;
-                }
                 // Either side still naming a slot this literal could fill is
                 // the case the first pass was skipping: comparing it reads back
                 // an inferred argument rather than this literal's answer.
-                let value_type = fields[field_idx].type_id;
+                let value_type = self.apply_infer_holes(fields[field_idx].type_id);
                 let settled = {
                     let table = self.tysys.type_table.borrow();
                     !table.contains_fillable_slot(concrete_type)
@@ -4637,9 +4539,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 struct_lit.id,
                 type_args,
                 struct_type,
-                Some(mangled_name.clone()),
+                Some(mangled_name),
             );
-            (struct_type, mangled_name, fields)
+            struct_type
         } else {
             self.walk_field_defaults(
                 struct_decl,
@@ -4652,10 +4554,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let defined_at = self
                 .struct_fields_of_written_decl(struct_decl)
                 .map(|info| info.defined_at);
-            let struct_type = defined_at.map_or(TypeTable::UNKNOWN, |defined_at| {
+            defined_at.map_or(TypeTable::UNKNOWN, |defined_at| {
                 self.tysys.type_table.borrow().type_id_of_decl(defined_at)
-            });
-            (struct_type, struct_name, fields)
+            })
         };
 
         if let (Some(base_ty), Some(spread)) = (spread_base_type, named_spread) {
@@ -4665,9 +4566,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Reify rebuilds the `StructLiteral` (`reify_struct_literal`)
         // from the AST + the recorded `generic_instantiations` mangled name /
-        // instance type; the body walk resolved the fields (and applied any
-        // deferred tuple-to-sequence coercion) for their fact-recording side
-        // effects. Project only the struct type.
+        // instance type; the body walk resolved the fields for their
+        // fact-recording side effects. Project only the struct type.
         struct_type
     }
 
@@ -5077,17 +4977,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Solve a generic struct literal's variables `inst` from its field values.
-    /// An `expected_type` that is an instance of the same struct is unified in
-    /// too, so a phantom parameter still lands concrete.
-    pub(super) fn infer_struct_type_args(
+    /// Solve the variables of the generic struct literal `open` from its field
+    /// values, then from the type its site expects, then from the numeric
+    /// literals that waited. An expected instance of the same struct settles a
+    /// phantom parameter too.
+    fn infer_struct_type_args(
         &mut self,
         struct_decl: Option<DefId>,
-        inst: Instantiated,
+        open: OpenStructLiteral,
         fields: &[ResolvedField],
-        expected_type: Option<TypeId>,
         span: Span,
+        ctx: &mut FunctionContext,
     ) -> Vec<TypeId> {
+        let OpenStructLiteral { inst, pending, ret } = open;
         let struct_info = self
             .struct_fields_of_written_decl(struct_decl)
             .cloned()
@@ -5144,8 +5046,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .unzip();
         // An instance of this same struct the caller expects answers what the
         // fields leave open, a phantom parameter among them.
-        if let Some(expected) = expected_type {
-            let expected_resolved = self.tysys.type_table.borrow().get(expected).clone();
+        if let Some(ret) = ret {
+            let expected_resolved = self.tysys.type_table.borrow().get(ret.expected).clone();
             if let ResolvedType::Struct {
                 def: StructDef::Decl(def),
                 type_args: expected_args,
@@ -5161,6 +5063,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             }
         }
+        self.settle_pending_literals(pending, &[], None, ret, ctx);
         self.answer_open_params_with_never(&declared, &values);
 
         let mut inferred = self.apply_infer_holes_each(&inst.vars);

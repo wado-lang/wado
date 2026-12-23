@@ -320,6 +320,14 @@ pub(super) struct ExpectedReturn {
     pub(super) expected: TypeId,
 }
 
+/// A generic struct literal whose fields are resolved and whose variables are
+/// not answered yet.
+pub(super) struct OpenStructLiteral {
+    pub(super) inst: Instantiated,
+    pub(super) pending: PendingLiterals,
+    pub(super) ret: Option<ExpectedReturn>,
+}
+
 /// What a call's site expects of its own variables, substituted into an
 /// argument that takes its type from context. A closure takes them only where
 /// they are what the site requires.
@@ -978,41 +986,33 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.apply_infer_holes(projected)
     }
 
-    /// Resolve a generic struct literal naming none of its parameters over a
-    /// variable for each, as a call's are, where its literals can wait: it is
-    /// a projection's receiver, or meets a pending call's bare variable.
-    /// `Box { v: 1 }.v` and `same(Box { v: 1 }, x)` then wait as `wrap(1).v`
-    /// and `same(wrap(1), x)` do.
-    pub(super) fn resolve_open_struct_literal(
+    /// Resolve the fields of a literal of the generic struct `def` over the
+    /// variables of `inst`, as a call's arguments are: a numeric literal in
+    /// them waits, and [`Self::infer_struct_type_args`] answers it last.
+    pub(super) fn resolve_open_struct_fields<R>(
         &mut self,
-        struct_lit: &ast::StructLiteralExpr,
-        ctx: &mut FunctionContext,
+        def: DefId,
+        inst: Instantiated,
         expected: Option<TypeId>,
-    ) -> Option<TypeId> {
-        let waits = match expected {
-            None => self
-                .annotate_ctx
-                .pending_literals
-                .last()
-                .is_some_and(|pending| pending.awaits_receiver),
-            Some(expected) => self.is_open_pending_var(expected),
-        };
-        if !waits {
-            return None;
-        }
-        let (open, inst) = self.open_struct_literal_instance(struct_lit)?;
-        let ret = expected.map(|expected| ExpectedReturn {
-            declared: open,
-            expected,
-        });
-        self.chain_expected_return(&inst.vars, ret);
-        let collection = PendingLiterals::of_call(&inst.vars);
-        let (resolved, pending) = self.collecting_pending_literals(collection, |this| {
-            this.resolve_struct_literal(struct_lit, ctx, Some(open))
-        });
-        self.equate(resolved, open);
-        self.settle_pending_literals(pending, &[], None, ret, ctx);
-        Some(self.apply_infer_holes(resolved))
+        resolve: impl FnOnce(&mut Self) -> R,
+    ) -> (R, OpenStructLiteral) {
+        let declared = self
+            .tysys
+            .type_table
+            .borrow_mut()
+            .make_generic_instance(def, inst.vars.clone());
+        let ret = expected.map(|expected| ExpectedReturn { declared, expected });
+        // A `_` the turbofish or the annotation wrote is this literal's to
+        // settle, as an omitted argument is.
+        let written = [Some(declared), expected]
+            .into_iter()
+            .flatten()
+            .flat_map(|ty| self.written_holes_in(ty));
+        let own_vars: Vec<TypeId> = inst.vars.iter().copied().chain(written).collect();
+        self.chain_expected_return(&own_vars, ret);
+        let (resolved, pending) =
+            self.collecting_pending_literals(PendingLiterals::of_call(&own_vars), resolve);
+        (resolved, OpenStructLiteral { inst, pending, ret })
     }
 
     /// Answer now the literals the projection's receiver holds.
@@ -1125,7 +1125,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             for expr in &literals {
                 let ty = self.resolve_expr(expr, ctx, Some(answer));
-                if !yields_to_return && ty != answer && !is_arg(expr) {
+                // A variable answered with `error` was reported already.
+                let mismatched = ty != answer && answer != TypeTable::ERROR;
+                if !yields_to_return && mismatched && !is_arg(expr) {
                     let _ = self.emit(self.tysys.mismatch(answer, ty, expr.span()));
                 }
                 settled.insert(expr.id(), ty);
