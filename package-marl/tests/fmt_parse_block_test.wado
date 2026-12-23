@@ -150,6 +150,27 @@ test "parse_document nests a sub-list inside a list item" {
     }
 }
 
+test "parse_document keeps a sub-list in its item across a blank line" {
+    let children = doc_children("- a\n\n  - nested\n- b");
+    assert children.len() == 1;
+    let Some(Node::List(list)) = children.get(0) else {
+        panic("expected a List node");
+    };
+    assert list.items.len() == 2;
+    assert list.items[0].children.get(1) matches { Some(Node::List(_)) };
+}
+
+test "parse_document reads a marker short of the item's content as a sibling" {
+    for let source of ["-   a\n  - b", "- a\n - b", " - a\n- b"] {
+        let children = doc_children(source);
+        assert children.len() == 1;
+        let Some(Node::List(list)) = children.get(0) else {
+            panic("expected a List node");
+        };
+        assert list.items.len() == 2;
+    }
+}
+
 test "parse_document reads a task list item" {
     let children = doc_children("- [ ] todo\n- [x] done");
     if let Some(Node::List(list)) = children.get(0) {

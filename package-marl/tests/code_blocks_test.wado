@@ -21,9 +21,75 @@ test "fenced_code_blocks reads the comment before a fence, across a blank line" 
 }
 
 test "fenced_code_blocks reads no comment when another block intervenes" {
-    for let source of ["<!-- {\"fixture\": \"a.wado\"} -->\n\ntext\n\n```wado\nx\n```\n", "<div>\n\n```wado\nx\n```\n"] {
+    for let source of [
+        "<!-- {\"fixture\": \"a.wado\"} -->\n\ntext\n\n```wado\nx\n```\n", "<!-- x -->\ntext\n```wado\nx\n```\n",
+        "<!-- x --> trailing\n```wado\nx\n```\n", "<div>\n\n```wado\nx\n```\n",
+    ] {
         assert fenced_code_blocks(source)[0].comment_before == null;
     }
+}
+
+test "a comment spans lines, and reaches only the next fence" {
+    let blocks = fenced_code_blocks("<!--\nx\n-->\n```wado\nf();\n```\n```wado\ng();\n```\n");
+    assert blocks.len() == 2;
+    assert blocks[0].comment_before == Option::Some("\nx\n");
+    assert blocks[1].comment_before == null;
+}
+
+test "a longer fence holds a shorter one" {
+    let blocks = fenced_code_blocks("````markdown\n```wado\nf();\n```\n````\n");
+    assert blocks.len() == 1;
+    assert blocks[0].tag == "markdown";
+}
+
+test "an item's content starts where its text does, up to four columns past the marker" {
+    let blocks = fenced_code_blocks("-   item\n\n      ```wado\n      x\n      ```\n");
+    assert blocks.len() == 1;
+    assert blocks[0].code == "x\n";
+    assert blocks[0].line == 3;
+
+    // Five columns are one, and the rest indents the content.
+    assert fenced_code_blocks("-     item\n\n      ```wado\n      x\n      ```\n").is_empty();
+}
+
+test "a fence in an item keeps every line up to its close" {
+    for let body of ["x\n\n\ny\n", "x\n\n- y\n", "x\n\n    y\n"] {
+        let mut source = "- item\n\n  ```wado\n";
+        for let line of body.lines() {
+            source.push_str(if line.is_empty() { "" } else { "  " });
+            source.push_str(line);
+            source.push('\n');
+        }
+        source.push_str("  ```\n\n  after\n");
+        let blocks = fenced_code_blocks(source);
+        assert blocks.len() == 1;
+        assert blocks[0].code == body;
+    }
+}
+
+test "a fence's own indentation comes off its lines" {
+    let blocks = fenced_code_blocks("  ```wado\n  if a {\n      b();\n }\n  ```\n");
+    assert blocks[0].code == "if a {\n    b();\n}\n";
+}
+
+test "code_offsets places each line of code in the document" {
+    let source = "# é\r\n\r\n> - a\r\n>\r\n>    ```wado\r\n>   x é\r\n>\r\n>      y\r\n>    ```\r\n\r\n```\nz\n```\n";
+    let blocks = fenced_code_blocks(source);
+    assert blocks.len() == 2;
+    assert blocks[0].code == "x é\n\n  y\n";
+    for let block of blocks {
+        let lines: List<String> = block.code.lines().collect();
+        assert block.code_offsets.len() == lines.len();
+        for let i of 0..<lines.len() {
+            let rest = source.as_str_slice().slice(block.code_offsets[i], source.len());
+            assert rest.lines().next().unwrap() == lines[i];
+        }
+    }
+}
+
+test "a fence four columns in is indented code, and closes nothing" {
+    assert fenced_code_blocks("para\n\n    ```wado\n    x\n    ```\n").is_empty();
+    assert fenced_code_blocks("```wado\nx\n    ```\n```\n")[0].code == "x\n    ```\n";
 }
 
 test "fenced_code_blocks walks list items and blockquotes" {

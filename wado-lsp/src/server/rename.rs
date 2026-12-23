@@ -2,7 +2,7 @@
 //!
 //! A document's own analysis reaches only what it imports, and a rename must
 //! edit every file that names the declaration. So the rename analyzes a
-//! synthetic entry importing each module of the package, as the lister
+//! synthetic entry importing each module of the package, as the host of
 //! [`package_sources`] lists them, rooted at the nearest `wado.toml` or else
 //! at the document's directory. The edits reach the `wado` blocks of the
 //! package's Markdown that quote an edited file
@@ -82,8 +82,9 @@ pub(crate) async fn rename(
         .parent()
         .ok_or_else(|| format!("{uri} names no file"))?;
     let root = nearest_manifest_dir(dir, &Disk).unwrap_or_else(|| dir.to_path_buf());
-    let sources = package_sources::list(&root)
-        .ok_or("this server cannot list the package's files, which a rename edits")??;
+    let package_host = package_sources::installed()
+        .ok_or("this server cannot list the package's files, which a rename edits")?;
+    let sources = (package_host.list)(&root)?;
 
     let target = module_spec(&root, &path)?;
     let mut imports: Vec<String> = vec![target.clone()];
@@ -139,7 +140,7 @@ pub(crate) async fn rename(
     } else {
         Carry::Withhold
     };
-    plan.carry_into_markdown(&sources.markdown, &host, carry)
+    plan.carry_into_markdown(&sources.markdown, &host, package_host.fenced_blocks, carry)
         .await;
     for file in &plan.files {
         let path = Uri::new(&file.uri).to_filename();

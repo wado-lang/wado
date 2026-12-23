@@ -488,6 +488,7 @@ fn parse_fenced_code<S: AsStrSlice>(
     out: &mut List<Node>,
 ) -> i32 {
     let tag = first_word(info);
+    let indent = line_indent(&lines[open]);
     let mut code = String::new();
     let mut k = open + 1;
     while k < end {
@@ -495,7 +496,7 @@ fn parse_fenced_code<S: AsStrSlice>(
             k += 1;
             break;
         }
-        code.push_str(&lines[k]);
+        code.push_str(&dedent(&lines[k], indent));
         code.push('\n');
         k += 1;
     }
@@ -745,21 +746,20 @@ fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
     if p < len && !is_indent(chars[p]) {
         return null;
     }
-    let mut content_col = p;
-    if content_col < len && is_indent(chars[content_col]) {
-        content_col += 1;
-    }
+    // One to four columns of space separate the marker from the content. More
+    // than four are one, the rest indenting code, and so are those of an item
+    // that starts blank.
+    let text = skip_blanks(chars, p);
+    let content_col = if p < len && (text == len || text - p > 4) { p + 1 } else { text };
     return Option::Some(ListMarker { indent, content_col, ordered, delim, number });
 }
 
 fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
-    let mut base_indent = 0;
     let mut ordered = false;
     let mut base_delim = '-';
     let mut start_number = 1;
     match parse_list_marker(&lines[start].to_chars()) {
         Some(m) => {
-            base_indent = m.indent;
             ordered = m.ordered;
             base_delim = m.delim;
             start_number = m.number;
@@ -783,7 +783,9 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
         let mut content_col = -1;
         match parse_list_marker(&lines[item_start].to_chars()) {
             Some(m) => {
-                if m.indent == base_indent && m.ordered == ordered && m.delim == base_delim {
+                // Siblings need not line up: what the item above did not claim
+                // is no part of it, and up to three columns indent a marker.
+                if m.indent < 4 && m.ordered == ordered && m.delim == base_delim {
                     content_col = m.content_col;
                     if items.len() == 1 {
                         second_number = m.number;
@@ -807,16 +809,18 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
                 break;
             }
             if is_blank(&lines[j]) {
-                let continues = j + 1 < end
-                    && !is_blank(&lines[j + 1])
-                    && line_indent(&lines[j + 1]) >= content_col
-                    && parse_list_marker(&lines[j + 1].to_chars()) matches { null };
-                if continues {
+                let mut next = j;
+                while next < end && is_blank(&lines[next]) {
+                    next += 1;
+                }
+                if next == end || line_indent(&lines[next]) < content_col {
+                    break;
+                }
+                while j < next {
                     inner.claim("");
                     j += 1;
-                    continue;
                 }
-                break;
+                continue;
             }
             if line_indent(&lines[j]) >= content_col {
                 inner.claim(dedent(&lines[j], content_col));

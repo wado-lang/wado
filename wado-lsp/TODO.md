@@ -53,8 +53,8 @@ Progress tracker for LSP 3.18 feature kinds. Each item represents a protocol kin
 - [ ] `textDocument/formatting`
 - [ ] `textDocument/rangeFormatting`
 - [ ] `textDocument/onTypeFormatting`
-- [ ] `textDocument/rename` / `textDocument/prepareRename` where no lister of a
-  package's files is installed: the `wado-lsp` binary and the wasm build.
+- [ ] `textDocument/rename` / `textDocument/prepareRename` where no
+  `PackageHost` is installed: the `wado-lsp` binary and the wasm build.
   Only `wado lsp` installs one, so only it offers a rename.
 - [ ] `textDocument/inlineCompletion`
 - [ ] `textDocument/documentColor` / `textDocument/colorPresentation`
@@ -109,13 +109,6 @@ target module.
   leaves the server with the disk text of a Markdown file it was already
   editing. A rename then edits that buffer at offsets from the disk text,
   unversioned, and can corrupt it.
-- [ ] `markdown::fenced_blocks`, which `wado test` and a rename share, finds a
-  fence by its trimmed line and knows no container. A top-level indented code
-  block that shows a `wado` fence is read as one, so `wado test` checks it and
-  a rename edits it. A closing fence is bounded by its opening fence's indent,
-  not the container's, so one indented four spaces under a top-level fence
-  indented one or more still closes it. Telling either from a fence inside a
-  list item takes a container-aware `CommonMark` reader.
 
 ## Jump-to-Definition Follow-ups
 
