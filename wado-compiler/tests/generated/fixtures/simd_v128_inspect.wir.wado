@@ -389,7 +389,7 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
     let $mv$s_20$used: i32;
     let new_used_31: i32;
     let start_32: i32;
-    let $licm_repr_64: ref Array<u8>;
+    let $load_66: ref Array<u8>;
     let $mv$s_20$repr: ref Array<u8>;
     if @unlikely(local.tee new_used_16(f.used + 7) > builtin::array_len(f.repr)) {
         cold_path;
@@ -397,9 +397,8 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
     }
     start_17 = f.used;
     f.used = new_used_16;
-    builtin::array_copy<u8>(f.repr, start_17, global:core:prelude/numeric.wado::$const_obj_23, 0, 7);
+    builtin::array_copy<u8>(local.tee $load_66(f.repr), start_17, global:core:prelude/numeric.wado::$const_obj_23, 0, 7);
     start_17 = 0;
-    $licm_repr_64 = f.repr;
     b42: block {
         l43: loop {
             if start_17 >= 16 {
@@ -474,15 +473,15 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
             } & 255);
             $inline_core_prelude_string_wado_String__internal_push_string_9: block {
                 break_if $inline_core_prelude_string_wado_String__internal_push_string_9 $mv$s_20$used == 0;
-                if @unlikely(local.tee new_used_31(new_used_16 + $mv$s_20$used) > builtin::array_len($licm_repr_64)) {
+                if @unlikely(local.tee new_used_31(new_used_16 + $mv$s_20$used) > builtin::array_len($load_66)) {
                     cold_path;
                     f.used = new_used_16;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, new_used_31);
-                    $licm_repr_64 = f.repr;
+                    $load_66 = f.repr;
                 }
                 start_32 = new_used_16;
                 new_used_16 = new_used_31;
-                builtin::array_copy<u8>($licm_repr_64, start_32, $mv$s_20$repr, 0, $mv$s_20$used);
+                builtin::array_copy<u8>($load_66, start_32, $mv$s_20$repr, 0, $mv$s_20$used);
             };
             start_17 = start_17 + 1;
             continue l43;

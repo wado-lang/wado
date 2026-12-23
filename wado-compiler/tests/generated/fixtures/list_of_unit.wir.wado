@@ -629,17 +629,19 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./list_of_u
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow"(self) {
     let new_repr: ref Array<()>;
-    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<()>;
+    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<()>::grow_to$dae[min_capacity]"(self) {
-    let capacity: i32;
     let new_repr: ref Array<()>;
-    if 8 <= local.tee capacity(builtin::array_len(self.repr)) {
+    let $load_7: ref Array<()>;
+    let capacity: i32;
+    if 8 <= local.tee capacity(builtin::array_len(local.tee $load_7(self.repr))) {
         return;
     }
-    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>("core:prelude/array.wado/grown_capacity$specialized1$dae[needed]"(capacity))), 0, self.repr, 0, self.used);
+    builtin::array_copy<()>(local.tee new_repr(builtin::array_new<()>("core:prelude/array.wado/grown_capacity$specialized1$dae[needed]"(capacity))), 0, $load_7, 0, self.used);
     self.repr = new_repr;
 }
 

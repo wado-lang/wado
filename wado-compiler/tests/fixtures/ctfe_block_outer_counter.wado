@@ -1,0 +1,76 @@
+// A block that counts in a local declared ahead of it still runs at compile
+// time where the local is a constant on entry and nothing outside the block
+// reads it, the shape a hoisted loop initializer leaves. A counter read after
+// the block, or carried from one run of the block to the next, keeps it.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn stopped_at(text: &String) -> i32 {
+    let quote = "ab\"c";
+    let mut i = 0;
+    let found = scan: {
+        while i < quote.len() {
+            if quote.byte_at(i) == b'"' {
+                break scan: true;
+            }
+            i += 1;
+        }
+        false
+    };
+    return if found { i + text.len() } else { -1 };
+}
+
+#[inline(never)]
+fn rounds_with_a_quote(rounds: i32) -> i32 {
+    let text = "\"a\"";
+    let mut i = 0;
+    let mut count = 0;
+    for let mut round = 0; round < rounds; round += 1 {
+        let found = scan: {
+            while i < text.len() {
+                i += 1;
+                if text.byte_at(i - 1) == b'"' {
+                    break scan: true;
+                }
+            }
+            false
+        };
+        if found {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+#[inline(never)]
+fn report_quote(n: i32) with Stdout {
+    println(`a quote ${n}`);
+}
+
+export fn run() with Stdout {
+    let text = "areaId";
+    let mut i = 0;
+    let plain = scan: {
+        while i < text.len() {
+            if text.byte_at(i) == b'"' {
+                break scan: false;
+            }
+            i += 1;
+        }
+        true
+    };
+    if plain {
+        println("plain");
+    } else {
+        report_quote(i32::MAX);
+    }
+    println(`${stopped_at(&"xyz")} ${rounds_with_a_quote(builtin::black_box(3))}`);
+}
+
+__DATA__
+{
+    "stdout": "plain\n5 2\n",
+    "wir_pass": {"O2": ["nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global"]},
+    "wir_not_expect:O2": ["report_quote"]
+}

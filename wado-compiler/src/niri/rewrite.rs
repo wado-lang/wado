@@ -109,6 +109,14 @@ impl Interpreter<'_> {
         self.rewrite_match_expr_via(sink, e)
     }
 
+    /// Reduce `e` to the constant it denotes where control enters it, a region
+    /// that writes outer locals: [`Self::reduce_local`] runs after the walk of
+    /// `e`, which no longer knows what those locals held.
+    pub fn reduce_entered_region<S: EditSink>(&mut self, sink: &mut S, e: ExprId) -> bool {
+        self.try_entry_region_fold(sink.body(), e)
+            .is_some_and(|value| self.commit_fold(sink, e, value))
+    }
+
     /// Take `value` over `e`: promote a scalar, write an aggregate back as the
     /// literal the lower phase emits for it, memoize what the sink declined, and
     /// report whether the node was rewritten. A reference-typed node is refused —
@@ -1453,9 +1461,6 @@ fn existing_fields(
 /// Whether `e` declares a local that something outside `e` reads. Folding `e`
 /// drops the declaration, and drop elaboration reads a block's locals after
 /// the block it binds ahead.
-///
-/// A match guard folding to `false` makes its arm body dead, so the body's
-/// reads of what the guard declares do not count.
 fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     let mut declared = LocalIndexSet::default();
     body.for_each_node_under(NodeRef::Expr(e), |node| {
@@ -1464,15 +1469,30 @@ fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     if declared.is_empty() {
         return false;
     }
+    read_outside(body, e, Some(value), &declared)
+}
+
+/// Whether something outside `e` reads one of `locals`, as
+/// [`reads_declared_outside`] judges a read. `value` is what `e` folds to,
+/// where that is known.
+///
+/// A match guard folding to `false` makes its arm body dead, so the body's
+/// reads do not count.
+pub(super) fn read_outside(
+    body: &Body,
+    e: ExprId,
+    value: Option<&Value>,
+    locals: &LocalIndexSet,
+) -> bool {
     let mut path = Vec::new();
     let root = NodeRef::Block(body.root());
     // An edit earlier in the walk may have detached `e`, and nothing the body
-    // runs reads what a detached node declares.
+    // runs reads what a detached node binds or writes.
     if !path_to(body, root, NodeRef::Expr(e), &mut path) {
         return false;
     }
     let mut skip = vec![NodeRef::Expr(e)];
-    if matches!(value, Value::Bool(false))
+    if matches!(value, Some(Value::Bool(false)))
         && let [.., NodeRef::Expr(parent), _] = path[..]
         && let ExprKind::Match { arms, .. } = &body.exprs[parent].kind
         && let Some(arm) = arms.iter().find(|a| a.guard == Some(Operand::Expr(e)))
@@ -1480,7 +1500,7 @@ fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     {
         skip.push(NodeRef::Expr(arm_body));
     }
-    reads_declared_outside(body, root, &skip, &path, &declared)
+    reads_declared_outside(body, root, &skip, &path, locals)
 }
 
 /// Push the nodes from `node` down to `target`, reporting whether `target`

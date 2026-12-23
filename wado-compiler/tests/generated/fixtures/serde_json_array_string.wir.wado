@@ -1643,20 +1643,20 @@ fn "core:json/core:json/write_escaped_string<&core:prelude/string.wado/String>"(
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(i, self_41, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, i, 34);
-    if @unlikely(local.tee self_41(self_41 + (1 + local.tee i(s.used))) > builtin::array_len(buf.repr)) {
+    builtin::array_set<u8>(local.tee $load_238(buf.repr), i, 34);
+    if @unlikely(local.tee self_41(self_41 + (1 + local.tee i(s.used))) > builtin::array_len($load_238)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, self_41);
     }
     quad = buf.used;
     buf.used = self_41;
-    builtin::array_copy<u8>(buf.repr, quad, s.repr, 0, i);
+    builtin::array_copy<u8>(local.tee $load_238(buf.repr), quad, s.repr, 0, i);
     if @unlikely(((0 <= local.tee i(quad + i)) & (i < self_41)) == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(i, self_41, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(buf.repr, i, 34);
+    builtin::array_set<u8>($load_238, i, 34);
 }
 
 fn "core:json/core:json/write_escaped_string_from<&core:prelude/string.wado/String>"(buf, s, first) {
@@ -5076,7 +5076,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     let tens: i32;
     let x: i64;
     let q: u64;
-    let $licm_repr_158: ref Array<u8>;
+    let $load_520: ref Array<u8>;
     let $sroa_$iter_0_repr_146: ref Array<i32>;
     if @unlikely(local.tee new_used_19(s.used + 1) > builtin::array_len(s.repr)) {
         cold_path;
@@ -5089,11 +5089,10 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_20, new_used_19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
         unreachable;
     }
-    builtin::array_set<u8>(s.repr, start_20, 91);
+    builtin::array_set<u8>(local.tee $load_520(s.repr), start_20, 91);
     start_20 = 0;
     $sroa_$iter_0_repr_146 = self.repr;
     $sroa_$iter_0_index_147 = 0;
-    $licm_repr_158 = s.repr;
     b676: block {
         l677: loop {
             if $sroa_$iter_0_index_147 >= 3 {
@@ -5103,11 +5102,11 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
             ref_val = builtin::array_get_value<i32>($sroa_$iter_0_repr_146, $sroa_$iter_0_index_147);
             $sroa_$iter_0_index_147 = $sroa_$iter_0_index_147 + 1;
             if start_20 > 0 {
-                if @unlikely(local.tee new_used_56(new_used_19 + 1) > builtin::array_len($licm_repr_158)) {
+                if @unlikely(local.tee new_used_56(new_used_19 + 1) > builtin::array_len($load_520)) {
                     cold_path;
                     s.used = new_used_19;
                     "core:prelude/string.wado/core:prelude/string.wado/String::grow"(s, new_used_56);
-                    $licm_repr_158 = s.repr;
+                    $load_520 = s.repr;
                 }
                 start_57 = new_used_19;
                 new_used_19 = new_used_56;
@@ -5117,7 +5116,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
                     "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_57, new_used_56, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:556"), used: 28 });
                     unreachable;
                 }
-                builtin::array_set<u8>($licm_repr_158, start_57, 44);
+                builtin::array_set<u8>($load_520, start_57, 44);
             }
             new_used_56 = ref_val < 0;
             x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(ref_val)), x);
@@ -5205,21 +5204,21 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
             }
             start_57 = new_used_19;
             new_used_19 = new_used_56;
-            $licm_repr_158 = s.repr;
+            $load_520 = s.repr;
             ref_val = start_57 + ref_val;
             b705: block {
                 l706: loop {
                     break_if b705 (ref_val - start_57) < 2;
                     tens = local.tee new_used_56(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-                    builtin::array_set<u8>($licm_repr_158, ref_val - 1, (48 + new_used_56) - (tens * 10));
-                    builtin::array_set<u8>($licm_repr_158, ref_val - 2, 48 + tens);
+                    builtin::array_set<u8>($load_520, ref_val - 1, (48 + new_used_56) - (tens * 10));
+                    builtin::array_set<u8>($load_520, ref_val - 2, 48 + tens);
                     ref_val = ref_val - 2;
                     x = q;
                     continue l706;
                 };
             };
             if ref_val > start_57 {
-                builtin::array_set<u8>($licm_repr_158, start_57, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+                builtin::array_set<u8>($load_520, start_57, 48 + builtin::i32_wrap_i64(x %u 10_i64));
             }
             start_20 = start_20 + 1;
             continue l677;

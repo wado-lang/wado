@@ -302,6 +302,7 @@ fn "./from_literal_custom.wado/run"() with Stdout {
     let $v_3: ref "core:prelude/string.wado//String";
     let $mv_keys_1: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let $mv_values_2: ref "core:prelude/list.wado//List<i32>";
+    let $load_158: ref Array<i32>;
     let $cm_pair_7: i64;
     if ref.is_null(global:./from_literal_custom.wado::$const_obj_4) {
         multivalue_bind [$mv_keys_1, $mv_values_2] = "./from_literal_custom.wado/./from_literal_custom.wado/LinearMap<i32>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#./from_literal_custom.wado/38]>>::from"(array.new_fixed<ref "tuple//[core:prelude/string.wado/String, i32]">(struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }, 1: 10 }, struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(121), used: 1 }, 1: 20 }, struct.new "tuple//[core:prelude/string.wado/String, i32]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(122), used: 1 }, 1: 30 }));
@@ -470,7 +471,7 @@ m.keys[2]: "), used: 96 }, s1: struct.new "core:prelude/string.wado//String" { r
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, self_45, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./from_literal_custom.wado:39"), used: 29 });
         unreachable;
     }
-    if @unlikely(local.tee i_63(builtin::array_get_value<i32>($mv_values_2.repr, 0)) != 10) {
+    if @unlikely(local.tee i_63(builtin::array_get_value<i32>(local.tee $load_158($mv_values_2.repr), 0)) != 10) {
         cold_path;
         "./from_literal_custom.wado/run$cold2"(i_63);
         unreachable;
@@ -480,7 +481,7 @@ m.keys[2]: "), used: 96 }, s1: struct.new "core:prelude/string.wado//String" { r
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(1, self_45, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./from_literal_custom.wado:40"), used: 29 });
         unreachable;
     }
-    if @unlikely(local.tee i_63(builtin::array_get_value<i32>($mv_values_2.repr, 1)) != 20) {
+    if @unlikely(local.tee i_63(builtin::array_get_value<i32>($load_158, 1)) != 20) {
         cold_path;
         "./from_literal_custom.wado/run$cold1"(i_63);
         unreachable;
@@ -490,7 +491,7 @@ m.keys[2]: "), used: 96 }, s1: struct.new "core:prelude/string.wado//String" { r
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(2, self_45, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./from_literal_custom.wado:41"), used: 29 });
         unreachable;
     }
-    if @unlikely(local.tee self_45(builtin::array_get_value<i32>($mv_values_2.repr, 2)) != 30) {
+    if @unlikely(local.tee self_45(builtin::array_get_value<i32>($load_158, 2)) != 30) {
         cold_path;
         "./from_literal_custom.wado/run$cold0"(self_45);
         unreachable;
@@ -1307,13 +1308,15 @@ fn "./from_literal_custom.wado/./from_literal_custom.wado/LinearMap<i32>^core:pr
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
     let new_repr: ref "Array<core:prelude/string.wado/String>";
-    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref "Array<core:prelude/string.wado/String>";
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

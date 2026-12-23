@@ -20,8 +20,8 @@ use super::place::{
     is_array_place, named_local, place_aliased_by_another, place_of, places_overlap,
     referenced_place_operand, write_root_local,
 };
-use super::region::{block_shape, region_needs, region_shape, value_block_shape};
-use super::rewrite::is_discardable_operand;
+use super::region::{RegionNeeds, block_shape, region_needs, region_shape, value_block_shape};
+use super::rewrite::{is_discardable_operand, read_outside};
 use super::trackability::{Trackability, leading_call};
 use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
@@ -1566,8 +1566,7 @@ impl Interpreter<'_> {
     /// The constant a self-contained region denotes, run as its own frame: one
     /// building its value in locals of its own is as self-contained as a call
     /// body. An outer local it only reads is seeded from the walker's
-    /// environment, sound because [`region_needs`] rejects write positions,
-    /// which also confines writes to the scratch.
+    /// environment. A region writing one is [`Self::try_entry_region_fold`]'s.
     pub(super) fn try_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
         let (block, label) = region_shape(body, e, self.type_table)?;
         compiler_trace!(
@@ -1587,6 +1586,67 @@ impl Interpreter<'_> {
             return None;
         }
         let needs = region_needs(body, block, self.facts, self.type_table);
+        if !needs.outer_writes.is_empty() {
+            compiler_trace!("region_seed", "region {e:?}: writes an outer local");
+            return None;
+        }
+        self.run_region(body, e, block, label, needs, Vec::new())
+    }
+
+    /// The constant a region writing outer locals denotes, asked where control
+    /// enters it: a walk of the region drops what the environment holds for
+    /// each local it writes. Each such local must hold a scalar here, which the
+    /// run starts from. Dropping the region drops its writes, so nothing
+    /// outside it may read one of those locals.
+    pub(super) fn try_entry_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
+        let (block, label) = region_shape(body, e, self.type_table)?;
+        if self.type_table.is_spelled_reference(body.exprs[e].type_id) {
+            return None;
+        }
+        let needs = region_needs(body, block, self.facts, self.type_table);
+        if needs.outer_writes.is_empty() {
+            return None;
+        }
+        let mut seeds: Vec<(u32, Value)> = Vec::with_capacity(needs.outer_writes.len());
+        for write in &needs.outer_writes {
+            let index = write.index;
+            if write.names_elsewhere || self.frame.alias_involves(index) {
+                compiler_trace!("region_seed", "region {e:?}: writes past local {index}");
+                return None;
+            }
+            match self.local_lattice(index) {
+                Lattice::Const(value) if value.is_scalar() => seeds.push((index, value)),
+                Lattice::Const(_) | Lattice::Unevaluated | Lattice::NonConst => {
+                    compiler_trace!(
+                        "region_seed",
+                        "region {e:?}: written local {index} holds no scalar on entry"
+                    );
+                    return None;
+                }
+            }
+        }
+        let written = seeds.iter().map(|(index, _)| *index).collect();
+        if read_outside(body, e, None, &written) {
+            compiler_trace!(
+                "region_seed",
+                "region {e:?}: a written local is read outside"
+            );
+            return None;
+        }
+        self.run_region(body, e, block, label, needs, seeds)
+    }
+
+    /// Run a region as a frame seeded with `seeds` and with the outer locals it
+    /// only reads.
+    fn run_region(
+        &mut self,
+        body: &Body,
+        e: ExprId,
+        block: BlockId,
+        label: Option<&str>,
+        needs: RegionNeeds,
+        mut seeds: Vec<(u32, Value)>,
+    ) -> Option<Value> {
         if let Some(refusal) = needs.refusal {
             compiler_trace!(
                 "region_seed",
@@ -1595,7 +1655,6 @@ impl Interpreter<'_> {
             );
             return None;
         }
-        let mut seeds: Vec<(u32, Value)> = Vec::with_capacity(needs.free_reads.len());
         for read in needs.free_reads {
             let index = read.index;
             // A view nothing can write reads as its referent's value, in the

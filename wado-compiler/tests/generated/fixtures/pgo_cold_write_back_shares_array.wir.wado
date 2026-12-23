@@ -1018,17 +1018,16 @@ fn "./pgo_cold_write_back_shares_array.wado/./pgo_cold_write_back_shares_array.w
     let new_used: i32;
     let $mv$$match_7$1: i32;
     let grown: ref Array<u8>;
-    let $licm_repr_17: ref Array<u8>;
+    let $load_17: ref Array<u8>;
     let $iter_0: ref "core:prelude/range.wado//RangeExclusiveIter<i32>";
-    if local.tee new_used(local.tee $load_16(self.used) + 1) > builtin::array_len(self.repr) {
+    if local.tee new_used(local.tee $load_16(self.used) + 1) > builtin::array_len(local.tee $load_17(self.repr)) {
         grown = builtin::array_new<u8>(new_used * 2);
         $iter_0 = struct.new "core:prelude/range.wado//RangeExclusiveIter<i32>" { next: 0, end: $load_16 };
-        $licm_repr_17 = self.repr;
         b92: block {
             l93: loop {
                 multivalue_bind [$load_16, $mv$$match_7$1] = "core:prelude/range.wado/core:prelude/range.wado/RangeExclusiveIter<i32>^core:prelude/iter.wado/Iterator::next$sroa[return]"($iter_0);
                 if $load_16 == 1 {
-                    builtin::array_set<u8>(grown, $mv$$match_7$1, builtin::array_get_value<u8>($licm_repr_17, $mv$$match_7$1));
+                    builtin::array_set<u8>(grown, $mv$$match_7$1, builtin::array_get_value<u8>($load_17, $mv$$match_7$1));
                 } else {
                     break b92;
                 }

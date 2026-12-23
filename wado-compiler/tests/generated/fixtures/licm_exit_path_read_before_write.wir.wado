@@ -190,21 +190,21 @@ fn "./licm_exit_path_read_before_write.wado/bump_first"(counts, key) {
     let $licm_used_51: i32;
     let $sroa_$deref_val_14_1_49: i32;
     let $cse_57: bool;
-    let $licm_repr_52: ref Array<[i32,i32]>;
+    let $load_61: ref Array<[i32,i32]>;
     let $deref_ref_15: ref "tuple//[i32, i32]";
     i = 0;
     $licm_used_51 = counts.used;
-    $licm_repr_52 = counts.repr;
+    $load_61 = counts.repr;
     b0: block {
         l1: loop {
             break_if b0 local.tee $cse_57(i < $licm_used_51) == 0;
-            if builtin::array_get_value<ref "tuple//[i32, i32]">($licm_repr_52, i).0 == key {
-                $sroa_$deref_val_14_1_49 = local.tee $licm_used_51(builtin::array_get_value<ref "tuple//[i32, i32]">($licm_repr_52, i).1) + 1;
+            if builtin::array_get_value<ref "tuple//[i32, i32]">($load_61, i).0 == key {
+                $sroa_$deref_val_14_1_49 = local.tee $licm_used_51(builtin::array_get_value<ref "tuple//[i32, i32]">($load_61, i).1) + 1;
                 if (0 <= i) & $cse_57 {
-                    local.tee $deref_ref_15(builtin::array_get_value<ref "tuple//[i32, i32]">($licm_repr_52, i)).0 = key;
+                    local.tee $deref_ref_15(builtin::array_get_value<ref "tuple//[i32, i32]">($load_61, i)).0 = key;
                     $deref_ref_15.1 = $sroa_$deref_val_14_1_49;
                 } else {
-                    builtin::array_set<ref "tuple//[i32, i32]">($licm_repr_52, i, struct.new "tuple//[i32, i32]" { 0: key, 1: $sroa_$deref_val_14_1_49 });
+                    builtin::array_set<ref "tuple//[i32, i32]">($load_61, i, struct.new "tuple//[i32, i32]" { 0: key, 1: $sroa_$deref_val_14_1_49 });
                 }
                 return $licm_used_51 + 1;
             }
@@ -213,7 +213,7 @@ fn "./licm_exit_path_read_before_write.wado/bump_first"(counts, key) {
         };
     };
     $deref_ref_15 = struct.new "tuple//[i32, i32]" { 0: key, 1: 1 };
-    if @unlikely($licm_used_51 >= builtin::array_len(counts.repr)) {
+    if @unlikely($licm_used_51 >= builtin::array_len($load_61)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(counts);
     }
@@ -730,7 +730,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(self) {
     let new_repr: ref Array<[i32,i32]>;
-    builtin::array_copy<ref "tuple//[i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<[i32,i32]>;
+    builtin::array_copy<ref "tuple//[i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

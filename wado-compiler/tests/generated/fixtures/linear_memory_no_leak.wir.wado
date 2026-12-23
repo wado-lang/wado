@@ -4763,7 +4763,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
     let $contract_arg_1: i32;
     let $licm_used_341: i32;
     let value_136: u8;
-    let $clamped_bound_380: i32;
+    let $clamped_bound_381: i32;
     let used_197: i32;
     let used_255: i32;
     let $licm_repr_348: ref Array<u8>;
@@ -4776,25 +4776,25 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
     let bl_tree: ref "core:prelude/list.wado//List<i32>";
     let lit_tree: ref "core:prelude/list.wado//List<i32>";
     let dist_tree: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_342: ref Array<i32>;
+    let $load_380: ref Array<i32>;
     forced_dist = 1;
     i_3 = 0;
     $licm_used_341 = dist_freq.used;
-    $licm_repr_342 = dist_freq.repr;
+    $load_380 = dist_freq.repr;
     if 30 <= $licm_used_341 {
         b670: block {
             l671: loop {
                 break_if b670 (builtin::i64_extend_i32_s(i_3) + 3_i64) >= 30_i64;
-                if builtin::array_get_value<i32>($licm_repr_342, i_3) > 0 {
+                if builtin::array_get_value<i32>($load_380, i_3) > 0 {
                     forced_dist = 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_342, local.tee i_3(i_3 + 1)) > 0 {
+                if builtin::array_get_value<i32>($load_380, local.tee i_3(i_3 + 1)) > 0 {
                     forced_dist = 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_342, local.tee i_3(i_3 + 1)) > 0 {
+                if builtin::array_get_value<i32>($load_380, local.tee i_3(i_3 + 1)) > 0 {
                     forced_dist = 0;
                 }
-                if builtin::array_get_value<i32>($licm_repr_342, local.tee i_3(i_3 + 1)) > 0 {
+                if builtin::array_get_value<i32>($load_380, local.tee i_3(i_3 + 1)) > 0 {
                     forced_dist = 0;
                 }
                 i_3 = i_3 + 1;
@@ -4804,7 +4804,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
         b676: block {
             l677: loop {
                 break_if b676 i_3 >= 30;
-                if builtin::array_get_value<i32>($licm_repr_342, i_3) > 0 {
+                if builtin::array_get_value<i32>($load_380, i_3) > 0 {
                     forced_dist = 0;
                 }
                 i_3 = i_3 + 1;
@@ -4820,7 +4820,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i_3, $licm_used_341, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2081"), used: 14 });
                     unreachable;
                 }
-                if builtin::array_get_value<i32>($licm_repr_342, i_3) > 0 {
+                if builtin::array_get_value<i32>($load_380, i_3) > 0 {
                     forced_dist = 0;
                 }
                 i_3 = i_3 + 1;
@@ -4834,7 +4834,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(0, $licm_used_341);
             unreachable;
         }
-        builtin::array_set<i32>(dist_freq.repr, 0, 1);
+        builtin::array_set<i32>($load_380, 0, 1);
     }
     lit_lengths = "core:zlib/build_huffman_tree$specialized0$dae[max_sym,max_bits]"($mv$lit_freq$repr, $mv$lit_freq$used);
     dist_lengths = "core:zlib/build_huffman_tree$specialized1$dae[max_sym,max_bits]"(dist_freq.repr, dist_freq.used);
@@ -4912,7 +4912,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
             };
         };
     }
-    $clamped_bound_380 = local.tee $contract_arg_1(forced_dist + $licm_used_341) & (($contract_arg_1 >> 31) ^ -1);
+    $clamped_bound_381 = local.tee $contract_arg_1(forced_dist + $licm_used_341) & (($contract_arg_1 >> 31) ^ -1);
     $licm_repr_344 = builtin::array_new<u8>($contract_arg_1);
     i_12 = 0;
     $licm_repr_348 = lit_lengths.repr;
@@ -5030,7 +5030,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                     unreachable;
                 }
                 value_136 = builtin::array_get_value<u8>($licm_repr_348, i_3);
-                if @unlikely(i_12 >=u $clamped_bound_380) {
+                if @unlikely(i_12 >=u $clamped_bound_381) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(i_12, $contract_arg_1);
                     unreachable;
@@ -5045,7 +5045,7 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
     rle_extra = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
     i_3 = 0;
     $licm_repr_348 = rle.repr;
-    $licm_repr_342 = rle_extra.repr;
+    $load_380 = rle_extra.repr;
     b731: block {
         l732: loop {
             break_if b731 i_3 >= $contract_arg_1;
@@ -5055,10 +5055,10 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                 unreachable;
             }
             $licm_used_345 = builtin::array_get_value<u8>($licm_repr_344, i_3);
-            $clamped_bound_380 = 1;
+            $clamped_bound_381 = 1;
             b734: block {
                 l735: loop {
-                    break_if b734 (if local.tee value_136(local.tee i_12(i_3 + $clamped_bound_380) < $contract_arg_1) -> i32 {
+                    break_if b734 (if local.tee value_136(local.tee i_12(i_3 + $clamped_bound_381) < $contract_arg_1) -> i32 {
                         if @unlikely(((0 <= i_12) & value_136) == 0) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i_12, $contract_arg_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2126"), used: 14 });
@@ -5067,12 +5067,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                     } else {
                         0;
                     }) == 0;
-                    $clamped_bound_380 = $clamped_bound_380 + 1;
+                    $clamped_bound_381 = $clamped_bound_381 + 1;
                     continue l735;
                 };
             };
             if $licm_used_345 == 0 {
-                $licm_used_345 = $clamped_bound_380;
+                $licm_used_345 = $clamped_bound_381;
                 b739: block {
                     l740: loop {
                         break_if b739 $licm_used_345 <= 0;
@@ -5086,12 +5086,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                             builtin::array_set<u8>($licm_repr_348, value_136, 18);
                             rle.used = value_136 + 1;
                             value_136 = i_12 - 11;
-                            if @unlikely(local.tee used_197(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                            if @unlikely(local.tee used_197(rle_extra.used) >= builtin::array_len($load_380)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                                $licm_repr_342 = rle_extra.repr;
+                                $load_380 = rle_extra.repr;
                             }
-                            builtin::array_set<i32>($licm_repr_342, used_197, value_136);
+                            builtin::array_set<i32>($load_380, used_197, value_136);
                             rle_extra.used = used_197 + 1;
                             $licm_used_345 = $licm_used_345 - i_12;
                         } else if $licm_used_345 >= 3 {
@@ -5103,12 +5103,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                             builtin::array_set<u8>($licm_repr_348, i_12, 17);
                             rle.used = i_12 + 1;
                             $licm_used_345 = $licm_used_345 - 3;
-                            if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                            if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($load_380)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                                $licm_repr_342 = rle_extra.repr;
+                                $load_380 = rle_extra.repr;
                             }
-                            builtin::array_set<i32>($licm_repr_342, i_12, $licm_used_345);
+                            builtin::array_set<i32>($load_380, i_12, $licm_used_345);
                             rle_extra.used = i_12 + 1;
                             $licm_used_345 = 0;
                         } else {
@@ -5119,12 +5119,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                             }
                             builtin::array_set<u8>($licm_repr_348, i_12, 0);
                             rle.used = i_12 + 1;
-                            if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                            if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($load_380)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                                $licm_repr_342 = rle_extra.repr;
+                                $load_380 = rle_extra.repr;
                             }
-                            builtin::array_set<i32>($licm_repr_342, i_12, 0);
+                            builtin::array_set<i32>($load_380, i_12, 0);
                             rle_extra.used = i_12 + 1;
                             $licm_used_345 = $licm_used_345 - 1;
                         }
@@ -5139,14 +5139,14 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                 }
                 builtin::array_set<u8>($licm_repr_348, i_12, $licm_used_345);
                 rle.used = i_12 + 1;
-                if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                if @unlikely(local.tee i_12(rle_extra.used) >= builtin::array_len($load_380)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                    $licm_repr_342 = rle_extra.repr;
+                    $load_380 = rle_extra.repr;
                 }
-                builtin::array_set<i32>($licm_repr_342, i_12, 0);
+                builtin::array_set<i32>($load_380, i_12, 0);
                 rle_extra.used = i_12 + 1;
-                i_12 = $clamped_bound_380 - 1;
+                i_12 = $clamped_bound_381 - 1;
                 b751: block {
                     l752: loop {
                         break_if b751 i_12 <= 0;
@@ -5160,12 +5160,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                             builtin::array_set<u8>($licm_repr_348, used_197, 16);
                             rle.used = used_197 + 1;
                             used_197 = value_136 - 3;
-                            if @unlikely(local.tee used_255(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                            if @unlikely(local.tee used_255(rle_extra.used) >= builtin::array_len($load_380)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                                $licm_repr_342 = rle_extra.repr;
+                                $load_380 = rle_extra.repr;
                             }
-                            builtin::array_set<i32>($licm_repr_342, used_255, used_197);
+                            builtin::array_set<i32>($load_380, used_255, used_197);
                             rle_extra.used = used_255 + 1;
                             i_12 = i_12 - value_136;
                         } else {
@@ -5176,12 +5176,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                             }
                             builtin::array_set<u8>($licm_repr_348, value_136, $licm_used_345);
                             rle.used = value_136 + 1;
-                            if @unlikely(local.tee value_136(rle_extra.used) >= builtin::array_len($licm_repr_342)) {
+                            if @unlikely(local.tee value_136(rle_extra.used) >= builtin::array_len($load_380)) {
                                 cold_path;
                                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(rle_extra);
-                                $licm_repr_342 = rle_extra.repr;
+                                $load_380 = rle_extra.repr;
                             }
-                            builtin::array_set<i32>($licm_repr_342, value_136, 0);
+                            builtin::array_set<i32>($load_380, value_136, 0);
                             rle_extra.used = value_136 + 1;
                             i_12 = i_12 - 1;
                         }
@@ -5189,11 +5189,11 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                     };
                 };
             }
-            i_3 = i_3 + $clamped_bound_380;
+            i_3 = i_3 + $clamped_bound_381;
             continue l732;
         };
     };
-    $licm_repr_342 = builtin::array_new<i32>(19);
+    $load_380 = builtin::array_new<i32>(19);
     i_3 = 0;
     $licm_used_345 = rle.used;
     $licm_repr_344 = rle.repr;
@@ -5205,12 +5205,12 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_1, 19, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2171"), used: 14 });
                 unreachable;
             }
-            builtin::array_set<i32>($licm_repr_342, $contract_arg_1, builtin::array_get_value<i32>($licm_repr_342, $contract_arg_1) + 1);
+            builtin::array_set<i32>($load_380, $contract_arg_1, builtin::array_get_value<i32>($load_380, $contract_arg_1) + 1);
             i_3 = i_3 + 1;
             continue l759;
         };
     };
-    bl_tree = "core:zlib/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"(local.tee bl_lengths("core:zlib/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,max_bits]"($licm_repr_342)).repr, bl_lengths.used);
+    bl_tree = "core:zlib/gen_huffman_codes$specialized3$dae[max_sym,max_bits]"(local.tee bl_lengths("core:zlib/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,max_bits]"($load_380)).repr, bl_lengths.used);
     i_3 = 19;
     $licm_used_345 = bl_lengths.used;
     $licm_repr_344 = bl_lengths.repr;
@@ -5235,18 +5235,18 @@ fn "core:zlib/plan_dynamic_block"($mv$lit_freq$repr, $mv$lit_freq$used, dist_fre
     };
     $licm_used_345 = 17 + (i_3 * 3);
     $contract_arg_1 = 0;
-    $clamped_bound_380 = rle.used;
+    $clamped_bound_381 = rle.used;
     $licm_repr_344 = rle.repr;
     i_12 = bl_tree.used;
-    $licm_repr_342 = bl_tree.repr;
+    $load_380 = bl_tree.repr;
     b766: block {
         l767: loop {
-            break_if b766 $contract_arg_1 >= $clamped_bound_380;
+            break_if b766 $contract_arg_1 >= $clamped_bound_381;
             $licm_used_345 = $licm_used_345 + if @unlikely(local.tee value_136(builtin::array_get_value<u8>($licm_repr_344, $contract_arg_1)) >= i_12) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(value_136, i_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2185"), used: 14 });
                 unreachable;
-            }; (builtin::array_get_value<i32>($licm_repr_342, value_136) >> 16) & 255;
+            }; (builtin::array_get_value<i32>($load_380, value_136) >> 16) & 255;
             if value_136 == 16 {
                 $licm_used_345 = $licm_used_345 + 2;
             } else if value_136 == 17 {
@@ -9704,7 +9704,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.w
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     let new_repr: ref Array<i32>;
-    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<i32>;
+    builtin::array_copy<i32>(local.tee new_repr(builtin::array_new<i32>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -9934,12 +9935,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(self, min_capacity) {
-    let capacity: i32;
     let new_repr: ref Array<u8>;
-    if min_capacity <= local.tee capacity(builtin::array_len(self.repr)) {
+    let $load_8: ref Array<u8>;
+    let capacity: i32;
+    if min_capacity <= local.tee capacity(builtin::array_len(local.tee $load_8(self.repr))) {
         return;
     }
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 4, min_capacity, 4)))), 0, self.repr, 0, self.used);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 4, min_capacity, 4)))), 0, $load_8, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -10072,7 +10074,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
     let new_repr: ref Array<u8>;
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<u8>;
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -10162,7 +10165,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled$dae[n,elemen
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>::grow"(self) {
     let new_repr: ref Array<[i32,i32,i32]>;
-    builtin::array_copy<ref "tuple//[i32, i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<[i32,i32,i32]>;
+    builtin::array_copy<ref "tuple//[i32, i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -10190,7 +10194,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:zlib/$
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow"(self) {
     let new_repr: ref Array<[i32,i32]>;
-    builtin::array_copy<ref "tuple//[i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<[i32,i32]>;
+    builtin::array_copy<ref "tuple//[i32, i32]">(local.tee new_repr(builtin::array_new<ref "tuple//[i32, i32]">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

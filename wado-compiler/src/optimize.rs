@@ -112,6 +112,7 @@ pub use inline::InlineLog;
 use inline::inline_functions;
 pub(crate) use inline::is_constant_arg;
 use licm::apply_licm;
+use load_reuse::LentArrays;
 use match_to_switch::match_to_switch_globals;
 use mod_ref::{SummaryCache, summarize};
 use scalar_forward::forward_scalar_temps;
@@ -364,7 +365,7 @@ fn shape_for_wir(
     // Again after the passes since the loop, which copy and hoist reads: a
     // versioned loop's two arms, a hoisted bound, a scalar's shadow init.
     run_bounded_fixpoint("nir/load_reuse", project, profiler, exec, |p, g| {
-        load_reuse::reuse_loads(p, g, &mut heap_effects)
+        load_reuse::reuse_loads(p, g, &mut heap_effects, LentArrays::Reused)
     });
     run_bounded_fixpoint("nir/overwritten_stores", project, profiler, exec, |p, g| {
         overwritten_stores::elide_overwritten_stores(p, g, &mut heap_effects)
@@ -1137,7 +1138,7 @@ fn run_optimization_passes(
             // After `const_fold`, which forwards the stored constants, so what
             // is left to reuse is a value only a local can carry.
             gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
-                load_reuse::reuse_loads(p, g, &mut heap_effects)
+                load_reuse::reuse_loads(p, g, &mut heap_effects, LentArrays::InPlace)
             });
             // After `load_reuse`, which leaves a store's value to the reads it
             // fed, so no read is left between it and the next store.

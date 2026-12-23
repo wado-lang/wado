@@ -502,8 +502,7 @@ pub struct RegionQuery {
     /// Reads a local declared outside the block, so it is not a constant at all.
     pub reads_outer: bool,
     /// Writes one, which marks it as part of a larger region rather than one of
-    /// its own. Carried apart from `refusal`, which keeps whichever fact the
-    /// walk met first and can name something else.
+    /// its own.
     pub writes_outer: bool,
     pub refusal: Option<RegionRefusal>,
     /// The callees no frame could run, so a reporter can tell one whose result
@@ -539,7 +538,7 @@ pub fn region_queries(
             out.push(RegionQuery {
                 expr: e,
                 reads_outer: !needs.free_reads.is_empty(),
-                writes_outer: needs.writes_outer,
+                writes_outer: !needs.outer_writes.is_empty(),
                 refusal: needs.refusal,
                 unrunnable_callees: needs.unrunnable_callees,
             });

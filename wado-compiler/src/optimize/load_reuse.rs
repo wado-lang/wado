@@ -39,11 +39,22 @@ use super::mod_ref::ModRef;
 /// What the local pinning a reused load is called.
 const REUSED_LOAD: &str = "load";
 
+/// Whether the array a call is lent through a field, `&mut buf.repr`, is a
+/// load to reuse. Binding one hides the field from the passes that match on
+/// it, so the optimization loop keeps it in place and the run after it does
+/// not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LentArrays {
+    InPlace,
+    Reused,
+}
+
 /// Reuse loads in the functions `gate` still holds.
 pub fn reuse_loads(
     project: &mut NirPackage,
     gate: &mut FunctionGate,
     heap: &mut HeapEffectsCache,
+    lent_arrays: LentArrays,
 ) -> bool {
     let type_table = project.type_table.borrow();
     let facts = gate.engine_facts(project, &type_table);
@@ -71,7 +82,14 @@ pub fn reuse_loads(
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         engine.seed_params();
         engine.set_call_writes(call_writes);
-        reuse_in(engine, address_taken, markers, &element_reads, &cold)
+        reuse_in(
+            engine,
+            address_taken,
+            markers,
+            &element_reads,
+            &cold,
+            lent_arrays,
+        )
     })
 }
 
@@ -98,6 +116,7 @@ fn reuse_in(
     markers: MarkerBuiltins,
     element_reads: &IndexSet<FuncId>,
     cold: &IndexSet<ExprId>,
+    lent_arrays: LentArrays,
 ) -> bool {
     let mut scratch = engine.body.values.clone();
     let walk = engine.walk_body(&mut scratch);
@@ -117,6 +136,7 @@ fn reuse_in(
         markers,
         element_reads,
         cold,
+        lent_arrays,
         cold_calls: 0,
         element_writes: 0,
         pending: IndexMap::default(),
@@ -254,6 +274,7 @@ struct Scan<'a, 'e> {
     markers: MarkerBuiltins,
     element_reads: &'a IndexSet<FuncId>,
     cold: &'a IndexSet<ExprId>,
+    lent_arrays: LentArrays,
     /// The nodes passed that may write an array element. A loop counts its
     /// own on entry, as for `cold_calls`.
     element_writes: u32,
@@ -539,9 +560,10 @@ impl Scan<'_, '_> {
     /// The value of `e` where it is a read this pass may replace: a field of a
     /// chain of fields over a local, so a second read and the first are one
     /// value. It is read as a value of a type no copy separates from the slot,
-    /// as the object a further field read reaches into, or as what a `let`
-    /// that skips the copy binds; such a `let` names the slot's object, as a
-    /// pinned read does. A constant is `store_load_forward`'s.
+    /// as the object a further field read reaches into, as the array a call is
+    /// lent, or as what a `let` that skips the copy binds; such a `let` names
+    /// the slot's object, as a pinned read does. A constant is
+    /// `store_load_forward`'s.
     fn reusable_read(&self, e: ExprId) -> Option<ValueId> {
         let body = self.body();
         if !matches!(body.exprs[e].kind, ExprKind::FieldAccess { .. })
@@ -551,6 +573,7 @@ impl Scan<'_, '_> {
         }
         let read = if is_place_read(self.engine, e) {
             reaches_field_read(self.engine, e)
+                || (self.lent_arrays == LentArrays::Reused && lends_array(self.engine, e))
         } else {
             !self.copied(body.exprs[e].type_id) || self.bound_without_copy(e)
         };
@@ -637,6 +660,37 @@ fn reaches_field_read(engine: &Engine, e: ExprId) -> bool {
             ExprKind::FieldAccess { expr: Operand::Expr(receiver), .. } if receiver == e
         )
     )
+}
+
+/// Whether `e` is an array a call takes a reference to: `buf.repr` in
+/// `array_set(&mut buf.repr, i, b)`. The reference is the array object itself,
+/// not a cell the call could store another array in, so a binding that names
+/// the object lends the same one.
+fn lends_array(engine: &Engine, e: ExprId) -> bool {
+    let body: &Body = engine.body;
+    let type_table = engine.type_table();
+    if !matches!(
+        type_table.get(body.exprs[e].type_id),
+        ResolvedType::BuiltinArray(_)
+    ) {
+        return false;
+    }
+    let Some(NodeRef::Expr(reference)) = engine.parent_of(NodeRef::Expr(e)) else {
+        return false;
+    };
+    matches!(
+        body.exprs[reference].kind,
+        ExprKind::Unary {
+            op: NirUnaryOp::Ref | NirUnaryOp::MutRef,
+            ..
+        }
+    ) && type_table
+        .cell_payload(body.exprs[reference].type_id)
+        .is_none()
+        && matches!(
+            engine.parent_of(NodeRef::Expr(reference)),
+            Some(NodeRef::Expr(call)) if matches!(body.exprs[call].kind, ExprKind::Call { .. })
+        )
 }
 
 /// Bind each holder a read takes from, and point the reads at it.

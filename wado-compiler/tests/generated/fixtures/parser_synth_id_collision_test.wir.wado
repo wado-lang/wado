@@ -850,7 +850,8 @@ fn "./parser_synth_id_collision_test.wado/section_header_of"(line) {
     } == 0 {
         return ref.null none;
     }
-    if builtin::array_get_value<u8>(line.repr, local.tee last_idx(local.tee j(line.used) - 1)) != 93 {
+    last_idx = local.tee j(line.used) - 1;
+    if builtin::array_get_value<u8>(local.tee $licm_repr_142(line.repr), last_idx) != 93 {
         return ref.null none;
     }
     if @unlikely(((1 <= last_idx) & (last_idx <= j)) == 0) {
@@ -865,7 +866,7 @@ fn "./parser_synth_id_collision_test.wado/section_header_of"(line) {
         if 1 > j {
             break $inline_core_prelude_string_wado_String__is_char_boundary_10: 0;
         }
-        break $inline_core_prelude_string_wado_String__is_char_boundary_10: (builtin::array_get_value<u8>(line.repr, 1) & 192) != 128;
+        break $inline_core_prelude_string_wado_String__is_char_boundary_10: (builtin::array_get_value<u8>($licm_repr_142, 1) & 192) != 128;
     }) -> i32 {
         $inline_core_prelude_string_wado_String__is_char_boundary_14: block -> bool {
             if (last_idx == 0) | (last_idx == local.tee len_64(line.used)) {
@@ -2148,13 +2149,15 @@ fn "core:prelude/string.wado/core:prelude/string.wado/$tmpl$b145b32c9a586330^cor
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<./parser_synth_id_collision_test.wado/DescriptorPair>::grow"(self) {
     let new_repr: ref "Array<./parser_synth_id_collision_test.wado/DescriptorPair>";
-    builtin::array_copy<ref "./parser_synth_id_collision_test.wado//DescriptorPair">(local.tee new_repr(builtin::array_new<ref "./parser_synth_id_collision_test.wado//DescriptorPair">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref "Array<./parser_synth_id_collision_test.wado/DescriptorPair>";
+    builtin::array_copy<ref "./parser_synth_id_collision_test.wado//DescriptorPair">(local.tee new_repr(builtin::array_new<ref "./parser_synth_id_collision_test.wado//DescriptorPair">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(self) {
     let new_repr: ref "Array<core:prelude/string.wado/String>";
-    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref "Array<core:prelude/string.wado/String>";
+    builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee new_repr(builtin::array_new<ref "core:prelude/string.wado//String">("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -2308,7 +2311,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<char>::grow"(self) {
     let new_repr: ref Array<char>;
-    builtin::array_copy<char>(local.tee new_repr(builtin::array_new<char>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(self.repr)))), 0, self.repr, 0, self.used);
+    let $load_5: ref Array<char>;
+    builtin::array_copy<char>(local.tee new_repr(builtin::array_new<char>("core:prelude/array.wado/grown_capacity$specialized0$dae[needed]"(builtin::array_len(local.tee $load_5(self.repr))))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
