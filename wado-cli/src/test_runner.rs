@@ -480,7 +480,7 @@ pub(crate) struct RemoteModule {
     held: Mutex<Option<Held>>,
 }
 
-/// The session last asked to load a module, and the module's number there.
+/// The session that last loaded a module, and the module's number there.
 struct Held {
     session: Arc<Session>,
     module: u32,
@@ -493,10 +493,6 @@ impl RemoteModule {
         let wire = &session.wire;
         let (module, answered) = wire.loads.wait();
         lock(&wire.paths).insert(module, self.path.clone());
-        *lock(&self.held) = Some(Held {
-            session: Arc::clone(session),
-            module,
-        });
         let clock = TestClock::new(Instant::now());
         let load = ToRunner::Load {
             module,
@@ -505,14 +501,27 @@ impl RemoteModule {
             grants: self.grants.clone(),
         };
         let asked = session.ask(&load, answered, &clock, LOAD_WITHIN, "a load");
-        match asked.await {
-            Answered::Answer(loaded) => Ok((module, loaded?)),
+        let loaded = match asked.await {
+            Answered::Answer(loaded) => loaded,
             Answered::Missed(reason) => Err(reason),
+        };
+        match loaded {
+            Ok(interface) => {
+                *lock(&self.held) = Some(Held {
+                    session: Arc::clone(session),
+                    module,
+                });
+                Ok((module, interface))
+            }
+            Err(reason) => {
+                lock(&wire.paths).remove(&module);
+                Err(reason)
+            }
         }
     }
 
-    /// The module's number on `session`, where that is the one last asked to
-    /// load it.
+    /// The module's number on `session`, where that is the one that last loaded
+    /// it.
     fn held_by(&self, session: &Arc<Session>) -> Option<u32> {
         lock(&self.held)
             .as_ref()
@@ -1210,6 +1219,31 @@ mod tests {
         let ran = module.run("test", Duration::from_secs(1)).await;
         assert_eq!(ran.unwrap_err(), "the runner exited");
         assert_eq!(prints(&module, Duration::from_secs(1)).await, "ran");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_module_that_does_not_load_again_is_loaded_for_its_next_test() {
+        let Far::Answers(mut then) = runs("ran") else {
+            unreachable!("`runs` answers");
+        };
+        let mut refused = false;
+        let refuses_once = Far::Answers(Box::new(move |message| match message {
+            ToRunner::Load { module, .. } if !refused => {
+                refused = true;
+                let loaded = Err("no room".to_owned());
+                vec![FromRunner::Loaded { module, loaded }]
+            }
+            message => then(message),
+        }));
+        let fars = vec![(Duration::ZERO, Far::Exits), (Duration::ZERO, refuses_once)];
+        let (runner, processes) = fakes("a host", fars).await;
+        let module = load(&runner, "a_test.wado").await.unwrap();
+        for why in ["the runner exited", "no room"] {
+            let ran = module.run("test", Duration::from_secs(1)).await;
+            assert_eq!(ran.unwrap_err(), why);
+        }
+        assert_eq!(prints(&module, Duration::from_secs(1)).await, "ran");
+        assert_eq!(lock(&processes).len(), 2);
     }
 
     #[tokio::test(start_paused = true)]
