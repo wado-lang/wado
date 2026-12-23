@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798027979536,
+  "lastUpdate": 1798035975748,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99365,6 +99365,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/96f5bfe30be734392a820405ea0a64964f49e85b"
         },
         "date": 1798027978572,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d7e2fafb9a6c07f44cbb67e1e07508eaa3a57bb3",
+          "message": "Merge pull request #3219 from wado-lang/claude/runner-restart\n\nfeat(test): keep the other tests running when one takes the runner down",
+          "timestamp": "2026-12-23T23:03:59+09:00",
+          "tree_id": "5790aa573b1ad81361b956bafaf8a2294488f4d6",
+          "url": "https://github.com/wado-lang/wado/commit/d7e2fafb9a6c07f44cbb67e1e07508eaa3a57bb3"
+        },
+        "date": 1798035974769,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
