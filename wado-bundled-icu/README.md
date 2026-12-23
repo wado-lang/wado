@@ -203,7 +203,7 @@ segmentation of a ZWJ family-emoji cluster, and character properties. It binds
 `wit/`, so build the asset with `--features spike` first.
 
 ```sh
-cd runtime-check && cargo run --release
+cd runtime-check && cargo run --release --bin icu-runtime-check
 ```
 
 ## Key findings
