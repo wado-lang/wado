@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797991223838,
+  "lastUpdate": 1797995963634,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99057,6 +99057,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e10ac56e3b66e8fb9872c2b45f47b0a71b080b56"
         },
         "date": 1797991222912,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a32bff39518da9d1b1f0971808959206e36737c0",
+          "message": "Merge pull request #3195 from wado-lang/gfx/package-websocket\n\nfeat(websocket): serve WebSocket clients over ws:// from a Wado program",
+          "timestamp": "2026-12-23T11:41:38+09:00",
+          "tree_id": "d51ef4ebf033fd3dd17e1d6d4e50716c58038322",
+          "url": "https://github.com/wado-lang/wado/commit/a32bff39518da9d1b1f0971808959206e36737c0"
+        },
+        "date": 1797995963173,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
