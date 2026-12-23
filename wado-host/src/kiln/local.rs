@@ -32,7 +32,9 @@ use crate::{HostStubs, StubHost};
 /// write there too. Every generator runs on every call: two compiles of one
 /// entry write the same bytes, so they may run at once.
 ///
-/// `None` when the pipeline failed, which `host` has been told why.
+/// `None` when the pipeline failed, which `host` has been told why. Only a run
+/// that reached no clause leaves `host`'s [`ReadLog`](crate::read_log::ReadLog)
+/// tracked.
 pub async fn run_local_generators(
     entry_file: &Path,
     entry_source: &str,
@@ -51,8 +53,14 @@ pub async fn run_local_generators(
         key: &entry_key,
     };
     match run(root, &entry, host, host, &[]).await {
-        Ok(index) => Some(index),
+        Ok(index) => {
+            if !index.is_empty() {
+                host.untrack_reads();
+            }
+            Some(index)
+        }
         Err(error) => {
+            host.untrack_reads();
             emit_pipeline_error(host, error);
             None
         }

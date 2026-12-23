@@ -17,12 +17,18 @@ use bytes::Bytes;
 use futures::future::{Either, select};
 use http_body_util::{BodyExt, Full};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 use wado_host::engine::guest_store;
+use wado_host::fingerprint::{hash_field, hex32};
+use wado_host::input_cache::{
+    InputCache, Lookup, component_imports, outcome_deciding_import, wado_env,
+};
+use wado_host::read_log::{ReadLog, file_input, read_key};
 use wasmtime::component::{Component, ResourceTable};
 use wasmtime_wasi::WasiCtxBuilder;
 use wasmtime_wasi_http::p3::Request;
@@ -1123,6 +1129,25 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
         return;
     }
 
+    let cached = pass_cache().map(|cache| (cache, pass_entry(fixture_path, opt_level)));
+    if let Some((cache, entry)) = &cached {
+        match cache.check::<()>(entry) {
+            Ok(()) => {
+                eprintln!("[{test_id}] passed before, and nothing it read has changed");
+                return;
+            }
+            Err(miss) => eprintln!("[{test_id}] no cached pass: {miss}"),
+        }
+    }
+    let reads = Arc::new(ReadLog::default());
+    reads.record(file_input(fixture_path, Some(source.as_bytes())));
+    if let Some(profile) = &spec.compile.profile {
+        let profile = fixture_path.parent().unwrap().join(profile);
+        reads
+            .read_bytes(&profile)
+            .unwrap_or_else(|e| panic!("[{test_id}] {}: {e}", profile.display()));
+    }
+
     // Check if source has #![TODO] to determine panic recovery strategy.
     // For test world: individual tests are already marked #[TODO] by the elaborator,
     // so no special handling is needed here.
@@ -1135,7 +1160,7 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
     if is_todo_module {
         eprintln!("[{test_id}] #![TODO] module — expecting failure");
         let test_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_normal_test(fixture_path, source, opt_level, &spec, &test_id);
+            run_normal_test(fixture_path, source, opt_level, &spec, &reads, &test_id);
         }));
         match test_result {
             Ok(()) if spec.test_world.is_some() => {
@@ -1161,12 +1186,60 @@ fn run_fixture_test_with_opt(fixture_path: &Path, source: &str, opt_level: OptLe
     }
 
     let test_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_normal_test(fixture_path, source, opt_level, &spec, &test_id);
+        run_normal_test(fixture_path, source, opt_level, &spec, &reads, &test_id);
     }));
     if let Err(err) = test_result {
         reraise_sentinel(err.as_ref(), TodoMark::Test);
         std::panic::resume_unwind(err);
     }
+    if let Some((cache, entry)) = &cached
+        && let Some(inputs) = reads.reads()
+    {
+        cache.store(entry, inputs, ());
+    }
+}
+
+/// The passes of earlier runs of this very binary, known by its contents since
+/// CI hands it between jobs, which keeps no modification time. `None` where a
+/// variable asks for what only a run gives.
+fn pass_cache() -> Option<&'static InputCache> {
+    static CACHE: LazyLock<Option<InputCache>> = LazyLock::new(|| {
+        let asks_for_a_run = [
+            "WADO_KEEP_WASM_DIR",
+            "WADO_E2E_WIR_PASS_SEARCH",
+            "WADO_TEST_FUEL_REPORT",
+        ];
+        if asks_for_a_run
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
+        {
+            return None;
+        }
+        let binary = std::env::current_exe()
+            .and_then(std::fs::read)
+            .expect("the running binary is readable");
+        let digest = hex32(&Sha256::digest(binary).into());
+        Some(InputCache::new(digest, Lookup::Answer))
+    });
+    CACHE.as_ref()
+}
+
+/// Where [`pass_cache`] keeps the pass of `fixture` at `opt_level`.
+fn pass_entry(fixture: &Path, opt_level: OptLevel) -> PathBuf {
+    let mut hasher = Sha256::new();
+    hash_field(
+        &mut hasher,
+        read_key(fixture).as_os_str().as_encoded_bytes(),
+    );
+    for (name, value) in wado_env() {
+        hash_field(&mut hasher, name.as_encoded_bytes());
+        hash_field(&mut hasher, value.as_encoded_bytes());
+    }
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("e2e-passes")
+        .join(common::opt_level_name(opt_level))
+        .join(hex32(&hasher.finalize().into()))
+        .with_extension("json")
 }
 
 /// Re-raise a typed sentinel panic ([`common::TodoResolved`] for a resolved
@@ -1188,6 +1261,7 @@ fn run_normal_test(
     source: &str,
     opt_level: OptLevel,
     spec: &TestSpec,
+    reads: &Arc<ReadLog>,
     test_id: &str,
 ) {
     let allocators = spec.compile.allocators();
@@ -1205,6 +1279,7 @@ fn run_normal_test(
             spec,
             allocator,
             golden && index == 0,
+            reads,
             &test_id,
         );
     }
@@ -1231,16 +1306,18 @@ fn prune_orphan_wir_goldens() {
     }
 }
 
-/// Rewrite `fixture`'s WIR golden when `wir` differs from it.
-fn update_wir_golden(fixture: &Path, wir: &str) {
+/// Rewrite `fixture`'s WIR golden when `wir` differs from it. The golden is
+/// recorded in `reads`, so one edited or removed since is written again.
+fn update_wir_golden(fixture: &Path, wir: &str, reads: &ReadLog) {
     let name = fixture.file_name().unwrap().to_string_lossy();
     let stem = name.strip_suffix(".wado").unwrap();
     let golden = Path::new(GOLDEN_DIR).join(format!("{stem}.wir.wado"));
     let text = wir_golden(&format!("wado-compiler/tests/fixtures/{name}"), wir);
     if std::fs::read_to_string(&golden).ok().as_deref() != Some(text.as_str()) {
-        std::fs::write(&golden, text)
+        std::fs::write(&golden, &text)
             .unwrap_or_else(|e| panic!("cannot write {}: {e}", golden.display()));
     }
+    reads.wrote(&golden, text.as_bytes());
 }
 
 /// Run a normal (non-TODO) test under `allocator`, dispatching to the
@@ -1252,6 +1329,7 @@ fn run_with_allocator(
     spec: &TestSpec,
     allocator: &str,
     golden: bool,
+    reads: &Arc<ReadLog>,
     test_id: &str,
 ) {
     // Determine target world from the world key present in the spec
@@ -1297,6 +1375,7 @@ fn run_with_allocator(
         source.to_string(),
         options,
         spec.compile.host_stubs(),
+        Arc::clone(reads),
     );
 
     // Assert compile-time warnings (e.g. DeadFunction / DeadGlobal). These are
@@ -1416,7 +1495,7 @@ fn run_with_allocator(
         panic!("[{test_id}] compilation failed: {e}");
     });
     if golden {
-        update_wir_golden(fixture_path, wir_text.as_deref().unwrap());
+        update_wir_golden(fixture_path, wir_text.as_deref().unwrap(), reads);
     }
 
     // Optional: dump the compiled wasm (and a wat next to it) so the
@@ -1449,6 +1528,7 @@ fn run_with_allocator(
                 ..skip_base.clone()
             },
             spec.compile.host_stubs(),
+            Arc::clone(reads),
         )
         .wir_text
     };
@@ -1478,6 +1558,12 @@ fn run_with_allocator(
 
     if spec.compile_only {
         return;
+    }
+
+    let imports = component_imports(&wasm);
+    if let Some(name) = outcome_deciding_import(imports.iter().map(String::as_str)) {
+        eprintln!("[{test_id}] runs every time: it imports {name}");
+        reads.untrack();
     }
 
     // Dispatch to the appropriate runner based on world

@@ -23,13 +23,14 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use wado_compiler::{CompilerOptions, InMemoryCompilerHost, OptLevel};
 use wado_host::atomic_write::write_atomic;
 use wado_host::engine::{default_config, guest_store};
+use wado_host::fingerprint::hash_field;
 use wado_host::random;
 use wado_lsp::host::install_dev_stdlib;
 
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::user_cache_dir;
 use crate::compile::render_error_diagnostics;
-use crate::fingerprint::{compiler_digest, hash_field};
+use crate::fingerprint::compiler_digest;
 use wado_host::sync::current_thread_runtime;
 
 /// The checkout's Marl sources, which a build without `dist` reads.
