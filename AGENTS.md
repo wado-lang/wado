@@ -75,7 +75,7 @@ mise run test            # check the spec examples, then test Rust crates
 mise run test-e2e        # run the compiler's e2e fixtures
 mise run test-wado       # test the Wado packages, except the stdlib and Gale
 mise run test-stdlib     # test the stdlib at O2; CI runs the other levels
-mise run test-gale-o2    # test Gale
+mise run test-gale       # test Gale at O1; CI runs O2
 mise run check           # run the corpus checks that finish in seconds
 mise run format          # format Rust, Markdown, and Wado files
 ```
@@ -85,7 +85,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Make every edit with the editing tools or with a tool that edits by what the syntax or semantics resolve, such as `wado-dev-tools rust-rename` and `rust-move` (the skills of those names). Never rewrite by text (`sed`, `awk`, a script), however bulk the change: a text match both hits where it was not aimed and misses what it should reach, and finding both costs more than the rewrite saved.
 - Run a long job in the background, one per invocation. Run one heavy job at a time; two starve each other.
 - A test job's timeout is 120 minutes.
-- `test`, `test-wado`, `test-stdlib`, `test-gale-o2` and `test-fuel` refuse to start while another of the same is running (`test-e2e` counts as `test`, and `update-baselines` as `test-fuel`), naming the holder's pid — where `flock` exists; `tools/exclusive.sh` says so on stderr and runs unlocked where it does not. Abandoning a job does not stop it, so restarting after an edit means killing that pid first.
+- `test`, `test-wado`, `test-stdlib`, `test-gale` and `test-fuel` refuse to start while another of the same is running (`test-e2e` counts as `test`, and `update-baselines` as `test-fuel`), naming the holder's pid — where `flock` exists; `tools/exclusive.sh` says so on stderr and runs unlocked where it does not. Abandoning a job does not stop it, so restarting after an edit means killing that pid first.
 - Redirect a job's output to a file and read the file, so what you did not anticipate is still there. Scratch files go in `scratchpad/`: it is git-ignored, so `git add -A` leaves them out, and per worktree, so concurrent sessions do not overwrite each other's. A fixed path under `/tmp` is shared by every session.
 - On an internal pull request, CI's `tidy` job regenerates the generated files, applies clippy and format, and pushes `chore: tidy` onto the branch. Pull before pushing.
 - A wasm-tools CLI feature a task or skill needs is a `wado-dev-tools` subcommand, built on the wasm-tools crates the workspace pins. Nothing installs the CLI.
