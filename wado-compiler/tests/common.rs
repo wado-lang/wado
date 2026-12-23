@@ -35,6 +35,7 @@ use wado_host::engine::{default_config, guest_store};
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
+use wado_host::random::fixed_seed;
 use wado_host::read_log::ReadLog;
 use wado_host::sync::current_thread_runtime;
 pub use wado_host::test_host::TestReport;
@@ -644,8 +645,11 @@ impl WasiHttpHooks for TestHttpCtx {
 /// `Result` it comes back in, say — would otherwise fail before reaching what
 /// it tests. Reaching the network stays denied: no `inherit_network`, so the
 /// per-address check refuses every connection.
+///
+/// Insecure randomness is the same on every run, as under `wado test`: the
+/// cache of passes takes it for one that decides no outcome.
 fn fixture_wasi_ctx(builder: &mut WasiCtxBuilder) -> WasiCtx {
-    builder
+    fixed_seed(builder, 0)
         .arg("fixture.wasm")
         .allow_tcp(true)
         .allow_udp(true)

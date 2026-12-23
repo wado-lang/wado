@@ -12,7 +12,7 @@ use wado_host::fingerprint::{Input, hex32};
 use wado_host::fixture::compile_inputs;
 use wado_host::read_log::ReadLog;
 
-use crate::common::{CompiledFixture, compile_fixture_on_worker};
+use crate::common::{CompiledFixture, compile_fixture_on_worker, compile_source, run_wasm};
 
 /// Compile `source` as the file at `path`, answering what it read too.
 fn compile(path: &Path, source: &str, stubs: HostStubs) -> (CompiledFixture, Option<Vec<Input>>) {
@@ -96,14 +96,50 @@ fn a_file_a_failed_compile_missed_is_recorded_absent() {
     assert!(!unchanged(&reads));
 }
 
+/// A path an `internal(…)` names is looked up and never read.
+#[test]
+fn a_file_only_looked_up_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let named = dir.path().join("named.wado");
+    fs::write(&named, "").unwrap();
+    let source =
+        r#"internal("./named.wado") fn one() -> i32 { return 1; } test { assert one() == 1; }"#;
+    let (compiled, reads) = compile(&dir.path().join("entry.wado"), source, HostStubs::default());
+    compiled.wasm.expect("compiles");
+    let reads = reads.expect("no read is untracked");
+    assert!(unchanged(&reads));
+    fs::remove_file(&named).unwrap();
+    assert!(!unchanged(&reads));
+}
+
 /// What a generator reads is recorded nowhere, so a compile that ran one
-/// vouches for nothing.
+/// vouches for nothing, whether or not it wrote a module to redirect to.
 #[test]
 fn a_compile_that_ran_a_generator_is_untracked() {
-    let fixture = Path::new("fixtures/kiln_generated_module_clause_generates.wado");
-    let source = fs::read_to_string(fixture).unwrap();
-    let stubs = compile_inputs(&source).unwrap().host_stubs();
-    let (compiled, reads) = compile(fixture, &source, stubs);
-    compiled.wasm.expect("compiles");
-    assert_eq!(reads, None);
+    for (name, compiles) in [
+        ("kiln_generated_module_clause_generates.wado", true),
+        ("kiln_no_generated_module.wado", false),
+    ] {
+        let fixture = Path::new("fixtures").join(name);
+        let source = fs::read_to_string(&fixture).unwrap();
+        let stubs = compile_inputs(&source).unwrap().host_stubs();
+        let (compiled, reads) = compile(&fixture, &source, stubs);
+        assert_eq!(compiled.wasm.is_ok(), compiles, "{name}");
+        assert_eq!(reads, None, "{name}");
+    }
+}
+
+/// Insecure randomness decides no outcome the harness caches, so every run
+/// must draw the same.
+#[test]
+fn a_fixture_draws_the_same_insecure_randomness_every_run() {
+    let source = r#"use { println, Stdout } from "core:cli";
+use { Insecure, InsecureSeed } from "wasi:random";
+export fn run() with (Stdout, Insecure, InsecureSeed) {
+    println(`${Insecure::get_insecure_random_u64()} ${InsecureSeed::get_insecure_seed():?}`);
+}
+"#;
+    let wasm = compile_source(source).unwrap().wasm;
+    let drawn = || run_wasm(wasm.clone()).unwrap().stdout;
+    assert_eq!(drawn(), drawn());
 }

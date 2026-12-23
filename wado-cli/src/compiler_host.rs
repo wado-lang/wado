@@ -718,8 +718,10 @@ impl CompilerHost for FilesystemCompilerHost {
 
     async fn source_exists(&self, path: &str) -> bool {
         let exists = self.inner.source_exists(path).await;
-        // A present file is recorded once the compile reads it.
-        if !exists {
+        // A present file is recorded whole, since the compile may never read it.
+        if exists {
+            let _recorded = self.load_source(path).await;
+        } else {
             self.run.observe_absent(&self.inner.file(path));
         }
         exists

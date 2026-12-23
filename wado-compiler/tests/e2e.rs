@@ -29,8 +29,7 @@ use wado_host::input_cache::{
     InputCache, Lookup, component_imports, outcome_deciding_import, wado_env,
 };
 use wado_host::read_log::{ReadLog, file_input, read_key};
-use wasmtime::component::{Component, ResourceTable};
-use wasmtime_wasi::WasiCtxBuilder;
+use wasmtime::component::Component;
 use wasmtime_wasi_http::p3::Request;
 use wasmtime_wasi_http::p3::bindings::Service;
 
@@ -931,14 +930,11 @@ async fn run_http_request_async(
     let linker = common::host_linker(&component)?;
 
     let state = common::WasiState {
-        ctx: WasiCtxBuilder::new().build(),
-        table: ResourceTable::new(),
-        http_ctx: wasmtime_wasi_http::WasiHttpCtx::new(),
         http_hooks: common::TestHttpCtx {
             mocks: outgoing_mocks,
         },
         tls_ctx: common::build_tls_ctx(tls_mocks),
-        coverage: common::TestReport::default(),
+        ..common::WasiState::new()
     };
     let mut store = guest_store(engine, state);
     // Set epoch deadline for timeout enforcement (HTTP tests use 5s default)
@@ -1208,6 +1204,10 @@ fn pass_cache() -> Option<&'static InputCache> {
             "WADO_KEEP_WASM_DIR",
             "WADO_E2E_WIR_PASS_SEARCH",
             "WADO_TEST_FUEL_REPORT",
+            "WADO_TRACE",
+            "WADO_LIST_PASSES",
+            // `cargo llvm-cov` counts what this process executes.
+            "LLVM_PROFILE_FILE",
         ];
         if asks_for_a_run
             .iter()

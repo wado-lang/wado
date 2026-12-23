@@ -228,9 +228,14 @@ impl CompilerHost for StubHost {
 
     async fn source_exists(&self, path: &str) -> bool {
         let exists = self.filesystem.source_exists(path).await;
-        // A present file is recorded once the compile reads it.
-        if !exists && let Some(reads) = &self.reads {
-            reads.record(file_input(&self.filesystem.file(path), None));
+        // A present file is recorded whole, since the compile may never read it.
+        if let Some(reads) = &self.reads {
+            if exists {
+                let loaded = self.filesystem.load_source(path).await;
+                self.record_load(path, None, loaded.as_deref());
+            } else {
+                reads.record(file_input(&self.filesystem.file(path), None));
+            }
         }
         exists
     }
