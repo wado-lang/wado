@@ -33,13 +33,12 @@ const MEMORY_RESERVATION_FOR_GROWTH: u64 = 1 << 40;
 /// must hold it.
 pub const MAX_WASM_STACK: usize = 1 << 20;
 
-/// Enable the Wasm features what Wado emits may use.
+/// Enable the Wasm features what Wado emits may use and wasmtime leaves off.
 fn enable_wasm_features(config: &mut Config) {
     config.wasm_component_model_gc(true);
     config.wasm_component_model_more_async_builtins(true);
     config.wasm_component_model_async_stackful(true);
     config.wasm_component_model_error_context(true);
-    config.wasm_component_model_map(true);
     // config.wasm_stack_switching(true); // Not supported on macOS
     // Honor the `metadata.code.branch_hint` custom section so Cranelift can
     // lay out hinted branches (from `builtin::cold_path()`) for the

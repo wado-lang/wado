@@ -1,7 +1,8 @@
 //! Single module type/signature collection and name resolution helpers.
 
-use crate::ast::{Item, Module, Type};
+use crate::ast::{Item, Module, Newtype, Type};
 use crate::compiler_host::CompilerHost;
+use crate::defs::DefId;
 use crate::module_source::ModuleSource;
 use crate::type_table::TypeTable;
 
@@ -23,6 +24,31 @@ use crate::name::{
 };
 
 impl<H: CompilerHost> Elaborator<'_, H> {
+    /// Declare `newtypes`, each after those it names, in their own frames. A
+    /// field, a payload or another base may name one declared after it or in
+    /// another module, so this runs ahead of every [`Self::collect_types`].
+    pub(super) fn declare_newtypes(&mut self, newtypes: &[(DefId, &Newtype)]) {
+        for &(def, newtype_decl) in newtypes {
+            let base = self.tysys.data.newtype_base(def, newtype_decl);
+            if newtype_decl.type_params.is_empty() {
+                let base_type_id = self.resolve_type(&base);
+                self.sem.decls.local.declare_newtype(
+                    &self.tysys.type_table,
+                    def,
+                    newtype_decl.id,
+                    base_type_id,
+                );
+            } else {
+                self.sem
+                    .decls
+                    .local
+                    .generic_newtypes
+                    .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
+                self.resolve_generic_newtype_base(newtype_decl);
+            }
+        }
+    }
+
     pub(super) fn collect_types(&mut self, module: &Module) {
         for item in &module.items {
             match item {
@@ -51,26 +77,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     scope.sem.decls.local.struct_fields.insert(def, info);
 
                     drop(scope);
-                }
-                Item::Newtype(newtype_decl) => {
-                    let def = self.tysys.def_at(newtype_decl.id);
-                    let base = self.tysys.data.newtype_base(def, newtype_decl);
-                    if newtype_decl.type_params.is_empty() {
-                        let base_type_id = self.resolve_type(&base);
-                        self.sem.decls.local.declare_newtype(
-                            &self.tysys.type_table,
-                            def,
-                            newtype_decl.id,
-                            base_type_id,
-                        );
-                    } else {
-                        self.sem
-                            .decls
-                            .local
-                            .generic_newtypes
-                            .insert(def, GenericNewtypeInfo::of_decl(newtype_decl, base));
-                        self.resolve_generic_newtype_base(newtype_decl);
-                    }
                 }
                 Item::Variant(variant_decl) => {
                     let def = self.tysys.def_at(variant_decl.id);

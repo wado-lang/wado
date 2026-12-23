@@ -1,9 +1,13 @@
-// An impl header cannot name its own associated type: the header is resolved
-// before the impl answers anything.
+// An impl header cannot name an associated type the impl binds: it is bound at
+// the very arguments the header writes. One another trait binds is a type.
 
 trait Conv<T> with () {
     type Item;
     fn conv(&self, t: T) -> i32;
+}
+
+trait Src {
+    type Of;
 }
 
 struct X {}
@@ -15,5 +19,20 @@ impl Conv<Self::Item> for X {
     }
 }
 
+struct Y {}
+
+impl Conv<Self::Of> for Y {
+    type Item = i32;
+    fn conv(&self, t: i32) -> i32 {
+        return t + 1;
+    }
+}
+
+impl Src for Y {
+    type Of = i32;
+}
+
+export fn run() {}
+
 __DATA__
-{"compile_error": ":11:11: analysis error: unknown type 'Self::Item'", "compile_error_count": 1}
+{"compile_error": ":15:11: analysis error: `Self::Item` is bound by the impl whose header names it; write the type `Item` is bound to", "compile_error_count": 1}

@@ -2,13 +2,16 @@
 //! this one, and every step it takes is through an impl's bounds.
 
 use super::candidates::{bound_candidates, bound_candidates_at_any_args, precedence};
+use super::open::{OpenQuestions, Question};
 use super::program::{
     AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs, ParamBound, Pin,
     Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var, WrittenArgs,
 };
 use super::rank::{Selection, rank};
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
+use std::cell::{Cell, RefCell};
 use std::mem;
+use std::rc::Rc;
 
 /// A bound that holds, and the bodies its answer owes.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -347,7 +350,8 @@ pub fn member(
 
 /// Whether `ty` holds a projection off a type naming no parameter or
 /// variable: normalizing left it standing, so no impl answers it.
-fn names_unanswered(ty: &SolverType) -> bool {
+#[must_use]
+pub fn names_unanswered(ty: &SolverType) -> bool {
     match ty {
         SolverType::Projection { base, args, .. } => {
             !(base.mentions(&|_| true) || base.is_open()) || args.iter().any(names_unanswered)
@@ -439,23 +443,61 @@ fn bound_answers(
     )
 }
 
-/// A question open on the stack.
-struct Open {
-    ty: SolverType,
-    trait_: TraitDeclId,
-    args: WrittenArgs,
-    through_member: bool,
+/// How many questions may be open under one: no program written to terminate
+/// nests its bounds this deep. Past it a bound is unmet, and so is every one
+/// the outermost question has left to ask: a question that grows by asking two
+/// more would otherwise visit two to this many.
+pub(super) const MAX_QUESTION_DEPTH: usize = 64;
+
+/// What every question under one outermost question shares.
+#[derive(Default)]
+struct Shared {
+    /// Whether one of them ran past [`MAX_QUESTION_DEPTH`].
+    ran_deep: Cell<bool>,
+    /// The answers already given. A type nested in itself asks one question
+    /// from several places at each level, so answering it anew at each would
+    /// take time exponential in the nesting.
+    answers: RefCell<IndexMap<Question, Verdict>>,
 }
 
-/// How many questions may be open under one: no program written to terminate
-/// nests its bounds this deep. Past it a bound is unmet.
-const MAX_QUESTION_DEPTH: usize = 64;
+/// The frame a question is asked in: the bounds in force, how many questions
+/// are open around it, and what it shares with them.
+#[derive(Clone)]
+pub struct Asking<'a> {
+    env: &'a Env,
+    open: usize,
+    shared: Rc<Shared>,
+}
+
+impl<'a> Asking<'a> {
+    /// The frame of a question nothing is asking yet.
+    #[must_use]
+    pub fn first(env: &'a Env) -> Self {
+        Self {
+            env,
+            open: 0,
+            shared: Rc::default(),
+        }
+    }
+
+    /// The frame one step under this one, as for the base of a newtype's base.
+    #[must_use]
+    pub fn under(&self) -> Self {
+        Self {
+            open: self.open + 1,
+            ..self.clone()
+        }
+    }
+}
 
 /// One question and the questions open under it.
 struct Query<'a> {
     program: &'a Program,
     env: &'a Env,
-    asking: Vec<Open>,
+    /// How many questions are open around this one ([`Asking::open`]).
+    around: usize,
+    shared: Rc<Shared>,
+    questions: OpenQuestions,
     /// Whether the next question asks about a member of the type a pin
     /// bound it from, rather than about a bound's subject.
     member_next: bool,
@@ -467,21 +509,22 @@ struct Query<'a> {
     /// the same through a chained blanket's bounds, so the restriction travels
     /// with it.
     at_itself: Option<SolverType>,
-    /// The projections whose stated equality [`Self::normalized`] is reading.
-    /// An equality that leads back to one of them states nothing for it:
-    /// `I: Src<Item = I::Item>`, or two bounds naming each other's.
-    following: Vec<SolverType>,
 }
 
 impl<'a> Query<'a> {
     fn new(program: &'a Program, env: &'a Env) -> Self {
+        Self::within(program, Asking::first(env))
+    }
+
+    fn within(program: &'a Program, asking: Asking<'a>) -> Self {
         Query {
             program,
-            env,
-            asking: Vec::new(),
+            env: asking.env,
+            around: asking.open,
+            shared: asking.shared,
+            questions: OpenQuestions::new(),
             member_next: false,
             at_itself: None,
-            following: Vec::new(),
         }
     }
 
@@ -489,11 +532,28 @@ impl<'a> Query<'a> {
         self.holds_at(ty, trait_, args, None)
     }
 
-    /// Whether the questions open under this one reach [`MAX_QUESTION_DEPTH`].
-    /// A bound whose question grows at each step never repeats one, so
-    /// nothing else stops it.
+    /// Whether the outermost question has reached [`MAX_QUESTION_DEPTH`]. A
+    /// bound whose question grows at each step never repeats one, so nothing
+    /// else stops it.
     fn too_deep(&self) -> bool {
-        self.asking.len() + self.following.len() >= MAX_QUESTION_DEPTH
+        if self.open() > MAX_QUESTION_DEPTH {
+            self.shared.ran_deep.set(true);
+        }
+        self.shared.ran_deep.get()
+    }
+
+    /// How many questions are open around one asked under this one.
+    fn open(&self) -> usize {
+        self.around + self.questions.steps() + 1
+    }
+
+    /// The frame of a question asked under this one.
+    fn frame(&self) -> Asking<'a> {
+        Asking {
+            env: self.env,
+            open: self.open(),
+            shared: Rc::clone(&self.shared),
+        }
     }
 
     /// [`Self::holds`] carrying the type the question was first asked at: a
@@ -509,47 +569,26 @@ impl<'a> Query<'a> {
         if self.too_deep() {
             return Verdict::Fails;
         }
-        // Keyed by the arguments too: the same trait asked at two
-        // instantiations is two questions, and only one of them may hold.
-        if let Some(at) = self
-            .asking
-            .iter()
-            .position(|open| open.ty == *ty && open.trait_ == trait_ && open.args == *args)
-        {
-            // Reached through a member, it is the type's own recursion, which
-            // holds as a derived `Eq` holds of it; through bounds alone it
-            // grounds nothing.
-            let recursive =
-                through_member || self.asking[at + 1..].iter().any(|open| open.through_member);
-            return if recursive {
-                Verdict::Holds(Holds::default())
-            } else {
-                Verdict::Fails
-            };
+        if let Some(answer) = self.questions.reopened(ty, trait_, args, through_member) {
+            return answer;
         }
-        // The same question at fresh variables: each step down mints new ones
-        // and asks it again, so descending decides nothing.
-        if self.asking.iter().any(|open| {
-            let mut renaming = Vec::new();
-            open.trait_ == trait_
-                && open.ty.alike(ty, &mut renaming)
-                && open.args.len() == args.len()
-                && open
-                    .args
-                    .iter()
-                    .zip(args.iter())
-                    .all(|(a, b)| a.alike(b, &mut renaming))
-        }) {
-            return Verdict::Unknown;
-        }
-        self.asking.push(Open {
+        let question = Question {
             ty: ty.clone(),
             trait_,
             args: args.clone(),
-            through_member,
-        });
+            subject: subject.cloned(),
+            at_itself: self.at_itself.clone(),
+        };
+        if let Some(answer) = self.shared.answers.borrow().get(&question) {
+            return answer.clone();
+        }
+        self.questions.open(question, through_member);
         let answer = self.decide(ty, trait_, args, subject);
-        self.asking.pop();
+        if let Some(question) = self.questions.close()
+            && !self.shared.ran_deep.get()
+        {
+            (self.shared.answers.borrow_mut()).insert(question, answer.clone());
+        }
         answer
     }
 
@@ -571,7 +610,7 @@ impl<'a> Query<'a> {
         // fails; where one fails at some instance, none holds.
         let mut may_hold = is_opaque(ty);
         let mut may_fail = false;
-        match withholds(program, &self.env.param_fn_bounds, trait_, ty) {
+        match withholds(program, self.frame(), trait_, ty) {
             Verdict::Holds(()) => return Verdict::Fails,
             Verdict::Unknown => may_fail = true,
             Verdict::Fails => {}
@@ -610,7 +649,7 @@ impl<'a> Query<'a> {
             return answer;
         }
         if let Some(inner) = pointee
-            && newtype_base(program, inner).is_some()
+            && stated_base(program, inner).is_some()
             && let Some(answer) = self.decide_at_level(inner, trait_, args, None, may_hold)
         {
             return answer;
@@ -618,10 +657,11 @@ impl<'a> Query<'a> {
         // The base's levels are every level left, the pointee's base among
         // them, so its answer, a tie included, is the last word.
         if self.at_itself.as_ref() != Some(ty)
-            && let Some((newtype, base, asked)) = newtype_base_through_ref(program, ty)
+            && let Some((newtype, base, asked)) =
+                newtype_base_through_ref(program, self.frame(), ty)
         {
             if program.hash == Some(trait_) {
-                match written_comparison_reaches(program, &self.env.param_fn_bounds, newtype) {
+                match written_comparison_reaches(program, self.frame(), newtype) {
                     Verdict::Holds(()) => return Verdict::Fails,
                     Verdict::Unknown => *may_fail = true,
                     Verdict::Fails => {}
@@ -654,7 +694,7 @@ impl<'a> Query<'a> {
         if matches!(ty, SolverType::Ref { .. }) && on_ref == RefRule::Always {
             return Some(Verdict::Holds(Holds::default()));
         }
-        if let Some(holds) = never_holds(program, ty, trait_) {
+        if let Some(holds) = never_holds(program, self.frame(), ty, trait_) {
             return Some(Verdict::Holds(holds));
         }
         // A pack's bound holds of each element, so an element in a variadic
@@ -831,12 +871,12 @@ impl<'a> Query<'a> {
         let yielded = if def.origin == ImplOrigin::Written || program.hash != Some(implemented) {
             Verdict::Fails
         } else {
-            written_comparison_reaches(program, &self.env.param_fn_bounds, ty)
+            written_comparison_reaches(program, self.frame(), ty)
         };
         match any_of([
             reached_by(
                 program,
-                &self.env.param_fn_bounds,
+                self.frame(),
                 implemented,
                 ty,
                 def.origin.yields_to(),
@@ -859,7 +899,7 @@ impl<'a> Query<'a> {
                         .traits
                         .get(&implemented)
                         .is_some_and(|t| t.structural)
-                        && match eq_from_cmp(program, &self.env.param_fn_bounds, implemented, ty) {
+                        && match eq_from_cmp(program, self.frame(), implemented, ty) {
                             Verdict::Holds(()) => false,
                             Verdict::Fails => true,
                             // What the body owes is not known yet.
@@ -913,7 +953,7 @@ impl<'a> Query<'a> {
                 for element in &elements {
                     self.member_next = through_member;
                     match self.holds(
-                        &peel_newtypes(program, element),
+                        &peel_newtypes(program, self.frame(), element),
                         copyable,
                         &WrittenArgs::default(),
                     ) {
@@ -931,7 +971,7 @@ impl<'a> Query<'a> {
                     // One naming a parameter left to the call is asked at a
                     // variable there: the call's inference settles it, and no
                     // impl at any argument refutes the block now.
-                    let asks_call_var = std::cell::Cell::new(false);
+                    let asks_call_var = Cell::new(false);
                     let args: WrittenArgs = bound
                         .args
                         .iter()
@@ -1219,7 +1259,8 @@ impl<'a> Query<'a> {
         asked: &ParamArgs,
         defaults: UnwrittenArgs,
     ) -> Option<TargetMatch> {
-        let depth = u32::try_from(self.asking.len()).expect("fewer than 2^32 open questions");
+        // Counted from the outermost question, whose own matches may be open.
+        let depth = u32::try_from(self.open()).expect("fewer than 2^32 open questions");
         let mut unifier = Unifier::new(depth);
         // A variable may yet be a reference.
         unifier.undecided =
@@ -1327,8 +1368,7 @@ impl<'a> Query<'a> {
         deferred: &mut Vec<(SolverType, SolverType)>,
         unifier: &mut Unifier,
     ) -> bool {
-        let asking = &self.env.param_fn_bounds;
-        fits_fn_bounds(self.program, asking, def, bindings, deferred, unifier)
+        fits_fn_bounds(self.program, self.frame(), def, bindings, deferred, unifier)
     }
 
     /// Bind the parameters only a deferred projection's arguments name, from
@@ -1505,12 +1545,12 @@ impl<'a> Query<'a> {
     /// (`I: Src<Item = I::Item>`, or `type A = Self::B; type B = Self::A`),
     /// and past [`MAX_QUESTION_DEPTH`].
     fn followed(&mut self, projection: &SolverType, read: &SolverType) -> Option<SolverType> {
-        if self.following.contains(projection) || self.too_deep() {
+        if self.questions.follows(projection) || self.too_deep() {
             return None;
         }
-        self.following.push(projection.clone());
+        self.questions.follow(projection.clone());
         let read = self.normalized(read);
-        self.following.pop();
+        self.questions.followed();
         Some(read)
     }
 
@@ -1586,7 +1626,7 @@ impl<'a> Query<'a> {
 /// only at the defaults, so only an impl there takes its place.
 fn reached_by(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     trait_: TraitDeclId,
     ty: &SolverType,
     origins: &[ImplOrigin],
@@ -1598,7 +1638,7 @@ fn reached_by(
         program
             .impls_for(trait_, ty)
             .filter(|(_, def)| at_self(program, def, trait_, origins))
-            .map(|(_, def)| reaches_target(program, asking, def, ty)),
+            .map(|(_, def)| reaches_target(program, asking.clone(), def, ty)),
     )
 }
 
@@ -1620,7 +1660,7 @@ pub(super) fn at_self(
 /// reaches it alone.
 pub(super) fn withheld_at(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Verdict<TraitDeclId> {
     let Some((eq, ord)) = program.comparisons else {
@@ -1631,8 +1671,13 @@ pub(super) fn withheld_at(
 
 /// `!` and a newtype over it hold every trait, binding each associated type to
 /// `!`, and no impl is written for either (spec-types.md § Trait Bounds on `!`).
-fn never_holds(program: &Program, ty: &SolverType, trait_: TraitDeclId) -> Option<Holds> {
-    if !peels_to_never(program, ty) {
+fn never_holds(
+    program: &Program,
+    asking: Asking<'_>,
+    ty: &SolverType,
+    trait_: TraitDeclId,
+) -> Option<Holds> {
+    if !peels_to_never(program, asking, ty) {
         return None;
     }
     let never = SolverType::Decl(program.never?, Vec::new());
@@ -1656,8 +1701,8 @@ fn never_holds(program: &Program, ty: &SolverType, trait_: TraitDeclId) -> Optio
 }
 
 /// Whether `ty` is `!` or a newtype over it.
-pub(super) fn peels_to_never(program: &Program, ty: &SolverType) -> bool {
-    is_never(program, &peel_newtypes(program, ty))
+pub(super) fn peels_to_never(program: &Program, asking: Asking<'_>, ty: &SolverType) -> bool {
+    is_never(program, &peel_newtypes(program, asking, ty))
 }
 
 fn is_never(program: &Program, ty: &SolverType) -> bool {
@@ -1670,7 +1715,7 @@ fn is_never(program: &Program, ty: &SolverType) -> bool {
 /// before the row: the row scans every impl.
 fn withholds(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     trait_: TraitDeclId,
     ty: &SolverType,
 ) -> Verdict<()> {
@@ -1685,7 +1730,7 @@ fn withholds(
 /// newtype's base answers it there.
 pub(super) fn written_only_at(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Verdict<TraitDeclId> {
     let Some(hash) = program.hash else {
@@ -1697,16 +1742,16 @@ pub(super) fn written_only_at(
 /// Whether a written impl of `Eq` or `Ord` reaches `ty`.
 fn written_comparison_reaches(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Verdict<()> {
     let Some((eq, ord)) = program.comparisons else {
         return Verdict::Fails;
     };
     any_of(
-        [eq, ord]
-            .into_iter()
-            .map(|written| reached_by(program, asking, written, ty, &[ImplOrigin::Written])),
+        [eq, ord].into_iter().map(|written| {
+            reached_by(program, asking.clone(), written, ty, &[ImplOrigin::Written])
+        }),
     )
 }
 
@@ -1715,12 +1760,12 @@ fn written_comparison_reaches(
 #[must_use]
 pub fn written_comparison(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Option<TraitDeclId> {
     let (eq, ord) = program.comparisons?;
     [eq, ord].into_iter().find(|&written| {
-        reached_by(program, asking, written, ty, &[ImplOrigin::Written])
+        reached_by(program, asking.clone(), written, ty, &[ImplOrigin::Written])
             .settled()
             .is_some()
     })
@@ -1729,7 +1774,7 @@ pub fn written_comparison(
 /// Whether `trait_`'s body at `ty` is the `==` a `cmp` written alone gives.
 fn eq_from_cmp(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     trait_: TraitDeclId,
     ty: &SolverType,
 ) -> Verdict<()> {
@@ -1741,7 +1786,7 @@ fn eq_from_cmp(
 
 fn row_is(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
     written: TraitDeclId,
 ) -> Verdict<()> {
@@ -1759,7 +1804,7 @@ fn row_is(
 #[must_use]
 pub fn comparison_row(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Option<(TraitDeclId, ImplId)> {
     comparison_row_at(program, asking, ty).settled()
@@ -1769,7 +1814,7 @@ pub fn comparison_row(
 /// answers before a generic one, as coherence Rule 1 orders them.
 fn comparison_row_at(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     ty: &SolverType,
 ) -> Verdict<(TraitDeclId, ImplId)> {
     let Some((eq, ord)) = program.comparisons else {
@@ -1781,7 +1826,7 @@ fn comparison_row_at(
             if !at_self(program, def, trait_, &[ImplOrigin::Written]) {
                 continue;
             }
-            match reaches_target(program, asking, def, ty) {
+            match reaches_target(program, asking.clone(), def, ty) {
                 Verdict::Holds(()) => reaching.push((id, def)),
                 Verdict::Unknown => return Verdict::Unknown,
                 Verdict::Fails => {}
@@ -1927,7 +1972,12 @@ pub(super) fn impl_applies(
 /// settled, to a type a literal may be: its type is a default the one impl
 /// that could answer chooses.
 #[must_use]
-pub(super) fn settles_nothing(program: &Program, def: &ImplDef, ty: &SolverType) -> bool {
+pub(super) fn settles_nothing(
+    program: &Program,
+    asking: Asking<'_>,
+    def: &ImplDef,
+    ty: &SolverType,
+) -> bool {
     // A variable may yet be a reference, which a value blanket answers not.
     if matches!(def.target, SolverType::Param(_)) && matches!(ty, SolverType::Var(_)) {
         return false;
@@ -1940,7 +1990,8 @@ pub(super) fn settles_nothing(program: &Program, def: &ImplDef, ty: &SolverType)
         && (deferred.is_empty() || !ty.is_open())
         && unifier.subst.iter().all(|(var, value)| {
             unifier.is_own(*var)
-                || matches!(var, Var::Infer { literal: true, .. }) && may_be_literal(program, value)
+                || matches!(var, Var::Infer { literal: true, .. })
+                    && may_be_literal(program, asking.clone(), value)
         })
         // A closure bound narrows what its parameter may be, so an open type
         // there may yet settle to one it does not fit.
@@ -1954,8 +2005,8 @@ pub(super) fn settles_nothing(program: &Program, def: &ImplDef, ty: &SolverType)
 
 /// Whether `ty` may be a numeric literal's type: one of the program's literal
 /// types, a newtype over one, or a variable that may yet be one.
-fn may_be_literal(program: &Program, ty: &SolverType) -> bool {
-    match peel_newtypes(program, ty) {
+fn may_be_literal(program: &Program, asking: Asking<'_>, ty: &SolverType) -> bool {
+    match peel_newtypes(program, asking, ty) {
         SolverType::Var(_) => true,
         SolverType::Decl(head, _) => program.literal_types.contains(&head),
         SolverType::Param(_)
@@ -2033,9 +2084,24 @@ pub(super) fn is_opaque(ty: &SolverType) -> bool {
     matches!(ty, SolverType::Var(_) | SolverType::Projection { .. }) && ty.is_open()
 }
 
-/// The base a newtype receiver inherits from, at the receiver's own type
-/// arguments.
-pub(super) fn newtype_base(program: &Program, ty: &SolverType) -> Option<SolverType> {
+/// The type the newtype `ty` wraps at its own arguments, normalized: `List<i32>`
+/// for `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>`. Every reader of
+/// a base asks here. A projection off a concrete type stays where no impl
+/// answers it. `None` past [`MAX_QUESTION_DEPTH`] too: a reader of a base's own
+/// base asks [`Asking::under`] the first, since one an associated type leads to
+/// a larger instance of itself never ends.
+#[must_use]
+pub fn newtype_base(program: &Program, asking: Asking<'_>, ty: &SolverType) -> Option<SolverType> {
+    let base = stated_base(program, ty)?;
+    let mut query = Query::within(program, asking);
+    if query.too_deep() {
+        return None;
+    }
+    Some(query.normalized(&base))
+}
+
+/// The base `ty`'s declaration writes, at `ty`'s arguments.
+fn stated_base(program: &Program, ty: &SolverType) -> Option<SolverType> {
     let SolverType::Decl(head, args) = ty else {
         return None;
     };
@@ -2051,17 +2117,18 @@ pub(super) fn newtype_base(program: &Program, ty: &SolverType) -> Option<SolverT
 /// inherits `Base`'s, and withholds what `N` withholds.
 fn newtype_base_through_ref<'t>(
     program: &Program,
+    asking: Asking<'_>,
     ty: &'t SolverType,
 ) -> Option<(&'t SolverType, SolverType, SolverType)> {
     if let SolverType::Ref { is_mut, inner } = ty {
-        let base = newtype_base(program, inner)?;
+        let base = newtype_base(program, asking, inner)?;
         let asked = SolverType::Ref {
             is_mut: *is_mut,
             inner: Box::new(base.clone()),
         };
         Some((&**inner, base, asked))
     } else {
-        let base = newtype_base(program, ty)?;
+        let base = newtype_base(program, asking, ty)?;
         Some((ty, base.clone(), base))
     }
 }
@@ -2069,12 +2136,13 @@ fn newtype_base_through_ref<'t>(
 /// `ty` with every newtype level peeled. A newtype copies where its base does,
 /// and the subject a newtype's base is asked under ranks impls, which a kind
 /// does not. A newtype cycle is reported where it is declared.
-fn peel_newtypes(program: &Program, ty: &SolverType) -> SolverType {
+fn peel_newtypes(program: &Program, mut asking: Asking<'_>, ty: &SolverType) -> SolverType {
     let mut seen = vec![ty.clone()];
-    while let Some(base) = newtype_base(program, seen.last().expect("seeded"))
+    while let Some(base) = newtype_base(program, asking.clone(), seen.last().expect("seeded"))
         && !seen.contains(&base)
     {
         seen.push(base);
+        asking = asking.under();
     }
     seen.pop().expect("seeded")
 }
@@ -2682,7 +2750,7 @@ fn has_projection(ty: &SolverType) -> bool {
 /// writing one reaches nothing here.
 fn reaches_target(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     def: &ImplDef,
     ty: &SolverType,
 ) -> Verdict<()> {
@@ -2710,7 +2778,7 @@ fn reaches_target(
 /// order the impl declares them in.
 fn fits_fn_bounds(
     program: &Program,
-    asking: &[Option<SolverType>],
+    asking: Asking<'_>,
     def: &ImplDef,
     bindings: &mut [Option<Binding>],
     deferred: &mut Vec<(SolverType, SolverType)>,
@@ -2729,9 +2797,12 @@ fn fits_fn_bounds(
             continue;
         };
         let met = match unifier.resolve(&bound_to) {
-            SolverType::Param(at) => asking.get(at as usize).cloned().flatten(),
+            SolverType::Param(at) => (asking.env.param_fn_bounds)
+                .get(at as usize)
+                .cloned()
+                .flatten(),
             // A newtype over a function type is that function type.
-            met => Some(peel_newtypes(program, &met)),
+            met => Some(peel_newtypes(program, asking.clone(), &met)),
         };
         match met {
             Some(SolverType::Decl(head, mut signature)) if fn_bound.admits.contains(&head) => {
@@ -2925,6 +2996,9 @@ mod tests {
     /// type a literal may be.
     #[test]
     fn an_impl_settles_a_variable_its_target_writes_a_type_at() {
+        let settles_nothing = |program: &Program, def: &ImplDef, ty: &SolverType| {
+            settles_nothing(program, Asking::first(&Env::default()), def, ty)
+        };
         let mut written = Builder::default()
             .concrete(ALPHA, list_of(decl(I32)))
             .build();
@@ -3672,25 +3746,22 @@ mod tests {
     #[test]
     fn each_instance_reads_its_own_comparison_row() {
         const ORD: TraitDeclId = BETA;
+        let row = |program: &Program, ty: SolverType| {
+            comparison_row(program, Asking::first(&Env::default()), &ty)
+        };
         let mut p = Builder::default().build();
         p.comparisons = Some((EQ, ORD));
         let ord_for_all = p.push_impl(generic(1, concrete(ORD, list_of(SolverType::Param(0)))));
         p.push_impl(concrete(EQ, list_of(decl(I32))));
-        assert_eq!(
-            comparison_row(&p, &[], &list_of(decl(POINT))),
-            Some((ORD, ord_for_all))
-        );
-        assert_eq!(comparison_row(&p, &[], &list_of(decl(I32))), None);
-        assert_eq!(comparison_row(&p, &[], &ref_to(list_of(decl(POINT)))), None);
+        assert_eq!(row(&p, list_of(decl(POINT))), Some((ORD, ord_for_all)));
+        assert_eq!(row(&p, list_of(decl(I32))), None);
+        assert_eq!(row(&p, ref_to(list_of(decl(POINT)))), None);
 
         let mut p = Builder::default().build();
         p.comparisons = Some((EQ, ORD));
         p.push_impl(generic(1, concrete(EQ, list_of(SolverType::Param(0)))));
         let eq_for_i32 = p.push_impl(concrete(EQ, list_of(decl(I32))));
-        assert_eq!(
-            comparison_row(&p, &[], &list_of(decl(I32))),
-            Some((EQ, eq_for_i32))
-        );
+        assert_eq!(row(&p, list_of(decl(I32))), Some((EQ, eq_for_i32)));
     }
 
     /// `type MyList<T> = List<T>` inherits at its own arguments.

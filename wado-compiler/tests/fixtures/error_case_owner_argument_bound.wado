@@ -1,0 +1,35 @@
+// A case makes a value of its owner's type, so the arguments it settles meet
+// the bounds the owner declares, however the path writes them.
+
+trait Src { type Item; }
+trait Extra {}
+
+variant Shape { Circle(i32), Square }
+enum Hue { Red }
+
+struct Shapes {}
+struct Hues {}
+impl Src for Shapes { type Item = Shape; }
+impl Src for Hues { type Item = Hue; }
+
+variant G<T: Extra> { J(T), N }
+type O<T: Extra> = Option<T>;
+type V<T: Src + Extra> = T::Item;
+
+fn cases() {
+    let _a = G::<Shapes>::J(Shapes {});
+    let _b = G::<Shapes>::N;
+    let _c = G::N::<Shapes>;
+    let _d = G::J(Shapes {});
+    let _e = O::<Shapes>::None;
+    let _f = O::Some(Shapes {});
+    let _g = V::<Shapes>::Circle(1);
+    let _h = V::Circle::<Shapes>(1);
+    let _i = V::<Shapes>::Square;
+    let _j = V::<Hues>::Red;
+}
+
+test { cases(); }
+
+__DATA__
+{"compile_error": ":20:14: analysis error: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 21:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 22:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 23:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 24:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 25:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 26:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 27:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 28:14: type 'Shapes' does not implement trait 'Extra' required by bound on 'T'; 29:14: type 'Hues' does not implement trait 'Extra' required by bound on 'T'"}

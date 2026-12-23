@@ -111,15 +111,11 @@ struct Renderer {
 impl Renderer {
     // --- blocks ---
 
-    /// Blocks join with a single newline. Front matter and reference
-    /// definitions are metadata, so they take no line, and neither does a
-    /// block that renders to nothing.
+    /// Blocks join with a single newline. A block that renders to nothing takes
+    /// no line.
     fn render_blocks(&mut self, nodes: &List<Node>) -> String with RenderHook {
         let mut parts: List<String> = [];
         for let node of nodes {
-            if node matches { Node::FrontMatter(_) | Node::LinkReferenceDef(_) } {
-                continue;
-            }
             push_nonempty(&mut parts, self.render_block(node));
         }
         return parts.join("\n");
@@ -136,6 +132,8 @@ impl Renderer {
             Node::ThematicBreak => "<hr />",
             Node::Html(s) => escape_text_ref(s),
             Node::Comment(text) => RenderHook::comment(*text),
+            // Metadata, which a page does not show.
+            Node::FrontMatter(_) | Node::LinkReferenceDef(_) => "",
             _ => panic("marl-html: unexpected node in block position"),
         };
     }

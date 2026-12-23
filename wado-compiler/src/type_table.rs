@@ -4342,10 +4342,22 @@ impl TypeTable {
 
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
+<<<<<<< HEAD
     /// found, about types naming no parameter and nothing undecided. A
     /// parameter's answer reads the frame it is declared in, and a miss may be
     /// a body-local type the solver learns later. Nothing answers before a
     /// solver stands.
+||||||| e2f0aca9b12f
+    /// found, about types naming no parameter and nothing undecided. A miss
+    /// may be an impl whose header is still being resolved, and a parameter's
+    /// answer reads the frame it is declared in. Nothing answers before any
+    /// impl is lowered.
+=======
+    /// found, about types naming no parameter and nothing undecided. A miss may
+    /// be a newtype whose base is not resolved yet, and a parameter's answer
+    /// reads the frame it is declared in. Nothing answers before any impl is
+    /// lowered.
+>>>>>>> origin/main
     fn answer(
         &mut self,
         question: MemberQuestion,

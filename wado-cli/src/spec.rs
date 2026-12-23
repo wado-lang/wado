@@ -4,7 +4,6 @@
 use std::fmt::Write as _;
 
 use lexopt::Arg::Value;
-use wado_lsp::markdown::{fence_open, matches_fence_close};
 
 use crate::args::{self, CliExit};
 use crate::search::{self, Query};
@@ -63,6 +62,58 @@ const DOCUMENTS: &[(&str, &str)] = &[
     ("testing", include_str!("../../docs/spec-testing.md")),
     ("pgo", include_str!("../../docs/spec-pgo.md")),
 ];
+
+/// `CommonMark` fenced code block delimiter — three or more `` ` `` or `~`.
+///
+/// The bundled documents are the repository's own, and their headings stand in
+/// no container, so a line scan finds them without the start-up Marl costs.
+#[derive(Clone, Copy)]
+struct FenceMarker {
+    /// Fence character (`` ` `` or `~`).
+    ch: char,
+    /// Number of fence characters in the opening run.
+    len: usize,
+    /// The opening line's indentation, in bytes.
+    indent: usize,
+}
+
+/// The fence `line` opens, if any.
+fn fence_open(line: &str) -> Option<FenceMarker> {
+    let s = line.trim_start();
+    let ch = s.chars().next()?;
+    if ch != '`' && ch != '~' {
+        return None;
+    }
+    let len = s.chars().take_while(|&c| c == ch).count();
+    if len < 3 {
+        return None;
+    }
+    // Backtick fences forbid backticks in the info string per CommonMark; the
+    // remaining content after a tilde fence has no such restriction.
+    if ch == '`' && s[len..].contains('`') {
+        return None;
+    }
+    Some(FenceMarker {
+        ch,
+        len,
+        indent: line.len() - s.len(),
+    })
+}
+
+/// Whether `line` closes `open`. "The closing code fence may be preceded by up
+/// to three spaces of indentation" (`CommonMark` 0.31.2, §4.5), counted here
+/// from the opening fence's, which stands for the container's.
+fn matches_fence_close(line: &str, open: &FenceMarker) -> bool {
+    let s = line.trim_start();
+    if line.len() - s.len() > open.indent + 3 {
+        return false;
+    }
+    let count = s.chars().take_while(|&c| c == open.ch).count();
+    if count < open.len {
+        return false;
+    }
+    s[count..].chars().all(|c| c == ' ' || c == '\t')
+}
 
 /// A heading of a document, with the lines it heads.
 struct Section<'a> {

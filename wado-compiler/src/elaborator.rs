@@ -746,7 +746,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .make_type_param(def, name, index)
             })
             .collect();
-        Some(self.generic_newtype_instance(def, params))
+        Some(self.generic_newtype_instance(def, params, None))
     }
 
     /// Whether `key` names a newtype's declaration, and not a `flags` one.

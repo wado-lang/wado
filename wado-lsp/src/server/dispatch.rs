@@ -229,15 +229,16 @@ pub async fn dispatch<W: Write>(
                     Notices::Warn
                 };
                 // A rename edits every file of the package, which only a
-                // server that can list them may offer.
-                let rename_provider =
-                    package_sources::available().then_some(if rename.prepare_support {
+                // server whose host serves them may offer.
+                let rename_provider = package_sources::installed().map(|_| {
+                    if rename.prepare_support {
                         RenameProvider::Options(RenameOptions {
                             prepare_provider: true,
                         })
                     } else {
                         RenameProvider::Plain(true)
-                    });
+                    }
+                });
                 // The Markdown a rename edits is synced where the client can
                 // register sync for it alone; elsewhere it is read from disk.
                 lifecycle.markdown_sync = rename_provider.is_some()

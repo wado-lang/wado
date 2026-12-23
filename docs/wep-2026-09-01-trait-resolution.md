@@ -659,6 +659,7 @@ type parameter declared outside the asking frame is known by the bounds its
 declaration writes. The table keeps the answers about a type no inference
 changes, for lowering, which cannot intern a type (`member_answers`). A
 signature names one before the declarations it would need are resolved
+<<<<<<< HEAD
 (`Self::Item` in `impl W<K>`), so a round ahead of the declaration passes
 resolves every type, trait and impl header into a copy of the table and builds
 a solver from it, which answers until the full one replaces it. A header may
@@ -668,6 +669,33 @@ refused where the trait in hand declares no such name. Further rounds ask the
 solver of the round before, until no part is refused or a round settles none.
 One lowering builds every solver, from the type table. An impl's header cannot
 name what that impl itself binds.
+||||||| e2f0aca9b12f
+(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
+headers alone, which lower from their source, until the declaration passes end
+and the full one replaces it.
+=======
+(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
+headers alone, which lower from their source, until the declaration passes end
+and the full one replaces it. That solver needs no header resolved, so a
+declaration may come before the impl it needs.
+
+A newtype's identity includes its base, so its base is one type wherever it is
+read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
+`List<i32>`. Four rules keep it so. Every reader in the solver asks
+`newtype_base`, which normalizes the base. An answer holding a newtype reads
+back with that base. Every newtype is declared before any field or payload is
+resolved, each after those its base or its bounds name. An instance fills its
+arguments in the base the declaration resolved, whatever they are, and the
+bounds where it is written answer what is left. An associated type nothing
+answers there leaves the instance without a base, and is reported at the
+instance: the declaration is sound at other arguments.
+
+Questions repeat: `N<N<Nums>>` asks what `Nums` binds once for each projection
+naming it, at each level. So the questions under one outermost question share
+their answers, and nesting does not multiply them. An answer reached by
+coming back to an open question stands only inside that question, and is not
+shared.
+>>>>>>> origin/main
 
 ### One resolution for every call form
 
@@ -939,6 +967,15 @@ since a qualified call binds `Self` from its receiver argument.
 
 A bound whose question grows at each step never repeats one, so the solver
 stops at a fixed depth of open questions and answers that the bound is not
-met. The report then says the type does not implement the trait, not that the
-question never ends. Selection also reads that answer as a refuted candidate,
-so it may pick another impl where one applies.
+met. Every other bound the outermost question has left to ask is unmet too,
+which keeps one that grows in two directions from taking exponential time. The
+report then says the type does not implement the trait, not that the question
+never ends. Selection also reads that answer as a refuted candidate, so it may
+pick another impl where one applies.
+
+### `From` stops at an associated type that is a newtype
+
+`From` holds between a newtype and each type down its chain of bases. Under
+`type One<T: Src> = T::Item`, where `M` binds `Item` to `Meters` and `Meters`
+is a newtype of `f64`, `One<M>` has `From<Meters>` but not `From<f64>`. `as`
+reaches both.

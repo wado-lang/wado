@@ -1514,10 +1514,10 @@ async fn run_load_stage(
                     .expect("a file without a test is never loaded");
                 let load_start = Instant::now();
                 let loaded = if let Some(runner) = runner {
-                    let (module, loaded) = runner
-                        .load(&artifact.path, wasm.to_vec(), grants.clone())
-                        .await;
-                    loaded.map(|interface| (ModuleHost::Runner(module), interface))
+                    runner
+                        .load(&artifact.path, wasm, grants.clone())
+                        .await
+                        .map(|(module, interface)| (ModuleHost::Runner(module), interface))
                 } else {
                     // CPU permit (shared with compile + execute) so Cranelift
                     // JIT work doesn't oversubscribe cores.

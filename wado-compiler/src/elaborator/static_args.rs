@@ -318,7 +318,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             span,
             given,
         );
-        match self.newtype_at_base_args(key, base_key.decl(), &inferred) {
+        match self.newtype_at_base_args(key, base_key.decl(), &inferred, span) {
             Some((_, shaped)) => {
                 // The base's slots are the call's own variables, which the
                 // arguments were typed by: a shape the newtype fixes answers
@@ -435,12 +435,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: &ImplTargetKey,
         owner: &ImplTargetKey,
         owner_args: &[TypeId],
+        span: Span,
     ) -> Option<InheritedStatic> {
         if owner == receiver {
             return None;
         }
         let link = owner.decl();
-        let (newtype, _) = self.newtype_at_base_args(receiver, link, owner_args)?;
+        let (newtype, _) = self.newtype_at_base_args(receiver, link, owner_args, span)?;
         let base = self.tysys.type_table.borrow().inherited_base(newtype, link);
         Some(InheritedStatic { newtype, base })
     }
