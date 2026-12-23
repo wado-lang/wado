@@ -636,7 +636,8 @@ enum CaseOwnerArgs {
     Written,
     /// The type the prefix names (`Self`, a newtype), which takes no turbofish.
     Carried(Vec<TypeId>),
-    /// The site, turbofish included, was read to find the declaration.
+    /// The turbofish or the expected type, read already: nothing less told
+    /// which declaration it is.
     Read(Vec<TypeId>),
     /// A generic newtype's base, over `holes` for the newtype's parameters. The
     /// turbofish answers them where it names them.
@@ -1306,13 +1307,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         expected: Option<TypeId>,
         span: Span,
     ) -> Option<CaseOwner> {
-        if let Some(info) = self.lookup_generic_newtype_of_decl(def) {
-            let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
-            let holes: Vec<TypeId> = names
-                .iter()
-                .map(|name| self.mint_infer_var_named(name))
-                .collect();
-            let instance = self.generic_newtype_instance(def, holes.clone(), None);
+        if let Some((instance, holes)) = self.newtype_at_vars(def) {
             if let Some((owner, carried)) = self.case_declaration(instance) {
                 return Some(CaseOwner {
                     def: owner,
@@ -1344,6 +1339,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             named: None,
             args: CaseOwnerArgs::Written,
         })
+    }
+
+    /// The generic newtype `def` over a fresh variable for each parameter, and
+    /// those variables.
+    fn newtype_at_vars(&mut self, def: DefId) -> Option<(TypeId, Vec<TypeId>)> {
+        let info = self.lookup_generic_newtype_of_decl(def)?;
+        let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
+        let vars: Vec<TypeId> = names
+            .iter()
+            .map(|name| self.mint_infer_var_named(name))
+            .collect();
+        Some((self.generic_newtype_instance(def, vars.clone(), None), vars))
     }
 
     /// The owner the type `ty` names, with the arguments it carries.
@@ -4433,15 +4440,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) -> Option<(TypeId, Vec<TypeId>)> {
         let def = key.decl()?;
-        let (instance, vars) = match self.lookup_generic_newtype_of_decl(def) {
-            Some(info) => {
-                let names: Vec<String> = info.type_params.iter().map(|p| p.name.clone()).collect();
-                let vars: Vec<TypeId> = names
-                    .iter()
-                    .map(|name| self.mint_infer_var_named(name))
-                    .collect();
-                (self.generic_newtype_instance(def, vars.clone(), None), vars)
-            }
+        let (instance, vars) = match self.newtype_at_vars(def) {
+            Some(at_vars) => at_vars,
             None => (self.lookup_newtype_of_decl(def)?, Vec::new()),
         };
         let base = self
