@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797995963634,
+  "lastUpdate": 1798001277654,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99101,6 +99101,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a32bff39518da9d1b1f0971808959206e36737c0"
         },
         "date": 1797995963173,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343448,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8aeb2ae355d09aba0307114e9a6d379f362686d7",
+          "message": "Merge pull request #3205 from wado-lang/gfx/fervent-clarke-6varjo\n\nfeat(edit): a rename keeps the Markdown that quotes a file in step with it",
+          "timestamp": "2026-12-23T13:24:14+09:00",
+          "tree_id": "bd83cd963a73e5974d2ac7f36bb133d94d6790db",
+          "url": "https://github.com/wado-lang/wado/commit/8aeb2ae355d09aba0307114e9a6d379f362686d7"
+        },
+        "date": 1798001277163,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
