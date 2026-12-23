@@ -84,11 +84,15 @@ case a title.
 
 The task writes the devices' tests too, `operators_pjrt_test.wado` and
 `operators_webgpu_test.wado`. A device is held only to what its specification
-settles. On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL
-gives each operator's functions. It leaves out a case fed a NaN, every one of
-`IsNaN` and `IsInf` among them, and an element
-onnxruntime computes as a NaN is not compared. Neither device runs a case whose
-rounding decides whether the output is a NaN.
+settles:
+
+- On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL gives
+  each operator's functions.
+- On either device, a case whose output moves with the order of its sums states
+  a tolerance of its own. The larger of the two holds.
+- WebGPU runs no case fed a NaN, every one of `IsNaN` and `IsInf` among them,
+  and compares no element onnxruntime computes as a NaN.
+- Neither device runs a case whose rounding decides whether the output is a NaN.
 
 The oracles are `oracle/`, a Cargo workspace of its own on the `ort` crate,
 which downloads onnxruntime when it first builds. Each session runs on one
