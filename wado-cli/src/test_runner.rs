@@ -82,6 +82,7 @@ impl Process for Mutex<Child> {
     }
 
     fn has_exited(&self) -> bool {
+        // An error says that no such child is left to wait for.
         !matches!(lock(self).try_wait(), Ok(None))
     }
 }
@@ -243,9 +244,12 @@ impl Runner {
                 _held: latest,
             });
         };
-        session.ended().await;
-        eprintln!("warning: {reason}; starting the runner again");
-        match (self.start)().await {
+        let started = async {
+            session.ended().await?;
+            eprintln!("warning: {reason}; starting the runner again");
+            (self.start)().await
+        };
+        match started.await {
             Ok(session) => {
                 let session = Arc::new(session);
                 *latest = Latest::Started(Arc::clone(&session));
@@ -390,9 +394,13 @@ impl Session {
         }
     }
 
-    /// Once the runner, given up, has exited and let go of its device. One that
-    /// does not exit `EXIT_WITHIN` is waited on no longer.
-    async fn ended(&self) {
+    /// Once the runner, given up, has exited and let go of its device, and each
+    /// program `wado` was compiling for it is done.
+    ///
+    /// # Errors
+    ///
+    /// The process did not exit `EXIT_WITHIN`, so it may still hold the device.
+    async fn ended(&self) -> Result<(), String> {
         self.join_reader().await;
         let mut every = time::interval(EXIT_POLL);
         let exited = async {
@@ -400,7 +408,9 @@ impl Session {
                 every.tick().await;
             }
         };
-        let _ = time::timeout(EXIT_WITHIN, exited).await;
+        time::timeout(EXIT_WITHIN, exited)
+            .await
+            .map_err(|_| format!("its process did not exit within {}s", EXIT_WITHIN.as_secs()))
     }
 
     /// Send `request`, and what the runner `answered` while `clock` was within
@@ -749,6 +759,7 @@ mod tests {
     use std::fs;
     use std::future::pending;
     use std::pin::pin;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -784,11 +795,12 @@ mod tests {
     }
 
     /// The process of a fake runner, which takes [`EXIT_TAKES`] to exit once
-    /// killed. Killing it does not end the far end, as it does not end a runner
-    /// behind a wrapper.
+    /// killed, and never exits while `stuck`, as in a driver's call. Killing it
+    /// does not end the far end, as it does not end a runner behind a wrapper.
     #[derive(Default)]
     struct FakeProcess {
         killed: Mutex<Option<Instant>>,
+        stuck: AtomicBool,
     }
 
     const EXIT_TAKES: Duration = Duration::from_secs(1);
@@ -805,7 +817,8 @@ mod tests {
         }
 
         fn has_exited(&self) -> bool {
-            lock(&self.killed).is_some_and(|killed| killed.elapsed() >= EXIT_TAKES)
+            !self.stuck.load(Ordering::SeqCst)
+                && lock(&self.killed).is_some_and(|killed| killed.elapsed() >= EXIT_TAKES)
         }
     }
 
@@ -1262,6 +1275,20 @@ mod tests {
             assert_eq!(ran.unwrap_err(), why);
         }
         assert_eq!(load(&runner, "b_test.wado").await.err().unwrap(), why);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_runner_whose_process_never_exits_is_not_started_again() {
+        let fars = vec![(Duration::ZERO, Far::Exits), (Duration::ZERO, runs("ran"))];
+        let (runner, processes) = fakes("a host", fars).await;
+        lock(&processes)[0].stuck.store(true, Ordering::SeqCst);
+        let module = load(&runner, "a_test.wado").await.unwrap();
+        let why = "the runner exited, and the runner did not start again: \
+                   its process did not exit within 10s";
+        for why in ["the runner exited", why, why] {
+            let ran = module.run("test", Duration::from_secs(1)).await;
+            assert_eq!(ran.unwrap_err(), why);
+        }
     }
 
     #[tokio::test(start_paused = true)]

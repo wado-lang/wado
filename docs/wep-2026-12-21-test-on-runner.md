@@ -126,9 +126,11 @@ or breaks the protocol, and then:
 
 1. The load or test the runner was on fails, and is not tried again, since it
    may be what the runner was lost to.
-2. The next load or test starts the runner again. `wado` first waits up to 10 s
-   for the old process to exit, so that the two do not meet on the device, and
-   prints a warning with why the runner was given up.
+2. The next load or test starts the runner again. `wado` first finishes each
+   program it was compiling for the old process, then waits up to 10 s for that
+   process to exit, and prints a warning with why the runner was given up. One
+   that does not exit, such as one stuck in a driver's call, may still hold the
+   device, so the runner is not started again.
 3. A module the old process held is loaded again when a test of it next runs.
 
 A runner found lost between two tests, such as to a program that a finished test
