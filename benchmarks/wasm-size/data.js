@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798021552319,
+  "lastUpdate": 1798027979536,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99321,6 +99321,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e2f0aca9b12f88916f06c88222ee4dfc316a6212"
         },
         "date": 1798021551002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96f5bfe30be734392a820405ea0a64964f49e85b",
+          "message": "Merge pull request #3214 from wado-lang/gfx/gifted-clarke-mpsump\n\nfeat(eddy): review every pull request CodeRabbit leaves unreviewed",
+          "timestamp": "2026-12-23T20:41:20+09:00",
+          "tree_id": "774e6c6537db7f4207d1138cce79751f2fbcd541",
+          "url": "https://github.com/wado-lang/wado/commit/96f5bfe30be734392a820405ea0a64964f49e85b"
+        },
+        "date": 1798027978572,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
