@@ -434,3 +434,18 @@ fn read_manifest(dir: &Path) -> Manifest {
     resolve_member_manifest(dir, &text, &Disk)
         .unwrap_or_else(|e| panic!("{} does not parse: {e}", path.display()))
 }
+
+#[cfg(all(test, not(feature = "dist")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stdlib_module_is_recorded_as_the_file_it_is_read_from() {
+        let reads = Arc::new(ReadLog::default());
+        let host = StubHost::new(PathBuf::new()).recording(Arc::clone(&reads));
+        host.stdlib_module_read("core:json");
+        let file = Path::new(DEV_STDLIB_ROOT).join("core/json.wado");
+        let source = std::fs::read(&file).unwrap();
+        assert_eq!(reads.reads(), Some(vec![file_input(&file, Some(&source))]));
+    }
+}

@@ -56,10 +56,8 @@ fn every_file_a_compile_takes_is_recorded() {
         r#"use {{ one }} from "./module.wado";
 use {{ two }} from "./asset.wat" with {{ type: "wat" }};
 use {{ three }} from "{url}" with {{ integrity: "sha256:{pin}" }};
-use {{ to_string }} from "core:json";
 test {{
     assert one() + two() + three() == 6;
-    assert to_string(&1).unwrap() == "1";
     assert #include_str("./text.txt") == "four";
 }}
 "#
@@ -72,7 +70,6 @@ test {{
     compiled.wasm.expect("compiles");
     let reads = reads.expect("no read is untracked");
     assert!(unchanged(&reads));
-    assert!(reads.iter().any(|input| input.is_file_named("json.wado")));
 
     for (name, contents) in files {
         let file = dir.path().join(name);
