@@ -28,12 +28,14 @@ use wasmtime_wasi_tls::{
 };
 
 use wado_compiler::ast::TodoMark;
+use wado_compiler::parallel::join_own_pool;
 use wado_compiler::world_registry::WorldSurface;
 use wado_compiler::{
     CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
     OptLevel,
 };
 use wado_host::engine::{default_config, guest_store};
+use wado_host::fixture::FIXTURE_THREADS;
 pub use wado_host::fixture::opt_level_name;
 use wado_host::fuel::meter_fuel;
 use wado_host::kiln::local::run_local_generators;
@@ -252,6 +254,7 @@ fn take_compile_worker() -> CompileWorker {
         // same 64 MiB.
         .stack_size(64 * 1024 * 1024)
         .spawn(move || {
+            join_own_pool(FIXTURE_THREADS);
             while let Ok(job) = receiver.recv() {
                 job();
             }
