@@ -392,6 +392,14 @@ mod tests {
     }
 
     fn carry(plan: &mut RenamePlan, markdown: &str) -> Option<String> {
+        carry_read_by(plan, markdown, fenced_blocks)
+    }
+
+    fn carry_read_by(
+        plan: &mut RenamePlan,
+        markdown: &str,
+        fenced_blocks: FenceReader,
+    ) -> Option<String> {
         let md = uri("/pkg/README.md");
         plan.carry(
             &[MarkdownFile {
@@ -446,29 +454,22 @@ mod tests {
         let mut renamed = plan("/pkg/a.wado", source, "x", "xx");
         renamed.files[0].edits[0].new_text = "#[wire(name = \"x\")]\n    xx".to_string();
         let markdown = "- ```wado\n\tx: i32,\n  ```\n";
-        renamed.carry(
-            &[MarkdownFile {
-                uri: uri("/pkg/README.md"),
-                text: markdown.to_string(),
-            }],
-            |text| {
-                let tabbed: Vec<_> = text.match_indices('\t').map(|(at, _)| at + 1).collect();
-                vec![FencedBlock {
-                    lang: "wado".to_string(),
-                    line: 1,
-                    code: tabbed
-                        .iter()
-                        .map(|&at| format!("  {}\n", text[at..].lines().next().unwrap()))
-                        .collect(),
-                    code_offsets: tabbed.iter().map(|at| at - 2).collect(),
-                    comment_before: Some("{\"source\": \"./a.wado\"}".to_string()),
-                }]
-            },
-            Carry::Edit,
-        );
+        let edited = carry_read_by(&mut renamed, markdown, |text| {
+            let tabbed: Vec<_> = text.match_indices('\t').map(|(at, _)| at + 1).collect();
+            vec![FencedBlock {
+                lang: "wado".to_string(),
+                line: 1,
+                code: tabbed
+                    .iter()
+                    .map(|&at| format!("  {}\n", text[at..].lines().next().unwrap()))
+                    .collect(),
+                code_offsets: tabbed.iter().map(|at| at - 2).collect(),
+                comment_before: Some("{\"source\": \"./a.wado\"}".to_string()),
+            }]
+        });
         assert_eq!(
-            renamed.files[1].edited_text(),
-            "- ```wado\n\t#[wire(name = \"x\")]\n\txx: i32,\n  ```\n"
+            edited.as_deref(),
+            Some("- ```wado\n\t#[wire(name = \"x\")]\n\txx: i32,\n  ```\n")
         );
     }
 

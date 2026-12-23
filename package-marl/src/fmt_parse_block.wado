@@ -305,9 +305,9 @@ fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &Re
             i = parse_blockquote(lines, i, end, origin, refs, &mut out);
             continue;
         }
-        if parse_list_marker(line) matches { Some(_) } {
+        if let Some(first) = parse_list_marker(line) {
             flush_paragraph(&mut out, &mut para, refs);
-            i = parse_list(lines, i, end, origin, refs, &mut out);
+            i = parse_list(lines, &first, i, end, origin, refs, &mut out);
             continue;
         }
         if table_starts_at(lines, i, end) {
@@ -721,14 +721,7 @@ fn is_blockquote(chars: &List<char>) -> bool {
     return p < len && chars[p] == '>';
 }
 
-fn parse_blockquote(
-    lines: &List<Line>,
-    start: i32,
-    end: i32,
-    origin: i32,
-    refs: &RefTable,
-    out: &mut List<Node>,
-) -> i32 {
+fn parse_blockquote(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
     let mut inner = ContainerLines {};
     let mut k = start;
     while k < end {
@@ -798,23 +791,19 @@ fn parse_list_marker(line: &Line) -> Option<ListMarker> {
     return Option::Some(ListMarker { content_col: p + gap, content: rest.dedent(gap), ordered, delim, number });
 }
 
-fn parse_list(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
-    let mut ordered = false;
-    let mut base_delim = '-';
-    let mut start_number = 1;
-    match parse_list_marker(&lines[start]) {
-        Some(m) => {
-            ordered = m.ordered;
-            base_delim = m.delim;
-            start_number = m.number;
-        },
-        null => {
-            return start;
-        },
-    }
-
+/// Parses the list whose first item `first`, the marker on `lines[start]`,
+/// opens.
+fn parse_list(
+    lines: &List<Line>,
+    first: &ListMarker,
+    start: i32,
+    end: i32,
+    origin: i32,
+    refs: &RefTable,
+    out: &mut List<Node>,
+) -> i32 {
     let mut items: List<MdItem> = [];
-    let mut second_number = start_number;
+    let mut second_number = first.number;
     let mut k = start;
     while k < end {
         let mut item_start = k;
@@ -829,7 +818,7 @@ fn parse_list(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefT
         let Some(m) = parse_list_marker(&lines[item_start]) else {
             break;
         };
-        if m.ordered != ordered || m.delim != base_delim {
+        if m.ordered != first.ordered || m.delim != first.delim {
             break;
         }
         if items.len() == 1 {
@@ -885,8 +874,8 @@ fn parse_list(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefT
         k = j;
     }
 
-    let same_number = items.len() >= 2 && second_number == start_number;
-    out.push(Node::List(MdList { ordered, start: start_number, same_number, items }));
+    let same_number = items.len() >= 2 && second_number == first.number;
+    out.push(Node::List(MdList { ordered: first.ordered, start: first.number, same_number, items }));
     return k;
 }
 
@@ -898,7 +887,10 @@ fn strip_task_marker(line: &Line) -> [Option<TaskMarker>, Line] {
         let rest = line.after(3);
         if rest.indent() > 0 && !rest.is_blank() {
             let checked = chars[1] matches { 'x' | 'X' };
-            return [Option::Some(TaskMarker { checked }), rest.dedent(1)];
+            return [
+                Option::Some(TaskMarker { checked }),
+                rest.dedent(1),
+            ];
         }
     }
     return [null, *line];
@@ -920,7 +912,8 @@ impl Line {
     /// marker, as commonmark.js and markdown-it read it.
     fn interrupts_paragraph(&self, lazy: bool) -> bool {
         let chars = self.chars();
-        if html_block_interrupts_paragraph(&chars) || fence_marker(&chars) matches { Some(_) }
+        if html_block_interrupts_paragraph(&chars)
+            || fence_marker(&chars) matches { Some(_) }
             || heading_level(&chars) > 0 {
             return true;
         }

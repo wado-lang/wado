@@ -127,11 +127,7 @@ fn print_heading(h: &Heading, out: &mut String) {
 fn print_paragraph(children: &List<Node>, out: &mut String) {
     let mut text = String::new();
     print_inline_seq(children, &mut text);
-    push_lines(&text, out, |index, line| if index > 0 && interrupts_paragraph(*line) {
-        "    ";
-    } else {
-        "";
-    });
+    push_lines(&text, out, |index, line| if index > 0 && interrupts_paragraph(*line) { "    " } else { "" });
 }
 
 fn print_blockquote(children: &List<Node>, out: &mut String) {
