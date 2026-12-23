@@ -19,6 +19,7 @@ use crate::type_table::TypeTable;
 
 use super::lattice::is_provably_exhaustive;
 use super::pattern::{PatternMatch, int_value_as_i128};
+use super::place::named_local;
 use super::{BodySink, CtfeBuiltin, EditSink, Interpreter, Lattice, PatBindings};
 use crate::token::Span;
 use crate::{compiler_trace, hashmap};
@@ -1489,10 +1490,7 @@ fn assigned_local(body: &Body, e: ExprId) -> Option<(u32, ExprId)> {
     let ExprKind::Assign { target, .. } = &body.exprs[e].kind else {
         return None;
     };
-    let ExprKind::Local { index, .. } = &body.exprs[*target].kind else {
-        return None;
-    };
-    Some((*index, *target))
+    Some((named_local(body, Operand::Expr(*target))?, *target))
 }
 
 /// Whether something outside `e` reads one of `locals`, as
@@ -1594,8 +1592,8 @@ fn reads_live_outside(
     };
     let mut found = node_reads_any_of(body, node, live);
     body.for_each_child(node, |c| {
-        found = found
-            || (Some(c) != target && reads_live_outside(body, c, skip, path, live, dropped));
+        found =
+            found || (Some(c) != target && reads_live_outside(body, c, skip, path, live, dropped));
     });
     found
 }

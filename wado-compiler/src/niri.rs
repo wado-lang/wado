@@ -799,13 +799,6 @@ impl<'a> Interpreter<'a> {
         self.type_table
     }
 
-    /// What is left of the CTFE work budget: a declined fold and an exhausted
-    /// budget look alike from outside.
-    #[must_use]
-    pub fn step_budget(&self) -> u32 {
-        self.step_budget
-    }
-
     fn call_missed(&self, callee: CalleeKey, may_write: bool, args: &[Value]) -> bool {
         self.call_misses
             .iter()

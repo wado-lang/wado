@@ -8233,47 +8233,46 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
 #[test]
 fn a_run_the_engine_abandoned_is_not_paid_for_twice() {
     // Running a call copies the whole callee body before anything can refuse
-    // it, and a call is visited more than once per pass. Both visits answer
-    // `Unevaluated`, so the budget is what shows the second was free.
+    // it, and a call is visited more than once per pass. Giving the callee a
+    // body that folds between the visits shows whether the second one ran it.
     let table = TypeTable::new();
-    // Local 9 is bound nowhere, so the run is abandoned after the statements
-    // before it were charged for.
-    let waster = make_pure_fn_stmts(
+    // Local 9 is bound nowhere, so the run is abandoned.
+    let waster = make_pure_fn(
         "waster",
         vec![],
         TypeTable::I32,
-        vec![
-            let_stmt_b("a", 0, TypeTable::I32, int_lit(1, TypeTable::I32, "1")),
-            let_stmt_b("b", 1, TypeTable::I32, int_lit(2, TypeTable::I32, "2")),
-            let_stmt_b("c", 2, TypeTable::I32, int_lit(3, TypeTable::I32, "3")),
-            return_stmt(local_expr(9, TypeTable::I32)),
-        ],
+        return_stmt(local_expr(9, TypeTable::I32)),
     );
-    let callees = build_callee_map_test(std::slice::from_ref(&waster));
-
-    let mut interp = Interpreter::new(&table);
-    interp.with_callees(&callees);
+    let mut folding = make_pure_fn(
+        "waster",
+        vec![],
+        TypeTable::I32,
+        return_stmt(int_lit(5, TypeTable::I32, "5")),
+    );
+    folding.id = waster.id;
+    let abandoned = build_callee_map_test(std::slice::from_ref(&waster));
+    let foldable = build_callee_map_test(std::slice::from_ref(&folding));
     let (mut body, e) = into_body_expr(&call_expr(&waster, vec![]));
 
-    let before = interp.step_budget();
+    let mut interp = Interpreter::new(&table);
+    interp.with_callees(&abandoned);
     assert_eq!(
         interp.reduce_to_lattice_full(&mut body, e),
         Lattice::Unevaluated
     );
-    let after_first = interp.step_budget();
-    assert!(
-        after_first < before,
-        "the first run must have been charged, or this proves nothing",
+    interp.with_callees(&foldable);
+    assert_eq!(
+        interp.reduce_to_lattice_full(&mut body, e),
+        Lattice::Unevaluated,
+        "the second visit must read the miss rather than run the call",
     );
 
+    let mut fresh = Interpreter::new(&table);
+    fresh.with_callees(&foldable);
     assert_eq!(
-        interp.reduce_to_lattice_full(&mut body, e),
-        Lattice::Unevaluated
-    );
-    assert_eq!(
-        interp.step_budget(),
-        after_first,
-        "an abandoned run must not be re-paid at the next visit",
+        fresh.reduce_to_lattice_full(&mut body, e).as_const(),
+        i32_of(5),
+        "the second body must fold where no miss is recorded",
     );
 }
 
