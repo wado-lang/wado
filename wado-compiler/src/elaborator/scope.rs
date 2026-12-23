@@ -322,7 +322,8 @@ pub(super) struct ImplBindings {
 
 /// Where a generic associated type's declaration is read: the type standing
 /// for the trait's `Self`, and the arguments its parameters take there, one
-/// per type parameter — `None` where a bare bound left one unwritten.
+/// per type parameter. `None` for a binding a type supplies, which is read
+/// where its impl stands and names no instantiation here.
 #[derive(Clone, Debug)]
 pub(super) struct FamilySite {
     pub(super) base: TypeId,
@@ -1701,9 +1702,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Bind a trait's declared type parameters to the impl's concrete trait
     /// arguments: `trait Foo<T, U>` against `Foo<i32, String>` registers
-    /// `T → i32` and `U → String`. Impl-level type params must already be
-    /// registered, the trait args being able to name them
-    /// (`impl<X> Foo<Container<X>>`). Existing entries are left untouched.
+    /// `T → i32` and `U → String`, a parameter the impl leaves out standing at
+    /// its default. Impl-level type params must already be registered, the
+    /// trait args being able to name them (`impl<X> Foo<Container<X>>`).
+    /// Existing entries are left untouched.
     ///
     /// The trait's bounds are not implied onto the arguments, as in Rust: the
     /// header owes them ([`Self::check_trait_ref_arg_bounds`]), and an impl
@@ -1716,23 +1718,24 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         trait_type: &ast::Type,
         implementing: SelfBinding,
     ) {
-        let Some(trait_decl_type_params) = implementing
-            .declaring_trait
-            .and_then(|trait_| self.tysys.trait_decl_type_params_of(&trait_))
+        let Some(declaring_trait) = implementing.declaring_trait else {
+            return;
+        };
+        let Some(trait_decl_type_params) = self.tysys.trait_decl_type_params_of(&declaring_trait)
         else {
             return;
         };
-        let trait_args: &[ast::Type] = match trait_type {
-            ast::Type::Generic(g) => &g.args,
-            _ => &[],
-        };
-        let supplied = trait_params_from_impl(&trait_decl_type_params, trait_args);
-        for supplied in supplied {
-            let Some(written) = supplied.written() else {
+        let written = self.resolve_written_type_args(trait_type);
+        // A header that does not fill the trait's parameters is reported where
+        // it is written; the ones it does write still bind.
+        let trait_args = self
+            .trait_args_at(declaring_trait, implementing.type_id, &written)
+            .unwrap_or(written);
+        for supplied in trait_params_from_impl(&trait_decl_type_params, &trait_args) {
+            let Some(resolved_arg) = supplied.written(&self.tysys.type_table) else {
                 continue;
             };
             let param = supplied.param;
-            let resolved_arg = self.resolve_type(&written);
             let ctx = &mut self.annotate_ctx.trait_ctx;
             // The trait's `affine` does not reach what it binds: an impl's own
             // parameter is affine only where the impl marks it, and an unmarked

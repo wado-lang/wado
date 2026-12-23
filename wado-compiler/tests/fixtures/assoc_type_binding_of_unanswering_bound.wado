@@ -1,0 +1,99 @@
+// A bound's binding answers `T::Out` only where that bound reaches the trait
+// the name is read from, at the arguments it is read at. `Sub<Out = i64>`
+// reaches `Root<i32>`, so it says nothing of the `Root<bool>` written beside it.
+
+trait Root<P> with () {
+    type Out;
+    fn get(&self, p: P) -> Self::Out;
+}
+
+trait Sub: Root<i32> with () {}
+
+struct S {}
+
+impl Root<i32> for S {
+    type Out = i64;
+    fn get(&self, p: i32) -> i64 {
+        return p as i64;
+    }
+}
+
+impl Root<bool> for S {
+    type Out = String;
+    fn get(&self, p: bool) -> String {
+        return `${p}`;
+    }
+}
+
+impl Sub for S {}
+
+struct Held<T: Sub<Out = i64> + Root<bool>> {
+    out: T::Out,
+}
+
+fn bound_first<T: Sub<Out = i64> + Root<bool>>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+fn bound_last<T: Root<bool> + Sub<Out = i64>>(_t: &T, out: T::Out) -> T::Out {
+    return out;
+}
+
+fn alone<T: Sub<Out = i64>>(t: &T) -> i64 {
+    let out: T::Out = t.get(41);
+    return out + 1;
+}
+
+test {
+    let s = S {};
+    assert bound_first(&s, "x") == "x";
+    assert bound_last(&s, "y") == "y";
+    assert Held::<S> { out: "z" }.out == "z";
+    assert alone(&s) == 42;
+}
+
+// A method's own signature is read through the bound declaring the method, not
+// through the one `T::Out` names: `Mid::mid` returns `Top<i32>`'s `Out`.
+trait Top<A> with () {
+    type Out;
+    fn top(&self, a: A) -> Self::Out;
+}
+
+trait Mid: Top<i32> with () {
+    fn mid(&self) -> Self::Out;
+}
+
+struct Both {}
+
+impl Top<i32> for Both {
+    type Out = i64;
+    fn top(&self, a: i32) -> i64 {
+        return a as i64;
+    }
+}
+
+impl Top<bool> for Both {
+    type Out = String;
+    fn top(&self, a: bool) -> String {
+        return `${a}`;
+    }
+}
+
+impl Mid for Both {
+    fn mid(&self) -> i64 {
+        return 7;
+    }
+}
+
+fn mid_first<T: Mid<Out = i64> + Top<bool>>(t: &T) -> i64 {
+    return t.mid();
+}
+
+fn mid_second<T: Top<bool> + Mid<Out = i64>>(t: &T) -> i64 {
+    return t.mid();
+}
+
+test "a method answers through the bound declaring it" {
+    assert mid_first(&Both {}) == 7;
+    assert mid_second(&Both {}) == 7;
+}

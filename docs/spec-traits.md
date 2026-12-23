@@ -679,10 +679,23 @@ means the argument the trait is reached at. Under `S: Store<i32>`,
 `type Out: Into<X>` gives `H::Out` the methods of `Into<i32>`. A projection of
 `Holder<i32>`'s `Out` and one of `Holder<String>`'s are two types.
 
-A bound that writes no argument for a parameter without a default
-(`H: Holder`) leaves that parameter unknown. A bound or binding of the
-associated type that reads it, directly or through another of the trait's
-associated types, says nothing there: `H::Out` has no methods from `Into<X>`.
+A trait reference writes an argument for every parameter that has no default,
+so `H: Holder` is an error where `Holder`'s parameter has none. This holds for
+a parameter after a pack too: under `trait Foo<..P, K>`, `T: Foo` writes no
+`K`. A projection therefore always names the arguments its trait is reached at.
+Inside a trait, `Self` reaches it at its own parameters: in
+`trait Derived<P>: Base<P>`, an `Item` that only `Base` declares is `Base<P>`'s
+as `Self::Item`.
+
+A bound's argument cannot project back through that bound. In `T: Conv<T::Out>`,
+where `Conv` declares `Out`, `T::Out` would be `Conv`'s `Out` at the very
+argument it is written in: a type defined by itself. Two bounds projecting
+through each other do the same: in `T: A<T::X> + B<T::Y>`, where `B` declares
+`X` and `A` declares `Y`, each projection is read at the other. Bounds on two
+parameters are no different: `T: A<U::X>, U: B<T::Y>`. The same holds for
+supertraits, which bound `Self`, unless the trait declares the name itself:
+`Self::Out` is then its own `Out`. A parameter of its own names the type
+instead: `T: Conv<O, Out = O>`.
 
 ### Blanket Implementations
 
@@ -925,10 +938,9 @@ The last call is a compile error: `&mut Counter` does not implement `Bump`.
 A bound that writes no argument names the declared default. `T: Add` is
 `Add<Self>` (see [Arithmetic Operator Traits](./spec-standard-traits.md#arithmetic-operator-traits)),
 which `impl Add for Cm` answers and `impl Add<Inch> for Cm` does not. A
-parameter with no default is left open by a bound that writes nothing there:
-`T: Pick` holds for every `impl Pick<K>`, and the body cannot say which `K`.
-So a call through it cannot leave out a default that reads `K`.
-`T: Pick<String>` names it, and holds only for `impl Pick<String>`.
+parameter with no default takes a written argument (see
+[Generic Associated Types](#generic-associated-types)): `T: Pick<String>` holds
+only for `impl Pick<String>`.
 
 A bound that writes an argument asks for that argument. `T: Add<Inch>` reaches
 `impl Add<Inch> for Cm`. On an `Inch` receiver it reaches `impl Add for Inch`,
@@ -1033,8 +1045,12 @@ arguments reach, `impl Mix<i32>`. The call never names `P`. Where the call does
 settle `P` through an argument, the two must agree.
 
 `T::Out` is ambiguous where two of `T`'s bounds declare `Out`, whatever they
-pin it to. Two argument lists of one trait are two such bounds. Where both pin
-`Out` to one type, the signature writes that type, as in
+pin it to. Two argument lists of one trait are two such bounds. A bound whose
+trait declares `Out` answers ahead of one inheriting it, whichever is written
+first: under `T: Sub + Root<bool>` with `trait Sub: Root<i32>`, `T::Out` is
+`Root<bool>`'s. A pin on the bound that does not answer says nothing of it:
+under `T: Sub<Out = i64> + Root<bool>`, `T::Out` is no `i64`. Where two bounds
+that each declare `Out` pin it to one type, the signature writes that type, as in
 `T: Add<Output = T> + Mul<Output = T>` returning `T`. Wado has no qualified
 form such as `<T as Mix<i32>>::Out`. A signature pins each `Out` to a parameter
 of its own and writes that parameter instead:

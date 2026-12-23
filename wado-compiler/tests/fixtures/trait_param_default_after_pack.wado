@@ -1,0 +1,28 @@
+// An argument list too short for a pack fills the parameters around it from
+// the left, so the one left out is the last, which its default answers.
+
+trait Foo<..P, A, B = i32> with () {
+    type Out;
+    fn get(&self, a: A, b: B) -> Self::Out;
+}
+
+struct Held<T: Foo<bool>> {
+    out: T::Out,
+}
+
+struct S {}
+
+impl Foo<bool> for S {
+    type Out = String;
+    fn get(&self, a: bool, b: i32) -> String {
+        return `${a} ${b}`;
+    }
+}
+
+fn held<T: Foo<bool>>(t: &T) -> Held<T> {
+    return Held { out: t.get(true, 7) };
+}
+
+test {
+    assert held(&S {}).out == "true 7";
+}

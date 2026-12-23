@@ -1,0 +1,42 @@
+// A trait's own associated type is what `Self::Out` names in its supertrait
+// clause, though the supertrait declares an `Out` too.
+
+trait Conv<A> with () {
+    type Out;
+    fn conv(&self, value: A) -> Self::Out;
+}
+
+trait Named: Conv<Self::Out> with () {
+    type Out;
+    fn seed(&self) -> Self::Out;
+}
+
+struct S {}
+
+impl Conv<i32> for S {
+    type Out = String;
+    fn conv(&self, value: i32) -> String {
+        return `${value}`;
+    }
+}
+
+impl Named for S {
+    type Out = i32;
+    fn seed(&self) -> i32 {
+        return 7;
+    }
+}
+
+struct Seeded<T: Named> {
+    seed: T::Out,
+}
+
+fn seeded<T: Named>(t: &T) -> Seeded<T> {
+    return Seeded { seed: t.seed() };
+}
+
+test {
+    let s = S {};
+    assert seeded(&s).seed == 7;
+    assert s.conv(s.seed()) == "7";
+}

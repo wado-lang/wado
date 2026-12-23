@@ -1,0 +1,15 @@
+// A field projecting through a bound whose argument projects back through it
+// is reported at the bound.
+
+trait Conv<A> with () {
+    type Out;
+}
+
+struct One<T: Conv<T::Out>> {
+    x: T::Out,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:20: analysis error: `T::Out` projects through `Conv`, the bound it is an argument of"}

@@ -1,0 +1,32 @@
+// A field's projection names an associated type a supertrait of the bound
+// declares: `T: Sub` reaches `Base<i32>`, so `T::Item` is `Base<i32>`'s.
+
+trait Base<X> with () {
+    type Item;
+    fn item(&self) -> Self::Item;
+}
+
+trait Sub: Base<i32> with () {}
+
+struct Held<T: Sub> {
+    item: T::Item,
+}
+
+struct S {}
+
+impl Base<i32> for S {
+    type Item = i32;
+    fn item(&self) -> i32 {
+        return 7;
+    }
+}
+
+impl Sub for S {}
+
+fn held<T: Sub>(t: &T) -> Held<T> {
+    return Held { item: t.item() };
+}
+
+test {
+    assert held(&S {}).item == 7;
+}

@@ -589,7 +589,11 @@ impl Child {
             // alone would then wait forever.
             self.wait_id(libc::WSTOPPED | libc::WNOHANG)?;
             match terminal::follow_stop(fd, self.pid) {
-                terminal::Resume::Continue => self.signal_group(libc::SIGCONT)?,
+                terminal::Resume::Continue => {
+                    #[cfg(target_os = "macos")]
+                    backend::settle(self.pid);
+                    self.signal_group(libc::SIGCONT)?;
+                }
                 terminal::Resume::Stay => {}
             }
         }

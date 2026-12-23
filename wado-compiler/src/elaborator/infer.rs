@@ -226,10 +226,7 @@ pub(super) fn unify(
             && expected_trait == actual_trait
             && expected_args.len() == actual_args.len() =>
         {
-            let trait_args = expected_trait_args
-                .iter()
-                .flatten()
-                .zip(actual_trait_args.iter().flatten());
+            let trait_args = expected_trait_args.iter().zip(actual_trait_args);
             for (&exp_arg, &act_arg) in expected_args
                 .iter()
                 .zip(actual_args.iter())

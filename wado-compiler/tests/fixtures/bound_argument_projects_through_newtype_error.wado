@@ -1,0 +1,17 @@
+// A newtype standing for a projection, written in the argument of the bound
+// the projection reads, is written in terms of itself.
+
+trait Conv<A> with () {
+    type Out;
+}
+
+type N<T: Conv<N<T>>> = T::Out;
+
+struct Held<T: Conv<N<T>>> {
+    x: N<T>,
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:25: analysis error: unknown type 'T::Out'"}

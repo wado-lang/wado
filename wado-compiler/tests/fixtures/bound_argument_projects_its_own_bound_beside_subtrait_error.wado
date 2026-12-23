@@ -1,0 +1,15 @@
+// The bound declaring a name answers for it ahead of one inheriting it, so a
+// second bound reaching `Root` does not hide that the first reads itself.
+
+trait Root<P> with () {
+    type Out;
+}
+
+trait Sub: Root<i32> with () {}
+
+fn f<T: Root<T::Out> + Sub>(_t: &T) {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":10:14: analysis error: `T::Out` projects through `Root`, the bound it is an argument of"}
