@@ -267,18 +267,25 @@ fn edits_at(
     for (i, &md_start) in block.code_offsets.iter().enumerate() {
         let line = source_lines[at.first_line + i].clone();
         let code_start = line.start + at.prefix.len();
-        let md_indent = &markdown[markdown[..md_start].rfind('\n').map_or(0, |n| n + 1)..md_start];
         for edit in quoted.edits.iter().filter(|e| line.contains(&e.start)) {
             assert!(
                 code_start <= edit.start && edit.end <= line.end,
                 "a rename edit stays within the code of one line"
             );
+            // A new line stands under the one edited, so it starts as that does
+            // in either document.
+            let source_line = &quoted.text[line.clone()];
+            let indent = source_line.len() - source_line.trim_start().len();
+            let source_indent = &source_line[..indent];
+            let md_text = md_start + indent - at.prefix.len();
+            let md_line = markdown[..md_text].rfind('\n').map_or(0, |n| n + 1);
+            let md_indent = &markdown[md_line..md_text];
             edits.push(RenameEdit {
                 start: md_start + edit.start - code_start,
                 end: md_start + edit.end - code_start,
                 new_text: edit
                     .new_text
-                    .replace(&format!("\n{}", at.prefix), &format!("\n{md_indent}")),
+                    .replace(&format!("\n{source_indent}"), &format!("\n{md_indent}")),
             });
         }
     }
@@ -428,6 +435,40 @@ mod tests {
             Some(
                 "<!-- {\"source\": \"./a.wado\"} -->\n\n```wado\nstruct P {\n    #[wire(name = \"x\")]\n    xx: i32,\n}\n```\n"
             )
+        );
+    }
+
+    /// The item takes two of the tab's four columns, so its code starts with the
+    /// other two as spaces, one byte ahead of the tab's line.
+    #[test]
+    fn a_line_break_in_an_edit_indents_past_a_split_tab() {
+        let source = "struct P {\n    x: i32,\n}\n";
+        let mut renamed = plan("/pkg/a.wado", source, "x", "xx");
+        renamed.files[0].edits[0].new_text = "#[wire(name = \"x\")]\n    xx".to_string();
+        let markdown = "- ```wado\n\tx: i32,\n  ```\n";
+        renamed.carry(
+            &[MarkdownFile {
+                uri: uri("/pkg/README.md"),
+                text: markdown.to_string(),
+            }],
+            |text| {
+                let tabbed: Vec<_> = text.match_indices('\t').map(|(at, _)| at + 1).collect();
+                vec![FencedBlock {
+                    lang: "wado".to_string(),
+                    line: 1,
+                    code: tabbed
+                        .iter()
+                        .map(|&at| format!("  {}\n", text[at..].lines().next().unwrap()))
+                        .collect(),
+                    code_offsets: tabbed.iter().map(|at| at - 2).collect(),
+                    comment_before: Some("{\"source\": \"./a.wado\"}".to_string()),
+                }]
+            },
+            Carry::Edit,
+        );
+        assert_eq!(
+            renamed.files[1].edited_text(),
+            "- ```wado\n\t#[wire(name = \"x\")]\n\txx: i32,\n  ```\n"
         );
     }
 

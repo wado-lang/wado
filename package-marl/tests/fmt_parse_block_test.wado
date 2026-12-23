@@ -171,19 +171,44 @@ test "parse_document reads a marker short of the item's content as a sibling" {
     }
 }
 
-test "parse_document reads no sibling in a marker a tab indents" {
-    let children = doc_children("- a\n\t- b\n- c");
+test "parse_document reads a tab as reaching the next multiple of four columns" {
+    for let [tabbed, spaced] of [
+        ["- a\n\t- b\n- c", "- a\n    - b\n- c"],
+        ["- a\n\n\tb", "- a\n\n    b"],
+        ["1.\ta\n\t- b\n\n\t  c", "1.  a\n    - b\n\n      c"],
+        ["-\t\tcode", "-       code"],
+        [">\t\tcode", ">       code"],
+        ["> - a\n>\t- b", "> - a\n>   - b"],
+        ["\t- code", "    - code"],
+        ["- a\n\n  \t\tcode", "- a\n\n        code"],
+    ] {
+        assert parse_document(tabbed) == parse_document(spaced);
+    }
+}
+
+test "parse_document reads a thematic break between items as one" {
+    // "The thematic break takes precedence."
+    let children = doc_children("* a\n* * *\n* b");
+    assert children.len() == 3;
+    assert children[1] matches { Node::ThematicBreak };
+}
+
+test "parse_document starts the content of a bare marker one column out" {
+    for let source of ["-\n foo", "- \n foo"] {
+        let children = doc_children(source);
+        assert children.len() == 2;
+        assert children[1] matches { Paragraph(_) };
+    }
+}
+
+test "parse_document reads a box with nothing after it as text" {
+    let children = doc_children("- [ ]\n\n  text");
+    assert children.len() == 1;
     let Some(Node::List(list)) = children.get(0) else {
         panic("expected a List node");
     };
-    assert list.items.len() == 1;
-
-    let indented = doc_children("\t- a\n\t- b");
-    assert indented.len() == 1;
-    let Some(Node::List(both)) = indented.get(0) else {
-        panic("expected a List node");
-    };
-    assert both.items.len() == 2;
+    assert list.items[0].marker == null;
+    assert list.items[0].children.len() == 2;
 }
 
 test "parse_document makes no list without an item" {

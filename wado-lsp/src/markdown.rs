@@ -12,7 +12,9 @@ pub struct FencedBlock {
     /// The block's lines, each ending in `\n`, with the markers and indentation
     /// of what holds them taken off.
     pub code: String,
-    /// Where each line of `code` starts in the document, in bytes.
+    /// Where each line of `code` starts in the document, in bytes, counted back
+    /// from the line's end: a line whose code starts within a tab has the rest
+    /// of that tab as spaces, and can start before its own line does.
     pub code_offsets: Vec<usize>,
     /// The body of the HTML comment that is the block before this one, if it
     /// is one: blank lines may stand between them, and nothing else may.

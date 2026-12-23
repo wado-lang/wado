@@ -3,7 +3,7 @@
 //! blocks, and link reference definitions.
 //!
 //! A recursive, line-array scan (see `docs/wep-2026-07-05-marl.md`,
-//! "Parsing"): blocks are read from a `List<String>` of lines with an
+//! "Parsing"): blocks are read from a `List<Line>` with an
 //! explicit index, sub-ranges recurse for blockquotes and list items, and
 //! reference definitions are collected in a first pass over the whole
 //! document so forward references resolve.
@@ -38,18 +38,92 @@ internal struct Parsed {
 }
 
 internal fn parse<S: AsStrSlice>(source: S) -> Parsed {
-    let lines: List<String> = source.lines().collect();
+    let lines: List<Line> = source.lines().map(|text| Line::of(text)).collect();
     let refs = collect_ref_defs(&lines);
     return Parsed { document: build_document(&lines, &refs), refs };
 }
 
 internal fn parse_document<S: AsStrSlice>(source: S) -> Node {
-    let lines: List<String> = source.lines().collect();
-    let refs = collect_ref_defs(&lines);
-    return build_document(&lines, &refs);
+    return parse(source).document;
 }
 
-fn build_document(lines: &List<String>, refs: &RefTable) -> Node {
+// --- lines and their columns ---
+
+/// A line, or what is left of one past the containers it is in. "Tabs behave
+/// as if they were replaced by spaces with a tab stop of 4 characters", counted
+/// from the start of the source line, so what is left keeps its `column` there.
+struct Line {
+    text: String,
+    column: i32,
+}
+
+impl Line {
+    fn of(text: String) -> Line {
+        return Line { text, column: 0 };
+    }
+
+    fn is_blank(&self) -> bool {
+        return is_blank(&self.text);
+    }
+
+    /// How many columns of whitespace the line starts with.
+    fn indent(&self) -> i32 {
+        let mut column = self.column;
+        for let c of self.text.chars() {
+            if !is_indent(c) {
+                break;
+            }
+            column = column_after(column, c);
+        }
+        return column - self.column;
+    }
+
+    /// The line without its first `n` columns of whitespace, or all it has. A
+    /// tab reaching past them leaves its other columns as spaces.
+    fn dedent(&self, n: i32) -> Line {
+        let chars = self.text.to_chars();
+        let target = self.column + n;
+        let mut column = self.column;
+        let mut p = 0;
+        while p < chars.len() && column < target && is_indent(chars[p]) {
+            column = column_after(column, chars[p]);
+            p += 1;
+        }
+        let rest = slice_chars(&chars, p, chars.len());
+        if column > target {
+            return Line { text: `${" ".repeat(column - target)}${rest}`, column: target };
+        }
+        return Line { text: rest, column };
+    }
+
+    /// The line past its first `n` characters, a container's marker.
+    fn after(&self, n: i32) -> Line {
+        let chars = self.text.to_chars();
+        let mut column = self.column;
+        for let i of 0..<n {
+            column = column_after(column, chars[i]);
+        }
+        return Line { text: slice_chars(&chars, n, chars.len()), column };
+    }
+
+    /// The characters that decide the line's structure: its indentation as
+    /// spaces, so an index into it is a column.
+    fn chars(&self) -> List<char> {
+        let indent = self.indent();
+        let mut out: List<char> = [];
+        for let _ of 0..<indent {
+            out.push(' ');
+        }
+        out.extend(&self.dedent(indent).text.to_chars());
+        return out;
+    }
+}
+
+fn column_after(column: i32, c: char) -> i32 {
+    return if c == '\t' { column + 4 - column % 4 } else { column + 1 };
+}
+
+fn build_document(lines: &List<Line>, refs: &RefTable) -> Node {
     if let Some([fm, consumed]) = try_front_matter(lines) {
         let mut children: List<Node> = [Node::FrontMatter(fm)];
         children.extend(&parse_blocks(lines, consumed, lines.len(), 1, refs));
@@ -60,7 +134,7 @@ fn build_document(lines: &List<String>, refs: &RefTable) -> Node {
 
 // --- link reference definitions (first pass) ---
 
-fn collect_ref_defs(lines: &List<String>) -> RefTable {
+fn collect_ref_defs(lines: &List<Line>) -> RefTable {
     let mut table = new_ref_table();
     let n = lines.len();
     let mut start = 0;
@@ -71,14 +145,13 @@ fn collect_ref_defs(lines: &List<String>) -> RefTable {
     let mut fence_ch = '`';
     let mut fence_len = 0;
     for let mut i = start; i < n; i += 1 {
-        let line = &lines[i];
+        let chars = lines[i].chars();
         if in_fence {
-            if is_code_fence_close(line, fence_ch, fence_len) {
+            if is_code_fence_close(&chars, fence_ch, fence_len) {
                 in_fence = false;
             }
             continue;
         }
-        let chars = line.to_chars();
         if let Some([ch, flen, _info]) = fence_marker(&chars) {
             in_fence = true;
             fence_ch = ch;
@@ -141,11 +214,11 @@ fn try_ref_def_line_chars(chars: &List<char>) -> Option<LinkReferenceDef> {
 
 // --- front matter ---
 
-fn try_front_matter(lines: &List<String>) -> Option<[FrontMatterNode, i32]> {
+fn try_front_matter(lines: &List<Line>) -> Option<[FrontMatterNode, i32]> {
     if lines.len() == 0 {
         return null;
     }
-    let first = lines[0].trim_end();
+    let first = lines[0].text.trim_end();
     let [k, delim] = if first == "---" {
         [FrontMatterKind::Yaml, "---"];
     } else if first == "+++" {
@@ -155,13 +228,13 @@ fn try_front_matter(lines: &List<String>) -> Option<[FrontMatterNode, i32]> {
     };
     let mut body_lines: List<String> = [];
     for let mut i = 1; i < lines.len(); i += 1 {
-        if lines[i].trim_end().eq_str(&delim) {
+        if lines[i].text.trim_end().eq_str(&delim) {
             return Option::Some([
                 FrontMatterNode { kind: k, body: body_lines.join("\n") },
                 i + 1,
             ]);
         }
-        body_lines.push(lines[i]);
+        body_lines.push(lines[i].text);
     }
     return null;
 }
@@ -170,20 +243,20 @@ fn try_front_matter(lines: &List<String>) -> Option<[FrontMatterNode, i32]> {
 
 /// Parses `lines[start..end]` into blocks. `origin` is the 1-based source line
 /// of `lines[0]`, so a nested container reports lines of the whole document.
-fn parse_blocks(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &RefTable) -> List<Node> {
+fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefTable) -> List<Node> {
     let mut out: List<Node> = [];
     let mut para: List<String> = [];
     let mut i = start;
     while i < end {
         let line = &lines[i];
-        if is_blank(line) {
+        if line.is_blank() {
             flush_paragraph(&mut out, &mut para, refs);
             i += 1;
             continue;
         }
-        let chars = line.to_chars();
-        if !para.is_empty() && !interrupts_paragraph(&chars, false) && !table_starts_at(lines, i, end) {
-            para.push(*line);
+        let chars = line.chars();
+        if !para.is_empty() && !line.interrupts_paragraph(false) && !table_starts_at(lines, i, end) {
+            para.push(line.text);
             i += 1;
             continue;
         }
@@ -209,7 +282,7 @@ fn parse_blocks(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &
             i = parse_fenced_code(lines, i, end, origin, ch, fence_len, &info, &mut out);
             continue;
         }
-        if para.is_empty() && line_indent(line) >= 4 {
+        if para.is_empty() && line.indent() >= 4 {
             i = parse_indented_code(lines, i, end, origin, &mut out);
             continue;
         }
@@ -221,7 +294,7 @@ fn parse_blocks(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &
             i += 1;
             continue;
         }
-        if is_thematic_break(line) {
+        if is_thematic_break(&chars) {
             flush_paragraph(&mut out, &mut para, refs);
             out.push(Node::ThematicBreak);
             i += 1;
@@ -232,7 +305,7 @@ fn parse_blocks(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &
             i = parse_blockquote(lines, i, end, origin, refs, &mut out);
             continue;
         }
-        if parse_list_marker(&chars) matches { Some(_) } {
+        if parse_list_marker(line) matches { Some(_) } {
             flush_paragraph(&mut out, &mut para, refs);
             i = parse_list(lines, i, end, origin, refs, &mut out);
             continue;
@@ -242,7 +315,7 @@ fn parse_blocks(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &
             i = parse_table(lines, i, end, refs, &mut out);
             continue;
         }
-        para.push(*line);
+        para.push(line.text);
         i += 1;
     }
     flush_paragraph(&mut out, &mut para, refs);
@@ -258,10 +331,10 @@ fn flush_paragraph(out: &mut List<Node>, para: &mut List<String>, refs: &RefTabl
     out.push(Node::Paragraph(Paragraph { children: parse_inline(&joined, refs) }));
 }
 
-fn lines_slice(lines: &List<String>, s: i32, e: i32) -> List<String> {
+fn lines_slice(lines: &List<Line>, s: i32, e: i32) -> List<String> {
     let mut out: List<String> = [];
     for let mut k = s; k < e; k += 1 {
-        out.push(lines[k]);
+        out.push(lines[k].text);
     }
     return out;
 }
@@ -404,10 +477,10 @@ fn html_attribute_end(chars: &List<char>, p: i32) -> Option<i32> {
 /// ends. CommonMark types 1–5 run through the line holding their end marker,
 /// the start line included, or to `end` when no line holds it. Types 6/7 end at
 /// the next blank line.
-fn html_block_bounds(lines: &List<String>, chars: &List<char>, start: i32, end: i32) -> i32 {
+fn html_block_bounds(lines: &List<Line>, chars: &List<char>, start: i32, end: i32) -> i32 {
     let Some([markers, after_open]) = html_block_end_markers(chars) else {
         let mut k = start + 1;
-        while k < end && !is_blank(&lines[k]) {
+        while k < end && !lines[k].is_blank() {
             k += 1;
         }
         return k;
@@ -416,7 +489,7 @@ fn html_block_bounds(lines: &List<String>, chars: &List<char>, start: i32, end: 
         return start + 1;
     }
     for let mut k = start + 1; k < end; k += 1 {
-        if contains_any(&lines[k], &markers) {
+        if contains_any(&lines[k].text, &markers) {
             return k + 1;
         }
     }
@@ -478,7 +551,7 @@ fn html_block_end_markers(chars: &List<char>) -> Option<[List<String>, i32]> {
 // --- fenced and indented code ---
 
 fn parse_fenced_code<S: AsStrSlice>(
-    lines: &List<String>,
+    lines: &List<Line>,
     open: i32,
     end: i32,
     origin: i32,
@@ -488,15 +561,15 @@ fn parse_fenced_code<S: AsStrSlice>(
     out: &mut List<Node>,
 ) -> i32 {
     let tag = first_word(info);
-    let indent = line_indent(&lines[open]);
+    let indent = lines[open].indent();
     let mut code = String::new();
     let mut k = open + 1;
     while k < end {
-        if is_code_fence_close(&lines[k], ch, fence_len) {
+        if is_code_fence_close(&lines[k].chars(), ch, fence_len) {
             k += 1;
             break;
         }
-        code.push_str(&dedent(&lines[k], indent));
+        code.push_str(&lines[k].dedent(indent).text);
         code.push('\n');
         k += 1;
     }
@@ -504,25 +577,21 @@ fn parse_fenced_code<S: AsStrSlice>(
     return k;
 }
 
-fn parse_indented_code(lines: &List<String>, start: i32, end: i32, origin: i32, out: &mut List<Node>) -> i32 {
+fn parse_indented_code(lines: &List<Line>, start: i32, end: i32, origin: i32, out: &mut List<Node>) -> i32 {
     let mut code = String::new();
     let mut k = start;
     loop {
-        if k >= end || line_indent(&lines[k]) < 4 {
+        let mut next = k;
+        while next < end && lines[next].is_blank() {
+            next += 1;
+        }
+        if next == end || lines[next].indent() < 4 {
             break;
         }
-        code.push_str(&dedent(&lines[k], 4));
-        code.push('\n');
-        k += 1;
-        let mut peek = k;
-        while peek < end && is_blank(&lines[peek]) {
-            peek += 1;
-        }
-        if peek > k && peek < end && line_indent(&lines[peek]) >= 4 {
-            for let mut _b = k; _b < peek; _b += 1 {
-                code.push('\n');
-            }
-            k = peek;
+        while k <= next {
+            code.push_str(&lines[k].dedent(4).text);
+            code.push('\n');
+            k += 1;
         }
     }
     out.push(Node::CodeBlock(CodeBlock { fenced: false, tag: "", code, line: origin + start }));
@@ -554,30 +623,14 @@ fn fence_marker(chars: &List<char>) -> Option<[char, i32, String]> {
     return Option::Some([ch, run, info]);
 }
 
-fn is_code_fence_close<S: AsStrSlice>(line: S, ch: char, fence_len: i32) -> bool {
-    let mut indent = 0;
-    let mut run = 0;
-    let mut counting = true;
-    for let c of line.chars() {
-        if counting {
-            if run == 0 && indent < 3 && is_indent(c) {
-                indent += 1;
-                continue;
-            }
-            if c == ch {
-                run += 1;
-                continue;
-            }
-            counting = false;
-            if run < fence_len {
-                return false;
-            }
-        }
-        if !c matches { ' ' | '\t' } {
-            return false;
-        }
+fn is_code_fence_close(chars: &List<char>, ch: char, fence_len: i32) -> bool {
+    let len = chars.len();
+    let start = skip_indent(chars, len);
+    let mut p = start;
+    while p < len && chars[p] == ch {
+        p += 1;
     }
-    return run >= fence_len;
+    return p - start >= fence_len && skip_blanks(chars, p) == len;
 }
 
 fn first_word<S: AsStrSlice>(s: S) -> String {
@@ -633,15 +686,15 @@ fn strip_atx_closing<S: AsStrSlice>(s: S) -> String {
     return s.to_string();
 }
 
-fn is_thematic_break<S: AsStrSlice>(line: S) -> bool {
-    let trimmed = line.trim();
-    if trimmed.len() < 3 {
+fn is_thematic_break(chars: &List<char>) -> bool {
+    let start = skip_indent(chars, chars.len());
+    if start < chars.len() && is_indent(chars[start]) {
         return false;
     }
     let mut marker = '-';
     let mut has_marker = false;
     let mut count = 0;
-    for let c of trimmed.chars() {
+    for let c of *chars {
         if c matches { ' ' | '\t' } {
             continue;
         }
@@ -668,21 +721,8 @@ fn is_blockquote(chars: &List<char>) -> bool {
     return p < len && chars[p] == '>';
 }
 
-fn strip_blockquote_marker<S: AsStrSlice>(line: S) -> String {
-    let chars = line.to_chars();
-    let len = chars.len();
-    let mut p = skip_indent(&chars, len);
-    if p < len && chars[p] == '>' {
-        p += 1;
-        if p < len && is_indent(chars[p]) {
-            p += 1;
-        }
-    }
-    return slice_chars(&chars, p, len);
-}
-
 fn parse_blockquote(
-    lines: &List<String>,
+    lines: &List<Line>,
     start: i32,
     end: i32,
     origin: i32,
@@ -692,8 +732,9 @@ fn parse_blockquote(
     let mut inner = ContainerLines {};
     let mut k = start;
     while k < end {
-        if is_blockquote(&lines[k].to_chars()) {
-            inner.claim(strip_blockquote_marker(&lines[k]));
+        if is_blockquote(&lines[k].chars()) {
+            // The marker is the `>` and one column after it.
+            inner.claim(lines[k].dedent(3).after(1).dedent(1));
         } else if !inner.take_lazy(&lines[k], lines[k], refs) {
             break;
         }
@@ -706,23 +747,22 @@ fn parse_blockquote(
 // --- lists (ordered/unordered, nested, task markers, loose/tight) ---
 
 struct ListMarker {
-    /// The column the marker is in, a tab reaching the next multiple of four.
-    column: i32,
+    /// How far a line is indented to be the item's.
     content_col: i32,
+    /// The rest of the marker's line, from that column.
+    content: Line,
     ordered: bool,
     delim: char,
     number: i32,
 }
 
-fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
+fn parse_list_marker(line: &Line) -> Option<ListMarker> {
+    let chars = line.chars();
     let len = chars.len();
-    let mut p = skip_blanks(chars, 0);
-    if p >= len {
+    let indent = skip_indent(&chars, len);
+    let mut p = indent;
+    if p >= len || is_thematic_break(&chars) {
         return null;
-    }
-    let mut column = 0;
-    for let i of 0..<p {
-        column = if chars[i] == '\t' { column + 4 - column % 4 } else { column + 1 };
     }
     let c = chars[p];
     let mut ordered = false;
@@ -753,19 +793,17 @@ fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
     // The content starts where the text does, one to four columns past the
     // marker. Further out, one column separates them and the rest indents
     // code. An item that starts blank has its content one column out too.
-    let text = skip_blanks(chars, p);
-    let content_col = if p < len && (text == len || text - p > 4) { p + 1 } else { text };
-    return Option::Some(ListMarker { column, content_col, ordered, delim, number });
+    let rest = line.dedent(indent).after(p - indent);
+    let gap = if rest.is_blank() || rest.indent() > 4 { 1 } else { rest.indent() };
+    return Option::Some(ListMarker { content_col: p + gap, content: rest.dedent(gap), ordered, delim, number });
 }
 
-fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
-    let mut base_column = 0;
+fn parse_list(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
     let mut ordered = false;
     let mut base_delim = '-';
     let mut start_number = 1;
-    match parse_list_marker(&lines[start].to_chars()) {
+    match parse_list_marker(&lines[start]) {
         Some(m) => {
-            base_column = m.column;
             ordered = m.ordered;
             base_delim = m.delim;
             start_number = m.number;
@@ -780,64 +818,57 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
     let mut k = start;
     while k < end {
         let mut item_start = k;
-        while item_start < end && is_blank(&lines[item_start]) {
+        while item_start < end && lines[item_start].is_blank() {
             item_start += 1;
         }
         if item_start >= end {
             break;
         }
-        let mut content_col = -1;
-        match parse_list_marker(&lines[item_start].to_chars()) {
-            Some(m) => {
-                // Siblings need not line up: what the item above did not claim
-                // is no part of it, and up to three columns indent a marker.
-                let sibling = m.column < 4 || m.column == base_column;
-                if sibling && m.ordered == ordered && m.delim == base_delim {
-                    content_col = m.content_col;
-                    if items.len() == 1 {
-                        second_number = m.number;
-                    }
-                }
-            },
-            null => {
-            },
-        }
-        if content_col < 0 {
+        // Siblings need not line up: what the item above did not claim is no
+        // part of it.
+        let Some(m) = parse_list_marker(&lines[item_start]) else {
+            break;
+        };
+        if m.ordered != ordered || m.delim != base_delim {
             break;
         }
+        if items.len() == 1 {
+            second_number = m.number;
+        }
+        let content_col = m.content_col;
         let loose = items.len() > 0 && item_start > k;
 
         let mut inner = ContainerLines {};
-        let [marker, first_rest] = strip_task_marker(&cut_prefix(&lines[item_start], content_col));
+        let [marker, first_rest] = strip_task_marker(&m.content);
         inner.claim(first_rest);
         let mut j = item_start + 1;
         loop {
             if j >= end {
                 break;
             }
-            if is_blank(&lines[j]) {
+            if lines[j].is_blank() {
                 let mut next = j;
-                while next < end && is_blank(&lines[next]) {
+                while next < end && lines[next].is_blank() {
                     next += 1;
                 }
                 // "A list item can begin with at most one blank line", and the
                 // marker's own is that line where nothing follows it.
-                let starts_blank = inner.lines.len() == 1 && is_blank(&inner.lines[0]);
-                if starts_blank || next == end || line_indent(&lines[next]) < content_col {
+                let starts_blank = inner.lines.len() == 1 && inner.lines[0].is_blank();
+                if starts_blank || next == end || lines[next].indent() < content_col {
                     break;
                 }
                 while j < next {
-                    inner.claim("");
+                    inner.claim(lines[j].dedent(content_col));
                     j += 1;
                 }
                 continue;
             }
-            if line_indent(&lines[j]) >= content_col {
-                inner.claim(dedent(&lines[j], content_col));
+            if lines[j].indent() >= content_col {
+                inner.claim(lines[j].dedent(content_col));
                 j += 1;
                 continue;
             }
-            if inner.take_lazy(&lines[j], dedent(&lines[j], content_col), refs) {
+            if inner.take_lazy(&lines[j], lines[j].dedent(content_col), refs) {
                 j += 1;
                 continue;
             }
@@ -859,68 +890,55 @@ fn parse_list(lines: &List<String>, start: i32, end: i32, origin: i32, refs: &Re
     return k;
 }
 
-fn strip_task_marker<S: AsStrSlice>(line: S) -> [Option<TaskMarker>, String] {
-    let chars = line.to_chars();
-    let len = chars.len();
-    if len >= 3 && chars[0] == '[' && chars[2] == ']' && chars[1] matches { ' ' | 'x' | 'X' } {
-        let checked = chars[1] matches { 'x' | 'X' };
-        let mut rest_start = 3;
-        if rest_start < len && chars[rest_start] == ' ' {
-            rest_start += 1;
+/// The box a list item starts with and what follows it. A box is one only with
+/// whitespace and text after it; alone, it is the item's text.
+fn strip_task_marker(line: &Line) -> [Option<TaskMarker>, Line] {
+    let chars = line.text.to_chars();
+    if chars.len() > 3 && chars[0] == '[' && chars[2] == ']' && chars[1] matches { ' ' | 'x' | 'X' } {
+        let rest = line.after(3);
+        if rest.indent() > 0 && !rest.is_blank() {
+            let checked = chars[1] matches { 'x' | 'X' };
+            return [Option::Some(TaskMarker { checked }), rest.dedent(1)];
         }
-        return [
-            Option::Some(TaskMarker { checked }),
-            slice_chars(&chars, rest_start, len),
-        ];
     }
-    return [null, line.to_string()];
+    return [null, *line];
 }
 
-fn cut_prefix<S: AsStrSlice>(line: S, n: i32) -> String {
-    let chars = line.to_chars();
-    return slice_chars(&chars, n, chars.len());
+/// Whether `text`, printed at the start of a line, would start a block instead
+/// of continuing the paragraph above it.
+internal fn interrupts_paragraph(text: String) -> bool {
+    return Line::of(text).interrupts_paragraph(false);
 }
 
-fn dedent<S: AsStrSlice>(line: S, n: i32) -> String {
-    let chars = line.to_chars();
-    let len = chars.len();
-    let mut p = 0;
-    while p < len && p < n && is_indent(chars[p]) {
-        p += 1;
+impl Line {
+    /// Whether the line starts a block where it would otherwise continue an
+    /// open paragraph, either inside the paragraph's own container or `lazy`ly
+    /// from outside it. CommonMark starts no block four columns in, and never a
+    /// type-7 HTML block, a link reference definition or indented code there. A
+    /// list marker inside the container needs an item with content, numbered 1
+    /// if ordered, so a wrapped `2010) …` stays text. A lazy line ends at any
+    /// marker, as commonmark.js and markdown-it read it.
+    fn interrupts_paragraph(&self, lazy: bool) -> bool {
+        let chars = self.chars();
+        if html_block_interrupts_paragraph(&chars) || fence_marker(&chars) matches { Some(_) }
+            || heading_level(&chars) > 0 {
+            return true;
+        }
+        if is_thematic_break(&chars) || is_blockquote(&chars) {
+            return true;
+        }
+        return match parse_list_marker(self) {
+            Some(m) => lazy || (!m.ordered || m.number == 1) && !m.content.is_blank(),
+            null => false,
+        };
     }
-    return slice_chars(&chars, p, len);
-}
-
-/// Whether a line starts a block where it would otherwise continue an open
-/// paragraph, either inside the paragraph's own container or `lazy`ly from
-/// outside it. CommonMark starts no block four columns in, and never a type-7
-/// HTML block, a link reference definition or indented code there. A list
-/// marker inside the container needs an item with content, numbered 1 if
-/// ordered, so a wrapped `2010) …` stays text. A lazy line ends at any
-/// marker, as commonmark.js and markdown-it read it.
-internal fn interrupts_paragraph(chars: &List<char>, lazy: bool) -> bool {
-    let len = chars.len();
-    let p = skip_indent(chars, len);
-    if p < len && is_indent(chars[p]) {
-        return false;
-    }
-    if html_block_interrupts_paragraph(chars) || fence_marker(chars) matches { Some(_) } || heading_level(chars) > 0 {
-        return true;
-    }
-    if is_thematic_break(slice_chars(chars, p, len)) || is_blockquote(chars) {
-        return true;
-    }
-    return match parse_list_marker(chars) {
-        Some(m) => lazy || (!m.ordered || m.number == 1) && !is_blank(slice_chars(chars, m.content_col, len)),
-        null => false,
-    };
 }
 
 /// Lines a container (a blockquote or a list item) claims by its marker or
 /// indent, and whether they end in an open paragraph that a line the
 /// container does not claim may continue lazily.
 struct ContainerLines {
-    lines: List<String> = [],
+    lines: List<Line> = [],
     /// Whether `lines` end in an open paragraph, or `null` until asked since
     /// the last claimed line. A lazy line leaves the paragraph open, so only a
     /// claimed line makes the answer stale.
@@ -928,15 +946,15 @@ struct ContainerLines {
 }
 
 impl ContainerLines {
-    fn claim(&mut self, line: String) {
+    fn claim(&mut self, line: Line) {
         self.lines.push(line);
         self.open_paragraph = null;
     }
 
     /// Takes `line` (as `stored`) if it continues the open paragraph lazily:
     /// it must start no block of its own.
-    fn take_lazy<S: AsStrSlice>(&mut self, line: S, stored: String, refs: &RefTable) -> bool {
-        if is_blank(&line) || interrupts_paragraph(&line.to_chars(), true) || !self.ends_in_paragraph(refs) {
+    fn take_lazy(&mut self, line: &Line, stored: Line, refs: &RefTable) -> bool {
+        if line.is_blank() || line.interrupts_paragraph(true) || !self.ends_in_paragraph(refs) {
             return false;
         }
         self.lines.push(stored);
@@ -947,7 +965,7 @@ impl ContainerLines {
         if let Some(open) = self.open_paragraph {
             return open;
         }
-        let open = !is_blank(&self.lines[self.lines.len() - 1])
+        let open = !self.lines[self.lines.len() - 1].is_blank()
             && last_block_is_paragraph(&parse_blocks(&self.lines, 0, self.lines.len(), 0, refs));
         self.open_paragraph = Option::Some(open);
         return open;
@@ -963,27 +981,15 @@ fn last_block_is_paragraph(blocks: &List<Node>) -> bool {
     };
 }
 
-fn line_indent<S: AsStrSlice>(line: S) -> i32 {
-    let mut n = 0;
-    for let c of line.chars() {
-        if is_indent(c) {
-            n += 1;
-        } else {
-            break;
-        }
-    }
-    return n;
-}
-
 // --- tables (GFM) ---
 
 /// Whether `lines[i]` and the line after it are a GFM table's header and
 /// delimiter rows.
-fn table_starts_at(lines: &List<String>, i: i32, end: i32) -> bool {
+fn table_starts_at(lines: &List<Line>, i: i32, end: i32) -> bool {
     return i + 1 < end
-        && line_has_pipe(&lines[i])
-        && line_has_pipe(&lines[i + 1])
-        && is_table_header(&lines[i], &lines[i + 1]);
+        && line_has_pipe(&lines[i].text)
+        && line_has_pipe(&lines[i + 1].text)
+        && is_table_header(&lines[i].text, &lines[i + 1].text);
 }
 
 fn line_has_pipe<S: AsStrSlice>(line: S) -> bool {
@@ -1133,9 +1139,9 @@ fn backtick_run_length(chars: &List<char>, start: i32, end: i32) -> i32 {
     return n;
 }
 
-fn parse_table(lines: &List<String>, start: i32, end: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
-    let header_cells = split_row(&lines[start]);
-    let delims = split_row(&lines[start + 1]);
+fn parse_table(lines: &List<Line>, start: i32, end: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
+    let header_cells = split_row(&lines[start].text);
+    let delims = split_row(&lines[start + 1].text);
     let mut align: List<ColumnAlign> = [];
     for let d of delims {
         align.push(column_alignment(&d));
@@ -1145,8 +1151,8 @@ fn parse_table(lines: &List<String>, start: i32, end: i32, refs: &RefTable, out:
 
     let mut rows: List<MdTableRow> = [];
     let mut k = start + 2;
-    while k < end && !is_blank(&lines[k]) && line_has_pipe(&lines[k]) {
-        let row_cells = split_row(&lines[k]);
+    while k < end && !lines[k].is_blank() && line_has_pipe(&lines[k].text) {
+        let row_cells = split_row(&lines[k].text);
         rows.push(MdTableRow { cells: cells_to_nodes(&row_cells, ncol, refs) });
         k += 1;
     }
@@ -1172,13 +1178,14 @@ fn is_blank<S: AsStrSlice>(line: S) -> bool {
     return line.trim().len() == 0;
 }
 
-/// A leading-indentation whitespace column. A tab counts as one column, the
-/// same as a space (no tab-stop expansion) — an intentional simplification.
+/// Whether `c` is whitespace an indentation holds. How many columns it takes
+/// is `Line`'s to say.
 fn is_indent(c: char) -> bool {
     return c matches { ' ' | '\t' };
 }
 
-/// Skip up to three leading indentation columns, returning the new index.
+/// Skip up to three columns of indentation in a line's `Line::chars`,
+/// returning the new index.
 fn skip_indent(chars: &List<char>, len: i32) -> i32 {
     let mut p = 0;
     while p < len && p < 3 && is_indent(chars[p]) {

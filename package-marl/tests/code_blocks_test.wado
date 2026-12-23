@@ -92,6 +92,26 @@ test "a fence four columns in is indented code, and closes nothing" {
     assert fenced_code_blocks("```wado\nx\n    ```\n```\n")[0].code == "x\n    ```\n";
 }
 
+test "a fence a tab indents is read by its column" {
+    assert fenced_code_blocks("para\n\n\t```wado\n\tx\n\t```\n").is_empty();
+
+    let blocks = fenced_code_blocks("-\t```wado\n\tx\n\t\ty\n\t```\n\n```\nz\n```\n");
+    assert blocks.len() == 2;
+    assert blocks[0].code == "x\n\ty\n";
+    assert blocks[1].code == "z\n";
+}
+
+test "a tab a container takes part of leaves spaces, and the offset counts back from the text" {
+    let source = "- ```wado\n\tf();\n  ```\n";
+    let blocks = fenced_code_blocks(source);
+    assert blocks[0].code == "  f();\n";
+    assert blocks[0].code_offsets[0] + 2 == source.as_str_slice().find("f();").unwrap();
+}
+
+test "a line of spaces in a nested block keeps those past its indentation" {
+    assert fenced_code_blocks("- a\n\n  ```wado\n  x\n      \n  y\n  ```\n")[0].code == "x\n    \ny\n";
+}
+
 test "fenced_code_blocks walks list items and blockquotes" {
     let source = "- item\n\n  <!-- {\"fixture\": \"a.wado\"} -->\n\n  ```wado\n  x\n  ```\n\n> ```wado\n> y\n> ```\n";
     let blocks = fenced_code_blocks(source);

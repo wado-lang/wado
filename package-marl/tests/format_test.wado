@@ -82,6 +82,15 @@ test "format keeps a continuation line that would start a block in its paragraph
     assert formatted("- [ ] outer\n      - inner\n") == "- [ ] outer\n      - inner\n";
 }
 
+test "format prints what a tab nests with spaces" {
+    assert formatted("- a\n\t- b\n- c\n") == "- a\n  - b\n- c\n";
+    assert formatted("- a\n\n\tb\n") == "- a\n\n  b\n";
+}
+
+test "format keeps an item that holds a box alone" {
+    assert formatted("- [ ]\n\n  text\n") == "- [ ]\n\n  text\n";
+}
+
 test "format keeps an all-same ordered list numbering" {
     assert formatted("1. a\n1. b\n1. c\n") == "1. a\n1. b\n1. c\n";
 }

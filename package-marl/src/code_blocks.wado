@@ -11,7 +11,9 @@ export struct FencedCode {
     /// The text between the fences, each line ending in `\n`, with the
     /// enclosing containers' markers and indentation removed.
     pub code: String,
-    /// Where each line of `code` starts in the document, in bytes.
+    /// Where each line of `code` starts in the document, in bytes, counted back
+    /// from the line's end: a line whose code starts within a tab has the rest
+    /// of that tab as spaces, and can start before its own line does.
     pub code_offsets: List<i32>,
     /// The 1-based source line of the opening fence.
     pub line: i32,
@@ -45,8 +47,8 @@ fn line_ends(source: &String) -> List<i32> {
 }
 
 /// Where each line of `code`, the text of the fence opened on `line`, starts.
-/// A container and a fence take off only what a line begins with, so the code
-/// is the end of its source line.
+/// A container and a fence take off only what a line begins with, so the text
+/// of the code is the end of its source line.
 fn code_offsets(code: &String, line: i32, ends: &List<i32>) -> List<i32> {
     let mut offsets: List<i32> = [];
     for let text of code.lines() {
