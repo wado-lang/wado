@@ -746,9 +746,9 @@ fn parse_list_marker(chars: &List<char>) -> Option<ListMarker> {
     if p < len && !is_indent(chars[p]) {
         return null;
     }
-    // One to four columns of space separate the marker from the content. More
-    // than four are one, the rest indenting code, and so are those of an item
-    // that starts blank.
+    // The content starts where the text does, one to four columns past the
+    // marker. Further out, one column separates them and the rest indents
+    // code. An item that starts blank has its content one column out too.
     let text = skip_blanks(chars, p);
     let content_col = if p < len && (text == len || text - p > 4) { p + 1 } else { text };
     return Option::Some(ListMarker { indent, content_col, ordered, delim, number });
