@@ -192,7 +192,6 @@ impl Device {
 
 /// `Device::admitted` by WGSL's accuracy of its built-in functions.
 fn wgsl_admits(node: &Node) -> Option<f32> {
-    let attr = |name: &str| node.attrs.iter().find(|(n, _)| n == name).map(|(_, a)| a);
     match node.op.as_str() {
         // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
         // `asin` and `acos` inherit.
@@ -203,8 +202,10 @@ fn wgsl_admits(node: &Node) -> Option<f32> {
         // rest inherit from `exp` and `log`, an `asinh` below 0 from the `log`
         // of a difference.
         "Tanh" | "Mish" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
-        "Gelu" if matches!(attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => Some(5e-5),
-        "com.microsoft.GroupQueryAttention" if attr("softcap").is_some() => Some(5e-5),
+        "Gelu" if matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh") => {
+            Some(5e-5)
+        }
+        "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => Some(5e-5),
         _ => None,
     }
 }
@@ -315,7 +316,7 @@ fn rounds_nothing(node: &Node) -> bool {
         | "MaxPool" | "Min" | "Mod" | "Neg" | "Not" | "Or" | "ReduceMax" | "ReduceMin" | "Relu"
         | "Reshape" | "Round" | "Shape" | "Shrink" | "Sign" | "Size" | "Slice" | "Split"
         | "Squeeze" | "ThresholdedRelu" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
-        "ReduceProd" | "ReduceSum" => node.attrs.iter().any(|(n, _)| n == "noop_with_empty_axes"),
+        "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
     }
 }
@@ -1023,19 +1024,12 @@ fn paired(given: &Named) -> (Vec<i64>, [&Elements; 2]) {
 /// shift on a negative X, where the fill is a sign bit of 1, and 0 in every
 /// other case."
 fn shift_exact(c: &Spec, given: &Named) -> Values {
-    let attr = |n: &Node, name: &str| {
-        n.attrs
-            .iter()
-            .find(|(a, _)| a == name)
-            .map(|(_, v)| v.clone())
-            .expect("the node carries the attribute")
-    };
     let shift = c
         .nodes
         .iter()
         .find(|n| n.op == "BitShift")
         .expect("the case shifts");
-    let Attr::Str(direction) = attr(shift, "direction") else {
+    let Some(Attr::Str(direction)) = shift.attr("direction") else {
         panic!("direction is a string")
     };
     let cast = c
@@ -1043,7 +1037,7 @@ fn shift_exact(c: &Spec, given: &Named) -> Values {
         .iter()
         .find(|n| n.op == "Cast" && n.outputs[0] == shift.inputs[0])
         .expect("the case casts X to the type it shifts");
-    let Attr::Int(ty) = attr(cast, "to") else {
+    let Some(&Attr::Int(ty)) = cast.attr("to") else {
         panic!("to is an int")
     };
     // Each value as the cast to the shifted type leaves it.
@@ -1156,12 +1150,11 @@ fn qmoe_of(n: &Node, given: &[(String, Reals)]) -> Reals {
                 .1,
         )
     };
-    let attr = |name: &str| n.attrs.iter().find(|(a, _)| a == name).map(|(_, v)| v);
-    let int = |name: &str| match attr(name) {
+    let int = |name: &str| match n.attr(name) {
         Some(Attr::Int(v)) => *v,
         _ => panic!("QMoE must state {name}"),
     };
-    let number = |name: &str, fallback: f64| match attr(name) {
+    let number = |name: &str, fallback: f64| match n.attr(name) {
         Some(Attr::Float(v)) => *v,
         None => fallback,
         Some(_) => panic!("QMoE's {name} must be a float"),
