@@ -20,7 +20,7 @@ use crate::tir::{
     AssocTypeSig, TirEffectOp, TirParam, TraitFrame, TraitRef, TypeId, impl_slot_end,
 };
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound, TypeTable};
 
 use super::held_mut_ref::Holder;
 use super::infer_hole::InferHoleTable;
@@ -42,7 +42,7 @@ use crate::elaborator::method_lookup::{
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{HeaderBound, ImplSig, TraitMethod, TraitSig, own_params_of};
+use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
@@ -1016,15 +1016,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         args.iter().map(|arg| self.resolve_type(arg)).collect()
     }
 
-    /// Build the signature of every associated type `module`'s traits declare,
-    /// so a reader past the declaration pass finds each one. See
-    /// [`AssocTypeSig`].
-    pub(super) fn register_assoc_type_sigs(&mut self, module: &ast::Module) {
+    /// Build the frame of every trait `module` declares, and the signature of
+    /// each of its associated types, so a reader past the declaration pass
+    /// finds each one. See [`TraitFrame`] and [`AssocTypeSig`].
+    pub(super) fn register_trait_types(&mut self, module: &ast::Module) {
         for item in &module.items {
             let ast::Item::Trait(trait_decl) = item else {
                 continue;
             };
             let owner = self.tysys.def_at(trait_decl.id);
+            self.trait_frame(owner);
             for assoc in &trait_decl.associated_types {
                 self.assoc_type_sig(owner, &assoc.name);
             }
@@ -1193,7 +1194,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// `bound` at the arguments it writes, resolved in this frame; `None` for
     /// one naming no trait.
-    fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
+    pub(super) fn trait_ref_of(&mut self, bound: &ast::TraitBound) -> Option<TraitRef> {
         if !bound.names_a_trait() {
             return None;
         }
@@ -1208,18 +1209,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// The `bounds` naming a trait among those a header writes, with the
     /// associated types each pins, resolved in the header's frame.
-    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<HeaderBound> {
+    fn resolve_header_bounds(&mut self, bounds: &[ast::TraitBound]) -> Vec<DeclaredBound> {
         bounds
             .iter()
-            .filter_map(|bound| {
-                let trait_ = self.trait_ref_of(bound)?;
-                let pins = bound
-                    .assoc_types
-                    .iter()
-                    .map(|pin| (pin.name.clone(), self.resolve_type(&pin.ty)))
-                    .collect();
-                Some(HeaderBound { trait_, pins })
-            })
+            .filter_map(|bound| self.declared_bound(bound))
             .collect()
     }
 
@@ -2107,13 +2100,24 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl_header_of(&trait_def)
             .expect("a trait has a header")
             .is_affine;
-        scope.bind_param(
-            "Self",
-            BinderInScope {
-                is_affine,
-                ..BinderInScope::undeclared(0, self_slot)
-            },
-            vec![ScopedBound::new(
+        // `Self` holds the trait at the trait's own parameters.
+        let own = (1..)
+            .zip(type_params.iter().filter(|p| p.is_real_type_param()))
+            .map(|(slot, param)| {
+                (scope.tysys.type_table.borrow_mut()).make_declared_param(
+                    trait_def,
+                    param.name.clone(),
+                    slot,
+                    param.is_pack,
+                )
+            })
+            .collect();
+        let own_bound = ScopedBound {
+            resolved: Some(DeclaredBound {
+                trait_: TraitRef::new(trait_def, own),
+                pins: Vec::new(),
+            }),
+            ..ScopedBound::new(
                 ast::TraitBound {
                     // The trait's own declaration node, which the resolution
                     // walk answers for; a fresh id nothing resolved would not.
@@ -2128,7 +2132,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     resolved: None,
                 },
                 Some(declaring),
-            )],
+            )
+        };
+        scope.bind_param(
+            "Self",
+            BinderInScope {
+                is_affine,
+                ..BinderInScope::undeclared(0, self_slot)
+            },
+            vec![own_bound],
         );
         scope.register_generic_params(trait_def, type_params, 1);
         (scope, self_slot)

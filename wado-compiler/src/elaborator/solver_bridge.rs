@@ -30,7 +30,7 @@ use crate::trait_solver::{
     instance_candidates, mark_rejected, member, owed, pair_comparisons, rank, rank_open, sourced,
     written_comparison, written_over,
 };
-use crate::type_table::{AnonStructId, TypeTable};
+use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
 use super::trait_env::{
     BlanketReceiver, ImplHeader, ImplTargetKey, TraitDeclHeader, TraitEnv, written_arg_nodes,
@@ -129,20 +129,6 @@ struct Written<'a> {
     declaring: &'a dyn Fn(AstId, &str, &str) -> Option<DefId>,
     /// What `Self` means, where anything does.
     self_type: Option<&'a SolverType>,
-    /// What an effect parameter in a `with` clause is.
-    row_params: RowParams,
-}
-
-/// What an effect parameter written in a function type's `with` clause is to
-/// the solver.
-#[derive(Clone, Copy)]
-enum RowParams {
-    /// A binder the match fills: the row meets any row holding the effects
-    /// written beside it. An impl's or a declaration's own parameter.
-    Binders,
-    /// An effect of its own: the asking frame's parameter, which a bound in
-    /// scope states for that parameter alone.
-    Rigid,
 }
 
 /// The trait among the bounds `params` puts on `base` that declares `assoc`.
@@ -739,15 +725,7 @@ impl Lowering {
                                 self.known_type(&DeclKey::Def(def))
                                     .expect("every effect is interned up front"),
                             ),
-                        _ => match written.row_params {
-                            RowParams::Binders => open = true,
-                            RowParams::Rigid => {
-                                let param = resolutions
-                                    .effect_at(effect.id, &effect.name)
-                                    .ok_or(Unsaid::Failed)?;
-                                heads.push(self.effect_head(&param));
-                            }
-                        },
+                        _ => open = true,
                     }
                 }
                 let row = if open {
@@ -1120,7 +1098,6 @@ fn lower_header(
         param: &param,
         declaring: &declaring_here,
         self_type: None,
-        row_params: RowParams::Binders,
     };
     let target = lowering.ast_type(&header.ty, &space).ok()?;
     space.self_type = Some(&target);
@@ -1431,6 +1408,10 @@ fn newtype_decls<'a>(
             _ => None,
         })
 }
+
+/// What a trait's declaration says in types: the default of each parameter, and
+/// the bounds on each associated type.
+type TraitTypes = (Vec<Option<ArgDefault>>, IndexMap<AssocId, Vec<ParamBound>>);
 
 /// The solver's view of the whole program.
 #[derive(Clone)]
@@ -1967,7 +1948,6 @@ impl SolverBridge {
                     declaring_among(tysys, own.iter().copied(), base, assoc)
                 },
                 self_type: Some(&bounded),
-                row_params: RowParams::Binders,
             };
             program.traits.entry(id).or_default().supertraits = closure
                 .iter()
@@ -1987,6 +1967,152 @@ impl SolverBridge {
                 })
                 .collect();
         }
+    }
+
+    /// `trait_`'s argument defaults and the bounds on its associated types, as
+    /// the type table resolved them in the trait's frame. The parameters come
+    /// first, then `Self`, then the associated type's own, as
+    /// `TraitDef::assoc_bounds` places them.
+    fn resolved_trait_types(
+        table: &TypeTable,
+        lowering: &mut Lowering,
+        trait_: DefId,
+        header: &TraitDeclHeader,
+        arity: usize,
+    ) -> TraitTypes {
+        let self_at = u32::try_from(arity).expect("fewer than 2^32 params");
+        let own_slot = slot_of(trait_);
+        let place = |binder: Binder| match binder {
+            Binder::Param(_) => own_slot(binder).map(|at| at.checked_sub(1).unwrap_or(self_at)),
+            Binder::Family(id) => match table.get(id) {
+                ResolvedType::AssocParam(param) => Some(self_at + 1 + param.index),
+                _ => unreachable!("a family binder is an associated type's parameter"),
+            },
+        };
+        // A default naming `Self` within a larger type has no position to take.
+        let in_default = |binder| own_slot(binder)?.checked_sub(1);
+        let vars = Variables::Header { wildcard: None };
+        let frame = table
+            .trait_frame(trait_)
+            .expect("the decl passes resolve every trait's frame");
+        let defaults = frame
+            .defaults
+            .iter()
+            .map(|default| {
+                default.map(|default| {
+                    if default == frame.self_param {
+                        return ArgDefault::SelfType;
+                    }
+                    lowering
+                        .lower_type(table, default, &in_default, vars)
+                        .map_or(ArgDefault::Opaque, ArgDefault::Type)
+                })
+            })
+            .collect();
+        let id = lowering.trait_decl(trait_);
+        let assoc_bounds = header
+            .assoc_types
+            .iter()
+            .map(|assoc| {
+                let sig = table
+                    .assoc_type_sig(trait_, &assoc.name)
+                    .expect("the decl passes resolve every associated type's signature");
+                // A bound whose arguments the lowering cannot say states
+                // nothing: answering it at any arguments would be a guess.
+                let bounds = sig
+                    .bounds
+                    .iter()
+                    .filter_map(|bound| {
+                        let args = said(
+                            bound
+                                .args
+                                .iter()
+                                .map(|&arg| lowering.lower_type(table, arg, &place, vars)),
+                        )
+                        .ok()?;
+                        Some(ParamBound {
+                            trait_: lowering.trait_decl(bound.decl),
+                            args,
+                        })
+                    })
+                    .collect();
+                (lowering.assoc(id, &assoc.name), bounds)
+            })
+            .collect();
+        (defaults, assoc_bounds)
+    }
+
+    /// [`Self::resolved_trait_types`], as written.
+    fn written_trait_types(
+        tysys: &TypeSystem,
+        lowering: &mut Lowering,
+        trait_: DefId,
+        header: &TraitDeclHeader,
+        own: &[&GenericParam],
+    ) -> TraitTypes {
+        let place = |_, name: &str| ParamKind::of(own.iter().copied(), name);
+        let space = Written {
+            resolutions: &tysys.resolutions,
+            param: &place,
+            declaring: &|_, _, _| None,
+            self_type: None,
+        };
+        let defaults = own
+            .iter()
+            .map(|p| {
+                p.default.as_ref().map(|default| match default {
+                    Type::Named(named) if named.name == "Self" => ArgDefault::SelfType,
+                    other => lowering
+                        .ast_type(other, &space)
+                        .map_or(ArgDefault::Opaque, ArgDefault::Type),
+                })
+            })
+            .collect();
+        let id = lowering.trait_decl(trait_);
+        let self_at = u32::try_from(own.len()).expect("fewer than 2^32 params");
+        let self_type = SolverType::Param(self_at);
+        let assoc_bounds = header
+            .assoc_types
+            .iter()
+            .map(|assoc| {
+                let place = |_, name: &str| {
+                    ParamKind::of(own.iter().copied(), name).or_else(|| {
+                        match ParamKind::of(&assoc.type_params, name)? {
+                            ParamKind::Type(at) => Some(ParamKind::Type(self_at + 1 + at)),
+                            ParamKind::Pack(at) => Some(ParamKind::Pack(self_at + 1 + at)),
+                        }
+                    })
+                };
+                let declaring = |_, base: &str, name: &str| {
+                    if base == "Self" {
+                        return tysys
+                            .trait_env
+                            .trait_among_declaring_assoc_type(&[trait_], name);
+                    }
+                    declaring_among(tysys, own.iter().copied(), base, name)
+                        .or_else(|| declaring_among(tysys, &assoc.type_params, base, name))
+                };
+                let space = Written {
+                    resolutions: &tysys.resolutions,
+                    param: &place,
+                    declaring: &declaring,
+                    self_type: Some(&self_type),
+                };
+                let bounds = assoc
+                    .bounds
+                    .iter()
+                    .filter_map(|b| {
+                        let trait_ = lowering.trait_decl(tysys.resolutions.bound_decl(b)?);
+                        let args =
+                            said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space)))
+                                .ok()?;
+                        Some(ParamBound { trait_, args })
+                    })
+                    .collect();
+                (lowering.assoc(id, &assoc.name), bounds)
+            })
+            .collect();
+        (defaults, assoc_bounds)
     }
 
     /// Each trait's supertraits, argument defaults and reference rule;
@@ -2015,26 +2141,21 @@ impl SolverBridge {
             .collect();
         let ref_mut = tysys.compiler_trait_def(CompilerItem::RefMut);
         for (&trait_, header) in &tysys.trait_env.trait_decl_headers {
+            let id = lowering.trait_decl(trait_);
             let own = tysys.trait_env.trait_type_params(trait_);
-            let place = |_, name: &str| ParamKind::of(own.iter().copied(), name);
-            let space = Written {
-                resolutions: &tysys.resolutions,
-                param: &place,
-                declaring: &|_, _, _| None,
-                self_type: None,
-                row_params: RowParams::Binders,
+            let (defaults, mut assoc_bounds) = match headers {
+                Headers::Written { .. } => {
+                    Self::written_trait_types(tysys, lowering, trait_, header, &own)
+                }
+                Headers::Resolved(_) => {
+                    Self::resolved_trait_types(table, lowering, trait_, header, own.len())
+                }
             };
-            let defaults: Vec<Option<ArgDefault>> = own
-                .iter()
-                .map(|p| {
-                    p.default.as_ref().map(|default| match default {
-                        Type::Named(named) if named.name == "Self" => ArgDefault::SelfType,
-                        other => lowering
-                            .ast_type(other, &space)
-                            .map_or(ArgDefault::Opaque, ArgDefault::Type),
-                    })
-                })
-                .collect();
+            for assoc in &header.assoc_types {
+                if let Some(copyable) = program.copyable.filter(|_| !assoc.is_affine) {
+                    assoc_bounds[&lowering.assoc(id, &assoc.name)].push(ParamBound::bare(copyable));
+                }
+            }
             let on_ref = if holds_of_a_reference.contains(&trait_) {
                 RefRule::Always
             } else if ref_mut == Some(trait_)
@@ -2048,60 +2169,6 @@ impl SolverBridge {
                 header.methods.iter().partition(|m| m.is_reserved);
             let methods = methods.iter().map(|m| lowering.method(&m.name)).collect();
             let reserved = reserved.iter().map(|m| lowering.method(&m.name)).collect();
-            let id = lowering.trait_decl(trait_);
-            // The trait's parameters, then `Self`, then the associated type's
-            // own, as `TraitDef::assoc_bounds` places them.
-            let self_at = u32::try_from(own.len()).expect("fewer than 2^32 params");
-            let self_type = SolverType::Param(self_at);
-            let assoc_bounds = header
-                .assoc_types
-                .iter()
-                .map(|assoc| {
-                    let place = |_, name: &str| {
-                        ParamKind::of(own.iter().copied(), name).or_else(|| {
-                            match ParamKind::of(&assoc.type_params, name)? {
-                                ParamKind::Type(at) => Some(ParamKind::Type(self_at + 1 + at)),
-                                ParamKind::Pack(at) => Some(ParamKind::Pack(self_at + 1 + at)),
-                            }
-                        })
-                    };
-                    let declaring = |_, base: &str, name: &str| {
-                        if base == "Self" {
-                            return tysys
-                                .trait_env
-                                .trait_among_declaring_assoc_type(&[trait_], name);
-                        }
-                        declaring_among(tysys, own.iter().copied(), base, name)
-                            .or_else(|| declaring_among(tysys, &assoc.type_params, base, name))
-                    };
-                    let space = Written {
-                        resolutions: &tysys.resolutions,
-                        param: &place,
-                        declaring: &declaring,
-                        self_type: Some(&self_type),
-                        row_params: RowParams::Binders,
-                    };
-                    let copyable = program
-                        .copyable
-                        .filter(|_| !assoc.is_affine)
-                        .map(ParamBound::bare);
-                    // A bound whose arguments the lowering cannot say states
-                    // nothing: answering it at any arguments would be a guess.
-                    let bounds = assoc
-                        .bounds
-                        .iter()
-                        .filter_map(|b| {
-                            let trait_ = lowering.trait_decl(tysys.resolutions.bound_decl(b)?);
-                            let args =
-                                said(b.type_args.iter().map(|arg| lowering.ast_type(arg, &space)))
-                                    .ok()?;
-                            Some(ParamBound { trait_, args })
-                        })
-                        .chain(copyable)
-                        .collect();
-                    (lowering.assoc(id, &assoc.name), bounds)
-                })
-                .collect();
             let def = program.traits.entry(id).or_default();
             def.arg_defaults = defaults;
             def.pack = own.iter().position(|p| p.is_pack);
@@ -2184,7 +2251,6 @@ impl SolverBridge {
                         declaring_among(tysys, info.type_params.iter(), base, assoc)
                     },
                     self_type: None,
-                    row_params: RowParams::Binders,
                 };
                 lowering.ast_type(&info.base_type_ast, &space)
             };
@@ -2720,33 +2786,31 @@ impl SolverBridge {
         let table = tysys.type_table.borrow();
         let binders = ctx.trait_ctx.binders();
         let binder_ids: Vec<TypeId> = binders.iter().map(|binder| binder.type_id).collect();
-        let reached = |site, name: &str| {
-            ctx.trait_ctx
-                .binder_reached_at(&tysys.resolutions, site, name)
-        };
-        let param = |site, name: &str| {
-            let binder = reached(site, name)?;
-            position_among(&binder_ids, |&id| id == binder.type_id).map(ParamKind::Type)
-        };
-        let named = place_head(&binder_ids, &table);
-        let declaring = |site, base: &str, assoc: &str| {
-            if base == "Self" {
-                return ctx
-                    .trait_ctx
-                    .self_trait
-                    .and_then(|trait_| tysys.trait_env.trait_declaring_assoc_type(&trait_, assoc))
-                    .or_else(|| {
-                        let def = table.nominal_def(ctx.trait_ctx.self_type?)?;
-                        let target = ImplTargetKey::of_decl(tysys.resolutions.defs(), def);
-                        tysys.trait_env.impl_trait_binding_assoc(&target, assoc)
-                    });
-            }
-            let bounds = ctx.trait_ctx.binder_bounds(reached(site, base)?.key());
-            tysys
-                .trait_env
-                .bound_declaring_assoc_type(&bounds, assoc, &tysys.resolutions)
-        };
         let placed = place_binder(&binder_ids, &table);
+        let state = |bound: &DeclaredBound| -> Result<(ParamBound, Vec<AssocEquality>), Unsaid> {
+            let args: WrittenArgs = said(
+                (bound.trait_.args.iter()).map(|&arg| self.lowering.type_id(&table, arg, &placed)),
+            )?;
+            let trait_ = self
+                .lowering
+                .known_trait(bound.trait_.decl)
+                .ok_or(Unsaid::Unsayable)?;
+            // A pin the solver cannot say states nothing to it; the bound
+            // itself still holds.
+            let equalities = bound
+                .pins
+                .iter()
+                .filter_map(|(name, ty)| {
+                    Some(AssocEquality {
+                        trait_,
+                        args: args.clone(),
+                        assoc: self.lowering.known_assoc(trait_, name)?,
+                        ty: self.lowering.type_id(&table, *ty, &placed).ok()?,
+                    })
+                })
+                .collect();
+            Ok((ParamBound { trait_, args }, equalities))
+        };
         let mut env = Env::default();
         let mut unstated = Vec::new();
         for (position, binder) in binders.into_iter().enumerate() {
@@ -2758,26 +2822,7 @@ impl SolverBridge {
                 .get(&binder.type_id)
                 .into_iter()
                 .flatten()
-                .map(|declared| {
-                    let bound = self
-                        .lowering
-                        .bound_named(&table, &declared.trait_, &named)?;
-                    // A pin the solver cannot say states nothing to it, as
-                    // one written in the frame does.
-                    let equalities = declared
-                        .pins
-                        .iter()
-                        .filter_map(|(name, ty)| {
-                            Some(AssocEquality {
-                                trait_: bound.trait_,
-                                args: bound.args.clone(),
-                                assoc: self.lowering.known_assoc(bound.trait_, name)?,
-                                ty: self.lowering.type_id(&table, *ty, &placed).ok()?,
-                            })
-                        })
-                        .collect();
-                    Ok((bound, equalities))
-                });
+                .map(&state);
             // A closure bound names no trait: it is what the function type the
             // parameter stands for is known to be. One the lowering cannot say
             // leaves the question unsaid, as a trait bound does.
@@ -2794,56 +2839,16 @@ impl SolverBridge {
                     },
                 );
             env.param_fn_bounds.push(fn_bound);
-            let traits = binder
-                .bounds
-                .iter()
-                .filter(|scoped| scoped.bound.names_a_trait());
-            let scoped = traits.map(|scoped| {
-                let self_type = scoped
-                    .self_binding
-                    .filter(|_| scoped.bound.writes_self())
-                    .map(|binding| self.lowering.type_id(&table, binding.type_id, &placed))
-                    .transpose();
-                // A bound naming no trait was reported where it is written.
-                tysys
-                    .resolutions
-                    .bound_decl(&scoped.bound)
-                    .ok_or(Unsaid::Failed)
-                    .and_then(|def| {
-                        let self_type = self_type?;
-                        let space = Written {
-                            resolutions: &tysys.resolutions,
-                            param: &param,
-                            declaring: &declaring,
-                            self_type: self_type.as_ref(),
-                            row_params: RowParams::Rigid,
-                        };
-                        let args: WrittenArgs = said(
-                            scoped
-                                .bound
-                                .type_args
-                                .iter()
-                                .map(|arg| self.lowering.ast_type(arg, &space)),
-                        )?;
-                        let trait_ = self.lowering.known_trait(def).ok_or(Unsaid::Unsayable)?;
-                        // A binding the solver cannot say states nothing to
-                        // it; the bound itself still holds.
-                        let equalities: Vec<AssocEquality> = scoped
-                            .bound
-                            .assoc_types
-                            .iter()
-                            .filter_map(|binding| {
-                                Some(AssocEquality {
-                                    trait_,
-                                    args: args.clone(),
-                                    assoc: self.lowering.known_assoc(trait_, &binding.name)?,
-                                    ty: self.lowering.ast_type(&binding.ty, &space).ok()?,
-                                })
-                            })
-                            .collect();
-                        Ok((ParamBound { trait_, args }, equalities))
-                    })
-            });
+            // A bound naming no trait was reported where it is written.
+            let scoped = (binder.bounds.iter())
+                .filter(|scoped| scoped.bound.names_a_trait())
+                .map(|scoped| {
+                    scoped
+                        .resolved
+                        .as_ref()
+                        .ok_or(Unsaid::Failed)
+                        .and_then(&state)
+                });
             let mut ids = Vec::new();
             if !binder.is_affine
                 && let Some(copyable) = self.program.copyable

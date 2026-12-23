@@ -15,14 +15,14 @@ use crate::name::{FqTypeName, Receiver, TypeHead, display_generic_name};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, StructDef, TypeArgMap, TypeId, TypeParamId};
 use crate::token::Span;
-use crate::type_table::TypeTable;
+use crate::type_table::{DeclaredBound as TraitBoundTypes, TypeTable};
 
 use super::callee::CalleeRef;
 use super::infer_hole::{DeclaredBound, Obligation, ProjectionLink};
 use super::method_lookup::ImplParamSlots;
 use super::scope::{
-    BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, ResolvedBound,
-    Scope, ScopedBound, TraitCheckFrame, trait_params_from_impl,
+    BinderInScope, BoundSelf, BoundsOf, ElaboratedBound, FamilySite, ParamRef, Scope, ScopedBound,
+    TraitCheckFrame, trait_params_from_impl,
 };
 use super::sem::decls::{Owed, OwedBounds, PendingBounds};
 use super::solver_bridge::OwedBody;
@@ -889,7 +889,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The trait's bounds name the trait's parameters, which the impl's
         // frame does not bind, so they are resolved here rather than read
         // where they are written.
-        let trait_bounds: Vec<Vec<ResolvedBound>> = declared
+        let trait_bounds: Vec<Vec<TraitBoundTypes>> = declared
             .own_params
             .iter()
             .map(|trait_param| {
@@ -897,28 +897,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .real_bounds()
                     .iter()
                     .filter_map(|bound| {
-                        let named = self.tysys.bound_written(bound)?;
-                        let pick = vec![true; bound.type_args.len()];
-                        Some(self.with_type_params_bound(&space, |e| {
-                            let trait_ = e.trait_named_with_resolved_args(named, bound, &pick);
-                            let pins = bound
-                                .assoc_types
-                                .iter()
-                                .map(|pin| {
-                                    let ty = e.resolve_type(&pin.ty);
-                                    let ty = e
-                                        .tysys
-                                        .type_table
-                                        .borrow_mut()
-                                        .substitute_effect_rows(ty, renamed);
-                                    (pin.name.clone(), ty)
-                                })
-                                .collect();
-                            ResolvedBound {
-                                trait_: TypeTable::trait_at_rows(&trait_, renamed),
-                                pins,
-                            }
-                        }))
+                        let mut bound =
+                            self.with_type_params_bound(&space, |e| e.declared_bound(bound))?;
+                        let mut table = self.tysys.type_table.borrow_mut();
+                        let pinned = bound.pins.iter_mut().map(|(_, ty)| ty);
+                        for ty in bound.trait_.args.iter_mut().chain(pinned) {
+                            *ty = table.substitute_effect_rows(*ty, renamed);
+                        }
+                        Some(bound)
                     })
                     .collect()
             })

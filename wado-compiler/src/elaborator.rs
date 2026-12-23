@@ -343,7 +343,8 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         // Between the names and the rest of their bounds: the target is
         // resolved from the names, and a bound's `Self::Assoc` projects off the
         // target. What the target owes is asked once the bounds are in force.
-        let (implementing, held) = self.holding_bounds(|this| {
+        let (implementing, mut held) = self.holding_bounds(|this| {
+            this.resolve_frame_bounds();
             this.impl_self_binding(&impl_block.ty, impl_block.trait_type.as_ref())
         });
         self.set_self_binding(implementing);
@@ -354,7 +355,11 @@ impl<H: CompilerHost> scope::TypeParamScope<'_, '_, H> {
         }
         // Once every bound is in force, which a closure bound may project
         // off: `F: fn mut(I::Item) -> U`.
-        self.record_fn_bounds(&impl_block.type_params);
+        let ((), owed_by_bounds) = self.holding_bounds(|this| {
+            this.resolve_frame_bounds();
+            this.record_fn_bounds(&impl_block.type_params);
+        });
+        held.extend(owed_by_bounds);
         self.release_bounds_here(held);
         self.check_bound_trait_args(owed);
     }

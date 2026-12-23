@@ -256,6 +256,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             ScopedBound::pin_declared(param, self_binding),
                         );
                     }
+                    let ((), held) = method_scope.holding_bounds(Elaborator::resolve_frame_bounds);
+                    method_scope.release_bounds_here(held);
 
                     let return_type = method
                         .return_type

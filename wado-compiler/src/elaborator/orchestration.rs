@@ -2043,12 +2043,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     elaborator.sem.imports.namespace_imports = namespace_imports;
                     elaborator.sem.decls.imported_functions = imported_functions;
                     elaborator.annotate_module_decls(module, module_source.clone());
-                    // What each trait declares of its associated types. The
-                    // elaborator builds one on asking, but a projection the
-                    // `TypeLookup` builds is read by the trait solver,
-                    // which cannot. Built once the module's declarations, and
-                    // so its namespace members, resolve.
-                    elaborator.register_assoc_type_sigs(module);
+                    // What each trait declares of its parameters and its
+                    // associated types. The elaborator builds one on asking,
+                    // but the trait solver, which reads them, cannot. Built
+                    // once the module's declarations, and so its namespace
+                    // members, resolve.
+                    elaborator.register_trait_types(module);
                 },
             );
             Self::publish_impl_sigs(state, module_source);
