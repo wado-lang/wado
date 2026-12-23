@@ -40,6 +40,13 @@ pub struct Node {
     pub attrs: Vec<(String, Attr)>,
 }
 
+impl Node {
+    #[must_use]
+    pub fn attr(&self, name: &str) -> Option<&Attr> {
+        self.attrs.iter().find(|(n, _)| n == name).map(|(_, a)| a)
+    }
+}
+
 pub fn node(op: &str, inputs: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]) -> Node {
     Node {
         op: op.to_string(),

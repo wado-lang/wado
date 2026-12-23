@@ -13,6 +13,7 @@ use {
     Qt,
     St,
     Tt,
+    angles,
     attending,
     attention_case,
     attention_rows,
@@ -93,11 +94,15 @@ test "every recorded elementwise operation computes the CPU's" {
     let cpu = &mut Cpu {};
     let [x, y] = elementwise_inputs();
     let want = elementwise(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
+    let want_angles = angles(cpu, &CpuTensor::Value(x), &CpuTensor::Value(y));
     let recorded = elementwise_pass(&mut Recorder::new());
     assert run(cpu, &recorded, &[
         host_of(&x),
         host_of(&y),
-    ]) == [any_of(&want)] as List<Any<Cpu>>;
+    ]) == [
+        any_of(&want),
+        any_of(&want_angles),
+    ] as List<Any<Cpu>>;
 }
 
 test "a recorded graph over halves stores each result in its half, as the CPU does" {

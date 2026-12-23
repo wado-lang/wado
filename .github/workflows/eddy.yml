@@ -121,9 +121,11 @@ jobs:
       # The `wado` that runs Eddy is the one main's CI built, so the review
       # builds no second target directory beside the reviewer's. Eddy is taken
       # from the commit that run built, so the two match. A docs-only run
-      # builds nothing, so the newest run with the binary is the one taken.
-      # That commit may predate this workflow's, so it is taken only where the
-      # files the review runs from it are this workflow's commit's.
+      # builds nothing, so the newest run with the binary is the one taken. The
+      # run need not have succeeded or finished: a macOS runner GitHub never
+      # assigns fails it, and that says nothing about the binary. That commit may
+      # predate this workflow's, so it is taken only where the files the review
+      # runs from it are this workflow's commit's.
       - id: eddy
         if: steps.pr.outputs.sha
         env:
@@ -137,7 +139,7 @@ jobs:
             gh api "repos/$REPO/contents/.github?ref=$1" --jq '.[] | select(.name == "actions") | .sha'
           }
           wanted="$(run_from "$GITHUB_SHA")"
-          runs="$(gh run list -R "$REPO" -w ci.yml -b main -e push -s success -L 20 \
+          runs="$(gh run list -R "$REPO" -w ci.yml -b main -e push -L 20 \
             --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"')"
           while read -r run sha; do
             [ -n "$run" ] || continue

@@ -1,0 +1,179 @@
+//! Holding one operator case to onnxruntime on a backend. The oracle
+//! (`mise run loam-oracle-operators`) writes each case in
+//! `operators/cases.wado`: the module Loam generates from its model, and the
+//! text stating the inputs it fed and what onnxruntime computed from them.
+
+use { Responder } from "core:message";
+use {
+    Gpu,
+    GpuAdapter,
+    GpuBindGroup,
+    GpuBindGroupLayout,
+    GpuBuffer,
+    GpuCommandBuffer,
+    GpuCommandEncoder,
+    GpuComputePassEncoder,
+    GpuComputePipeline,
+    GpuDevice,
+    GpuQuerySet,
+    GpuQueue,
+    GpuShaderModule,
+    GpuSupportedFeatures,
+    GpuSupportedLimits,
+    RecordOptionGpuSize64,
+    Webgpu,
+} from "wasi:webgpu";
+use { Backend, Cpu, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:loam";
+use { PjrtHost } from "wado-lang:pjrt";
+use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
+
+pub trait OperatorCase with _ {
+    /// The inputs and the output, a line each.
+    fn oracle() -> String with ();
+
+    /// Whether the case's operators round no element they output, so each is
+    /// onnxruntime's exactly.
+    fn exact() -> bool with ();
+
+    /// What `compute` gives on `backend`, run as the program it compiles.
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed;
+
+    /// What `build` gives, each operation run as it is added.
+    fn built(cpu: &mut Cpu, inputs: &Inputs) -> Computed;
+}
+
+/// One tensor a case's text spells: its extents, and its elements as written,
+/// a float by its bits.
+struct Spelled {
+    element: String,
+    extents: List<i32>,
+    values: List<String>,
+}
+
+impl Spelled {
+    /// The last three fields of a line: the element, the extents, the elements.
+    fn of(line: String) -> Spelled {
+        let fields: List<String> = line.split_whitespace().map(|f| f.to_string()).collect();
+        let n = fields.len();
+        return Spelled {
+            element: fields[n - 3],
+            extents: listed(&fields[n - 2]).into_iter().map(|e| i32::from_str(&e).unwrap()).collect(),
+            values: listed(&fields[n - 1]),
+        };
+    }
+
+    fn floats(&self) -> List<f32> {
+        assert self.element == "f32";
+        return self.values.into_iter().map(|b| f32::from_bits(u32::from_str(&b).unwrap())).collect();
+    }
+
+    fn ints(&self) -> List<i64> {
+        assert self.element == "i64";
+        return self.values.into_iter().map(|v| i64::from_str(&v).unwrap()).collect();
+    }
+}
+
+/// The items of `[a,b,c]`.
+fn listed(text: &String) -> List<String> {
+    let inner = text.as_str_slice().slice(1, text.len() - 1);
+    if inner.is_empty() {
+        return [];
+    }
+    return inner.split(",").map(|v| v.to_string()).collect();
+}
+
+/// The tensors a case feeds, in the order `compute` takes them.
+pub struct Inputs {
+    spelled: List<Spelled>,
+}
+
+impl Inputs {
+    pub fn floats<Axes>(&self, at: i32) -> Tensor<f32, Axes> {
+        return Tensor { data: self.spelled[at].floats(), extents: self.spelled[at].extents };
+    }
+
+    pub fn ints<Axes>(&self, at: i32) -> Tensor<i64, Axes> {
+        return Tensor { data: self.spelled[at].ints(), extents: self.spelled[at].extents };
+    }
+}
+
+/// The output of a case, its axes forgotten.
+pub variant Computed {
+    Floats([List<f32>, List<i32>]),
+    Ints([List<i64>, List<i32>]),
+}
+
+impl Computed {
+    pub fn floats<Axes>(output: Tensor<f32, Axes>) -> Computed {
+        return Computed::Floats([output.data, output.extents]);
+    }
+
+    pub fn ints<Axes>(output: Tensor<i64, Axes>) -> Computed {
+        return Computed::Ints([output.data, output.extents]);
+    }
+}
+
+/// What a NaN of onnxruntime's asks of a backend: a NaN too, or nothing, where
+/// the backend's specification does not say what computes one.
+enum NanElement {
+    Held,
+    Open,
+}
+
+/// The inputs a case feeds, and what onnxruntime computed from them.
+fn stated<C: OperatorCase>() -> [Inputs, Spelled] {
+    let mut spelled: List<Spelled> = C::oracle().lines().map(|line| Spelled::of(line.to_string())).collect();
+    let want = spelled.pop().unwrap();
+    return [
+        Inputs { spelled },
+        want,
+    ];
+}
+
+/// `got` is what onnxruntime computed: the same elements, a float within
+/// `tolerance` of onnxruntime's where the case rounds.
+fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32, nan: NanElement) {
+    match got {
+        Floats([data, extents]) => {
+            assert extents == want.extents;
+            let wanted = want.floats();
+            let mut held = data;
+            if nan == NanElement::Open {
+                assert held.len() == wanted.len();
+                for let i of 0..<held.len() {
+                    if wanted[i].is_nan() {
+                        held[i] = f32::NAN;
+                    }
+                }
+            }
+            assert_close(&held, &wanted, if C::exact() { EXACT } else { tolerance });
+        },
+        Ints([data, extents]) => {
+            assert extents == want.extents;
+            assert data == want.ints();
+        },
+    }
+}
+
+/// `Cpu` agrees both ways a module runs: through the program `compute`
+/// compiles, and as `build` adds each operation.
+pub fn agrees_on_cpu<C: OperatorCase>(tolerance: f32 = TOLERANCE) with _ {
+    let [inputs, want] = stated::<C>();
+    let mut cpu = Cpu {};
+    assert_agrees::<C>(C::computed(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+}
+
+pub fn agrees_on_pjrt<C: OperatorCase>(tolerance: f32 = TOLERANCE) with (_, PjrtHost) {
+    let [inputs, want] = stated::<C>();
+    let mut device = PjrtBackend::new();
+    assert_agrees::<C>(C::computed(&mut device, &inputs), &want, tolerance, NanElement::Held);
+}
+
+pub fn agrees_on_webgpu<C: OperatorCase>(
+    tolerance: f32 = TOLERANCE,
+) with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+    let mut gpu = WebGpuBackend::new().expect("the machine has an adapter");
+    let [inputs, want] = stated::<C>();
+    assert_agrees::<C>(C::computed(&mut gpu, &inputs), &want, tolerance, NanElement::Open);
+}
