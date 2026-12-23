@@ -25,22 +25,10 @@ use crate::trait_solver::{
     Declaration, Env, Fact, FnBound, ImplBinding, ImplDef, ImplId, ImplOrigin, MemberRead,
     MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef, Pin, Program, RefRule, Said,
     Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef, Var, Verdict, WrittenArgs,
-<<<<<<< HEAD
     answering_link, args_at_members, assoc_is, bound_candidates, bound_candidates_at_any_args,
     candidates, cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args,
-    impl_binding, instance_candidates, mark_rejected, member, owed, pair_comparisons, rank,
-    rank_open, sourced, written_comparison, written_over,
-||||||| e2f0aca9b12f
-    answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
-    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
-    instance_candidates, mark_rejected, member, owed, pair_comparisons, rank, rank_open, sourced,
-    written_comparison, written_over,
-=======
-    answering_link, assoc_is, bound_candidates, bound_candidates_at_any_args, candidates,
-    cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
-    instance_candidates, mark_rejected, member, names_unanswered, newtype_base, owed,
+    impl_binding, instance_candidates, mark_rejected, member, names_unanswered, newtype_base, owed,
     pair_comparisons, rank, rank_open, sourced, written_comparison, written_over,
->>>>>>> origin/main
 };
 use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
@@ -2510,8 +2498,8 @@ impl SolverBridge {
                 written
                     .mentions(&|head| matches!(head, TypeHead::Projection(_)))
                     .then(|| {
-                        self.lowering
-                            .raise(&self.program, read, &Noted::default(), &[], &mut table)
+                        self.readback(&q.env, &Noted::default(), &[])
+                            .raise(read, &mut table)
                     })
                     .flatten()
                     .map_or_else(|| written.clone(), |read| table.fq_type_name(read))

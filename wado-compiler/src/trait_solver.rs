@@ -18,17 +18,9 @@ pub use candidates::{
 pub use coherence::{CoherenceError, mark_rejected};
 pub use derive::{derive, derive_alongside, pair_comparisons, sourced, written_over};
 pub use holds::{
-<<<<<<< HEAD
-    Holds, ImplBinding, MemberRead, Verdict, args_at_members, assoc_is, comparison_row, holds,
-    holds_with_args, impl_binding, member, owed, written_comparison,
-||||||| e2f0aca9b12f
-    Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds, holds_with_args,
-    impl_binding, member, owed, written_comparison,
-=======
-    Asking, Holds, ImplBinding, MemberRead, Verdict, assoc_is, comparison_row, holds,
-    holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
+    Asking, Holds, ImplBinding, MemberRead, Verdict, args_at_members, assoc_is, comparison_row,
+    holds, holds_with_args, impl_binding, member, names_unanswered, newtype_base, owed,
     written_comparison,
->>>>>>> origin/main
 };
 pub use program::{
     ArgDefault, AssocEquality, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact,

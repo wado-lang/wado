@@ -659,7 +659,6 @@ type parameter declared outside the asking frame is known by the bounds its
 declaration writes. The table keeps the answers about a type no inference
 changes, for lowering, which cannot intern a type (`member_answers`). A
 signature names one before the declarations it would need are resolved
-<<<<<<< HEAD
 (`Self::Item` in `impl W<K>`), so a round ahead of the declaration passes
 resolves every type, trait and impl header into a copy of the table and builds
 a solver from it, which answers until the full one replaces it. A header may
@@ -669,15 +668,6 @@ refused where the trait in hand declares no such name. Further rounds ask the
 solver of the round before, until no part is refused or a round settles none.
 One lowering builds every solver, from the type table. An impl's header cannot
 name what that impl itself binds.
-||||||| e2f0aca9b12f
-(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
-headers alone, which lower from their source, until the declaration passes end
-and the full one replaces it.
-=======
-(`Self::Item` in `impl W<K>`), so the table holds a solver built over the impl
-headers alone, which lower from their source, until the declaration passes end
-and the full one replaces it. That solver needs no header resolved, so a
-declaration may come before the impl it needs.
 
 A newtype's identity includes its base, so its base is one type wherever it is
 read: `Batch<Nums>` under `type Batch<T: Src> = List<T::Item>` wraps
@@ -695,7 +685,6 @@ naming it, at each level. So the questions under one outermost question share
 their answers, and nesting does not multiply them. An answer reached by
 coming back to an open question stands only inside that question, and is not
 shared.
->>>>>>> origin/main
 
 ### One resolution for every call form
 

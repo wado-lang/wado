@@ -1966,6 +1966,35 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
+    /// Declare `newtypes`, each after those it names, ahead of every field,
+    /// payload and header that may name one.
+    fn declare_and_publish_newtypes(
+        state: &mut AnnotateState,
+        symbols: &'a SymbolTable,
+        newtypes: &[(DefId, &ast::Newtype)],
+        entry_module_source: &ModuleSource,
+        logger: &'a Logger<'a, H>,
+    ) {
+        let resolutions = Rc::clone(&state.tysys.resolutions);
+        for (module_source, declared) in by_module(newtypes, &resolutions) {
+            Self::run_module_pass(
+                state,
+                module_source,
+                symbols,
+                logger,
+                entry_module_source,
+                |elaborator| {
+                    elaborator.with_module_perspective_for(module_source, |elaborator| {
+                        elaborator.declare_newtypes(declared);
+                    });
+                },
+            );
+            let local = &state.module_semantics[module_source].decls.local;
+            let defs = declared.iter().map(|(def, _)| def);
+            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
+        }
+    }
+
     /// Take a module's facts out of `state` for a pass to own, leaving the
     /// module absent until the pass puts them back.
     fn take_module_semantics(
@@ -2063,6 +2092,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         state: &AnnotateState,
         symbols: &'a SymbolTable,
         modules: &'a IndexMap<ModuleSource, Module>,
+        newtypes: &[(DefId, &ast::Newtype)],
         entry_module_source: &ModuleSource,
         logger: &'a Logger<'a, H>,
         snapshot: Option<&Semantics>,
@@ -2072,14 +2102,23 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let mut before: Option<Arc<SolverBridge>> = None;
         loop {
             let mut round = state.header_round(before.clone());
+            // A pass owns its module's facts, and `state` keeps its own.
+            for module_source in &state.sorted_sources {
+                if !is_snapshot_hit(snapshot, module_source) {
+                    (round.module_semantics).insert(module_source.clone(), Rc::default());
+                }
+            }
+            Self::declare_and_publish_newtypes(
+                &mut round,
+                symbols,
+                newtypes,
+                entry_module_source,
+                logger,
+            );
             for module_source in &state.sorted_sources {
                 if !is_snapshot_hit(snapshot, module_source) {
                     let module = modules.get(module_source).expect("module should exist");
                     let namespace_imports = round.namespace_imports(module_source);
-                    // A pass owns its module's facts, and `state` keeps its own.
-                    round
-                        .module_semantics
-                        .insert(module_source.clone(), Rc::default());
                     Self::run_module_pass(
                         &mut round,
                         module_source,
@@ -2156,6 +2195,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // pass emits, each without its faulted bodies.
         let mut reify_eligible: IndexSet<ModuleSource> = IndexSet::default();
 
+        let newtypes = NewtypeGraph::of(
+            (modules.iter())
+                .filter(|(module_source, _)| !is_snapshot_hit(snapshot, module_source))
+                .flat_map(|(_, module)| &module.items),
+            &state.tysys.resolutions,
+        )
+        .in_order();
         // A signature names an associated type of a concrete type
         // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
         // over the headers stands while the declarations resolve.
@@ -2163,37 +2209,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             state,
             symbols,
             modules,
+            &newtypes,
             &entry_module_source,
             logger,
             snapshot,
         );
         state.tysys.type_table.borrow_mut().set_solver(headers);
-
-        let resolutions = Rc::clone(&state.tysys.resolutions);
-        let newtypes = NewtypeGraph::of(
-            (modules.iter())
-                .filter(|(module_source, _)| !is_snapshot_hit(snapshot, module_source))
-                .flat_map(|(_, module)| &module.items),
-            &resolutions,
-        )
-        .in_order();
-        for (module_source, declared) in by_module(&newtypes, &resolutions) {
-            Self::run_module_pass(
-                state,
-                module_source,
-                symbols,
-                logger,
-                &entry_module_source,
-                |elaborator| {
-                    elaborator.with_module_perspective_for(module_source, |elaborator| {
-                        elaborator.declare_newtypes(declared);
-                    });
-                },
-            );
-            let local = &state.module_semantics[module_source].decls.local;
-            let defs = declared.iter().map(|(def, _)| def);
-            Rc::make_mut(&mut state.tysys.data).publish(local, defs);
-        }
+        Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
         // resolve before any body walk, so bodies see complete decl
