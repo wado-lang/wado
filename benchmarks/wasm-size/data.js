@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798063120198,
+  "lastUpdate": 1798066933204,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99497,6 +99497,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3bb1cfeab44b7709a0768ba408b52d32167b77d0"
         },
         "date": 1798063119390,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9fd7890923b0012ca58e5ab1d7995aa44820898f",
+          "message": "Merge pull request #3218 from wado-lang/gfx/intelligent-pasteur-jgmwdk\n\nfix(compiler): let any declaration name a newtype over an associated type",
+          "timestamp": "2026-12-24T06:38:05+09:00",
+          "tree_id": "51d092f1aa3fa223f5a66e63e80dab9ee7bb8a86",
+          "url": "https://github.com/wado-lang/wado/commit/9fd7890923b0012ca58e5ab1d7995aa44820898f"
+        },
+        "date": 1798066932046,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
