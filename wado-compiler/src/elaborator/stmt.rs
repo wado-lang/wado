@@ -244,8 +244,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .resolve_field_defaults(struct_decl, &field_types);
     }
 
-    /// Structs, then `newtypes`, the newtypes of `items` each after those its
-    /// base names, then struct fields.
+    /// Structs, then `newtypes`, the newtypes of `items` as
+    /// [`NewtypeGraph::in_order`] puts them, then struct fields.
     fn resolve_local_items(&mut self, items: &[&ast::Item], newtypes: &[(DefId, &ast::Newtype)]) {
         for item in items {
             if let ast::Item::Struct(struct_decl) = item {

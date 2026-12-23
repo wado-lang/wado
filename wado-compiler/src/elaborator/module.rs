@@ -24,9 +24,9 @@ use crate::name::{
 };
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// Declare `newtypes`, each after those its base names, in their own
-    /// frames. A field, a payload or another base may name one declared after
-    /// it or in another module, so this runs ahead of every [`Self::collect_types`].
+    /// Declare `newtypes`, each after those it names, in their own frames. A
+    /// field, a payload or another base may name one declared after it or in
+    /// another module, so this runs ahead of every [`Self::collect_types`].
     pub(super) fn declare_newtypes(&mut self, newtypes: &[(DefId, &Newtype)]) {
         for &(def, newtype_decl) in newtypes {
             let base = self.tysys.data.newtype_base(def, newtype_decl);
