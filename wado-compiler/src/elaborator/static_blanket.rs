@@ -241,6 +241,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.report_unavailable(method_def, span) {
             return Some(TypeTable::ERROR);
         }
+        self.require_selected_impl_bounds(blanket_def, receiver_type_id, span);
         // Its defaults come from the template's own signature: no receiver-keyed
         // lookup reaches a blanket, so the call site brings none.
         let static_method_defaults = Param::named_defaults(&sig.params);
@@ -636,19 +637,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
     ) -> Option<TypeId> {
         // A generic type spelled without its arguments names no instance, so
-        // the call's context settles one before the rules are asked.
-        let unapplied = self.receiver_generic_arity(receiver);
-        let instance = match unapplied {
+        // the call's context settles one before the rules are asked. One it
+        // leaves open is asked at a variable for each argument, as a `_`
+        // written for it is.
+        let instance = match self.receiver_generic_arity(receiver) {
             Some(_) => self.unapplied_static_instance(receiver, method, args, expected_type),
             None => UnappliedStatic::AsSpelled,
         };
-        let settled;
+        let at_instance;
         let receiver = match instance {
             UnappliedStatic::Settled(instance) => {
-                settled = receiver.at_type(Some(instance));
-                &settled
+                at_instance = receiver.at_type(Some(instance));
+                &at_instance
             }
-            UnappliedStatic::AsSpelled | UnappliedStatic::Open => receiver,
+            UnappliedStatic::Open => {
+                let at_vars = self.spelled_at_vars(&receiver.at_type(None));
+                at_instance = receiver.at_type(at_vars);
+                &at_instance
+            }
+            UnappliedStatic::AsSpelled => receiver,
         };
         let receiver_ty = receiver
             .ty()
@@ -672,40 +679,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.report_unresolved_static(&ranked, method, args, span) {
             return Some(TypeTable::ERROR);
         }
-        let Some(blanket) = ranked.blanket() else {
-            if !matches!(instance, UnappliedStatic::Open) {
-                return None;
-            }
-            let prefix = receiver.spelled(self.tysys.resolutions.defs()).to_string();
-            let declared = receiver
-                .key()
-                .decl()
-                .and_then(|def| self.declared_self_type(def));
-            let params = declared
-                .and_then(|ty| self.tysys.type_table.borrow().nominal_type_args(ty))
-                .expect("an unapplied generic declares its parameters");
-            let names: Vec<String> = params
-                .iter()
-                .map(|&param| self.tysys.type_id_to_string(param))
-                .collect();
-            let _ = self.emit(TypeError::CannotInferType {
-                message: TypeError::receiver_args_uninferred_message(&names, &prefix, method),
-                span,
-            });
-            return Some(TypeTable::ERROR);
-        };
-        // The blanket would key on the argument-less head, which carries no
-        // layout (a generic variant never becomes its own declaration, WEP
-        // 2026-02-09) and reaches WIR build unregistered.
-        if let Some(expected) = unapplied
-            && !matches!(instance, UnappliedStatic::Settled(_))
-        {
-            let _ = self.emit(TypeError::MissingTypeArguments {
-                name: receiver.spelled(self.tysys.resolutions.defs()).to_string(),
-                expected,
-                span,
-            });
-            return Some(TypeTable::ERROR);
+        let blanket = ranked.blanket()?;
+        if matches!(instance, UnappliedStatic::Open) {
+            let head = receiver.spelled(self.tysys.resolutions.defs()).to_string();
+            self.blame_omitted_args(receiver_ty, [&head, method], span);
         }
         // Built here rather than on the caller's hot path: only a call that
         // actually reaches a blanket static needs the per-argument sites.

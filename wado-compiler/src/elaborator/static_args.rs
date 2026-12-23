@@ -23,6 +23,7 @@ use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
 use super::method_lookup::MethodInferenceInput;
 use super::sig::MethodSig;
+use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::Selector;
 use super::static_call::StaticLookup;
@@ -952,7 +953,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(block) = block else {
             return;
         };
-        self.require_impl_bounds_at(block, receiver_args, span);
+        self.require_impl_bounds_at(block, ImplAsk::Positions(receiver_args), span);
         let unmet = self
             .tysys
             .unmet_impl_bound(

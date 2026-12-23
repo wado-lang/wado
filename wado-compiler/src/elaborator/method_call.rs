@@ -1939,6 +1939,36 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect()
     }
 
+    /// Blame the variable [`Self::spelled_at_vars`] put in place of each
+    /// argument of `target` on the call `head::method(…)`.
+    pub(super) fn blame_omitted_args(
+        &mut self,
+        target: TypeId,
+        [head, method]: [&str; 2],
+        span: Span,
+    ) {
+        let names: Vec<String> = self
+            .type_decl_key(target)
+            .and_then(|def| self.type_lookup().declared_generic_params(def))
+            .expect("an omitted argument fills a parameter its declaration writes")
+            .iter()
+            .map(|param| param.name.clone())
+            .collect();
+        let vars = self
+            .tysys
+            .type_table
+            .borrow()
+            .declared_type_args(target)
+            .expect("an omitted argument is a generic instance's");
+        let owner = TypeError::cannot_infer_owner(
+            &format!("`{head}::{method}`"),
+            &format!("`{head}::<...>::{method}()`"),
+        );
+        for (name, var) in names.into_iter().zip(vars) {
+            self.attach_infer_var_blame(var, span, name, owner.clone());
+        }
+    }
+
     /// Blame each `_` in `args` at `holding` on the call `head::method(…)`, as
     /// the argument of `target` it fills. One for a whole argument is replaced
     /// by the blamed variable.

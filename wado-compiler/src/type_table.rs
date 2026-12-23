@@ -7111,6 +7111,17 @@ impl TypeTable {
         }
     }
 
+    /// `receiver` as impl block `def`'s target asks it: a block on a reference
+    /// at that reference to the link of the referent's newtype chain it names,
+    /// whether or not `receiver` is the reference itself.
+    pub fn receiver_at_impl_target(&mut self, def: DefId, receiver: TypeId) -> TypeId {
+        let Some(kind) = self.spelled_ref_kind(self.impl_target_whole(def)) else {
+            return receiver;
+        };
+        let link = self.link_at_impl_target(def, self.peel_spelled_refs(receiver));
+        self.make_ref_of(kind, link)
+    }
+
     /// The link of `receiver`'s newtype chain that impl block `def`'s target
     /// names, the level a newtype inheriting the block is matched at; the
     /// receiver itself where no link is the declaration the target names.

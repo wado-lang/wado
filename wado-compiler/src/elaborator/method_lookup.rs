@@ -589,23 +589,18 @@ impl TypeSystem {
         sig.instantiate_call_with(&self.type_table, aligned, declaring_args, method_args)
     }
 
-    /// What impl block `def` binds at a receiver with `receiver_args`, which
-    /// hold variables still to be answered, and what each of those must take
-    /// for the block to match; `None` where it misses.
+    /// What impl block `def` binds at the receiver `ask` names, which holds
+    /// variables still to be answered, and what each of those must take for
+    /// the block to match; `None` where it misses.
     pub(super) fn impl_open_binding(
         &self,
         ctx: &Scope,
         def: DefId,
-        receiver_args: &[TypeId],
+        ask: ImplAsk<'_>,
     ) -> Option<TargetBinding> {
         let (solver, frame) = self.solver_in(ctx);
         let mut table = self.type_table.borrow_mut();
-        match solver.impl_bound_at(
-            &mut table,
-            frame.as_ref(),
-            def,
-            ImplAsk::Positions(receiver_args),
-        ) {
+        match solver.impl_bound_at(&mut table, frame.as_ref(), def, ask) {
             ImplReach::Binds(bound) => Some(TargetBinding::settled(bound.slots, bound.answers)),
             ImplReach::Misses => None,
         }
@@ -1293,29 +1288,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
         span: Span,
     ) {
-        // As the block reads them, which for a newtype is at its base where
-        // the block is the base's.
-        if let Some(type_args) = self
+        let asked = self
             .tysys
-            .receiver_args_at_impl(Some(receiver), &[], Some(def))
-        {
-            self.require_impl_bounds_at(def, &type_args, span);
-        }
+            .type_table
+            .borrow_mut()
+            .receiver_at_impl_target(def, receiver);
+        self.require_impl_bounds_at(def, ImplAsk::receiver(asked), span);
     }
 
-    /// [`Self::require_selected_impl_bounds`] at `type_args`, block `def`'s
-    /// arguments as it reads them.
+    /// [`Self::require_selected_impl_bounds`] at the receiver `ask` names.
     ///
-    /// Each bound is owed where any argument names a variable, the answered
-    /// ones included: the selection asked in three values wherever one did.
-    pub(super) fn require_impl_bounds_at(&mut self, def: DefId, type_args: &[TypeId], span: Span) {
-        let names_var = |ty: TypeId| !self.tysys.type_table.borrow().infer_vars_in(ty).is_empty();
-        if !type_args.iter().any(|&arg| names_var(arg)) {
+    /// Each bound is owed where `ask` names a variable, an answered one
+    /// included: the selection asked in three values wherever one did.
+    pub(super) fn require_impl_bounds_at(&mut self, def: DefId, ask: ImplAsk<'_>, span: Span) {
+        let names_var = |&ty: &TypeId| self.tysys.type_table.borrow().contains_infer_var(ty);
+        let open = match ask {
+            ImplAsk::Positions(args) => args.iter().any(names_var),
+            ImplAsk::Whole {
+                receiver,
+                trait_args,
+            } => receiver.iter().chain(trait_args).any(names_var),
+        };
+        if !open {
             return;
         }
-        let binding = self
-            .tysys
-            .impl_open_binding(&self.annotate_ctx, def, type_args);
+        let binding = self.tysys.impl_open_binding(&self.annotate_ctx, def, ask);
         if let Some(binding) = binding {
             self.defer_impl_bounds(def, &binding.slots, &binding.slots, span, OwedBounds::All);
         }
@@ -1996,7 +1993,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ([`TypeSystem::impl_open_binding`]); `None` where it does not.
     fn open_target_binding(&self, receiver: TypeId, def: DefId) -> Option<TargetBinding> {
         let args = self.open_receiver_args(receiver)?;
-        self.tysys.impl_open_binding(&self.annotate_ctx, def, &args)
+        self.tysys
+            .impl_open_binding(&self.annotate_ctx, def, ImplAsk::Positions(&args))
     }
 
     /// Bind a still-unbound method type param to its declared default,

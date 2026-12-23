@@ -1,6 +1,6 @@
 // A `_` in the turbofish of a static a blanket answers is a variable, as the
-// bare spelling's omitted argument is, and asks for an annotation where the
-// bare spelling does, rather than reaching the instance unknown.
+// bare spelling's omitted argument is, and asks for an annotation where
+// nothing settles it, rather than reaching the instance unknown.
 
 struct Duo<A, B> {
     a: List<A>,
@@ -21,17 +21,16 @@ impl<X: Holds> Build for X {
     }
 }
 
-fn takes(d: Option<Duo<i32, bool>>) -> bool {
-    return d matches { null };
-}
-
 export fn run() {
-    let e = Duo::<i32, _>::build();
-    let _ = takes(e);
+    let _ = Duo::<i32, _>::build();
+    let _ = Duo::build();
 }
 
 __DATA__
 {
-    "compile_error": ":29:13: analysis error: cannot infer type parameter `B` of `Duo::build`",
-    "compile_error_count": 1
+    "compile_errors_contains": [
+        ":25:13: analysis error: cannot infer type parameter `B` of `Duo::build`",
+        ":26:13: analysis error: cannot infer type parameter `A`, `B` of `Duo::build`"
+    ],
+    "compile_error_count": 2
 }

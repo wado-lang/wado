@@ -1,0 +1,76 @@
+// A block's bound is checked at the receiver a later use settles, for a
+// blanket over a value, one over a reference, and a block written for a
+// reference to the type.
+
+struct Duo<A, B> {
+    a: List<A>,
+    b: List<B>,
+}
+
+impl<A, B> Duo<A, B> {
+    fn make() -> Duo<A, B> {
+        return Duo { a: [], b: [] };
+    }
+}
+
+trait Holds {}
+
+impl Holds for bool {}
+
+impl Holds for Duo<i32, bool> {}
+
+trait Tag with () {
+    fn tag(&self) -> i32;
+}
+
+impl<X: Holds> Tag for X {
+    fn tag(&self) -> i32 {
+        return 3;
+    }
+}
+
+trait RefTag with () {
+    fn ref_tag(self) -> i32;
+}
+
+impl<X: Holds> RefTag for &X {
+    fn ref_tag(self) -> i32 {
+        return 4;
+    }
+}
+
+trait DuoTag with () {
+    fn duo_tag(self) -> i32;
+}
+
+impl<A, B: Holds> DuoTag for &Duo<A, B> {
+    fn duo_tag(self) -> i32 {
+        return 5;
+    }
+}
+
+fn takes(d: &Duo<i32, u8>) -> bool {
+    return d.b.is_empty();
+}
+
+export fn run() {
+    let e = Duo::<i32, _>::make();
+    let _ = e.tag();
+    let _ = takes(&e);
+    let f = Duo::<i32, _>::make();
+    let _ = (&f).ref_tag();
+    let _ = takes(&f);
+    let g = Duo::<i32, _>::make();
+    let _ = (&g).duo_tag();
+    let _ = takes(&g);
+}
+
+__DATA__
+{
+    "compile_errors_contains": [
+        ":58:13: analysis error: type 'Duo<i32, u8>' does not implement trait 'Holds' required by bound on 'X'",
+        ":61:13: analysis error: type 'Duo<i32, u8>' does not implement trait 'Holds' required by bound on 'X'",
+        ":64:13: analysis error: type 'u8' does not implement trait 'Holds' required by bound on 'B'"
+    ],
+    "compile_error_count": 3
+}
