@@ -1,0 +1,30 @@
+// A type takes its pack as one tuple. Arguments written flat, or a single one
+// that is no tuple, once reached the pack as they were: a newtype's base then
+// resolved to nothing, and reading a field of it crashed the compiler.
+
+struct Held<..P> {
+    pack: [..P],
+}
+
+type Row<..P> = [..P];
+
+fn flat(row: &Row<bool, String>) -> String {
+    return row.1;
+}
+
+fn scalar(held: &Held<bool>) -> bool {
+    return held.pack.0;
+}
+
+test {
+    let held = Held::<i32, bool> { pack: [1, true] };
+}
+
+__DATA__
+{
+  "compile_error": ":11:19: analysis error: `Row` takes its type pack `..P` as one tuple, such as `[i32, bool]`",
+  "compile_errors_contains": [
+    ":15:23: analysis error: `Held` takes its type pack `..P` as one tuple",
+    ":20:23: analysis error: `Held` takes its type pack `..P` as one tuple"
+  ]
+}

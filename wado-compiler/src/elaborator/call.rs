@@ -27,7 +27,7 @@ use super::static_call::ReceiverId;
 use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
-use super::type_resolution::ParamSpace;
+use super::type_resolution::{ArgList, ParamSpace};
 use super::typecheck::{Settles, TypeCheckResult, TypeMismatchPayload, borrows, check_assignable};
 use super::types::{FunctionContext, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
@@ -640,7 +640,8 @@ pub(super) struct CaseOwner {
 pub(super) struct CaseSite<'a> {
     pub(super) variant: &'a VariantInfo,
     pub(super) case: &'a VariantCaseData,
-    /// The variant's type arguments as written, empty where none were.
+    /// The variant's type arguments, one per parameter, or empty where the
+    /// source wrote none.
     pub(super) written: &'a [TypeId],
     /// The variant as the source names it, for diagnostics.
     pub(super) owner: &'a str,
@@ -1315,52 +1316,47 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
+    /// The arguments a case path's turbofish gives the parameters of `def`,
+    /// none where the path writes no turbofish.
+    fn case_turbofish_args(
+        &mut self,
+        def: DefId,
+        prefix: &str,
+        turbofish: &[ast::Type],
+        span: Span,
+    ) -> Option<Vec<TypeId>> {
+        if turbofish.is_empty() {
+            return Some(Vec::new());
+        }
+        self.with_writable_holes(|e| {
+            e.type_args_of_application(def, prefix, turbofish, ArgList::Turbofish, span)
+        })
+    }
+
     /// The type arguments a case path writes: those its prefix carries, which
-    /// leave no room for a turbofish, else the turbofish's, read by `resolve`.
-    /// A `_` standing for a whole slot omits it, which the construction then
-    /// infers and reports as its own.
+    /// leave no room for a turbofish, else the turbofish's. One left open is its
+    /// variable, which every slot naming it shares. `None` once a turbofish
+    /// that does not fit is reported.
     pub(super) fn case_written(
         &mut self,
         owner: &CaseOwner,
         [prefix, case]: [&str; 2],
-        (turbofish, resolve): (&[ast::Type], fn(&mut Self, &[ast::Type]) -> Vec<TypeId>),
+        turbofish: &[ast::Type],
         span: Span,
     ) -> Option<Vec<TypeId>> {
         match &owner.carried {
-            None => {
-                let args = resolve(self, turbofish);
-                Some(self.omit_bare_written_holes(args))
-            }
+            None => self.case_turbofish_args(owner.def, prefix, turbofish, span),
             Some(carried) if !owner.newtype_holes.is_empty() => {
                 let carried = carried.clone();
-                let args = resolve(self, turbofish);
+                let newtype = (owner.named)
+                    .and_then(|named| self.tysys.type_table.borrow().nominal_def(named))
+                    .expect("the holes are a named newtype's parameters");
+                let args = self.case_turbofish_args(newtype, prefix, turbofish, span)?;
                 let holes = owner.newtype_holes.clone();
-                if self.reject_surplus_turbofish(prefix, holes.len(), args.len(), span) {
-                    return None;
-                }
-                // A `_` for a whole slot is the newtype's own variable there,
-                // which reports itself.
                 for (&hole, &arg) in holes.iter().zip(&args) {
-                    let bare = self.is_bare_written_hole(arg);
                     self.settle_as_written(hole, arg);
-                    if bare {
-                        self.unwrite_holes_in(arg);
-                    }
                 }
-                // An argument the turbofish left open is the construction's to infer.
-                Some(
-                    carried
-                        .iter()
-                        .map(|&t| {
-                            let t = self.apply_infer_holes(t);
-                            if self.tysys.type_table.borrow().is_infer_var(t) {
-                                TypeTable::UNKNOWN
-                            } else {
-                                t
-                            }
-                        })
-                        .collect(),
-                )
+                Some(carried.iter().map(|&t| self.apply_infer_holes(t)).collect())
             }
             Some(carried) if turbofish.is_empty() => Some(carried.clone()),
             Some(_) => {
@@ -1387,12 +1383,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(named) = owner.named else {
             return construct(self, expected);
         };
-        let (newtype_def, base) = {
-            let table = self.tysys.type_table.borrow();
-            let ResolvedType::Newtype { def, .. } = table.get(named) else {
-                unreachable!("`named` is a newtype");
-            };
-            (*def, table.reflect_structure_head(named))
+        let &ResolvedType::Newtype {
+            def: newtype_def, ..
+        } = self.tysys.type_table.borrow().get(named)
+        else {
+            unreachable!("`named` is a newtype");
         };
         let expected = expected.map(|ty| {
             let table = self.tysys.type_table.borrow();
@@ -1403,6 +1398,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 _ => ty,
             }
         });
+        for &hole in &owner.newtype_holes {
+            self.read_as_written_hole(hole, span);
+        }
         let constructed = construct(self, expected);
         if constructed == TypeTable::ERROR {
             return constructed;
@@ -1410,22 +1408,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if owner.newtype_holes.is_empty() {
             return named;
         }
-        let mut bindings: IndexMap<TypeId, TypeId> = IndexMap::default();
-        unify(&self.tysys.type_table, base, constructed, &mut bindings);
         let prefix = unalias_namespace_member(prefix);
-        let args = owner
-            .newtype_holes
-            .iter()
+        let args = (owner.newtype_holes.iter())
             .map(|&hole| {
-                let solved = self.apply_infer_holes(hole);
-                if solved != hole {
-                    return solved;
-                }
-                if let Some(&bound) = bindings.get(&hole) {
-                    return bound;
-                }
+                // The construction blamed the ones the variant's slots hold.
                 self.attach_infer_var_diag(hole, span, uninferable_type_param("newtype", &prefix));
-                hole
+                self.apply_infer_holes(hole)
             })
             .collect();
         self.generic_newtype_instance(newtype_def, args)
@@ -1983,12 +1971,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (prefix, case_name) = spelled
             .rsplit_once("::")
             .expect("a case callee is qualified");
-        let Some(written) = self.case_written(
-            &owner,
-            [prefix, case_name],
-            (&call.type_args, Self::resolve_turbofish_args),
-            call.span,
-        ) else {
+        let Some(written) =
+            self.case_written(&owner, [prefix, case_name], &call.type_args, call.span)
+        else {
             return self.resolve_args_without_callee(&call.args, ctx);
         };
         let case = CaseSite {
@@ -4742,15 +4727,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let slots = &case.variant.type_param_type_ids;
         let solved: Vec<TypeId> = slots
             .iter()
-            .enumerate()
-            .map(|(i, &slot)| {
-                let written = case
-                    .written
-                    .get(i)
-                    .is_some_and(|&t| t != TypeTable::UNKNOWN);
+            .map(|&slot| {
                 let at_site = self.instantiate_type(slot, inst);
                 let at_site = self.apply_infer_holes(at_site);
-                match from_payload.get(&slot).copied().filter(|_| !written) {
+                let own = from_payload.get(&slot).copied();
+                match own.filter(|_| case.written.is_empty()) {
                     None => at_site,
                     Some(own) if at_site == slot => own,
                     Some(own) => {
@@ -4769,16 +4750,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         solved
     }
 
-    /// Meet each `_` inside a case's written arguments with what the expected
-    /// type has there, before anything under it is typed.
+    /// Meet each variable a case's written arguments leave open with what the
+    /// expected type has there, before anything under it is typed.
     fn meet_case_holes(&mut self, case: &CaseSite<'_>, expected: Option<TypeId>) {
         let Some(from_expected) = self.tysys.expected_variant_args(case.variant, expected) else {
             return;
         };
         for (&written, &want) in case.written.iter().zip(&from_expected) {
-            if self.holds_written_hole(written) {
-                self.equate(written, want);
-            }
+            self.equate(written, want);
         }
     }
 
@@ -4790,7 +4769,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         raw_args: &[Expr],
         type_args: Vec<TypeId>,
     ) -> TypeId {
-        if !self.check_case_site(case, args.len()) {
+        if !self.check_case_arity(case.case, args.len(), case.span) {
             return TypeTable::ERROR;
         }
         let variant_def = self.tysys.def_at(case.variant.defined_at);
@@ -4811,21 +4790,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         raw_args: &[Expr],
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        if !self.check_case_site(case, args.len()) {
+        if !self.check_case_arity(case.case, args.len(), case.span) {
             return TypeTable::ERROR;
         }
         self.meet_case_holes(case, expected_type);
         let variant = case.variant;
-        let all_written = case.written.len() == variant.type_params.len()
-            && case.written.iter().all(|&t| t != TypeTable::UNKNOWN);
         let variant_type = if variant.type_params.is_empty() {
             self.tysys
                 .type_table
                 .borrow()
                 .type_id_of_decl(variant.defined_at)
-        } else if all_written {
-            // A `_` inside one is a variable a later use settles, and reports
-            // as its slot would.
+        } else if !case.written.is_empty() {
+            // A `_` in one is a variable a later use settles, and reports as
+            // its slot would.
             let owner = InstanceKind::Variant.slot_owner(case.owner);
             for (param, &arg) in variant.type_params.iter().zip(case.written) {
                 self.blame_holes_as_slot(arg, case.span, &param.name, &owner);
@@ -4864,18 +4841,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .nominal_type_args(variant_type)
             .unwrap_or_default();
         self.finish_case_construction(case, args, raw_args, type_args, variant_type)
-    }
-
-    /// Whether the case takes `arg_count` arguments and the turbofish the
-    /// variant's parameters.
-    fn check_case_site(&self, case: &CaseSite<'_>, arg_count: usize) -> bool {
-        self.check_case_arity(case.case, arg_count, case.span)
-            && self.check_case_turbofish_arity(
-                case.written.len(),
-                case.owner,
-                case.variant.type_params.len(),
-                case.span,
-            )
     }
 
     /// Checks the payload against the case at `type_args` and records the
@@ -4985,8 +4950,8 @@ impl TypeSystem {
         let from_expected = self.expected_variant_args(variant_info, expected);
         (0..variant_info.type_param_type_ids.len())
             .map(|i| match written.get(i) {
-                Some(&arg) if arg != TypeTable::UNKNOWN => arg,
-                _ => from_expected
+                Some(&arg) => arg,
+                None => from_expected
                     .as_ref()
                     .map_or(TypeTable::UNKNOWN, |args| args[i]),
             })

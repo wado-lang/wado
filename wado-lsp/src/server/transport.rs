@@ -16,8 +16,8 @@ use wado_manifest::DevDependencies;
 use crate::Engine;
 use crate::host::FilesystemCompilerHost;
 use crate::server::rpc::{
-    JsonRpcError, JsonRpcErrorResponse, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
-    PublishDiagnosticsParams, error_codes,
+    IncomingMessage, JsonRpcError, JsonRpcErrorResponse, JsonRpcNotification,
+    JsonRpcOutgoingRequest, JsonRpcResponse, PublishDiagnosticsParams, error_codes,
 };
 use crate::uri::Uri;
 
@@ -50,7 +50,7 @@ pub enum ReadError {
 /// Returns `Ok(None)` on clean EOF, `Err(ReadError::Parse)` for a body that
 /// was read but is not valid JSON, and `Err(ReadError::Io)` for transport
 /// failures and for framing we cannot recover from.
-pub fn read_message<R: BufRead>(reader: &mut R) -> Result<Option<JsonRpcRequest>, ReadError> {
+pub fn read_message<R: BufRead>(reader: &mut R) -> Result<Option<IncomingMessage>, ReadError> {
     let mut content_length: Option<usize> = None;
     loop {
         let mut header = String::new();
@@ -123,6 +123,24 @@ pub fn send_response<W: Write, T: Serialize>(
             jsonrpc: JSONRPC_VERSION,
             id,
             result,
+        },
+    )
+}
+
+/// Send the client a typed JSON-RPC request, its response left unread.
+pub fn send_request<W: Write, T: Serialize>(
+    writer: &mut W,
+    id: &'static str,
+    method: &'static str,
+    params: T,
+) -> Result<(), String> {
+    send(
+        writer,
+        &JsonRpcOutgoingRequest {
+            jsonrpc: JSONRPC_VERSION,
+            id,
+            method,
+            params,
         },
     )
 }
@@ -250,7 +268,7 @@ mod tests {
     use super::*;
     use std::assert_matches;
 
-    fn read(input: &[u8]) -> Result<Option<JsonRpcRequest>, ReadError> {
+    fn read(input: &[u8]) -> Result<Option<IncomingMessage>, ReadError> {
         read_message(&mut std::io::BufReader::new(input))
     }
 
@@ -258,12 +276,19 @@ mod tests {
         format!("Content-Length: {}\r\n\r\n{body}", body.len()).into_bytes()
     }
 
+    fn method_of(message: IncomingMessage) -> String {
+        match message {
+            IncomingMessage::Request(request) => request.method,
+            IncomingMessage::Response(response) => panic!("a response: {response:?}"),
+        }
+    }
+
     #[test]
     fn reads_a_well_formed_frame() {
         let msg = read(&frame(r#"{"jsonrpc":"2.0","id":1,"method":"shutdown"}"#))
             .expect("read")
             .expect("message");
-        assert_eq!(msg.method, "shutdown");
+        assert_eq!(method_of(msg), "shutdown");
     }
 
     #[test]
@@ -271,7 +296,22 @@ mod tests {
         let body = r#"{"jsonrpc":"2.0","id":1,"method":"shutdown"}"#;
         let raw = format!("content-length:{}\r\n\r\n{body}", body.len());
         let msg = read(raw.as_bytes()).expect("read").expect("message");
-        assert_eq!(msg.method, "shutdown");
+        assert_eq!(method_of(msg), "shutdown");
+    }
+
+    #[test]
+    fn reads_a_response_to_a_server_request() {
+        let msg = read(&frame(r#"{"jsonrpc":"2.0","id":"x","result":null}"#))
+            .expect("read")
+            .expect("message");
+        assert_matches!(msg, IncomingMessage::Response(_));
+    }
+
+    #[test]
+    fn a_message_neither_request_nor_response_stays_a_parse_error() {
+        let err = read(&frame(r#"{"jsonrpc":"2.0","id":1,"params":{}}"#))
+            .expect_err("a message without a method must be reported");
+        assert_matches!(&err, ReadError::Parse(_));
     }
 
     #[test]

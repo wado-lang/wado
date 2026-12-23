@@ -414,6 +414,20 @@ library imports, and a `#[param]` global's `-D` name.
 `--keep-wire-name` keeps a field's or case's serialized name instead, adding
 `#[wire(name = "…")]` to it.
 
+The edits reach the package's Markdown too: a `wado` block that names its
+source (`<!-- {"source": "./tests/a.wado"} -->`) takes the edits on the lines it
+quotes, so `wado test` still finds it verbatim. A block that names no source,
+or no longer quotes the one it names, is left as it is, with a warning where it
+spells the old name; so is a Markdown file the rename cannot read.
+
+`--apply` writes nothing when a file it edits resolves outside the package
+through a symlink, has changed since the rename read it, or cannot be written.
+It replaces each file with a new one that keeps the permission bits but not the
+owner, group or ACL. A replacement that fails puts back the files already
+replaced. The `wado lsp`
+rename refuses a file outside the package too, and leaves the rest to the
+editor, which applies its edits.
+
 ## New Packages and Workspaces
 
 `wado init` lays out a package in the current directory, as the standard package

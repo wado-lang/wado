@@ -10,6 +10,7 @@ mod hover;
 mod inlay_hints;
 pub mod kiln;
 mod location;
+pub mod markdown;
 mod query;
 mod references;
 mod rename;
@@ -23,6 +24,7 @@ mod trace_sink;
 pub mod uri;
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -45,8 +47,8 @@ pub use hover::{HoverResult, MarkupContent, MarkupKind};
 pub use inlay_hints::{InlayHint, InlayHintKind};
 pub use references::ReferenceLocation;
 pub use rename::{
-    FileRename, NameChange, RenameEdit, RenameError, RenameNotice, RenamePlan, RenameTarget,
-    WireNames,
+    Carry, FileRename, MarkdownLeft, MarkdownNotice, NameChange, RenameEdit, RenameError,
+    RenameNotice, RenamePlan, RenameTarget, WireNames,
 };
 pub use text::PositionEncoding;
 pub use trace_sink::install_stderr_trace_sink;
@@ -107,6 +109,12 @@ impl std::error::Error for SymbolQueryError {}
 /// until a document mutation invalidates the snapshots.
 pub struct Engine {
     documents: IndexMap<String, Document>,
+    /// The open documents of another language, such as a Markdown README: held
+    /// so an edit reaches them as the editor shows them, and never analyzed.
+    texts: IndexMap<String, String>,
+    /// The version the client last gave each open document, of any language,
+    /// by its path ([`Uri::to_path`]).
+    versions: IndexMap<PathBuf, i32>,
     /// Position encoding negotiated with the LSP client. Defaults to
     /// `utf-16` per LSP 3.18 §general.positionEncodings; the stdio server
     /// updates this from the `initialize` request before dispatching any
@@ -216,6 +224,8 @@ impl Engine {
         install_dev_stdlib();
         Self {
             documents: IndexMap::new(),
+            texts: IndexMap::new(),
+            versions: IndexMap::new(),
             position_encoding: PositionEncoding::default(),
             unused_diagnostics: true,
         }
@@ -265,7 +275,18 @@ impl Engine {
         );
     }
 
+    /// Open a document of another language than Wado. Its text is what an
+    /// edit reaching it reads ([`Engine::open_documents`]); nothing analyzes
+    /// it, so a query on it answers nothing.
+    pub fn open_text(&mut self, uri: &str, text: String) {
+        self.texts.insert(uri.to_string(), text);
+    }
+
     pub fn update_document(&mut self, uri: &str, text: String) {
+        if let Some(held) = self.texts.get_mut(uri) {
+            *held = text;
+            return;
+        }
         self.invalidate_all_snapshots();
         match self.documents.get_mut(uri) {
             Some(doc) => doc.replace_text(text),
@@ -275,7 +296,24 @@ impl Engine {
         }
     }
 
+    /// Record the version the client gave the open document `uri`, for an edit
+    /// computed against its text to name.
+    pub fn set_document_version(&mut self, uri: &str, version: i32) {
+        self.versions.insert(Uri::new(uri).to_path(), version);
+    }
+
+    /// The version the client last gave the open document `uri`, however it
+    /// spells it; `None` for one it gave none or that is not open.
+    #[must_use]
+    pub fn document_version(&self, uri: &str) -> Option<i32> {
+        self.versions.get(&Uri::new(uri).to_path()).copied()
+    }
+
     pub fn close_document(&mut self, uri: &str) {
+        self.versions.shift_remove(&Uri::new(uri).to_path());
+        if self.texts.shift_remove(uri).is_some() {
+            return;
+        }
         self.invalidate_all_snapshots();
         self.documents.shift_remove(uri);
     }
@@ -289,17 +327,22 @@ impl Engine {
         }
     }
 
-    /// Get the source text for an open document.
+    /// Get the source text for an open Wado document.
     #[must_use]
     pub fn get_document(&self, uri: &str) -> Option<&str> {
         self.documents.get(uri).map(|d| d.text.as_str())
     }
 
-    /// Each open document's URI and text.
+    /// Each open document's URI and text, of every language.
     pub fn open_documents(&self) -> impl Iterator<Item = (&str, &str)> {
         self.documents
             .iter()
             .map(|(uri, doc)| (uri.as_str(), doc.text.as_str()))
+            .chain(
+                self.texts
+                    .iter()
+                    .map(|(uri, text)| (uri.as_str(), text.as_str())),
+            )
     }
 
     /// The file of each error analysing the open document `uri` reports,
@@ -1085,6 +1128,25 @@ async fn build_semantics<H: CompilerHost>(
             host.emit_diagnostic(e.into());
             Semantics::empty()
         }
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    /// A version is found under any spelling of the document's URI: the
+    /// client may escape what the server leaves as it is.
+    #[test]
+    fn a_version_is_kept_by_the_document_not_its_spelling() {
+        let mut engine = Engine::new();
+        engine.set_document_version("file:///tmp/a%40b/README.md", 3);
+        assert_eq!(
+            engine.document_version("file:///tmp/a@b/README.md"),
+            Some(3)
+        );
+        engine.close_document("file:///tmp/a@b/README.md");
+        assert_eq!(engine.document_version("file:///tmp/a%40b/README.md"), None);
     }
 }
 
