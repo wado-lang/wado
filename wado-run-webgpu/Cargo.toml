@@ -35,11 +35,11 @@ opt-level = 2
 anyhow = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wado-host = { path = "../wado-host", default-features = false, features = ["cranelift"] }
-wasi-webgpu-wasmtime = "0.5.2"
+wasi-webgpu-wasmtime = "0.8.0"
 # Unused here: it holds wasmtime's `wat` to the wasm-tools generation wasmtime
 # depends on, as the repository's workspace does, so a newer one cannot bring a
 # parallel wast/wasm-encoder tree. Re-pin it with wasmtime.
-wat = "~1.263"
+wat = "~1.264"
 wgpu-types = "30"
 
 [dev-dependencies]
@@ -50,7 +50,7 @@ version = "30"
 features = ["wgsl", "vulkan"]
 
 [dependencies.wasmtime]
-version = "51.0.0"
+version = "52.0.1"
 default-features = false
 features = [
     "anyhow",
@@ -68,14 +68,14 @@ features = [
 ]
 
 [dependencies.wasmtime-wasi]
-version = "51.0.0"
+version = "52.0.1"
 features = ["p3"]
 
-# No release accepts wasmtime 51 yet, lets an embedder build the `Owned`
+# No release accepts wasmtime 52 yet, lets an embedder build the `Owned`
 # adapter `request-adapter` returns, settles on-submitted-work-done and
 # map-async once the device is lost, nor writes a buffer from the guest's
 # memory without first copying it into a `Vec`: wasi-gfx/wasi-gfx-runtime main
 # with all four. Drop this once a release has them.
 [patch.crates-io]
-wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "16b85b52fc6f6dd6ce62801faee271f9a3a7563a" }
-wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "16b85b52fc6f6dd6ce62801faee271f9a3a7563a" }
+wasi-webgpu-wasmtime = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "b9868544b3796cb6e7e2835e0673551f61716af4" }
+wasi-gfx-runtime-shared = { git = "https://github.com/wado-lang/wasi-gfx-runtime", rev = "b9868544b3796cb6e7e2835e0673551f61716af4" }
