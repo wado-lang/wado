@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798037824969,
+  "lastUpdate": 1798063120198,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -99453,6 +99453,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bfe89a7fcf95fbfc7e05cb7048a4d121231ceb74"
         },
         "date": 1798037823941,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3349,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7524,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25852,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 343436,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3bb1cfeab44b7709a0768ba408b52d32167b77d0",
+          "message": "Merge pull request #3217 from wado-lang/gfx/fervent-clarke-6varjo\n\nfeat(wado-cli): `wado test` and rename read Markdown code blocks with Marl",
+          "timestamp": "2026-12-24T06:36:50+09:00",
+          "tree_id": "3a06b4919d0055ea435a6d39649584f14d0c6eaa",
+          "url": "https://github.com/wado-lang/wado/commit/3bb1cfeab44b7709a0768ba408b52d32167b77d0"
+        },
+        "date": 1798063119390,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
