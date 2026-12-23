@@ -1420,6 +1420,30 @@ A parameter an associated-type equality binds (`E` in `H: Holder<Item = E>`,
 the parameter it bounds, once that one is settled. A type that settles it
 otherwise must agree with the projection.
 
+The order in which a call's arguments or a struct literal's fields are written
+does not decide what is inferred. A value that says less of its own type is
+read after those that say more, and takes its type from what they settle:
+
+1. a value with a type of its own;
+2. a sequence literal or a struct literal without a name that holds such a
+   value;
+3. any other literal;
+4. a sequence literal or a struct literal without a name that holds only
+   literals;
+5. a closure, for the types of its parameters.
+
+Values of one kind are read as written. They are evaluated in the order written
+in any case.
+
+<!-- {"fixture":"spec_types_inference.wado"} -->
+
+```wado
+struct Row<T> { cells: List<T>, header: T }
+let header: List<i32> = [1, 2];
+let row = Row { cells: [[3, 4], []], header };  // Row<List<i32>>: `header` settles T
+assert row.cells[0].len() == 2;
+```
+
 A numeric literal in a field of a generic struct literal answers last. It takes
 the type the other fields settle, else the type expected of the struct literal,
 else its default:

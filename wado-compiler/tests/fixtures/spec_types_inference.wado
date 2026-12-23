@@ -17,6 +17,13 @@ test "backward" {
     assert none == null && ok.unwrap() == 42;
 }
 
+test "a value with a type of its own is read first" {
+    struct Row<T> { cells: List<T>, header: T }
+    let header: List<i32> = [1, 2];
+    let row = Row { cells: [[3, 4], []], header };  // Row<List<i32>>: `header` settles T
+    assert row.cells[0].len() == 2;
+}
+
 test "a struct literal's numeric literal answers last" {
     struct Span<T> { from: T, to: T }
     let s = Span { from: 0, to: 9 as i64 };  // Span<i64>: `to` settles T

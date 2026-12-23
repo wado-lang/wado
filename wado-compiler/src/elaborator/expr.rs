@@ -658,8 +658,6 @@ pub(super) struct ResolvedField {
     name: String,
     type_id: TypeId,
     field_index: u32,
-    /// Where the value was written, for a diagnostic that names this field.
-    span: Span,
 }
 
 /// Pair each written field with the declared type of its slot. `fields` is
@@ -4322,51 +4320,79 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `struct_lit.fields`, not into `fields`, which is sorted into
         // declaration order before that pass reads it.
         let mut deferred_fields: Vec<usize> = Vec::new();
+        let slot_field_types: Option<Vec<TypeId>> = inst.as_ref().map(|inst| {
+            let info = self
+                .struct_fields_of_written_decl(struct_decl)
+                .expect("an instantiated struct literal names its declaration");
+            let declared: Vec<TypeId> = info.fields.iter().map(|&(_, t, _)| t).collect();
+            self.apply_infer_holes_each(&self.instantiate_types(&declared, inst))
+        });
+        let declared_indices: Vec<Option<usize>> = struct_lit
+            .fields
+            .iter()
+            .map(|field| {
+                struct_field_types
+                    .iter()
+                    .position(|(name, _)| name == &field.name)
+            })
+            .collect();
+        let sites: Vec<(&Expr, Option<TypeId>)> = struct_lit
+            .fields
+            .iter()
+            .zip(&declared_indices)
+            .map(|(field, declared_at)| (&field.value, declared_at.map(|i| site_field_types[i])))
+            .collect();
+        let mut resolve_field = |this: &mut Self, provided_idx: usize| -> ResolvedField {
+            let field = &struct_lit.fields[provided_idx];
+            let declared_at = declared_indices[provided_idx];
+            let expected_field_type = declared_at.map(|i| struct_field_types[i].1);
+
+            let site_type = sites[provided_idx].1;
+            let expected = site_type.map(|t| this.apply_infer_holes(t));
+            let type_id = this.resolve_expr(&field.value, ctx, expected);
+
+            // A field whose declared type names a slot is not a constraint on
+            // the value; the value is what fixes the slot.
+            if let Some((slot_types, i)) = slot_field_types.as_ref().zip(declared_at) {
+                this.meet_struct_field(type_id, slot_types[i], field.value.span());
+            }
+            if let Some(site_type) = site_type {
+                this.equate(type_id, site_type);
+            }
+            let check_deferred = expected_field_type
+                .is_some_and(|t| this.tysys.type_table.borrow().contains_type_param(t));
+            if check_deferred {
+                deferred_fields.push(provided_idx);
+            }
+
+            if struct_fields_known && expected_field_type.is_none() {
+                let _ = this.emit(TypeError::ExtraField {
+                    struct_name: display_name.clone(),
+                    field_name: field.name.clone(),
+                    span: field.span,
+                });
+            }
+
+            if !check_deferred && let Some(expected_type_id) = expected_field_type {
+                this.typecheck_value(&field.value, type_id, expected_type_id);
+            }
+
+            let decl_idx = declared_at.unwrap_or(provided_idx);
+
+            ResolvedField {
+                name: field.name.clone(),
+                type_id,
+                field_index: decl_idx as u32,
+            }
+        };
         let mut resolve_fields = |this: &mut Self| -> Vec<ResolvedField> {
-            struct_lit
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(provided_idx, field)| {
-                    let declared_at = struct_field_types
-                        .iter()
-                        .position(|(name, _)| name == &field.name);
-                    let expected_field_type = declared_at.map(|i| struct_field_types[i].1);
-
-                    let site_type = declared_at.map(|i| site_field_types[i]);
-                    let type_id = this.resolve_expr(&field.value, ctx, site_type);
-
-                    // A field whose declared type names a slot is not a
-                    // constraint on the value; the value is what fixes the
-                    // slot. Fields sharing a slot are compared to each other
-                    // in `infer_struct_type_args`.
-                    let check_deferred = expected_field_type
-                        .is_some_and(|t| this.tysys.type_table.borrow().contains_type_param(t));
-                    if check_deferred {
-                        deferred_fields.push(provided_idx);
-                    }
-
-                    if struct_fields_known && expected_field_type.is_none() {
-                        let _ = this.emit(TypeError::ExtraField {
-                            struct_name: display_name.clone(),
-                            field_name: field.name.clone(),
-                            span: field.span,
-                        });
-                    }
-
-                    if !check_deferred && let Some(expected_type_id) = expected_field_type {
-                        this.typecheck_value(&field.value, type_id, expected_type_id);
-                    }
-
-                    let decl_idx = declared_at.unwrap_or(provided_idx);
-
-                    ResolvedField {
-                        name: field.name.clone(),
-                        type_id,
-                        field_index: decl_idx as u32,
-                        span: field.value.span(),
-                    }
-                })
+            let mut resolved: Vec<Option<ResolvedField>> = sites.iter().map(|_| None).collect();
+            this.resolve_by_evidence(&sites, None, |this, i| {
+                resolved[i] = Some(resolve_field(this, i));
+            });
+            resolved
+                .into_iter()
+                .map(|field| field.expect("every field is resolved"))
                 .collect()
         };
         let settling = expected_type.or(spread_base_type);
@@ -4726,7 +4752,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 name: field.name.clone(),
                 type_id: self.resolve_expr(&field.value, ctx, None),
                 field_index: index as u32,
-                span: field.value.span(),
             })
             .collect();
         // Read once every field is resolved, and every selection they decided
@@ -4977,6 +5002,38 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
+    /// Equate a field's `value` with `declared`, its type over the literal's
+    /// variables. Two fields mentioning one variable are each other's evidence:
+    /// it takes what the first resolved says, so a later one has to agree. The
+    /// type the literal's site expects is no party to that: it fills the same
+    /// variable, and what a field says against it is the site's to report.
+    fn meet_struct_field(&mut self, value: TypeId, declared: TypeId, span: Span) {
+        let mut met = Meetings::default();
+        meetings(
+            value,
+            declared,
+            &self.tysys.type_table.borrow(),
+            MeetRules::PLAIN,
+            &mut met,
+        );
+        for (value, slot) in met.pairs {
+            let first = self.apply_infer_holes(slot);
+            let disagrees = {
+                let table = self.tysys.type_table.borrow();
+                !table.contains_undecided(first)
+                    && !table.contains_undecided(value)
+                    && matches!(
+                        check_assignable(value, first, &table),
+                        TypeCheckResult::Incompatible
+                    )
+            };
+            if disagrees {
+                let _ = self.emit(self.tysys.mismatch(first, value, span));
+            }
+        }
+        self.equate(value, declared);
+    }
+
     /// Solve the variables of the generic struct literal `open` from its field
     /// values, then from the type its site expects, then from the numeric
     /// literals that waited. An expected instance of the same struct settles a
@@ -5002,43 +5059,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .map(|(name, _, _)| name.as_str())
             .collect();
-
-        // Two fields mentioning one slot are each other's evidence: the slot
-        // takes what the first of them says, so a later one has to agree.
-        // Nothing else compares them — the first-pass check is skipped for a
-        // field naming a slot (the value is what fixes the slot), and checking
-        // against the *inferred* argument instead cannot work here, because the
-        // caller's expected type fills the same slot: that is what turned the
-        // prelude's `IterChain { first: *self, second: other }` into `expected
-        // StrCharIter, found J`. Only the literal's own fields are consulted.
-        for (struct_field, expected_field_type) in
-            declared_pairs(fields, &field_types, &decl_field_names)
-        {
-            let mut met = Meetings::default();
-            meetings(
-                struct_field.type_id,
-                expected_field_type,
-                &self.tysys.type_table.borrow(),
-                MeetRules::PLAIN,
-                &mut met,
-            );
-            for (value, slot) in met.pairs {
-                let first = self.apply_infer_holes(slot);
-                let disagrees = {
-                    let table = self.tysys.type_table.borrow();
-                    !table.contains_undecided(first)
-                        && !table.contains_undecided(value)
-                        && matches!(
-                            check_assignable(value, first, &table),
-                            TypeCheckResult::Incompatible
-                        )
-                };
-                if disagrees {
-                    let _ = self.emit(self.tysys.mismatch(first, value, struct_field.span));
-                }
-            }
-            self.equate(struct_field.type_id, expected_field_type);
-        }
 
         let (mut values, mut declared): (Vec<TypeId>, Vec<TypeId>) =
             declared_pairs(fields, &field_types, &decl_field_names)

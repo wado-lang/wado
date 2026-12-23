@@ -185,6 +185,60 @@ pub(super) fn is_literal_arithmetic(expr: &Expr) -> bool {
     literal_operands(expr).is_some()
 }
 
+/// How much a value says of its own type, the most first. The less it says, the
+/// more it takes from its context: with `xs: List<i32>`, the `[2, 3]` of
+/// `f([[2, 3]], xs)` is a list because `xs` is one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Evidence {
+    /// The value has a type of its own.
+    Typed,
+    /// A sequence or unnamed struct literal holding such a value.
+    HoldsTyped,
+    /// A literal that is not one of the two.
+    Literal,
+    /// A sequence or unnamed struct literal of literals alone.
+    HoldsLiterals,
+    /// A closure, whose parameters read what everything else answered.
+    Closure,
+}
+
+impl Evidence {
+    pub(super) const ALL: [Self; 5] = [
+        Self::Typed,
+        Self::HoldsTyped,
+        Self::Literal,
+        Self::HoldsLiterals,
+        Self::Closure,
+    ];
+
+    pub(super) fn of(value: &Expr) -> Self {
+        match value {
+            Expr::Closure(_) => Self::Closure,
+            Expr::Literal(_) => Self::Literal,
+            Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef) => {
+                Self::of(&unary.expr)
+            }
+            Expr::Spread(inner, _) => Self::of(inner),
+            Expr::TupleLiteral(tuple) => Self::of_parts(tuple.elements.iter()),
+            Expr::StructLiteral(lit) if lit.name.is_none() => Self::of_parts(
+                (lit.fields.iter().map(|field| &field.value))
+                    .chain(lit.spreads.iter().map(|spread| &*spread.expr)),
+            ),
+            _ if is_literal_arithmetic(value) => Self::Literal,
+            _ => Self::Typed,
+        }
+    }
+
+    fn of_parts<'a>(mut parts: impl Iterator<Item = &'a Expr>) -> Self {
+        let literal = |part: &Expr| matches!(Self::of(part), Self::Literal | Self::HoldsLiterals);
+        if parts.all(literal) {
+            Self::HoldsLiterals
+        } else {
+            Self::HoldsTyped
+        }
+    }
+}
+
 /// Whether a call argument takes its type from its context: a numeric literal,
 /// an operation over such ([`is_literal_arithmetic`]), or `null`. Inference
 /// defers it, so the other arguments bind the parameter first.
