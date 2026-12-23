@@ -21,6 +21,7 @@ use crate::args::{self, CliExit};
 use crate::discover::display_path;
 use crate::init::current_dir;
 use crate::knobs::{GraphKnobOpt, GraphKnobs};
+use crate::marl;
 use crate::query_adapter::{open_package_for_edit, parse_notation};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -298,7 +299,7 @@ async fn rename(
         .rename(&uri, &locator.target(), new_name, wire, &host)
         .await
         .map_err(|e| CliExit::error(e.to_string()))?;
-    plan.carry_into_markdown(&markdown, &host, Carry::Edit)
+    plan.carry_into_markdown(&markdown, &host, marl::fenced_blocks, Carry::Edit)
         .await;
     Ok((root, plan))
 }
