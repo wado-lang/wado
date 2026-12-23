@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+
+use mimalloc::MiMalloc;
 use wasmtime::component::{Component, ComponentExportIndex, Func, Instance, Linker, ResourceTable};
 use wasmtime::{
     AsContextMut, Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store,
@@ -42,6 +44,11 @@ use wado_host::timezone;
 pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
+
+/// The allocator `wado` compiles with. glibc's takes over a quarter of an e2e
+/// run's CPU.
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 /// Whether a diagnostic of `severity` fails the compile.
 fn is_error(severity: wado_compiler::Severity) -> bool {
