@@ -1,0 +1,887 @@
+//! The opening handshake (RFC 6455 §4.2): the client's request read as RFC
+//! 9112 frames it, and the server's answer. The head is parsed as bytes (RFC
+//! 9112 §2.2); a field value stays bytes, with a text view.
+
+use base64 from "core:base64";
+use { Uri } from "core:uri";
+use { sha1 } from "./sha1.wado";
+
+global ACCEPT_GUID: String = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+/// The protocol version this server speaks (RFC 6455 §4.2.1 item 6).
+pub global VERSION: i32 = 13;
+
+/// A field value, as the request carried it less its surrounding whitespace
+/// (RFC 9110 §5.5).
+pub type FieldValue = ByteList;
+
+impl FieldValue {
+    /// The value as text, where it is UTF-8.
+    pub fn text(&self) -> Result<String, Utf8Error> {
+        return String::try_from_utf8(self.as_byte_slice());
+    }
+}
+
+struct Field {
+    /// The field name in lowercase: names are case-insensitive (RFC 9110
+    /// §5.1).
+    name: String,
+    value: FieldValue,
+}
+
+/// A client's opening handshake, accepted as RFC 6455 §4.2.1 describes it.
+pub struct Request {
+    /// The resource name: the target's path and query (RFC 6455 §3).
+    pub target: String,
+    /// The authority the request names (RFC 9112 §3.3).
+    pub host: String,
+    /// The subprotocols the client offered, which `accept` holds its choice
+    /// to.
+    offered: List<String>,
+    fields: List<Field>,
+    key: String,
+    /// Whether the client waits for a 100 (Continue) (RFC 9110 §10.1.1).
+    continues: bool,
+}
+
+impl Request {
+    /// The field `name` names, its lines joined by commas (RFC 9110 §5.2), or
+    /// None where the request does not carry it.
+    pub fn field<S: AsStrSlice>(&self, name: S) -> Option<FieldValue> {
+        let name = name.to_string().to_ascii_lowercase();
+        let mut value: Option<FieldValue> = null;
+        for let field of &self.fields {
+            if field.name != name {
+                continue;
+            }
+            if let Some(mut joined) = value {
+                joined.extend(&", ".bytes().collect::<FieldValue>());
+                joined.extend(&field.value);
+                value = Option::Some(joined);
+            } else {
+                value = Option::Some(field.value);
+            }
+        }
+        return value;
+    }
+
+    /// The subprotocols the client offers, most preferred first.
+    pub fn protocols(&self) -> List<String> {
+        return self.offered;
+    }
+
+    /// Whether `protocol` is a subprotocol the server may answer with: one
+    /// the client offered, or none (RFC 6455 §4.2.2 /subprotocol/).
+    pub fn offers(&self, protocol: &Option<String>) -> bool {
+        return match protocol {
+            Some(p) => self.offered.contains_str(p),
+            null => true,
+        };
+    }
+
+    /// The response that accepts the handshake with `protocol` as the
+    /// subprotocol (RFC 6455 §4.2.2 item 5), after the 100 (Continue) the
+    /// client waits for (RFC 9110 §7.8).
+    pub fn accept(&self, protocol: Option<String>) -> ByteList
+        contract self.offers(&protocol), "the subprotocol is one the client offered"
+    {
+        let mut head = "";
+        if self.continues {
+            head.push_str(&status_line(100));
+            head.push_str("\r\n");
+        }
+        head.push_str(&status_line(101));
+        head.push_str("Upgrade: websocket\r\nConnection: Upgrade\r\n");
+        head.push_str(`Sec-WebSocket-Accept: ${accept_key(&self.key)}\r\n`);
+        if let Some(p) = protocol {
+            head.push_str(`Sec-WebSocket-Protocol: ${p}\r\n`);
+        }
+        head.push_str("\r\n");
+        return head.bytes().collect();
+    }
+}
+
+/// The `Sec-WebSocket-Accept` value for the client's `key` (RFC 6455 §4.2.2
+/// item 5.4).
+pub fn accept_key<S: AsStrSlice>(key: S) -> String {
+    let mut text = key.to_string();
+    text.push_str(&ACCEPT_GUID);
+    return base64::encode(&sha1(&text));
+}
+
+/// Why a request is refused, and the response that says so.
+pub struct Refusal {
+    /// The HTTP status of the response.
+    pub status: i32,
+    /// What the request broke, for the server's log.
+    pub reason: String,
+    /// Field lines the status calls for, each ending in CRLF.
+    fields: String,
+}
+
+impl Refusal {
+    /// The response, which closes the connection.
+    pub fn response(&self) -> ByteList {
+        let mut head = status_line(self.status);
+        head.push_str(&self.fields);
+        if !self.fields.contains("Connection:") {
+            head.push_str("Connection: close\r\n");
+        }
+        head.push_str("Content-Length: 0\r\n\r\n");
+        return head.bytes().collect();
+    }
+}
+
+impl Display for Refusal {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`${self.status}: ${self.reason}`);
+    }
+}
+
+impl Error for Refusal {
+}
+
+/// A response refusing the handshake with `status`, such as 403 for an origin
+/// the server does not serve (RFC 6455 §4.2.2 /origin/) or 404 for an unknown
+/// resource (/resource name/).
+pub fn reject(status: i32) -> ByteList
+    contract can_reject_with(status), "a refusal is a client or server error other than 401, 405 and 407"
+{
+    return refuse(status, "").response();
+}
+
+/// Whether `reject` can refuse with `status`. Three need a field it does not
+/// write: a 401 "MUST send a WWW-Authenticate header field" (RFC 9110
+/// §15.5.2), a 405 "MUST generate an Allow header field" (§15.5.6), and a 407
+/// "MUST send a Proxy-Authenticate header field" (§15.5.8).
+internal fn can_reject_with(status: i32) -> bool {
+    return status >= 400 && status < 600 && status != 401 && status != 405 && status != 407;
+}
+
+fn status_line(status: i32) -> String {
+    // RFC 9110 §15, and RFC 6585 §5 for 431.
+    let phrase = match status {
+        100 => "Continue",
+        101 => "Switching Protocols",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        408 => "Request Timeout",
+        414 => "URI Too Long",
+        417 => "Expectation Failed",
+        426 => "Upgrade Required",
+        429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        500 => "Internal Server Error",
+        501 => "Not Implemented",
+        503 => "Service Unavailable",
+        505 => "HTTP Version Not Supported",
+        _ => "",
+    };
+    // RFC 9112 §4: the space after the code is sent "even when the
+    // reason-phrase is absent".
+    return `HTTP/1.1 ${status} ${phrase}\r\n`;
+}
+
+/// The refusal with `status`, and the field lines the status calls for.
+fn refuse(status: i32, reason: String) -> Refusal {
+    let fields = match status {
+        // RFC 9110 §7.8: a 426 "MUST send an Upgrade header field", and "A
+        // sender of Upgrade MUST also send an "Upgrade" connection option".
+        426 => "Upgrade: websocket\r\nConnection: Upgrade, close\r\n",
+        _ => "",
+    };
+    return Refusal { status, reason, fields };
+}
+
+/// RFC 6455 §4.4: a refused version is answered with "all versions it is
+/// willing to use".
+fn version_refused(status: i32, reason: String) -> Refusal {
+    let mut refusal = refuse(status, reason);
+    refusal.fields.push_str(`Sec-WebSocket-Version: ${VERSION}\r\n`);
+    return refusal;
+}
+
+/// Reads a client's request head out of bytes as they arrive, however the
+/// transport splits them.
+pub struct RequestReader {
+    max_head: i32,
+    buffer: ByteList,
+    /// Where the line being scanned starts.
+    line_start: i32,
+    /// The first byte no scan has examined, so a line that arrives in pieces
+    /// is scanned once.
+    scanned: i32,
+    /// Where the request line starts, once the empty lines before it are
+    /// passed (RFC 9112 §2.2); -1 until then.
+    request_start: i32,
+    /// Just past the empty line that ends the head; -1 until it arrives.
+    end: i32,
+}
+
+impl RequestReader {
+    /// A reader that refuses a head longer than `max_head` bytes.
+    pub fn new(max_head: i32) -> RequestReader
+        contract max_head > 0
+    {
+        return RequestReader { max_head, buffer: [], line_start: 0, scanned: 0, request_start: -1, end: -1 };
+    }
+
+    /// Appends bytes the transport delivered.
+    pub fn push(&mut self, bytes: &ByteList) {
+        self.buffer.extend(bytes);
+    }
+
+    /// The request, once its head has arrived, or None until then.
+    pub fn next(&mut self) -> Result<Option<Request>, Refusal> {
+        if self.end < 0 {
+            self.scan();
+        }
+        let consumed = if self.end < 0 { self.buffer.len() } else { self.end };
+        if consumed > self.max_head {
+            return Err(self.too_long());
+        }
+        if self.end < 0 {
+            return Ok(null);
+        }
+        return parse(&(self.buffer.slice(self.request_start, self.end).to_list() as ByteList)).map(|r| Option::Some(r));
+    }
+
+    /// The bytes that followed the head, which belong to the connection.
+    pub fn rest(&self) -> ByteList
+        contract self.end >= 0, "the head has been read"
+    {
+        return self.buffer.slice(self.end, self.buffer.len()).to_list() as ByteList;
+    }
+
+    /// Finds the end of the head from where the last scan stopped. A line
+    /// ends at an LF, with or without a CR before it (RFC 9112 §2.2).
+    fn scan(&mut self) {
+        let mut i = self.scanned;
+        self.scanned = self.buffer.len();
+        while i < self.buffer.len() {
+            if self.buffer[i] == b'\n' {
+                let mut line_end = i;
+                if line_end > self.line_start && self.buffer[line_end - 1] == b'\r' {
+                    line_end -= 1;
+                }
+                let empty = line_end == self.line_start;
+                if self.request_start < 0 {
+                    if !empty {
+                        self.request_start = self.line_start;
+                    }
+                } else if empty {
+                    self.end = i + 1;
+                    return;
+                }
+                self.line_start = i + 1;
+            }
+            i += 1;
+        }
+    }
+
+    /// The refusal of a head past the limit, named for what is long: the
+    /// request line's target (RFC 9112 §3: 414) or method (501), or the
+    /// fields (RFC 9110 §5.4, RFC 6585 §5: 431).
+    fn too_long(&self) -> Refusal {
+        let start = if self.request_start < 0 { self.line_start } else { self.request_start };
+        let mut line_end = start;
+        while line_end < self.buffer.len() && self.buffer[line_end] != b'\n' {
+            line_end += 1;
+        }
+        if line_end - start < self.max_head {
+            return refuse(431, "the request head is too long");
+        }
+        // The method is what is long where no space ends it within the limit.
+        for let i of start..<start + self.max_head {
+            if self.buffer[i] == b' ' {
+                return refuse(414, "the request target is too long");
+            }
+        }
+        return refuse(501, "the method is longer than any served");
+    }
+}
+
+/// The lines of a head, each without its terminator.
+fn lines(head: &ByteList) -> List<ByteList> {
+    let mut out: List<ByteList> = [];
+    let mut start = 0;
+    for let mut i = 0; i < head.len(); i += 1 {
+        if head[i] == b'\n' {
+            let mut end = i;
+            if end > start && head[end - 1] == b'\r' {
+                end -= 1;
+            }
+            out.push(head.slice(start, end).to_list() as ByteList);
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+/// Reads a whole head, from its request line through the empty line that
+/// ends it.
+fn parse(head: &ByteList) -> Result<Request, Refusal> {
+    let mut all = lines(head);
+    // The empty line that ends the head.
+    all.pop();
+    for let line of &all {
+        // RFC 9112 §2.2: a CR not before an LF is a bare CR, which "MUST
+        // consider that element to be invalid".
+        if line.contains(&b'\r') {
+            return Err(refuse(400, "a bare CR"));
+        }
+    }
+    let [form, http_1_0] = request_line(&all[0])?;
+    let mut fields: List<Field> = [];
+    for let mut i = 1; i < all.len(); i += 1 {
+        fields.push(field_line(&all[i])?);
+    }
+
+    // RFC 9112 §3.2: "any request message" must not repeat its Host or carry
+    // an invalid one, even where an absolute-form target overrides it (§3.2.2).
+    let host_field = at_most_one(&fields, "host")?;
+    if host_field matches { Some(host) && !is_authority(&host) } {
+        return Err(refuse(400, "an invalid Host"));
+    }
+    content_framing(&fields)?;
+
+    // RFC 9110 §7.8: an HTTP/1.0 server "MUST ignore that Upgrade field".
+    if http_1_0 {
+        return Err(refuse(426, "an HTTP/1.0 request cannot upgrade"));
+    }
+    // RFC 9112 §3.2: "any HTTP/1.1 request message" must carry a Host.
+    let named = required(host_field, "host")?;
+    let [host, target] = match form {
+        Absolute(parts) => parts,
+        Origin(path) => [named, path],
+    };
+    let continues = expectation(&fields)?;
+    if !asks_to_upgrade(&fields)? {
+        return Err(refuse(426, "the request does not ask to upgrade to websocket"));
+    }
+
+    version(&fields)?;
+    let key = single(&fields, "sec-websocket-key")?;
+    if !is_key(&key) {
+        return Err(refuse(400, "Sec-WebSocket-Key is not 16 bytes of base64"));
+    }
+    let offered = protocols(&fields)?;
+    extensions(&fields)?;
+    return Ok(Request { target, host, offered, fields, key, continues });
+}
+
+variant TargetForm {
+    /// RFC 9112 §3.2.1: the path and query.
+    Origin(String),
+    /// RFC 9112 §3.2.2: the authority, and the path and query.
+    Absolute([String, String]),
+}
+
+/// Reads `method SP request-target SP HTTP-version` (RFC 9112 §3): the
+/// target, and whether the version is HTTP/1.0.
+fn request_line(line: &ByteList) -> Result<[TargetForm, bool], Refusal> {
+    let parts: List<ByteList> = split(line, b' ');
+    if parts.len() != 3 {
+        return Err(refuse(400, "the request line is not three parts"));
+    }
+    let [Some(method), Some(target), Some(http_version)] = [
+        ascii(&parts[0]),
+        ascii(&parts[1]),
+        ascii(&parts[2]),
+    ] else {
+        return Err(refuse(400, "the request line is not ASCII"));
+    };
+    if !is_token(&method) {
+        return Err(refuse(400, "the method is no token"));
+    }
+    // RFC 9112 §2.3: `HTTP-version = HTTP-name "/" DIGIT "." DIGIT`, case-
+    // sensitive.
+    let v = http_version.as_bytes();
+    if v.len() != 8
+        || !http_version.starts_with("HTTP/")
+        || !v[5].is_ascii_digit()
+        || v[6] != b'.'
+        || !v[7].is_ascii_digit() {
+        return Err(refuse(400, "the HTTP version is malformed"));
+    }
+    if v[5] != b'1' {
+        return Err(refuse(505, "the HTTP version is not 1"));
+    }
+    // RFC 9110 §9.1: the method is case-sensitive, and one "that is
+    // unrecognized or not implemented SHOULD respond with the 501".
+    if method != "GET" {
+        return Err(refuse(501, "the method is not GET"));
+    }
+    return Ok([target_form(&target)?, v[7] == b'0']);
+}
+
+/// The form of a GET's request-target: origin-form or absolute-form (RFC
+/// 9112 §3.2.1, §3.2.2).
+fn target_form(target: &String) -> Result<TargetForm, Refusal> {
+    if target.contains("#") || !is_visible(target) {
+        return Err(refuse(400, "the request target is malformed"));
+    }
+    if target.starts_with("/") {
+        if Uri::from_str(`http://h${target}`).is_err() {
+            return Err(refuse(400, "the request target is malformed"));
+        }
+        return Ok(TargetForm::Origin(*target));
+    }
+    let Some(at) = target.find("://") else {
+        return Err(refuse(400, "the request target is neither origin-form nor absolute-form"));
+    };
+    let scheme = target.substr_bytes(0, at).to_ascii_lowercase();
+    if !(["http", "https", "ws", "wss"] as List<String>).contains_str(&scheme) || Uri::from_str(target).is_err() {
+        return Err(refuse(400, "the request target is not an absolute HTTP or WebSocket URI"));
+    }
+    let rest = target.substr_bytes(at + 3, target.len());
+    let mut authority_end = rest.len();
+    for let [i, c] of rest.bytes().enumerate() {
+        if c == b'/' || c == b'?' {
+            authority_end = i;
+            break;
+        }
+    }
+    let authority = rest.substr_bytes(0, authority_end);
+    if !is_authority(&authority) {
+        return Err(refuse(400, "the request target names no valid host"));
+    }
+    let mut path = rest.substr_bytes(authority_end, rest.len());
+    if !path.starts_with("/") {
+        path = `/${path}`;
+    }
+    return Ok(TargetForm::Absolute([authority, path]));
+}
+
+/// Reads `field-name ":" OWS field-value OWS` (RFC 9112 §5).
+fn field_line(line: &ByteList) -> Result<Field, Refusal> {
+    // RFC 9112 §2.2, §5.2: a line that starts with whitespace is rejected.
+    if line[0] == b' ' || line[0] == b'\t' {
+        return Err(refuse(400, "a field line starts with whitespace"));
+    }
+    let mut colon = -1;
+    for let mut i = 0; i < line.len(); i += 1 {
+        if line[i] == b':' {
+            colon = i;
+            break;
+        }
+    }
+    // RFC 9112 §5.1: whitespace before the colon is rejected; it is no
+    // token character, so the name's check refuses it.
+    if colon < 0 {
+        return Err(refuse(400, "a field line has no colon"));
+    }
+    let Some(name) = ascii(&(line.slice(0, colon).to_list() as ByteList)) else {
+        return Err(refuse(400, "a field name is not ASCII"));
+    };
+    if !is_token(&name) {
+        return Err(refuse(400, "a field name is no token"));
+    }
+    let value = trim_ows(line.slice(colon + 1, line.len()) as ByteSlice);
+    // RFC 9110 §5.5: `field-vchar = VCHAR / obs-text`, with SP and HTAB
+    // between; NUL and every other control are refused.
+    for let mut i = 0; i < value.len(); i += 1 {
+        let b = value[i];
+        if b < 0x20 && b != b'\t' || b == 0x7F {
+            return Err(refuse(400, "a field value holds a control"));
+        }
+    }
+    return Ok(Field {
+        name: name.to_ascii_lowercase(),
+        value: value.to_list() as FieldValue,
+    });
+}
+
+/// The value of a field the request must carry exactly once.
+fn single(fields: &List<Field>, name: String) -> Result<String, Refusal> {
+    return required(at_most_one(fields, name)?, name);
+}
+
+fn required(value: Option<String>, name: String) -> Result<String, Refusal> {
+    return value.ok_or(refuse(400, `${name} is missing`));
+}
+
+/// The value of a field the request may carry once, or None where it does not.
+fn at_most_one(fields: &List<Field>, name: String) -> Result<Option<String>, Refusal> {
+    let mut found: Option<String> = null;
+    for let field of fields {
+        if field.name != name {
+            continue;
+        }
+        if found matches { Some(_) } {
+            return Err(refuse(400, `${name} appears more than once`));
+        }
+        let Some(text) = ascii(&(field.value as ByteList)) else {
+            return Err(refuse(400, `${name} is not ASCII`));
+        };
+        found = Option::Some(text);
+    }
+    return Ok(found);
+}
+
+/// The members of a list-based field, empty ones left out (RFC 9110
+/// §5.6.1.2), or None where the request does not carry it. A member `valid`
+/// does not admit is refused with `refusal`, whichever member the caller is
+/// after: "any violations of the ABNF grammar" end the handshake (RFC 6455
+/// §4.2.1).
+fn members(
+    fields: &List<Field>,
+    name: String,
+    valid: fn(&String) -> bool,
+    refusal: Refusal,
+) -> Result<Option<List<String>>, Refusal> {
+    let mut out: Option<List<String>> = null;
+    for let field of fields {
+        if field.name != name {
+            continue;
+        }
+        let mut list = out.unwrap_or([]);
+        for let member of split(&(field.value as ByteList), b',') {
+            let trimmed = trim_ows(member.as_byte_slice());
+            if !trimmed.is_empty() {
+                let text = String::from_utf8_lossy(trimmed);
+                if !valid(&text) {
+                    return Err(refusal);
+                }
+                list.push(text);
+            }
+        }
+        out = Option::Some(list);
+    }
+    return Ok(out);
+}
+
+/// Whether the request asks to upgrade to websocket: `Connection` lists
+/// "Upgrade" and `Upgrade` lists "websocket", each compared
+/// case-insensitively (RFC 6455 §4.2.1 items 3–4, RFC 9110 §7.8).
+fn asks_to_upgrade(fields: &List<Field>) -> Result<bool, Refusal> {
+    // RFC 9110 §7.6.1: `connection-option = token`.
+    let options = members(
+        fields,
+        "connection",
+        |option| is_token(option),
+        refuse(400, "Connection holds a member that is no token"),
+    )?;
+    let offered = members(
+        fields,
+        "upgrade",
+        |protocol| is_protocol(protocol),
+        refuse(400, "Upgrade holds a member that is no protocol"),
+    )?;
+    return Ok(lists(&options, "upgrade") && lists(&offered, "websocket"));
+}
+
+/// RFC 9110 §7.8: `protocol = protocol-name ["/" protocol-version]`, each a
+/// token.
+fn is_protocol(text: &String) -> bool {
+    let parts: List<String> = text.split("/").map(|part| part.to_string()).collect();
+    return parts.len() <= 2 && parts.into_iter().all(|part| is_token(&part));
+}
+
+/// Whether `list` holds `wanted`, which is lowercase, in any case.
+fn lists(list: &Option<List<String>>, wanted: String) -> bool {
+    let Some(list) = list else {
+        return false;
+    };
+    return list.into_iter().any(|member| member.to_ascii_lowercase() == wanted);
+}
+
+/// RFC 9112 §6.3: a request is framed by Transfer-Encoding or by a valid
+/// Content-Length. The handshake describes no content (RFC 6455 §4.2.1), so
+/// only a Content-Length of 0 is admitted.
+fn content_framing(fields: &List<Field>) -> Result<(), Refusal> {
+    if fields.position(|field| field.name == "transfer-encoding") matches { Some(_) } {
+        return Err(refuse(400, "the request carries content"));
+    }
+    let lengths = members(
+        fields,
+        "content-length",
+        |length| is_digits(length) && i64::from_str(length) matches { Ok(0) },
+        refuse(400, "the request carries content"),
+    )?;
+    // RFC 9110 §8.6: `Content-Length = 1*DIGIT`, so a field listing no length
+    // is invalid.
+    if lengths matches { Some(list) && list.is_empty() } {
+        return Err(refuse(400, "Content-Length lists no length"));
+    }
+    return Ok(());
+}
+
+/// Whether the client expects a 100 (Continue); RFC 9110 §10.1.1 allows a 417
+/// for any other expectation.
+fn expectation(fields: &List<Field>) -> Result<bool, Refusal> {
+    let expected = members(
+        fields,
+        "expect",
+        |member| member.to_ascii_lowercase() == "100-continue",
+        refuse(417, "an expectation other than 100-continue"),
+    )?;
+    // `Expect = #expectation` may list nothing, which expects nothing.
+    return Ok(expected matches { Some(list) && !list.is_empty() });
+}
+
+/// RFC 6455 §4.3: `version = DIGIT | (NZDIGIT DIGIT) | ("1" DIGIT DIGIT) |
+/// ("2" DIGIT DIGIT)`, "Limited to 0-255 range, with no leading zeros", sent
+/// once (§11.3.5).
+fn version(fields: &List<Field>) -> Result<(), Refusal> {
+    let value = single(fields, "sec-websocket-version").map_err(|refusal| version_refused(400, refusal.reason))?;
+    if value.is_empty() || !is_digits(&value) || value.len() > 1 && value.starts_with("0") || value.len() > 3 {
+        return Err(version_refused(400, "Sec-WebSocket-Version is malformed"));
+    }
+    let Ok(n) = i32::from_str(&value) else {
+        unreachable();
+    };
+    if n > 255 {
+        return Err(version_refused(400, "Sec-WebSocket-Version is past 255"));
+    }
+    if n != VERSION {
+        return Err(version_refused(426, `Sec-WebSocket-Version ${n} is not served`));
+    }
+    return Ok(());
+}
+
+/// RFC 6455 §4.2.1 item 5: "a base64-encoded … value that, when decoded, is 16
+/// bytes in length", in the alphabet and padding of §4.3's
+/// `base64-value-non-empty`: 22 characters and `==`.
+fn is_key(key: &String) -> bool {
+    let bytes = key.as_bytes();
+    if bytes.len() != 24 || bytes[22] != b'=' || bytes[23] != b'=' {
+        return false;
+    }
+    for let mut i = 0; i < 22; i += 1 {
+        let c = bytes[i];
+        if !(c.is_ascii_alphanumeric() || c == b'+' || c == b'/') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// RFC 6455 §4.3: `Sec-WebSocket-Protocol-Client = 1#token`.
+fn protocols(fields: &List<Field>) -> Result<List<String>, Refusal> {
+    let offered = members(
+        fields,
+        "sec-websocket-protocol",
+        |protocol| is_token(protocol),
+        refuse(400, "Sec-WebSocket-Protocol holds a member that is no token"),
+    )?;
+    if offered matches { Some(list) && list.is_empty() } {
+        return Err(refuse(400, "Sec-WebSocket-Protocol lists nothing"));
+    }
+    return Ok(offered.unwrap_or([]));
+}
+
+/// A lexical item of `Sec-WebSocket-Extensions`: RFC 2616's words and
+/// separators, with the "implied *LWS rule" between them (RFC 6455 §9.1).
+variant ExtensionItem {
+    Token(String),
+    /// A quoted-string, unescaped.
+    Quoted(String),
+    Separator(u8),
+}
+
+/// RFC 6455 §9.1: `extension-list = 1#extension`, `extension = extension-token
+/// *( ";" extension-param )`, `extension-param = token [ "=" (token |
+/// quoted-string) ]`, a quoted value conforming to `token` once unescaped.
+/// None is accepted, so the response lists none (§4.2.2 /extensions/).
+fn extensions(fields: &List<Field>) -> Result<(), Refusal> {
+    let mut value: ByteList = [];
+    let mut any = false;
+    for let field of fields {
+        if field.name == "sec-websocket-extensions" {
+            if any {
+                value.push(b',');
+            }
+            value.extend(&(field.value as ByteList));
+            any = true;
+        }
+    }
+    if !any {
+        return Ok(());
+    }
+    let Some(items) = extension_items(&value) else {
+        return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+    };
+    let mut i = 0;
+    let mut count = 0;
+    while i < items.len() {
+        if items[i] matches { Separator(b',') } {
+            i += 1;
+            continue;
+        }
+        if !items[i] matches { Token(_) } {
+            return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+        }
+        i += 1;
+        count += 1;
+        while i < items.len() && items[i] matches { Separator(b';') } {
+            i += 1;
+            if !(i < items.len() && items[i] matches { Token(_) }) {
+                return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+            }
+            i += 1;
+            if i < items.len() && items[i] matches { Separator(b'=') } {
+                i += 1;
+                let valid = i < items.len()
+                    && match items[i] {
+                        Token(_) => true,
+                        Quoted(text) => is_token(&text),
+                        _ => false,
+                    };
+                if !valid {
+                    return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+                }
+                i += 1;
+            }
+        }
+        if i < items.len() && !items[i] matches { Separator(b',') } {
+            return Err(refuse(400, "Sec-WebSocket-Extensions is malformed"));
+        }
+    }
+    if count == 0 {
+        return Err(refuse(400, "Sec-WebSocket-Extensions lists nothing"));
+    }
+    return Ok(());
+}
+
+/// Splits a value into tokens, quoted-strings and separators, skipping the
+/// whitespace between them; None where it holds anything else.
+fn extension_items(value: &ByteList) -> Option<List<ExtensionItem>> {
+    let mut items: List<ExtensionItem> = [];
+    let mut i = 0;
+    while i < value.len() {
+        let c = value[i];
+        if is_ows(c) {
+            i += 1;
+        } else if c == b',' || c == b';' || c == b'=' {
+            items.push(ExtensionItem::Separator(c));
+            i += 1;
+        } else if c == b'"' {
+            // RFC 2616 §2.2: a quoted-pair is `"\" CHAR`.
+            let mut text = "";
+            i += 1;
+            let mut closed = false;
+            while i < value.len() {
+                let q = value[i];
+                if q == b'"' {
+                    closed = true;
+                    i += 1;
+                    break;
+                }
+                if q == b'\\' && i + 1 < value.len() {
+                    i += 1;
+                }
+                if value[i] >= 0x80 {
+                    return null;
+                }
+                text.push(value[i] as char);
+                i += 1;
+            }
+            if !closed {
+                return null;
+            }
+            items.push(ExtensionItem::Quoted(text));
+        } else if is_tchar(c) {
+            let start = i;
+            while i < value.len() && is_tchar(value[i]) {
+                i += 1;
+            }
+            items.push(ExtensionItem::Token(String::from_utf8(value.slice(start, i) as ByteSlice)));
+        } else {
+            return null;
+        }
+    }
+    return Option::Some(items);
+}
+
+/// Whether `host` is `uri-host [ ":" port ]` (RFC 9110 §7.2) naming a host. A
+/// recipient of an "http" URI with an empty host identifier "MUST reject it as
+/// invalid" (§4.2.1), and nothing precedes the host here.
+fn is_authority(host: &String) -> bool {
+    if host.is_empty() || host.starts_with(":") || !is_visible(host) {
+        return false;
+    }
+    for let c of host.bytes() {
+        if c == b'@' || c == b'/' || c == b'?' || c == b'#' {
+            return false;
+        }
+    }
+    return Uri::from_str(`http://${host}/`).is_ok();
+}
+
+/// `bytes` split at each `separator`, empty parts kept.
+fn split(bytes: &ByteList, separator: u8) -> List<ByteList> {
+    let mut out: List<ByteList> = [];
+    let mut start = 0;
+    for let mut i = 0; i <= bytes.len(); i += 1 {
+        if i == bytes.len() || bytes[i] == separator {
+            out.push(bytes.slice(start, i).to_list() as ByteList);
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+fn trim_ows(bytes: ByteSlice) -> ByteSlice {
+    let mut start = 0;
+    let mut end = bytes.len();
+    while start < end && is_ows(bytes[start]) {
+        start += 1;
+    }
+    while end > start && is_ows(bytes[end - 1]) {
+        end -= 1;
+    }
+    return bytes.slice(start, end) as ByteSlice;
+}
+
+/// The bytes as text, where every one is ASCII.
+fn ascii(bytes: &ByteList) -> Option<String> {
+    for let b of bytes {
+        if *b >= 0x80 {
+            return null;
+        }
+    }
+    return Option::Some(String::from_utf8(bytes));
+}
+
+/// RFC 9110 §5.6.3: `OWS = *( SP / HTAB )`.
+fn is_ows(c: u8) -> bool {
+    return c == b' ' || c == b'\t';
+}
+
+/// RFC 9110 §5.6.2: `tchar`, "any VCHAR, except delimiters".
+fn is_tchar(c: u8) -> bool {
+    return c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".as_bytes().contains(&c);
+}
+
+fn is_token(text: &String) -> bool {
+    if text.is_empty() {
+        return false;
+    }
+    for let c of text.bytes() {
+        if !is_tchar(c) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Whether every character is a visible ASCII one (VCHAR).
+fn is_visible(text: &String) -> bool {
+    for let c of text.bytes() {
+        if c <= 0x20 || c >= 0x7F {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn is_digits(text: &String) -> bool {
+    for let c of text.bytes() {
+        if !c.is_ascii_digit() {
+            return false;
+        }
+    }
+    return true;
+}

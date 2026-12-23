@@ -9,14 +9,15 @@ use crate::Engine;
 use crate::host::FilesystemCompilerHost;
 use crate::host::package_sources;
 use crate::semantic_tokens::{TOKEN_MODIFIERS, TOKEN_TYPES};
-use crate::server::rename::{self, Notices};
+use crate::server::rename::{self, Notices, RenameClient};
 use crate::server::rpc::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, InitializeResult, InlayHintParams, JsonRpcRequest, PrepareRenameResult,
-    PublishDiagnosticsParams, ReferenceParams, RenameOptions, RenameParams, RenameProvider,
-    SemanticTokens, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams,
-    ServerCapabilities, ServerInfo, ShowMessageParams, TextDocumentContentOptions,
-    TextDocumentContentParams, TextDocumentContentResult, TextDocumentPositionParams,
+    DocumentFilter, InitializeParams, InitializeResult, InlayHintParams, JsonRpcIncomingResponse,
+    JsonRpcRequest, PrepareRenameResult, PublishDiagnosticsParams, ReferenceParams, Registration,
+    RegistrationParams, RenameOptions, RenameParams, RenameProvider, SemanticTokens,
+    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
+    ServerInfo, ShowMessageParams, TextDocumentContentOptions, TextDocumentContentParams,
+    TextDocumentContentResult, TextDocumentPositionParams, TextDocumentRegistrationOptions,
     TextDocumentSyncOptions, WorkspaceServerCapabilities, error_codes, message_type,
     text_document_sync_kind,
 };
@@ -24,6 +25,45 @@ use crate::server::transport;
 use crate::text::PositionEncoding;
 
 const STDLIB_SCHEMES: &[&str] = &["core", "wasi"];
+
+/// The `languageId` of the Markdown documents a rename edits the `wado` blocks
+/// of. The server asks a client to sync them and offers them nothing else, so
+/// it holds them as text and never analyzes them.
+const MARKDOWN: &str = "markdown";
+
+const MARKDOWN_SELECTOR: &[DocumentFilter] = &[DocumentFilter { language: MARKDOWN }];
+
+/// The id of the request carrying [`markdown_sync`], by which its reply is
+/// known.
+const MARKDOWN_SYNC_ID: &str = "register-markdown-sync";
+
+/// The registration asking the client to sync Markdown, sent once
+/// `initialized` arrives.
+fn markdown_sync() -> RegistrationParams {
+    let options = |sync_kind| TextDocumentRegistrationOptions {
+        document_selector: MARKDOWN_SELECTOR,
+        sync_kind,
+    };
+    RegistrationParams {
+        registrations: vec![
+            Registration {
+                id: "markdown-did-open",
+                method: "textDocument/didOpen",
+                register_options: options(None),
+            },
+            Registration {
+                id: "markdown-did-change",
+                method: "textDocument/didChange",
+                register_options: options(Some(text_document_sync_kind::FULL)),
+            },
+            Registration {
+                id: "markdown-did-close",
+                method: "textDocument/didClose",
+                register_options: options(None),
+            },
+        ],
+    }
+}
 
 /// The document a request targets. [`query`] needs it before the handler
 /// runs, to root the request's [`FilesystemCompilerHost`].
@@ -84,14 +124,26 @@ where
 ///   `std::process::exit` itself — `wado lsp` invokes it inside a
 ///   longer-lived process — so the owning loop reads this and returns.
 ///
-/// It also holds what the client said at `initialize` that later requests
-/// answer by: `notices` is how a rename's notices reach it.
+/// It also holds what the client has said that later requests answer by:
+/// `rename` shapes a rename's answer, and `markdown_sync` is whether to ask it
+/// to sync Markdown.
 #[derive(Default)]
 pub struct Lifecycle {
     pub initialized: bool,
     pub shutdown_requested: bool,
     pub exit_code: Option<i32>,
-    pub notices: Notices,
+    pub rename: RenameClient,
+    pub markdown_sync: bool,
+}
+
+impl Lifecycle {
+    /// Takes the client's reply to a request the server sent: Markdown is
+    /// synced once the client accepts the registration asking for it.
+    pub fn receive(&mut self, response: &JsonRpcIncomingResponse) {
+        if response.id == MARKDOWN_SYNC_ID && response.error.is_none() {
+            self.rename.markdown_synced = true;
+        }
+    }
 }
 
 pub async fn dispatch<W: Write>(
@@ -161,16 +213,17 @@ pub async fn dispatch<W: Write>(
                     .as_ref()
                     .and_then(|t| t.rename.clone())
                     .unwrap_or_default();
+                let workspace_edit = parsed
+                    .capabilities
+                    .workspace
+                    .as_ref()
+                    .and_then(|w| w.workspace_edit.clone())
+                    .unwrap_or_default();
+                lifecycle.rename.document_changes = workspace_edit.document_changes;
                 let annotated = rename.honors_change_annotations
-                    && parsed
-                        .capabilities
-                        .workspace
-                        .as_ref()
-                        .and_then(|w| w.workspace_edit.as_ref())
-                        .is_some_and(|e| {
-                            e.document_changes && e.change_annotation_support.is_some()
-                        });
-                lifecycle.notices = if annotated {
+                    && workspace_edit.document_changes
+                    && workspace_edit.change_annotation_support.is_some();
+                lifecycle.rename.notices = if annotated {
                     Notices::Confirm
                 } else {
                     Notices::Warn
@@ -185,6 +238,15 @@ pub async fn dispatch<W: Write>(
                     } else {
                         RenameProvider::Plain(true)
                     });
+                // The Markdown a rename edits is synced where the client can
+                // register sync for it alone; elsewhere it is read from disk.
+                lifecycle.markdown_sync = rename_provider.is_some()
+                    && parsed
+                        .capabilities
+                        .text_document
+                        .as_ref()
+                        .and_then(|t| t.synchronization.as_ref())
+                        .is_some_and(|s| s.dynamic_registration);
                 let result = InitializeResult {
                     capabilities: ServerCapabilities {
                         position_encoding: Some(encoding.as_wire()),
@@ -220,7 +282,16 @@ pub async fn dispatch<W: Write>(
                 lifecycle.initialized = true;
             }
         }
-        "initialized" => {}
+        "initialized" => {
+            if lifecycle.markdown_sync {
+                transport::send_request(
+                    writer,
+                    MARKDOWN_SYNC_ID,
+                    "client/registerCapability",
+                    markdown_sync(),
+                )?;
+            }
+        }
         "shutdown" => {
             lifecycle.shutdown_requested = true;
             if let Some(id) = id {
@@ -232,17 +303,27 @@ pub async fn dispatch<W: Write>(
                 return Ok(());
             };
             let uri = &p.text_document.uri;
-            engine.open_document(uri, p.text_document.text);
-            transport::publish_diagnostics(engine, uri, writer).await?;
+            if let Some(version) = p.text_document.version {
+                engine.set_document_version(uri, version);
+            }
+            if p.text_document.language_id.as_deref() == Some(MARKDOWN) {
+                engine.open_text(uri, p.text_document.text);
+            } else {
+                engine.open_document(uri, p.text_document.text);
+                transport::publish_diagnostics(engine, uri, writer).await?;
+            }
         }
         "textDocument/didChange" => {
             let Ok(p) = serde_json::from_value::<DidChangeTextDocumentParams>(params) else {
                 return Ok(());
             };
             let uri = &p.text_document.uri;
+            engine.set_document_version(uri, p.text_document.version);
             if let Some(change) = p.content_changes.into_iter().last() {
                 engine.update_document(uri, change.text);
-                transport::publish_diagnostics(engine, uri, writer).await?;
+                if engine.get_document(uri).is_some() {
+                    transport::publish_diagnostics(engine, uri, writer).await?;
+                }
             }
         }
         "textDocument/definition" => {
@@ -320,7 +401,7 @@ pub async fn dispatch<W: Write>(
                 else {
                     return Ok(());
                 };
-                match rename::rename(engine, &p, lifecycle.notices).await {
+                match rename::rename(engine, &p, lifecycle.rename).await {
                     Ok((edit, warning)) => {
                         if let Some(message) = warning {
                             let params = ShowMessageParams {
@@ -415,6 +496,29 @@ pub async fn dispatch<W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Markdown is synced once the client accepts the registration, and not
+    /// when it declines it or answers another request.
+    #[test]
+    fn markdown_is_synced_by_an_accepted_registration_alone() {
+        let reply = |id: &str, error: Option<Value>| JsonRpcIncomingResponse {
+            jsonrpc: "2.0".to_string(),
+            id: Value::from(id),
+            result: None,
+            error,
+        };
+        let synced = |response| {
+            let mut lifecycle = Lifecycle::default();
+            lifecycle.receive(&response);
+            lifecycle.rename.markdown_synced
+        };
+        assert!(synced(reply(MARKDOWN_SYNC_ID, None)));
+        assert!(!synced(reply(
+            MARKDOWN_SYNC_ID,
+            Some(Value::from("declined"))
+        )));
+        assert!(!synced(reply("another", None)));
+    }
 
     /// A server no lister was installed in, as the wasm build is, cannot read
     /// the package a rename edits, so it does not offer one.

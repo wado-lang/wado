@@ -1,0 +1,27 @@
+[tasks.autobahn]
+description = "Judge the server with Autobahn|Testsuite's fuzzingclient, in Docker"
+dir = "{{config_root}}"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+reports=build/autobahn/reports
+rm -rf "$reports"
+mkdir -p "$reports"
+if (echo > /dev/tcp/127.0.0.1/9001) 2>/dev/null; then
+  echo "port 9001 is in use" >&2
+  exit 1
+fi
+wado run -O2 tools/echo_server.wado &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+until (echo > /dev/tcp/127.0.0.1/9001) 2>/dev/null; do
+  kill -0 "$server"
+  sleep 1
+done
+docker run --rm --network host \
+  -v "$PWD/tools/autobahn:/config:ro" \
+  -v "$PWD/$reports:/reports" \
+  crossbario/autobahn-testsuite \
+  wstest -m fuzzingclient -s /config/fuzzingclient.json
+wado run tools/autobahn_verdict.wado "$reports/index.json"
+"""

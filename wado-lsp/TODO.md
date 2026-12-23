@@ -102,6 +102,21 @@ target module.
   `wado query references` leaves those modules out of its answer, warning of
   each.
 
+## Markdown
+
+- [ ] LSP does not require a client to send `didOpen` for documents it holds
+  open when a registration arrives. A client that does not, unlike VS Code's,
+  leaves the server with the disk text of a Markdown file it was already
+  editing. A rename then edits that buffer at offsets from the disk text,
+  unversioned, and can corrupt it.
+- [ ] `markdown::fenced_blocks`, which `wado test` and a rename share, finds a
+  fence by its trimmed line and knows no container. A top-level indented code
+  block that shows a `wado` fence is read as one, so `wado test` checks it and
+  a rename edits it. A closing fence is bounded by its opening fence's indent,
+  not the container's, so one indented four spaces under a top-level fence
+  indented one or more still closes it. Telling either from a fence inside a
+  list item takes a container-aware `CommonMark` reader.
+
 ## Jump-to-Definition Follow-ups
 
 Known gaps and quality debts in `src/definition.rs` / `src/location.rs` not tied

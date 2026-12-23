@@ -1,0 +1,27 @@
+// A case path takes the variant's pack as one tuple, wherever its turbofish
+// stands, and so does one through a newtype. A bare element once built a type
+// no annotation could write.
+
+variant Held<..P> {
+    Full([..P]),
+    Empty,
+}
+
+type Kept<..P> = Held<[..P]>;
+
+test {
+    let on_case = Held::Full::<bool>([true]);
+    let bare_case = Held::Empty::<bool>;
+    let on_type = Held::<bool>::Empty;
+    let through_newtype = Kept::Full::<bool>([true]);
+}
+
+__DATA__
+{
+  "compile_error": ":13:32: analysis error: `Held` takes its type pack `..P` as one tuple, such as `[i32, bool]`",
+  "compile_errors_contains": [
+    ":14:35: analysis error: `Held` takes its type pack `..P` as one tuple",
+    ":15:26: analysis error: `Held` takes its type pack `..P` as one tuple",
+    ":16:40: analysis error: `Kept` takes its type pack `..P` as one tuple"
+  ]
+}

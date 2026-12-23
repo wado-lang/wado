@@ -1,0 +1,44 @@
+// A type writes an argument for every parameter without a default. One left
+// out once stood for the declaration's own parameter, which no use of the type
+// could name.
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+struct Tail<A, ..P> {
+    a: A,
+    pack: [..P],
+}
+
+type Both<A, B> = [A, B];
+
+trait Named with () {}
+
+impl<A> Named for Pair<A> {}
+
+struct Holder {
+    pair: Pair<i32>,
+}
+
+fn both(b: &Both<bool>) -> bool {
+    return b.0;
+}
+
+fn tail(t: &Tail<i32>) -> i32 {
+    return t.a;
+}
+
+export fn run() {}
+
+__DATA__
+{
+  "compile_error": "`Pair` takes `B`, which has no default; write `Pair<…>`",
+  "compile_errors_contains": [
+    ":19:19: analysis error: `Pair` takes `B`",
+    ":22:11: analysis error: `Pair` takes `B`",
+    ":25:13: analysis error: `Both` takes `B`",
+    ":29:13: analysis error: `Tail` takes `P`"
+  ]
+}

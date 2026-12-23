@@ -116,6 +116,11 @@ quoted lines may sit in a function no test calls.
   contiguous lines of one file.
 - A block shows its code as `wado format` writes it, since the formatter
   rewrites the named file and the block must follow.
+- A rename that edits a quoted file makes the same edits on the lines a block
+  quotes, so the block still quotes the file: rule 3 maps each line of the
+  block to one line of the file. `wado edit rename` and the `wado lsp` rename
+  both do. A block that names no file, or no longer quotes it, has no such map,
+  so the rename leaves it and warns where it spells the old name.
 - A README example imports the package by its name, as a user does. A test of
   the package reaches that name through a `[dev-dependencies]` entry on the
   package itself, `{ path = "." }`.
@@ -146,6 +151,8 @@ quoted lines may sit in a function no test calls.
 - A fence is found whatever its indentation, with no list or block quote
   around it tracked, so a ` ```wado ` line shown as text inside an indented
   code block reads as a block (#3094).
+- A rename edits a package's Markdown and nothing outside it, so the blocks of
+  `docs/spec-*.md` keep the old name wherever they quote a file it renames.
 - A package's own tests reach the package by its name only through a
   `[dev-dependencies]` entry naming the package itself. Every package whose
   README imports it carries that entry.

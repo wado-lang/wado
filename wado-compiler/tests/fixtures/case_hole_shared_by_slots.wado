@@ -1,0 +1,41 @@
+//! A `_` in a case's turbofish is one type wherever it reaches, answered by
+//! the payload or by the type expected of the case.
+
+variant Two<A, B = A> {
+    Pair([A, B]),
+    Left(A),
+    Neither,
+}
+
+type Named<A, B = A> = Two<A, B>;
+type Same<A> = Two<A, A>;
+
+test "the payload settles both slots" {
+    let two = Two::Left::<_>(7 as u8);
+    let two_fits: Two<u8, u8> = two;
+    assert two_fits matches { Left(7) };
+
+    let same = Same::Left(7 as u8);
+    let same_fits: Same<u8> = same;
+    assert same_fits matches { Left(7) };
+
+    let named = Named::<_>::Pair([1 as i64, 2]);
+    let named_fits: Named<i64, i64> = named;
+    assert named_fits matches { Pair([1, 2]) };
+}
+
+test "the expected type settles them" {
+    let two: Two<String, String> = Two::Neither::<_>;
+    assert two matches { _::Neither };
+    let named: Named<String, String> = Named::Neither::<_>;
+    assert named matches { _::Neither };
+    let same: Same<String> = Same::Neither;
+    assert same matches { _::Neither };
+}
+
+test "a slot with no turbofish is inferred apart from its default" {
+    let two = Two::Pair([1, true]);
+    assert two matches { Pair([1, true]) };
+    let named = Named::Pair([1, true]);
+    assert named matches { Pair([1, true]) };
+}

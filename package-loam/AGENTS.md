@@ -76,7 +76,8 @@ The procedures are in [docs/tools.md](./docs/tools.md#oracles).
 
 A case in `tests/conformance/operators_test.wado` or `semantics_test.wado`
 where Loam does not match onnxruntime yet is a `#[TODO]` test, so the run lists
-where the two part.
+where the two part. The devices run the operator cases too, in tests the oracle
+writes, each held only to what its specification settles.
 
 Loam does not reproduce a bug of onnxruntime's. It may part from onnxruntime
 for a plain and sound reason. The case then states that reason beside the bound

@@ -582,6 +582,11 @@ the program accepts it.
   turns spawning off. Done when the child sees the guest's view of it.
 - [ ] Filtering the network per host through a proxy, for the guest and the
   child together.
+- [ ] A grant of a UNIX socket. A child cannot reach a local service over one,
+  so a guest cannot run a client of such a service: the Docker CLI, which
+  talks to its daemon through `/var/run/docker.sock`. Done when a guest can
+  grant a child the UNIX sockets it names, and a child granted none is
+  refused every one but those the system baseline opens.
 
 ## Known gaps
 
