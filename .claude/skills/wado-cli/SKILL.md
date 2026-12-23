@@ -422,7 +422,9 @@ spells the old name; so is a Markdown file the rename cannot read.
 
 `--apply` writes nothing when a file it edits resolves outside the package
 through a symlink, has changed since the rename read it, or cannot be written.
-The `wado lsp` rename refuses such a file too.
+A replacement that fails puts back the files already replaced. The `wado lsp`
+rename refuses a file outside the package too, and leaves the rest to the
+editor, which applies its edits.
 
 ## New Packages and Workspaces
 
