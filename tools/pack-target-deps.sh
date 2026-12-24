@@ -14,8 +14,9 @@
 # it edits.
 set -e -o pipefail
 
-OUT="${1:?usage: pack-target-deps.sh <out.tar.gz> <out.manifest.json>}"
-MANIFEST_OUT="${2:?usage: pack-target-deps.sh <out.tar.gz> <out.manifest.json>}"
+OUT="${1:?usage: pack-target-deps.sh <out.tar.zst> <out.manifest.json>}"
+MANIFEST_OUT="${2:?usage: pack-target-deps.sh <out.tar.zst> <out.manifest.json>}"
+: "${CACHE_COMPRESSOR:?the command tar compresses with, as cargo-cache.yml sets it}"
 TARGET_DIR="${CARGO_TARGET_DIR:-${PWD}/target}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -96,6 +97,6 @@ PY
 cp "$MANIFEST_OUT" "$TARGET_DIR/wado-cache-manifest.json"
 echo "wado-cache-manifest.json" >> "${WORK}/files.list"
 
-tar -C "$TARGET_DIR" -czf "$OUT" -T "${WORK}/files.list"
+tar -C "$TARGET_DIR" -I "$CACHE_COMPRESSOR" -cf "$OUT" -T "${WORK}/files.list"
 echo "packed $(wc -l < "${WORK}/files.list") files -> $(du -h "$OUT" | cut -f1)"
 cat "$MANIFEST_OUT"

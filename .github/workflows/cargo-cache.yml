@@ -1,7 +1,7 @@
 # Publishes the shared cargo caches every session restores from:
 #
-#   cargo/registry/linux-x86_64.tar.gz     registry index, .crate files, unpacked sources (GCS)
-#   cargo/target-deps/linux-x86_64.tar.gz  the dependency half of target/ (GCS)
+#   cargo/registry/linux-x86_64.tar.zst    registry index, .crate files, unpacked sources (GCS)
+#   cargo/target-deps/linux-x86_64.tar.zst the dependency half of target/ (GCS)
 #   v0-rust-ci-<this file's hash>-*        ci.yml's target/ and registry (Actions cache)
 #
 # A session becomes warm by unpacking these, never by rebuilding. See
@@ -62,6 +62,11 @@ jobs:
       CONTAINER_REPO: /home/user/wado
       CARGO_HOME: /root/.cargo
       CARGO_TARGET_DIR: /home/user/wado/target
+      # The configurations build near-identical artifacts, which lie further
+      # apart in the archive than a default window reaches: hence `--long`. 27
+      # is the largest window a decoder accepts by default. Splitting the input
+      # across threads makes the result larger.
+      CACHE_COMPRESSOR: zstd -15 --long=27 --single-thread
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,12 +118,12 @@ jobs:
           mkdir -p out/registry out/target-deps
           # `registry/src` too: without it cargo re-unpacks every .crate file
           # on the container's first build.
-          tar -C "$CARGO_HOME" -czf out/registry/linux-x86_64.tar.gz \
+          tar -C "$CARGO_HOME" -I "$CACHE_COMPRESSOR" -cf out/registry/linux-x86_64.tar.zst \
             registry/index registry/cache registry/src
           tools/pack-target-deps.sh \
-            "$PWD/out/target-deps/linux-x86_64.tar.gz" \
+            "$PWD/out/target-deps/linux-x86_64.tar.zst" \
             "$PWD/out/target-deps/linux-x86_64.manifest.json"
-          ls -lh out/registry/linux-x86_64.tar.gz out/target-deps/linux-x86_64.tar.gz
+          ls -lh out/registry/linux-x86_64.tar.zst out/target-deps/linux-x86_64.tar.zst
 
       - id: auth
         uses: google-github-actions/auth@v3
@@ -126,21 +131,24 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_CACHE_WRITER_SA }}
 
+      # `gzip: false`: the archives are compressed already.
       - name: Upload registry cache
         uses: google-github-actions/upload-cloud-storage@v3
         with:
-          path: /home/user/wado/out/registry/linux-x86_64.tar.gz
+          path: /home/user/wado/out/registry/linux-x86_64.tar.zst
           destination: ${{ vars.GCP_CACHE_BUCKET }}/cargo/registry
           parent: false
+          gzip: false
 
       # The tarball goes up before the manifest: the hook reads the manifest
       # first, so a half-published pair must never look complete.
       - name: Upload target-deps cache
         uses: google-github-actions/upload-cloud-storage@v3
         with:
-          path: /home/user/wado/out/target-deps/linux-x86_64.tar.gz
+          path: /home/user/wado/out/target-deps/linux-x86_64.tar.zst
           destination: ${{ vars.GCP_CACHE_BUCKET }}/cargo/target-deps
           parent: false
+          gzip: false
 
       - name: Upload target-deps manifest
         uses: google-github-actions/upload-cloud-storage@v3
