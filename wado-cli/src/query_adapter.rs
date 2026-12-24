@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing, normalize_path};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_lsp::host::package_sources::PackageSources;
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
@@ -436,24 +436,26 @@ async fn run_module_generators(
 struct RecordedOutputs(IndexMap<PathBuf, Vec<PathBuf>>);
 
 impl RecordedOutputs {
-    /// Whether the metadata in a directory enclosing `file`, up to `base`,
+    /// Whether metadata in the package of `file`, or under `base` outside one,
     /// records it.
     fn holds(&mut self, file: &Path, base: &Path) -> bool {
-        file.ancestors()
-            .skip(1)
-            .take_while(|dir| dir.starts_with(base))
+        let dir = file.parent().expect("a module names a file");
+        let root = package_root(dir, &Disk).unwrap_or_else(|| base.to_path_buf());
+        dir.ancestors()
+            .take_while(|dir| dir.starts_with(&root))
             .any(|dir| {
-                let recorded =
-                    (self.0.entry(dir.to_path_buf())).or_insert_with(|| recorded_in(dir));
-                // A path is spelled from the project root, above `dir`.
-                recorded.iter().any(|output| file.ends_with(output))
+                (self.0.entry(dir.to_path_buf()))
+                    .or_insert_with(|| recorded_in(dir, &root))
+                    .iter()
+                    .any(|output| output == file)
             })
     }
 }
 
-/// The outputs each metadata file in `dir` records. One that cannot be read
-/// records none, as the engine finds none through it.
-fn recorded_in(dir: &Path) -> Vec<PathBuf> {
+/// The outputs each metadata file in `dir` records, their paths being from
+/// `root`. One that cannot be read records none, as the engine finds none
+/// through it.
+fn recorded_in(dir: &Path, root: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -465,7 +467,7 @@ fn recorded_in(dir: &Path) -> Vec<PathBuf> {
         })
         .filter_map(|entry| load_at(entry.path()).ok().flatten())
         .flat_map(|metadata| metadata.outputs)
-        .map(|output| normalize_path(Path::new(&output.path)))
+        .map(|output| absolute(&root.join(output.path)))
         .collect()
 }
 

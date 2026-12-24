@@ -88,7 +88,7 @@ impl Opt {
                 long: Some("apply"),
                 short: None,
                 value: None,
-                desc: "Write the edit; without it, print what it changes and write nothing",
+                desc: "Write the edit; without it, print what it changes and edit no source",
             },
             Self::KeepWireName => args::OptSpec {
                 long: Some("keep-wire-name"),

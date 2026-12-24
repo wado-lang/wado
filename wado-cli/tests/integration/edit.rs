@@ -359,3 +359,28 @@ fn the_output_of_a_broken_generator_is_no_module_of_its_own() {
             "`./src/generated/greeting.wado` is generated",
         ));
 }
+
+/// A record names one file by its path from the package root, not every file
+/// below it whose path ends alike.
+#[test]
+fn a_module_named_like_an_output_is_searched() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = generating_beside_the_source(&dir);
+    write_under(&dir, "app/top.idl", "anything\n");
+    write_under(
+        &dir,
+        "app/top.wado",
+        "use { greeting } from \"./top.idl\" with {\n    generator: { module: \"lib:gen\", output_dir: \"./\" },\n};\npub fn top() -> String { return greeting(); }\n",
+    );
+    write_under(
+        &dir,
+        "app/tests/greeting.wado",
+        "use { helper } from \"../src/lib.wado\";\npub fn t() -> String { return `${helper()}`; }\n",
+    );
+    wado_in(&app)
+        .args(["query", "references", "--symbol", "./src/lib.wado#helper"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("tests/greeting.wado:2:"));
+    assert!(app.join("greeting.wado").exists());
+}
