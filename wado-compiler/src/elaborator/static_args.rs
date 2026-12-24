@@ -316,24 +316,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ret: ret.zip(expected_type),
         });
         // A given slot still open stays the call's own variable, which the
-        // arguments were typed by and a literal among them may wait at.
-        let mut inferred: Vec<TypeId> = if given.is_some() {
-            solved
-        } else {
-            // The site reports the slot each parameter below stands for.
-            self.abandon(inst);
-            solved
-                .into_iter()
-                .zip(&all_param_ids)
-                .map(|(answer, &param)| {
-                    if self.tysys.type_table.borrow().is_infer_var(answer) {
-                        param
-                    } else {
-                        answer
-                    }
-                })
+        // arguments were typed by and a literal among them may wait at. One of
+        // this solve's stands as its own parameter, which in the block's own
+        // body is an answer too (`Self::one()`), so which are open is kept.
+        let left_open: Vec<bool> = {
+            let table = self.tysys.type_table.borrow();
+            (solved.iter())
+                .map(|&answer| given.is_none() && table.is_infer_var(answer))
                 .collect()
         };
+        if given.is_none() {
+            // The site reports the slot each parameter below stands for.
+            self.abandon(inst);
+        }
+        let mut inferred: Vec<TypeId> = (solved.iter().zip(&all_param_ids).zip(&left_open))
+            .map(|((&answer, &param), &open)| if open { param } else { answer })
+            .collect();
         let split = sig.declaring_split();
 
         // A method-level slot the arguments do not pin takes the default its
@@ -357,14 +355,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &reached,
         );
         inferred.extend(own);
-        if inferred == all_param_ids {
+        let still_open = |i: usize| left_open[i] && inferred[i] == all_param_ids[i];
+        if (0..inferred.len()).all(still_open) {
             return (vec![], vec![]);
         }
         // An argument's type may hold these variables, or one they met, which a
-        // default or a projection above answers too. A slot still open is its
-        // own parameter where the variables are this solve's.
-        let answers: Vec<TypeId> = (inferred.iter().zip(&all_param_ids).zip(&inst.vars))
-            .map(|((&answer, &param), &var)| if answer == param { var } else { answer })
+        // default or a projection above answers too.
+        let answers: Vec<TypeId> = (inferred.iter().zip(&inst.vars).enumerate())
+            .map(|(i, (&answer, &var))| if still_open(i) { var } else { answer })
             .collect();
         self.record_instantiation(inst, &answers);
         (
