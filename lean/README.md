@@ -62,7 +62,8 @@ the RFCs are the standard instead:
   [Translations](#translations) describes. The other files hold what proofs
   about any translation share, the `wado_step` tactics among them.
 - `harness/` holds the Wado sources `wado lean` translates. `deflate_entry.wado`
-  reaches all of `core:deflate`; the others try the translation itself.
+  names the functions of `core:deflate` that are translated, with all they call;
+  the others try the translation itself.
   `deflate_corpus.wado` writes the corpus `Main.lean`, the `zlib-oracle`, judges.
 - `Translated/` is what `wado lean` writes from `harness/`, kept out of git.
   Every proof about `core:deflate` reads the one translation
@@ -71,7 +72,7 @@ the RFCs are the standard instead:
 - `checks/` runs the translations of `harness/` and compares them with what
   the Wado tests assert. `checks/axioms/` holds what `check-axioms` must flag,
   for its own test.
-- `proofs/` proves the translated `core:deflate` does what `Zlib/` says.
+- `proofs/` proves the functions `deflate_entry.wado` names do what `Zlib/` says.
   `TranslatedRoundTrip.lean` puts the directories below together.
   - `runtime/`: what `core:deflate` runs on: `core:allocator`, `String`,
     `ListView`, byte lists and `core:linear`'s arrays, the copies between GC

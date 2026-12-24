@@ -4,8 +4,8 @@ import Translated.Deflate
 # `core:deflate` as `wado lean` translates it
 
 `mise run translate` writes `Translated/Deflate.lean` from `harness/deflate_entry.wado`,
-whose `deflate` and `inflate` reach all of `core:deflate`'s compressor and
-decompressor. These checks run the translations: what `deflate` writes at each
+whose `deflate` and `inflate` call `compress` and `decompress` on the zlib
+format. These checks run the translations: what `deflate` writes at each
 level, `inflate` reads back; for one sample at level 9, `deflate` writes the
 bytes the Wasm build writes; and `inflate` rejects a stream that is not zlib.
 -/
