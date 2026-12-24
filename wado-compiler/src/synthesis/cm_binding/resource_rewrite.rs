@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::ast::{AstId, Type};
+use crate::ast::{AstId, DeclaredDrop, Type};
 use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
@@ -27,7 +27,7 @@ use crate::tir::{
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
-use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload};
+use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload, RESOURCE_DROP};
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
     cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
@@ -1876,10 +1876,6 @@ impl CmMethodRewriter<'_> {
     }
 }
 
-/// The `cm_name` of a resource's drop operation, which wado-from-idl declares
-/// on every affine resource.
-pub(crate) const RESOURCE_DROP: &str = "resource-drop";
-
 /// The Component Model declaration of the resource `resource_type`.
 fn resource_decl(
     resource_type: TypeId,
@@ -1910,7 +1906,10 @@ pub(crate) fn resource_drop_call(
     let head = tt.representation_head(resource_type);
     let def = tt.nominal_def(head).expect("a resource is declared");
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string());
-    let cm_name = tt.declared_resource_drop(def).unwrap_or(RESOURCE_DROP);
+    let cm_name = match tt.declared_drop(def) {
+        DeclaredDrop::BuiltIn(cm_name) => cm_name,
+        DeclaredDrop::Resource | DeclaredDrop::None => RESOURCE_DROP,
+    };
     info.cm_name = Some(cm_name.to_string());
     drop_call(resource, tt.def_module(def), info)
 }
@@ -1937,9 +1936,9 @@ fn drop_call(receiver: TirExpr, module: &ModuleSource, info: LocalMethodName) ->
 pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> TirExpr {
     let head = peel_newtypes(tt, end_type);
     let def = tt.nominal_def(head).expect("an end is a declared resource");
-    let cm_name = tt
-        .declared_resource_drop(def)
-        .expect("a stream or future end declares its drop");
+    let DeclaredDrop::BuiltIn(cm_name) = tt.declared_drop(def) else {
+        unreachable!("a stream or future end declares the built-in that drops it");
+    };
     let type_args: Vec<_> = tt
         .generic_type_args(head)
         .expect("an end names its payload")
@@ -1948,7 +1947,7 @@ pub(crate) fn end_drop_call(end: TirExpr, end_type: TypeId, tt: &TypeTable) -> T
         .collect();
     let mut info = LocalMethodName::new(tt.fq_base_type_name(head), None, "drop".to_string())
         .with_struct_type_args(&type_args);
-    info.cm_name = Some(cm_name.to_string());
+    info.cm_name = Some(cm_name.clone());
     drop_call(end, tt.def_module(def), info)
 }
 

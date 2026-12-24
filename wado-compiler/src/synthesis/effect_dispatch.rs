@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::ast::{RestClause, Visibility};
 use crate::call_args::CallArgs;
+use crate::canonical::RESOURCE_DROP;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::cm_payload_function_key;
 use crate::defs::DefId;
@@ -22,7 +23,6 @@ use crate::name::{
     minted_name,
 };
 use crate::package::Package;
-use crate::synthesis::cm_binding::RESOURCE_DROP;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, let_mut_stmt, local_ref, mut_ref_expr,
     option_none, option_some, panic_call, ref_expr, synth_span, unreachable_call,

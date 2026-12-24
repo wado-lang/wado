@@ -9,6 +9,7 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
@@ -2479,35 +2480,50 @@ impl ResourceDecl {
         binds_cm(&self.attrs) || self.methods.iter().any(|m| binds_cm(&m.attrs))
     }
 
-    /// Whether this resource declares a `drop` operation, which releases a
-    /// handle of it.
-    #[must_use]
-    pub fn droppable(&self) -> Droppable {
-        if self.drop_operation().is_some() {
-            Droppable::Yes
-        } else {
-            Droppable::No
+    /// What releases a handle of this resource, by the `drop` operation it
+    /// declares. `Err` where that binds a name ending no handle.
+    pub fn declared_drop(&self) -> Result<DeclaredDrop, UnknownDrop> {
+        let Some(drop) = self.methods.iter().find(|m| m.name == "drop") else {
+            return Ok(DeclaredDrop::None);
+        };
+        let bound = drop.attrs.iter().find_map(|attr| match &attr.cm_boundary {
+            Some(CmBoundary::Name(name)) => Some((name, attr.span)),
+            Some(
+                CmBoundary::Canonical { .. } | CmBoundary::Import(_) | CmBoundary::WorldImport(_),
+            )
+            | None => None,
+        });
+        match bound {
+            Some((name, _)) if CanonicalIntrinsic::names_handle_end(name) => {
+                Ok(DeclaredDrop::BuiltIn(name.clone()))
+            }
+            Some((name, span)) if name != RESOURCE_DROP => Err(UnknownDrop {
+                cm_name: name.clone(),
+                span,
+            }),
+            Some(_) | None => Ok(DeclaredDrop::Resource),
         }
-    }
-
-    /// The `cm_name` of the `drop` operation this resource declares, where it
-    /// binds one.
-    #[must_use]
-    pub fn drop_cm_name(&self) -> Option<String> {
-        let attrs = &self.drop_operation()?.attrs;
-        attrs.iter().find_map(Attribute::cm_identifier)
-    }
-
-    fn drop_operation(&self) -> Option<&Function> {
-        self.methods.iter().find(|m| m.name == "drop")
     }
 }
 
-/// Whether a resource declares a `drop` operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Droppable {
-    Yes,
-    No,
+/// What releases a handle of a resource, by the `drop` operation it declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaredDrop {
+    /// It declares none.
+    None,
+    /// `resource-drop`, or the release of the guest value where no host
+    /// implements the resource.
+    Resource,
+    /// The canonical built-in of this name, which ends the handles of a
+    /// prelude resource.
+    BuiltIn(String),
+}
+
+/// A `drop` bound to a name that ends no handle.
+#[derive(Debug, Clone)]
+pub struct UnknownDrop {
+    pub cm_name: String,
+    pub span: Span,
 }
 
 /// World declaration

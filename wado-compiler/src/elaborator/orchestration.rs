@@ -11,12 +11,12 @@ use std::sync::Arc;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{
-    self, AstId, AstVisitor, GenericParam, HandleClasses, Item, Module, Type,
+    self, AstId, AstVisitor, DeclaredDrop, GenericParam, HandleClasses, Item, Module, Type,
     declared_handle_classes, declares_extern_handle, walk_type, world_import_of,
 };
 use crate::bail_with;
 use crate::builtin_registry::BuiltinRegistry;
-use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
+use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::coverage::{CoverageMap, CoverageScope};
@@ -1133,13 +1133,24 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 declared_handle_classes(&resource_decl.attrs),
                             );
                         } else if !resource_decl.has_host() {
-                            type_table
-                                .borrow_mut()
-                                .mark_hostless_resource(def, resource_decl.droppable());
+                            type_table.borrow_mut().mark_hostless_resource(def);
                         }
-                        if let Some(cm_name) = resource_decl.drop_cm_name() {
-                            type_table.borrow_mut().mark_resource_drop(def, cm_name);
-                        }
+                        let declared = resource_decl.declared_drop().unwrap_or_else(|unknown| {
+                            let _ = logger.error_in(
+                                module_source,
+                                Diagnostic {
+                                    severity: Severity::Error,
+                                    code: Code::AttrMisuse,
+                                    message: format!(
+                                        "`{}` ends no handle, so `drop` cannot bind it",
+                                        unknown.cm_name
+                                    ),
+                                    span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
+                                },
+                            );
+                            DeclaredDrop::Resource
+                        });
+                        type_table.borrow_mut().set_declared_drop(def, declared);
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
                             def,
